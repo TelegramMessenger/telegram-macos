@@ -2,7 +2,7 @@ import LoomUI
 import XCTest
 @testable import TelegramTheme
 
-final class PlatformImageDefaultTests: XCTestCase {
+class ThemeInkTestCase: XCTestCase {
     #if !os(macOS)
     override func setUp() {
         LoomPictureBackends.current = ThemeInkBackend()
@@ -12,7 +12,9 @@ final class PlatformImageDefaultTests: XCTestCase {
         LoomPictureBackends.current = nil
     }
     #endif
+}
 
+final class PlatformImageDefaultTests: ThemeInkTestCase {
     func testTheDefaultConversionKeepsTheIconPixels() throws {
         let icon = try XCTUnwrap(TelegramVectorIcons.image(named: "Icon_SearchField"))
         let image = TelegramThemeHooks.platformImage(icon)
@@ -30,10 +32,10 @@ final class PlatformImageDefaultTests: XCTestCase {
 
     func testEveryNameOfAMenuRowHasAPicture() throws {
         let animations = try String(contentsOf: repository.appendingPathComponent("packages/LocalAnimations/Sources/LocalAnimations/Resources/remote_animations.json"), encoding: .utf8)
-        let desktop = try String(contentsOf: repository.appendingPathComponent("skins/tdesktop/components/MenuRowFrame.loom"), encoding: .utf8)
         let names = try documentNames(#""(menu_(?!animations")\w*[a-z0-9])""#)
         XCTAssertGreaterThan(names.count, 50)
-        XCTAssertEqual(names.filter { TelegramVectorIcons.table?.contains($0) != true && !animations.contains("\"name\": \"\($0)\"") && !desktop.contains("\"\($0)\": ") }.sorted(), [])
+        XCTAssertEqual(names.filter { TelegramVectorIcons.table?.contains($0) != true && !animations.contains("\"name\": \"\($0)\"") }.sorted(), [])
+        XCTAssertEqual(try documentNames(#""icon": "(menu_\w*[a-z0-9])""#).filter { !animations.contains("\"name\": \"\($0)\"") }.sorted(), [])
         XCTAssertEqual(try documentNames(#"(?:glyph(?:Entry|Danger)|check|listItem)\([^\n]*?"(\w+_\w*[A-Za-z0-9])""#).filter { TelegramThemeImage(rawValue: $0) == nil }.sorted(), [])
     }
 

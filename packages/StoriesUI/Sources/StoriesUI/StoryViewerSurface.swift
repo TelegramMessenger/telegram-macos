@@ -361,15 +361,15 @@ enum StoryTooltipSource {
 public enum StoryViewerLoomLibrary {
     static func navigationTakesHit(at point: NSPoint, in view: LoomView) -> Bool {
         ["prevButton", "nextButton"].contains { id in
-            guard let target = view.element(id: id) else { return false }
-            return view.rect(of: target).contains(point)
+            return view.pageRect(id: id)?.contains(point) == true
         }
     }
 
     private static func present(_ context: any AccountContextProtocol, storyContent: StoryContentContext, peerId: PeerId,
                                 initial: StoryInitialIndex?, origin: AnalyticsContext) {
         let session = Session(context: context, stories: storyContent, initialId: initial, analyticsContext: origin.restricting(peerId: peerId))
-        LoomScreens.present("stories.viewer", context: context, native: ["session": session, "analyticsContext": session.analyticsOrigin], style: .background)
+        let viewer = LoomScreens.present("stories.viewer", context: context, native: ["session": session, "analyticsContext": session.analyticsOrigin], style: .background)
+        LoomModals.darkStages.add(viewer)
     }
 
     static func showStories<Context: AccountContextProtocol>(context: Context, isHidden: Bool, initialId: StoryInitialIndex?, singlePeer: Bool, analyticsContext: AnalyticsContext?) {
@@ -1476,9 +1476,9 @@ public enum StoryViewerLoomLibrary {
             chatSession.toggleSendAs = { [weak interactions = self.interactions] peerId in
                 interactions?.presentation.mediaCall?.call?.setDefaultSendAs(peerId)
             }
-            chatSession.sendAppFile = { [weak self] file, _, _, _, _, _, _ in self?.handleSendStoryFile(file: file, inheritedContext: nil, stickerRequest: nil) }
-            chatSession.sendAppFileWithContext = { [weak self] file, _, _, _, _, _, _, inheritedContext in
-                self?.handleSendStoryFile(file: file, inheritedContext: inheritedContext, stickerRequest: nil)
+            chatSession.sendAppFile = { [weak self] file, silent, _, _, _, _, _ in self?.handleSendStoryFile(file: file, silent: silent, inheritedContext: nil, stickerRequest: nil) }
+            chatSession.sendAppFileWithContext = { [weak self] file, silent, _, _, _, _, _, _, inheritedContext in
+                self?.handleSendStoryFile(file: file, silent: silent, inheritedContext: inheritedContext, stickerRequest: nil)
             }
             chatSession.sendCreatedStickerWithAnalytics = { [weak self] file, inheritedContext, stickerRequest in
                 guard let self else { stickerRequest?.end(); return }
@@ -1565,14 +1565,14 @@ public enum StoryViewerLoomLibrary {
                 guard let view, let event = Platform.current.input.currentEvent else { openForce(); return }
                 guard let playback = self?.playback else { return }
                 _ = (playback.peer(peerId) |> deliverOnMainQueue).start(next: { [weak self, weak view] peer, about in
-                    guard let view, let runtime = self?.hostScreen?.loomView?.runtime else { return }
-                    runtime.set("avatarMenuRows", .null)
-                    guard runtime.handle("planAvatarMenu", [.record([
+                    guard let view, let pageClient = self?.hostScreen?.loomView else { return }
+                    pageClient.set("avatarMenuRows", .null)
+                    guard pageClient.dispatch("planAvatarMenu", [.record([
                         "title": .string(peer._asPeer().displayTitle),
                         "username": peer.addressName.map(Value.string) ?? .null,
                         "about": .string(about),
                         "isChannel": .bool(peer._asPeer().isChannel),
-                    ])]), let rows = runtime.value(of: "avatarMenuRows") else { return }
+                    ])]), let rows = pageClient.value(of: "avatarMenuRows") else { return }
                     let items = LoomMenuHost.items(rows, custom: { fields in
                         guard fields["custom"]?.text == "avatar",
                               let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil else { return [] }
@@ -1689,6 +1689,7 @@ public enum StoryViewerLoomLibrary {
         func deactivateMediaArea() { current?.hideMediaAreaViewer() }
         func showTooltipText(_ text: String, _ animation: String) { showTooltip(.tooltip(text, animation)) }
         func sendMessage(_ peerId: PeerId, _ id: Int32) {
+            guard !chatSession.holdsSending() else { return }
             handleSendText(input: interactions.presentation.input, peerId: peerId, id: id, source: .text, stars: interactions.presentation.messageStarPrice, inheritedContext: captureStoryReplyContext(peerId))
         }
 
@@ -2025,7 +2026,7 @@ public enum StoryViewerLoomLibrary {
         }
 
         func storyContextMenu(_ story: StoryContentItem) -> StoryMenuPlan? {
-            guard let peer = story.peer, let runtime = hostScreen?.loomView?.runtime else { return nil }
+            guard let peer = story.peer, let pageClient = hostScreen?.loomView else { return nil }
             let presentation = interactions.presentation
             let mine = peer.id == context.peerId
             let protected = story.storyItem.isForwardingDisabled
@@ -2042,8 +2043,8 @@ public enum StoryViewerLoomLibrary {
                 "archived": .bool(peer._asPeer().storyArchived), "delete": .bool(channel?.hasPermission(.deleteStories) == true),
                 "ownItem": .bool(story.storyItem.isMy),
             ]
-            runtime.set("storyMenuRows", .null)
-            guard runtime.handle("planStoryMenu", [.record(flags)]), let rows = runtime.value(of: "storyMenuRows"), !rows.isNull else { return nil }
+            pageClient.set("storyMenuRows", .null)
+            guard pageClient.dispatch("planStoryMenu", [.record(flags)]), let rows = pageClient.value(of: "storyMenuRows"), !rows.isNull else { return nil }
 
             let copyLinkAction = makeCopyLinkAction()
             let shareAction = makeShareAction()
@@ -2113,7 +2114,7 @@ public enum StoryViewerLoomLibrary {
             }, onOpenConfirmation: onOpenConfirmation, onCancelConfirmation: onCancelConfirmation, onEnd: onEnd)
         }
 
-        private func handleSendStoryFile(file: TelegramMediaFile, inheritedContext: AnalyticsContext?, stickerRequest: AnalyticsStickerSendRequest?) {
+        private func handleSendStoryFile(file: TelegramMediaFile, silent: Bool = false, inheritedContext: AnalyticsContext?, stickerRequest: AnalyticsStickerSendRequest?) {
             guard !closed, let peerId = interactions.presentation.entryId, let id = interactions.presentation.storyId else {
                 stickerRequest?.end()
                 return
@@ -2131,8 +2132,8 @@ public enum StoryViewerLoomLibrary {
                            onOpenConfirmation: { stickerRequest?.step(.openConfirmation) },
                            onCancelConfirmation: { stickerRequest?.step(.cancelConfirmation); stickerRequest?.cancel() },
                            onEnd: { stickerRequest?.end() }) { origin, finish in
-                let submission = stickerRequest?.commit(scheduled: false, silent: false)
-                _ = origin.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), sendPaidMessageStars: slice?.additionalPeerData.paidMessage, observedResult: { expectedCount, ids in
+                let submission = stickerRequest?.commit(scheduled: false, silent: silent)
+                _ = origin.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), silent: silent, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, observedResult: { expectedCount, ids in
                     submission?.complete {
                         guard expectedCount == 1, ids.count == 1 else { return nil }
                         return ids[0] != nil ? .accepted : .terminalFailure(.enqueueRejected)
@@ -2153,12 +2154,9 @@ public enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             guard interactions.presentation.mediaCall == nil else { journey?.discard(); return }
 
-            let updated = pickedFiles(urls) { [context] in LoomAppUI.infoAbove($0, for: context.hostWindow) }
-            guard !updated.isEmpty else { journey?.fail(urls.isEmpty ? .emptySelection : .missingFiles); return }
-            if updated.count < urls.count { journey?.blocked(.missingFiles) }
-            journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
+            journey?.selected(count: urls.count, mode: asMedia ? .media : .file)
             guard let controller = LoomScreens.modal("media.preview_sender", context: context, state: ["asMedia": .bool(asMedia), "storyAttachment": true],
-                native: ["interaction": chatSession, "urls": updated, "caption": caption as Any, "presentation": darkAppearance, "analyticsContext": analyticsContext]),
+                native: ["interaction": chatSession, "urls": urls, "caption": caption as Any, "presentation": darkAppearance, "analyticsContext": analyticsContext]),
                   StoriesHooks.bindPreviewSendValidation(controller, { [weak self] in self?.closed == false && replyIsCurrent() }) else { journey?.discard(); return }
             if let journey { StoriesHooks.attachPreviewJourney(controller, journey) }
             LoomScreens.present(controller, for: context.hostWindow)
@@ -2263,7 +2261,7 @@ public enum StoryViewerLoomLibrary {
                 journey?.restrict(to: origin)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                chatSession.showSelectedFiles(result, asMedia: asMedia, analyticsContext: origin, journey: journey)
+                chatSession.showPreviewSender(result.map { URL(fileURLWithPath: $0, isDirectory: false) }, asMedia, nil, analyticsContext: origin, journey: journey)
             })
         }
     }

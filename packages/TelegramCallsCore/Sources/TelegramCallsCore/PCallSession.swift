@@ -269,6 +269,7 @@ public class PCallSession {
         let window = self.alertWindow
         requestMicroAccessDisposable.set((requestMicrophonePermission() |> deliverOnMainQueue).start(next: { [weak self] access in
             if access {
+                if self?.incomingConferenceSource == nil, !hasMicrophone(), let window { CallsCoreHooks.shared.notice(window, "noMicrophone", [], { _ in }) }
                 self?.acceptAfterAccess()
             } else if let window {
                 CallsCoreHooks.shared.notice(window, "microphoneDenied", [], { [weak self] answer in

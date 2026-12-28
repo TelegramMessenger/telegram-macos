@@ -3,8 +3,12 @@ import XCTest
 import LoomTelegram
 @testable import LoomCompiler
 @testable import LoomCore
-@testable import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 @testable import LoomTools
+
+func uiFixture(_ name: String) throws -> String {
+    try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Fixtures/\(name).loom"), encoding: .utf8)
+}
 
 final class FakeImageSource: LoomImageSource {
     struct Load {
@@ -55,17 +59,19 @@ final class ImageSourceTests: XCTestCase {
     let single = """
     state name = "peer:1"
     state show = true
-    VStack { if show { Image(name).frame(width: 32, height: 32) } }
+    VStack { if show { Image(name).frame(width: 32, height: 32).id("photo") } }
     """
 
-    func imageLayers(_ view: LoomView) -> [ImageLayer] {
-        var out: [ImageLayer] = []
-        func visit(_ e: Element) {
-            if e.kind == .image, let l = e.renderObject as? ImageLayer, l.superlayer != nil { out.append(l) }
-            e.children.forEach(visit)
+    func imageLayers(_ view: LoomView) -> [CALayer] {
+        let images = view.elements(where: { $0.kind == .image })
+        let layers: [CALayer]
+        if images.contains(where: { $0.style.id == "photo" }) {
+            layers = paintLayers(view, "photo")
+        } else {
+            layers = ["deleteSelected", "forwardSelected"].flatMap { paintLayers(view, $0) }.filter { $0.contents != nil }
         }
-        visit(view.runtime.root)
-        return out
+        XCTAssertEqual(layers.count, images.count)
+        return layers.filter { $0.superlayer != nil }
     }
 
     func make(_ source: String, _ images: LoomImageSource?, height: CGFloat = 300) throws -> LoomView {
@@ -80,9 +86,9 @@ final class ImageSourceTests: XCTestCase {
         let view = try make(single, source)
         let layers = imageLayers(view)
         XCTAssertEqual(layers.count, 1)
-        XCTAssertTrue((layers[0].contents as! CGImage) === FakeImageSource.image("peer:1"))
+        XCTAssertTrue(try XCTUnwrap(layers.first?.contents) as AnyObject === FakeImageSource.image("peer:1"))
         XCTAssertEqual(source.loads.count, 1)
-        XCTAssertEqual(source.loads[0].size, CGSize(width: 32, height: 32))
+        XCTAssertEqual(try XCTUnwrap(source.loads.first).size, CGSize(width: 32, height: 32))
         XCTAssertFalse(ImageLayer.cache.keys.contains { $0.name.hasPrefix("peer:") }, "source images stay out of the shared registry cache")
     }
 
@@ -151,32 +157,30 @@ final class ImageSourceTests: XCTestCase {
         let source = FakeImageSource()
         source.synchronous = false
         let view = try make(single, source)
-        let layer = imageLayers(view)[0]
+        let layer = try XCTUnwrap(imageLayers(view).first)
         XCTAssertNil(layer.contents)
-        source.loads[0].update(FakeImageSource.image("peer:1"), true)
-        XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:1"))
+        try XCTUnwrap(source.loads.first).update(FakeImageSource.image("peer:1"), true)
+        XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:1"))
         XCTAssertNotNil(layer.animation(forKey: "contents"))
-        source.loads[0].update(FakeImageSource.image("peer:photo"), false)
-        XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:photo"), "a source may deliver again, for example a photo after the letters")
+        try XCTUnwrap(source.loads.first).update(FakeImageSource.image("peer:photo"), false)
+        XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:photo"), "a source may deliver again, for example a photo after the letters")
     }
 
     func testSourceSeesTheShownImageAndCanKeepItUntilTheNextArrives() throws {
         let source = FakeImageSource()
         let view = try make(single, source)
-        let layer = imageLayers(view)[0]
+        let layer = try XCTUnwrap(imageLayers(view).first)
         source.synchronous = false
         source.keepsShown = true
-        view.runtime.set("name", .string("peer:22"))
-        view.updateNow()
-        XCTAssertNil(source.shown[0])
-        XCTAssertTrue(source.shown[1] === FakeImageSource.image("peer:1"))
+        view.setAndUpdate("name", .string("peer:22"))
+        XCTAssertNil(try XCTUnwrap(source.shown.first))
+        XCTAssertTrue(try XCTUnwrap(source.shown.dropFirst().first) === FakeImageSource.image("peer:1"))
         XCTAssertNil(LoomImageLoad.shownImage)
-        XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:1"), "no blank frame while the next image renders")
-        source.loads[1].update(FakeImageSource.image("peer:22"), false)
-        XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:22"))
+        XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:1"), "no blank frame while the next image renders")
+        try XCTUnwrap(source.loads.dropFirst().first).update(FakeImageSource.image("peer:22"), false)
+        XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:22"))
         source.keepsShown = false
-        view.runtime.set("name", .string("peer:333"))
-        view.updateNow()
+        view.setAndUpdate("name", .string("peer:333"))
         XCTAssertNil(layer.contents, "a source that does not deliver the shown image still clears it")
     }
 
@@ -184,23 +188,21 @@ final class ImageSourceTests: XCTestCase {
         let source = FakeImageSource()
         source.synchronous = false
         let view = try make(single, source)
-        view.runtime.set("name", .string("peer:22"))
-        view.updateNow()
+        view.setAndUpdate("name", .string("peer:22"))
         XCTAssertEqual(source.cancelled, ["peer:1"])
         XCTAssertEqual(source.loads.map(\.name), ["peer:1", "peer:22"])
-        let layer = imageLayers(view)[0]
-        source.loads[0].update(FakeImageSource.image("peer:1"), false)
+        let layer = try XCTUnwrap(imageLayers(view).first)
+        try XCTUnwrap(source.loads.first).update(FakeImageSource.image("peer:1"), false)
         XCTAssertNil(layer.contents, "a cancelled request cannot paint")
-        source.loads[1].update(FakeImageSource.image("peer:22"), false)
-        XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:22"))
+        try XCTUnwrap(source.loads.dropFirst().first).update(FakeImageSource.image("peer:22"), false)
+        XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:22"))
     }
 
     func testRemovedImageCancelsItsRequest() throws {
         let source = FakeImageSource()
         let view = try make(single, source)
         XCTAssertEqual(source.live, 1)
-        view.runtime.set("show", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("show", .bool(false))
         XCTAssertEqual(source.live, 0)
         XCTAssertEqual(source.cancelled, ["peer:1"])
     }
@@ -208,7 +210,7 @@ final class ImageSourceTests: XCTestCase {
     func testRetiredImageEndsItsRequestWhenItsFadeEnds() throws {
         let source = FakeImageSource()
         let view = try make(single, source)
-        let layer = imageLayers(view)[0]
+        let layer = try XCTUnwrap(imageLayers(view).first)
         view.runtime.set("show", .bool(false))
         view.updateForReorder(animation: 0.1, curve: nil)
         XCTAssertNotNil(layer.animation(forKey: "retire"))
@@ -225,11 +227,11 @@ final class ImageSourceTests: XCTestCase {
         let view = try make(single, source)
         source.synchronous = false
         view.theme = .dark
-        let layer = imageLayers(view)[0]
-        XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:1"), "no blank frame while the source reloads")
+        let layer = try XCTUnwrap(imageLayers(view).first)
+        XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:1"), "no blank frame while the source reloads")
         XCTAssertTrue(view.renderer.imageHandoff.isEmpty)
         source.loads.last!.update(FakeImageSource.image("peer:dark"), false)
-        XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:dark"))
+        XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:dark"))
     }
 
     func testNamesTheSourceDoesNotOwnUseTheRegistry() throws {
@@ -237,33 +239,18 @@ final class ImageSourceTests: XCTestCase {
         var theme = LoomTheme.light
         let icon = FakeImageSource.image("icon")
         theme.images = { $0 == "icon.x" ? icon : nil }
-        let view = LoomView(document: try LoomCompiler.compile("VStack { Image(\"icon.x\") }"), theme: theme, frame: NSRect(x: 0, y: 0, width: 200, height: 200), images: source)
+        let view = LoomView(document: try LoomCompiler.compile("VStack { Image(\"icon.x\").id(\"photo\") }"), theme: theme, frame: NSRect(x: 0, y: 0, width: 200, height: 200), images: source)
         view.updateNow()
         XCTAssertTrue(source.loads.isEmpty)
-        XCTAssertTrue((imageLayers(view)[0].contents as! CGImage) === icon)
+        XCTAssertTrue(try XCTUnwrap(imageLayers(view).first?.contents) as AnyObject === icon)
     }
 
     func testSourceSetLaterRepaints() throws {
         let view = try make(single, nil)
         let source = FakeImageSource()
         view.images = source
-        XCTAssertTrue((imageLayers(view)[0].contents as! CGImage) === FakeImageSource.image("peer:1"))
+        XCTAssertTrue(try XCTUnwrap(imageLayers(view).first?.contents) as AnyObject === FakeImageSource.image("peer:1"))
     }
-
-    let list = """
-    state count = 4000
-    ScrollView {
-        List(spacing: 0) {
-            for i in range(count) {
-                HStack(spacing: 0) {
-                    Image("peer:\\(i)").frame(width: 36, height: 36)
-                    VStack(spacing: 1, alignment: .leading) { Text("Peer \\(i)").font(size: 14, weight: "medium"); Text("last seen recently").color(.secondary) }.padding(leading: 10)
-                    Spacer()
-                }.padding(h: 14).frame(height: 50).onTap { emit("open", i) }
-            }
-        }
-    }
-    """
 
     func pumpIdle(_ view: LoomView) {
         for _ in 0..<20 { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002)) }
@@ -271,7 +258,7 @@ final class ImageSourceTests: XCTestCase {
 
     func testFlattenedRowsKeepOneImageLayerOverTheBitmap() throws {
         let source = FakeImageSource()
-        let view = try make(list, source, height: 600)
+        let view = try make(uiFixture("image-list"), source, height: 600)
         pumpIdle(view)
         var rows = 0
         func visit(_ e: Element) {
@@ -292,19 +279,7 @@ final class ImageSourceTests: XCTestCase {
 
     func testFlattenedSiblingAfterASourceImageDrawsAboveIt() throws {
         let source = FakeImageSource()
-        let view = try make("""
-        ScrollView {
-            List(spacing: 0) {
-                for i in range(3) {
-                    ZStack(alignment: .topLeading) {
-                        Image("peer:\\(i)").frame(width: 36, height: 36).margin(leading: 10, top: 7)
-                        Text("Peer \\(i)").margin(leading: 56, top: 10)
-                        if i != 1 { Circle().frame(width: 12, height: 12).fill("#ff0000").margin(leading: 38, top: 35) }
-                    }.frame(height: 50).fillWidth()
-                }
-            }
-        }
-        """, source, height: 300)
+        let view = try make(uiFixture("image-online"), source, height: 300)
         pumpIdle(view)
         var rows: [FlatLayer] = []
         func visit(_ e: Element) {
@@ -387,7 +362,7 @@ final class ImageSourceTests: XCTestCase {
 
     func testScrollingAwayReleasesRequestsAndLayers() throws {
         let source = FakeImageSource()
-        let view = try make(list, source, height: 600)
+        let view = try make(uiFixture("image-list"), source, height: 600)
         pumpIdle(view)
         let scroll = view.firstScroll()!
         for step in [900.0, -900] {
@@ -424,5 +399,120 @@ final class TrustedFirstRenderTests: XCTestCase {
         func visit(_ e: Element) { if e.kind == .image { names.append(e.style.image) }; e.children.forEach(visit) }
         visit(view.runtime.root)
         XCTAssertEqual(names, ["proxyqr:tg://socks?server=1.2.3.4"])
+    }
+}
+
+final class ScrollMarksTests: XCTestCase {
+    func testStableChatRows() throws { try check("ChatListUI", "chatlist.list", prefix: "c") }
+    func testStableChatHistoryRows() throws { try check("ChatUI", "chat.history.list.drawn", prefix: "m") }
+
+    private func check(_ package: String, _ screen: String, prefix: String) throws {
+        let saved = LoomRustPage.isOn
+        LoomRustPage.isOn = true
+        defer { LoomRustPage.isOn = saved }
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../\(package)/Sources/\(package)/Loom/\(screen).loomb").standardizedFileURL
+        let document = try Document(data: LoomScreenBuild.binary(at: file, profile: .telegram), limits: .bundled)
+        let history = prefix == "m"
+        let rows = (0..<24).map { i -> Value in
+            if history { return .record(["k": .int(i), "h": .int(70), "r": .int(1)]) }
+            let mark = i % 6
+            return .record([
+                "id": .string("c\(i)"), "kind": .string("chat"), "peerId": .string("\(i)"), "avatar": .string("peer:\(i)"),
+                "title": .string("Chat \(i)"), "titleColor": .string("text"), "date": .string("09:30"), "senderName": .string(""),
+                "text": .list([.record(["text": .string("See you later")])]), "typing": .string(""), "badge": .string(mark == 5 ? "3" : ""),
+                "tags": .list([]), "timer": .string(mark == 0 ? "1M" : ""), "topicIcon": .string(""), "topic": .string(""), "inset": .int(70),
+                "community": .bool(mark == 1 || mark == 4), "stack": .bool(mark == 1 || mark == 4), "online": .bool(mark == 2), "mention": .bool(mark == 5),
+                "ring": .string(mark == 3 ? "chatlist-ring:3:2:0" : mark == 4 ? "chatlist-ring:3:2:0f" : ""), "pinned": .bool(i == 0), "canMove": .bool(i == 0)
+            ])
+        }
+        let list = Value.record(["width": .int(380), "head": .list([]), "pinned": .list([rows[0]]), "rest": .list(Array(rows.dropFirst()))])
+        for scale: CGFloat in [1, 2] {
+            for var theme in [LoomTheme.light, .dark] {
+                theme.images = { FakeImageSource.image($0) }
+                var context = LoomUIContext(theme: theme, localize: { $0 })
+                context.libraries = LoomTelegramLibraries.registry()
+                if history {
+                    context.libraries.implement("app.rowData") { args in
+                        .record(["list": .bool(true), "tx": .int(0), "ty": .int(0), "dx": .int(320), "dy": .int(40),
+                            "time": .list([.record(["text": .string("14:30"), "size": .int(11), "color": .string("grayText")])]),
+                            "boxes": .list([.record(["x": .int(20), "y": .int(8), "w": .int(260), "h": .int(54), "r": .int(5), "c": .string("accent@0.1")])]),
+                            "parts": .list([.record(["s": .list([.record(["text": .string("Message \(args.first?.asInt ?? -1)"), "size": .int(13), "color": .string("accent")])]), "x": .int(30), "y": .int(16)])])])
+                    }
+                }
+                let view = LoomView(document: document, context: context, initialState: ["rows": history ? .list(rows) : list],
+                                    frame: CGRect(x: 0, y: 0, width: 380, height: 540), images: FakeImageSource(), trust: .app, startsSources: false, rendersInitially: false)
+                let window = makeTestWindow(showing: view)
+                defer { closeTestWindow(window, detach: true) }
+                window.orderFrontRegardless()
+                view.setDeveloperRasterScale(scale)
+                view.updateNow()
+                XCTAssertEqual(view.themeScale, scale)
+                try scroll(view, ids: rows.indices.map { prefix + String($0) }, history: history)
+            }
+        }
+    }
+
+    private func scroll(_ view: LoomView, ids: [String], history: Bool) throws {
+        let page = try XCTUnwrap(view.rustPage), scroll = try XCTUnwrap(view.firstScroll()), motion = view.layerScrollMotion
+        if history { motion.place(scroll, 0) }
+        func commit() {
+            page.flushPendingSync()
+            view.layer?.sublayers?.forEach { $0.layoutIfNeeded() }
+            LoomShaders.refresh()
+            CATransaction.flush()
+        }
+        commit()
+        if !history {
+            for mark in ["folder-drag-mark-timer-c0", "community-c1", "folder-drag-mark-online-c2", "avatar-c3", "avatar-c4", "badges-c5"] {
+                XCTAssertFalse(page.layers(id: mark).isEmpty, mark)
+            }
+        }
+        LoomRedrawMarks.show(true)
+        defer { LoomRedrawMarks.show(false) }
+        typealias Sample = (layer: CALayer, look: LayerLook, shadow: CGPath?)
+        var previous = [String: [Sample]]()
+        func sample() {
+            commit()
+            XCTAssertTrue(page.isLive)
+            var next = [String: [Sample]]()
+            for (i, id) in ids.enumerated() {
+                let top = CGFloat(70 * i) - scroll.scrollPosition
+                guard top < view.bounds.height, top + 70 > 0 else { continue }
+                let samples: [Sample] = paintLayers(view, id, includingMasks: true).map { ($0, LayerLook($0), $0.shadowPath) }
+                XCTAssertFalse(samples.isEmpty, id)
+                next[id] = samples
+                guard let old = previous[id] else { continue }
+                XCTAssertEqual(samples.count, old.count, id)
+                for (a, b) in zip(old, samples) {
+                    func label() -> String { "\(id) \(b.layer) at \(scroll.scrollPosition)" }
+                    XCTAssertIdentical(a.layer, b.layer, label())
+                    XCTAssertIdentical(a.shadow, b.shadow, label())
+                    XCTAssertIdentical(a.look.path, b.look.path, label())
+                    XCTAssertEqual(a.look, b.look, label())
+                    XCTAssertFalse(LoomRedrawMarks.drawn.contains(ObjectIdentifier(b.layer)), "display \(label())")
+                }
+            }
+            XCTAssertGreaterThanOrEqual(next.count, 7)
+            if !previous.isEmpty { XCTAssertFalse(Set(next.keys).isDisjoint(with: previous.keys)) }
+            previous = next
+            LoomRedrawMarks.look(isFirst: true)
+        }
+        sample()
+        for y: CGFloat in [1, 1.5, 8.8, 48.8, -24.5, 0] {
+            if y > 0 { view.scroll(scroll, toOffset: y, animated: false) } else { motion.place(scroll, y) }
+            XCTAssertEqual(scroll.scrollPosition, y, accuracy: 0.001)
+            sample()
+        }
+        var now = CACurrentMediaTime()
+        motion.glide.now = { now }
+        XCTAssertTrue(motion.startPhysicsGlide(scroll, velocity: 2600))
+        defer { motion.stopGlide(touching: true) }
+        for _ in 1...30 {
+            now += 1.0 / 120
+            XCTAssertTrue(motion.tickGlide())
+            sample()
+        }
+        XCTAssertGreaterThan(scroll.scrollPosition, 300)
     }
 }

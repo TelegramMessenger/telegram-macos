@@ -71,7 +71,7 @@ open class SharedAccountCore {
 
     public func releaseDatabaseMemory(keepingPrimary: Bool = false) { openAccounts.releaseMemory(keepingPrimary: keepingPrimary) }
 
-    public func beginNewAuth(testingEnvironment: Bool) { openAccounts.beginSignIn(testing: testingEnvironment) }
+    open func beginNewAuth(testingEnvironment: Bool) { openAccounts.beginSignIn(testing: testingEnvironment) }
 
     public func getLaunchActionOnce(for accountId: AccountRecordId) -> LaunchNavigation? {
         assert(Queue.mainQueue().isCurrent())

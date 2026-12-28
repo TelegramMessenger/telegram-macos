@@ -28,9 +28,11 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     private let groupCalls = Promise<GroupCallContext?>(nil)
     private let player = Atomic<InlineAudioPlayer?>(value: nil)
     private let playing = ValuePromise<APController?>(nil)
+    private var afterCall: [() -> Void] = []
 
     open var openWindows: [any AppAccountContext] { [] }
     let mainWindowOpened = ValuePipe<any AppAccountContext>()
+    weak var mainContext: (any AppAccountContext)?
     public private(set) lazy var lock = AppLock(self)
     public var lockState: AppLockState { lock.state }
     public var lockStates: Signal<AppLockState, NoError> { lock.states }
@@ -41,6 +43,21 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
             Logger.shared.logToFile = (transaction.getSharedData(SharedDataKeys.loggingSettings)?.get(LoggingSettings.self) ?? .defaultSettings).logToFile
             Logger.shared.redactSensitiveData = true
         }.start()
+    }
+
+    /// Another account takes the main window's pages away (a new one once it has signed in), so the page on top asks first what leaving it asks: a recording, typed input.
+    open override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
+        if openAccounts.state?.primary?.id != id, asksBeforeLeaving(then: { [weak self] in self?.switchToAccount(id: id, action: action) }) { return }
+        super.switchToAccount(id: id, action: action)
+    }
+
+    open override func beginNewAuth(testingEnvironment: Bool) {
+        if asksBeforeLeaving(then: { [weak self] in self?.beginNewAuth(testingEnvironment: testingEnvironment) }) { return }
+        super.beginNewAuth(testingEnvironment: testingEnvironment)
+    }
+
+    private func asksBeforeLeaving(then leave: @escaping () -> Void) -> Bool {
+        (mainContext?.bindings.rootNavigation().controller as? LoomScreenController)?.asksBeforeLeaving(then: leave) == true
     }
 
     open override func baseSettingsChanged() { applyEffects() }
@@ -64,7 +81,20 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public func accountContext(for id: AccountRecordId) -> (any AccountContextProtocol)? { openWindows.first { $0.account.id == id } }
     public func getCrossInlinePlayer() -> InlineAudioPlayer? { player.with { $0 } }
     public func getAudioPlayer() -> APController? { getCrossInlinePlayer()?.controller }
-    private func dropDevicesWithoutCall() { if getCrossAccountCallSession() == nil, getCrossAccountGroupCall() == nil { _ = devices.swap(nil) } }
+    private func dropDevicesWithoutCall() {
+        guard !hasActiveCall else { return }
+        _ = devices.swap(nil)
+        let resume = afterCall
+        afterCall = []
+        resume.forEach { $0() }
+    }
+
+    private func quietForCall() {
+        if let music = getAudioPlayer(), music.pause() {
+            afterCall.append { [weak self, weak music] in if let music, self?.getAudioPlayer() === music { _ = music.play() } }
+        }
+        afterCall.append(pauseGalleryVideo())
+    }
 
     public func closeCallWindowModals() {
         if let window = peerCall?.window { LoomModals.closeAll(in: window) }
@@ -81,12 +111,14 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
 
     open func showCall(with call: PCallSession) {
         _ = session.swap(call)
+        quietForCall()
         openWindows.forEach { showNavigationCall(call, in: $0) }
     }
 
     public func showGroupCall(with call: GroupCallContext) {
         openWindows.forEach { showNavigationCall(call, in: $0) }
         _ = groupCall.swap(call)
+        quietForCall()
     }
 
     public func showRunning(in context: any AppAccountContext) {

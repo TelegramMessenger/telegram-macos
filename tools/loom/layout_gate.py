@@ -2,6 +2,7 @@ import argparse
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -10,6 +11,9 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from native_bash import wrapper_command
+
 BASELINE = ROOT / "tools/loom/layout-baseline.json"
 
 
@@ -20,9 +24,10 @@ def git(*args):
 def changed_screens(base):
     names = git("diff", "--no-renames", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
     paths = set()
-    for name in names.decode().split("\0"):
-        if "/Loom/" not in name or not name.startswith("packages/"):
+    for raw in names.split(b"\0"):
+        if b"/Loom/" not in raw or not raw.startswith(b"packages/"):
             continue
+        name = os.fsdecode(raw)
         for suffix in [".mock.json", ".mock.loom", ".test.loom", ".budget.json", ".loom"]:
             if name.endswith(suffix):
                 screen = ROOT / (name[:-len(suffix)] + ".loom")
@@ -58,8 +63,7 @@ def baseline():
 def loom_binary():
     if os.environ.get("LOOM_BIN"):
         return os.environ["LOOM_BIN"]
-    script = str(ROOT / "tools/loom/loom")
-    command = ["bash", script, "--print-bin-path"] if os.name == "nt" else [script, "--print-bin-path"]
+    command = wrapper_command(ROOT / "tools/loom/loom", "--print-bin-path")
     return subprocess.check_output(command, cwd=ROOT, text=True, encoding="utf-8").strip()
 
 
@@ -79,7 +83,14 @@ def is_module(binary, file):
         return False
     env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
     result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return result.returncode != 0 and "no views" in result.stdout + result.stderr
+    if result.returncode == 0:
+        return False
+    try:
+        report = json.loads(result.stdout)
+    except ValueError:
+        return False
+    error = report.get("error") if isinstance(report, dict) else None
+    return report.get("ok") is False and isinstance(error, str) and re.match(r"^\d+:\d+:\s*no views\b", error) is not None
 
 
 def render(binary, file, skin, root=ROOT):
@@ -97,7 +108,7 @@ def render(binary, file, skin, root=ROOT):
 def previous(file, base, directory):
     relative = file.relative_to(ROOT)
     if not git("ls-tree", base, "--", relative.as_posix()):
-        moves = git("diff", "-M100%", "--diff-filter=R", "--name-status", "-z", base, "--", "*.loom").decode().split("\0")
+        moves = [os.fsdecode(part) for part in git("diff", "-M100%", "--diff-filter=R", "--name-status", "-z", base, "--", "*.loom").split(b"\0")]
         old = dict(zip(moves[2::3], moves[1::3])).get(relative.as_posix())
         if not old or Path(old).name != file.name:
             return None

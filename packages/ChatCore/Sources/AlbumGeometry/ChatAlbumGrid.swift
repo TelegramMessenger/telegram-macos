@@ -28,6 +28,10 @@ public struct ChatAlbumGrid {
             let ratio = size.width / size.height
             aspectRatio = preview || !ratio.isFinite || ratio <= 0 ? 1 : ratio
         }
+
+        fileprivate init(aspectRatio: CGFloat, layoutFrame: CGRect, corners: Corners) {
+            (self.aspectRatio, self.layoutFrame, self.corners) = (aspectRatio, layoutFrame, corners)
+        }
     }
 
     public static func batches<Item>(_ items: [Item], joined: (Item, Item) -> Bool) -> [Range<Int>] {
@@ -44,19 +48,20 @@ public struct ChatAlbumGrid {
     public let cells: [Cell]
     public let size: CGSize
 
-    public init(sizes: [CGSize], maxSize: CGSize, spacing: CGFloat, minWidth: CGFloat = 0, preview: Bool = false, scale: CGFloat) {
-        var input = [Double(maxSize.width), Double(maxSize.height), Double(spacing), Double(minWidth), preview ? 1 : 0, Double(scale)]
-        input.reserveCapacity(6 + sizes.count * 2)
-        for size in sizes { input.append(Double(size.width)); input.append(Double(size.height)) }
-        var output = [Double](repeating: 0, count: 2 + sizes.count * 5)
-        let done = telegram_album_grid(0, input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE
-        size = done ? CGSize(width: output[0], height: output[1]) : CGSize()
-        var cells = done ? sizes.map { Cell(size: $0, preview: preview) } : []
-        for index in cells.indices {
-            let at = 2 + index * 5
-            cells[index].layoutFrame = CGRect(x: output[at], y: output[at + 1], width: output[at + 2], height: output[at + 3])
-            cells[index].corners = Corners(rawValue: UInt(output[at + 4]))
+    public init(sizes: [CGSize], maxSize: CGSize, spacing: CGFloat, minWidth minimumWidth: CGFloat = 0, preview: Bool = false, scale: CGFloat) {
+        if sizes.isEmpty { (cells, size) = ([], CGSize()); return }
+        var input = [Double(maxSize.width), Double(maxSize.height), Double(spacing), Double(minimumWidth), Double(scale)]
+        input.reserveCapacity(5 + sizes.count * 2)
+        for item in sizes { input.append(Double(item.width)); input.append(Double(item.height)) }
+        var output = [Double](repeating: 0, count: 2 + sizes.count * 6)
+        guard telegram_album_grid(preview ? 1 : 0, input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else {
+            (cells, size) = ([], CGSize()); return
         }
-        self.cells = cells
+        size = CGSize(width: CGFloat(output[0]), height: CGFloat(output[1]))
+        cells = (0 ..< sizes.count).map { index in
+            let at = 2 + index * 6
+            let frame = CGRect(origin: CGPoint(x: output[at + 1], y: output[at + 2]), size: CGSize(width: output[at + 3], height: output[at + 4]))
+            return Cell(aspectRatio: CGFloat(output[at]), layoutFrame: frame, corners: Corners(rawValue: UInt(output[at + 5])))
+        }
     }
 }

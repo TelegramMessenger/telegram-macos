@@ -352,8 +352,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.updateEmptyHistory(historyView?.theme ?? theme)
     }
 
-    public func pageResized(_ size: NSSize) {}
-
     public func pageLoaded() {
         guard let page, chatView == nil else { return }
         Platform.current.glass.beginRecording()
@@ -366,8 +364,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let context = self.context
         let chatInteraction = self.chatInteraction
         let mode = self.mode
-
-        let peerId: PeerId = self.chatInteraction.peerId
 
         let customChatContents = chatInteraction.mode.customChatContents
         let plainLayout = prefersPlainLayout
@@ -584,14 +580,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                       !isChannelPost || navigation.controller === self.page else { return }
                 ChatController.binding(controller)?.applyHiddenChatsCommentsFloor()
                 navigation.push(controller)
-            }, error: { error in
+            }, error: { _ in
                 setThreadLoading(nil)
                 currentThreadId = nil
-
-                switch error {
-                case .generic:
-                    LoomAppUI.info(L.chat.discussionMessageDeleted, for: context.window)
-                }
+                LoomAppUI.info(L.chat.discussionMessageDeleted, for: context.window)
             }))
         }
 
@@ -636,7 +628,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                 $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds, options: unsent.forwardOptions)
             } }
         }
-        guard appliedInitialHistory || chatInteraction.hasUnsavedDraft else { return }
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
     }
 
@@ -754,6 +745,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     private func suspendChat() {
+        chatInteraction.filePicks.cancel()
         imageDecodeDemand.setVisible(false, in: nil)
         chatInteraction.mediaSendFlight?.cancel()
         cancelAlwaysUseAIRequest()
@@ -865,7 +857,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             LoomAppUI.info(reason, for: context.window) { [weak self] _ in
                 self?.page?.dismiss()
             }
-
         }
 
         installWindowHandlers()
@@ -887,6 +878,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let takesFocus = genericView.view.window === context.window && navigationController?.controller === page && !LoomModals.has(in: context.window) && !hasCaretInOtherField
         if takesFocus { _ = context.window.makeFirstResponder(firstResponder()) }
         hold?.end(opened: takesFocus && !acts)
+        if !takesFocus, LoomModals.has(in: context.window) { run(.composerFocus, (chatCoveringModalSignal(context) |> filter { !$0 } |> take(1)).start(next: { [weak self] _ in if let self, !LoomModals.has(in: context.window) { self.endOpening(nil, acts: false) } })) }
     }
 
     public func firstResponder() -> LoomFocusTarget? {
@@ -1324,6 +1316,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         if !appliedInitialHistory {
             appliedInitialHistory = true
+            chatInteraction.takeDraft()
             if let page { followRefusedEdits(page) }
             show(genericView.inputView.ready.get() |> filter { $0 } |> take(1)) { chat, _ in chat.page?.readyOnce() }
         }

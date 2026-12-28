@@ -1,8 +1,6 @@
 import Foundation
 import TelegramMediaResources
-#if os(Linux)
 import PlatformTestSupport
-#endif
 import XCTest
 
 final class SaveMediaDestinationTests: XCTestCase {
@@ -10,16 +8,10 @@ final class SaveMediaDestinationTests: XCTestCase {
     private let names = ["photo.jpg", "README", "Кэш 動画.tar.gz", String(repeating: "я", count: 125) + ".txt"]
 
     func testSaveAsLeavesNothingElseInTheFolder() throws {
-        try checkSaveAs(in: manager.temporaryDirectory)
+        for folder in try [manager.temporaryDirectory] + otherVolumes() { try checkSaveAs(in: folder) }
     }
 
     #if os(Linux)
-    func testSaveAsReachesAFolderOutsideTheTemporaryVolume() throws {
-        let volumes = try otherVolumes()
-        try XCTSkipIf(volumes.isEmpty, "needs a second volume")
-        for folder in volumes { try checkSaveAs(in: folder) }
-    }
-
     func testSaveAsKeepsWhatItMayNotReplace() throws {
         let folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString), source = folder.appendingPathComponent("source")
         let target = folder.appendingPathComponent("target"), linked = folder.appendingPathComponent("linked"), link = folder.appendingPathComponent("link")

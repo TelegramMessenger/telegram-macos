@@ -22,13 +22,6 @@ final class PortableCameraPreviewTests: XCTestCase {
         func send(_ frame: PlatformVideoFrame, at time: Int64) { receivers.forEach { $0(.frame(frame, timestampNanoseconds: time)) } }
     }
 
-    private final class Permissions: PlatformCapturePermissions {
-        var replies: [(Bool) -> Void] = []
-
-        func status(of device: PlatformCaptureDevice) -> PlatformPermissionStatus { .undetermined }
-        func request(_ device: PlatformCaptureDevice, completion: @escaping (Bool) -> Void) { replies.append(completion) }
-    }
-
     private let previous = Platform.current
     private let devices = HeadlessCaptureDevices()
     private let camera = Camera()
@@ -118,7 +111,7 @@ final class PortableCameraPreviewTests: XCTestCase {
     }
 
     func testAnAnswerThatComesAfterTheStopOpensNothing() throws {
-        let permissions = Permissions()
+        let permissions = PlatformCameraSessionTests.Permissions()
         install(permissions)
         let (preview, _) = try makePreview()
         preview.setRunning(true)

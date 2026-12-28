@@ -1,0 +1,6 @@
+state on = true
+HStack(spacing: 10) {
+    Rect().frame(width: 100, height: 150).glass(radius: 16, look: on ? "baked" : "live").id("a")
+    Rect().frame(width: 80, height: 120).glass(radius: 16, look: "baked").id("c")
+    ZStack { Text("1") }.frame(width: 60, height: 24).glass(radius: 999, tint: [1, 0.9, 0.7], look: "baked").id("pill")
+}.glassGroup()

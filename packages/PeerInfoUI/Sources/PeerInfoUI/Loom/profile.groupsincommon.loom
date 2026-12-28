@@ -68,7 +68,7 @@ ScrollPage(role: standalone ? "page" : "plain") {
         if standalone {
             Spacer().frame(height: sectionGap)
             if count(data.peers) > 0 {
-                LazySection(items: data.peers, height: rowHeight, inset: 42) { slot row(peer, i) { GroupRow(peer: peer) } }
+                SettingsColumn { LazySection(items: data.peers, height: rowHeight, inset: 42) { slot row(peer, i) { GroupRow(peer: peer) } } }
             }
             SectionGap()
         } else if usesDirectory() && count(data.peers) > 0 {

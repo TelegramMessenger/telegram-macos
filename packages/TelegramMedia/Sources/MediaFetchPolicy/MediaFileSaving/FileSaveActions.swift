@@ -51,18 +51,13 @@ public struct MediaExport {
     }
 
     public init(_ resource: MediaResourceReference, file: TelegramMediaFile? = nil, location: MediaResourceUserLocation, from postbox: Postbox, for window: PlatformWindow) {
-        self.resource = resource
-        self.file = file
-        self.location = location
-        self.postbox = postbox
-        self.window = window
+        (self.resource, self.file, self.location, self.postbox, self.window) = (resource, file, location, postbox, window)
     }
 
     private var noticeWindow: PlatformWindow {
         Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
     }
 
-    private var name: String? { file?.fileName.flatMap { $0.isEmpty ? nil : $0 } }
     private var pathExtension: String { file.map { savedExtension($0) } ?? kMediaImageExt }
     private var mediaBox: MediaBox { postbox.mediaBox }
     private var isBlocked: Bool { file.map { lockdownFileRule($0, scope: .extended) == .never } ?? false }
@@ -72,8 +67,8 @@ public struct MediaExport {
         authorize {
             let isVideo = file?.mimeType.hasPrefix("video/") == true
             let ext = pathExtension
-            let request = PlatformSavePanelRequest(nameFieldStringValue: name ?? "\(savedFileDate()).\(ext)", fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
-            FeatureFilePanelsHooks.askWhereToSave(request, host: .above(window: window)) { result in
+            let request = PlatformSavePanelRequest(nameFieldStringValue: savedName(file), fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
+            FeatureFilePanelsHooks.askWhereToSave(request, host: .above(window: window), for: noticeWindow) { result in
                 guard let url = result.value else { return }
                 guard !isBlocked else { return explainLockdownFileBlock(for: noticeWindow) }
                 guard let destination = try? SaveMediaDestination(url: url) else { return fail() }
@@ -82,8 +77,7 @@ public struct MediaExport {
                         guard !isBlocked else { return }
                         let success = (try? destination.copy(from: data.storagePath)) != nil
                         Queue.mainQueue().async {
-                            guard success else { return fail() }
-                            delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path) })
+                            success ? delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path) }) : fail()
                         }
                     }
                 }
@@ -93,8 +87,7 @@ public struct MediaExport {
 
     @discardableResult
     public func copy() -> Disposable {
-        let pasteboard = Platform.current.pasteboard
-        let change = pasteboard.changeCount
+        let pasteboard = Platform.current.pasteboard, change = pasteboard.changeCount
         let copying = MetaDisposable()
         Self.copying.set(copying)
         return authorize(copying) {
@@ -113,7 +106,7 @@ public struct MediaExport {
     }
 
     private func temporaryCopy(of path: String) -> String? {
-        let name = name ?? path.nsstring.lastPathComponent + "." + pathExtension
+        let name = savedName(file)
         return file.map { lockdownFileTemporaryCopy($0, path: path, fileName: name) } ?? MediaBoxContent.temporaryCopy(path: path, fileName: name)
     }
 
@@ -130,7 +123,6 @@ public struct MediaExport {
         return disposable
     }
 
-    /// The chat may have forbidden saving since the file was opened, so the database is asked, not the message on the screen.
     public func unlessForbidden<Value, Failure>(_ value: Value) -> Signal<Value, Failure> {
         guard case let .media(.message(message, _), _) = resource, let id = message.id else { return .single(value) |> deliverOnMainQueue }
         let forbidding = postbox.transaction { transaction -> Peer? in
@@ -205,7 +197,7 @@ public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
     }
 }
 
-func explainUnsavedFile(_ file: TelegramMediaFile, for window: PlatformWindow) {
+public func explainUnsavedFile(_ file: TelegramMediaFile, for window: PlatformWindow) {
     guard lockdownFileRule(file, scope: .extended) != .never else { return explainLockdownFileBlock(for: window) }
     LoomAppUI.toast(L.unscoped.unknownError, for: window)
 }

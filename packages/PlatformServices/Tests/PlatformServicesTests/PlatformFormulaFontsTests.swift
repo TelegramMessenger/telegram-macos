@@ -1,3 +1,4 @@
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
@@ -38,9 +39,7 @@ final class PlatformFormulaFontsTests: XCTestCase {
     }
 
     func testAFileOverTheSizeLimitIsNotLoaded() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         for (size, loads) in [(1 << 20, true), ((1 << 20) + 1, false)] {
             let file = folder.appendingPathComponent("\(size).otf")
             try Data(bytes() + [UInt8](repeating: 0, count: size - bytes().count)).write(to: file)
@@ -105,6 +104,56 @@ final class PlatformFormulaFontsTests: XCTestCase {
         check(font.metrics(of: " ", size: 1000), 332, [0, 0, 0, 0], "space")
         check(font.metrics(of: "((", size: 1000), 778, [101, -248, 721, 748], "((")
         check(font.metrics(of: " 1( ", size: 20), 1553, [421, -248, 1164, 748], scale: 0.02, " 1( ")
+    }
+
+    private func withSystemText<T>(_ body: (BlockText) throws -> T) rethrows -> T {
+        let before = Platform.formulaText, text = BlockText()
+        Platform.formulaText = text
+        defer { Platform.formulaText = before }
+        return try body(text)
+    }
+
+    func testLettersOutsideTheFontAreMeasuredBySystemText() throws {
+        let font = try font()
+        withSystemText { text in
+            check(font.metrics(of: "\u{434}\u{430}", size: 20), 40, [0, -5, 40, 15], "Cyrillic")
+            check(font.metrics(of: "((", size: 1000), 778, [101, -248, 721, 748], "((")
+            check(font.metrics(of: "(\u{434}(", size: 20), 20 + 2 * 0.389 * 20, [0.101 * 20, -5, 20 + 0.389 * 20 + 0.332 * 20, 15], "mixed")
+            XCTAssertEqual(text.asked, ["\u{434}\u{430}", "\u{434}"])
+        }
+        check(font.metrics(of: "\u{434}", size: 1000), 280, [0, 0, 0, 0], "no system text")
+    }
+
+    func testAForeignWordIsShapedInOnePart() throws {
+        let font = try XCTUnwrap(font() as? OpenTypeFormulaFont)
+        let text = BlockText()
+        func parts(_ words: String) -> [String] { font.pieces(of: words, with: text).map { ($0.isForeign ? "+" : "-") + $0.text } }
+        XCTAssertEqual(parts(""), [])
+        XCTAssertEqual(parts("if x, 5 > 0"), ["-if x, 5 > 0"])
+        XCTAssertEqual(parts("\u{434}\u{430}, 5 \u{43D}\u{435}\u{442}."), ["+\u{434}\u{430}", "-, 5 ", "+\u{43D}\u{435}\u{442}", "-."])
+        XCTAssertEqual(parts("\u{645}\u{631}\u{62D}\u{628}\u{627} \u{628}\u{643}"), ["+\u{645}\u{631}\u{62D}\u{628}\u{627} \u{628}\u{643}"])
+        XCTAssertEqual(parts("x \u{434} y \u{4E2D}\u{6587}"), ["-x ", "+\u{434}", "- y ", "+\u{4E2D}\u{6587}"])
+        XCTAssertEqual(parts("abc \u{5D0}\u{5D1} 25 (x)"), ["+abc \u{5D0}\u{5D1} 25 (x)"])
+        XCTAssertEqual(parts("\u{1D44E}\u{5D0}"), ["-\u{1D44E}", "+\u{5D0}"])
+        XCTAssertEqual(parts(String(repeating: "\u{434}", count: 300) + " \u{434}").map(\.count), [257, 45, 2, 2])
+    }
+
+    func testLettersOutsideTheFontAreDrawnBySystemText() throws {
+        let font = try font()
+        func rows(_ text: String, at x: CGFloat, color: PlatformColor = PlatformColor(red: 1, green: 0, blue: 0)) throws -> [[UInt8]] {
+            let marks = [PlatformFormulaMark.text(text, size: 4, at: CGPoint(x: x, y: 1), origin: CGPoint(x: 0, y: 1))]
+            let drawing = PlatformFormulaDrawing(font: font, size: CGSize(width: 8, height: 8), marks: marks)
+            let bytes = Array(try XCTUnwrap(drawing.raster(scale: 1, color: color)?.pixels?.premultipliedRGBA))
+            return (0..<8).map { row in (0..<8).map { bytes[(row * 8 + $0) * 4 + 3] } }
+        }
+        XCTAssertEqual(try rows("\u{434}", at: 2), Array(repeating: Array(repeating: 0, count: 8), count: 8))
+        try withSystemText { _ in
+            let full: [UInt8] = [0, 0, 255, 255, 255, 255, 0, 0], empty = [UInt8](repeating: 0, count: 8)
+            XCTAssertEqual(try rows("\u{434}", at: 2), [empty, empty, empty, full, full, full, full, empty])
+            XCTAssertEqual(try rows("\u{434}", at: -2)[4], [255, 255, 0, 0, 0, 0, 0, 0])
+            XCTAssertEqual(try rows("\u{434}", at: 6)[4], [0, 0, 0, 0, 0, 0, 255, 255])
+            XCTAssertEqual(try rows("\u{434}", at: 2, color: PlatformColor(red: 1, green: 0, blue: 0, alpha: 0.5))[4], [0, 0, 128, 128, 128, 128, 0, 0])
+        }
     }
 
     func testFormulaRulesClipAndKeepPremultipliedCoverage() throws {
@@ -387,6 +436,22 @@ private struct Generator: RandomNumberGenerator {
     mutating func next() -> UInt64 {
         state = state &* 6364136223846793005 &+ 1442695040888963407
         return state ^ (state >> 32)
+    }
+}
+
+private final class BlockText: PlatformFormulaText {
+    private(set) var asked: [String] = []
+
+    func width(of text: String, size: CGFloat) -> CGFloat {
+        asked.append(text)
+        return CGFloat(text.count) * size
+    }
+
+    func readsRightToLeft(_ text: String) -> Bool { text.unicodeScalars.contains { 0x590...0x8FF ~= $0.value } }
+
+    func mask(of text: String, size: CGFloat, scale: CGFloat, x: CGFloat, color: PlatformColor) -> PlatformTextMask? {
+        let width = Int(CGFloat(text.count) * size * scale), height = Int(size * scale), below = height / 4
+        return PlatformTextMask(x: Int(x * scale), y: below - height, width: width, height: height, bytes: [UInt8](repeating: 255, count: width * height))
     }
 }
 

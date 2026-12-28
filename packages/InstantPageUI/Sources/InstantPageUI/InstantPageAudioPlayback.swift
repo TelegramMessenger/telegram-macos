@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import TelegramMedia
 import LoomCore
 import LoomTelegram
@@ -62,7 +63,7 @@ final class InstantPageAudioPlayback: APDelegate {
             return
         }
         guard let wrapper = Self.wrapper(for: media) else { return }
-        let audio = APSingleResourceController(context: context, wrapper: wrapper, streamable: true)
+        let audio = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
         adopt(audio, id: id, wrapper: wrapper, owned: true)
         audio.start()
     }
@@ -138,11 +139,8 @@ final class InstantPageAudioPlayback: APDelegate {
         if let song = controller.currentSong, let wrapper = activeWrapper, song.entry.isEqual(to: wrapper) {
             var duration = song.duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             switch song.state {
-            case let .playing(_, playerDuration, fraction):
-                playing = true
-                if playerDuration.isFinite, playerDuration > 0 { duration = playerDuration }
-                progress = fraction
-            case let .paused(_, playerDuration, fraction):
+            case let .playing(_, playerDuration, fraction), let .paused(_, playerDuration, fraction):
+                if case .playing = song.state { playing = true }
                 if playerDuration.isFinite, playerDuration > 0 { duration = playerDuration }
                 progress = fraction
             case .waiting, .stoped, .fetching:

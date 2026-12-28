@@ -7,6 +7,7 @@ import TelegramCore
 import InAppSettings
 import TelegramMedia
 import TelegramContext
+import FeatureNavigation
 import TelegramTheme
 import TelegramUtils
 import Strings
@@ -54,8 +55,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         var changedFolder = false
         var changedPolledFolder = false
 
-        updateState { previous in
-            var previous = previous
+        changeState { previous in
             var current = f(previous.filterData)
             if previous.filterData.filter.folderSharingId != current.filter.folderSharingId {
                 current = current.withUpdatedRequest(.Initial(max(Int(context.window.frame.height / 70) + 3, 12), nil), removeAnimation: false).withUpdatedIsTop(true)
@@ -65,7 +65,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 changedPolledFolder = true
             }
             previous.filterData = current
-            return previous
         }
 
         if changedFolder {
@@ -423,7 +422,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     private func dropOnLoomRow(_ key: String, files: [String], pasteboard: String) {
         guard !LoomModals.blocksContent(in: context.window), let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) as? ChatListRowItem,
-              let peer = item.peer, peer.canSendMessage(false, threadData: item.mode.threadData), let chatLocation = item.chatLocation else { return }
+              let peer = item.peer, peer.canSendAnyMessage(threadData: item.mode.threadData), let chatLocation = item.chatLocation else { return }
         let context = self.context
         let board = Platform.current.pasteboard(named: pasteboard)
         if let tiff = board.data(forType: .tiff) {
@@ -431,15 +430,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 context.openChat(chatLocation, action: .files(list: [path], behavior: .automatic))
             })
         } else {
-            let list = files.filter { path in
-                if let size = fileSize(path) {
-                    return AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-                }
-                return false
-            }
-            if !list.isEmpty {
-                context.openChat(chatLocation, action: .files(list: list, behavior: .automatic))
-            }
+            context.openChat(chatLocation, action: .files(list: files, behavior: .automatic))
         }
     }
 
@@ -592,11 +583,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                                .bool(loomRows?.isAtTop ?? true), later.map(Value.bool) ?? .null).text {
         case "scroll": loomRows?.scrollToTop()
         case "cancel":
-            updateState { current in
-                var next = current
-                next.clearSearchTags()
-                next.searchState = .None
-                return next
+            changeState {
+                $0.clearSearchTags()
+                $0.searchState = .None
             }
             pane.searchView.change(state: .None, true)
         case "back": navigationController?.back()
@@ -734,7 +723,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             if self.filterValue.filter != filter {
                 Analytics.shared.send(AnalyticsEvents.chatListFolderSelect(folderKind: filter == .allChats ? .allChats : .custom, via: .shortcut))
             }
-            self.selectFilter(filter)
+            self.context.mainShell?.selectChatFilter(filter.folderSharingId)
             self.scrollup(force: true)
         })
     }

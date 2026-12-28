@@ -1281,6 +1281,13 @@ test "Sharing applies direct changes and asks before disabling on early prompts"
     expectCall("navigate.premium", args: ["noforwards", true])
 }
 
+test "A long username of a bot leaves its label visible" {
+    set(rows: [["id": 1, "media": "row", "height": 42, "x": 0, "edit": ["key": "b/", "width": 280, "cards": [["id": 1, "rows": [
+        ["id": "a", "kind": "action", "editor": "botUsername", "height": 42, "enabled": true, "name": "Username", "role": ["detail": "@WWWWWWWWWWWWWWWWWWWWWWWWWWWWbot"]]
+    ]]]]]])
+    expect(element("b/action-title:a").frame.x + element("b/action-title:a").frame.width < element("b/action-value:a").frame.x)
+}
+
 test "Edit icons use the row accent and reserve space for disclosure" {
     expect(editLeadingIcon(["editor": "suggestPhoto", "nameInk": "#123456"]).image == "theme:Icon_PhotoCameraSuggest:#123456")
     expect(editLeadingIcon(["editor": "inviteLinks"]).image == "theme:Icon_Profile_Links")
@@ -1312,6 +1319,16 @@ test "Profile media directory rows dispatch distinct grid modes" {
     expectCall("ui.publish", args: [["openMediaDirectory", "peerinfo-row:42", 11]], count: 1)
 }
 
+test "A bot that is an admin has access to messages in the members under a profile" {
+    set(rows: [], memberKey: "members", memberFacts: ["highlightAdmins": true, "rows": [
+        ["id": "4", "role": "admin", "title": "Bot", "botAccess": false],
+        ["id": "5", "role": "member", "title": "Other", "botAccess": false]
+    ]])
+    handle("change", args: ["memberFacts"])
+    expect(contains(element("sidebarMember:4").text, "has access to messages"))
+    expect(contains(element("sidebarMember:5").text, "has no access to messages"))
+}
+
 test "Sidebar members follow the directory and open a profile without shifting ordinary profiles" {
     set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 70]])
     expect(!element("sidebarMembersHeader").exists)
@@ -1330,6 +1347,15 @@ test "Sidebar members follow the directory and open a profile without shifting o
     expectCall("ui.publish", args: [["sidebarMember", "members"]])
     tap("sidebarMember:4")
     expectCall("ui.publish", args: [["sidebarMember", "4", "profile"]])
+}
+
+test "A member under a profile keeps the mark of a third-party verification" {
+    set(rows: [], memberKey: "members", memberFacts: ["highlightAdmins": true, "rows": [
+        ["id": "4", "role": "admin", "title": "Bot", "botAccess": false, "verificationIcon": true],
+        ["id": "5", "role": "member", "title": "Other", "botAccess": false]
+    ]])
+    handle("change", args: ["memberFacts"])
+    expect(element("sidebarVerification:4").frame.width == 16 && !element("sidebarVerification:5").exists)
 }
 
 test "Joined group presents mute leave and overflow at the profile layer width" {
@@ -1447,7 +1473,7 @@ test "Channel owner actions retain desktop priority and dispatch Manage at the l
             "top": 0, "profile": true, "actionsY": 168,
             "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
                 ["action": "mute", "label": "Unmute", "animation": "menu_unmuted", "icon": "icon.profile_mute", "subItems": []],
-                ["action": "addStory", "label": "Add Story", "animation": "menu_add_story", "icon": "icon.storyViewers", "subItems": []],
+                ["action": "addStory", "label": "Add Story", "animation": "menu_stories", "icon": "icon.storyViewers", "subItems": []],
                 ["action": "manage", "label": "Manage", "animation": "menu_edit", "icon": "", "subItems": []],
                 ["action": "more", "label": "More", "animation": "menu_plus", "icon": "icon.profile_more", "subItems": [
                     ["action": "liveStream", "text": "Live Stream", "animation": "menu_video_chat"],
@@ -1456,7 +1482,7 @@ test "Channel owner actions retain desktop priority and dispatch Manage at the l
             ]]
         ])
     expect(element("peerHeader:action:0:menu_unmuted").frame.x == 18)
-    expect(element("peerHeader:action:1:menu_add_story").frame.x == 109.5)
+    expect(element("peerHeader:action:1:menu_stories").frame.x == 109.5)
     expect(element("peerHeader:action:2:menu_edit").frame.x == 201)
     expect(element("peerHeader:action:3:menu_plus").frame.x == 292.5)
     tap("peerHeader:action:2:menu_edit")
@@ -1520,6 +1546,10 @@ test "Manage positions the name field, emoji button and optional description bes
     expect(element("manage/title").frame.x == 133)
     expect(element("manage/titleEmoji").frame.width == 24)
     expect(element("manage/about").frame.x == 24)
+    expect(element("manage/title").frame.height > 20)
+    set(title: "")
+    type("manage/title", "River\nrow")
+    expect(state("title") == "River row")
     set(about: "one\ntwo\nthree")
     expect(element("manage/about").frame.height > 40)
     set(about: "")
@@ -1528,6 +1558,14 @@ test "Manage positions the name field, emoji button and optional description bes
     expect(state("photoHovered"))
     handle("photoHover", args: [false])
     expect(!state("photoHovered"))
+}
+
+test "The appearance of a group has no sample of a channel name" {
+    set(title: "Lab", header: ["management": true, "media": "h"], rows: [["id": 1, "media": "row", "height": 84, "x": 0, "edit": ["key": "g/", "width": 364, "cards": [
+        ["id": 1, "peerKind": "group", "fields": [["id": "title"]]],
+        ["id": 2, "rows": [["id": "a", "kind": "action", "editor": "color", "height": 42, "enabled": true, "name": "Appearance", "role": ["swatches": [["main": "accent"]]]]]]
+    ]]]])
+    expect(element("g/action-title:a").exists && !element("g/action-sample:a").exists)
 }
 
 test "Manage samples use the channel title and a locked switch without a level badge" {

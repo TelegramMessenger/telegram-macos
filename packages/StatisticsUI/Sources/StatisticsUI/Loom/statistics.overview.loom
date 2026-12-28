@@ -45,13 +45,13 @@ component OverviewTile(tile, title, skeleton) {
                     ZStack { StatsDelta(text: tile.detail, tint: tile.tint).offset(y: 1).transition("softGrow@0.7|fade").animation(duration: 0.3, curve: "easeInOut") }.frame(minHeight: 25)
                 }
             }.frame(minHeight: 18)
-        }.padding(top: 11, leading: 14, bottom: 12, trailing: 14)
+        }.padding(h: rowInset, top: 11, bottom: 12)
             .opacity(skeleton ? 0 : 1).animation(duration: 0.3, curve: "easeOut")
         if skeleton {
             VStack(spacing: 0, alignment: .leading) {
                 ShimmerBlock(radius: 5, color: color(light: "#0000000f", dark: "#ffffff12"), shine: color(light: "#ffffffbf", dark: "#ffffff29")).frame(width: 84, height: 10)
                 ShimmerBlock(radius: 7, color: color(light: "#0000000f", dark: "#ffffff12"), shine: color(light: "#ffffffbf", dark: "#ffffff29")).frame(width: 118, height: 18).margin(top: 9)
-            }.padding(top: 14, leading: 14).transition(.fade).animation(duration: 0.22, curve: "easeOut")
+            }.padding(top: 14, leading: rowInset).transition(.fade).animation(duration: 0.22, curve: "easeOut")
         }
     }.fillWidth() }.fillWidth().accessibility(role: "none").id("overviewTile" + str(tile.id))
 }

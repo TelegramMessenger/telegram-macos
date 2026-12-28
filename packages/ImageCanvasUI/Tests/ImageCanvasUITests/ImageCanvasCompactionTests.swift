@@ -98,5 +98,10 @@ final class ImageCanvasCompactionTests: XCTestCase {
         XCTAssertTrue(area.layer.masksToBounds)
         XCTAssertNotNil(layers(element("canvas:caption")))
         XCTAssertNil(layers(element("canvas:eyedropper")))
+        XCTAssertTrue(area.playsMedia)
+        for plays in [true, false] {
+            area.setPlayable(plays)
+            XCTAssertEqual(screen.canvas.drawView.animator.isActive, plays)
+        }
     }
 }

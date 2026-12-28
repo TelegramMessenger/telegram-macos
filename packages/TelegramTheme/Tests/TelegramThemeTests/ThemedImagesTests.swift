@@ -9,8 +9,8 @@ final class ThemedImagesTests: XCTestCase {
         show(dayClassicPalette)
     }
 
-    private func show(_ palette: ColorPalette, bubbled: Bool = false) {
-        telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: bubbled, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), animated: false)
+    private func show(_ palette: ColorPalette, bubbled: Bool = false, filter: ContentFilter = .none) {
+        telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: bubbled, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false, contentFilter: filter), animated: false)
     }
 
     func testAPictureIsDrawnAgainInTheColorsOfEachNewThemeUntilItIsCancelled() {
@@ -27,7 +27,10 @@ final class ThemedImagesTests: XCTestCase {
         show(whitePalette)
         XCTAssertEqual(first, [dayClassicPalette, nightAccentPalette])
         XCTAssertEqual(second, [dayClassicPalette, nightAccentPalette, whitePalette])
+        show(whitePalette, filter: .monochrome)
+        XCTAssertEqual(second.count, 4)
         two.cancel()
+        show(dayClassicPalette)
     }
 
     func testAPictureCancelledByTheOneBeforeItIsNotDrawn() {

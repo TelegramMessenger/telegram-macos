@@ -151,6 +151,16 @@ test "file captions sit one caption line above the row's bottom" {
     expect(fileDate(0) != "")
 }
 
+test "the recent files search finds a name with separate accents" {
+    set(data: ["ready": true, "active": [], "recent": [
+        ["id": "resume", "fileName": "Résumé.pdf", "timestamp": 1699963200, "size": 1126, "status": "local"]
+    ]])
+    expect(element("resume").exists)
+    set(data: [...data, "query": "resume"])
+    expect(element("resume").exists)
+    expect(element("recentHeader").exists)
+}
+
 test "file metadata reads the decimal separator from shared locale and updates live during download" {
     set(locale: nil, data: [
         "ready": true,

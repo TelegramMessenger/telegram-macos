@@ -1,5 +1,8 @@
+import InputDataUI
 import LoomCore
 import LoomTelegramAPI
+import LoomUI
+import Localization
 import PeerDisplayName
 import Postbox
 import SwiftSignalKit
@@ -123,11 +126,17 @@ final class Monetization {
         switch action.fields {
         case let .monetizationLoadMore(peer, scope) where peer == key: pages[scope]?.loadMore()
         case let .monetizationOpenTransaction(peer, txId) where peer == key:
-            guard let entry = entries[txId] else { return true }
-            backend.hooks.openStarTransaction(id, entry.peer, entry.native, txId, entry.native.count.currency == .stars, call)
+            guard let entry = entries[txId],
+                  let context = (call.ownerScreen?.account as? any AccountContextProtocol) ?? (backend.hooks.context as? any AccountContextProtocol),
+                  let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(id.toInt64()))], native: ["peer": entry.peer as Any, "transaction": entry.native]) else { return true }
+            let view = call.origin as? LoomView
+            LoomScreens.present(modal, for: view?.handlerWindow ?? context.window, source: entry.native.count.currency == .stars ? (view.map { .element(txId, in: $0) } ?? .automatic) : .automatic)
         case let .monetizationSetAdsRestricted(peer, restricted) where peer == key:
             guard allowedToggle == restricted else { return true }
-            backend.setStatisticsAdsRestricted(restricted, for: id)
+            let context = (call.ownerScreen?.account as? any AccountContextProtocol) ?? (backend.hooks.context as? any AccountContextProtocol)
+            backend.setStatisticsAdsRestricted(restricted, for: id) {
+                if let context { LoomAppUI.info(translate(key: "UnknownError", []), for: call.window(in: context)) }
+            }
         case let .monetizationAuthorizeWithdrawal(peer, event, input, title, desc, flood, failed, minError) where peer == key:
             backend.hooks.requestPassword(title, desc, call) { [engine, id] password in
                 engine.peers.requestStarsRevenueWithdrawalUrl(peerId: id, ton: input == nil, amount: input.map(Int64.init), password: password)

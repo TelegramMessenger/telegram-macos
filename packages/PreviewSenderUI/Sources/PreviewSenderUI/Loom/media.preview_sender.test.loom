@@ -6,25 +6,25 @@ test "header titles follow mode and app files hide actions" {
     expect(!element("actionsButton").exists)
 }
 
-test "close requests discard confirmation only when caption is dirty" {
-    set(session: ["ready": true, "mode": "media", "totalCount": 1, "captionDirty": true, "rows": []])
+test "close requests discard confirmation only when the caption or a picture was changed" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "hasChanges": true, "rows": []])
     tap("closeButton")
     expectCall("app.confirmDraftDiscard", args: ["discardConfirmed", "Discard Changes", "Are you sure you want to discard all changes?", "Discard"])
-    set(session: ["ready": true, "mode": "media", "totalCount": 1, "captionDirty": false, "rows": []])
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "hasChanges": false, "rows": []])
     tap("closeButton")
     expectCall("app.closeAttachmentDraft", count: 1)
     expectCall("ui.done", count: 1)
 }
 
-test "removing the last file asks before discarding caption edits" {
-    set(session: ["ready": true, "mode": "file", "totalCount": 1, "captionDirty": true, "rows": []])
+test "removing the last file asks before discarding changes" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 1, "hasChanges": true, "rows": []])
     handle("delete", args: ["a"])
     expectCall("app.confirmDraftDiscard", count: 1)
     expectCall("app.deleteAttachment", count: 0)
 }
 
 test "removing one of two files leaves the caption in place" {
-    set(session: ["ready": true, "mode": "file", "totalCount": 2, "captionDirty": true, "rows": []])
+    set(session: ["ready": true, "mode": "file", "totalCount": 2, "hasChanges": true, "rows": []])
     handle("delete", args: ["a"])
     expectCall("app.deleteAttachment", args: ["a"])
     expectCall("app.confirmDraftDiscard", count: 0)
@@ -225,6 +225,20 @@ test "effect removal is scoped to history and thread views" {
     expect(count(sendMenuItems(true)) == 2 && last(sendMenuItems(true)).id == "schedule")
     handle("openEffectMenu")
     expectCall("app.openSendMenu", args: ["sendMenuPicked", "effectBadge", [], true, "Add an animation effect"])
+}
+
+test "a saved GIF keeps silent and scheduled sending without offering or previewing effects" {
+    set(session: ["ready": true, "isAppFile": true, "mode": "file", "captionLength": 4, "hasPeer": true, "isNormalState": true,
+        "isUserPeer": true, "isSelfChat": false, "historyOrThread": true, "sendMode": "normal", "effectId": "42", "effectOrigin": true, "rows": []])
+    handle("change", args: ["session"])
+    expect(!element("effectBadge").exists)
+    expectCall("app.flyMessageEffect", count: 0)
+    handle("openSendMenu")
+    expectCall("app.openSendMenu", count: 0)
+    expectCall("ui.menu", args: ["sendMenuPicked", [
+        ["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"],
+        ["id": "schedule", "title": "Schedule Message", "icon": "menu_schedule_message"]
+    ]])
 }
 
 test "the effects panel send menu and the effect badge menu follow the chat mode" {
@@ -513,7 +527,7 @@ test "attachment rows scroll between the header and the composer" {
     expect(element("mediaScroll").frame.y == (sendDialogWidth == 364 ? 56 : 44))
     expect(element("mediaScroll").frame.y + element("mediaScroll").frame.height == element("dropzone").frame.height - (sendDialogWidth == 364 ? 147 : 80))
     expect(element("row.single_a").frame.y == (sendDialogWidth == 364 ? 56 : 44))
-    expect(element("row.single_b").frame.y == (sendDialogWidth == 364 ? 176 : 164))
+    expect(element("row.single_b").frame.y == (sendDialogWidth == 364 ? 186 : 164))
 }
 
 test "changing an effect starts one flight and ignores stale arrivals" {
@@ -569,6 +583,27 @@ test "the options menu offers placement for an album caption and keeps pricing f
     expect(count(filterEq(optionMenuItems(), "id", "sort")) == 1)
     set(session: [...session, "captionLength": 0])
     expect(count(filterEq(optionMenuItems(), "id", "sort")) == 1)
+}
+
+test "unpacking photos restores grouped documents without changing the grouping preference" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 2, "canMedia": true, "mediaOnlyOptions": true, "urlsCanCollage": true, "isCollage": true, "rows": []])
+    handle("dialogPicked", args: [dialogMenuItems(true)[0].id])
+    expectCall("app.setAttachmentMode", args: ["archive"])
+    expectCall("app.groupAttachments", count: 0)
+    set(session: [...session, "mode": "archive", "isCollage": false])
+    handle("dialogPicked", args: [dialogMenuItems(true)[0].id])
+    expectCall("app.setAttachmentMode", args: ["file"])
+    expectCall("app.groupAttachments", args: [true])
+    expectCall("settings.set", count: 0)
+}
+
+test "unpacking rechecks media and grouping support after the attachments change" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 2, "canMedia": true, "mediaOnlyOptions": true, "urlsCanCollage": true, "isCollage": true, "rows": []])
+    handle("dialogPicked", args: ["archive"])
+    set(session: [...session, "mode": "archive", "isCollage": false, "canMedia": false, "mediaOnlyOptions": false, "urlsCanCollage": false])
+    handle("dialogPicked", args: [dialogMenuItems(true)[0].id])
+    expectCall("app.setAttachmentMode", args: ["file"])
+    expectCall("app.groupAttachments", count: 0)
 }
 
 test "mixed selections hide all and individual changes keep the item key" {
@@ -667,7 +702,7 @@ test "each document or audio file keeps its own controls beside the preview" {
                            ["id": "d", "key": "d", "attachment": ["kind": "file", "width": 320, "fileName": "Notes.txt", "deletable": true]]]])
     expect(element("amore").exists == includeDialogChrome)
     expect(!includeDialogChrome || element("adelete").frame.x == element("bdelete").frame.x)
-    expect(!includeDialogChrome || element("bmore").frame.y + 44 == element("cmore").frame.y)
+    expect(!includeDialogChrome || element("bmore").frame.y + 54 == element("cmore").frame.y)
     expect(!includeDialogChrome || element("cdelete").frame.y == element("row.c").frame.y + 2)
     expect(sessionCanReorderRows())
     move("row.c", to: 1)
@@ -676,6 +711,17 @@ test "each document or audio file keeps its own controls beside the preview" {
     expect(!sessionCanReorderRows())
     set(session: [...session, "rows": slice(session.rows, 1, 4)])
     expect(sessionCanReorderRows())
+}
+
+test "the edited chat photo replaces the original preview" {
+    set(session: ["ready": true, "chatComposer": true, "mode": "media", "totalCount": 1, "firstIsImage": true, "canMedia": true, "composerHeight": 40, "rows": [["id": "original", "key": "original", "attachment": ["kind": "photo", "width": 320, "pixelWidth": 640, "pixelHeight": 360, "interactive": true, "image": true]]]])
+    expect(sessionSinglePhoto() && !sessionCanReorderRows())
+    set(session: [...session, "rows": [["id": "turned", "key": "turned", "attachment": [...session.rows[0].attachment, "pixelWidth": 360, "pixelHeight": 640]]]])
+    expect(!element("row.original").exists && element("row.turned").exists)
+    expect(!element("previewSender.photo:original").exists)
+    expect(!includeDialogChrome || element("previewSender.photo:turned").frame.height > element("previewSender.photo:turned").frame.width)
+    tap(includeDialogChrome ? "turnededit" : "row.turned")
+    expectCall("app.editAttachment", args: ["turned"])
 }
 
 test "a single media preview fits the attachment and keeps controls at the upper right" {

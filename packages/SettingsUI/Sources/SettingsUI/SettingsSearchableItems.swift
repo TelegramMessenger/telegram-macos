@@ -75,6 +75,18 @@ private func settingsSearchItems<Context: AccountContextProtocol>(_ event: Strin
 
 private func settingsSearchLoad<Context: AccountContextProtocol>(_ route: LoomRecord) -> ((Context) -> Signal<Value, NoError>)? {
     switch route["kind"]?.asString {
+    case "selective":
+        guard let kind = route["rule"]?.asString.flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { return nil }
+        return { context in
+            context.engine.privacy.requestAccountPrivacySettings() |> take(1) |> deliverOnMainQueue |> map { info in
+                if let page = LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)]) as? LoomScreenHost {
+                    presentSettingsSearchController(page, context: context)
+                }
+                return Value.null
+            }
+        }
+    case "faq":
+        return { context in resolveFaq(context: context) |> map { _ in Value.null } }
     case "support":
         return { _ in .single(.string("ask")) }
     case "language":
@@ -112,13 +124,6 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
         return { context, _, present in
             (LoomScreens.controller("settings.notificationcategory", context: context, state: ["category": .string(category), "stories": .bool(category == "stories"), "focus": .string(focus ?? "")]) as? LoomScreenHost).map(present)
         }
-    case "selective":
-        guard let kind = route["rule"]?.asString.flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { return nil }
-        return { context, _, present in
-            _ = (context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { info in
-                (LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)]) as? LoomScreenHost).map(present)
-            })
-        }
     case "twoStep":
         return { context, navigation, present in
             (LoomScreens.controller("settings.twostep", context: context, native: ["presentController": settingsTwoStepPresenter { navigation }]) as? LoomScreenHost).map(present)
@@ -131,15 +136,13 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
         return { context, _, _ in
             if let modal = LoomScreens.modal("wallpaper.picker", context: context) { LoomScreens.present(modal, for: context.window) }
         }
-    case "faq":
-        return { context, _, _ in _ = resolveFaq(context: context).start() }
     default:
         return nil
     }
 }
 
 func settingsSearchableItems<Context: AccountContextProtocol>(context: Context) -> Signal<[SettingsSearchableItem<Context>], NoError> {
-    let canAddAccount = otherActiveAccountCount(context: context) |> take(1) |> map { $0 + 1 < maximumNumberOfAccounts }
+    let accountCount = context.sharedContext.activeAccountsWithInfo |> map { $0.accounts.count } |> distinctUntilChanged
     let proxyServers = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
         |> map { ($0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings).servers }
     let localizationList = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.LocalizationList())
@@ -148,13 +151,13 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context) 
             let active = sharedData.entries[SharedDataKeys.localizationSettings]?.get(LocalizationSettings.self)?.primaryComponent.languageCode
             return settingsSearchLocalizations(saved: list.availableSavedLocalizations, official: list.availableOfficialLocalizations, activeLanguageCode: active)
         }
-    return combineLatest(canAddAccount, localizations, proxyServers)
-        |> map { canAddAccount, localizations, proxyServers in
-            let facts = Value.record([
-                "canAddAccount": .bool(canAddAccount),
+    return combineLatest(accountCount, localizations, proxyServers)
+        |> map { count, localizations, proxyServers in
+            settingsSearchItems("catalog", [
+                "canAddAccount": .bool(count < maximumNumberOfAccounts),
+                "accountCount": .int(count),
                 "proxyKinds": .list(proxyServers.map { .string($0.loomKind) }),
                 "languages": .list(localizations.map { .record(["code": .string($0.languageCode), "title": .string($0.title), "localized": .string($0.localizedTitle)]) }),
-            ])
-            return settingsSearchItems("catalog", facts) { settingsSearchOpen($0) }
+            ]) { settingsSearchOpen($0) }
         }
 }

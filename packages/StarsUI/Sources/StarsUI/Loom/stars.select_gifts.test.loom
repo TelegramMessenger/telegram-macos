@@ -24,3 +24,10 @@ test "a filter that matches no gift says so and can be cleared" {
     tap("clear-filters")
     expectCall("gifts.filterInventory", args: [["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true]], count: 1)
 }
+
+test "Return adds the chosen gifts" {
+    set(data: ["gifts": [["key": "a"], ["key": "b"]]])
+    handle("gift", args: ["b"])
+    key("return")
+    expectCall("ui.done", args: [[["b"], []]], count: 1)
+}

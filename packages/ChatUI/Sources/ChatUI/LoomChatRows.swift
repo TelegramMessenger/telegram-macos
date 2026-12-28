@@ -162,22 +162,17 @@ extension LoomChatRows: ChatSelectTextSource {
 
     var selectionRowCount: Int { drawnItems.count }
 
-    func selectionPrepare(for event: PlatformInputEvent) {
-        drawnList?.prepareInteraction(for: event)
-    }
+    var selectionList: ChatLoomHistoryList? { drawnList }
+    func selectionItem(at row: Int) -> HostedRowItem? { drawnItems.indices.contains(row) ? drawnItems[row] : nil }
 
     func selectionRow(at documentPoint: NSPoint) -> Int {
         guard let document = view, let drawnList else { return -1 }
-        guard let root = drawnList.loomView, let hit = drawnList.realizedRow(at: root.convert(documentPoint, from: document)),
+        guard let hit = drawnList.realizedRow(at: drawnList.root.convert(documentPoint, from: document)),
               let item = drawnList.item(for: hit.key) else { return -1 }
         if let index = item._index, drawnItems.indices.contains(index), drawnItems[index] === item {
             return index
         }
         return drawnItems.firstIndex(where: { $0 === item }) ?? -1
-    }
-
-    func selectionStableId(at row: Int) -> AnyHashable {
-        drawnItems.indices.contains(row) ? drawnItems[row].stableId : AnyHashable(row)
     }
 
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {
@@ -200,11 +195,6 @@ extension LoomChatRows: ChatSelectTextSource {
         return selectionContains(windowPoint: window.pointerLocation)
     }
 
-    func selectionAutoscroll(with event: PlatformInputEvent) {
-        guard let view, let scroll = view.firstScroll() else { return }
-        view.autoscroll(scroll, with: event)
-    }
-
     func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject {
         let token = ScrollListenerToken()
         scrollListeners.append((token, listener))
@@ -218,26 +208,5 @@ extension LoomChatRows: ChatSelectTextSource {
             view?.removeScrollObserver(id)
             scrollObserver = nil
         }
-    }
-
-    func selectionMessageIds(at row: Int) -> [MessageId] {
-        guard drawnItems.indices.contains(row) else { return [] }
-        return (drawnItems[row] as? ChatHistoryMessageRow)?.messages.map(\.id) ?? []
-    }
-
-    func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow? {
-        guard let drawnList, drawnItems.indices.contains(row) else { return nil }
-        let item = drawnItems[row]
-        guard drawnList.interaction.native != nil, let root = drawnList.loomView, let target = drawnList.drawnTarget(for: item) else { return nil }
-        return ChatLoomDrawnSelectRow(target: target, root: root)
-    }
-
-    func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
-        guard let drawnList, drawnItems.indices.contains(row) else { return nil }
-        return drawnList.selectionDrawnText(for: drawnItems[row])
-    }
-
-    func selectionHandle(_ event: PlatformInputEvent) -> Bool {
-        drawnList?.handleNative(event) ?? false
     }
 }

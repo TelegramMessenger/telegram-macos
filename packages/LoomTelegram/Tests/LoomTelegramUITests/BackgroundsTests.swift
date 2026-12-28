@@ -14,15 +14,11 @@ final class BackgroundsTests: WindowTestCase {
         try mountTestView(testView(source, 300, 200, context: plainContext(theme)), windows: &windows)
     }
 
-    private func gradient(_ l: LoomLayer) throws -> LoomGradientLayer {
-        try XCTUnwrap(l.sublayers?.first(where: { $0 is LoomGradientLayer }) as? LoomGradientLayer)
-    }
-
     func testEdgeShadowFadesFromClearToSolidAtItsEdge() throws {
         let edges: [(String, CGPoint, CGPoint)] = [("bottom", CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1)), ("top", CGPoint(x: 0.5, y: 1), CGPoint(x: 0.5, y: 0)), ("trailing", CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5)), ("leading", CGPoint(x: 1, y: 0.5), CGPoint(x: 0, y: 0.5))]
         for (edge, start, end) in edges {
             let view = try makeView("EdgeShadow(color: \"accent\", edge: \"\(edge)\").frame(width: 100, height: 40).id(\"s\")")
-            let g = try gradient(try layer(view, "s"))
+            let g = try renderedGradient(view, "s")
             let colors = try XCTUnwrap(g.colors as? [CGColor])
             XCTAssertEqual(colors.count, 3)
             XCTAssertEqual(colors[0].alpha, 0)
@@ -38,24 +34,22 @@ final class BackgroundsTests: WindowTestCase {
 
     func testGradientColoursFollowStateAndTheme() throws {
         let view = try makeView("state c = \"accent\"\nEdgeShadow(color: c).frame(width: 100, height: 40).id(\"s\")")
-        let first = try XCTUnwrap(try gradient(try layer(view, "s")).colors?.last as! CGColor?)
+        let first = try XCTUnwrap(try renderedGradient(view, "s").colors?.last as! CGColor?)
         XCTAssertEqual(first, LoomTheme.light.color(ColorRef(.string("accent")), default: "clear"))
         view.updateNow()
-        XCTAssertEqual(try gradient(try layer(view, "s")).colors?.last as! CGColor?, first)
-        view.runtime.set("c", .string("red"))
-        view.updateNow()
-        XCTAssertEqual(try gradient(try layer(view, "s")).colors?.last as! CGColor?, LoomTheme.light.color(ColorRef(.string("red")), default: "clear"))
+        XCTAssertEqual(try renderedGradient(view, "s").colors?.last as! CGColor?, first)
+        view.setAndUpdate("c", .string("red"))
+        XCTAssertEqual(try renderedGradient(view, "s").colors?.last as! CGColor?, LoomTheme.light.color(ColorRef(.string("red")), default: "clear"))
         view.theme = .dark
         view.updateNow()
-        XCTAssertEqual(try gradient(try layer(view, "s")).colors?.last as! CGColor?, LoomTheme.dark.color(ColorRef(.string("red")), default: "clear"))
+        XCTAssertEqual(try renderedGradient(view, "s").colors?.last as! CGColor?, LoomTheme.dark.color(ColorRef(.string("red")), default: "clear"))
     }
 
     func testRemovingTheGradientRemovesItsLayer() throws {
         let view = try makeView("state on = true\nZStack {}.frame(width: 100, height: 40).gradient(colors: on ? [\"red\", \"blue\"] : nil).border(\"red\", 1).cornerRadius(6).id(\"s\")")
         let l = try layer(view, "s")
         XCTAssertNotNil(l.sublayers?.first(where: { $0 is LoomGradientLayer }))
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         XCTAssertNil(l.sublayers?.first(where: { $0 is LoomGradientLayer }))
     }
 
@@ -73,8 +67,7 @@ final class BackgroundsTests: WindowTestCase {
         let backdrop = try XCTUnwrap(m.backdrop)
         XCTAssertEqual(NSStringFromClass(type(of: backdrop)), "CABackdropLayer")
         XCTAssertEqual(((backdrop.filters as? [NSObject]) ?? []).map { String(describing: $0) }.sorted(), ["colorSaturate", "gaussianBlur"])
-        view.runtime.set("w", .int(200))
-        view.updateNow()
+        view.setAndUpdate("w", .int(200))
         XCTAssertEqual(m.root.bounds.size, CGSize(width: 200, height: 40))
         XCTAssertEqual(backdrop.bounds.size, CGSize(width: 200, height: 40))
         XCTAssertEqual(m.tint.bounds.size, CGSize(width: 200, height: 40))
@@ -90,8 +83,7 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(subs.count, 3)
         XCTAssertEqual(NSStringFromClass(type(of: subs[0])), "CABackdropLayer")
         XCTAssertEqual(subs[2].compositingFilter as? String, "darkenBlendMode")
-        view.runtime.set("w", .int(200))
-        view.updateNow()
+        view.setAndUpdate("w", .int(200))
         XCTAssertEqual(group.bounds.size, CGSize(width: 200, height: 40))
         XCTAssertTrue(subs.allSatisfy { $0.bounds.size == CGSize(width: 200, height: 40) })
     }
@@ -113,13 +105,11 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertTrue(host.superlayer === m.root)
         XCTAssertTrue((host.mask?.contents as AnyObject?) === image)
         XCTAssertNil(backdrop.mask)
-        view.runtime.set("w", .int(200))
-        view.updateNow()
+        view.setAndUpdate("w", .int(200))
         XCTAssertEqual(host.bounds.size, CGSize(width: 200, height: 40))
         XCTAssertEqual(m.tint.mask?.bounds.size, CGSize(width: 200, height: 40))
         XCTAssertEqual(host.mask?.bounds.size, CGSize(width: 200, height: 40))
-        view.runtime.set("cut", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("cut", .bool(false))
         XCTAssertNil(m.tint.mask)
         XCTAssertTrue(backdrop.superlayer === m.root)
         XCTAssertNil(host.superlayer)
@@ -152,8 +142,7 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(fill.backgroundColor?.alpha, 1)
         XCTAssertTrue(fill.isOpaque)
         XCTAssertNotNil(LoomMaterialTemplates.fills[LoomMaterialKey(material: LoomMaterialTemplates.appearanceBasedRaw, dark: false, reduced: true)])
-        view.runtime.set("w", .int(200))
-        view.updateNow()
+        view.setAndUpdate("w", .int(200))
         XCTAssertEqual(fill.bounds.size, CGSize(width: 200, height: 40))
         LoomMaterialTemplates.reduceTransparency = { false }
         view.theme = .dark
@@ -166,8 +155,7 @@ final class BackgroundsTests: WindowTestCase {
     func testWindowMaterialAnimatesItsSizeWithTheElement() throws {
         let view = try makeView("state w = 120\nVStack { ZStack {}.frame(width: w, height: 40).backdrop(material: \"window\").animation(duration: 0.2, curve: \"easeOut\").id(\"m\") }")
         let m = try XCTUnwrap(try layer(view, "m").surface?.material)
-        view.runtime.set("w", .int(60))
-        view.updateNow()
+        view.setAndUpdate("w", .int(60))
         for l in [m.root, m.tint, m.backdrop].compactMap({ $0 }) {
             let a = try XCTUnwrap(l.animation(forKey: "bounds") as? CABasicAnimation)
             XCTAssertEqual(a.duration, 0.2, accuracy: 1e-9)
@@ -204,8 +192,7 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(w.backgroundColor?.alpha, 1)
         XCTAssertNil(w.linear)
         view.runtime.set("colors", .list([.string("#FF0000"), .string("#0000FF")]))
-        view.runtime.set("r", .int(90))
-        view.updateNow()
+        view.setAndUpdate("r", .int(90))
         w = try wallpaper(view, "w")
         let linear = try XCTUnwrap(w.linear)
         XCTAssertNil(w.backgroundColor)
@@ -216,8 +203,7 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(linear.startPoint, a)
         XCTAssertEqual(linear.endPoint, b)
         XCTAssertEqual(a.x, 0.5 - 0.25, accuracy: 1e-9)
-        view.runtime.set("colors", .list(["#7FA381", "#FFF5C5", "#336F55", "#FBE37D"].map { .string($0) }))
-        view.updateNow()
+        view.setAndUpdate("colors", .list(["#7FA381", "#FFF5C5", "#336F55", "#FBE37D"].map { .string($0) }))
         w = try wallpaper(view, "w")
         XCTAssertNil(w.linear)
         XCTAssertNotNil(w.contents)
@@ -254,8 +240,7 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertTrue(wp.masksToBounds)
         XCTAssertTrue(wp.tiles.allSatisfy { $0.animation(forKey: "bounds") == nil })
         view.runtime.set("w", .int(360))
-        view.runtime.set("h", .int(600))
-        view.updateNow()
+        view.setAndUpdate("h", .int(600))
         let tiles = wp.tiles
         XCTAssertFalse(tiles.isEmpty)
         for tile in tiles {
@@ -269,8 +254,7 @@ final class BackgroundsTests: WindowTestCase {
     func testWallpaperTilesSnapWithoutAnAnimation() throws {
         let source = "state w = 300\nVStack { Wallpaper(colors: [\"#7FA381\", \"#FFF5C5\", \"#336F55\"], pattern: \"pattern\", intensity: 50).frame(width: w, height: 520).id(\"w\") }"
         let view = try mountTestView(testView(source, 400, 600, context: plainContext(patternTheme(.light))), windows: &windows)
-        view.runtime.set("w", .int(360))
-        view.updateNow()
+        view.setAndUpdate("w", .int(360))
         let wp = try wallpaper(view, "w")
         XCTAssertNil(wp.animation(forKey: "bounds"))
         XCTAssertTrue(wp.tiles.allSatisfy { $0.animation(forKey: "bounds") == nil && $0.animation(forKey: "position") == nil })
@@ -375,23 +359,19 @@ final class BackgroundsTests: WindowTestCase {
         let source = FakeImageSource()
         source.synchronous = false
         let view = try sourcedView(source)
-        view.runtime.set("pattern", .string("peer:other"))
-        view.updateNow()
+        view.setAndUpdate("pattern", .string("peer:other"))
         XCTAssertEqual(source.loads.map(\.name), ["peer:pattern", "peer:other"])
         XCTAssertEqual(source.cancelled, ["peer:pattern"])
-        source.loads[0].update(FakeImageSource.image("peer:pattern"), false)
+        try XCTUnwrap(source.loads.first).update(FakeImageSource.image("peer:pattern"), false)
         XCTAssertTrue(try wallpaper(view, "w").tiles.isEmpty)
-        source.loads[1].update(FakeImageSource.image("peer:other"), false)
+        try XCTUnwrap(source.loads.dropFirst().first).update(FakeImageSource.image("peer:other"), false)
         XCTAssertTrue((try wallpaper(view, "w").tiles.first?.contents as AnyObject?) === FakeImageSource.image("peer:other"))
-        view.runtime.set("pattern", .string(""))
-        view.updateNow()
+        view.setAndUpdate("pattern", .string(""))
         XCTAssertEqual(source.cancelled, ["peer:pattern", "peer:other"])
         XCTAssertTrue(try wallpaper(view, "w").tiles.isEmpty)
-        view.runtime.set("pattern", .string("peer:pattern"))
-        view.updateNow()
+        view.setAndUpdate("pattern", .string("peer:pattern"))
         XCTAssertEqual(source.live, 1)
-        view.runtime.set("shown", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("shown", .bool(false))
         drain { source.live == 0 }
         XCTAssertEqual(source.live, 0)
     }
@@ -439,8 +419,7 @@ final class BackgroundsTests: WindowTestCase {
         let view = try makeView("state c = \"red\"\nVStack { Rect().frame(width: 20, height: 20).background(c) }")
         var updates = 0
         view.onUpdate = { _ in updates += 1 }
-        view.runtime.set("c", .string("blue"))
-        view.updateNow()
+        view.setAndUpdate("c", .string("blue"))
         XCTAssertEqual(updates, 1)
         drainMainQueue()
         XCTAssertEqual(updates, 1)
@@ -456,8 +435,7 @@ final class BackgroundsTests: WindowTestCase {
         try autoreleasepool {
             let view = try makeView("state on = true\nVStack { if on { ZStack {}.frame(width: 80, height: 32).backdrop(material: \"window\").id(\"m\") } }")
             let m = try XCTUnwrap(try layer(view, "m").surface?.material)
-            view.runtime.set("on", .bool(false))
-            view.updateNow()
+            view.setAndUpdate("on", .bool(false))
             XCTAssertNil(m.root.superlayer)
             weakView = view
             weakMaterial = m

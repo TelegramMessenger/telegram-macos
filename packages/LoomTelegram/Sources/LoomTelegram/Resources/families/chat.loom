@@ -491,7 +491,7 @@ component CardCardLayer(l) {
             }
         }.frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
     } else if l.t == "strip" {
-        ScrollView(.horizontal) {
+        ScrollView(.horizontal, wheel: "pass") {
             ZStack(alignment: .topLeading) {
                 for i, pos in l.items key pos {
                     CardCardLeaf(l: i)
@@ -2256,12 +2256,14 @@ component SecurityAlertText(key, bold = false) {
 component SettingsPreviewBubble(b, fill, scrollY, editorY) {
     ZStack(alignment: .topLeading) {
         if fill.gradient {
-            Picture(name: b.fill).contentMode("stretch").frame(width: fill.width, height: fill.height)
-                .offset(x: -b.x, y: editorY == nil ? b.h - fill.height - scrollY + fill.rowY + b.y + 30 : -editorY - fill.rowY - b.y - 30)
+            ZStack(alignment: .topLeading) {
+                Picture(name: b.fill).contentMode("stretch").frame(width: fill.width, height: fill.height)
+                    .offset(x: -b.x, y: editorY == nil ? b.h - fill.height - scrollY + fill.rowY + b.y + 30 : -editorY - fill.rowY - b.y - 30)
+            }.frame(width: b.w, height: b.h).layoutDirection(.leftToRight)
         }
     }.frame(width: b.w, height: b.h).background(fill.base).clip()
         .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale, flipOwner: true)
-        .offset(x: b.x, y: b.y)
+        .offset(x: b.x, y: b.y).flipsForRightToLeft()
 }
 component StickerEditBadge(fill) {
     Svg("""<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="currentColor"/><circle cx="6.5" cy="10" r="1.1" fill="white"/><circle cx="10" cy="10" r="1.1" fill="white"/><circle cx="13.5" cy="10" r="1.1" fill="white"/></svg>""")
@@ -2946,19 +2948,14 @@ component ComposerButtonGlyph(icon, hover, width, height, picture = false) {
     }
 }
 component ChatEdgeFill(e) {
-    ZStack(alignment: .topLeading) {
-        ZStack {}
-            .frame(width: e.w, height: max(0, e.h - e.fh))
-            .margin(top: e.sy == 0 ? 0 : e.fh)
-            .background(e.solid)
-            .animation(duration: e.d, curve: e.c)
-        ZStack {}
-            .frame(width: e.w, height: e.fh)
-            .margin(top: e.sy == 0 ? max(0, e.h - e.fh) : 0)
-            .gradient(colors: e.colors, stops: e.stops, start: [0.5, e.sy], end: [0.5, e.ey])
-            .animation(duration: e.d, curve: e.c)
-    }
+    let h = e.h ?? 0
+    let fh = e.fh ?? 0
+    let solid = h > 0 ? clamp((h - fh) / h, 0, 1) : 0
+    let colors = solid >= 1 ? [e.solid, e.solid] : solid > 0 ? [e.solid] + (e.colors ?? []) : e.colors
+    let stops = solid >= 1 ? [0, 1] : solid > 0 ? [0] + map(e.stops ?? [], t => solid + (1 - solid) * t) : e.stops
+    ZStack {}
         .frame(width: e.w, height: e.h)
+        .gradient(colors: colors, stops: stops, start: [0.5, e.sy], end: [0.5, e.ey])
         .animation(duration: e.d, curve: e.c)
 }
 component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
@@ -3099,7 +3096,7 @@ component GifPanelTab(item, selected) {
         .onTap { emit("selectTab", item.id) }
 }
 component StickerCategories(category, categoryOrder, selectionFill) {
-    ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "", wheel: "horizontal") {
+    ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "", wheel: "pass") {
         for item in categoryOrder key item.id {
             let active = category != nil && category.id == item.id
             ZStack {

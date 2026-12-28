@@ -22,9 +22,9 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-private func richKey(_ element: Element) -> String? {
-    guard element.style.image.hasPrefix("translate.rich:") else { return nil }
-    let key = String(element.style.image.dropFirst("translate.rich:".count))
+private func richKey(_ element: any LoomMediaSlot) -> String? {
+    guard element.image.hasPrefix("translate.rich:") else { return nil }
+    let key = String(element.image.dropFirst("translate.rich:".count))
     return key == "original" || key.hasPrefix("translated_") ? key : nil
 }
 
@@ -58,8 +58,7 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
         (onToneChanged, entireChat) = (arguments.native("onToneChanged"), arguments.native("translateEntireChat"))
         let filtered = onUse == nil ? entities : entities.filter { if case .FormattedDate = $0.type { return false }; return true }
         (inputMode, isRichMessage, self.text, richPage, canCopy, self.entities) = (onUse != nil || onUseRich != nil, arguments.state["rich"]?.isTruthy == true, text, page, messageId == nil, filtered)
-        let input = inputState(text, filtered); var inset = 0
-        blocks = cut_long_message(text, 1024).map { value in defer { inset += value.length }; return (value, input.subInputState(from: NSMakeRange(inset, value.length)).messageTextEntities()) }
+        blocks = inputState(text, filtered).splitPartsWithSource(limit: 1024).map { ($0.source, $0.state.messageTextEntities()) }
         (self.messageId, settingsPeerId) = (messageId, alwaysUsePeerId)
         let language = inputMode ? UserDefaults.settings.string(forKey: "translate_input_last_to_lang") ?? toLang : toLang
         state = ["seed": [
@@ -114,8 +113,9 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
             guard case let .custom(style)? = styles[id]?.content else { break }
             let messages = context.engine.messages
             let deletion = forAll && style.isCreator ? messages.deleteAITextStyle(id: style.id, accessHash: style.accessHash) : messages.unsaveAITextStyle(id: style.id, accessHash: style.accessHash)
-            _ = origin.preservingPresentation(deletion).startStandalone()
-            styles[id] = nil
+            context.sayIfRefused(origin.preservingPresentation(deletion)) { [weak self] deleted in
+                if deleted { self?.styles[id] = nil; call.send("styleDeleted", [.string(id)]) }
+            }
         default: return false
         }
         return true
@@ -129,10 +129,10 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
             }
         }
     }
-    fileprivate func richPreview(_ element: Element, width: CGFloat) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
+    fileprivate func richPreview(_ element: any LoomMediaSlot, width: CGFloat) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
         guard let key = richKey(element), let page = key == "original" ? richPage : translatedPage else { return nil }
         let layout = layoutRich(key: key, page: page, width: width)
-        return (layout, key == "original" && element.style.maxHeight != nil ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
+        return (layout, key == "original" && element.hasHeightLimit ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
     }
     private func layoutRich(key: String, page: InstantPage, width: CGFloat) -> TranslateRichLayout {
         let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme)
@@ -164,15 +164,15 @@ private final class TranslateRichLayout {
     }
 }
 
-private final class TranslateRichPreviewControl: LoomHostProvider {
+private final class TranslateRichPreviewControl: LoomSlotControl {
     private let host: TranslateHost, surface: ArticlePreview
     private weak var applied: TranslateRichLayout?
     private var height: CGFloat = 0
     var nativeHost: LoomHost { surface.view }
     init(host: TranslateHost, surface: ArticlePreview) { (self.host, self.surface) = (host, surface); surface.canCopy = false }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard let preview = host.richPreview(element, width: element.frame.width) else { return }
-        height = preview.height; surface.canCopy = preview.canCopy && element.style.selectable
+        height = preview.height; surface.canCopy = preview.canCopy && element.isSelectable
         if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout.layout, theme: preview.layout.theme) }
     }
     func frame(for rect: CGRect) -> CGRect { CGRect(origin: rect.origin, size: CGSize(width: rect.width, height: min(rect.height, height))) }

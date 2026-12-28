@@ -18,19 +18,24 @@ import TelegramUtils
 import XCTest
 @testable import ChatUI
 
-private final class NoForward: ChatHistoryForwardMessagesObject {
+final class NoForward: ChatHistoryForwardMessagesObject {
     func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> { .complete() }
     func possibilityPerformTo(_ peer: Peer) -> Bool { false }
 }
 extension ChatHistoryMediaModeTests {
     struct Mouse {
+        let model: ChatLoomHistoryModel
         let window: TestWindow
         let send: (PlatformEventKind, CGPoint) throws -> Void
         let point: (Int) -> CGPoint
         let beside: CGPoint
         let highlighted: () -> [NSRange]
         let replaceRow: () throws -> Void
+        let deleteRow: () -> Void
         func click(_ point: CGPoint) throws { for kind in [PlatformEventKind.mouseDown, .mouseUp] { try send(kind, point) } }
+        func drag(from start: CGPoint) throws {
+            for (kind, x) in [(PlatformEventKind.mouseDown, 0.0), (.mouseDragged, 20), (.mouseDragged, 40), (.mouseUp, 40)] { try send(kind, CGPoint(x: start.x + x, y: start.y)) }
+        }
     }
 
     func withHistory(_ text: String, links: [(String, String)], quote: String? = nil, _ body: (Mouse) throws -> Void) throws {
@@ -54,7 +59,7 @@ extension ChatHistoryMediaModeTests {
             let entities = links.map { entity($0.0, .TextUrl(url: $0.1)) } + (quote.map { [entity($0, .BlockQuote(isCollapsed: false))] } ?? [])
             let message = plainTextMessage(chat: peer, text: text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
             func makeItem() throws -> ChatCompactTextItem { try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false)) }
-            var item = try makeItem()
+            var item: ChatCompactTextItem! = try makeItem()
             _ = item.makeSize(frame.width)
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, item)], updated: [], state: .down(false)))
             let view = try XCTUnwrap(host.list.loomView)
@@ -65,7 +70,7 @@ extension ChatHistoryMediaModeTests {
             for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
             let target = try XCTUnwrap(host.list.drawnTarget(for: item))
             let rect = target.rootRect(try XCTUnwrap(target.selectables.first).frame)
-            let mouse = Mouse(window: window, send: { type, point in
+            let mouse = Mouse(model: model, window: window, send: { type, point in
                 window.mouse(type, at: point)
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
             }, point: { line in
@@ -78,6 +83,10 @@ extension ChatHistoryMediaModeTests {
                 model.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(0, item)], state: .down(false)))
                 view.updateNow()
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            }, deleteRow: {
+                item = nil
+                model.merge(with: ChatHistoryTransition(deleted: [0], inserted: [], updated: [], state: .down(false)))
+                for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
             })
             try body(mouse)
         }
@@ -120,11 +129,8 @@ extension ChatHistoryMediaModeTests {
             for menuFirst in [false, true] {
                 for point in [mouse.point(1), mouse.beside] {
                     if menuFirst { try mouse.send(.rightMouseDown, mouse.point(0)) }
-                    let start = mouse.point(1), end = CGPoint(x: start.x + 40, y: start.y)
-                    try mouse.send(.mouseDown, start)
-                    try mouse.send(.mouseDragged, CGPoint(x: start.x + 20, y: start.y))
-                    try mouse.send(.mouseDragged, end)
-                    try mouse.send(.mouseUp, end)
+                    let start = mouse.point(1)
+                    try mouse.drag(from: start)
                     XCTAssertEqual(mouse.highlighted().count, 1)
                     try mouse.send(.rightMouseDown, CGPoint(x: start.x + 10, y: start.y))
                     XCTAssertEqual(mouse.highlighted().count, 1)
@@ -132,6 +138,12 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertEqual(mouse.highlighted(), [])
                 }
             }
+            try mouse.drag(from: mouse.point(1))
+            XCTAssertTrue(selectManager.marksText(in: mouse.model))
+            try mouse.replaceRow()
+            XCTAssertTrue(selectManager.marksText(in: mouse.model))
+            mouse.deleteRow()
+            XCTAssertFalse(selectManager.marksText(in: mouse.model))
         }
     }
 
@@ -518,6 +530,24 @@ extension ChatHistoryMediaModeTests {
             let items = selectionMenu(rows, [1])
             XCTAssertFalse(items.isEmpty)
             XCTAssertNil(copySelected(items))
+        }
+    }
+
+    func testPinIsOfferedWhereItIsAllowedThoughThatKindCannotBeSent() throws {
+        try withRows(5217, [Line(text: "", media: [TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 5217), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])]) { rows in
+            let channel = TelegramChannel(id: rows.interaction.peerId, accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: TelegramChatBannedRights(flags: [.banSendPhotos], untilDate: Int32.max), usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+            rows.interaction.update { $0.updatingHeader { ($0.peer, $0.canPinMessage) = (channel, false) } }
+            let stored = expectation(description: "stored")
+            _ = try sharedCardAccount().account.postbox.transaction { $0.updatePeersInternal([channel], update: { _, updated in updated }) }.start(next: { _ in stored.fulfill() })
+            wait(for: [stored], timeout: 5)
+            var items: [ContextMenuItem] = []
+            let opened = expectation(description: "opened")
+            let menu = (rows.interaction.getMessages([rows.id(1)], false) |> take(1) |> mapToSignal {
+                $0.first.map { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: rows.interaction) } ?? .single([])
+            }).start(next: { items = $0; opened.fulfill() })
+            wait(for: [opened], timeout: 5)
+            menu.dispose()
+            XCTAssertTrue(items.contains { $0.title == "Pin" }, "\(items.map(\.title))")
         }
     }
 

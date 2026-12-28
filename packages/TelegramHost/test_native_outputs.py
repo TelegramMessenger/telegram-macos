@@ -1,4 +1,4 @@
-"""The new app Rust build folders must not become source inputs."""
+import json
 import os
 import tempfile
 import time
@@ -41,7 +41,6 @@ class NativeOutputTests(unittest.TestCase):
         self.addCleanup(patches.stop)
 
     def settled(self, fingerprint):
-        # NTFS directory metadata can settle after a freshly-created fixture.
         previous = fingerprint()
         for _ in range(10):
             time.sleep(0.02)
@@ -63,6 +62,25 @@ class NativeOutputTests(unittest.TestCase):
         outputs = build.native_builds(self.engine)
         self.settled(lambda: unchanged.footprint(outputs))
         unchanged.finish(self.record, before, outputs, self.program)
+
+    def test_window_metadata_filters_native_mac_and_linux_dependencies(self):
+        (self.window / "Cargo.lock").write_text("locked")
+        build.WINDOW_WITH_APP.parent.mkdir()
+        explicit = "x86_64-apple-darwin"
+        library = build.LIBRARY.parent / "x86_64-unknown-linux-gnu" / "release" / "libloom_gpui.so"
+        library.parent.mkdir(parents=True)
+        library.touch()
+        artifact = json.dumps({"reason": "compiler-artifact", "manifest_path": str(build.WINDOW_WITH_APP), "filenames": [str(library)]})
+        for system, target, expected in (("Darwin", None, "host-tuple"), ("Darwin", explicit, None),
+                                         ("Linux", None, "host-tuple"), ("Windows", None, None)):
+            environment = {"CARGO_BUILD_TARGET": target} if target else {}
+            with self.subTest(system=system, target=target), patch.dict(os.environ, environment, clear=True), \
+                 patch.object(build, "SYSTEM", system), patch.object(build, "run", return_value=artifact) as run:
+                self.assertEqual(build.window_library(2), library.parent if system == "Linux" else build.LIBRARY)
+                metadata, rustc = run.call_args_list
+                flags = ("--filter-platform", expected) if expected else ()
+                self.assertEqual(metadata.args, ("cargo", "metadata", "--format-version", "1", "--manifest-path", build.WINDOW_WITH_APP, *flags))
+                self.assertEqual(rustc.args[:3], ("cargo", "rustc", "--locked"))
 
     def test_compiler_versions_and_the_source_scan_can_run_together(self):
         ready = Barrier(3, timeout=5)

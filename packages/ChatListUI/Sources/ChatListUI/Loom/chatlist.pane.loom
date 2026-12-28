@@ -12,7 +12,9 @@ meta navigationOptionsState = "navigation"
 meta appearanceAnimatedState = "appearanceAnimated"
 meta navigationTitleState = "title"
 meta boxHeaderHeight = 48
+meta rightButton = "sortButton"
 
+import settings
 import time
 import ui
 
@@ -27,6 +29,8 @@ state overlayFrom = 0
 state overlayTrack = []
 state contacts = false
 state boxed = false
+state byName = false from settings.get("contacts.by_name")
+state sortButton = ["image": "theme:td_contacts_alphabet:grayIcon", "label": "VoiceOver.Common.Sort", "hidden": true]
 state title = ""
 state header = false
 state dock = false
@@ -46,18 +50,37 @@ state visible = true
 state covered = false
 state coverDuration = 0
 
+func sortButtonSpec(names) = ["image": names ? "theme:td_contacts_online:grayIcon" : "theme:td_contacts_alphabet:grayIcon", "label": "VoiceOver.Common.Sort", "hidden": !boxed]
+
+func activate() {
+    emit("activate")
+    if boxed { emit("focus") }
+}
+func dropOutgoing() {
+    if outgoing != "" {
+        hideRun += 1
+        emit("release", outgoing)
+        outgoing = ""
+    }
+}
 on appear() { emit("attach") }
 on willAppear() {
     visible = true
+    sortButton = sortButtonSpec(byName)
     emit("prepare")
 }
-on appeared() { emit("activate") }
-on reappear() { emit("activate") }
+on appeared() { activate() }
+on reappear() { activate() }
 on willDisappear() {
     visible = false
     emit("hide")
 }
-on disappear() { emit("suspend") }
+on disappear() {
+    dropOutgoing()
+    emit("suspend")
+}
+on change(slot) { if slot == "byName" { sortButton = sortButtonSpec(byName) } }
+on rightButton() { settings.set("contacts.by_name", !byName) }
 on primary() { if contacts { ui.done() } }
 on cancel() { if contacts { ui.open("contacts.add") } }
 on scrollToTop() { emit("scroll") }
@@ -82,11 +105,8 @@ func revealTrack(from, to) = map(range(25), i => revealValue(from, to, i / 24))
 
 on skinChanged(tokens, inBox) {
     boxed = contacts && inBox == true
-    if outgoing != "" {
-        hideRun += 1
-        emit("release", outgoing)
-        outgoing = ""
-    }
+    sortButton = sortButtonSpec(byName)
+    dropOutgoing()
     overlayStarted = nil
     overlayTrack = []
     overlaySearch = tokens?.searchOverlay == 1
@@ -102,11 +122,7 @@ on showSearch(key, animated, tokens) {
         overlayStarted = animated ? now : nil
         overlayTrack = animated ? revealTrack(overlayFrom, 1) : []
     }
-    if overlaySearch && outgoing != "" {
-        hideRun += 1
-        emit("release", outgoing)
-        outgoing = ""
-    }
+    if overlaySearch { dropOutgoing() }
     search = key
     duration = animated && !overlaySearch ? 0.2 : 0
     opacity = overlaySearch ? 1 : 0

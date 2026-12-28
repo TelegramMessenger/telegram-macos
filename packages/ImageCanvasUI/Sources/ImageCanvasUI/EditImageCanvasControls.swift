@@ -62,9 +62,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
             "undoStack": stack(data.undo), "redoStack": stack(data.redo), "items": items(data.images), "selectedItem": id(data.selectedImage),
             "saved": rect(data.selectedRect), "aspect": .string(data.dimensions), "mirrored": .bool(data.isHorizontalFlipped),
             "rotation": angle == 90 ? "right" : angle == -90 ? "left" : angle == 180 ? "down" : .null, "photo": "canvas:photo:0"]
-        state["avatar"] = crop["avatar"]
-        state["story"] = crop["story"]
-        state["fixedSize"] = crop["fixedSize"]
+        for key in ["avatar", "story", "fixedSize"] { state[key] = crop[key] }
         if let pixels = data.selectedPixelRect { state["savedCrop"] = rect(pixels) }
         layers = assets
         guard let surface = LoomEmbeddedScreen(.bundled(id: "avatar.editimage.crop", bundle: .module), environment: environment,
@@ -83,7 +81,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         let choice = saves.choose()
         if data.angle == 0 && !data.isHorizontalFlipped && data.paintings.isEmpty && data.entities.isEmpty {
             preview = image
-            view.runtime.set("photo", "canvas:photo:0")
+            view.set("photo", "canvas:photo:0")
             view.updateNow()
             return
         }
@@ -93,7 +91,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 guard let self, self.saves.isCurrent(choice) else { return }
                 guard let result else { self.fail(); return }
                 self.preview = result
-                self.view.runtime.set("photo", .string("canvas:photo:\(choice.number)"))
+                self.view.set("photo", .string("canvas:photo:\(choice.number)"))
                 self.view.updateNow()
             }
         }
@@ -155,7 +153,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 let editor: ModalPresentable?
                 if operation == "openDraw" {
                     editor = makeImageCanvas(bitmap, context: context, actions: data.paintings.map { $0.transform(data, restore: true) }, entities: data.entities.map { $0.transform(data, restore: true) },
-                        options: EditImageCanvasOptions(analyticsContext: analytics), closed: restore) { [weak self] strokes, entities in
+                        options: EditImageCanvasOptions(analyticsContext: analytics), keeps: ["avatar", "story"].allSatisfy { self.surface.view.runtime.value(of: $0)?.isTruthy != true }, closed: restore) { [weak self] strokes, entities in
                         self?.data.paintings = strokes.map { $0.transform(data) }
                         self?.data.entities = entities.map { $0.transform(data) }
                         self?.paintChanged()
@@ -170,7 +168,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }
     }
 
-    private var revision: Value? { view.runtime.value(of: "revision") }
+    private var revision: Value? { view.value(of: "revision") }
 
     private func export(_ rect: CGRect, _ size: CGSize) {
         status(["isExporting": true])
@@ -223,7 +221,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         window?.pastehandler = pasteHandler
         window = next
         guard let next else { return }
-        let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.screen?.loomView?.handleTaking("windowShortcut", [.string(name), .bool(shift)]) == true }
+        let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.screen?.loomView.map { !$0.isHiddenOrHasHiddenAncestor && $0.handleTaking("windowShortcut", [.string(name), .bool(shift)]) } == true }
         let bindings: [(KeyboardKey, String, PlatformModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
         for (key, name, flags) in bindings {
             next.set(key, flags, with: self, priority: .modal) { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }
@@ -249,7 +247,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         screen.libraries = libraries
         screen.media = { [weak self] element, _ in
             guard let self, element.style.image == "editImage.canvas" else { return nil }
-            return LoomHostedControl(self.view) { [weak self] element in self?.view.runtime.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
+            return LoomHostedControl(self.view) { [weak self] element in self?.view.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
         }
     }
 

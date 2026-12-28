@@ -191,6 +191,18 @@ test "channel rows restrict the poll and pick countries" {
     expect(countrySummary() == "France")
 }
 
+test "a poll limited by country is sent only with a country" {
+    scenario("channelMultiple")
+    set(question: "Which day?", options: [["id": "opt_1", "text": "Monday"], ["id": "opt_2", "text": "Friday"]])
+    handle("primary")
+    expectCall("ui.shake", args: ["allowedCountries"], count: 1)
+    expectCall("messages.rewritePoll", count: 0)
+    handle("countriesPicked", args: [[["id": "FR", "name": "France"]]])
+    handle("primary")
+    expectCall("ui.shake", count: 1)
+    expectCall("messages.rewritePoll", count: 1)
+}
+
 test "quiz hint waits for the radio buttons and skips a dismissed quiz" {
     handle("toggleQuiz")
     handle("quizAnchor", args: ["opt_1"])
@@ -253,6 +265,27 @@ test "delete removes the empty option that has the keyboard and keeps the others
     handle("fieldKey", args: ["delete", "opt_3"])
     expect(count(state("options")) == 2 && state("options")[0].id == "opt_1" && state("options")[1].id == "opt_2")
     expectCall("messages.removePollMedia", args: ["opt_3"], count: 1)
+}
+
+test "Backspace keeps an answer with a sticker until the sticker is removed" {
+    handle("fieldInput", args: ["opt_1", "Pizza", []])
+    set(attachments: ["opt_2": ["type": "sticker", "image": "media:sticker"]])
+    handle("fieldKey", args: ["delete", "opt_2"])
+    expect(count(state("options")) == 2 && state("options")[1].id == "opt_2")
+    expectCall("messages.removePollMedia", count: 0)
+    set(attachments: [:])
+    handle("fieldKey", args: ["delete", "opt_2"])
+    expect(count(state("options")) == 1 && state("options")[0].text == "Pizza")
+    expectCall("ui.focus", args: ["opt_1"], count: 1)
+}
+
+test "Backspace keeps quiz answers with media, including an upload in progress" {
+    handle("toggleQuiz")
+    set(attachments: ["opt_1": ["type": "video", "uploading": true], "opt_2": ["type": "other", "isLocation": true]])
+    handle("fieldKey", args: ["delete", "opt_1"])
+    handle("fieldKey", args: ["delete", "opt_2"])
+    expect(count(state("options")) == 2)
+    expectCall("messages.removePollMedia", count: 0)
 }
 
 test "prepared media starts an upload for the original draft slot" {
@@ -547,4 +580,45 @@ test "a quiz without a right answer scrolls back to its answers" {
     handle("primary")
     expectCall("ui.reveal", args: ["opt_1", false, false], count: 1)
     expectCall("messages.rewritePoll", count: 0)
+}
+
+test "a new answer is sent once, the window waits, and a refusal gives the answer back" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "Sunday", []])
+    handle("primary")
+    handle("returnPressed")
+    expectCall("messages.addPollOption", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("button").loading)
+    expect(!state("button").enabled)
+    handle("optionRefused")
+    expect(!state("button").loading)
+    expect(state("button").enabled)
+    expect(options[0].text == "Sunday")
+    handle("primary")
+    expectCall("messages.addPollOption", count: 2)
+}
+
+test "the right answer comes back when the quiz is switched on again" {
+    type("opt_1", "Today")
+    type("opt_2", "Tomorrow")
+    handle("toggleQuiz")
+    handle("selectQuiz", args: ["opt_2"])
+    handle("toggleQuiz")
+    expect(!state("options")[1].selected)
+    handle("toggleQuiz")
+    expect(!state("options")[0].selected && state("options")[1].selected)
+    handle("toggleMultiple")
+    expect(!state("options")[1].selected)
+    handle("toggleQuiz")
+    expect(!state("options")[0].selected && state("options")[1].selected)
+}
+
+test "picked countries stay while the country limit is off" {
+    scenario("channelMultiple")
+    handle("countriesPicked", args: [[["id": "FR", "name": "France"]]])
+    handle("toggleLimitByCountry")
+    handle("toggleLimitByCountry")
+    expect(countrySummary() == "France")
+    expect(pollDraft().countries == ["FR"])
 }

@@ -1,3 +1,4 @@
+import ChatModeTypes
 import ChatMessageContent
 import ChatCore
 import Strings
@@ -234,11 +235,11 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         pullNavigation().map { PeerInfoSession<Context>.push(navigation: $0, context: context, peerId: peerId) }
     }
 
-    func peerChat(_ peerId: PeerId, postId: MessageId? = nil) {
-        (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any]) as? LoomScreenController).map(pushViewController)
+    func peerChat(_ peerId: PeerId, postId: MessageId? = nil, action: ChatInitialAction? = nil) {
+        (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController).map(pushViewController)
     }
 
-    func openPeer(_ peerId: PeerId, toChat: Bool, postId: MessageId? = nil) { if toChat { peerChat(peerId, postId: postId) } else { peerInfo(peerId) } }
+    func openPeer(_ peerId: PeerId, toChat: Bool, postId: MessageId? = nil, action: ChatInitialAction? = nil) { if toChat { peerChat(peerId, postId: postId, action: action) } else { peerInfo(peerId) } }
 
     func searchChat() {
         if let navigation = pullNavigation(), isChat(navigation.previousController, with: peerId) {
@@ -387,7 +388,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         list.profileOwner = self
         profileBackdrop.screen?.view.layer?.masksToBounds = true
         pushBackdrop.screen?.view.alphaValue = 0
-        navigationBar.runtime.set("surface", .bool(false))
+        navigationBar.set("surface", .bool(false))
     }
 
     func attach(to page: LoomScreenController) {
@@ -425,8 +426,8 @@ final class PeerInfoView<Context: AccountContextProtocol> {
             profileCardAppearance = nil
         }
         let hasColor = profileCardAppearance != nil
-        guard let runtime = profileBackdrop.screen?.view.runtime, runtime.handle("cover", [.bool(hasColor), .bool(editingContact)]),
-              case let .record(decor)? = runtime.value(of: "decor") else { return }
+        guard let pageClient = profileBackdrop.screen?.view, pageClient.dispatch("cover", [.bool(hasColor), .bool(editingContact)]),
+              case let .record(decor)? = pageClient.value(of: "decor") else { return }
         page?.set("backdrop", .bool(hasColor))
         showsProfilePattern = decor["pattern"]?.isTruthy == true
         updateProfileCover()
@@ -441,8 +442,8 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     func setProfileMusicLighting(night: Double, scene: LoomRecord) {
         let available = night > 0 && showsProfilePattern && LoomShaders.isAvailable
-        guard let local = profileBackdrop.screen?.view, local.runtime.handle("music", [.double(night), .bool(available)]),
-              case let .record(light)? = local.runtime.value(of: "light") else { return }
+        guard let local = profileBackdrop.screen?.view, local.dispatch("music", [.double(night), .bool(available)]),
+              case let .record(light)? = local.value(of: "light") else { return }
         hasProfileLighting = light["active"]?.isTruthy == true
         let amount = Value.double(hasProfileLighting ? Double(light.dimension("amount")) : 0)
         local.handle("club", [.record(scene), amount, .double(0), .double(0)])
@@ -474,12 +475,12 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         guard let page else { return }
         let reserved = ChatComponentsHooks.detachedWindowReservedWidth(window) - 12
         page.handle("layout", [cardInset, navigationHeaderHeight, navigationOverflow, reserved, Self.navigationHeight].map { .double(Double($0)) } + [.bool(page.navigationController?.hidesBarChrome(of: page) == true)])
-        guard case let .record(geometry)? = page.loomView?.runtime.value(of: "geometry") else { return }
+        guard case let .record(geometry)? = page.loomView?.value(of: "geometry") else { return }
         func number(_ key: String) -> CGFloat { CGFloat(geometry[key]?.asDouble ?? 0) }
         let navigationFrame = NSMakeRect(number("x"), number("y"), number("w"), number("h"))
         navigationBar.frame = navigationFrame
-        for key in ["w", "barW"] { navigationBar.runtime.set(key, .double(navigationFrame.width)) }
-        for key in ["h", "barH"] { navigationBar.runtime.set(key, .double(navigationFrame.height)) }
+        for key in ["w", "barW"] { navigationBar.set(key, .double(navigationFrame.width)) }
+        for key in ["h", "barH"] { navigationBar.set(key, .double(navigationFrame.height)) }
         updateProfileCover()
         updateNavigationBackdrop()
         updateBotProfileWidgetViewport(height: number("contentH"))
@@ -499,7 +500,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     @discardableResult
     fileprivate func layoutProfileIdentity() -> Bool {
         guard let item = profileIdentityItem, item.scrollHost === list, item.canPinProfileIdentity else {
-            _ = page?.loomView?.runtime.handle("clearIdentity", [])
+            page?.loomView?.dispatch("clearIdentity", [])
             list.clearPinnedHeaderIdentity()
             return false
         }
@@ -511,10 +512,10 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         }
         let paneTop = pane.map { list.rectOf(item: $0).minY - list.liveDocumentOffset.y }
         let animated = window != nil && !Platform.current.accessibility.reduceMotion
-        guard let runtime = page?.loomView?.runtime, runtime.handle("placeIdentity", [
+        guard let pageClient = page?.loomView, pageClient.dispatch("placeIdentity", [
             .double(listFrame.midX), .double(navigation.minX), navigationBar.frame(ofElement: "navigation.back").map { .double($0.maxX) } ?? .null,
             .double(navigationBar.actionsLeadingEdge ?? navigation.width), paneTop.map { .double($0) } ?? .null, .bool(animated)
-        ]), case let .record(identity)? = runtime.value(of: "identity") else { return false }
+        ]), case let .record(identity)? = pageClient.value(of: "identity") else { return false }
         return list.placePinnedHeaderIdentity(
             item, top: rowTop,
             navigation: navigation.offsetBy(dx: -listFrame.minX, dy: -listFrame.minY),
@@ -525,9 +526,9 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 
     private func updateNavigationBackdrop() {
-        guard let runtime = page?.loomView?.runtime, case let .record(geometry)? = runtime.value(of: "geometry"), let cover = geometry["cover"] else { return }
-        guard cover.isTruthy, runtime.handle("navigationEffect", [cover, .bool(Platform.current.glass.blurEnabled)]),
-              case let .record(edge)? = runtime.value(of: "edge") else { return list.setNavigationCover(cover) }
+        guard let pageClient = page?.loomView, case let .record(geometry)? = pageClient.value(of: "geometry"), let cover = geometry["cover"] else { return }
+        guard cover.isTruthy, pageClient.dispatch("navigationEffect", [cover, .bool(Platform.current.glass.blurEnabled)]),
+              case let .record(edge)? = pageClient.value(of: "edge") else { return list.setNavigationCover(cover) }
         let background = Value.string(PeerInfoLoomRowsItem.hex(profileColor(at: geometry.dimension("sampleY")) ?? theme.colors.listBackground))
         list.setNavigationCover(cover, edge: edge, background: background)
     }
@@ -583,9 +584,9 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     fileprivate func updateScrollState(_ state: PeerInfoSession<Context>.ScrollState, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
         let alpha: Value = profileIdentityItem == nil ? .null : .double(list.navigationBackdropAlpha)
-        guard let runtime = page?.loomView?.runtime, runtime.handle("scrollBackdrop", [
+        guard let pageClient = page?.loomView, pageClient.dispatch("scrollBackdrop", [
             alpha, .bool(state == .pageIn), .double(expandedPhotoScroll), .bool(animated)
-        ]), case let .record(shade)? = runtime.value(of: "shade") else { return }
+        ]), case let .record(shade)? = pageClient.value(of: "shade") else { return }
         if shade["refresh"]?.isTruthy == true { updateNavigationBackdrop() }
         list.setNavigationShade(.record(shade))
     }
@@ -769,7 +770,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     }
 
     func syncProfileNavigationBar() {
-        guard let page, isLoaded(), let runtime = page.loomView?.runtime else { return }
+        guard let page, isLoaded(), let pageClient = page.loomView else { return }
         let source = navigationBarSource
         let child = source.map { controller in
             Value.record([
@@ -782,11 +783,11 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let compact = LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
         let chat = threadInfo == nil && ((peer as? TelegramChannel)?.isMonoForum == false || peer is TelegramGroup)
         let headerActions = compact && chat && state != .Edit && sidebarClose == nil
-        guard runtime.handle("controls", [.bool(state == .Edit), .bool(editable && !headerActions), .bool(botProfileHasWidget), compact && chat ? .string(peer.isChannel ? "channel" : "group") : .null]),
-              runtime.handle("navigationBar", [
+        guard pageClient.dispatch("controls", [.bool(state == .Edit), .bool(editable && !headerActions), .bool(botProfileHasWidget), compact && chat ? .string(peer.isChannel ? "channel" : "group") : .null]),
+              pageClient.dispatch("navigationBar", [
                 .string(page.navigationBackKind), .string(page.navigationBackLabel), .string(page.barTitle ?? ""), .string(page.barStatus ?? ""),
                 child ?? .null, .bool(pill != nil), .bool(mediaController?.isProfileBlockVisible == true), .bool(surface.hasProfileIdentity)
-              ]), case let .record(navigation)? = runtime.value(of: "navigation"), let bar = navigation["bar"] else { return }
+              ]), case let .record(navigation)? = pageClient.value(of: "navigation"), let bar = navigation["bar"] else { return }
         var slots = NavigationBarSlots()
         slots.trailing = source?.barSlots.trailing
         switch navigation["center"]?.asString {
@@ -1070,7 +1071,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let expandedPhoto = view.list.firstRow(of: PeerInfoProfileHeader<Context>.self)?.isAvatarExpanded == true
         let sample = view.profileColor(at: view.navigationBar.frame.midY)?.sRGB
         guard expandedPhoto != navigationPhoto || sample != navigationSample else { return }
-        guard page?.loomView?.runtime.handle("glassTint", [.bool(expandedPhoto), sample.map(PeerInfoHeaderInk.rgba) ?? .null]) == true else { return }
+        guard page?.loomView?.dispatch("glassTint", [.bool(expandedPhoto), sample.map(PeerInfoHeaderInk.rgba) ?? .null]) == true else { return }
         navigationSample = sample
         navigationPhoto = expandedPhoto
         syncProfileNavigationBar()
@@ -1388,22 +1389,14 @@ enum PeerInfoBirthdayFlight {
     static let source = LoomScreenSource.bundled(id: "peer.info.birthday", bundle: .module)
     private static let digitSize: CGFloat = 80
 
-    private final class Digit: LoomLayerProvider {
-        let sticker: InlineStickerItemLayer
-        var nativeContent: LoomHostLayer { sticker }
-
-        init(account: Account, file: TelegramMediaFile) {
-            sticker = InlineStickerItemLayer(account: account, file: file, size: NSMakeSize(PeerInfoBirthdayFlight.digitSize, PeerInfoBirthdayFlight.digitSize))
-        }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-    }
-
     static func present(digits files: [TelegramMediaFile], account: Account, from row: LoomView, over presenter: LoomView) {
         guard !files.isEmpty, let window = presenter.window, let document = try? source.bundledDocument() else { return }
         let ids = files.indices.map { "birthday:digit:\($0)" }
-        let digits = Dictionary(uniqueKeysWithValues: zip(ids, files.map { Digit(account: account, file: $0) }))
-        guard let overlay = presenter.presentWindowOverlay(document, layers: { digits[$0.style.image] }) else { return }
+        let digits = Dictionary(uniqueKeysWithValues: zip(ids, files.map { file in
+            let sticker = InlineStickerItemLayer(account: account, file: file, size: NSMakeSize(digitSize, digitSize))
+            return (sticker: sticker, layer: LoomHostedArtwork(sticker, playsMedia: false))
+        }))
+        guard let overlay = presenter.presentWindowOverlay(document, layers: { digits[$0.style.image]?.layer }) else { return }
         for digit in digits.values {
             digit.sticker.superview = overlay.view
             digit.sticker.isPlayable = true

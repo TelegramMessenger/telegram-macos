@@ -117,6 +117,34 @@ class MeasureTests(unittest.TestCase):
                 f.write("Build Timing Summary\nLd (1 task) | 0.027 seconds\n")
             self.assertEqual(measure.count(log)["relinked"], ["LoomCore.o"])
 
+    def test_timing_summary_mention_does_not_truncate_link_steps(self):
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=newline):
+                log = newline.join((
+                    "note: Build Timing Summary log follows",
+                    "Ld /tmp/B normal (in target 'B')",
+                    "  Build Timing Summary  ",
+                    "Ld (1 task) | 0.123 seconds",
+                ))
+                counted = measure.count_xcode(log)
+                self.assertEqual(counted["targets_relinked"], 1)
+                self.assertEqual(counted["relinked"], ["B"])
+                self.assertEqual(counted["timing"], {"Ld": [1, 0.123]})
+        no_summary = "note: Build Timing Summary log follows\nLd /tmp/C normal (in target 'C')\n"
+        self.assertEqual(measure.count_xcode(no_summary)["relinked"], ["C"])
+
+    def test_swiftpm_counts_source_names_with_spaces(self):
+        log = (
+            "[1/4] Compiling ChatUI Chat Row.swift\n"
+            "[2/4] Compiling ChatUI Chat Row.swift\n"
+            "[3/4] Compiling ChatUI Plain.swift\n"
+            "[4/4] Emitting module ChatUI\n"
+        )
+        counted = measure.count_swiftpm(log)
+        self.assertEqual(counted["swift_files"], 2)
+        self.assertEqual(counted["modules_rebuilt"], 1)
+        self.assertEqual(counted["compiled_per_target"], {"ChatUI": 2})
+
     def test_xcode_paths_with_spaces(self):
         log = r"""SwiftCompile normal arm64 Compiling\ One.swift /My\ App/One.swift (in target 'ChatUI')
 SwiftCompile normal arm64 /My\ App/One.swift (in target 'ChatUI')

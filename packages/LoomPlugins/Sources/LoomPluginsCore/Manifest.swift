@@ -119,6 +119,38 @@ public struct LoomPluginManifest: Codable, Equatable {
     }
 
     public struct Entry: Codable, Equatable {
+        public struct WindowConfiguration: Codable, Equatable, Hashable {
+            public let width: Double?
+            public let height: Double?
+            public let minWidth: Double?
+            public let minHeight: Double?
+            public let maxWidth: Double?
+            public let maxHeight: Double?
+            public let resizable: Bool?
+
+            public init(width: Double? = nil, height: Double? = nil,
+                        minWidth: Double? = nil, minHeight: Double? = nil,
+                        maxWidth: Double? = nil, maxHeight: Double? = nil,
+                        resizable: Bool? = nil) {
+                self.width = width; self.height = height
+                self.minWidth = minWidth; self.minHeight = minHeight
+                self.maxWidth = maxWidth; self.maxHeight = maxHeight
+                self.resizable = resizable
+            }
+
+            var isValid: Bool {
+                let values = [width, height, minWidth, minHeight, maxWidth, maxHeight].compactMap { $0 }
+                guard values.allSatisfy({ $0.isFinite && $0 >= 80 && $0 <= 8192 }) else { return false }
+                if let minWidth, let maxWidth, minWidth > maxWidth { return false }
+                if let minHeight, let maxHeight, minHeight > maxHeight { return false }
+                if let width, let minWidth, width < minWidth { return false }
+                if let width, let maxWidth, width > maxWidth { return false }
+                if let height, let minHeight, height < minHeight { return false }
+                if let height, let maxHeight, height > maxHeight { return false }
+                return true
+            }
+        }
+
         public let id: String
         public let point: LoomPluginPoint
         public let document: String
@@ -132,14 +164,17 @@ public struct LoomPluginManifest: Codable, Equatable {
         public let icon: String?
         public let chats: [String]?
         public let keepInNavigation: Bool?
+        public let window: WindowConfiguration?
 
         public init(id: String, point: LoomPluginPoint, document: String, title: String,
                     trigger: String? = nil, interval: Int? = nil, filter: String? = nil,
                     size: LoomPluginWidgetSize? = nil, target: String? = nil, header: String? = nil,
-                    icon: String? = nil, chats: [String]? = nil, keepInNavigation: Bool? = nil) {
+                    icon: String? = nil, chats: [String]? = nil, keepInNavigation: Bool? = nil,
+                    window: WindowConfiguration? = nil) {
             self.id = id; self.point = point; self.document = document; self.title = title
             self.trigger = trigger; self.interval = interval; self.filter = filter; self.size = size
             self.target = target; self.header = header; self.icon = icon; self.chats = chats; self.keepInNavigation = keepInNavigation
+            self.window = window
         }
 
         public var drawsOwnHeader: Bool { header == "plugin" }
@@ -382,6 +417,11 @@ public struct LoomPluginManifest: Codable, Equatable {
             }
             if entry.size != nil, entry.point != .widget {
                 throw LoomPluginError.invalid("Unexpected widget size on \(entry.point.rawValue)")
+            }
+            if let window = entry.window {
+                guard entry.point == .floatingPanel, window.isValid else {
+                    throw LoomPluginError.invalid("window is only valid on floatingPanel entries and needs finite dimensions between 80 and 8192 with consistent bounds")
+                }
             }
             if entry.point == .overlay {
                 guard entry.overlayTarget != nil else {

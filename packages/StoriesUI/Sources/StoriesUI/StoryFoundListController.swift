@@ -118,7 +118,7 @@ private func storySearchMap(coordinate: PlatformCoordinate, appearance: Platform
     return StorySearchMap(map, host: host, coordinate: coordinate, appearance: appearance)
 }
 
-private final class StorySearchMap: LoomHostedControl {
+private final class StorySearchMap: LoomSlotView {
     private let map: PlatformPreviewMap
 
     init(_ map: PlatformPreviewMap, host: LoomHost, coordinate: PlatformCoordinate, appearance: PlatformAppearance) {
@@ -130,7 +130,7 @@ private final class StorySearchMap: LoomHostedControl {
         map.setPin(PlatformMapPin(.icon(PlatformImage(darkAppearance.icons[.locationMapPin]))), at: coordinate)
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        map.setAccessibilityLabel(element.style.accessibilityLabel)
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        map.setAccessibilityLabel(slot.accessibilityLabel)
     }
 }

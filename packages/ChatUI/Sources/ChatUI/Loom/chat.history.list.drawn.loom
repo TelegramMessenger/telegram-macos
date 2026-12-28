@@ -1,6 +1,7 @@
 import app
 import motion
 import time
+import "./chat.history.sender.loom"
 import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.service.loom"
 import "./chat.history.drawn.surface.loom"
@@ -21,6 +22,7 @@ meta table = ["margin": 0.125, "keep": 1, "padViewport": true, "suppressRowMotio
 
 state rows = []
 state chromeHover = -1
+state senderLoading = nil
 state ix = [:]
 state live = [:]
 state ticks = [:]
@@ -32,6 +34,11 @@ state auctions = []
 state widgetFocused = nil
 state covered = false
 state now = 0 from time.now(1000, auctionRuns(auctions, now))
+
+on activateListSender(key, selecting) {
+    if selecting { emit("selectMessage", key) }
+    else { emit("openAuthor", key) }
+}
 
 on auctionShown(id, end) {
     auctions = filter(auctions, auction => auction.id != id) + (end == nil ? [] : [["id": id, "end": end]])
@@ -153,6 +160,11 @@ ScrollView(anchor: .bottom) {
                             }
                         } else {
                             TextBubble(b: b, hovered: hovered, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil, now: now)
+                        }
+                        if b.chrome && b.chrome.sender {
+                            let sender = b.chrome.sender
+                            SenderPicture(row: sender, id: str(sender.key), size: sender.size, lite: sender.lite, selecting: nil, loading: senderLoading)
+                                .offset(x: sender.x, y: sender.y)
                         }
                         if b.shimmer || b.reactions || b.reply {
                             if b.shimmer {

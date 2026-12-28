@@ -27,7 +27,7 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
     func loomRuntimeWillScheduleActions(_: LoomRuntime) {}
 
     private struct CachedPlan {
-        weak var runtime: LoomRuntime?
+        weak var runtime: (any LoomStateSession)?
         let args: [Value]
         let fonts: Int?
         let output: LoomRecord
@@ -40,7 +40,7 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
         if cache, let last = geometry[name], last.runtime === runtime, last.args == args, last.fonts == theme?.identity { return last.output }
         language.theme = theme
         result = nil
-        if !runtime.handle(name, args), runtime !== standalone { standalone?.handle(name, args) }
+        if !runtime.handle(name, args, directInput: false), runtime !== standalone { standalone?.handle(name, args) }
         guard let output = result else { return LoomRecord() }
         result = nil
         if cache { geometry[name] = CachedPlan(runtime: runtime, args: args, fonts: theme?.identity, output: output) }

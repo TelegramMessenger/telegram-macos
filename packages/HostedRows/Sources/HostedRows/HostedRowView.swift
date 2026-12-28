@@ -12,7 +12,6 @@ public final class HostedRowView {
     private var menuVersion: UInt64 = 0
     private var menuRequestActive = false
     private var appliedFill: String?
-    public private(set) var isShowingMenu = false
 
     public init?(frame: CGRect) {
         let theme: LoomTheme = presentation.colors.isDark ? .dark : .light
@@ -51,7 +50,7 @@ public final class HostedRowView {
         let fill = item.backdorColor.loomSRGBHex
         if fill != appliedFill {
             appliedFill = fill
-            view.runtime.set("fill", .string(fill))
+            view.set("fill", .string(fill))
         }
         Hosts.current.setAccessibility(view, role: Platform.accessibilityTreeEnabled ? item.accessibilityRole ?? .group : nil, actions: item.accessibilityCustomActions)
         view.setAccessibilityLabel(item.accessibilitySpokenLabel)
@@ -84,7 +83,6 @@ public final class HostedRowView {
         menuVersion &+= 1
         let version = menuVersion
         menuRequestActive = true
-        isShowingMenu = false
         menuDisposable?.set(nil)
         guard let item else {
             menuRequestActive = false
@@ -99,10 +97,8 @@ public final class HostedRowView {
             menu.options.topWindow = topWindow
             menu.options.sideWindow = sideWindow
             menu.options.onClose = { [weak self] in
-                self?.isShowingMenu = false
                 self?.cancelMenuRequest()
             }
-            self.isShowingMenu = true
             LoomMenuHost.present(menu, event: event, for: self.view)
         }, completed: { [weak self] in
             guard let self, self.menuVersion == version else { return }

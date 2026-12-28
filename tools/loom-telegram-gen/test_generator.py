@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import generate
+import write_gen
 from classification import classify
 from generate import declarations, endpoint, host, manifest, model_projections
 from surface import api
@@ -215,6 +216,59 @@ class GeneratorEncodingTests(unittest.TestCase):
                     with patch("sys.argv", ["generate.py", str(root / "methods.json"), folder, *check]):
                         generate.main()
             self.assertEqual((root / "docs/loom/engine/telegram-api.md").read_text(encoding="utf-8"), introduction)
+
+
+class WriteEmissionTests(unittest.TestCase):
+    def test_ternary_branch_keeps_argument_binding(self):
+        from write_gen import bindings, referenced
+        self.assertTrue(referenced('send(enabled ? name : "")', "name"))
+        self.assertFalse(referenced('send(name: other)', "name"))
+        self.assertTrue(referenced('send(name: name)', "name"))
+        self.assertTrue(referenced('send(enabled ? name : fallback)', "name"))
+
+        params = generate.parse_parameters("enabled:bool name:string") if hasattr(generate, "parse_parameters") else None
+        if params is None:
+            from write_gen import parse_parameters
+            params = parse_parameters("enabled:bool name:string")
+        from types import SimpleNamespace
+        item = SimpleNamespace(parameters=params)
+        emitted = "\n".join(bindings(item, 'send(enabled ? name : "")'))
+        self.assertIn("arguments.string(1)", emitted)
+
+    def test_unicode_preview_fields_emit_swift_literals(self):
+        from types import SimpleNamespace
+        from write_gen import write_declarations
+        write = SimpleNamespace(
+            case="sample", name="sample", permission="edit", accepted="",
+            fields=(("Имя", "name"),), extra={"Статус": "Готово ✅"},
+            is_undoable=False, destructive=False, hand=False,
+            admin=None, own=None, text=None, target=None, preview="sample",
+            title="Заголовок", full_summary="Описание", example="Пример",
+        )
+        item = SimpleNamespace(write=write, parameters=[], index=lambda _: 0)
+        text = write_declarations([item])
+        self.assertIn('.init(label: "Имя", parameter: 0)', text)
+        self.assertIn('.init(label: "Статус", value: "Готово ✅")', text)
+        self.assertNotIn(r"\u0418", text)
+
+    def test_message_id_example_uses_parameter_kind(self):
+        endpoint = next(generate.endpoint(b) for b in generate.views() if b.name == "messages.get")
+        self.assertEqual(endpoint.parameters[0].kind, "messageId")
+        self.assertEqual(
+            generate.example_for(endpoint),
+            'state data = nil from telegram.messages.get(id: "message:2:42:0:7")',
+        )
+
+    def test_undo_inventory_uses_original_write_permission(self):
+        undo = next(item for item in write_gen.WRITES if item.case == "undo")
+        bound = write_gen.BoundWrite(undo, write_gen.parse_parameters(undo.parameters), {})
+        table = write_gen.write_inventory([bound])
+        self.assertIn(undo.permission_note, table)
+        self.assertNotIn("| `telegram.write.undo` | `undoToken` | `messages.write` |", table)
+
+    def test_duplicate_write_parameter_names_fail_generation(self):
+        with self.assertRaisesRegex(ValueError, "duplicate write parameter name"):
+            write_gen.parse_parameters("name:string name:string")
 
 
 if __name__ == "__main__":

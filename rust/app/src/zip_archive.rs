@@ -115,33 +115,15 @@ pub fn payload_range(total_len: u64, input: &[u8], out: &mut [u8]) -> bool {
     if out.len() < 16 || input.len() < 18 {
         return false;
     }
-    let Some(method) = read_u16(input, 0) else {
-        return false;
-    };
-    let Some(flags) = read_u16(input, 2) else {
-        return false;
-    };
-    let Some(compressed_size) = read_u32(input, 4) else {
-        return false;
-    };
-    let Some(uncompressed_size) = read_u32(input, 8) else {
-        return false;
-    };
-    let Some(local_header_offset) = read_u32(input, 12) else {
-        return false;
-    };
-    let Some(name_len) = read_u16(input, 16) else {
-        return false;
-    };
-    let Some(name_end) = 18usize.checked_add(usize::from(name_len)) else {
-        return false;
-    };
-    let Some(name_bytes) = input.get(18..name_end) else {
-        return false;
-    };
-    let Ok(name) = std::str::from_utf8(name_bytes) else {
-        return false;
-    };
+    let Some(method) = read_u16(input, 0) else { return false };
+    let Some(flags) = read_u16(input, 2) else { return false };
+    let Some(compressed_size) = read_u32(input, 4) else { return false };
+    let Some(uncompressed_size) = read_u32(input, 8) else { return false };
+    let Some(local_header_offset) = read_u32(input, 12) else { return false };
+    let Some(name_len) = read_u16(input, 16) else { return false };
+    let Some(name_end) = 18usize.checked_add(usize::from(name_len)) else { return false };
+    let Some(name_bytes) = input.get(18..name_end) else { return false };
+    let Ok(name) = std::str::from_utf8(name_bytes) else { return false };
     let header = &input[name_end..];
     let entry = Entry {
         name,
@@ -151,9 +133,7 @@ pub fn payload_range(total_len: u64, input: &[u8], out: &mut [u8]) -> bool {
         uncompressed_size,
         local_header_offset,
     };
-    let Ok(total) = usize::try_from(total_len) else {
-        return false;
-    };
+    let Ok(total) = usize::try_from(total_len) else { return false };
     let Ok(range) = payload_range_from_header(&entry, total, header) else {
         return false;
     };
@@ -188,9 +168,7 @@ pub fn writer_begin(id: u64, input: &[u8], out: &mut [u8]) -> bool {
     if out.is_empty() || input.len() < 4 {
         return false;
     }
-    let Some(modified) = read_u32(input, 0) else {
-        return false;
-    };
+    let Some(modified) = read_u32(input, 0) else { return false };
     let Ok(name) = std::str::from_utf8(&input[4..]) else {
         out[0] = 2;
         return true;

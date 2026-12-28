@@ -9,8 +9,8 @@ let loopTargets: [Target] = [
     .target(name: "WallpaperCacheCore", path: "WallpaperCacheCore"),
     .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
-    .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
-    .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
+    .target(name: "AudioFeatureExtraction", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "AudioFeatureExtraction"),
+    .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction", .product(name: "TelegramRust", package: "TelegramRust")], path: "ProfileMusicAnalysis"),
     .testTarget(name: "AudioFeatureExtractionTests", dependencies: ["AudioFeatureExtraction"]),
 ]
 
@@ -67,7 +67,7 @@ package = Package(
         .testTarget(
             name: "TelegramMediaTests",
             dependencies: [
-                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices", condition: .when(platforms: [.linux])),
+                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),

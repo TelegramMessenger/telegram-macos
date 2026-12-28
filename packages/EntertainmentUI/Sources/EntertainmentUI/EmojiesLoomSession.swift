@@ -211,6 +211,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     public func attach(_ screen: LoomScreenController) {
         guard let arguments else { return }
         self.arguments = nil
+        if presentation !== theme { screen.presentationOverride = presentation }
         if let analyticsScreen { screen.analyticsScreen = analyticsScreen }
         if let chat: any ChatInteractionProtocol = arguments.native("chatInteraction") {
             if let interactions = EntertainmentPanel.binding(context.bindings.entertainment())?.interactions {
@@ -527,7 +528,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             sources[source.fileId] = (source, view.convert(window.convertFromScreen(screenFrame), from: nil))
         }
         var carried: [String: ReactionCarry] = [:]
-        view.runtime.root.forEachDescendant { cell in
+        view.forEachDescendant { cell in
             guard !sources.isEmpty, cell.style.id.hasPrefix("a."),
                   let media = cell.layoutChildren.first(where: { $0.kind == .media }),
                   case let .item(item, _)? = mediaSpec(for: media.style.image)?.kind,
@@ -542,13 +543,13 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         return carried
     }
 
-    private func hostedKey(for element: Element) -> String {
-        let image = element.style.image
-        guard panel.carryReactions != nil, let cell = element.layoutParent, cell.style.id.hasPrefix("a.") else { return image }
-        return image + ":" + cell.style.id
+    private func hostedKey(for element: any LoomMediaSlot) -> String {
+        let image = element.image
+        guard panel.carryReactions != nil, let cell = element.containerId, cell.hasPrefix("a.") else { return image }
+        return image + ":" + cell
     }
 
-    func makeHostedLayer(for element: Element) -> LoomHostedLayer? {
+    func makeHostedLayer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
         let key = hostedKey(for: element)
         let playback = playbackPlans[context.isLite(.emoji) ? 1 : 0]
         #if DEBUG
@@ -564,13 +565,13 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             #endif
             return pooled
         }
-        guard let spec = mediaSpec(for: element.style.image) else { return nil }
+        guard let spec = mediaSpec(for: element.image) else { return nil }
         #if DEBUG
         hostedCreates &+= 1
         #endif
         let layer = EmojiesHostedLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, resolver: fileResolver, spec: spec, playback: playback)
-        if let slot = element.appKitLayer, let view {
-            layer.update(element, size: slot.bounds.size, theme: view.theme)
+        if let size = element.mountedSize, let view {
+            layer.updateSlot(element, size: size, theme: view.theme)
         }
         if hostedPool.updateValue(layer, forKey: key) == nil {
             hostedPoolOrder.append(key)
@@ -930,7 +931,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         }
         let expirationDate: Int32? = peer?.emojiStatus?.expirationDate
         frame.fields["previewBudget"] = .int(budget)
-        frame.fields["categories"] = categories.pickerRows
+        frame.fields["categories"] = categories?.pickerRows ?? []
         frame.fields["messageEffects"] = .list((effects?.messageEffects ?? []).map { effect in
             ["hasAnimation": .bool(effect.effectAnimation != nil), "item": frame.add(EmojiesItem(file: effect.effectSticker._parse()))]
         })
@@ -1085,7 +1086,7 @@ private struct EmojiesPlayback {
     }
 }
 
-private final class EmojiesHostedLayer: LoomLayerProvider {
+private final class EmojiesHostedLayer: LoomSlotLayer {
     private var rootLayer: SimpleLayer?
     var nativeContent: LoomHostLayer {
         if let rootLayer { return rootLayer }
@@ -1197,12 +1198,12 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        update(element, size: size, theme: theme)
+    func updateSlot(_ element: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        updateSlot(element, size: size, theme: theme)
     }
 
-    func update(_ element: Element, size: CGSize, theme: LoomTheme) {
-        let tint = theme.colorOrNil(element.style.foreground) ?? theme.colors["text"]
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, theme: LoomTheme) {
+        let tint = theme.colorOrNil(slot.foreground) ?? theme.colors["text"]
         guard size.width > 0, size.height > 0, lastSize != size || installedTint != tint else { return }
         lastSize = size
         installedTint = tint

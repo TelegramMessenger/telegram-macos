@@ -114,11 +114,10 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
             rendererKey = ""
         }
         let image = state.twidgetSnapshot
-        let runtime = view.runtime
-        runtime.set("renderer", .string(rendererKey))
-        runtime.set("ready", .bool(state.twidgetReady))
-        runtime.set("snapshot", .bool(image != nil))
-        runtime.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
+        view.set("renderer", .string(rendererKey))
+        view.set("ready", .bool(state.twidgetReady))
+        view.set("snapshot", .bool(image != nil))
+        view.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
         view.updateNow()
         snapshot.image = snapshot.layer.superlayer == nil ? nil : image
         if snapshot.image != nil { state.twidgetSnapshotShown() }

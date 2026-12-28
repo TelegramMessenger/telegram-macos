@@ -8,6 +8,9 @@ import sys
 sys.dont_write_bytecode = True
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from swift_masking import mask_source
+
 RESOURCES = "packages/LoomTelegram/Sources/LoomTelegram/Resources"
 PRELUDE = RESOURCES + "/prelude.loom"
 FAMILIES = RESOURCES + "/families"
@@ -27,14 +30,47 @@ class Item:
         while lines and not lines[-1].strip():
             lines.pop()
         self.text = "\n".join(lines)
-        self.words = {word for word in WORD.findall(self.text) if not word[0].isdigit()}
+        code = mask_source(self.text)
+        self.words = {word for word in WORD.findall(code) if not word[0].isdigit()}
+
+
+def _update_multiline(line, in_multiline):
+    i = 0
+    in_string = False
+    while i < len(line):
+        if in_multiline:
+            if line.startswith('"""', i):
+                in_multiline = False
+                i += 3
+                continue
+            i += 1
+            continue
+        if in_string:
+            if line[i] == "\\" and i + 1 < len(line):
+                i += 2
+                continue
+            if line[i] == '"':
+                in_string = False
+            i += 1
+            continue
+        if line.startswith("//", i):
+            break
+        if line.startswith('"""', i):
+            in_multiline = True
+            i += 3
+            continue
+        if line[i] == '"':
+            in_string = True
+        i += 1
+    return in_multiline
 
 
 def items_of(text, source):
     items = []
     current = None
+    in_multiline = False
     for line in text.split("\n"):
-        match = DECLARATION.match(line)
+        match = None if in_multiline else DECLARATION.match(line)
         if match:
             current = [match.group(1), match.group(2), [line]]
             items.append(current)
@@ -42,6 +78,7 @@ def items_of(text, source):
             current[2].append(line)
         elif line.strip():
             raise SystemExit("%s: text before the first declaration: %r" % (source, line[:80]))
+        in_multiline = _update_multiline(line, in_multiline)
     return [Item(kind, name, lines) for kind, name, lines in items]
 
 

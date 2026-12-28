@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from io import StringIO
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 tgcheck = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tgcheck"))
 changed_files = tgcheck["changed_files"]
@@ -26,7 +26,7 @@ class OptionTests(unittest.TestCase):
         target = {"path": "packages/Demo"}
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
                 patch.dict(main.__globals__, changed_files=lambda base: ["Demo.swift"],
-                           resolve=lambda arg: ([target], None) if arg == "Demo.swift" else ([], "missing"),
+                           resolve=lambda arg, get_targets: ([target], None) if arg == "Demo.swift" else ([], "missing"),
                            typecheck=lambda target, dd, *args: (0 if dd == "build=a" else 2, [])):
             self.assertEqual(main(["--changed", "--base=origin/loom", "--dd=build=a"]), 0)
             self.assertEqual(run.call_args.args[0][-2:], ["--base", "origin/loom"])
@@ -38,7 +38,7 @@ class OptionTests(unittest.TestCase):
             with patch("sys.stderr", new_callable=StringIO) as errors:
                 self.assertEqual(main([r"Z:\Other.swift", "Demo"]), 2)
                 self.assertIn(r"Z:\Other.swift", errors.getvalue())
-        resolve.assert_called_once_with("Demo")
+        resolve.assert_called_once_with("Demo", ANY)
 
     def test_missing_values_stop_before_changed_checks(self):
         main = tgcheck["main"]
@@ -77,6 +77,32 @@ class ToolchainTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+
+    def test_each_invocation_reads_a_package_once_and_sees_manifest_changes(self):
+        main = tgcheck["main"]
+        targets = Mock(wraps=tgcheck["targets_of"])
+        check = Mock(return_value=(0, []))
+        with tempfile.TemporaryDirectory() as root, patch("sys.stdout", new_callable=StringIO), \
+                patch.dict(main.__globals__, ROOT=root, targets_of=targets, typecheck=check):
+            package = Path(root, "packages/Demo")
+            (package / "Sources").mkdir(parents=True)
+            files = [package / "Sources" / name for name in ("One.swift", "Two.swift")]
+            for file in files:
+                file.touch()
+            arguments = [str(file) for file in files] + ["Demo"]
+            for name in ("First", "Second"):
+                (package / "Package.swift").write_text(
+                    f'let package = Package(name: "Demo", targets: [.target(name: "{name}", path: "Sources")])')
+                targets.reset_mock()
+                self.assertEqual(main(arguments), 0)
+                targets.assert_called_once_with(str(package))
+                self.assertEqual(check.call_args.args[0]["name"], name)
+            targets.reset_mock()
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"")) as run:
+                self.assertEqual(main(["--1013", *arguments]), 0)
+                targets.assert_called_once_with(str(package))
+                run.assert_called_once()
+                self.assertIn("Second", run.call_args.args[0])
 
     def test_macos_checks_only_the_active_manifest_target_and_its_flags(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -206,7 +232,7 @@ class ChangedFilesTests(unittest.TestCase):
             git(root, "commit", "-qm", "Pin unavailable commit")
             tools = Path(__file__).resolve().parents[1]
             (root / "tools/loom").mkdir()
-            for path in ("tgcheck", "loom/layout_gate.py"):
+            for path in ("tgcheck", "native_bash.py", "loom/layout_gate.py"):
                 shutil.copyfile(tools / path, root / "tools" / path)
             command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
             before = subprocess.run(command + ["HEAD~"], cwd=root, capture_output=True)
@@ -292,6 +318,22 @@ class ChangedFilesTests(unittest.TestCase):
         repo = Path(__file__).resolve().parents[2]
         by_name = {t["name"]: t for t in targets_of(str(repo / "packages/CallsMediaIsolation"))}
         self.assertEqual(sources(by_name["CallsRemoteVideoClient"]), [])
+
+    def test_app_arguments_strips_separated_channel_define(self):
+        args, _ = tgcheck["app_arguments"](["swiftc", "-D", "DEBUG", "-D", "CUSTOM"], "stable", "/unused")
+        self.assertNotIn("DEBUG", args)
+        self.assertIn("CUSTOM", args)
+        self.assertIn("STABLE", args)
+
+    def test_app_arguments_consumes_separated_job_count(self):
+        args, _ = tgcheck["app_arguments"](["swiftc", "-j", "8"], "stable", "/unused")
+        self.assertNotIn("8", args)
+
+    def test_diagnostics_accepts_unknown_without_line_number(self):
+        self.assertEqual(
+            tgcheck["diagnostics"]("<unknown>: error: no such module Foo", False),
+            ["<unknown>: error: no such module Foo"],
+        )
 
 
 if __name__ == "__main__":

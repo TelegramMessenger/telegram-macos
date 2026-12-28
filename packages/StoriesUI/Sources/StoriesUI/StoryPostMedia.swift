@@ -20,20 +20,12 @@ import TelegramTheme
 import TelegramUtils
 
 func storyAgentCaption(context: any AccountContextProtocol, target: Stories.PendingTarget, textState: ChatTextInputState, upload: @escaping (String) -> Void) {
-    let peerId: PeerId
-    switch target {
-    case let .peer(id):
-        peerId = id
-    default:
-        peerId = context.peerId
-    }
+    let peerId = if case let .peer(id) = target { id } else { context.peerId }
     guard textState.messageTextEntities().isEmpty, !textState.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let rewrite = ChatAgentHooks.transformInAccount?(context.peerId.toInt64(), peerId, .story, textState.inputText) else {
         upload(textState.inputText)
         return
     }
-    _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: { text in
-        upload(text)
-    })
+    _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: upload)
 }
 
 private func storySender(_ peer: EnginePeer) -> LoomRecord {
@@ -55,6 +47,9 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     private let request = MetaDisposable(), posting = MetaDisposable()
     private var emojiPopover: (any StoryEmojiPopoverHost)?, images: (any LoomPeerAvatarSource)?
     private lazy var blocked = BlockedPeersContext(account: context.account, subject: .stories)
+    private var hiddenFrom: Set<PeerId> = []
+    private static let closeFriendsStored = Promise<Void>(())
+    private var storedFriends: Signal<[EnginePeer], NoError> { context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.CloseFriends()) }
 
     public init(context: any AccountContextProtocol, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason) {
         self.context = context
@@ -123,22 +118,14 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     }
 
     private func preview() -> (peer: EnginePeer, item: LoomMediaImages.Item?)? {
-        let peer: EnginePeer
-        let media: Media
-        let storyId: Int32?
+        let (peer, media, storyId): (EnginePeer, Media, Int32?)
         switch reason {
         case let .share(story):
             guard let author = story.peer else { return nil }
-            peer = author
-            guard !story.storyItem.isForwardingDisabled || author.id == context.peerId else { return (peer, nil) }
-            media = story.storyItem.media._asMedia()
-            storyId = story.storyItem.id
-        case let .upload(upload, author):
-            peer = author
-            media = upload
-            storyId = nil
-        default:
-            return nil
+            guard !story.storyItem.isForwardingDisabled || author.id == context.peerId else { return (author, nil) }
+            (peer, media, storyId) = (author, story.storyItem.media._asMedia(), story.storyItem.id)
+        case let .upload(upload, author): (peer, media, storyId) = (author, upload, nil)
+        default: return nil
         }
         let account = context.account
         let reference = PeerReference(peer._asPeer())
@@ -228,17 +215,28 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                 return .null
             })
         case .blockedAudience:
-            call.complete(blocked.state |> deliverOnMainQueue |> filter { [blocked] state in
-                if !state.isLoadingMore, state.canLoadMore { blocked.loadMore() }
-                return !state.isLoadingMore && !state.canLoadMore
-            } |> take(1) |> castError(Void.self) |> mapToSignal { state -> Signal<Value, Void> in
-                state.totalCount == state.peers.count ? .single(idList(state.peers.map(\.peerId))) : .fail(())
-            }, value: { $0 })
+            call.complete(currentBlocked() |> beforeNext { [weak self] in self?.hiddenFrom = Set($0) }, value: idList)
         case let .saveAudience(list, ids):
-            let ids = peerIds(ids)
-            if list == "friends" { call.complete(engine.privacy.updateCloseFriends(peerIds: ids)) } else { call.complete(blocked.updatePeerIds(ids)) }
+            let ids = peerIds(ids), added = ids.filter { !hiddenFrom.contains($0) }, removed = hiddenFrom.subtracting(ids)
+            let saving: Signal<Never, Void>
+            if list == "friends" {
+                let shown = storedFriends |> take(1) |> ignoreValues |> castError(Void.self)
+                saving = engine.privacy.updateCloseFriends(peerIds: ids) |> mapError { _ in } |> afterCompleted { Self.closeFriendsStored.set(.single(())) } |> then(shown)
+            } else if added.isEmpty, removed.isEmpty { return call.reply(.null) } else {
+                saving = currentBlocked() |> mapToSignal { [blocked] in blocked.updatePeerIds($0.filter { !removed.contains($0) } + added) |> mapError { _ in } }
+            }
+            call.waiveTimeout()
+            _ = (saving |> deliverOnMainQueue).startStandalone(error: { call.fail("failed") }, completed: { call.reply(.null) })
         default: call.fail("unsupported")
         }
+    }
+
+    private func currentBlocked() -> Signal<[PeerId], Void> {
+        let list = BlockedPeersContext(account: context.account, subject: .stories)
+        return list.state |> deliverOnMainQueue |> filter { state in
+            if !state.isLoadingMore, state.canLoadMore { list.loadMore() }
+            return !state.isLoadingMore && !state.canLoadMore
+        } |> take(1) |> castError(Void.self) |> mapToSignal { $0.totalCount == $0.peers.count ? .single($0.peers.map(\.peerId)) : .fail(()) }
     }
 
     private func answer(_ event: String, _ call: LoomCall, _ signal: Signal<[Value], NoError>, fallback: [Value]) {
@@ -256,7 +254,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         let channels = engine.peers.channelsForStories() |> mapToSignal { peers in
             engine.data.subscribe(EngineDataMap(peers.map { TelegramEngine.EngineData.Item.Peer.ParticipantCount(id: $0.id) })) |> map { counts in peers.map { ($0, counts[$0.id].flatMap { $0 }) } }
         }
-        let ownPeer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: own)), closeFriends = engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.CloseFriends())
+        let ownPeer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: own)), closeFriends = Self.closeFriendsStored.get() |> mapToSignal { [storedFriends] in storedFriends }
         let limits = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: context.isPremium))
         return combineLatest(queue: .mainQueue(), ownPeer, .single([]) |> then(channels), blocked.state, closeFriends, HiddenChatsContext.context(for: context.account).visibility, limits)
         |> map { [images] ownPeer, channels, blocked, friends, visibility, limits in
@@ -281,15 +279,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         switch reason {
         case let .settings(story):
             guard story.peerId == nil || story.peerId == own else { return .single(["error"]) }
-            return Signal { subscriber in
-                engine.messages.editStoryPrivacy(id: story.storyItem.id, privacy: audience).start(error: { _ in
-                    subscriber.putNext(["failed"])
-                    subscriber.putCompletion()
-                }, completed: {
-                    subscriber.putNext(["ok"])
-                    subscriber.putCompletion()
-                })
-            }
+            return engine.messages.editStoryPrivacy(id: story.storyItem.id, privacy: audience) |> map { _ -> [Value] in } |> then(.single(["ok"])) |> `catch` { _ in .single(["failed"]) }
         case .share, .upload:
             guard let media = repostMedia() else { return .single(["error"]) }
             let context = self.context, item = story?.storyItem, music = item?.music?._asMedia() as? TelegramMediaFile
@@ -352,13 +342,8 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                 let prepared = inputs.compactMap { $0 }
                 guard prepared.count == media.count else { return nil }
                 return prepared.enumerated().map { index, input in
-                    let source = index == 0 ? caption : submission.captions[index].textInputState()
-                    let text = source.inputText
-                    let existingEntities = source.messageTextEntities()
-                    let mentions = mentionEntities(in: text).filter { mention in
-                        StoryCaptionMention.isWholeUsername(in: text, range: mention.range)
-                            && !existingEntities.contains { $0.range.overlaps(mention.range) }
-                    }
+                    let source = index == 0 ? caption : submission.captions[index].textInputState(), text = source.inputText, existingEntities = source.messageTextEntities()
+                    let mentions = mentionEntities(in: text).filter { mention in StoryCaptionMention.isWholeUsername(in: text, range: mention.range) && !existingEntities.contains { $0.range.overlaps(mention.range) } }
                     return (input, media[index].mediaAreas, text, existingEntities + mentions)
                 }
             }

@@ -12,6 +12,7 @@ state facts = [:]
 state motion = 0
 state resizeMotion = 0
 state clearPressed = false
+state plate = true
 
 func searchCenter(size, length) = round((length - size) / 2)
 
@@ -19,7 +20,7 @@ func searchFieldPlan(w, h, f) {
     let inset = f.inset ?? 10
     let textInset = 20 + inset / 2 + (f.tokensWidth ?? 0)
     let holderHeight = 21
-    let holderX = f.leftOriented || f.focused || f.hasText ? (f.leftInset ?? 10) : searchCenter((f.placeholderW ?? 0) + textInset, w)
+    let holderX = f.leftOriented || !plate || f.focused || f.hasText ? (f.leftInset ?? 10) : searchCenter((f.placeholderW ?? 0) + textInset, w)
     let y = searchCenter(holderHeight, h)
     let spinner = f.loading && f.focused
     let clear = (f.focused || f.hasText) && !spinner && !f.clearHidden
@@ -38,6 +39,10 @@ on searchChrome(value, animated) {
 
 on searchResize(animated) {
     resizeMotion = animated ? 0.2 : 0
+}
+
+on searchPlate(shown) {
+    plate = shown != false
 }
 
 on searchPointerDown(x, y) {
@@ -67,7 +72,7 @@ ZStack(alignment: .topLeading) {
     let plan = searchFieldPlan(width, height, facts)
     let editor = plan.editor
     let trailing = plan.trailing
-    ChatSearchFieldChrome(kind: "plate", width: width, height: height, background: facts.background ?? "clear", radius: facts.radius ?? 15, motion: resizeMotion)
+    ChatSearchFieldChrome(kind: "plate", width: width, height: height, background: plate ? facts.background ?? "clear" : "clear", radius: facts.radius ?? 15, motion: resizeMotion)
     ZStack(alignment: .topLeading) {
         SearchFieldImage(source: facts.icon ?? "", rect: plan.icon, holderX: plan.holderX, id: "search-icon")
         if !facts.hasText {

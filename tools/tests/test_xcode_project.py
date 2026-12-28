@@ -6,7 +6,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(TOOLS))
 
-from xcode_project import load, loads
+from xcode_project import OpenStepPlistError, load, loads
 
 
 class XcodeProjectTests(unittest.TestCase):
@@ -50,3 +50,17 @@ class XcodeProjectTests(unittest.TestCase):
         self.assertEqual(loads(r'{"\UD83D\UDE80" = a; }')["🚀"], "a")
         with self.assertRaises(ValueError):
             loads(r'{a = "\UD83D"; }')
+
+    def test_rejects_malformed_unicode_escapes(self):
+        self.assertEqual(loads(r'"\U0041"'), "A")
+        for text in (r'"\U"', r'"\U12"', r'"\U0_41"', r'"\U+041"', r'"\U 041"'):
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(OpenStepPlistError, "invalid Unicode escape"):
+                    loads(text)
+
+    def test_excessive_nesting_is_a_plist_error(self):
+        depth = sys.getrecursionlimit()
+        for text in ("(" * depth, "{a=" * depth):
+            with self.subTest(prefix=text[:4]):
+                with self.assertRaisesRegex(OpenStepPlistError, "nesting too deep"):
+                    loads(text)

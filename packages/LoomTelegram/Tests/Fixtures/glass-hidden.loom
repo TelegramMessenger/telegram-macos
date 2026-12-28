@@ -1,0 +1,7 @@
+state tick = 0
+state recording = false
+ZStack {
+    Text("\(tick)").hidden(!recording).id("timer")
+    ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("nested") }.opacity(1 - tick * 0.01).hidden(!recording)
+    ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("member")
+}.glassGroup(spacing: 5).id("group")

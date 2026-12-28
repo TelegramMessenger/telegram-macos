@@ -3,12 +3,12 @@ import PlatformServices
 import XCTest
 @testable import StoryCreation
 
-final class StoryMediaEditingTests: XCTestCase {
-    private func makeTestImage(top: PlatformColor, bottom: PlatformColor, size: CGSize) throws -> PlatformImage {
-        let gradient = Platform.current.pictures.linearGradient((top, bottom), from: CGPoint(x: 0, y: size.height), to: CGPoint(x: size.width, y: 0))
-        return try XCTUnwrap(Platform.current.pictures.renderer(managesColor: true).image(gradient, in: CGRect(origin: .zero, size: size)))
-    }
+func storyTestGradient(top: PlatformColor, bottom: PlatformColor, size: CGSize) throws -> PlatformImage {
+    let gradient = Platform.current.pictures.linearGradient((top, bottom), from: CGPoint(x: 0, y: size.height), to: CGPoint(x: size.width, y: 0))
+    return try XCTUnwrap(Platform.current.pictures.renderer(managesColor: true).image(gradient, in: CGRect(origin: .zero, size: size)))
+}
 
+final class StoryMediaEditingTests: XCTestCase {
     func testMediaRangeIntersection() {
         let a = PlatformMediaRange(start: 2, duration: 8)
         let b = PlatformMediaRange(start: 5, end: 12)
@@ -23,7 +23,7 @@ final class StoryMediaEditingTests: XCTestCase {
 
     func testPhotoAndBlurredPreviewRenderingWithPlatformImage() throws {
         let size = CGSize(width: 270, height: 480)
-        let source = try makeTestImage(
+        let source = try storyTestGradient(
             top: PlatformColor(red: 0.9, green: 0.95, blue: 1, alpha: 1),
             bottom: PlatformColor(red: 0.2, green: 0.5, blue: 0.9, alpha: 1),
             size: size

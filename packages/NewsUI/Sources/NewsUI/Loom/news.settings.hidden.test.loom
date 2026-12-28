@@ -7,7 +7,6 @@ test "pages hidden channels and unhides one" {
     expectCall("newsSettings.hiddenChannels", count: 2)
     tap("unhide_10")
     expectCall("newsSettings.setChannelHidden", args: [10, false])
-    handle("hiddenResult", args: [10, false, nil])
     expect(!element("hidden_10").exists)
 }
 
@@ -25,16 +24,18 @@ test "a search among hidden channels never says that none are hidden" {
     expect(!element("searchEmpty").exists && element("hiddenEmpty").text == "You haven't hidden any channels.")
 }
 
-test "unhide errors show generic error unless limit is reported" {
-    set(page: ["attempt": 0, "items": [["peerId": 10, "title": "Alpha", "avatar": "peer:10", "status": "1K subscribers"]], "nextOffset": nil, "count": 1, "failed": false])
-    handle("change", args: ["page"])
+test "a refused unhide keeps the channel and says so" {
+    scenario("unhideRefused")
     tap("unhide_10")
-    handle("hiddenResult", args: [10, false, "generic"])
-    expectCall("ui.info", args: ["An error occurred, please try again later."])
     expect(element("hidden_10").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "a refused unhide at the limit names the limit" {
+    scenario("unhideLimit")
     tap("unhide_10")
-    handle("hiddenResult", args: [10, false, "limit"])
-    expectCall("ui.info", args: ["You've reached the limit of hidden channels."])
+    expect(element("hidden_10").exists)
+    expectCall("ui.info", args: ["You've reached the limit of hidden channels."], count: 1)
 }
 
 test "formats raw channel usernames with leading @" {

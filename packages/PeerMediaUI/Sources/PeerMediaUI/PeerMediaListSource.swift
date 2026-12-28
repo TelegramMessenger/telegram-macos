@@ -270,14 +270,14 @@ final class PeerMediaListSource: LoomPageBackend {
         let batch = prepared ?? PeerMediaListBatch(next, tags: tags, timeDifference: context.timeDifference)
         entries = batch.entries
         rows = batch.messages
-        view?.runtime.set("mediaIndex", batch.index)
+        view?.set("mediaIndex", batch.index)
         observeResources()
         search.publish(MediaSearchState(state: next.searchState, animated: changedSearch, isLoading: next.updateType == .loading))
         publish()
     }
 
     func page(_ provider: String) {
-        let batch = max(1, view?.runtime.value(of: "batch")?.asInt ?? 1)
+        let batch = max(1, view?.value(of: "batch")?.asInt ?? 1)
         if provider == "history", requestedCount == 0 {
             requestedCount = batch
             count.set(requestedCount)
@@ -339,8 +339,8 @@ final class PeerMediaListSource: LoomPageBackend {
         return (key, message, file)
     }
 
-    func videoLayer(_ element: Element) -> LoomHostedLayer? {
-        guard let target = Self.instantVideoTarget(element.style.image, rows: rows, hasVideo: { resources[$0]?.state.videoPath != nil }) else { return nil }
+    func videoLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        guard let target = Self.instantVideoTarget(element.image, rows: rows, hasVideo: { resources[$0]?.state.videoPath != nil }) else { return nil }
         return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(target.message), media: target.file), playbackVisibleAncestorID: target.key)
     }
 
@@ -427,8 +427,8 @@ final class PeerMediaListSource: LoomPageBackend {
         guard !interaction.presentation.isSelecting, let message = rows[key], let file = message.file else { return }
         if message.containsSecretMedia, !message.id.peerId.isSecretChat { return focus(message.id, gallery: false) }
         let controller: APController = file.isMusic
-            ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingMusicRate, messages: [])
-            : APChatVoiceController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate)
+            ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate, messages: [])
+            : APChatController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate, voice: true)
         interaction.inlineAudioPlayer(controller)
         controller.start()
     }

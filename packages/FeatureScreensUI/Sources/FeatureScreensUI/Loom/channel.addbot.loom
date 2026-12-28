@@ -28,6 +28,7 @@ state rank = ""
 state rankTyped = false
 state phase = "idle"
 state button = ["title": "Channel.AddBot.Button.Admin", "loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
 
 func botRights(raw) {
     let names = ["change_info": "changeInfo",
@@ -83,6 +84,9 @@ func onCount(k) = count(members(k), m => has(m))
 func without(ms) = filter(current(), r => !contains(ms, r))
 func isExpanded(k) = contains(expanded, k)
 func groupOf(k) = find(keys(groups()), g => contains(groups()[g], k))
+
+func rightsChanged() = count(current()) != count(filter(setup.rights, m => mayGrant(m))) || any(current(), m => !contains(setup.rights, m))
+func hasDraft() = setup.ready && phase != "closed" && (!isAdmin || (rankTyped && rank != "") || (rights != nil && rightsChanged()))
 
 func primaryButton() = ["title": isAdmin ? "Channel.AddBot.Button.Admin" : "Channel.AddBot.Button.Member", "loading": phase == "adding" || phase == "closed"]
 

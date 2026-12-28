@@ -40,10 +40,9 @@ public final class DragSession: NSObject, NSDraggingSource {
 
     public func begin(_ content: Content, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: CGImage, size: CGSize) {
         guard let event = event as? NSEvent else { return }
-        let item: NSDraggingItem
-        switch content {
-        case let .file(path): item = NSDraggingItem(pasteboardWriter: NSURL(fileURLWithPath: path))
-        case let .token(string, type): item = type.draggingItem(string: string)
+        let item: NSDraggingItem = switch content {
+        case let .file(path): NSDraggingItem(pasteboardWriter: NSURL(fileURLWithPath: path))
+        case let .token(string, type): type.draggingItem(string: string)
         }
         item.setDraggingFrame(frame, contents: NSImage(cgImage: image, size: size))
         view.beginDraggingSession(with: [item], event: event, source: self).animatesToStartingPositionsOnCancelOrFail = leavesApp

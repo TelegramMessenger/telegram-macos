@@ -26,12 +26,13 @@ pub fn label(text: &str) -> Option<&str> {
 pub fn media_kinds(types: &[&str]) -> Option<Vec<usize>> {
     let mut mask = 0u8;
     for &kind in types {
-        let bit = match canonical(kind).as_ref() {
-            "public.image" => 1,
-            "public.movie" => 2,
-            "public.audio" => 4,
-            _ => return None,
+        let known = |value: &str| match value {
+            "public.image" => Some(1),
+            "public.movie" => Some(2),
+            "public.audio" => Some(4),
+            _ => None,
         };
+        let bit = known(kind).or_else(|| known(&canonical(kind)))?;
         mask |= bit;
     }
     if mask == 0 {
@@ -119,7 +120,8 @@ pub fn usable<'a>(rules: Rules, extensions: &[&'a str]) -> Vec<&'a str> {
     };
     let mut small: Vec<Cow<'a, str>> = Vec::new();
     let mut large: Option<HashSet<Cow<'a, str>>> = None;
-    let mut kept = Vec::with_capacity(extensions.len().min(SMALL_EXTENSION_LIMIT));
+    let mut kept: Vec<&str> = Vec::with_capacity(extensions.len().min(SMALL_EXTENSION_LIMIT));
+    let compare_directly = rules == Rules::Linux && extensions.len() <= SMALL_EXTENSION_LIMIT;
     for &raw in extensions {
         let item = raw.trim_start_matches('.');
         if item.is_empty() || ends_with_a_dot(item) {
@@ -131,6 +133,12 @@ pub fn usable<'a>(rules: Rules, extensions: &[&'a str]) -> Vec<&'a str> {
             item.chars().any(is_unsafe)
         };
         if unsafe_char {
+            continue;
+        }
+        if compare_directly {
+            if !kept.iter().any(|existing| existing.eq_ignore_ascii_case(item)) {
+                kept.push(item);
+            }
             continue;
         }
         let key = folded(rules, item);
@@ -260,7 +268,7 @@ fn component(rules: Rules, name: &str) -> Option<Cow<'_, str>> {
     }
     let is_illegal = |letter: char| letter == '/' || letter == '\0' || is_bidi_control(letter);
     let has_illegal = if name.is_ascii() {
-        name.as_bytes().iter().any(|&byte| byte == b'/' || byte == 0)
+        name.contains('/') || name.contains('\0')
     } else {
         name.chars().any(is_illegal)
     };

@@ -665,16 +665,20 @@ component AccountActions(showExtras) {
         SectionRow(id: "wallet", title: l10n("Account.ViewController.Money"), image: "money", value: walletAmount(data.walletBalance, data.decimalSeparator ?? ".", data.groupingSeparator ?? ","), after: true, selectable: false)
     }
     Gap(height: 10)
-    if data.bots != nil {
-        for b in shownBots() key b.id {
-            SectionRow(id: b.id, title: b.title, image: botIcon(b), active: botIcon(b), isNew: b.notActivated || b.disclaimer, iconSize: 24, selectable: false, isBot: true)
-        }
-    }
+    BotRows()
     if data.proxy != nil && (data.proxy.servers ?? 0) > 0 {
         Gap(height: 10, joined: data.bots == nil || count(shownBots()) == 0)
         SectionRow(id: "proxy", title: l10n("AccountSettings.Proxy"), image: "settingsProxy", active: "settingsProxyActive", value: proxyText(data.proxy))
     }
     Gap(height: 10, joined: (data.bots == nil || count(shownBots()) == 0) && !(data.proxy != nil && (data.proxy.servers ?? 0) > 0))
+}
+
+component BotRows() {
+    if data.bots != nil {
+        for b in shownBots() key b.id {
+            SectionRow(id: b.id, title: b.title, image: botIcon(b), active: botIcon(b), isNew: b.notActivated || b.disclaimer, iconSize: 24, selectable: false, isBot: true)
+        }
+    }
 }
 
 component SettingsSections(showExtras, preferencesFirst) {
@@ -713,6 +717,7 @@ component SettingsSections(showExtras, preferencesFirst) {
         SectionRow(id: "calls", title: l10n("AccountSettings.SpeakersAndCamera"), image: "calls")
         SectionRow(id: "power", title: l10n("AccountSettings.BatteryAndAnimations"), image: "power")
         LanguagePreference()
+        if !expandedPreferences { BotRows() }
         Gap(height: 20)
         InterfaceScaleRows(chosen: chosenScale, manual: manualScale, preview: previewScale, avatar: data.header.avatar ?? "")
     } else if data.skin.order == nil {

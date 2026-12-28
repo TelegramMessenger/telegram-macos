@@ -91,5 +91,5 @@ public enum AppData {
 
 public extension AppAccountContext {
     var loomMedia: LoomNativeControlFactory? { { [weak self] element, _ in self.flatMap { LoomMediaControl.make(element, context: $0) ?? $0.premiumScene(element) } } }
-    func premiumScene(_ element: Element) -> LoomNativeControl? { PremiumScene(element, environment: loomUI, account: self) }
+    func premiumScene(_ element: any LoomMediaSlot) -> LoomNativeControl? { PremiumScene(element, environment: loomUI, account: self) }
 }

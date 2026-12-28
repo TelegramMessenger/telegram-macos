@@ -8,11 +8,13 @@ meta background = "card"
 meta analytics = "settings.business.timezone"
 meta ready = "data"
 
+import searchField from "telegram:searchfield"
 import ui
 import names from "telegram:names"
 
 state data = ["ready": false, "timezones": [], "selected": nil]
 state query = ""
+state mark = nil
 
 func utc(zone, prefix, clock) {
     let seconds = zone.utcOffset
@@ -32,13 +34,18 @@ func found() {
     return filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true), typed))
 }
 
-on key(name) {
-    if name == "return" {
-        let zone = (trim(query) == "" ? nil : found()[0]) ?? data.selected
-        if data.ready && zone != nil { ui.done(result(zone)) }
+on key(name, modifiers, repeated) {
+    let zones = found()
+    let hit = data.ready ? searchField.pressResult(name, modifiers, repeated, map(zones, "id"), mark, query) : nil
+    let zone = hit?.open != nil ? find(zones, zone => zone.id == hit.open) : name == "return" && hit == nil && data.ready ? data.selected : nil
+    if zone != nil {
+        ui.done(result(zone))
+    } else if hit?.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal("timezone." + mark.id, hit.edge)
     } else if name == "escape" && query != "" {
         query = ""
-    } else {
+    } else if name != "return" {
         ui.pass()
     }
 }
@@ -71,7 +78,9 @@ FillScreen(surface: "card") {
         } else {
             List(spacing: 0) {
                 for zone in matches key zone.id {
-                    TimezoneRow(zone: zone, checked: zone == data.selected)
+                    Surface(role: searchField.marksResult(mark, query, zone.id) ? "selection" : "plain") {
+                        TimezoneRow(zone: zone, checked: zone == data.selected)
+                    }
                 }
             }
         }

@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import InputDataUI
 import LoomSignalBridge
 import PlatformServices
@@ -15,6 +16,7 @@ extension ChatHistoryMediaModeTests {
             try mouse.send(.mouseUp, CGPoint(x: start.x + 40, y: start.y))
             let range = try XCTUnwrap(mouse.highlighted().first)
 
+            FastSettings.enableRTF = false; defer { FastSettings.enableRTF = true }
             let platform = Platform.current, board = MemoryPasteboard()
             Platform.install(Platform.headless(pasteboard: board))
             defer { Platform.install(platform) }
@@ -27,6 +29,7 @@ extension ChatHistoryMediaModeTests {
             let deadline = Date(timeIntervalSinceNow: 2)
             while !board.hasString, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
             XCTAssertEqual(board.string(forType: .string), (text as NSString).substring(with: range))
+            XCTAssertEqual(board.types, [.string], "without formatting")
         }
     }
 }

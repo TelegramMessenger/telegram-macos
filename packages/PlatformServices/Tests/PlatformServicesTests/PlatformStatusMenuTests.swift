@@ -61,6 +61,13 @@ final class PlatformStatusMenuTests: XCTestCase {
         XCTAssertEqual(log, ["Clock", "Stop", "Disable notifications"])
     }
 
+    func testCallRowsStandAboveTheUsualMenu() {
+        let menu = PlatformStatusMenu(call: [row("Share Screen")], accounts: [], isLocked: false, window: row("Hide"), quit: row("Quit"))
+        XCTAssertEqual(menu.items, [item("call 0", "Share Screen"), .separator] + windowRows)
+        for id in ["call 0", "quit"] { menu.choose(id) }
+        XCTAssertEqual(log, ["Share Screen", "Quit"])
+    }
+
     func testCallRowsAreTheWholeMenu() {
         XCTAssertEqual(PlatformStatusMenu(call: []).items, [])
         XCTAssertEqual(PlatformStatusMenu(call: [row("Mute", primary: "Mute"), row("Leave")]).items, [item("call 0", "Mute", checked: true), item("call 1", "Leave")])

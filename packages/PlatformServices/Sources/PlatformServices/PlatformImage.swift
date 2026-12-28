@@ -10,6 +10,12 @@ public struct PlatformPixels: Equatable {
         (self.premultipliedRGBA, self.colorSpace) = (premultipliedRGBA, colorSpace)
     }
 
+    var isOpaque: Bool {
+        var alpha: UInt8 = 255
+        forEachRGBABatch { bytes in for i in stride(from: 3, to: bytes.count, by: 4) { alpha &= bytes[i] } }
+        return alpha == 255
+    }
+
     func forEachRGBABatch(size: Int = 16_384 * 4, _ consume: ([UInt8]) -> Void) {
         for start in stride(from: premultipliedRGBA.startIndex, to: premultipliedRGBA.endIndex, by: size) {
             consume(Array(premultipliedRGBA[start...].prefix(size)))

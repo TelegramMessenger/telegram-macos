@@ -74,3 +74,25 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         XCTAssertTrue(!listens(players[1]) && context.sharedContext.endedAudio == 1)
     }
 }
+
+final class AudioQueueInAChatTests: OfflinePageTestCase {
+    func testTheQueueGoesThroughAllSongsOfTheChat() throws {
+        let chat = testPeerId(Namespaces.Peer.CloudUser, 7)
+        try open { transaction in
+            _ = transaction.addMessages((1 ... 250 as ClosedRange<Int32>).map { id in
+                let song = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: Int64(id)), partialReference: nil, resource: LocalFileMediaResource(fileId: Int64(id)), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mp4", size: 1, attributes: [.Audio(isVoice: false, duration: 3, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
+                return StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: id, flags: [.Incoming], tags: [.music], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "", attributes: [], media: [song])
+            }, location: .UpperHistoryBlock)
+            transaction.closeHistoryRange(peerId: chat, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+        }
+        let player = APChatMusicController(context: context, chatLocationInput: .peer(peerId: chat, threadId: nil), isScheduled: false, index: nil)
+        defer { player.cleanup() }
+        player.start()
+        try wait { player.currentSong?.entry.index.id.id == 250 }
+        for id: Int32 in Array((120 ..< 250).reversed()) + Array(121 ... 250) + [1] {
+            if id % 40 == 0 { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+            if id == 1 || id > player.currentSong?.entry.index.id.id ?? 0 { player.next() } else { player.prev() }
+            XCTAssertEqual(player.currentSong?.entry.index.id.id, id)
+        }
+    }
+}

@@ -44,6 +44,7 @@ open class PresentationTheme: ValueEquatable {
         self.colors = colors; self.search = search; self.inputTheme = inputTheme; self.contentFilter = contentFilter; self.fonts = fonts
     }
     public static var current: PresentationTheme { presentation }
+    public var hostTextContentFilter: LoomHostTextContentFilter? { contentFilter.isIdentity ? nil : .init(id: contentFilter, applyBGRA: contentFilter.applyBGRA) }
     public func isValueEqual(to rhs: PresentationTheme) -> Bool { isEqual(rhs) }
     open func isEqual(_ other: PresentationTheme) -> Bool { self === other }
 }

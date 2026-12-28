@@ -1,10 +1,6 @@
 import AppKit
 import Strings
 @testable import LoomAppKit
-import LoomCore
-import LoomUI
-import Postbox
-import TelegramCore
 import XCTest
 @testable import StoriesUI
 
@@ -13,20 +9,23 @@ private final class TestKeyWindow: Window {
 }
 
 final class StoryViewerWiringTests: XCTestCase {
-    private final class Owner: NSObject {}
+    private var window: TestKeyWindow!
 
     override func setUp() {
         super.setUp()
         StoriesTestTheme.installWithApplication()
-    }
-
-    private func makeWindow() -> TestKeyWindow {
-        let window = TestKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window = TestKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        return window
     }
 
-    private func send(_ key: KeyboardKey, to window: TestKeyWindow) throws {
+    override func tearDown() {
+        window.removeAllHandlers(for: self)
+        window.close()
+        window = nil
+        super.tearDown()
+    }
+
+    private func send(_ key: KeyboardKey) throws {
         let event = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
@@ -40,67 +39,48 @@ final class StoryViewerWiringTests: XCTestCase {
             keyCode: key.rawValue
         ))
         if event.window == nil {
-            _ = window.routeKeyDown(event, isKeyWindow: { window.isKeyWindow })
+            _ = window.routeKeyDown(event, isKeyWindow: { self.window.isKeyWindow })
         } else {
             window.sendEvent(event)
         }
     }
 
-    func testExplicitEmptyModifiersWouldBlockModalAllHandlers() throws {
-        let window = makeWindow()
-        let owner = Owner()
-        let overlayOwner = Owner()
-        var overlayHit = false
-
-        window.set(handler: { _ in .invoked }, with: owner, for: .DownArrow, priority: .modal, modifierFlags: [])
-        window.set(handler: { _ in
-            overlayHit = true
+    private func overlayHits(for keys: [KeyboardKey]) throws -> [KeyboardKey?] {
+        let overlay = NSObject()
+        var hits: [KeyboardKey?] = []
+        window.set(handler: { event in
+            hits.append(event.keyPress.flatMap(KeyboardKey.init(rawValue:)))
             return .invoked
-        }, with: overlayOwner, for: .All, priority: .modal)
+        }, with: overlay, for: .All, priority: .modal)
+        defer { window.removeAllHandlers(for: overlay) }
+        for key in keys {
+            try send(key)
+        }
+        return hits
+    }
 
-        try send(.DownArrow, to: window)
-        XCTAssertFalse(overlayHit)
-
-        window.removeAllHandlers(for: owner)
-        window.removeAllHandlers(for: overlayOwner)
-        window.close()
+    func testExplicitEmptyModifiersWouldBlockModalAllHandlers() throws {
+        window.set(handler: { _ in .invoked }, with: self, for: .DownArrow, priority: .modal, modifierFlags: [])
+        XCTAssertEqual(try overlayHits(for: [.DownArrow]), [])
     }
 
     func testKeyBindingsTableUsesNilModifiersForArrowsAndDeleteAndRoutesUnderModalAllOverlay() throws {
-        let unmodified: Set<KeyboardKey> = [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete]
-        for binding in StoryViewerLoomLibrary.keyBindings where unmodified.contains(binding.key) {
-            XCTAssertNil(binding.modifiers, "Key \(binding.name) must use nil modifiers so modal .All handlers run first")
-        }
-        let window = makeWindow()
-        let owner = Owner()
-        let overlayOwner = Owner()
+        let keys: [KeyboardKey] = [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete]
         var viewerHits: [String] = []
-        var overlayHits: [KeyboardKey] = []
-
         for binding in StoryViewerLoomLibrary.keyBindings {
-            window.set(binding.key, binding.modifiers, with: owner, priority: .modal) { _ in
+            if keys.contains(binding.key) {
+                XCTAssertNil(binding.modifiers, binding.name)
+            }
+            window.set(binding.key, binding.modifiers, with: self, priority: .modal) { _ in
                 viewerHits.append(binding.name)
                 return .invoked
             }
         }
-        window.set(handler: { event in
-            if let key = event.keyPress.flatMap(KeyboardKey.init(rawValue:)) { overlayHits.append(key) }
-            return .invoked
-        }, with: overlayOwner, for: .All, priority: .modal)
-
-        for key in [KeyboardKey.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete] {
-            try send(key, to: window)
-        }
-        XCTAssertEqual(overlayHits, [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete])
+        XCTAssertEqual(try overlayHits(for: keys), keys)
         XCTAssertEqual(viewerHits, [])
-
-        window.removeAllHandlers(for: overlayOwner)
-        for key in [KeyboardKey.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete] {
-            try send(key, to: window)
+        for key in keys {
+            try send(key)
         }
         XCTAssertEqual(viewerHits, ["left", "right", "up", "down", "delete"])
-
-        window.removeAllHandlers(for: owner)
-        window.close()
     }
 }

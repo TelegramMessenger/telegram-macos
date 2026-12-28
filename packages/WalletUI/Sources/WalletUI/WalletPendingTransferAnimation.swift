@@ -16,7 +16,7 @@ final class WalletPendingTransferAnimation {
     private weak var home: LoomView?
     private var controls: [String: PremiumScene] = [:]
     private var flights: [String: LoomWindowOverlay] = [:]
-    var scene: (Element) -> PremiumScene? = { _ in nil }
+    var scene: (any LoomMediaSlot) -> PremiumScene? = { _ in nil }
 
     deinit {
         invalidate()
@@ -32,7 +32,7 @@ final class WalletPendingTransferAnimation {
         return "shown"
     }
 
-    func rowControl(_ id: String, _ element: Element) -> LoomNativeControl? {
+    func rowControl(_ id: String, _ element: any LoomMediaSlot) -> LoomNativeControl? {
         guard place(id) != "flying" else { return nil }
         let control = controls[id] ?? scene(element)
         controls[id] = control
@@ -57,7 +57,7 @@ final class WalletPendingTransferAnimation {
             if event == "cancelled" { self?.cancel(id) }
         }
         let origin = overlay.view.convert(source.center, from: nil)
-        overlay.view.runtime.set("flight", .record(["x": .double(Double(origin.x)), "y": .double(Double(origin.y)), "width": .double(Double(source.width)), "since": .double(now)]))
+        overlay.view.set("flight", .record(["x": .double(Double(origin.x)), "y": .double(Double(origin.y)), "width": .double(Double(source.width)), "since": .double(now)]))
         track()
         overlay.view.updateNow()
         return true
@@ -66,7 +66,7 @@ final class WalletPendingTransferAnimation {
     func track() {
         for (id, overlay) in flights {
             guard !overlay.isClosed, let home = overlay.presenter, let slot = overlay.rect(ofElement: "transferSlot:" + id, in: home) else { continue }
-            overlay.view.runtime.set("target", .record(["x": .double(Double(slot.midX)), "y": .double(Double(slot.midY)), "width": .double(Double(slot.width))]))
+            overlay.view.set("target", .record(["x": .double(Double(slot.midX)), "y": .double(Double(slot.midY)), "width": .double(Double(slot.width))]))
         }
     }
 

@@ -113,22 +113,21 @@ component PeerHeaderAction(b, busy = false) {
                     .opacity(busy ? 0 : 1).keyframes(opacity: busy ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
                 if busy { ButtonSpinner(color: b.ink).margin(leading: round((b.w - 18) / 2), top: b.iconY + round((b.iconH - 18) / 2)) }
                 TintedLabel(text: b.title, font: "appText", ink: b.ink).textAlign(.center).frame(width: b.textW, height: b.textH).margin(leading: round((b.w - b.textW) / 2), top: b.textY)
-            }.frame(width: b.w, height: b.h).background(b.fill).cornerRadius(20, curve: "continuous").clip().accessibility(b.label, role: "button", value: busy ? l10n("VoiceOver.Common.Loading") : "").id("peerHeader:action:" + b.id + ":shape")
+            }.frame(width: b.w, height: b.h).background(b.fill).cornerRadius(20, curve: "continuous").clip().id("peerHeader:action:" + b.id + ":shape")
         } else {
             ZStack(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    TintedIcon(name: b.icon, ink: b.iconInk).frame(width: b.iconW, height: b.iconH).margin(leading: b.iconX, top: b.iconY)
-                        .opacity(busy ? 0 : 1).keyframes(opacity: busy ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
-                    if busy { ButtonSpinner(color: b.ink).margin(leading: 18, top: 18) }
-                }.frame(width: 54, height: 54)
-                    .glass(radius: 27, tint: b.tint, tintAlpha: b.tintAlpha, shadow: true, border: true, interactive: true)
-                    .margin(leading: b.circleX, top: 0)
-                    .id("peerHeader:action:" + b.id + ":shape")
-                ProfileIdentityText(text: b.title, size: 13, weight: "regular", ink: b.ink, lines: 1, align: "center").padding(h: 2, v: 3)
-                    .frame(width: b.textW + 4, height: b.textH + 6).margin(leading: b.textX - 2, top: b.textY - 3).accessibility(role: "none")
-            }.frame(width: b.w, height: b.h).pressOpacity(1).accessibility(b.label, role: "button", value: busy ? l10n("VoiceOver.Common.Loading") : "")
+                TintedIcon(name: b.icon, ink: b.iconInk).frame(width: b.iconW, height: b.iconH).margin(leading: b.iconX, top: b.iconY)
+                    .opacity(busy ? 0 : 1).keyframes(opacity: busy ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
+                if busy { ButtonSpinner(color: b.ink).margin(leading: 18, top: 18) }
+            }.frame(width: 54, height: 54)
+                .glass(radius: 27, tint: b.tint, tintAlpha: b.tintAlpha, shadow: true, border: true, interactive: true, ancestorPress: true)
+                .margin(leading: b.circleX, top: 0)
+                .id("peerHeader:action:" + b.id + ":shape")
+            ProfileIdentityText(text: b.title, size: 13, weight: "regular", ink: b.ink, lines: 1, align: "center").padding(h: 2, v: 3)
+                .frame(width: b.textW + 4, height: b.textH + 6).margin(leading: b.textX - 2, top: b.textY - 3).accessibility(role: "none")
         }
-    }.background(b.tile == true ? "clear" : nil)
+    }.frame(width: b.w, height: b.h).background(b.tile == true ? "clear" : nil)
+        .accessibility(b.label, role: "button", value: busy ? l10n("VoiceOver.Common.Loading") : "")
 }
 component ProfileRowFrame(fill, space, corners) {
     ZStack(alignment: .topLeading) {

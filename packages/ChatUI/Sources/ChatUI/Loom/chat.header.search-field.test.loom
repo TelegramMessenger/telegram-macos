@@ -62,3 +62,12 @@ test "search images keep their measured sizes when typing replaces the placehold
     expect(element("search-icon").exists && element("search-editor").exists)
     expect(element("search-clear").frame.width == 12 && element("search-clear").frame.height == 12)
 }
+
+test "a field in the header has no plate and keeps its placeholder at the leading edge" {
+    set(facts: ["placeholderW": 44, "background": "red"])
+    expect(searchFieldPlan(200, 30, facts).holderX == 66)
+    handle("searchPlate", args: [false])
+    expect(searchFieldPlan(200, 30, facts).holderX == 10 && !plate)
+    handle("searchPlate", args: [nil])
+    expect(plate && searchFieldPlan(200, 30, facts).holderX == 66)
+}

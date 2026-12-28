@@ -34,8 +34,7 @@ extension DocumentEditor {
             target.anchor = min(anchor, target.documentSize)
             target.head = min(head, target.documentSize)
             target.registerUndo(snapshot: redo, anchor: redoAnchor, head: redoHead)
-            target.invalidateIntrinsicContentSize(); target.needsLayout = true
-            target.needsDisplay = true; target.notifySelectionChanged()
+            target.notifySelectionChanged()
         }
     }
 
@@ -161,6 +160,20 @@ extension DocumentEditor {
     }
 
     func applySelectionReplace(globalFrom: Int, globalTo: Int, text: String) {
+        let lower = min(globalFrom, globalTo)
+        let covered = Set(mediaBoxesFullyCovered(from: lower, to: max(globalFrom, globalTo)).map(\.id))
+        applyRangeReplace(globalFrom: globalFrom, globalTo: globalTo, text: covered.isEmpty ? text : "")
+        guard !covered.isEmpty else { return }
+        boxes = boxes.filter { !covered.contains($0.id) }
+        if boxes.isEmpty { boxes = [makeBodyParagraph()] }
+        recomputeSpans()
+        let caret = clampGlobal(lower)
+        anchor = caret; head = caret
+        let spot = snapToRenderable(caret, forward: true)
+        if !text.isEmpty { applyRangeReplace(globalFrom: spot, globalTo: spot, text: text) }
+    }
+
+    private func applyRangeReplace(globalFrom: Int, globalTo: Int, text: String) {
         let from = leafRegion(containingGlobal: clampGlobal(min(globalFrom, globalTo)))?.region
         if let from, let to = leafRegion(containingGlobal: clampGlobal(max(globalFrom, globalTo)))?.region {
             if from.globalStart == to.globalStart, regionIsOffTheTopLevelEngine(from) {
@@ -465,7 +478,7 @@ extension DocumentEditor {
         }
         if deleteButtonPillIfNeeded() { return }
         guard selFrom == selTo else {
-            deleteTextSelection()
+            editing(coalescing: .deleting) { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
             return
         }
         let caret = leafRegion(containingGlobal: head)
@@ -561,22 +574,6 @@ extension DocumentEditor {
         } else {
             let start = preceding.textStart + preceding.textLength
             editing { applyReplace(globalFrom: start, globalTo: head, text: "") }
-        }
-    }
-
-    private func deleteTextSelection() {
-        let lower = selFrom
-        let covered = Set(mediaBoxesFullyCovered().map(\.id))
-        editing(coalescing: .deleting) {
-            applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "")
-            guard !covered.isEmpty else { return }
-            boxes = boxes.filter { box in
-                !covered.contains(box.id) || !(box is CaptionedMediaBlock || box is TableBlockBox || box is ButtonRowBox)
-            }
-            if boxes.isEmpty { boxes = [makeBodyParagraph()] }
-            recomputeSpans()
-            let caret = clampGlobal(lower)
-            anchor = caret; head = caret
         }
     }
 

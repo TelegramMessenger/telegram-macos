@@ -95,28 +95,41 @@ final class LinuxSystemProxyTests: XCTestCase {
         makeProxy(bus: FakeBus.immediate(.proxies(entries))).resolve(for: makeURL("https://example.com/"))
     }
 
-    private func waitAsync(
+    private func assertAsync(
         _ proxy: LinuxSystemProxy,
-        url: URL,
         queue: DispatchQueue,
-        key: DispatchSpecificKey<Bool>? = nil,
-        timeout: TimeInterval = 1
-    ) -> (result: SystemProxyResolution?, calls: Int, onQueue: Bool) {
+        url: String = "https://example.com/",
+        expected: SystemProxyResolution,
+        checkReturn: Bool = false,
+        line: UInt = #line
+    ) {
+        let key = DispatchSpecificKey<Bool>()
+        queue.setSpecific(key: key, value: true)
         let done = expectation(description: "resolve")
         let calls = Locked(0)
         let result = Locked<SystemProxyResolution?>(nil)
         let onQueue = Locked(false)
-        proxy.resolve(for: url) { value in
-            calls.change { $0 += 1 }
-            result.value = value
-            if let key {
+        func ask() {
+            proxy.resolve(for: makeURL(url)) { value in
+                calls.change { $0 += 1 }
+                result.value = value
                 onQueue.value = DispatchQueue.getSpecific(key: key) == true
+                done.fulfill()
             }
-            done.fulfill()
         }
-        wait(for: [done], timeout: timeout)
+        if checkReturn {
+            queue.sync {
+                ask()
+                XCTAssertEqual(calls.value, 0, line: line)
+            }
+        } else {
+            ask()
+        }
+        wait(for: [done], timeout: 1)
         queue.sync {}
-        return (result.value, calls.value, onQueue.value)
+        XCTAssertEqual(calls.value, 1, line: line)
+        XCTAssertEqual(result.value, expected, line: line)
+        XCTAssertTrue(onQueue.value, line: line)
     }
 
     private func startCaptured(
@@ -134,40 +147,15 @@ final class LinuxSystemProxyTests: XCTestCase {
 
     func testAsyncAnswersOnQueueAfterReturningAndOnce() {
         let queue = DispatchQueue(label: "async-once")
-        let key = DispatchSpecificKey<Bool>()
-        queue.setSpecific(key: key, value: true)
         let proxy = makeProxy(bus: FakeBus.immediate(.proxies(["direct://"])), queue: queue)
-        let url = makeURL("https://example.com/")
-        let done = expectation(description: "resolve")
-        let calls = Locked(0)
-        let result = Locked<SystemProxyResolution?>(nil)
-        let onQueue = Locked(false)
-        queue.sync {
-            proxy.resolve(for: url) { value in
-                calls.change { $0 += 1 }
-                result.value = value
-                onQueue.value = DispatchQueue.getSpecific(key: key) == true
-                done.fulfill()
-            }
-            XCTAssertEqual(calls.value, 0)
-        }
-        wait(for: [done], timeout: 1)
-        queue.sync {}
-        XCTAssertEqual(calls.value, 1)
-        XCTAssertEqual(result.value, .direct)
-        XCTAssertTrue(onQueue.value)
+        assertAsync(proxy, queue: queue, expected: .direct, checkReturn: true)
     }
 
     func testAsyncSecondReplyAndLateReplyAreIgnored() {
         let queue = DispatchQueue(label: "async-double")
-        let key = DispatchSpecificKey<Bool>()
-        queue.setSpecific(key: key, value: true)
         let twice = FakeBus.immediateTwice(.proxies(["socks5://first:1080"]), .proxies(["direct://"]))
         let proxy = makeProxy(bus: twice, queue: queue)
-        let first = waitAsync(proxy, url: makeURL("https://example.com/"), queue: queue, key: key)
-        XCTAssertEqual(first.result, .socks5(SystemProxyEndpoint(host: "first", port: 1080)))
-        XCTAssertEqual(first.calls, 1)
-        XCTAssertTrue(first.onQueue)
+        assertAsync(proxy, queue: queue, expected: .socks5(SystemProxyEndpoint(host: "first", port: 1080)))
 
         let never = FakeBus.never()
         let lateProxy = makeProxy(bus: never, env: ["https_proxy": "socks5://env:1080"], limit: 0.05, queue: queue)
@@ -213,48 +201,24 @@ final class LinuxSystemProxyTests: XCTestCase {
     func testAsyncBusAnswersFromAnotherThreadAndUsesQueue() {
         let replyQueue = DispatchQueue(label: "reply-thread")
         let queue = DispatchQueue(label: "async-thread")
-        let key = DispatchSpecificKey<Bool>()
-        queue.setSpecific(key: key, value: true)
         let bus = FakeBus.background(.proxies(["socks5://thread:9050"]), on: replyQueue)
         let proxy = makeProxy(bus: bus, queue: queue)
-        let outcome = waitAsync(proxy, url: makeURL("https://example.com/"), queue: queue, key: key)
-        XCTAssertEqual(outcome.result, .socks5(SystemProxyEndpoint(host: "thread", port: 9050)))
-        XCTAssertEqual(outcome.calls, 1)
-        XCTAssertTrue(outcome.onQueue)
+        assertAsync(proxy, queue: queue, expected: .socks5(SystemProxyEndpoint(host: "thread", port: 9050)))
     }
 
     func testAsyncBusNilAndMissingUseEnvironmentAndFailedIsUnavailable() {
         let queue = DispatchQueue(label: "async-env")
-        let key = DispatchSpecificKey<Bool>()
-        queue.setSpecific(key: key, value: true)
         let env = ["https_proxy": "socks5://env:1080"]
-        let nilBus = waitAsync(makeProxy(bus: nil, env: env, queue: queue), url: makeURL("https://example.com/"), queue: queue, key: key)
-        XCTAssertEqual(nilBus.result, .socks5(SystemProxyEndpoint(host: "env", port: 1080)))
-        XCTAssertEqual(nilBus.calls, 1)
-        XCTAssertTrue(nilBus.onQueue)
-
-        let missing = waitAsync(makeProxy(bus: FakeBus.immediate(.missing), env: env, queue: queue), url: makeURL("https://example.com/"), queue: queue, key: key)
-        XCTAssertEqual(missing.result, .socks5(SystemProxyEndpoint(host: "env", port: 1080)))
-        XCTAssertEqual(missing.calls, 1)
-
-        let failed = waitAsync(makeProxy(bus: FakeBus.immediate(.failed), env: env, queue: queue), url: makeURL("https://example.com/"), queue: queue, key: key)
-        XCTAssertEqual(failed.result, .unavailable)
-        XCTAssertEqual(failed.calls, 1)
-
-        let missingBypass = waitAsync(
-            makeProxy(bus: FakeBus.immediate(.missing), env: ["https_proxy": "socks5://env:1080", "no_proxy": "example.com"], queue: queue),
-            url: makeURL("https://example.com/"),
-            queue: queue,
-            key: key
-        )
-        XCTAssertEqual(missingBypass.result, .direct)
-        XCTAssertEqual(missingBypass.calls, 1)
+        let expected = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "env", port: 1080))
+        assertAsync(makeProxy(env: env, queue: queue), queue: queue, expected: expected)
+        assertAsync(makeProxy(bus: .immediate(.missing), env: env, queue: queue), queue: queue, expected: expected)
+        assertAsync(makeProxy(bus: .immediate(.failed), env: env, queue: queue), queue: queue, expected: .unavailable)
+        let bypass = ["https_proxy": "socks5://env:1080", "no_proxy": "example.com"]
+        assertAsync(makeProxy(bus: .immediate(.missing), env: bypass, queue: queue), queue: queue, expected: .direct)
     }
 
     func testAsyncURLWithoutHostIsDirectWithoutBusOrEnvironment() {
         let queue = DispatchQueue(label: "async-no-host")
-        let key = DispatchSpecificKey<Bool>()
-        queue.setSpecific(key: key, value: true)
         let envCalls = Locked(0)
         let bus = FakeBus.immediate(.proxies(["socks5://unused:1080"]))
         let proxy = LinuxSystemProxy(
@@ -266,10 +230,7 @@ final class LinuxSystemProxyTests: XCTestCase {
             limit: 0.05,
             queue: queue
         )
-        let outcome = waitAsync(proxy, url: makeURL("file:///tmp/file"), queue: queue, key: key)
-        XCTAssertEqual(outcome.result, .direct)
-        XCTAssertEqual(outcome.calls, 1)
-        XCTAssertTrue(outcome.onQueue)
+        assertAsync(proxy, queue: queue, url: "file:///tmp/file", expected: .direct)
         XCTAssertEqual(bus.recordedURIs, [])
         XCTAssertEqual(envCalls.value, 0)
     }
@@ -499,70 +460,44 @@ final class LinuxSystemProxyTests: XCTestCase {
 
     func testEnvironmentSelectionForHTTPS() {
         let target = "https://example.com/"
-        let lower = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "lower", port: 1080))
-        let upper = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "upper", port: 1080))
-        let all = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "all", port: 1080))
-        let upperAll = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "ALL", port: 1080))
         let full = [
             "https_proxy": "socks5://lower:1080",
             "HTTPS_PROXY": "socks5://upper:1080",
             "all_proxy": "socks5://all:1080",
             "ALL_PROXY": "socks5://ALL:1080",
         ]
-        XCTAssertEqual(resolveWithEnv(target, env: full), lower)
-        XCTAssertEqual(resolveWithEnv(target, env: ["HTTPS_PROXY": "socks5://upper:1080", "all_proxy": "socks5://all:1080"]), upper)
-        XCTAssertEqual(resolveWithEnv(target, env: ["all_proxy": "socks5://all:1080", "ALL_PROXY": "socks5://ALL:1080"]), all)
-        XCTAssertEqual(resolveWithEnv(target, env: ["ALL_PROXY": "socks5://ALL:1080"]), upperAll)
-        XCTAssertEqual(
-            resolveWithEnv(target, env: ["https_proxy": "   ", "HTTPS_PROXY": " socks5://upper:1080 "]),
-            upper
-        )
-        XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "", "all_proxy": "socks5://all:1080"]), all)
+        assertEnvironmentSocks(target, env: full, host: "lower")
+        assertEnvironmentSocks(target, env: ["HTTPS_PROXY": "socks5://upper:1080", "all_proxy": "socks5://all:1080"], host: "upper")
+        assertEnvironmentSocks(target, env: ["all_proxy": "socks5://all:1080", "ALL_PROXY": "socks5://ALL:1080"], host: "all")
+        assertEnvironmentSocks(target, env: ["ALL_PROXY": "socks5://ALL:1080"], host: "ALL")
+        assertEnvironmentSocks(target, env: ["https_proxy": "   ", "HTTPS_PROXY": " socks5://upper:1080 "], host: "upper")
+        assertEnvironmentSocks(target, env: ["https_proxy": "", "all_proxy": "socks5://all:1080"], host: "all")
         XCTAssertEqual(resolveWithEnv(target, env: [:]), .direct)
+    }
+
+    private func assertEnvironmentSocks(_ target: String, env: [String: String], host: String, line: UInt = #line) {
+        let expected = SystemProxyEndpoint(host: host, port: 1080)
+        XCTAssertEqual(resolveWithEnv(target, env: env), .socks5(expected), line: line)
     }
 
     func testEnvironmentSelectionForHTTPIgnoresUppercaseHTTPProxy() {
         let target = "http://example.com/"
         XCTAssertEqual(resolveWithEnv(target, env: ["HTTP_PROXY": "socks5://upper:1080"]), .direct)
-        XCTAssertEqual(
-            resolveWithEnv(target, env: ["HTTP_PROXY": "socks5://upper:1080", "all_proxy": "socks5://all:1080"]),
-            .socks5(SystemProxyEndpoint(host: "all", port: 1080))
-        )
-        XCTAssertEqual(
-            resolveWithEnv(target, env: ["http_proxy": "socks5://lower:1080", "HTTP_PROXY": "socks5://upper:9000"]),
-            .socks5(SystemProxyEndpoint(host: "lower", port: 1080))
-        )
+        assertEnvironmentSocks(target, env: ["HTTP_PROXY": "socks5://upper:1080", "all_proxy": "socks5://all:1080"], host: "all")
+        assertEnvironmentSocks(target, env: ["http_proxy": "socks5://lower:1080", "HTTP_PROXY": "socks5://upper:9000"], host: "lower")
         XCTAssertEqual(resolveWithEnv(target, env: ["http_proxy": " ", "HTTP_PROXY": "socks5://upper:1080"]), .direct)
-        XCTAssertEqual(
-            resolveWithEnv(target, env: ["ALL_PROXY": "socks5://ALL:1080"]),
-            .socks5(SystemProxyEndpoint(host: "ALL", port: 1080))
-        )
+        assertEnvironmentSocks(target, env: ["ALL_PROXY": "socks5://ALL:1080"], host: "ALL")
     }
 
     func testEnvironmentSelectionForOtherSchemesAndWebSockets() {
         let ftp = "ftp://example.com/"
         XCTAssertEqual(resolveWithEnv(ftp, env: ["https_proxy": "socks5://https:1080"]), .direct)
         XCTAssertEqual(resolveWithEnv(ftp, env: ["http_proxy": "socks5://http:1080"]), .direct)
-        XCTAssertEqual(
-            resolveWithEnv(ftp, env: ["all_proxy": "socks5://all:1080", "ALL_PROXY": "socks5://ALL:1080"]),
-            .socks5(SystemProxyEndpoint(host: "all", port: 1080))
-        )
-        XCTAssertEqual(
-            resolveWithEnv(ftp, env: ["ALL_PROXY": "socks5://ALL:1080"]),
-            .socks5(SystemProxyEndpoint(host: "ALL", port: 1080))
-        )
-        XCTAssertEqual(
-            resolveWithEnv("ws://example.com/", env: ["http_proxy": "socks5://ws:1080"]),
-            .socks5(SystemProxyEndpoint(host: "ws", port: 1080))
-        )
-        XCTAssertEqual(
-            resolveWithEnv("wss://example.com/", env: ["https_proxy": "socks5://wss:1080"]),
-            .socks5(SystemProxyEndpoint(host: "wss", port: 1080))
-        )
-        XCTAssertEqual(
-            resolveWithEnv("ws://example.com/", env: ["all_proxy": "socks5://wsall:1080"]),
-            .socks5(SystemProxyEndpoint(host: "wsall", port: 1080))
-        )
+        assertEnvironmentSocks(ftp, env: ["all_proxy": "socks5://all:1080", "ALL_PROXY": "socks5://ALL:1080"], host: "all")
+        assertEnvironmentSocks(ftp, env: ["ALL_PROXY": "socks5://ALL:1080"], host: "ALL")
+        assertEnvironmentSocks("ws://example.com/", env: ["http_proxy": "socks5://ws:1080"], host: "ws")
+        assertEnvironmentSocks("wss://example.com/", env: ["https_proxy": "socks5://wss:1080"], host: "wss")
+        assertEnvironmentSocks("ws://example.com/", env: ["all_proxy": "socks5://wsall:1080"], host: "wsall")
     }
 
     func testAnHTTPProxyOfTheEnvironment() {
@@ -681,48 +616,21 @@ final class LinuxSystemProxyTests: XCTestCase {
     }
 
     func testCurrentSettingsWithoutBus() {
-        XCTAssertEqual(
-            makeProxy(env: [
-                "https_proxy": " socks5://user:pass@proxy:1080 ",
-                "no_proxy": " localhost, .example.com ",
-            ]).currentSettings(),
-            SystemProxySettings(proxy: "socks5://proxy:1080", proxyBypass: "localhost, .example.com")
-        )
-        XCTAssertEqual(
-            makeProxy(env: [
-                "HTTPS_PROXY": "http://upper:8080",
-                "all_proxy": "http://all:8080",
-            ]).currentSettings(),
-            SystemProxySettings(proxy: "http://upper:8080", proxyBypass: nil)
-        )
-        XCTAssertEqual(
-            makeProxy(env: ["all_proxy": "http://all:8080"]).currentSettings(),
-            SystemProxySettings(proxy: "http://all:8080", proxyBypass: nil)
-        )
-        XCTAssertEqual(
-            makeProxy(env: ["http_proxy": "http://http:8080"]).currentSettings(),
-            SystemProxySettings()
-        )
-        XCTAssertEqual(
-            makeProxy(env: [:]).currentSettings(),
-            SystemProxySettings()
-        )
-        XCTAssertEqual(
-            makeProxy(env: ["https_proxy": "   ", "no_proxy": "  "]).currentSettings(),
-            SystemProxySettings()
-        )
-        XCTAssertEqual(
-            makeProxy(env: ["https_proxy": "http://user:secret@proxy:8080/path"]).currentSettings(),
-            SystemProxySettings(proxy: "http://proxy:8080/path", proxyBypass: nil)
-        )
-        XCTAssertEqual(
-            makeProxy(env: ["https_proxy": "socks5://user:pass@[::1]:1080"]).currentSettings(),
-            SystemProxySettings(proxy: "socks5://[::1]:1080", proxyBypass: nil)
-        )
-        XCTAssertEqual(
-            makeProxy(env: ["https_proxy": "socks5://proxy:1080", "no_proxy": "   ", "NO_PROXY": "localhost"]).currentSettings(),
-            SystemProxySettings(proxy: "socks5://proxy:1080", proxyBypass: "localhost")
-        )
+        func check(_ env: [String: String], proxy: String? = nil, bypass: String? = nil, line: UInt = #line) {
+            let expected = SystemProxySettings(proxy: proxy, proxyBypass: bypass)
+            XCTAssertEqual(makeProxy(env: env).currentSettings(), expected, line: line)
+        }
+        check(["https_proxy": " socks5://user:pass@proxy:1080 ", "no_proxy": " localhost, .example.com "],
+              proxy: "socks5://proxy:1080", bypass: "localhost, .example.com")
+        check(["HTTPS_PROXY": "http://upper:8080", "all_proxy": "http://all:8080"], proxy: "http://upper:8080")
+        check(["all_proxy": "http://all:8080"], proxy: "http://all:8080")
+        check(["http_proxy": "http://http:8080"])
+        check([:])
+        check(["https_proxy": "   ", "no_proxy": "  "])
+        check(["https_proxy": "http://user:secret@proxy:8080/path"], proxy: "http://proxy:8080/path")
+        check(["https_proxy": "socks5://user:pass@[::1]:1080"], proxy: "socks5://[::1]:1080")
+        check(["https_proxy": "socks5://proxy:1080", "no_proxy": "   ", "NO_PROXY": "localhost"],
+              proxy: "socks5://proxy:1080", bypass: "localhost")
     }
 
     func testCurrentSettingsWithBusIsEmpty() {

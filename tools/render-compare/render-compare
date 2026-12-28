@@ -250,12 +250,17 @@ class Interval:
     def of(self, app, gpu):
         totals = dict.fromkeys(("user", "system", "instructions", "cycles", "energy", "idle_wakeups"), 0)
         before, after = self.before[app.side], app.measure()
+        if before.get(app.pid) is None or after.get(app.pid) is None:
+            sys.exit(f"could not measure process {app.pid}")
         for pid, now in after.items():
-            for name in totals if now else ():
-                totals[name] += now[name] - (before[pid][name] if before.get(pid) else 0)
+            if now is None or (pid in before and before[pid] is None):
+                sys.exit(f"could not measure process {pid}")
+            start = before[pid] if pid in before else None
+            for name in totals:
+                totals[name] += now[name] - (start[name] if start else 0)
         return {"app_cpu": (totals["user"] + totals["system"]) * TICK * 1e3, "app_instructions": totals["instructions"] / 1e6, "app_cycles": totals["cycles"] / 1e6, "app_energy": totals["energy"] / 1e6,
                 "app_wakeups": totals["idle_wakeups"], "app_gpu": sum(gpu.get(pid, 0) - self.gpu.get(pid, 0) for pid in after) / 1e6,
-                "footprint": sum(value["footprint"] for value in after.values() if value) / 1e6, "peak": after[app.pid]["peak_footprint"] / 1e6}
+                "footprint": sum(value["footprint"] for value in after.values()) / 1e6, "peak": after[app.pid]["peak_footprint"] / 1e6}
 
 
 def rest(app, scene, options):
@@ -292,8 +297,12 @@ def run(app, other, scene, options, server, baseline=True):
 
 
 def quantile(values, part):
+    if not values:
+        return None
+    if part == 0.5:
+        return statistics.median(values)
     ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, int(len(ordered) * part))] if ordered else None
+    return ordered[min(len(ordered) - 1, int(len(ordered) * part))]
 
 
 def watch(app, other, scene, options, picture):
@@ -435,4 +444,5 @@ def main():
     print("\n" + report[0] + f"\n\nSaved in {folder}")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,7 @@
 test "editing removes only listed peers and blocks profile navigation" {
     set(data: ["ready": true, "items": [["id": "1", "title": "Ava"]]])
+    handle("appear")
+    expect(!bar[0].hidden)
     handle("open", args: ["1"])
     expectCall("navigate.peer", args: ["1"])
     handle("barButton", args: ["edit"])
@@ -10,6 +12,7 @@ test "editing removes only listed peers and blocks profile navigation" {
     expectCall("ui.publish", count: 0)
     handle("remove", args: ["1"])
     expectCall("ui.publish", args: [[]])
+    expect(bar[0].hidden)
     handle("barButton", args: ["edit"])
     expect(!editing && bar[0].title == "Navigation.Edit" && count(data.items) == 0)
 }

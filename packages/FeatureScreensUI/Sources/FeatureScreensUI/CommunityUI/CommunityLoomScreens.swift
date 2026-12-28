@@ -2,6 +2,7 @@ import ChatModeTypes
 import FeatureNavigation
 import FoundationUtils
 import ImageDecodeXPC
+import InAppSettings
 import InputDataUI
 import Localization
 import LoomCore
@@ -47,9 +48,13 @@ private func communityViewSnapshot(context: any AccountContextProtocol, communit
         if editing { ids.forEach { context.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) } }
         let peers = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init)))
         let data = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.CachedData.init)))
-        let previews = editing ? .single([:]) : combineLatest(ids.map { id in
-            combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
-                |> map { CommunityViewPreview(messages: $0, readCounters: $1, unseen: $2) }
+        let defaults = context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map(PeerMuteRules.Defaults.init)
+        let previews: Signal<[PeerId: CommunityViewPreview], NoError> = editing ? .single([:]) : combineLatest(ids.map { id -> Signal<CommunityViewPreview, NoError> in
+            let muted = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)), defaults) |> map { chat, defaults in
+                PeerMuteRules.isMuted(PeerMuteRules.state(chat.1.muteState), inherited: defaults.isMuted(chat.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
+            }
+            return combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
+                |> map { CommunityViewPreview(messages: $0, readCounters: $1, isMuted: $2, unseen: $3) }
         }) |> map { Dictionary(zip(ids, $0), uniquingKeysWith: { first, _ in first }) }
         return combineLatest(peers, data, previews) |> map { ($0.compactMapValues { $0 }, $1.compactMapValues { communityMemberCount($0) }, $2) }
     }
@@ -155,10 +160,18 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         case let .setCommunityAdmin(_, peer, value):
             guard let member = backend.peerId(peer) else { call.fail("invalid"); return true }
             step = { [context] in backend.whenVisible(member, otherwise: { call.fail("hidden") }) {
-                let rights: TelegramChatAdminRights? = if case let .record(fields) = value { TelegramChatAdminRights(rights: TelegramChatAdminRightsFlags(Self.rights.filter { fields[$0.key] == true }.map(\.value))) } else { nil }
                 let request = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { found -> Signal<PeerId, UpdateChannelAdminRightsError> in
                     guard case .community? = found else { return .fail(.generic) }
-                    return context.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: member, adminRights: rights, rank: nil, guardBotId: nil)
+                    func save(_ rights: TelegramChatAdminRights?) -> Signal<PeerId, UpdateChannelAdminRightsError> {
+                        context.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: member, adminRights: rights, rank: nil, guardBotId: nil)
+                    }
+                    guard case let .record(fields) = value else { return save(nil) }
+                    return context.engine.peers.channelMembers(peerId: id, category: .admins, limit: 200) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { admins in
+                        guard let admins else { return .fail(.generic) }
+                        let current: ChannelParticipantAdminInfo? = if case let .member(_, _, info, _, _, _)? = admins.first(where: { $0.peer.id == member })?.participant { info } else { nil }
+                        func flags(_ included: (Value?) -> Bool) -> TelegramChatAdminRightsFlags { TelegramChatAdminRightsFlags(Self.rights.filter { included(fields[$0.key]) }.map(\.value)) }
+                        return save(mergedAdminRights(current, edited: flags { $0 == true || $0 == false }, chosen: flags { $0 == true }))
+                    }
                 }
                 backend.complete(call, request, error: LoomAppDataAccountBackend.adminError)
             } }
@@ -252,7 +265,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                 } ?? .null,
                 "timestamp": .optionalInt(timestamp), "date": .optionalString(date),
                 "unread": .optionalInt(preview?.readCounters.count), "markedUnread": preview.map { .bool($0.readCounters.markedUnread) } ?? .null,
-                "muted": preview.map { .bool($0.readCounters.isMuted) } ?? .null,
+                "muted": preview.map { .bool($0.isMuted) } ?? .null,
             ]
         }
         return LoomAppDataUpdate([
@@ -285,25 +298,15 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func save(_ title: String?, _ adminsOnly: Bool?, _ call: LoomCall) {
-        let engine = context.engine, id = id
-        let signal = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<Bool, NoError> in
-            guard case let .community(community)? = peer else { return .single(false) }
-            let titleResult: Signal<Bool, NoError> = if let title, title != community.title {
-                ((engine.peers.updatePeerTitle(peerId: id, title: title) |> mapToSignal { _ in Signal<Bool, UpdatePeerTitleError>.complete() } |> then(.single(true))) |> `catch` { _ in .single(false) })
-            } else { .single(true) }
-            return titleResult |> mapToSignal { success -> Signal<Bool, NoError> in
-                guard success, let adminsOnly else { return .single(success) }
-                var flags = community.defaultBannedRights?.flags ?? []
-                if adminsOnly { flags.insert(.banManageLinkedPeers) } else { flags.remove(.banManageLinkedPeers) }
-                let rights = TelegramChatBannedRights(flags: flags, untilDate: community.defaultBannedRights?.untilDate ?? Int32.max)
-                let confirmed = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> map { updated in
-                    guard case let .community(value)? = updated else { return false }
-                    return (value.defaultBannedRights?.flags.contains(.banManageLinkedPeers) == true) == adminsOnly
-                }
-                return (engine.peers.updateDefaultChannelMemberBannedRights(peerId: id, rights: rights) |> map { (_: Never) -> Bool in }) |> then(confirmed)
-            }
+        let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> castError(Void.self) |> mapToSignal { [context, id] peer -> Signal<Never, Void> in
+            guard case let .community(community)? = peer else { return .fail(()) }
+            let renamed = title.flatMap { $0 == community.title ? nil : context.engine.peers.updatePeerTitle(peerId: id, title: $0) |> ignoreValues |> mapError { _ in } } ?? .complete()
+            guard let adminsOnly else { return renamed }
+            var flags = community.defaultBannedRights?.flags ?? []
+            if adminsOnly { flags.insert(.banManageLinkedPeers) } else { flags.remove(.banManageLinkedPeers) }
+            return renamed |> then(context.setDefaultRights(.init(flags: flags, untilDate: community.defaultBannedRights?.untilDate ?? Int32.max), in: id))
         }
-        call.onCancel((signal |> deliverOnMainQueue).start(next: { ok in if ok { call.reply() } else { call.fail("failed") } }).dispose)
+        call.onCancel((signal |> deliverOnMainQueue).start(error: { call.fail("failed") }, completed: { call.reply() }).dispose)
     }
 
     private func pickChat(_ title: String, _ event: String, _ call: LoomCall) {

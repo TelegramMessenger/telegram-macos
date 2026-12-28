@@ -94,22 +94,27 @@ final class AuthSecretFieldTests: XCTestCase {
         window.close()
     }
 
-    func testThePasswordStaysInTheNativeFieldAcrossARevealAndReachesTheFlowOnReturn() throws {
-        var submitted: [String] = []
-        var edits = 0
+    private func passwordView(onEdit: @escaping () -> Void = {}, onSubmit: @escaping (String) -> Void) throws -> (NSWindow, LoomView) {
         var secret: LoomSecretField?
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { _, call, update in
             secret = (call.origin as? LoomView)?.secretField("auth.password")
-            secret?.onSubmit = { if !$0.isEmpty { submitted.append($0) } }
+            secret?.onSubmit = { if !$0.isEmpty { onSubmit($0) } }
             update(.record(["ready": .bool(true), "locked": .bool(false), "error": .string(""), "errorRevision": .int(0), "hint": .string("")]))
             return {}
         }
-        libraries.implementAction("auth.clearError") { _, _ in edits += 1 }
+        libraries.implementAction("auth.clearError") { _, _ in onEdit() }
         libraries.implementAction("auth.submitSecret") { _, _ in secret?.submit() }
         let (window, view) = try makeView("auth.password", libraries: libraries, context: LoomUIContext(theme: .light, localize: { $0 }))
         drain()
         view.updateNow()
+        return (window, view)
+    }
+
+    func testThePasswordStaysInTheNativeFieldAcrossARevealAndReachesTheFlowOnReturn() throws {
+        var submitted: [String] = []
+        var edits = 0
+        let (window, view) = try passwordView(onEdit: { edits += 1 }) { submitted.append($0) }
         XCTAssertTrue(view.focusField(id: "password"))
         let secure = try XCTUnwrap(textFields(in: view).first { $0 is NSSecureTextField })
         secure.stringValue = "hunter2"
@@ -134,19 +139,7 @@ final class AuthSecretFieldTests: XCTestCase {
 
     func testNextAsksTheNativeFieldToSubmitAndAnEmptyPasswordDoesNothing() throws {
         var submitted: [String] = []
-        var secret: LoomSecretField?
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("auth.step") { _, call, update in
-            secret = (call.origin as? LoomView)?.secretField("auth.password")
-            secret?.onSubmit = { if !$0.isEmpty { submitted.append($0) } }
-            update(.record(["ready": .bool(true), "locked": .bool(false), "error": .string(""), "errorRevision": .int(0), "hint": .string("")]))
-            return {}
-        }
-        libraries.implementAction("auth.clearError") { _, _ in }
-        libraries.implementAction("auth.submitSecret") { _, _ in secret?.submit() }
-        let (window, view) = try makeView("auth.password", libraries: libraries, context: LoomUIContext(theme: .light, localize: { $0 }))
-        drain()
-        view.updateNow()
+        let (window, view) = try passwordView { submitted.append($0) }
         XCTAssertTrue(view.focusField(id: "password"))
         let next = try XCTUnwrap(view.element(id: "next"))
         view.runtime.perform(action: try XCTUnwrap(next.style.onTap), on: next)

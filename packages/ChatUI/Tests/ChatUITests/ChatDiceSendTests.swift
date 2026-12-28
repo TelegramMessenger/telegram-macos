@@ -22,6 +22,15 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(sent("🎲", in: shared), "🎲")
     }
 
+    func testOnlyThePartWithTheLinkShowsItsPreview() throws {
+        let shared = try sharedCardAccount(), contents = AssistantContents(.welcomeMessages), words = String(repeating: "word ", count: 900)
+        let page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.LocalWebpage, id: 1), content: .Pending(0, "https://example.org"))
+        for (text, shown) in [("example.org " + words + words, [true, false, false]), (words + "example.org", [false, true]), ("example.org", [true])] {
+            _ = Sender.enqueue(input: ChatTextInputState(inputText: text), context: shared, peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), replyId: nil, threadId: nil, mediaPreview: page, customChatContents: contents)
+            XCTAssertEqual(contents.enqueued.map { if case let .message(_, _, _, media, _, _, _, _, _, _) = $0 { media != nil } else { false } }, shown)
+        }
+    }
+
     func testAnAlbumEndsWhereAFileBegins() throws {
         let shared = try sharedCardAccount(), contents = AssistantContents(.welcomeMessages)
         let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])

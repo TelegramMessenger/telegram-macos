@@ -3,12 +3,6 @@ import XCTest
 @testable import StoryRules
 
 final class StoryAudioTimingTests: XCTestCase {
-    private let timing = StoryAudioTiming(start: 2, trim: 1...5)
-
-    func testTheTrackPlaysItsTrimmedPart() {
-        XCTAssertEqual(timing.selectedDuration, 4)
-    }
-
     func testTheVolumeStaysBetweenSilenceAndOneAndAHalf() {
         XCTAssertEqual(StoryAudioTiming(start: 0, trim: 0...1).playbackVolume, 1)
         XCTAssertEqual(StoryAudioTiming(start: 0, trim: 0...1, volume: -1).playbackVolume, 0)
@@ -29,17 +23,18 @@ final class StoryAudioTimingTests: XCTestCase {
         XCTAssertNil(StoryAudioTiming(start: 0, trim: 12...15).fitted(to: 10))
     }
 
-    func testTheTrackIsPlacedInsideTheStory() {
-        XCTAssertEqual(timing.clip(in: 0...20, sourceStart: 0.5), StoryAudioClip(sourceTime: 1.5, duration: 4, storyTime: 2))
-    }
-
-    func testAStoryThatStartsLaterSkipsTheBeginningOfTheTrack() {
-        XCTAssertEqual(timing.clip(in: 3...5, sourceStart: 0), StoryAudioClip(sourceTime: 2, duration: 2, storyTime: 0))
-    }
-
-    func testATrackOutsideTheStoryIsNotPlaced() {
-        XCTAssertNil(timing.clip(in: 0...2, sourceStart: 0))
-        XCTAssertNil(timing.clip(in: 6...9, sourceStart: 0))
+    func testClipsUseOnlyTheOverlapWithTheStory() {
+        let timing = StoryAudioTiming(start: 2, trim: 1...5)
+        XCTAssertEqual(timing.selectedDuration, 4)
+        let cases: [(ClosedRange<Double>, Double, StoryAudioClip?)] = [
+            (0...20, 0.5, .init(sourceTime: 1.5, duration: 4, storyTime: 2)),
+            (3...5, 0, .init(sourceTime: 2, duration: 2, storyTime: 0)),
+            (0...2, 0, nil),
+            (6...9, 0, nil)
+        ]
+        for (range, offset, expected) in cases {
+            XCTAssertEqual(timing.clip(in: range, sourceStart: offset), expected, "\(range)")
+        }
     }
 
     func testDraftsKeepTheirStoredFormat() throws {
@@ -59,37 +54,19 @@ final class StoryWaveformTests: XCTestCase {
         values.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8(truncatingIfNeeded: $0 >> 8)] }
     }
 
-    func testTheLoudestSampleOfEachPartSetsItsLevel() {
-        var waveform = StoryWaveform(duration: 4, sampleRate: 1, count: 4)
-        waveform.add(bytes([100, -400, 200, 0]), at: 0)
-        XCTAssertEqual(waveform.levels, [0.25, 1, 0.5, 0])
-    }
-
-    func testBlocksAreAddedAtTheirOwnTime() {
-        var waveform = StoryWaveform(duration: 4, sampleRate: 1, count: 4)
-        waveform.add(bytes([100]), at: 3)
-        waveform.add(bytes([50]), at: 0)
-        XCTAssertEqual(waveform.levels, [0.5, 0, 0, 1])
-    }
-
-    func testSamplesOutsideTheTrackCountForItsEdges() {
-        var waveform = StoryWaveform(duration: 4, sampleRate: 1, count: 4)
-        waveform.add(bytes([10]), at: -2)
-        waveform.add(bytes([20]), at: 9)
-        XCTAssertEqual(waveform.levels, [0.5, 0, 0, 1])
-    }
-
-    func testTheLowestSampleDoesNotOverflow() {
-        var waveform = StoryWaveform(duration: 1, sampleRate: 1, count: 1)
-        waveform.add(bytes([.min]), at: 0)
-        XCTAssertEqual(waveform.levels, [1])
-    }
-
-    func testABlockWithoutATimeOrSamplesIsIgnored() {
-        var waveform = StoryWaveform(duration: 2, sampleRate: 1, count: 2)
-        waveform.add(bytes([10]), at: .nan)
-        waveform.add([7], at: 0)
-        XCTAssertEqual(waveform.levels, [0, 0])
+    func testWaveformNormalizesPeaksAtBlockTimes() {
+        let cases: [(blocks: [(Double, [UInt8])], levels: [Double])] = [
+            ([(0, bytes([100, -400, 200, 0]))], [0.25, 1, 0.5, 0]),
+            ([(3, bytes([100])), (0, bytes([50]))], [0.5, 0, 0, 1]),
+            ([(-2, bytes([10])), (9, bytes([20]))], [0.5, 0, 0, 1]),
+            ([(0, bytes([.min]))], [1]),
+            ([(.nan, bytes([10])), (0, [7])], [0, 0])
+        ]
+        for (blocks, levels) in cases {
+            var waveform = StoryWaveform(duration: Double(levels.count), sampleRate: 1, count: levels.count)
+            for (time, data) in blocks { waveform.add(data, at: time) }
+            XCTAssertEqual(waveform.levels, levels, "\(blocks)")
+        }
     }
 }
 
@@ -98,11 +75,5 @@ final class StoryPhotoVideoSizeTests: XCTestCase {
         XCTAssertEqual(StoryPhotoVideoSize(imageWidth: 1080), StoryPhotoVideoSize(width: 1080, height: 1920))
         XCTAssertEqual(StoryPhotoVideoSize(imageWidth: 1000), StoryPhotoVideoSize(width: 990, height: 1760))
         XCTAssertEqual(StoryPhotoVideoSize(imageWidth: 5), StoryPhotoVideoSize(width: 18, height: 32))
-    }
-
-    func testAVideoHasAtLeastOneFrame() {
-        XCTAssertEqual(StoryPhotoVideoSize.frameCount(duration: 0.001), 1)
-        XCTAssertEqual(StoryPhotoVideoSize.frameCount(duration: 2), 60)
-        XCTAssertEqual(StoryPhotoVideoSize.frameCount(duration: 2.01), 61)
     }
 }

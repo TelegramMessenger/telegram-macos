@@ -36,7 +36,6 @@ private extension TelegramEngine {
 extension ChatController {
     func buildChatActionsMenu() -> LoomMenuHost? {
         let context = self.context
-        let chatLocation = self.chatLocation
 
         guard !context.isFrozen else {
             return nil
@@ -141,7 +140,7 @@ extension ChatController {
                     "general": .bool(threadId == 1),
                 ])
                 actions["toggleTopic"] = {
-                    _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed).start()
+                    context.sayIfRefused(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed))
                 }
                 actions["deleteTopic"] = {
                     _ = ChatCore.removeChatInteractively(context: context, peerId: peerId, threadId: threadId, offerDeleteForAll: true).start()
@@ -221,9 +220,7 @@ extension ChatController {
             let selected = chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue ?? 0
             record["timer"] = .record(["selected": .int(Int(selected))])
             for value in Set<Int32>([0, .secondsInDay, .secondsInWeek, .secondsInMonth, selected]) {
-                actions["timer:\(value)"] = {
-                    _ = pendingToast(context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peerId, timeout: value == 0 ? nil : value), for: context.window).start()
-                }
+                actions["timer:\(value)"] = { _ = pendingToast(context.engine.setAutoremove(value, in: peerId), for: context.window).start(error: { _ in LoomAppUI.info(L.unscoped.unknownError, for: context.window) }) }
             }
         }
         facts["peer"] = .record(LoomRecord(record))

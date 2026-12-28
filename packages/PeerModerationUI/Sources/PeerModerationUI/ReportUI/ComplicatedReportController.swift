@@ -27,12 +27,7 @@ func showComplicatedReport(context: any AccountContextProtocol, title: String, i
         context: context,
         state: ["title": .string(header), "heading": .string(title), "info": info.map(Value.string) ?? .null, "page": encodeReportPage(data)],
         native: ["title": header, "report": report],
-        window: window,
-        onResult: { result in
-            if let comment = decodeReportOption(result) {
-                _ = (report(comment) |> take(1)).startStandalone()
-            }
-        }
+        window: window
     )
 }
 

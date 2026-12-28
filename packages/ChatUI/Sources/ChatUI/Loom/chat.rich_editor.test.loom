@@ -6,6 +6,15 @@ test "Close restores the composer for an unchanged paste and keeps subsequent ed
     expectCall("ui.publish", args: ["cancel"], count: 1)
 }
 
+test "Close asks before it drops a changed message" {
+    set(isEditing: true)
+    handle("closeRequested", args: [true])
+    expectCall("ui.publish", args: ["discard"], count: 1)
+    handle("closeRequested", args: [false])
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.publish", args: ["cancel"], count: 0)
+}
+
 test "toolbar routes each icon and Return to the editor" {
     tap("ai")
     expectCall("ui.publish", args: ["ai"], count: 1)

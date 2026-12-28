@@ -158,10 +158,10 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         #endif
     }
 
-    func media(_ element: Element, _ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
+    func media(_ element: any LoomMediaSlot, _ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
         let prefix = "premium:perk:"
-        guard let promo, element.style.image.hasPrefix(prefix),
-              let perk = PremiumValue(rawValue: String(element.style.image.dropFirst(prefix.count))),
+        guard let promo, element.image.hasPrefix(prefix),
+              let perk = PremiumValue(rawValue: String(element.image.dropFirst(prefix.count))),
               !perk.isBusiness, perk == .business || context.premiumOrder.premiumValues.contains(perk),
               let child = LoomScreens.controller("premium.features", context: context, state: ["feature": .string(perk.rawValue)], native: ["configuration": promo, "size": element.frame.size, "back": { [weak self] in self?.onBack?() } as () -> Void]) as? LoomScreenController else { return nil }
         retire()

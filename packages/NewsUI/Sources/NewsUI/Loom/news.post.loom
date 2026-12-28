@@ -1,3 +1,4 @@
+import format
 import newsList
 import "./news.motion.loom"
 import "./news.post.slot.loom"
@@ -25,7 +26,7 @@ func newsPostMenu(menu) {
     let modeTitle = menu.expanded ? l10n("News.PostRowItem.Collapse") : l10n("News.PostRowItem.Expand")
     let modeImage = newsModeIcon(menu.expanded)
     return key == nil ? menu : menu.linkTarget != nil ? filter([
-        newsMenuItem(key, l10n("Chat.Message.OpenLink"), "link:" + menu.linkTarget, ["icon": "menu_link"]),
+        newsMenuItem(key, l10n("Chat.Message.OpenLink"), "link:" + menu.linkTarget, ["icon": "menu_open_with"]),
         !menu.protected ? ["id": ["copyTarget", menu.linkValue], "title": menu.copyTitle, "icon": "menu_copy_link"] : nil
     ], item => item != nil) : filter([
         !menu.locked ? newsMenuItem(key, modeTitle, "displayMode", ["image": modeImage]) : nil,
@@ -47,8 +48,6 @@ func newsPostMenu(menu) {
 }
 
 func newsJoinNotice(title, forNews) = title == nil ? nil : (forNews ? l10n("News.Controller.AddedToNews", title) : l10n("News.Controller.AddedToChats", title))
-
-func newsJoinError(err) = err == "requested" ? [l10n("Chat.SendJoinRequest.Info"), l10n("Chat.SendJoinRequest.Title")] : (err != "cancelled" ? [l10n("UnknownError"), nil] : nil)
 
 func newsCompactCount(n) = n == nil ? nil : (str(n) == n ? n : (n <= 0 ? nil : formatCompactNumber(n)))
 
@@ -401,12 +400,6 @@ component NewsPostPreview(row, p, more) {
         }
 }
 
-func newsFileDuration(sec) {
-    let total = max(0, floor(sec))
-    let s = total % 60
-    return "\(floor(total / 60)):\(s < 10 ? "0" : "")\(s)"
-}
-
 func newsFileExtBadge(name) {
     let segs = name == nil ? [] : split(name, "/")
     let base = count(segs) > 0 ? segs[count(segs) - 1] : ""
@@ -424,11 +417,11 @@ func newsFileName(it) {
         : (newsNonEmpty(it.fileName) ?? l10n("News.File.Default")))
 }
 
-func newsFileVoiceSub(it) = newsFileDuration(it.duration ?? 0) + (newsNonEmpty(it.sizeText) != nil ? " · " + it.sizeText : "")
+func newsFileVoiceSub(it) = format.duration(it.duration ?? 0) + (newsNonEmpty(it.sizeText) != nil ? " · " + it.sizeText : "")
 
 func newsFileMusicSub(it) {
     let perf = newsNonEmpty(it.performer)
-    let dur = (it.duration ?? 0) > 0 ? newsFileDuration(it.duration) : nil
+    let dur = (it.duration ?? 0) > 0 ? format.duration(it.duration) : nil
     return perf != nil && dur != nil ? perf + " · " + dur : (perf ?? dur ?? "")
 }
 

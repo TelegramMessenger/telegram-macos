@@ -141,12 +141,14 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
 }
 
 public final class SettingsRootData<Context: AccountContextProtocol>: AccountPrivacyStore {
+    let searchRequest = MetaDisposable()
     var catalog: [SettingsSearchableItem<Context>] = []
     let pollNotificationStatus = ValuePromise(true, ignoreRepeated: true)
     private let context: Context
     private let settings: Promise<(AccountPrivacySettings?, (ProxySettings, ConnectionStatus), Bool)> = Promise()
     private let privacy = ValuePromise<AccountPrivacySettings?>(nil, ignoreRepeated: true)
     private let privacyRequest = MetaDisposable()
+    private var privacyChanges: LoomPrivacyChanges? { (context as? any LoomAppDataAccountProviding)?.loomAppData.privacyChanges }
     private let twoStepConfiguration = ValuePromise<TwoStepVeriticationAccessConfiguration?>(nil, ignoreRepeated: true)
     private let twoStepRequest = MetaDisposable()
     private let attachBots: ValuePromise<[AccountAttachBot]> = ValuePromise([], ignoreRepeated: true)
@@ -158,6 +160,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     init(context: Context) { self.context = context }
 
     deinit {
+        searchRequest.dispose()
         privacyRequest.dispose()
         twoStepRequest.dispose()
         syncLocalizations.dispose()
@@ -175,6 +178,9 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
         _ = context.webSessions
         combineSettings()
         refreshPrivacy()
+        if let privacyChanges {
+            disposables.add((privacyChanges.updates |> filter { !$0.isEmpty } |> deliverOnMainQueue).start(next: { [weak self] _ in self?.refreshPrivacy() }))
+        }
         syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
         requestTwoStep()
         startBots()
@@ -223,8 +229,10 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     }
 
     public func refreshPrivacy() {
-        let settings = context.engine.privacy.requestAccountPrivacySettings(), sending = (context as? any LoomAppDataAccountProviding)?.loomAppData.privacyChanges.rows ?? .single([])
-        privacyRequest.set((sending |> mapToSignal { $0.isEmpty ? settings : .never() } |> take(1) |> deliverOnMainQueue).start(next: { [privacy] in privacy.set($0) }))
+        let settings = context.engine.privacy.requestAccountPrivacySettings(), changes = privacyChanges, sending = changes?.rows ?? .single([])
+        let first = combineLatest(sending, privacy.get()) |> take(1) |> mapToSignal { $0.isEmpty ? .complete() : $1.map(Signal.single) ?? settings }
+        let saved = sending |> filter(\.isEmpty) |> take(1) |> mapToSignal { _ in settings }
+        privacyRequest.set((first |> then(saved) |> deliverOnMainQueue).start(next: { [privacy] in privacy.set(changes?.laid(over: $0) ?? $0) }))
     }
 
     func combineSettings() {

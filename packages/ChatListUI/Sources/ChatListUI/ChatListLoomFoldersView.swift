@@ -124,7 +124,7 @@ final class ChatListLoomFolders {
     private func handleStripScroll(_ event: PlatformInputEvent) -> Bool {
         if forwardStoryScrollIfTracking(event) { return true }
         let delta = event.scrollingDeltaY
-        guard delta != 0, let loomView = screen?.loomView, let strip = loomView.element(id: "folderStrip") else {
+        guard delta != 0, event.hasPreciseScrollingDeltas, let loomView = screen?.loomView, let strip = loomView.element(id: "folderStrip") else {
             return false
         }
         let offset = strip.scrollOffset.x

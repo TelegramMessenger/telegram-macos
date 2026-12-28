@@ -78,6 +78,11 @@ final class BlockStackTests: AppKitTestCase {
         vh.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(reported, 0)
         XCTAssertEqual(reported, vh.documentHeight, accuracy: 0.5)
+        let long = makeCanvas([para("a", String(repeating: "word ", count: 200))], width: 400, host: true)
+        let beforeEdit = long.layoutBlocks()
+        long.onContentSizeChange = { reported = long.documentHeight }
+        withUndo(long) { long.commitText("!") }.undo()
+        XCTAssertEqual(reported, beforeEdit, accuracy: 0.5)
 
         let emptyB = makeCanvas([para("a", "First", list: ListMembership(marker: .bullet, level: 0)), para("b", "", list: ListMembership(marker: .bullet, level: 0))], width: 400, host: true)
         let typedB = makeCanvas([para("a", "First", list: ListMembership(marker: .bullet, level: 0)), para("b", "x", list: ListMembership(marker: .bullet, level: 0))], width: 400, host: true)

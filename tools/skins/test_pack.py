@@ -431,3 +431,45 @@ class LoomCommandTests(unittest.TestCase):
                 gap_problems = packer["test_contracts"](environment={})
             self.assertIn("builtin: Button: untested branch", gap_problems)
             self.assertIn("builtin: incomplete sample catalog", gap_problems)
+
+    def test_watch_recovers_from_invalid_mapping_type(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            skin = folder / "sample"
+            skin.mkdir()
+            output = folder / "sample.tgskin"
+            (skin / "skin.json").write_text('{"screens": {}}', encoding="utf-8")
+            (skin / "home.loom").write_text("VStack {}\n", encoding="utf-8")
+            step = {"count": 0}
+
+            def tick(_):
+                step["count"] += 1
+                if step["count"] == 1:
+                    (skin / "skin.json").write_text('{"screens": null}', encoding="utf-8")
+                elif step["count"] == 2:
+                    (skin / "skin.json").write_text('{"screens": {}}', encoding="utf-8")
+                    (skin / "home.loom").write_text("VStack { Text(1) }\n", encoding="utf-8")
+                else:
+                    raise KeyboardInterrupt
+
+            from types import SimpleNamespace
+            with patch.dict(packer["watch"].__globals__, {"time": SimpleNamespace(sleep=tick)}), patch("builtins.print"):
+                with self.assertRaises(KeyboardInterrupt):
+                    packer["watch"](skin, output)
+            self.assertIn("VStack { Text(1) }", json.loads(output.read_text(encoding="utf-8"))["screens"]["home"])
+
+    def test_single_skin_pack_drops_stale_signature(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            skin = folder / "sample"
+            skin.mkdir()
+            (skin / "skin.json").write_text('{"manifest": {"id": "sample"}}', encoding="utf-8")
+            output = folder / "sample.tgskin"
+            signature = folder / "sample.tgskin.sig"
+            subprocess.run([sys.executable, "-B", str(REPO_ROOT / "skins/pack.py"), str(skin), "--output", str(output)], check=True)
+            signature.write_bytes(b"sig")
+            subprocess.run([sys.executable, "-B", str(REPO_ROOT / "skins/pack.py"), str(skin), "--output", str(output)], check=True)
+            self.assertTrue(signature.exists())
+            (skin / "skin.json").write_text('{"manifest": {"id": "sample", "version": 2}}', encoding="utf-8")
+            subprocess.run([sys.executable, "-B", str(REPO_ROOT / "skins/pack.py"), str(skin), "--output", str(output)], check=True)
+            self.assertFalse(signature.exists())

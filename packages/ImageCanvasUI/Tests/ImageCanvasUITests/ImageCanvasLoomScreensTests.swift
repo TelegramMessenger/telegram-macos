@@ -13,30 +13,28 @@ import TelegramTheme
 @testable import ImageCanvasUI
 
 final class ImageCanvasLoomScreensTests: XCTestCase {
+    private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     override func tearDown() {
         AppActions.unregister(.imageCanvasMakeStickerPicker)
         super.tearDown()
     }
 
     private func surface(_ image: LoomPixelImage, _ data: EditedImageData) throws -> ImageCanvasHost {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: image, data: data))
         host.view.setFrameSize(CGSize(width: 400, height: 400))
         return host
     }
 
     func testCropCanvasRestoresSavedSelectionOnFirstLayout() throws {
-        let image = try canvasBitmap(600, 400)
         let data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: CGRect(x: 40, y: 50, width: 120, height: 90))
-        let host = try surface(image, data)
+        let host = try surface(canvasBitmap(600, 400), data)
         XCTAssertEqual(["w", "h", "rx", "ry", "rw", "rh"].map { host.view.runtime.value(of: $0)?.asInt }, [392, 262, 40, 50, 120, 90])
     }
 
     func testCropCanvasScalesTheSavedPixelCropToItsSize() throws {
-        let image = try canvasBitmap(600, 400)
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: CGRect(x: 40, y: 50, width: 120, height: 90))
         data.selectedPixelRect = CGRect(x: 300, y: 200, width: 300, height: 200)
-        let host = try surface(image, data)
+        let host = try surface(canvasBitmap(600, 400), data)
         for (name, expected) in [("rx", 196.0), ("ry", 131), ("rw", 196), ("rh", 131)] {
             XCTAssertEqual(try XCTUnwrap(host.view.runtime.value(of: name)?.asFiniteDouble), expected, accuracy: 0.001, name)
         }
@@ -565,13 +563,32 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         XCTAssertNil(canvas.view.element(id: "photo"))
     }
 
-    func testStandaloneEditorAsksForBlurredBackdrop() throws {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        func meta(alone: Bool) throws -> LoomRecord {
-            try XCTUnwrap(LoomScreens.modal("media.image_canvas", environment: environment, state: ["alone": .bool(alone)])).screen.meta
+    #if !os(macOS)
+    func testAHiddenCropEditorTakesNoCopyOrPaste() throws {
+        let host = try surface(canvasBitmap(600, 400), EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"))), window = PortableWindow(size: CGSize(width: 800, height: 700))
+        var config = LoomScreenConfiguration(), passedOn = 0
+        host.bind(&config)
+        let modal = try XCTUnwrap(LoomScreens.make(.bundled(id: "avatar.editimage", bundle: .module), environment: environment, account: nil, state: config.state, libraries: config.libraries, media: config.media) as? LoomScreenModal)
+        modal.screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 760, height: 560))
+        host.attach(modal.screen)
+        window.copyhandler = { passedOn += 1 }
+        host.view.onWindowChange?(.attachment(window))
+        for hidden in [true, false] {
+            modal.screen.loomView?.isHidden = hidden
+            window.copyhandler?()
+            XCTAssertEqual(window.pastehandler?(), !hidden)
+            XCTAssertEqual(passedOn, 1)
         }
-        XCTAssertEqual(try meta(alone: true)["backdrop"]?.asString, "blur")
-        XCTAssertNil(try meta(alone: false)["backdrop"])
+    }
+    #endif
+
+    func testStandaloneEditorAsksForBlurredBackdrop() throws {
+        func meta(_ state: [String: Value], _ id: String = "media.image_canvas") throws -> LoomRecord {
+            try LoomScreenController(XCTUnwrap(LoomScreenRegistry.entry(id)).source, environment: environment, state: state).meta
+        }
+        XCTAssertEqual(try meta(["alone": true])["backdrop"]?.asString, "blur")
+        XCTAssertNil(try meta(["alone": false])["backdrop"])
+        XCTAssertEqual(try ([["alone": true], ["alone": false], ["alone": true, "overClosing": true]].map { try meta($0) } + [[:], ["avatar": true], ["story": true]].map { try meta($0, "avatar.editimage") }).map { $0["holdsInput"]?.isTruthy == true }, [true, true, false, true, false, false])
         XCTAssertTrue(LoomScreens.controller("media.image_canvas", environment: environment, state: ["alone": true, "embedded": true]) is LoomScreenController)
     }
 

@@ -159,13 +159,13 @@ extension ShareHost {
                 }
                 emit(.record(["ready": .bool(true), "selected": .list(list)]))
             }).dispose
-        case .shareItems(let inputQuery, let inputFocused, let inputFolderId, let inputDestinationKind, let inputDestinationPeerId, let inputDestinationMonoforum, let inputMultiple):
-            let query = inputQuery, focused = inputFocused, folderId = Int32(inputFolderId)
-            let kind = inputDestinationKind, peerId = Int64(inputDestinationPeerId).map(PeerId.init), mono = inputDestinationMonoforum, multiple = inputMultiple
+        case .shareItems(let query, let focused, let inputFolderId, let kind, let inputDestinationPeerId, let mono, let multiple):
+            let folderId = Int32(inputFolderId), peerId = Int64(inputDestinationPeerId).map(PeerId.init)
             if !query.isEmpty { analyticsForwardJourney?.searchUsed(if: true) }
             let scope = peerId.map { "\(kind):\($0.toInt64())" } ?? ""
             let update: (Value) -> Void = { payload in
                 guard case var .record(fields) = payload else { emit(payload); return }
+                fields["query"] = .string(query)
                 fields["scope"] = .string(scope); emit(.record(fields))
             }
             if kind == "forum", let peerId { return subscribeForumTopics(peerId: peerId, isMonoforum: mono, update: update) }

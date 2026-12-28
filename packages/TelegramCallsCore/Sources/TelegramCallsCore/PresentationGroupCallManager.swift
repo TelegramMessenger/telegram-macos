@@ -57,6 +57,7 @@ public final class PresentationGroupCall: GroupCallSession {
                 }
             },
             joinFailed: { CallsCoreHooks.shared.notice(context.hostWindow, "groupJoinFailed", [$0], { _ in }) },
+            endFailed: { CallsCoreHooks.shared.notice(context.hostWindow, "createFailed", [], { _ in }) },
             makePlayer: streamPlayer.map { type in { GroupCallStreamPlayer(account: context.account, playerType: type, rejoin: $0) } }
         ), initialCall: initialCall, internalId: internalId, peerId: peerId, isChannel: isChannel, invite: invite, joinAsPeerId: joinAsPeerId, initialInfo: initialInfo, isStream: isStream, streamPeerId: streamPeerId, keyPair: keyPair,
                    conferenceSourceId: conferenceSourceId, isConference: isConference, initialOutput: initialOutput, isLiveStream: isLiveStream)

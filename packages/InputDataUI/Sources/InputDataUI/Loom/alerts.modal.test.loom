@@ -209,3 +209,30 @@ test "a description over the counter's limit keeps the alert open" {
     tap("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "the alert header follows new data on an open alert" {
+    set(data: [...data, "ready": true, "revision": 1, "title": "Delete Message"])
+    handle("appear")
+    expect(modalHeader && modalTitle.text == "Delete Message")
+    set(data: [...data, "revision": 2, "title": "Delete for Everyone"])
+    expect(modalHeader && modalTitle.text == "Delete for Everyone")
+    set(data: [...data, "revision": 3, "title": nil])
+    expect(!modalHeader && modalTitle == nil)
+    set(data: [...data, "revision": 4, "title": "Confirm"])
+    expect(modalHeader && modalTitle.text == "Confirm")
+}
+
+test "a skin can leave a box without a title of its own without one" {
+    set(appNameShown: 1, data: [...data, "ready": true, "title": "Telegram", "appTitle": true])
+    handle("appear")
+    expect(modalHeader)
+    set(appNameShown: 0)
+    handle("appear")
+    expect(!modalHeader && !modalClose)
+    set(data: [...data, "title": "Delete Chat", "appTitle": false])
+    handle("appear")
+    expect(modalHeader)
+    set(data: [...data, "title": "Telegram", "appTitle": true, "hasClose": true])
+    handle("appear")
+    expect(modalHeader && modalClose)
+}

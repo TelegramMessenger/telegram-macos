@@ -58,6 +58,7 @@ class ReleaseTests(unittest.TestCase):
                     link.external_attr = (stat.S_IFLNK | 0o777) << 16
                     archive.writestr(link, b"Info.plist")
             return path
+        files[f"{root}/Telegram"] = b'#!/bin/sh\nexec ./Telegram.bin "$@"\n'
         with tarfile.open(path, "w:gz") as archive:
             if directory_entry:
                 directory = tarfile.TarInfo(root)
@@ -66,6 +67,8 @@ class ReleaseTests(unittest.TestCase):
             for file, data in files.items():
                 member = tarfile.TarInfo(file)
                 member.size = len(data)
+                if file in (f"{root}/Telegram", f"{program_root or root}/Telegram.bin"):
+                    member.mode = 0o755
                 archive.addfile(member, io.BytesIO(data))
             if symlink:
                 link = tarfile.TarInfo(alias)
@@ -94,6 +97,86 @@ class ReleaseTests(unittest.TestCase):
 
     def stand_in(self, *arguments):
         return {"public": KEY, "sign": "signature+/=", "sign-feed": ""}[arguments[0]]
+
+    def linux_entrypoint_archive(self, entries):
+        path = self.folder / "linux-entrypoint.tar.gz"
+        information = {
+            "CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875",
+            "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key,
+        }
+        with tarfile.open(path, "w:gz") as archive:
+            for name, data, mode in [("Info.plist", plistlib.dumps(information), 0o644)] + entries:
+                member = tarfile.TarInfo("Telegram/" + name)
+                member.mode = mode
+                if data is None:
+                    member.type = tarfile.DIRTYPE
+                    archive.addfile(member)
+                elif isinstance(data, tuple):
+                    member.type = tarfile.LNKTYPE
+                    member.linkname = data[0]
+                    archive.addfile(member)
+                else:
+                    member.size = len(data)
+                    archive.addfile(member, io.BytesIO(data))
+        return path
+
+    def test_linux_missing_or_unusable_entrypoints_refused_before_signing(self):
+        launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
+        binary = linux_program(62)
+        good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
+        cases = [
+            (good[1:], "regular Linux entry point Telegram"),
+            ([("resources/Telegram", launcher, 0o755), good[1]], "regular Linux entry point Telegram"),
+            ([("Telegram", None, 0o755), good[1]], "regular Linux entry point Telegram"),
+            ([("Telegram", launcher, 0o644), good[1]], "Telegram without owner execute"),
+            ([("Telegram", launcher, 0o645), good[1]], "Telegram without owner execute"),
+            ([good[0], ("Telegram.bin", binary, 0o650)], "Telegram.bin without owner execute"),
+            ([("Telegram", launcher, 0o100), good[1]], "Telegram without owner read"),
+            (good + [("Telegram", launcher, 0o644)], "Telegram without owner execute"),
+            (good + [("Telegram.bin", binary, 0o644)], "Telegram.bin without owner execute"),
+            (good + [("Telegram.bin", None, 0o755)], "regular Linux entry point Telegram.bin"),
+            ([("target", launcher, 0o644), ("Telegram", ("Telegram/target",), 0o755), good[1]], "Telegram without owner execute"),
+            (good + [("target", binary, 0o644), ("Telegram.bin", ("Telegram/target",), 0o755)], "Telegram.bin without owner execute"),
+        ]
+        for entries, error in cases:
+            with self.subTest(entries=entries, error=error):
+                package = self.linux_entrypoint_archive(entries)
+                output = self.folder / "versions.xml"
+                for previous in (None, b"previous feed"):
+                    if previous is None:
+                        output.unlink(missing_ok=True)
+                    else:
+                        output.write_bytes(previous)
+                    with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, error):
+                        self.run_script(package)
+                    signer.assert_not_called()
+                    if previous is None:
+                        self.assertFalse(output.exists())
+                    else:
+                        self.assertEqual(output.read_bytes(), previous)
+
+    def test_linux_entrypoint_effective_regular_and_hardlink_modes(self):
+        launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
+        binary = linux_program(62)
+        good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
+        cases = [
+            [("Telegram", launcher, 0o500), ("Telegram.bin", binary, 0o100)],
+            [("Telegram", binary, 0o100), good[1]],
+            [("./Telegram", launcher, 0o755), good[1]],
+            [("Telegram", launcher, 0o644), *good],
+            good + [("Telegram.bin", binary, 0o755)],
+            [("target", launcher, 0o755), ("Telegram", ("Telegram/target",), 0o644), good[1]],
+            [("target", launcher, 0o755), ("middle", ("Telegram/target",), 0o644), ("Telegram", ("Telegram/middle",), 0o644), good[1]],
+            [("target", launcher, 0o755), ("Telegram", ("Telegram/target",), 0o644), ("target", launcher, 0o644), good[1]],
+            good + [("target", binary, 0o755), ("Telegram.bin", ("Telegram/target",), 0o644)],
+        ]
+        for entries in cases:
+            with self.subTest(entries=entries):
+                package = self.linux_entrypoint_archive(entries)
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    output = self.run_script(package)
+                self.assertTrue(output.is_file())
+                self.assertEqual(signer.call_args.args[0], "sign-feed")
 
     def test_one_item_holds_every_system(self):
         packages = self.four()
@@ -143,6 +226,16 @@ class ReleaseTests(unittest.TestCase):
             self.run_script(package)
         self.assertEqual(output.read_bytes(), b"previous feed")
 
+    def test_feed_destination_needs_an_existing_output_directory(self):
+        directory = self.folder / "missing"
+        other_file = self.folder / "file"
+        other_file.touch()
+        for parent in (directory, other_file):
+            with self.subTest(parent=parent.name), self.assertRaisesRegex(SystemExit, "feed output directory"):
+                release.output_path(parent / "versions.xml", [])
+        self.assertFalse(directory.exists())
+        self.assertTrue(other_file.is_file())
+
     @unittest.skipIf(sys.platform == "win32", "POSIX permissions and symlinks")
     def test_publish_replaces_link_target_only_after_signing(self):
         package = self.package("first.zip", windows_program(0x8664))
@@ -167,6 +260,36 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(output.is_symlink())
         self.assertEqual(target.read_bytes(), b"finished feed")
         self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+
+    def test_executable_format_must_match_the_platform(self):
+        for name, program in (
+            ("wrong.zip", linux_program(62)),
+            ("wrong.tar.gz", windows_program(0x8664)),
+        ):
+            with self.subTest(name=name):
+                package = self.package(name, program)
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, "no program for Linux or Windows"):
+                        self.run_script(package)
+                    signer.assert_not_called()
+                self.assertFalse((self.folder / "versions.xml").exists())
+
+    def test_feed_output_cannot_replace_a_package(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        original = package.read_bytes()
+        outputs = [package]
+        if sys.platform != "win32":
+            link = self.folder / "feed-link.xml"
+            link.symlink_to(package)
+            outputs.append(link)
+        for output in outputs:
+            with self.subTest(output=output.name):
+                arguments = ["release.py", str(package), "--key", "key", "--address", "https://example.org/files", "--output", str(output)]
+                with patch.object(sys, "argv", arguments), patch("builtins.print"), patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, "must not replace a package"):
+                        release.main()
+                    signer.assert_not_called()
+                self.assertEqual(package.read_bytes(), original)
 
     def test_packages_that_do_not_belong_together_are_refused(self):
         first = self.package("first.zip", windows_program(0x8664))
@@ -239,8 +362,16 @@ class ReleaseTests(unittest.TestCase):
         broken.write_bytes(b"PK")
         with self.assertRaisesRegex(SystemExit, "is not a package"):
             self.run_script(broken)
-        with self.assertRaisesRegex(SystemExit, "https://"):
-            self.run_script(broken, address="http://example.org")
+        for address in ("http://example.org", "https:///packages", "https://example.org/packages?token=test",
+                        "https://example.org/packages#", "https://a b.example.org/packages"):
+            with self.subTest(address=address), self.assertRaisesRegex(SystemExit, "https://"):
+                self.run_script(broken, address=address)
+
+    def test_missing_archive_reports_its_path(self):
+        missing = self.folder / "Telegram-linux-aarch64.tar.gz"
+        with self.assertRaises(SystemExit) as result:
+            release.read_package(missing)
+        self.assertEqual(str(result.exception), f"{missing} does not exist")
 
     def test_another_key_signs_nothing(self):
         package = self.package("first.zip", windows_program(0x8664), SUPublicEDKey="another")

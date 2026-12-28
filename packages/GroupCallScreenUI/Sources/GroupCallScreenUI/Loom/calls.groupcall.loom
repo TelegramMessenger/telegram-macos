@@ -538,10 +538,11 @@ on speakTap() {
         if data.canManageCall {
             calls.startVoiceChat()
         } else if !holdsScheduledStart() {
-            if !data.subscribedToScheduled {
-                ui.toast(l10n("VoiceChat.Tooltip.Subscribe"))
-            }
-            calls.toggleReminder(!data.subscribedToScheduled)
+            let subscribe = !data.subscribedToScheduled
+            try {
+                await calls.toggleReminder(subscribe)
+                if subscribe { ui.toast(l10n("VoiceChat.Tooltip.Subscribe")) }
+            } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
         }
     } else if data.isStream {
         ui.publish(["toggleWindowFullScreen"])
@@ -714,6 +715,9 @@ on invitationsRestricted(peers, link) {
 on microphoneDenied() {
     let answer = await ui.ask(["title": nil, "text": l10n("VoiceChat.RequestAccess"), "ok": l10n("Modal.OK"), "third": l10n("RequestAcces.Error.Conirm.Settings"), "palette": "call"])
     if answer.button == "third" { ui.publish(["openMicrophoneSettings"]) }
+}
+on microphoneMissing() {
+    await ui.ask(["title": nil, "text": l10n("Chat.Input.Dictation.Error.NoInput"), "ok": l10n("Modal.OK"), "single": true, "palette": "call"])
 }
 on shareInviteLinks() { ui.publish(["shareInviteLinks"]) }
 on invitePeer(peerId) { calls.invitePeer(peerId) }

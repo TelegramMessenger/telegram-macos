@@ -1,5 +1,6 @@
 import ChatHistoryModel
 import ChatListUI
+import ChatModeTypes
 import ChatUI
 import EntertainmentUI
 import FeatureNavigation
@@ -97,15 +98,22 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         }
     }
 
-    private func bringToFront(_ key: Key) -> Bool { windows[key].map { $0.context.window.makeKeyAndOrderFront(nil) } != nil }
+    private func bringToFront(_ key: Key) -> Bool {
+        guard let chat = windows[key] else { return false }
+        chat.context.window.makeKeyAndOrderFront(nil)
+        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId, !LoomModals.controllers(in: chat.context.window).contains(where: { $0.modal?.isClosing == false }) { chat.context.openChat(.peer(key.peerId)) }
+        return true
+    }
 
     private func make(_ key: Key, from parent: Context) {
         guard let context = content(parent, CGSize(width: 500, height: 600), CGSize(width: 400, height: 550)) else { return }
         let window = context.window, page = page(context, key.peerId), chat = ChatWindow(context, page: page)
-        let peers = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: key.peerId), TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
-        let isSavedMessages = key.peerId == context.peerId
-        chat.subscriptions.add(combineLatest(queue: .mainQueue(), peers, context.sharedContext.isPasscodeLocked).start(next: { [weak window] peers, isLocked in
-            window?.setTitle(chatWindowTitle(chat: peers.0, account: peers.1, isSavedMessages: isSavedMessages, isLocked: isLocked))
+        let shown = context.globalPeerHandler.get() |> map { $0?.peerId ?? key.peerId } |> distinctUntilChanged |> mapToSignal { [engine = context.engine, own = context.peerId] id in
+            engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: id), TelegramEngine.EngineData.Item.Peer.Peer(id: own)) |> map { ($0.0, $0.1, id == own) }
+        }
+        let hidden = HiddenChatsContext.context(for: context.account).visibility
+        chat.subscriptions.add(combineLatest(queue: .mainQueue(), shown, context.sharedContext.isPasscodeLocked, hidden).start(next: { [weak window] shown, isLocked, hidden in
+            window?.setTitle(chatWindowTitle(chat: shown.0, account: shown.1, isSavedMessages: shown.2, isLocked: isLocked || shown.0.map { hidden.conceals($0.id) } == true))
         }))
         bind(chat, key)
         windows[key] = chat
@@ -116,7 +124,12 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
             guard let chat = self?.windows[key], !chat.context.sharedContext.lockState.isLocked else { self?.close(key); return true }
-            chat.navigation.replacing(under: LoomModals.controllers(in: chat.context.window)) { self?.close(key) }
+            let boxes = LoomModals.controllers(in: chat.context.window)
+            if let top = boxes.last, let draft = boxes.first(where: { ($0 as? LoomScreenModal)?.screen.meta["holdsInput"]?.isTruthy == true }) {
+                top.close()
+                if top !== draft || top.modal?.isClosing == false { return true }
+            }
+            chat.navigation.replacing(under: boxes) { self?.close(key) }
             return true
         }
         window.set(shortcut: "global_search", with: chat.navigation) { event in
@@ -125,10 +138,13 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             return .invoked
         }
         chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
-        chat.subscriptions.add((PendingChatRemovals.get(context).hiddenPeerIds |> deliverOnMainQueue).start(next: { [weak self, weak chat] removed in
-            guard let chat, removed.contains(chat.navigation.stack.compactMap(ChatController<Context>.binding).last?.chatLocation.peerId ?? key.peerId) else { return }
+        let removals = PendingChatRemovals.get(context), leave = { [weak self, weak chat] (removed: Set<PeerId>, isFinal: Bool) in
+            guard let chat, removed.contains(chat.navigation.stack.compactMap(ChatController<Context>.binding).last?.chatLocation.peerId ?? key.peerId),
+                  isFinal || !LoomModals.controllers(in: chat.context.window).contains(where: { $0.holdsInput }) else { return }
             if (chat.navigation.controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: { self?.close(key) }) != true { self?.close(key) }
-        }))
+        }
+        chat.subscriptions.add((removals.hiddenPeerIds |> deliverOnMainQueue).start(next: { leave($0, false) }))
+        chat.subscriptions.add((removals.committed.signal() |> deliverOnMainQueue).start(next: { leave([$0], true) }))
         let root = parent.bindings.rootNavigation()
         if windows[key] === chat, let top = root.stack.last, ChatController<Context>.binding(top)?.chatLocation.peerId == key.peerId { root.removeImmediately(top) }
     }
@@ -189,9 +205,13 @@ public func mainWindowTitle(_ context: any AppAccountContext) -> Signal<String, 
     let account = combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)), shared.activeAccounts) |> map { $1.accounts.count > 1 ? $0 : nil }
     let hidden = HiddenChatsContext.context(for: context.account).visibility
     return combineLatest(queue: .mainQueue(), chat, account, shared.isPasscodeLocked, hidden) |> map { [own = context.peerId] chat, account, isLocked, hidden in
-        guard let chat, !isLocked, !hidden.isPrivate, !hidden.hiddenPeerIds.contains(chat.id) else { return appName }
+        guard let chat, !isLocked, !hidden.conceals(chat.id) else { return appName }
         return chatWindowTitle(chat: chat, account: account, isSavedMessages: chat.id == own, isLocked: false)
     } |> distinctUntilChanged
+}
+
+private extension HiddenChatsVisibility {
+    func conceals(_ id: PeerId) -> Bool { isPrivate || hiddenPeerIds.contains(id) }
 }
 
 func chatWindowTitle(chat: EnginePeer?, account: EnginePeer?, isSavedMessages: Bool, isLocked: Bool) -> String {

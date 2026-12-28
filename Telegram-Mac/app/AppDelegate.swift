@@ -87,9 +87,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     var containerUrl:String!
 
     private let sharedContextPromise = Promise<SharedApplicationContext>()
-    private var sharedContextOnce: Signal<SharedApplicationContext, NoError> {
-        return sharedContextPromise.get() |> take(1) |> deliverOnMainQueue
-    }
     private(set) var sharedApplicationContextValue: SharedApplicationContext?
     private(set) var supportAccountContextValue: SupportAccountContext?
 
@@ -1204,6 +1201,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         enumerateAccountContexts(save)
         supportAccountContextValue?.chats.contexts.forEach(save)
+        ChatUnfinishedEdits.store()
         #if !APP_STORE
         if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
             return .terminateLater

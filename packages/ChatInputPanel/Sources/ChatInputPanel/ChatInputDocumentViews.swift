@@ -24,10 +24,10 @@ public final class ChatComposerSceneSources: LoomRoutedImages {
 
     public init(scene: LoomImageSource) { self.scene = scene }
 
-    public static func claims(_ element: Element) -> Bool { element.style.image.hasPrefix("effect:") }
+    public static func claims(_ element: any LoomMediaSlot) -> Bool { element.image.hasPrefix("effect:") }
 
-    public func media(_ element: Element) -> LoomNativeControl? { element.style.image == "composer:field" ? field : nil }
-    public func layer(_ element: Element) -> LoomHostedLayer? { layers.lazy.compactMap { $0(element) }.first }
+    public func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { element.image == "composer:field" ? field : nil }
+    public func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { layers.lazy.compactMap { element.hostedLayer(using: $0) }.first }
 
     override public func route(_ name: String) -> (source: LoomImageSource, name: String)? {
         let routed = name.hasPrefix(Self.prefix), local = routed ? String(name.dropFirst(Self.prefix.count)) : name
@@ -89,8 +89,8 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
     }
 
     private func set(_ name: String, _ value: Value) {
-        guard surface.runtime.value(of: name) != value else { return }
-        surface.runtime.set(name, value)
+        guard surface.value(of: name) != value else { return }
+        surface.set(name, value)
         surface.updateNow()
     }
 

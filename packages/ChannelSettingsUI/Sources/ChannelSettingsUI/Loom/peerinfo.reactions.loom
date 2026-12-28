@@ -27,6 +27,7 @@ state me = nil from account.me()
 state draft = nil
 state saving = false
 state saveState = ["hidden": true]
+state unsaved = false from ui.unsaved(hasDraft())
 
 func selectionKey(id) = id == "stars" || (startsWith(id, "custom:") && regexMatches(substring(id, 7), "^-?[0-9]+$") && parseInt(substring(id, 7)) != nil) ? id : "builtin:" + id
 func enabledReactions() = filter(catalog ?? [], reaction => reaction.isEnabled)
@@ -59,6 +60,10 @@ func chooseChat(chat) {
     draft = makeDraft(chat, count(selected) > 0 ? selected : defaults, count(rows))
 }
 
+func savedKeys() = map(allowed.ids ?? [], id => selectionKey(id))
+func hasDraft() = mode == "group" && !saving && draft != nil
+    && (draft.chat != (allowed.chat ?? "all") || (draft.chat == "some" && sort(draft.selected) != sort(savedKeys())))
+
 func saveBar() = ["hidden": mode != "group", "enabled": !saving && catalog != nil, "loading": saving]
 func setSaving(active) { saving = active; saveState = saveBar() }
 
@@ -76,7 +81,7 @@ on barButton(id) {
             navigate.back()
         } else {
             setSaving(true)
-            let opened = commitPayload(["chat": allowed.chat, "keys": map(allowed.ids ?? [], id => selectionKey(id))])
+            let opened = commitPayload(["chat": allowed.chat, "keys": savedKeys()])
             try {
                 await ui.request(["opened", opened.allowed, nil, nil])
                 await peers.setReactions(peer, commitPayload(draft.commit))

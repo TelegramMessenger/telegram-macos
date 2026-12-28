@@ -147,7 +147,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         return clock
     }
 
-    private func makeFrame(at time: CMTime, duration: CMTime) throws -> MediaTrackFrame {
+    private func makeFrame(at time: CMTime, duration: CMTime = CMTime(value: 1, timescale: 30)) throws -> MediaTrackFrame {
         var image: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 32, 32, kCVPixelFormatType_32BGRA, nil, &image), kCVReturnSuccess)
         let buffer = try XCTUnwrap(image)
@@ -162,12 +162,9 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     private func once(_ frame: MediaTrackFrameResult, _ drained: XCTestExpectation) -> () -> MediaTrackFrameResult {
         var isPending = true
         return {
-            guard isPending else {
-                drained.fulfill()
-                return .finished
-            }
-            isPending = false
-            return frame
+            if isPending { isPending = false; return frame }
+            drained.fulfill()
+            return .finished
         }
     }
 
@@ -185,9 +182,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         surface.hasSentFramesToDisplay = { count += 1 }
         surface.takeFrameAndQueue = (queue, once(result, drained))
         play(surface)
-        withExtendedLifetime(surface) {
-            wait(for: [drained], timeout: 2)
-        }
+        withExtendedLifetime(surface) { wait(for: [drained], timeout: 2) }
         return count
     }
 
@@ -241,16 +236,11 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     private func fillLayer(of surface: MediaPlayerSurface, resumed: @escaping () -> Void) throws -> AVSampleBufferDisplayLayer {
         let layer = try XCTUnwrap(surface.videoLayer)
         let clock = try makeTimebase(at: .zero)
-        let frames = try (0 ..< 64).map {
-            try makeFrame(at: CMTime(value: 900 + Int64($0), timescale: 30), duration: CMTime(value: 1, timescale: 30))
-        }
+        let frames = try (0 ..< 64).map { try makeFrame(at: CMTime(value: 900 + Int64($0), timescale: 30)) }
         var count = 0
         var drained = false
         surface.takeFrameAndQueue = (Queue.mainQueue(), {
-            if drained {
-                resumed()
-                return .finished
-            }
+            if drained { resumed(); return .finished }
             guard count < frames.count else { return .finished }
             defer { count += 1 }
             return .frame(frames[count])
@@ -268,9 +258,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let resumed = expectation(description: "Resume after the layer drains")
         let layer = try fillLayer(of: surface) { resumed.fulfill() }
         layer.flush()
-        withExtendedLifetime(surface) {
-            wait(for: [resumed], timeout: 2)
-        }
+        withExtendedLifetime(surface) { wait(for: [resumed], timeout: 2) }
     }
 
     func testInactiveSurfaceWaitsForReactivationBeforeTakingFrames() throws {
@@ -336,7 +324,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     }
 
     private func submitFrame(_ player: VideoPlayerProxyContext<MediaPlayerSurface>, to layer: AVSampleBufferDisplayLayer) throws {
-        let frame = try makeFrame(at: .zero, duration: CMTime(value: 1, timescale: 30))
+        let frame = try makeFrame(at: .zero)
         let drained = expectation(description: "Submitted the story frame")
         player.takeFrameAndQueue = (.mainQueue(), once(.frame(frame), drained))
         let clock = try makeTimebase(at: .zero)
@@ -400,7 +388,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let current = VideoPlayerProxyContext<MediaPlayerSurface>()
         let surface = MediaPlayerSurface()
         let oldQueue = Queue()
-        let frame = try makeFrame(at: .zero, duration: CMTime(value: 1, timescale: 30))
+        let frame = try makeFrame(at: .zero)
         let drained = expectation(description: "Old frame request completed")
         previous.state = (try makeTimebase(at: .zero), true, 0, 1)
         previous.takeFrameAndQueue = (oldQueue, { .finished })
@@ -442,9 +430,8 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     }
 
     func testPendingVideoReadUsesCurrentPlaybackTime() throws {
-        let duration = CMTime(value: 1, timescale: 30)
         let target = CMTime(value: 7, timescale: 1)
-        let frame = try makeFrame(at: .zero, duration: duration)
+        let frame = try makeFrame(at: .zero)
         func sent(from initial: CMTime, to current: CMTime) throws -> Bool {
             let queue = Queue()
             let clock = try makeTimebase(at: initial)
@@ -466,7 +453,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let target = CMTime(value: 7, timescale: 1)
         let before = try makeTimebase(at: .zero)
         let after = try makeTimebase(at: target)
-        let frame = try makeFrame(at: target, duration: CMTime(value: 1, timescale: 30))
+        let frame = try makeFrame(at: target)
         let sent = sentCount(.frame(frame), on: queue, to: surface) { surface in
             queue.queue.suspend()
             surface.state = (before, true, 0, 1)
@@ -477,11 +464,48 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         XCTAssertTrue(surface.videoLayer?.controlTimebase === after)
     }
 
+    func testAvatarVideoKeepsTheStillVisibleDuringPreroll() throws {
+        let surface = MediaPlayerSurface(hidesUntilReady: true)
+        let still = CALayer()
+        still.bounds = CGRect(x: 0, y: 0, width: 36, height: 36)
+        let photo = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: .init(premultipliedRGBA: Data([80, 140, 240, 255]))))
+        still.contents = Platform.current.nativeImage(photo)
+        surface.bounds = still.bounds
+        still.addSublayer(surface.layer)
+        let video = try XCTUnwrap(surface.videoLayer)
+        XCTAssertTrue(video.superlayer === surface.layer)
+        XCTAssertTrue(video.isHidden)
+        let clock = try makeTimebase(at: CMTime(value: 1, timescale: 1))
+        let preroll = try makeFrame(at: .zero)
+        surface.isActive = false
+        let sent = sentCount(.restoreState(frames: [preroll], atSeconds: 1, soft: false), on: Queue(), to: surface) {
+            $0.state = (clock, true, 0, 1)
+            XCTAssertFalse($0.polling)
+            $0.isActive = true
+        }
+        XCTAssertEqual(sent, 0)
+        XCTAssertTrue(video.isHidden)
+        surface.state = nil
+        for _ in 0 ..< 2 {
+            let player = VideoPlayerProxyContext<MediaPlayerSurface>()
+            player.node = surface
+            XCTAssertTrue(video.isHidden)
+            let visible = keyValueObservingExpectation(for: video, keyPath: "hidden", expectedValue: false)
+            try submitFrame(player, to: video)
+            wait(for: [visible], timeout: 2)
+            if #available(macOS 14.4, *) { XCTAssertTrue(video.isReadyForDisplay) }
+            surface.detachPlayer()
+            XCTAssertNil(player.node)
+            XCTAssertTrue(video.isHidden)
+            XCTAssertNotNil(still.contents)
+        }
+    }
+
     func testRestoreStateBatchesMainDispatchAndNotifiesFirstFrameSent() throws {
         let target = CMTime(value: 1, timescale: 1)
         let clock = try makeTimebase(at: target)
-        let preroll = try makeFrame(at: CMTime(value: 29, timescale: 30), duration: CMTime(value: 1, timescale: 30))
-        let display = try makeFrame(at: target, duration: CMTime(value: 1, timescale: 30))
+        let preroll = try makeFrame(at: CMTime(value: 29, timescale: 30))
+        let display = try makeFrame(at: target)
         XCTAssertEqual(sentCount(.restoreState(frames: [preroll, display], atSeconds: target.seconds, soft: false), on: Queue()) { $0.state = (clock, true, 0, 1) }, 1)
     }
 

@@ -20,14 +20,14 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-public final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybackControl {
+public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, LoomNativePlaybackControl {
     public static var bundledAnimations: [String: () -> URL?] = [:]
     public static let menuIcons = MenuIconFrames()
 
     public func setPlayable(_ playable: Bool) { content.playable = playable }
     private let content: LoomMediaContent
     public var view: LoomPlatformView { content.slot.view }
-    public var mountHost: LoomHost { view }
+    public var nativeHost: LoomHost { view }
     private var hasOpacityKeyframes = false
 
     public let followsAncestorMotion: Bool
@@ -51,13 +51,11 @@ public final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybac
         return LoomMediaControl(LoomMenuLottieMedia(sticker), followsAncestorMotion: parts.dropFirst(3).contains("receipt"))
     }
 
-    public static func make(_ element: Element, context: any AppAccountContext) -> LoomNativeControl? {
-        let control = make(element.style.image, context: context)
-        (control as? LoomMediaControl)?.hasOpacityKeyframes = hasOpacityKeyframes(element)
+    public static func make(_ element: any LoomMediaSlot, context: any AppAccountContext) -> LoomNativeControl? {
+        let control = make(element.image, context: context)
+        (control as? LoomMediaControl)?.hasOpacityKeyframes = element.animatesOpacity
         return control
     }
-
-    private static func hasOpacityKeyframes(_ element: Element) -> Bool { (element.style.keyframes?.values["opacity"]?.count ?? 0) > 1 }
 
     private static func make(_ source: String, context: any AppAccountContext) -> LoomNativeControl? {
         guard let colon = source.firstIndex(of: ":") else { return nil }
@@ -84,15 +82,15 @@ public final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybac
         }
     }
 
-    public func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let tint = element.style.foreground.flatMap { PlatformColor(theme.color($0, default: "text")) }
-        if let emoji = content as? LoomMenuEmojiMedia { emoji.update(hot: element.style.image.hasSuffix(":hot")) }
-        if let sticker = content as? LoomStickerFileMedia, let source = LoomStickerSource(element.style.image) { sticker.set(source) }
-        if let lottie = content as? LoomInlineLottieMedia, let source = LoomMediaSource(element.style.image) { lottie.updateData(source) }
+    public func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let tint = element.foreground.flatMap { PlatformColor(theme.color($0, default: "text")) }
+        if let emoji = content as? LoomMenuEmojiMedia { emoji.update(hot: element.image.hasSuffix(":hot")) }
+        if let sticker = content as? LoomStickerFileMedia, let source = LoomStickerSource(element.image) { sticker.set(source) }
+        if let lottie = content as? LoomInlineLottieMedia, let source = LoomMediaSource(element.image) { lottie.updateData(source) }
         content.update(size: element.frame.size, tint: tint)
-        if let menu = content as? LoomMenuLottieMedia { menu.update(hot: element.style.image.hasSuffix(":hot")) }
-        hasOpacityKeyframes = Self.hasOpacityKeyframes(element)
-        if view.alphaValue != element.style.opacity { view.alphaValue = element.style.opacity }
+        if let menu = content as? LoomMenuLottieMedia { menu.update(hot: element.image.hasSuffix(":hot")) }
+        hasOpacityKeyframes = element.animatesOpacity
+        if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
     }
 }
 
@@ -409,12 +407,11 @@ private final class LoomStickerFileMedia: LoomMediaContent {
     private func traceMissingStill(_ file: TelegramMediaFile, data: MediaResourceData) {
         #if DEBUG
         let head = MediaBoxContent.read(path: data.storagePath, offset: 0, count: 16).map { $0.map { String(format: "%02x", $0) }.joined() } ?? "unreadable"
-        let route: String
-        if file.mimeType == "image/webp" {
-            route = "inline-layer(webp)"
+        let route: String = if file.mimeType == "image/webp" {
+            "inline-layer(webp)"
         } else if file.isVideoSticker || file.fileName == "webm-preview" {
-            route = "inline-layer(video)"
-        } else { route = "inline-layer(lottie)" }
+            "inline-layer(video)"
+        } else { "inline-layer(lottie)" }
         let dimensions = file.dimensions.map { "\($0.width)x\($0.height)" } ?? "none"
         let line = "sticker still missing: resource=\(file.resource.id.stringRepresentation) mime=\(file.mimeType) fileName=\(file.fileName ?? "none") size=\(file.size.map { String($0) } ?? "none") stored=\(data.size) dimensions=\(dimensions) animated=\(file.isAnimatedSticker) video=\(file.isVideoSticker) route=\(route) head=\(head) attempt=\(retriedStills.contains(file.fileId) ? 2 : 1)"
         if !NewsTraceMonitor.log(line) { NSLog("%@", line) }
@@ -422,7 +419,7 @@ private final class LoomStickerFileMedia: LoomMediaContent {
     }
 }
 
-private final class LoomPeerStatusMedia: LoomNativeControl {
+private final class LoomPeerStatusMedia: LoomSlotControl {
     private let peerId: PeerId
     private let left: Bool
     private let selected: Bool
@@ -432,7 +429,7 @@ private final class LoomPeerStatusMedia: LoomNativeControl {
     private let disposable = MetaDisposable()
 
     var view: LoomPlatformView { badge.view }
-    var mountHost: LoomHost { view }
+    var nativeHost: LoomHost { view }
 
     init?(_ peerId: PeerId, left: Bool, selected: Bool, context: any AppAccountContext) {
         guard let badge = LoomPeerStatusBadge(context: context.loomUI.context) else { return nil }
@@ -445,8 +442,8 @@ private final class LoomPeerStatusMedia: LoomNativeControl {
 
     deinit { disposable.dispose() }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        if view.alphaValue != element.style.opacity { view.alphaValue = element.style.opacity }
+    func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
         guard !resolved, view.superview != nil, let context else { return }
         resolved = true
         if let peer = screenPeer() {
@@ -484,15 +481,9 @@ final class LoomAudioObserver: APDelegate {
 
     static func record(_ controller: APController?) -> LoomRecord {
         guard let song = controller?.currentSong else { return ["id": .string(""), "inlineId": .string(""), "playing": .bool(false)] }
-        let id: MessageId?
-        let inlineId: Int64?
-        switch song.stableId {
-        case let .message(message):
-            id = message.id
-            inlineId = nil
-        case let .id(value):
-            id = value.base as? MessageId
-            inlineId = value.base as? Int64
+        let (id, inlineId): (MessageId?, Int64?) = switch song.stableId {
+        case let .message(message): (message.id, nil)
+        case let .id(value): (value.base as? MessageId, value.base as? Int64)
         }
         let phase: String = switch song.state {
         case .waiting: "waiting"

@@ -23,9 +23,9 @@ public enum EmojiesControllerMode: String {
     case messageEffects
 }
 
-extension EmojiSearchCategories? {
+extension EmojiSearchCategories {
     var pickerRows: Value {
-        .list((self?.groups ?? []).map { group in
+        .list(groups.map { group in
             ["id": .string(String(group.id)), "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string)),
              "greeting": .bool(group.kind == .greeting), "premium": .bool(group.kind == .premium)]
         })

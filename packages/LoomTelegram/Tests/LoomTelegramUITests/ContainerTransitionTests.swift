@@ -12,8 +12,7 @@ final class ContainerTransitionTests: XCTestCase {
         view.runtime.root.forEachDescendant { e in if e.style.contentTransition == "pushFromRight" { host = e } }
         let layer = try XCTUnwrap(try XCTUnwrap(host).renderObject as? LoomLayer)
         XCTAssertNil(layer.animation(forKey: kCATransition))
-        view.runtime.set("page", .int(1))
-        view.updateNow()
+        view.setAndUpdate("page", .int(1))
         let t = try XCTUnwrap(layer.animation(forKey: kCATransition) as? CATransition)
         XCTAssertEqual(t.type, .push)
         XCTAssertEqual(t.subtype, .fromRight)

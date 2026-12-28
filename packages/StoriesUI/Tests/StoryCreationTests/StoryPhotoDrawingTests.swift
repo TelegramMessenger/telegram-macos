@@ -1,6 +1,9 @@
 import Foundation
 import LoomCore
+import LoomUI
 import PlatformServices
+import SwiftSignalKit
+import TelegramCore
 import XCTest
 @testable import StoryCreation
 
@@ -14,6 +17,39 @@ final class StoryPhotoDrawingTests: XCTestCase {
         let bytes = try XCTUnwrap(image.pixels(width: image.width, height: image.height, colorSpace: .sRGB)).premultipliedRGBA
         let start = bytes.startIndex + (y * image.width + x) * 4
         return bytes[start ..< start + 3].map(Int.init)
+    }
+
+    private final class Edits: StoryCanvasEdits {
+        let hasAnimation = true, mediaAreas: [MediaArea] = []
+        var made: [LoomHostedArtwork] = []
+        func forPosting() -> any StoryCanvasEdits { self }
+        func archive() throws -> Data { Data() }
+        func renderPhoto(_ image: LoomPixelImage) -> LoomPixelImage { image }
+        func videoOverlay(size _: CGSize) -> ((Double) -> LoomPixelImage?)? { nil }
+        func animatedPhotoFrames(_: LoomPixelImage) -> ((Double) -> LoomPixelImage?)? { nil }
+        func renderAnimatedPhoto(_: LoomPixelImage) -> Signal<URL?, NoError> { .single(nil) }
+        func animatedPhoto(_: LoomPixelImage) -> LoomHostedArtwork { made.append(LoomHostedArtwork()); return made[made.count - 1] }
+    }
+
+    func testAnAnimatedPhotoIsMadeAnewOnlyForAnotherPictureAndRestsWithItsStage() throws {
+        let photo = try picture(CGSize(width: 32, height: 32), (0.2, 0.4, 0.8)), edits = Edits(), animation = StoryPhotoPreviewAnimation()
+        animation.show(photo, canvas: edits)
+        XCTAssertTrue(edits.made.isEmpty)
+        for shown in [true, false, true] {
+            for playable in [true, false, true] {
+                (animation.isShown, animation.isPlayable) = (shown, playable)
+                XCTAssertEqual(edits.made.map(\.isPlayable), [shown && playable])
+                XCTAssertEqual(animation.layer.isHidden, !shown)
+            }
+        }
+        animation.show(photo, canvas: edits)
+        animation.isShown = false
+        XCTAssertEqual(edits.made.count, 1)
+        animation.isShown = true
+        XCTAssertEqual(edits.made.count, 2)
+        XCTAssertEqual(animation.layer.sublayers?.count, 1)
+        animation.show(nil, canvas: nil)
+        XCTAssertEqual(animation.layer.sublayers?.count ?? 0, 0)
     }
 
     func testAPhotoLosesItsColourWithoutSaturation() throws {

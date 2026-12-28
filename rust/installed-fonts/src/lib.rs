@@ -159,17 +159,26 @@ impl<'a> Catalog<'a> {
 
     pub fn file(&self, name: Option<&str>, families: &[&str], style: Style) -> Option<usize> {
         for name in name.into_iter().chain(families.iter().copied()) {
-            let best = self.family(name).min_by_key(|face| {
-                if face.style == style {
-                    u8::from(!face.plain)
+            let mut best = None;
+            let mut rank = 4;
+            for face in self.family(name) {
+                let candidate = if face.style == style {
+                    if face.plain {
+                        return Some(face.index);
+                    }
+                    1
                 } else if face.style == Style::default() && face.plain {
                     2
                 } else {
                     3
+                };
+                if candidate < rank {
+                    best = Some(face.index);
+                    rank = candidate;
                 }
-            });
-            if let Some(face) = best {
-                return Some(face.index);
+            }
+            if best.is_some() {
+                return best;
             }
         }
         None

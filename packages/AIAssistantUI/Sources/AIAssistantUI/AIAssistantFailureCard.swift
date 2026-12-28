@@ -50,7 +50,7 @@ final class AIAssistantFailureCard: AssistantEmbeddedCard, AssistantFailureRules
         self.facts = facts
         stateRevision += 1
         guard let view = screen?.view else { return }
-        view.runtime.set("card", state)
+        view.set("card", state)
         view.updateNow()
     }
 

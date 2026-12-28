@@ -197,7 +197,7 @@ final class PeerPickerSession: LoomBoundLibrary {
             guard let raw = args.first?.text, let id = Int64(raw), let peer = cachedPeers.with({ $0[PeerId(id)] }),
                   case let .channelMembers(_, _, _, _, _, menu?) = source, let screen = call.ownerScreen else { return }
             menuDisposable.set((menu(peer) { [weak screen] in screen?.finish(.null) } |> deliverOnMainQueue).start(next: { [weak screen] items in
-                if !items.isEmpty { screen?.showMenu(items) }
+                if !items.isEmpty { screen?.loomView?.showMenu(items) }
             }))
         default: break
         }

@@ -1,25 +1,16 @@
-import BuildConfig
 import Foundation
 import ChatCore
-import ChatHeaderPanels
 import ChatHistoryModel
-@testable import ChatInputPanel
 import ChatModeTypes
-import ColorPalette
 import ChatMessageContent
 import TelegramMedia
 import HostedRows
-import InAppSettings
-@testable import InlineStickerLayer
-@testable import InlineStickers
 import InputDataUI
 import InstantPageRendering
-import Localization
 import LoomCore; import LoomUI
 import Postbox; import SwiftSignalKit
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
 import FoundationUtils; import Colors
-import InputView
 import XCTest
 @testable import ChatUI
 

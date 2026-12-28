@@ -7,6 +7,7 @@ test "admins keep the fixed add action during inline directory search only" {
     set(searching: true)
     expect(element("add").exists == element("directorySearch").exists)
     expect(element("close").exists == element("directorySearch").exists)
+    expect(!element("directorySearch").exists || element("directorySearch").frame.y >= 56)
 }
 
 test "a search among removed users waits for the server and then names what was not found" {
@@ -26,6 +27,7 @@ test "a search among removed users waits for the server and then names what was 
 test "a chat that isn't a channel shows the empty text" {
     set(data: ["ready": true, "channel": false, "loading": false, "canBan": false, "isGroup": false, "isChannel": false, "isCommunity": false, "peers": []])
     expect(element("empty").exists)
+    expect(element("empty").frame.y == 0 && element("empty").frame.height >= 300)
 }
 
 test "blocked peers are listed from the earliest invite, the creator first" {

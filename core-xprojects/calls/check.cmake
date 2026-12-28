@@ -1,0 +1,5 @@
+execute_process(COMMAND ${EMULATOR} ${PROGRAM} TIMEOUT ${LIMIT} RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    get_filename_component(name ${PROGRAM} NAME_WE)
+    message(FATAL_ERROR "${name} failed: ${result} (limit ${LIMIT} seconds)")
+endif()

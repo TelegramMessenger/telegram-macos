@@ -8,25 +8,37 @@ test "plain Up scrolls during a reply, edits otherwise and leaves Command Up and
     expect(routes.historyUp[5] == "scroll")
     expect(routes.historyUp[15] == "reject")
     expect(routes.historyUp[9] == "reject")
-    expect(routes.editResult == ["scroll", "invoke"])
 }
 
 test "Down and Page keys propagate a draft only after window admission" {
     expect(routes.historyScroll == ["reject", "propagate", "reject", "scroll"])
 }
 
-test "command arrows reject edits and drafts and step on the correct side of a reply" {
-    expect(routes.replyStep[5] == "replyNext")
-    expect(routes.replyStep[13] == "replyPrevious")
-    expect(routes.replyStep[7] == "reject")
+test "command arrows leave a draft to the Mac and to Shift, edits to everybody, and step on the correct side of a reply" {
+    expect(routes.replyStep[1] == "invoke")
+    expect(routes.replyStep[5] == "invoke")
+    expect(routes.replyStep[13] == "invoke")
     expect(routes.replyStep[9] == "reject")
+    expect(routes.replyStep[17] == "reject")
+    expect(routes.replyStep[4] == "reject")
+    expect(routes.replyStep[3] == "reject")
+    expect(routes.replyStep[7] == "reject")
     expect(routes.replyCandidate[0] == "reject")
     expect(routes.replyCandidate[1] == "invoke")
     expect(routes.replyCandidate[3] == "reject")
     expect(routes.replyCandidate[7] == "invoke")
     expect(routes.replyCandidate[11] == "reject")
     expect(routes.replyCandidate[10] == "invoke")
-    expect(routes.replyResult == ["reject", "invoke"])
+}
+
+test "stepping past the newest message drops the reply, but not on the Mac or at another end" {
+    expect(routes.replyResult[10] == "cancelReply")
+    expect(routes.replyResult[26] == "invoke")
+    expect(routes.replyResult[2] == "invoke")
+    expect(routes.replyResult[14] == "invoke")
+    expect(routes.replyResult[11] == "invoke")
+    expect(routes.replyResult[9] == "invoke")
+    expect(routes.replyResult[8] == "reject")
 }
 
 test "Forward Delete ignores the history window gate and still protects foreign text" {

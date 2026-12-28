@@ -75,6 +75,10 @@ on muteChanged(defaultMuted) {
     }
 }
 
+on windowKey(name) {
+    if name == "escape" { ui.done() }
+}
+
 on button(id) {
     if id == "cancel" {
         ui.done()

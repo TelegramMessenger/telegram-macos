@@ -3,51 +3,6 @@ import LoomCore
 import LoomUI
 import PlatformServices
 
-func chatListFolderDropMagnification(distance: CGFloat, length: CGFloat, horizontal: Bool) -> CGFloat {
-    guard length > 0 else { return 1 }
-    let proximity = max(0, 1 - abs(distance) / (length * 2.4))
-    return 1 + (horizontal ? 0.10 : 0.70) * proximity * proximity * (3 - 2 * proximity)
-}
-
-func chatListFolderDropFittedScale(_ scale: CGFloat, content: NSRect, bounds: NSRect) -> CGFloat {
-    guard !content.isEmpty, bounds.contains(content) else { return 1 }
-    return max(1, min(scale, bounds.width / content.width, bounds.height / content.height))
-}
-
-func chatListFolderDropOffsets(frames: [NSRect], growth: [CGFloat], position: CGFloat, horizontal: Bool, contents: [NSRect] = []) -> [CGFloat] {
-    guard frames.count == growth.count else { return Array(repeating: 0, count: frames.count) }
-    var offsets = frames.indices.map { index in
-        let rect = frames[index]
-        let start = horizontal ? rect.minX : rect.minY
-        let length = horizontal ? rect.width : rect.height
-        let fraction = min(1.5, max(-0.5, (position - start) / max(1, length)))
-        return growth[index] * (0.5 - fraction)
-    }
-    guard contents.count == frames.count, !frames.isEmpty else { return offsets }
-    let indices = frames.indices.sorted { horizontal ? frames[$0].midX < frames[$1].midX : frames[$0].midY < frames[$1].midY }
-    let pivot = indices.min(by: { abs((horizontal ? frames[$0].midX : frames[$0].midY) - position) < abs((horizontal ? frames[$1].midX : frames[$1].midY) - position) })!
-    let pivotIndex = indices.firstIndex(of: pivot)!
-    func lower(_ index: Int) -> CGFloat { horizontal ? contents[index].minX : contents[index].minY }
-    func upper(_ index: Int) -> CGFloat { horizontal ? contents[index].maxX : contents[index].maxY }
-    if pivotIndex + 1 < indices.count {
-        for step in (pivotIndex + 1)..<indices.count {
-            let index = indices[step], previous = indices[step - 1]
-            guard !contents[index].isEmpty, !contents[previous].isEmpty else { continue }
-            let gap = min(4, max(0, lower(index) - upper(previous)))
-            offsets[index] = max(offsets[index], offsets[previous] + upper(previous) - lower(index) + (growth[previous] + growth[index]) / 2 + gap)
-        }
-    }
-    if pivotIndex > 0 {
-        for step in stride(from: pivotIndex - 1, through: 0, by: -1) {
-            let index = indices[step], next = indices[step + 1]
-            guard !contents[index].isEmpty, !contents[next].isEmpty else { continue }
-            let gap = min(4, max(0, lower(next) - upper(index)))
-            offsets[index] = min(offsets[index], offsets[next] + lower(next) - upper(index) - (growth[next] + growth[index]) / 2 - gap)
-        }
-    }
-    return offsets
-}
-
 func chatListFolderDropContentFrames(_ frames: [NSRect], scale: CGFloat, offset: CGFloat, horizontal: Bool) -> [NSRect] {
     guard let primary = frames.first else { return [] }
     let content = frames.reduce(NSRect.null) { $0.union($1) }
@@ -63,20 +18,9 @@ func chatListFolderDropContentFrames(_ frames: [NSRect], scale: CGFloat, offset:
     }
 }
 
-func chatListFolderDropBackdropFrame(content: NSRect, bounds: NSRect, neighbors: [NSRect], horizontal: Bool) -> NSRect {
+private func chatListFolderDropBackdropFrame(content: NSRect, bounds: NSRect) -> NSRect {
     guard !content.isEmpty, !bounds.isEmpty else { return .zero }
-    var lower = horizontal ? bounds.minX : bounds.minY
-    var upper = horizontal ? bounds.maxX : bounds.maxY
-    let start = horizontal ? content.minX : content.minY
-    let end = horizontal ? content.maxX : content.maxY
-    for neighbor in neighbors where !neighbor.isEmpty {
-        let first = horizontal ? neighbor.minX : neighbor.minY
-        let last = horizontal ? neighbor.maxX : neighbor.maxY
-        if last <= start { lower = max(lower, (last + start) / 2) }
-        if first >= end { upper = min(upper, (first + end) / 2) }
-    }
-    let available = horizontal ? NSRect(x: lower, y: bounds.minY, width: max(0, upper - lower), height: bounds.height) : NSRect(x: bounds.minX, y: lower, width: bounds.width, height: max(0, upper - lower))
-    let result = content.insetBy(dx: -6, dy: -4).intersection(available)
+    let result = content.insetBy(dx: -6, dy: -4).intersection(bounds)
     return result.isNull ? .zero : result
 }
 
@@ -121,7 +65,6 @@ final class ChatListFolderDropOverlay {
         resize(view.bounds)
     }
 
-    var runtime: LoomRuntime { view.runtime }
 
     func makeOwner() -> Int {
         nextOwner += 1
@@ -140,7 +83,7 @@ final class ChatListFolderDropOverlay {
 
     func resize(_ bounds: NSRect) {
         view.frame.size = bounds.size
-        view.runtime.set("size", [.double(bounds.width), .double(bounds.height)])
+        view.set("size", [.double(bounds.width), .double(bounds.height)])
     }
 
     func setPlate(_ plate: LoomRecord?, owner: Int) {
@@ -160,9 +103,9 @@ final class ChatListFolderDropOverlay {
     }
 
     func flush() {
-        runtime.set("reduced", .bool(Platform.current.accessibility.reduceMotion))
-        runtime.set("plates", .list(order.compactMap { plates[$0].map(Value.record) }))
-        runtime.set("replicas", .list(order.flatMap { replicas[$0] ?? [] }.map(Value.record)))
+        view.set("reduced", .bool(Platform.current.accessibility.reduceMotion))
+        view.set("plates", .list(order.compactMap { plates[$0].map(Value.record) }))
+        view.set("replicas", .list(order.flatMap { replicas[$0] ?? [] }.map(Value.record)))
         view.updateNow()
     }
 
@@ -239,8 +182,8 @@ final class ChatListFolderDropHighlight {
     }
 
     private func decision(_ event: String, _ values: Value...) -> LoomRecord {
-        overlay.runtime.handle(event, values)
-        if case let .record(record) = overlay.runtime.value(of: "result") { return record }
+        overlay.view.dispatch(event, values)
+        if case let .record(record) = overlay.view.value(of: "result") { return record }
         return [:]
     }
 
@@ -249,7 +192,7 @@ final class ChatListFolderDropHighlight {
     }
 
     func remove() {
-        overlay.runtime.set("band", .null)
+        overlay.view.set("band", .null)
         overlay.view.updateNow()
     }
 }
@@ -431,9 +374,9 @@ final class ChatListFolderDropFeedback {
 
     private func updateBackdrop(contentFrames: [NSRect], next: [NSRect], bounds: NSRect, selected: Bool, backdrop: NSRect?, impact: Bool) {
         let content = next.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }
-        let target = backdrop ?? chatListFolderDropBackdropFrame(content: content, bounds: bounds, neighbors: [], horizontal: horizontal)
+        let target = backdrop ?? chatListFolderDropBackdropFrame(content: content, bounds: bounds)
         if plateFrame.isEmpty {
-            plateFrame = ownsOverlay ? target : chatListFolderDropBackdropFrame(content: contentFrames.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }, bounds: bounds, neighbors: [], horizontal: horizontal)
+            plateFrame = ownsOverlay ? target : chatListFolderDropBackdropFrame(content: contentFrames.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }, bounds: bounds)
             publishPlate(still: true)
             overlay.flush()
         }

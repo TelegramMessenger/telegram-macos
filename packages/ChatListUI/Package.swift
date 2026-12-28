@@ -17,6 +17,7 @@ let chatListRules: Target = .target(
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "SharedCore", package: "SharedCore"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
     ])
 let chatListRulesTests: Target = .testTarget(
     name: "ChatListRulesTests",
@@ -63,6 +64,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         chatListRules,
@@ -97,7 +99,7 @@ package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-                .product(name: "LockdownMode", package: "LockdownMode"),
+                .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             ],
             path: "Tests/ChatListUITests",
             linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
@@ -112,12 +114,12 @@ if portableOnly {
     package.targets.first { $0.name == "ChatListUITests" }?.exclude = ["ChatListFolderDragMotionMacTests.swift", "ChatListFolderDropFeedbackMacTests.swift", "ChatListFolderLoomSurfaceMacTests.swift", "ChatListFolderSwipeMacTests.swift", "ChatListLoomSelectionMacTests.swift", "ChatListSearchFieldMacTests.swift", "MainConnectingStatusChromeMacTests.swift"]
 }
 } else {
-package = Package(name: "ChatListUI", targets: [
+package = Package(name: "ChatListUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: [
     chatListRules,
     chatListRulesTests,
 ])
-chatListRules.dependencies = []
-chatListRules.sources = ["ChatListKeyboardSelection.swift", "ForumTopicActions.swift", "StoryRevealModel.swift"]
+chatListRules.dependencies = [.product(name: "TelegramRust", package: "TelegramRust")]
+chatListRules.sources = ["ChatListKeyboardSelection.swift", "ForumTopicActions.swift", "StoryRevealModel.swift", "ChatListFolderDropLanding.swift"]
 chatListRulesTests.dependencies = ["ChatListRules"]
 chatListRulesTests.sources = ["ChatListKeyboardSelectionTests.swift", "ForumTopicActionsTests.swift", "StoryRevealModelTests.swift"]
 }

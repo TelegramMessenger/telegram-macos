@@ -17,6 +17,7 @@ state featured = nil from stickers.featured()
 state archivedPreload = nil from stickers.archived("stickers")
 state quick = nil from stickers.quickReaction()
 state premium = false from account.isPremium()
+state theme = nil from app.theme()
 
 func unreadFeatured() = count(filter(featured ?? [], pack => pack.unread))
 func unreadFeaturedText() = unreadFeatured() > 0 ? str(unreadFeatured()) : ""
@@ -26,6 +27,7 @@ func quickMedia() = reaction().custom != nil ? "emoji:" + reaction().custom : re
 state focus = ""
 state removing = ""
 
+func toned(name) = theme.monochrome == true ? "gray:" + name : name
 func suggestTitle(mode) = mode == "none" ? l10n("Stickers.SuggestNone") : mode == "installed" ? l10n("Stickers.SuggestAdded") : l10n("Stickers.SuggestAll")
 
 on appear() {
@@ -67,7 +69,7 @@ on reorder(from, to) {
 
 component IconRow(id, icon, title) {
     Row(id: id) {
-        RowIcon(name: icon)
+        RowIcon(name: toned(icon))
         RowTitle(text: title)
         Spacer()
         content
@@ -130,7 +132,7 @@ SettingsPage(sections: [
             }.onTap { ui.open("stickers.customEmoji") }
         } else if r.kind == "quick" {
             Row(id: "quickReaction", height: 42) {
-                RowIcon(name: "icon.installedStickersReactions")
+                RowIcon(name: toned("icon.installedStickersReactions"))
                 RowTitle(text: l10n("Reaction.Settings.Quick.Title"))
                 Spacer()
                 if quickMedia() != "" {

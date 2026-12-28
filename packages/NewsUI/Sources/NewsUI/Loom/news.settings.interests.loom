@@ -15,6 +15,10 @@ state picked = nil
 
 func topics() = interests ?? initialInterests
 
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
 on primary() { ui.done(true) }
 
 on appear() {
@@ -35,7 +39,12 @@ on refreshInterests(attempt) {
 
 on interest(id) {
     picked = newsSettingsToggle(newsSettingsSelectedInterests(topics(), picked), id)
-    newsSettings.setInterests(picked)
+    try { await newsSettings.setInterests(picked) } catch err {
+        if err != "cancelled" {
+            picked = nil
+            ui.info(l10n("UnknownError"))
+        }
+    }
 }
 
 Screen {

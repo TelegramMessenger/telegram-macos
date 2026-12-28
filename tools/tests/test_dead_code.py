@@ -76,5 +76,51 @@ class RipgrepTests(unittest.TestCase):
         self.assertEqual([entry["name"] for entry in findings], ["UsedOutside"])
 
 
+class DeadCodeHeuristicTests(unittest.TestCase):
+    def test_enclosing_struct_ignores_braces_in_string_literals(self):
+        cache = tool.SourceCache()
+        cache.lines_cache["x"] = [
+            "struct A {",
+            'let s = "}"',
+            "var value: Int",
+            "}",
+        ]
+        self.assertEqual(cache.enclosing_struct("x", 3), "A")
+
+    def test_app_intents_import_after_first_thirty_lines(self):
+        cache = tool.SourceCache()
+        cache.lines_cache["i"] = [""] * 30 + ["import AppIntents"]
+        self.assertTrue(cache.is_app_intents_file("i"))
+
+    def test_inactive_branch_comments_do_not_retain_identifiers(self):
+        source = "#if RELEASE\n// ghost\n#endif"
+        with mock.patch.object(tool, "run_rg", return_value=["x"]), \
+                mock.patch("os.path.isdir", return_value=True), \
+                mock.patch("builtins.open", mock.mock_open(read_data=source)):
+            self.assertEqual(tool.collect_inactive_conditional_idents(), set())
+
+    def test_external_importer_prefilter_accepts_scoped_imports(self):
+        import re
+
+        source = "import struct Foo.Bar\nlet x = Bar()"
+
+        class Buffer(io.StringIO):
+            name = "buf"
+
+            def close(self):
+                pass
+
+        buf = Buffer()
+
+        def fake_rg(cmd):
+            return ["x"] if any(re.search(pat, source) for pat in buf.getvalue().splitlines()) else []
+
+        with mock.patch("os.path.isdir", return_value=True), \
+                mock.patch.object(tool.tempfile, "NamedTemporaryFile", return_value=buf), \
+                mock.patch("os.unlink"), \
+                mock.patch.object(tool, "run_rg", fake_rg):
+            self.assertEqual(tool.find_external_swift_importers({"Foo"}), ["x"])
+
+
 if __name__ == "__main__":
     unittest.main()

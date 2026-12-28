@@ -17,6 +17,7 @@
     }
   },
   "scenarios": {
+    "wide": {"width": 936},
     "refused": {
       "libraries": {"peers.setStarRefProgram": {"value": {"program": {"commission": 250, "months": 12, "endDate": null}}, "delayMs": 20}}
     },

@@ -38,7 +38,8 @@ public enum IsolatedFailureCode: Error { case malformedInput }
     encoder = "public enum PlatformH264EncoderConfiguration {\n" + part(
         PLATFORM / "PlatformH264Encoder.swift", "    public static func size(nearest", "\n}\n") + "\n}\n"
     payload = (PLATFORM / "IsolatedPayload.swift").read_text().replace(imports, "")
-    limits = (PACKAGES / "MediaDecodeXPC/Sources/MediaDecodeValidation/MediaDecodeLimits.swift").read_text().replace(imports, "")
+    limits = part(PACKAGES / "MediaDecodeXPC/Sources/MediaDecodeValidation/MediaDecodeLimits.swift",
+                  "public enum MediaDecodeLimits {", "    public static let maximumStreams") + "}\n"
     command = part(XPC / "MediaDecodeMessages.swift", "public struct MediaDecodeNeed", "public struct MediaDecodeReply")
     formats = part(XPC / "MediaEncodeMessages.swift", "public enum MediaEncodeFormat", "public struct MediaEncodePacket")
     return imports + stubs + frame + encoder + payload + limits + command + formats + DRIVER

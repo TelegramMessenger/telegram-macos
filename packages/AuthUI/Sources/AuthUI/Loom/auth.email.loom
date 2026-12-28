@@ -39,7 +39,7 @@ VStack(spacing: 0) {
         ZStack(alignment: .top) {
             ErrorLabel(text: refusals.refusal(nextLastError(data.error, lastError)), shown: data.error != nil).id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
-        AuthButton(title: l10n("Login.Next"), enabled: !data.locked)
+        AuthButton(title: l10n("Login.Next"), enabled: !data.locked, loading: data.locked)
             .id("next")
             .onTap { if !data.locked { auth.submitSecret("email") } }
         Label(text: l10n("Login.New.Email.Footer", data.pattern), role: "lead", tone: "secondary").accessibility(role: "").markdown("links").lineLimit(1).textAlign(.center)

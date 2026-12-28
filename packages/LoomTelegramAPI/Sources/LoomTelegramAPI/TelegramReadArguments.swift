@@ -1,8 +1,9 @@
 import Foundation
 import LoomCore
+import TelegramRust
 
 public struct TelegramReadParameter {
-    public enum Kind: String {
+    public enum Kind: String, CaseIterable {
         case string, bool, integer, count, offset, int32, int64, peerId, messageId, mediaId
         case chatFolder, stickerNamespace, packNamespace, packName, stickerScope
         case dayDate, tzOffset, cursor, messageCursor, chatCursor, mediaFilter, searchFilter, searchScope, chatFilter
@@ -11,6 +12,9 @@ public struct TelegramReadParameter {
         case writeText, draftText, pollQuestion, pollOptions, scheduleTimestamp, muteDuration
         case analyticsMaxMessages, topWordsLimit, contextWindow, threadDepth
         case strings, int64s, peerIds, messageIds, nonemptyMessageIds
+
+        private static let codes: [Kind: UInt8] = Dictionary(uniqueKeysWithValues: allCases.enumerated().map { ($1, UInt8($0)) })
+        var rustCode: UInt8 { Self.codes[self] ?? 255 }
 
         public var choices: [String] {
             switch self {
@@ -112,17 +116,18 @@ public struct TelegramReadArguments {
     private let values: [Value]
     public var rawValues: [Value] { values }
 
+    private init(validated values: [Value]) {
+        self.values = values
+    }
+
     init?(_ parameters: [TelegramReadParameter], _ values: [Value]) {
         guard values.count <= parameters.count else { return nil }
-        for (index, parameter) in parameters.enumerated() {
-            guard index < values.count else {
-                if parameter.omittable { continue }
-                return nil
-            }
-            let value = values[index]
-            if parameter.nullable && value == .null { continue }
-            guard Self.valid(value, as: parameter.kind) else { return nil }
-        }
+        var req: [UInt8] = []
+        req.reserveCapacity(8 + parameters.count * 2 + values.count * 12)
+        ScriptArgWire.appendParameters(parameters, to: &req)
+        ScriptArgWire.appendValues(values, to: &req)
+        var out: [UInt8] = [0]
+        guard telegram_script_arguments_check(0, req, req.count, &out, 1) == TELEGRAM_RUST_DONE, out[0] == 1 else { return nil }
         self.values = values
     }
 
@@ -163,35 +168,31 @@ public struct TelegramReadArguments {
     public func messageIds(_ index: Int) -> [TelegramReadMessageID]? { strings(index)?.compactMap(TelegramReadMessageID.init) }
 
     func excludingHiddenPeers(_ hidden: Set<String>, parameters: [TelegramReadParameter]) -> Self? {
-        var visible = values
-        for (index, parameter) in parameters.prefix(values.count).enumerated() {
-            switch parameter.kind {
-            case .peerId:
-                if let id = peerId(index), hidden.contains(id.string) { return nil }
-            case .messageId:
-                if let id = messageId(index), hidden.contains(id.peer.string) { return nil }
-            case .messageCursor:
-                if let cursor = messageCursor(index), hidden.contains(cursor.messageId.peer.string) { return nil }
-            case .chatCursor:
-                if let cursor = chatCursor(index), hidden.contains(cursor.peer.string) { return nil }
-            case .messageLink:
-                if case let .channelId(id)? = messageLink(index)?.target,
-                   hidden.contains(TelegramReadPeerID(namespace: 2, id: id).string) { return nil }
-            case .peerIds:
-                if let ids = peerIds(index) {
-                    visible[index] = .list(ids.filter { !hidden.contains($0.string) }.map { .string($0.string) })
-                }
-            case .messageIds, .nonemptyMessageIds:
-                if let ids = messageIds(index) {
-                    let filtered = ids.filter { !hidden.contains($0.peer.string) }
-                    if filtered.isEmpty && parameter.kind == .nonemptyMessageIds { return nil }
-                    visible[index] = .list(filtered.map { .string($0.string) })
-                }
-            default:
-                break
-            }
+        var req: [UInt8] = []
+        req.reserveCapacity(12 + hidden.count * 16 + parameters.count * 2 + values.count * 12)
+        ScriptArgWire.appendUInt32(UInt32(hidden.count), to: &req)
+        for id in hidden { ScriptArgWire.appendString(id, to: &req) }
+        ScriptArgWire.appendParameters(parameters, to: &req)
+        ScriptArgWire.appendValues(values, to: &req)
+        guard let raw = telegram_script_arguments_without_hidden(0, req, req.count).bytes, !raw.isEmpty, raw[0] == 1 else {
+            return nil
         }
-        return Self(parameters, visible)
+        var at = 1
+        guard let patchCount = ScriptArgWire.readUInt32(raw, at: &at) else { return nil }
+        var visible = values
+        for _ in 0 ..< patchCount {
+            guard let index = ScriptArgWire.readUInt32(raw, at: &at),
+                  let count = ScriptArgWire.readUInt32(raw, at: &at),
+                  index < visible.count else { return nil }
+            var items: [Value] = []
+            items.reserveCapacity(count)
+            for _ in 0 ..< count {
+                guard let text = ScriptArgWire.readString(raw, at: &at) else { return nil }
+                items.append(.string(text))
+            }
+            visible[index] = .list(items)
+        }
+        return Self(validated: visible)
     }
 
     public static let mediaFilters: Set<String> = [
@@ -214,147 +215,94 @@ public struct TelegramReadArguments {
     public static let translationTones: Set<String> = ["neutral", "formal", "casual"]
     public static let windowDirections: Set<String> = ["around", "earlier", "later"]
     public static let starsDirections: Set<String> = ["all", "incoming", "outgoing"]
+}
 
-    private static func valid(_ value: Value, as kind: TelegramReadParameter.Kind) -> Bool {
-        if let range = kind.intRange {
-            guard case let .int(number) = value else { return false }
-            return range.contains(number)
+private enum ScriptArgWire {
+    static func appendUInt32(_ value: UInt32, to bytes: inout [UInt8]) {
+        bytes.append(UInt8(truncatingIfNeeded: value))
+        bytes.append(UInt8(truncatingIfNeeded: value >> 8))
+        bytes.append(UInt8(truncatingIfNeeded: value >> 16))
+        bytes.append(UInt8(truncatingIfNeeded: value >> 24))
+    }
+
+    static func appendInt64(_ value: Int64, to bytes: inout [UInt8]) {
+        let bits = UInt64(bitPattern: value)
+        appendUInt32(UInt32(truncatingIfNeeded: bits), to: &bytes)
+        appendUInt32(UInt32(truncatingIfNeeded: bits >> 32), to: &bytes)
+    }
+
+    static func appendString(_ value: String, to bytes: inout [UInt8]) {
+        appendUInt32(UInt32(value.utf8.count), to: &bytes)
+        bytes.append(contentsOf: value.utf8)
+    }
+
+    static func appendParameters(_ parameters: [TelegramReadParameter], to bytes: inout [UInt8]) {
+        appendUInt32(UInt32(parameters.count), to: &bytes)
+        for parameter in parameters {
+            bytes.append(parameter.kind.rustCode)
+            bytes.append((parameter.omittable ? 1 : 0) | (parameter.nullable ? 2 : 0))
         }
-        if let allowed = kind.choiceSet {
-            guard case let .string(text) = value else { return false }
-            return allowed.contains(text)
-        }
-        switch (kind, value) {
-        case (.bool, .bool), (.integer, .int):
-            return true
-        case let (.int32, .int(value)):
-            return Int32(exactly: value) != nil
-        case let (.scheduleTimestamp, .int(value)):
-            return Int32(exactly: value) != nil && value > 0
-        case let (.muteDuration, .int(value)):
-            return value == 0 || (60...31_536_000).contains(value)
-        case let (.string, .string(value)):
-            return value.utf8.count <= 1024 && !value.utf8.contains(0)
-        case let (.writeText, .string(value)):
-            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.utf8.count <= 4096 && !value.utf8.contains(0)
-        case let (.draftText, .string(value)):
-            return value.utf8.count <= 4096 && !value.utf8.contains(0)
-        case let (.pollQuestion, .string(value)):
-            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.utf8.count <= 255 && !value.utf8.contains(0)
-        case let (.pollOptions, .list(values)):
-            return (2...10).contains(values.count) && values.allSatisfy { item in
-                guard case let .string(text) = item else { return false }
-                return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.utf8.count <= 100 && !text.utf8.contains(0)
-            }
-        case let (.cursor, .string(value)):
-            return (1...128).contains(value.utf8.count) && value.utf8.allSatisfy { (33...126).contains($0) }
-        case let (.messageCursor, .string(value)):
-            return TelegramReadMessageCursor(value) != nil
-        case let (.chatCursor, .string(value)):
-            return TelegramReadChatCursor(value) != nil
-        case let (.packName, .string(value)):
-            return (1...64).contains(value.utf8.count) && value.utf8.allSatisfy {
-                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 95
-            }
-        case let (.int64, .string(value)):
-            return value.utf8.count <= 20 && Int64(value).map { String($0) == value } == true
-        case let (.peerId, .string(value)):
-            return TelegramReadPeerID(value) != nil
-        case let (.messageId, .string(value)):
-            return TelegramReadMessageID(value) != nil
-        case let (.mediaId, .string(value)):
-            return TelegramReadMediaID(value) != nil
-        case let (.dayDate, .string(value)):
-            return TelegramReadDayDate(value) != nil
-        case let (.reactionKey, .string(value)):
-            return validReactionKey(value)
-        case let (.messageLink, .string(value)):
-            return TelegramReadMessageLink(value) != nil
-        case let (.strings, .list(values)):
-            return values.count <= 200 && values.allSatisfy { valid($0, as: .string) }
-        case let (.int64s, .list(values)):
-            return values.count <= 200 && values.allSatisfy { valid($0, as: .int64) }
-        case let (.peerIds, .list(values)):
-            return values.count <= 200 && values.allSatisfy { valid($0, as: .peerId) }
-        case let (.messageIds, .list(values)):
-            return values.count <= 200 && values.allSatisfy { valid($0, as: .messageId) }
-        case let (.nonemptyMessageIds, .list(values)):
-            return !values.isEmpty && valid(.list(values), as: .messageIds)
+    }
+
+    static func appendValues(_ values: [Value], to bytes: inout [UInt8]) {
+        appendUInt32(UInt32(values.count), to: &bytes)
+        for value in values { appendValue(value, to: &bytes) }
+    }
+
+    private static func appendValue(_ value: Value, to bytes: inout [UInt8]) {
+        switch value {
+        case .null:
+            bytes.append(0)
+        case let .bool(flag):
+            bytes.append(1)
+            bytes.append(flag ? 1 : 0)
+        case let .int(number):
+            bytes.append(2)
+            appendInt64(Int64(number), to: &bytes)
+        case let .string(text):
+            bytes.append(3)
+            appendString(text, to: &bytes)
+        case let .list(items):
+            bytes.append(4)
+            appendValues(items, to: &bytes)
         default:
-            return false
+            bytes.append(5)
         }
     }
 
-    private static func validReactionKey(_ value: String) -> Bool {
-        guard (1...64).contains(value.utf8.count), !value.utf8.contains(0) else { return false }
-        if value == "stars" { return true }
-        if value.hasPrefix("custom:") {
-            let raw = String(value.dropFirst(7))
-            return raw.utf8.count <= 20 && Int64(raw).map { String($0) == raw } == true
+    static func readUInt32(_ bytes: [UInt8], at index: inout Int) -> Int? {
+        guard index + 4 <= bytes.count else { return nil }
+        let v = UInt32(bytes[index]) | (UInt32(bytes[index + 1]) << 8) | (UInt32(bytes[index + 2]) << 16) | (UInt32(bytes[index + 3]) << 24)
+        index += 4
+        return Int(v)
+    }
+
+    static func readInt32(_ bytes: [UInt8], at index: Int) -> Int32 {
+        Int32(bitPattern: UInt32(bytes[index]) | (UInt32(bytes[index + 1]) << 8) | (UInt32(bytes[index + 2]) << 16) | (UInt32(bytes[index + 3]) << 24))
+    }
+
+    static func readInt64(_ bytes: [UInt8], at index: Int) -> Int64 {
+        let lo = UInt64(bytes[index]) | (UInt64(bytes[index + 1]) << 8) | (UInt64(bytes[index + 2]) << 16) | (UInt64(bytes[index + 3]) << 24)
+        let hi = UInt64(bytes[index + 4]) | (UInt64(bytes[index + 5]) << 8) | (UInt64(bytes[index + 6]) << 16) | (UInt64(bytes[index + 7]) << 24)
+        return Int64(bitPattern: lo | (hi << 32))
+    }
+
+    static func readString(_ bytes: [UInt8], at index: inout Int) -> String? {
+        guard let len = readUInt32(bytes, at: &index), index + len <= bytes.count else { return nil }
+        let end = index + len
+        let text = String(decoding: bytes[index ..< end], as: UTF8.self)
+        index = end
+        return text
+    }
+
+    static func parse(_ op: UInt64, _ string: String, size: Int) -> [UInt8]? {
+        guard !string.isEmpty else { return nil }
+        let utf8 = Array(string.utf8)
+        var out = [UInt8](repeating: 0, count: size)
+        guard telegram_script_arguments_parse(op, utf8, utf8.count, &out, size) == TELEGRAM_RUST_DONE, out[0] == 1 else {
+            return nil
         }
-        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-}
-
-private enum TelegramReadIDBounds {
-    static let maxPeerNamespace: Int32 = 2
-    static let peerIds: ClosedRange<Int64> = 1...0x00ff_ffff_ffff_ffff
-
-    static func allowsMessageNamespace(_ namespace: Int32) -> Bool {
-        namespace != 2 && (0...10).contains(namespace)
-    }
-
-    static func allowsMediaNamespace(_ namespace: Int32) -> Bool {
-        (0...15).contains(namespace) && namespace != 9 && namespace != 10
-    }
-}
-
-private struct TelegramReadIDFields {
-    private var bytes: String.UTF8View.Iterator
-
-    init?(_ string: String, prefix: String, limit: Int) {
-        guard string.utf8.count <= limit else { return nil }
-        bytes = string.utf8.makeIterator()
-        for byte in prefix.utf8 where bytes.next() != byte { return nil }
-    }
-
-    mutating func number<T: FixedWidthInteger>(_ type: T.Type, last: Bool = false) -> T? {
-        let zero = UInt8(ascii: "0")
-        let nine = UInt8(ascii: "9")
-        guard let first = bytes.next(), (zero...nine).contains(first) else { return nil }
-        var value = T(first - zero)
-        while let byte = bytes.next() {
-            if byte == UInt8(ascii: ":") { return last ? nil : value }
-            guard first != zero, (zero...nine).contains(byte) else { return nil }
-            let (scaled, multiplyOverflow) = value.multipliedReportingOverflow(by: 10)
-            let (next, addOverflow) = scaled.addingReportingOverflow(T(byte - zero))
-            guard !multiplyOverflow, !addOverflow else { return nil }
-            value = next
-        }
-        return last ? value : nil
-    }
-
-    mutating func peer(last: Bool = false) -> TelegramReadPeerID? {
-        guard let namespace = number(Int32.self), namespace <= TelegramReadIDBounds.maxPeerNamespace,
-              let id = number(Int64.self, last: last), TelegramReadIDBounds.peerIds.contains(id) else { return nil }
-        return TelegramReadPeerID(namespace: namespace, id: id)
-    }
-
-    mutating func message(last: Bool = false) -> TelegramReadMessageID? {
-        guard let peer = peer(), let namespace = number(Int32.self), TelegramReadIDBounds.allowsMessageNamespace(namespace),
-              let id = number(Int32.self, last: last), id > 0 else { return nil }
-        return TelegramReadMessageID(peer: peer, namespace: namespace, id: id)
-    }
-
-    mutating func pin() -> Int32? {
-        var probe = bytes
-        if probe.next() == UInt8(ascii: "-") {
-            guard probe.next() == UInt8(ascii: "1"), probe.next() == UInt8(ascii: ":") else { return nil }
-            bytes = probe
-            return -1
-        }
-        guard let index = number(Int32.self), index <= 10_000 else { return nil }
-        return index
+        return out
     }
 }
 
@@ -363,13 +311,13 @@ public struct TelegramReadPeerID: Equatable, Hashable {
     public let id: Int64
 
     public init?(_ string: String) {
-        guard var fields = TelegramReadIDFields(string, prefix: "peer:", limit: 32),
-              let peer = fields.peer(last: true) else { return nil }
-        self = peer
+        guard let out = ScriptArgWire.parse(0, string, size: 13) else { return nil }
+        self.namespace = ScriptArgWire.readInt32(out, at: 1)
+        self.id = ScriptArgWire.readInt64(out, at: 5)
     }
 
     public init?(validatingNamespace namespace: Int32, id: Int64) {
-        guard (0...TelegramReadIDBounds.maxPeerNamespace).contains(namespace), TelegramReadIDBounds.peerIds.contains(id) else { return nil }
+        guard (0...2).contains(namespace), (1...0x00ff_ffff_ffff_ffff).contains(id) else { return nil }
         self.init(namespace: namespace, id: id)
     }
 
@@ -387,14 +335,15 @@ public struct TelegramReadMessageID: Equatable, Hashable {
     public let id: Int32
 
     public init?(_ string: String) {
-        guard var fields = TelegramReadIDFields(string, prefix: "message:", limit: 54),
-              let message = fields.message(last: true) else { return nil }
-        self = message
+        guard let out = ScriptArgWire.parse(1, string, size: 21) else { return nil }
+        self.peer = TelegramReadPeerID(namespace: ScriptArgWire.readInt32(out, at: 1), id: ScriptArgWire.readInt64(out, at: 5))
+        self.namespace = ScriptArgWire.readInt32(out, at: 13)
+        self.id = ScriptArgWire.readInt32(out, at: 17)
     }
 
     public init?(validatingPeerNamespace peerNamespace: Int32, peerId: Int64, namespace: Int32, id: Int32) {
         guard let peer = TelegramReadPeerID(validatingNamespace: peerNamespace, id: peerId),
-              TelegramReadIDBounds.allowsMessageNamespace(namespace), id > 0 else { return nil }
+              namespace != 2, (0...10).contains(namespace), id > 0 else { return nil }
         self.init(peer: peer, namespace: namespace, id: id)
     }
 
@@ -412,17 +361,13 @@ public struct TelegramReadMediaID: Equatable, Hashable {
     public let id: Int64
 
     public init?(_ string: String) {
-        guard string.utf8.count <= 36 else { return nil }
-        let parts = string.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts[0] == "media", let namespace = Int32(parts[1]),
-              TelegramReadIDBounds.allowsMediaNamespace(namespace),
-              let id = Int64(parts[2]), id != 0, parts[1] == String(namespace), parts[2] == String(id) else { return nil }
-        self.namespace = namespace
-        self.id = id
+        guard let out = ScriptArgWire.parse(2, string, size: 13) else { return nil }
+        self.namespace = ScriptArgWire.readInt32(out, at: 1)
+        self.id = ScriptArgWire.readInt64(out, at: 5)
     }
 
     public init?(validatingNamespace namespace: Int32, id: Int64) {
-        guard TelegramReadIDBounds.allowsMediaNamespace(namespace), id != 0 else { return nil }
+        guard (0...15).contains(namespace), namespace != 9, namespace != 10, id != 0 else { return nil }
         self.namespace = namespace
         self.id = id
     }
@@ -437,16 +382,10 @@ public struct TelegramReadDayDate: Equatable, Hashable {
     public let string: String
 
     public init?(_ string: String) {
-        guard string.utf8.count == 10 else { return nil }
-        let parts = string.split(separator: "-", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
-              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
-              (1970...2099).contains(year), (1...12).contains(month) else { return nil }
-        let maxDay = Self.daysInMonth(year: year, month: month)
-        guard (1...maxDay).contains(day) else { return nil }
-        self.year = year
-        self.month = month
-        self.day = day
+        guard let out = ScriptArgWire.parse(3, string, size: 25) else { return nil }
+        self.year = Int(ScriptArgWire.readInt64(out, at: 1))
+        self.month = Int(ScriptArgWire.readInt64(out, at: 9))
+        self.day = Int(ScriptArgWire.readInt64(out, at: 17))
         self.string = string
     }
 
@@ -456,15 +395,6 @@ public struct TelegramReadDayDate: Equatable, Hashable {
         let end64 = start64 + 86_399
         guard let from = Int32(exactly: start64), let to = Int32(exactly: end64) else { return nil }
         return (from, to)
-    }
-
-    private static func daysInMonth(year: Int, month: Int) -> Int {
-        switch month {
-        case 1, 3, 5, 7, 8, 10, 12: return 31
-        case 4, 6, 9, 11: return 30
-        case 2: return ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) ? 29 : 28
-        default: return 0
-        }
     }
 
     private static func daysSinceEpoch(year: Int, month: Int, day: Int) -> Int {
@@ -487,9 +417,10 @@ public struct TelegramReadMessageCursor: Equatable, Hashable {
     }
 
     public init?(_ string: String) {
-        guard var fields = TelegramReadIDFields(string, prefix: "m:", limit: 80),
-              let message = fields.message(), let timestamp = fields.number(Int32.self, last: true) else { return nil }
-        self.init(messageId: message, timestamp: timestamp)
+        guard let out = ScriptArgWire.parse(4, string, size: 25) else { return nil }
+        let peer = TelegramReadPeerID(namespace: ScriptArgWire.readInt32(out, at: 1), id: ScriptArgWire.readInt64(out, at: 5))
+        let message = TelegramReadMessageID(peer: peer, namespace: ScriptArgWire.readInt32(out, at: 13), id: ScriptArgWire.readInt32(out, at: 17))
+        self.init(messageId: message, timestamp: ScriptArgWire.readInt32(out, at: 21))
     }
 
     public var string: String {
@@ -513,11 +444,11 @@ public struct TelegramReadChatCursor: Equatable, Hashable {
     }
 
     public init?(_ string: String) {
-        guard var fields = TelegramReadIDFields(string, prefix: "c:", limit: 96),
-              let peer = fields.peer(), let pin = fields.pin(),
-              let namespace = fields.number(Int32.self), TelegramReadIDBounds.allowsMessageNamespace(namespace),
-              let id = fields.number(Int32.self), let timestamp = fields.number(Int32.self, last: true) else { return nil }
-        self.init(peer: peer, pinIndex: pin >= 0 ? pin : nil, messageNamespace: namespace, messageId: id, timestamp: timestamp)
+        guard let out = ScriptArgWire.parse(5, string, size: 30) else { return nil }
+        let peer = TelegramReadPeerID(namespace: ScriptArgWire.readInt32(out, at: 1), id: ScriptArgWire.readInt64(out, at: 5))
+        let pin: Int32? = out[13] != 0 ? ScriptArgWire.readInt32(out, at: 14) : nil
+        self.init(peer: peer, pinIndex: pin, messageNamespace: ScriptArgWire.readInt32(out, at: 18),
+                  messageId: ScriptArgWire.readInt32(out, at: 22), timestamp: ScriptArgWire.readInt32(out, at: 26))
     }
 
     public var string: String {
@@ -536,35 +467,15 @@ public struct TelegramReadMessageLink: Equatable, Hashable {
     public let threadId: Int32?
 
     public init?(_ raw: String) {
-        guard (6...256).contains(raw.utf8.count), !raw.utf8.contains(0),
-              raw.trimmingCharacters(in: .whitespacesAndNewlines) == raw else { return nil }
-        var body = raw
-        if let scheme = ["https://", "http://"].first(where: { body.lowercased().hasPrefix($0) }) {
-            body = String(body.dropFirst(scheme.count))
-        }
-        guard let host = ["t.me/", "telegram.me/", "www.t.me/"].first(where: { body.lowercased().hasPrefix($0) }) else { return nil }
-        let segments = String(body.dropFirst(host.count)).split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
-            .split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        let head = segments.first == "c" ? 2 : 1
-        guard segments.count == head + 1 || segments.count == head + 2 else { return nil }
-        if head == 2 {
-            guard let channelId = Self.positive(segments[1], Int64.self) else { return nil }
-            self.target = .channelId(channelId)
+        guard let out = ScriptArgWire.parse(6, raw, size: 80) else { return nil }
+        self.messageId = ScriptArgWire.readInt32(out, at: 2)
+        self.threadId = out[6] != 0 ? ScriptArgWire.readInt32(out, at: 7) : nil
+        if out[1] == 0 {
+            var at = 11
+            guard let name = ScriptArgWire.readString(out, at: &at) else { return nil }
+            self.target = .username(name)
         } else {
-            let username = segments[0]
-            guard (3...64).contains(username.utf8.count), username.utf8.allSatisfy({
-                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 95
-            }) else { return nil }
-            self.target = .username(username)
+            self.target = .channelId(ScriptArgWire.readInt64(out, at: 11))
         }
-        let ids = segments.dropFirst(head).compactMap { Self.positive($0, Int32.self) }
-        guard ids.count == segments.count - head else { return nil }
-        self.messageId = ids[ids.count - 1]
-        self.threadId = ids.count == 2 ? ids[0] : nil
-    }
-
-    private static func positive<T: FixedWidthInteger>(_ text: String, _ type: T.Type) -> T? {
-        guard let value = T(text), value > 0, String(value) == text else { return nil }
-        return value
     }
 }

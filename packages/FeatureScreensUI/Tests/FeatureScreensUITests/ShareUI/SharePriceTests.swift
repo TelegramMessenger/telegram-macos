@@ -1,11 +1,16 @@
 import AccountTestSupport
+import ChatCore
+import ChatHistoryModel
 import ChatModeTypes
 import Foundation
+import InputDataUI
 import InputView
 import LoomCore
 import LoomTelegramAPI
+import LoomUI
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import XCTest
@@ -13,15 +18,23 @@ import XCTest
 @testable import FeatureScreensUI
 
 final class SharePriceTests: OfflinePageTestCase {
-    private final class Share: ShareObject, ShareDeliveryProviding {
+    private final class Share: ShareDeliveryObject {
         var submitted: [PeerId: StarsAmount]?
         override func possibilityPerformTo(_ peer: Peer) -> Bool { true }
-        func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 0 }
-        func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited) }
-        func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+        override func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 0 }
+        override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
             submitted = sendPaidMessageStars
             return .single([])
         }
+    }
+
+    private final class OpenChat: ChatSession, LoomPageContent {
+        let chatInteraction: ChatInteraction, mode = ChatMode.history
+        init(_ interaction: ChatInteraction) { chatInteraction = interaction }
+        var openChat: any ChatInteractionProtocol { chatInteraction }
+        var chatLocation: ChatLocation { chatInteraction.chatLocation }
+        func inheritAnalyticsContext(_ context: AnalyticsContext) {}
+        func pageLoaded() {}
     }
 
     private lazy var backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
@@ -82,6 +95,55 @@ final class SharePriceTests: OfflinePageTestCase {
             XCTAssertEqual(share.submitted?[item.peer.id]?.value ?? 0, item.price, "sending: \(item.name)")
         }
         XCTAssertEqual(threads, [forum: ["4", "3", "2"], direct: ["23", "22", "21"]], "the newest first")
+    }
+
+    func testACommentOfAForwardLeavesTheTextThatWaitsInTheChat() throws {
+        let chats = try PrivateChats(), forum = testChannel(11, accessHash: .personal(1), broadcast: false, flags: [.isCreator, .isForum])
+        defer { chats.close() }
+        context.offline = chats.engine.account
+        var options = ChatForwardOptions(), chosen: [Bool] = []
+        options.hideNames = true
+        let peers = chats.engine.peers, postbox = context.account.postbox, share = ForwardMessagesObject(context, messages: [chats.open], options: options, chosen: { chosen.append($0) })
+        _ = try chats.value(postbox.transaction { $0.updatePeersInternal((1 ... 3).map { testUser($0, accessHash: .personal(1)) } + [forum], update: { $1 }) })
+        func forward(_ comment: String = "comment", to chat: PeerId, _ thread: Int64?) throws -> (answer: Value?, sent: [String]) {
+            let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil), id = String(chat.toInt64())
+            var answer: Value?
+            chosen = []
+            let call = LoomCall { answer = $1.first }, threads = thread.map { [id: Value.string(String($0))] } ?? [:]
+            XCTAssertTrue(host.perform(try XCTUnwrap(LoomActionRequest(.shareSubmit, ["done", .list([.string(id)]), .record(threads), .string(comment), .list([]), "normal", 0, "sendButton"])), call, backend))
+            try wait { answer != nil }
+            let local = Namespaces.Message.Local, first = MessageIndex.lowerBound(peerId: chat, namespace: local), last = MessageIndex.upperBound(peerId: chat, namespace: local)
+            return try (answer, chats.value(postbox.transaction { $0.getMessages(peerId: chat, namespace: local, from: first, includeFrom: true, to: last, limit: 10).filter { $0.threadId == thread }.map { $0.forwardInfo == nil ? $0.text : "named" } }))
+        }
+
+        let reply = EngineMessageReplySubject(messageId: chats.open.id, quote: nil, innerSubject: nil), friend = chats.locked.id.peerId
+        for (chat, thread, text) in [(friend, nil, ""), (friend, nil, "waits"), (forum.id, 3, ""), (forum.id, 4, "waits")] as [(PeerId, Int64?, String)] {
+            let draft = SynchronizeableChatInputState(replySubject: reply, text: text, entities: [], timestamp: 1, textSelection: nil, messageEffectId: nil, suggestedPost: nil)
+            _ = peers.setOpaqueChatInterfaceState(peerId: chat, threadId: thread, state: .init(opaqueData: nil, historyScrollMessageIndex: nil, mediaDraftState: nil, synchronizeableInputState: draft)).start()
+            let (answer, sent) = try forward(to: chat, thread)
+            XCTAssertEqual(answer, ["status": .string(text.isEmpty ? "restricted" : "done"), "toast": .string(text.isEmpty ? "" : share.successText)])
+            XCTAssertEqual(sent, text.isEmpty ? [] : ["comment", "Photo"])
+            XCTAssertEqual(chosen.last ?? false, !text.isEmpty)
+            XCTAssertEqual(try chats.value(peers.getOpaqueChatInterfaceState(peerId: chat, threadId: thread))?.synchronizeableInputState, draft)
+        }
+
+        let session = OpenChat(ChatInteraction(chatLocation: .peer(chats.open.id.peerId), context: context)), chat = session.chatInteraction
+        let page = try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        page.pageSession = session
+        context.navigation = LoomNavigationHost(page, context.window)
+        for (typed, changed, comment) in [("", "changed", "comment"), ("typed", nil, " \n"), ("typed", "changed", "comment"), ("typed", nil, "comment")] as [(String, String?, String)] {
+            let opens = typed.isEmpty || comment == " \n"
+            chat.update { $0.updatedInterfaceState { state in
+                let state = state.withUpdatedForwardMessageIds([]).withoutEditMessage().withUpdatedInputState(.init(inputText: typed))
+                return changed.map { text in state.withEditMessage(chats.open).updatedEditState { $0?.withUpdated(state: .init(inputText: text)) } } ?? state
+            } }
+            let (answer, sent) = try forward(comment, to: chat.peerId, nil), state = chat.presentation.interfaceState
+            XCTAssertEqual(answer, ["status": "done", "toast": .string(opens ? "" : share.successText)])
+            XCTAssertEqual(sent.suffix(2), opens ? [] : ["comment", "Photo"])
+            XCTAssertEqual(chosen.last, true)
+            XCTAssertEqual([state.inputState.inputText, state.editState?.inputState.inputText], [typed.isEmpty ? comment : typed, changed])
+            XCTAssertEqual(state.forwardMessageIds, opens ? [chats.open.id] : [])
+        }
     }
 
     func testAnotherSourceLanguageTranslatesAgain() throws {

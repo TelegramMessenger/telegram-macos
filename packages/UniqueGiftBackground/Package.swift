@@ -31,7 +31,7 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-            ] + (portableOnly ? [] : [.product(name: "PlatformGiftMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]) + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/UniqueGiftBackground"),
         .testTarget(
             name: "UniqueGiftBackgroundTests",

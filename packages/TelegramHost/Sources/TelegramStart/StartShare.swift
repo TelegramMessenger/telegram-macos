@@ -1,19 +1,15 @@
 import Foundation
 import PlatformServices
+import SwiftSignalKit
 
 final class StartShare {
-    struct Files: Equatable {
-        var urls: [URL] = []
-        var problems: [String] = []
-    }
-
     static let pathLimit = 500
 
-    private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, queue: DispatchQueue, open: ([URL]) -> Void
+    private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, open: ([URL]) -> Void
 
     init(warn: @escaping (String) -> Void, activate: @escaping () -> Void = { Platform.current.application.activate(ignoringOtherApps: true) },
-         inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated), open: @escaping ([URL]) -> Void) {
-        (self.warn, self.activate, self.inspect, self.seconds, self.queue, self.open) = (warn, activate, inspect, seconds, queue, open)
+         inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, open: @escaping ([URL]) -> Void) {
+        (self.warn, self.activate, self.inspect, self.seconds, self.open) = (warn, activate, inspect, seconds, open)
     }
 
     static func problem(_ path: String, files: FileManager = .default) -> String? {
@@ -25,54 +21,32 @@ final class StartShare {
         return nil
     }
 
-    static func readable(_ paths: [String], files: FileManager = .default) -> Files {
-        var result = Files()
+    static func readable(_ paths: [String], files: FileManager = .default) -> (urls: [URL], problems: [String]) {
+        var result = (urls: [URL](), problems: [String]())
         for path in paths {
             if let problem = Self.problem(path, files: files) { result.problems.append(problem) } else { result.urls.append(URL(fileURLWithPath: path)) }
         }
         return result
     }
 
-    private final class Answers: @unchecked Sendable {
-        private let lock = NSLock()
-        private var stored: [String??]
-        init(count: Int) { stored = Array(repeating: nil, count: count) }
-        func set(_ index: Int, _ problem: String?) { lock.lock(); stored[index] = .some(problem); lock.unlock() }
-        var all: [String??] { lock.lock(); defer { lock.unlock() }; return stored }
-    }
-
     func receive(_ paths: [String]) {
         if paths.count > Self.pathLimit { warn("Not shared: only the first \(Self.pathLimit) of \(paths.count) files are taken") }
-        let paths = Array(paths.prefix(Self.pathLimit)), answers = Answers(count: paths.count), group = DispatchGroup(), inspect = self.inspect
-        for (index, path) in paths.enumerated() {
-            group.enter()
-            queue.async {
-                answers.set(index, inspect(path))
-                group.leave()
+        let paths = Array(paths.prefix(Self.pathLimit))
+        let checks = paths.map { path in
+            deferred { [inspect] in Signal<String?, NoError>.single(inspect(path)) }
+            |> runOn(.concurrentDefaultQueue())
+            |> timeout(seconds, queue: .mainQueue(), alternate: .single("\(path) did not answer in time"))
+        }
+        _ = (combineLatest(checks) |> deliverOnMainQueue).start(next: { [weak self] answers in
+            guard let self else { return }
+            var urls: [URL] = []
+            for (path, problem) in zip(paths, answers) {
+                if let problem { warn("Not shared: \(problem)") } else { urls.append(URL(fileURLWithPath: path, isDirectory: false)) }
             }
-        }
-        var isDone = false
-        let finish = { [weak self] in
-            guard !isDone else { return }
-            isDone = true
-            self?.arrived(paths, answers.all)
-        }
-        group.notify(queue: .main, execute: finish)
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: finish)
-    }
-
-    private func arrived(_ paths: [String], _ answers: [String??]) {
-        var urls: [URL] = []
-        for (path, answer) in zip(paths, answers) {
-            switch answer {
-            case .none: warn("Not shared: \(path) did not answer in time")
-            case let .some(problem?): warn("Not shared: \(problem)")
-            case .some(nil): urls.append(URL(fileURLWithPath: path))
-            }
-        }
-        guard !urls.isEmpty else { return }
-        activate()
-        open(urls)
+            guard !urls.isEmpty else { return }
+            activate()
+            open(urls)
+        })
     }
 }
 

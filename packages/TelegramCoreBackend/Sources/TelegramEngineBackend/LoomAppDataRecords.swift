@@ -165,11 +165,11 @@ public struct LoomAppDataRecords {
             "sha256": fingerprint.map { .list($0.sha256.data().map { .int(Int($0)) }) } ?? .null]
     }
     static func presence(_ presence: EnginePeer.Presence?) -> Value { UserPresenceFacts.record(presence?._asPresence()) }
+    static func timer(_ cachedData: EngineCachedPeerData?) -> Int32? {
+        guard case let .known(value)? = (cachedData as? CachedUserData)?.autoremoveTimeout ?? (cachedData as? CachedGroupData)?.autoremoveTimeout ?? (cachedData as? CachedChannelData)?.autoremoveTimeout else { return nil }
+        return value?.peerValue
+    }
     static func chatRules(_ peer: EnginePeer?, cachedData: EngineCachedPeerData?, limits: EngineConfiguration.Limits, accountPeerId: PeerId) -> [String: Value] {
-        var timeout: Value = .null
-        if case let .known(value)? = (cachedData as? CachedUserData)?.autoremoveTimeout ?? (cachedData as? CachedGroupData)?.autoremoveTimeout ?? (cachedData as? CachedChannelData)?.autoremoveTimeout {
-            timeout = value.map { .integer($0.peerValue) } ?? .null
-        }
         var canSetAutoremove = false, canClearHistory = false, canClearForEveryone = false
         switch peer {
         case .secretChat: (canSetAutoremove, canClearHistory) = (true, true)
@@ -181,7 +181,7 @@ public struct LoomAppDataRecords {
             if case .group = channel.info { canClearHistory = channel.addressName == nil && !channel.flags.contains(.hasGeo) }
         case .community, nil: break
         }
-        return [ "autoremoveTimeout": timeout, "canSetAutoremove": .bool(canSetAutoremove), "canClearHistory": .bool(canClearHistory),
+        return [ "autoremoveTimeout": timer(cachedData).map { .integer($0) } ?? .null, "canSetAutoremove": .bool(canSetAutoremove), "canClearHistory": .bool(canClearHistory),
             "canClearForEveryone": .bool(canClearForEveryone)]
     }
     func chat(_ data: ChatListEntry.MessageEntryData, peer: EnginePeer) -> Value {

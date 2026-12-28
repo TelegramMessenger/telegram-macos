@@ -447,6 +447,19 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in test_errors))
         self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in shot_errors))
 
+    def test_desktop_report_keeps_the_first_failed_assertion_after_runner_output(self):
+        screen = self.screen("plain", "Page()")
+        runner = self.fake_desktop_runner()
+        first = "plain.test.loom:12 Open: expected the menu to be visible"
+        last = "plain.test.loom:99 Close: expected the menu to be hidden"
+        output = "loading assets\n" * 100 + "1 passed, 3 failed\n" + first + "\nplain.test.loom:30 List: " + "x" * 1000 + "\n" + last
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", return_value=(1, output)):
+            problems, _ = verify.check_test(screen, "builtin", None, {})
+        self.assertIn("1 passed, 3 failed", problems[0])
+        self.assertIn(first, problems[0])
+        self.assertIn(last, problems[0])
+        self.assertNotIn("loading assets", problems[0])
+
     def test_desktop_runner_captures_day_night_trees_layout_and_detects_regression_and_missing(self):
         screen = self.screen("plain", "Page()")
         screen.with_suffix(".mock.loom").touch()
@@ -556,6 +569,11 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertFalse([problem for problem in problems if "LoomDesktop" in problem], problems)
         self.assertEqual(drawn, {("--test", protected, "tdesktop 1"), *((option, ordinary, "tdesktop None") for option in ("--test", "--validate", "--shot"))})
 
+    def test_relative_desktop_runner_keeps_the_directory_it_was_found_in(self):
+        relative = str(Path("bin") / "LoomDesktop")
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=relative), patch("shutil.which", return_value=relative):
+            self.assertEqual(verify.desktop_runner_path(), Path.cwd() / relative)
+
     def test_desktop_runner_is_found_by_the_name_the_system_gives_it(self):
         executable = str(self.root / "LoomDesktop.exe")
         environment = {key: value for key, value in os.environ.items() if key != "LOOM_DESKTOP_BIN"}
@@ -597,6 +615,53 @@ Text(title).onTap { emit("Separator()") }''')
             os.environ.pop("LOOM_DESKTOP_BIN", None)
             self.assertTrue(verify.compare("builtin", True, None, [], {}, {"plain/day.png": "def"}))
         self.assertEqual(path.read_text(), corrupt)
+
+    def test_desktop_does_not_replace_a_good_tree_with_an_unreadable_one(self):
+        screen = self.screen("plain", "Page()")
+        runner = self.fake_desktop_runner()
+        path = verify.tree_cache(verify.hashlib.sha256(b"night").hexdigest())
+        path.parent.mkdir(parents=True)
+        path.write_text('[{"id":"previous"}]')
+
+        def run(command, env):
+            if "--validate" in command:
+                return 0, "[]"
+            shot = command[command.index("--shot") + 1]
+            dark = shot.stem.endswith("-dark")
+            shot.write_bytes(b"night" if dark else b"day")
+            command[command.index("--tree") + 1].write_bytes(data if dark else b"[]")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run):
+            for data in (b'[{"id":', b'{}', b'[null]', b'\xff', b''):
+                with self.subTest(data=data):
+                    problems, _ = verify.check_shots(screen, "builtin", None, {})
+                    self.assertEqual(len(problems), 1)
+                    self.assertIn("plain-default-dark.png.json", problems[0])
+                    self.assertEqual(path.read_text(), '[{"id":"previous"}]')
+        self.assertEqual(verify.tree_cache(verify.hashlib.sha256(b"day").hexdigest()).read_text(), "[]")
+
+    def test_desktop_runner_rejects_colliding_scenario_shots(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".mock.loom").write_text('scenario "default-dark" {}\n')
+        runner = self.fake_desktop_runner()
+        with patch.object(verify, "run") as run_mock:
+            errors = verify.run_desktop_shots(runner, screen, "builtin", {}, self.root / "shots", self.root)
+        self.assertTrue(any("conflicting scenario shot names" in e for e in errors), errors)
+        run_mock.assert_not_called()
+
+    def test_duplicate_skin_arguments_are_verified_once(self):
+        with patch.object(sys, "argv", ["verify", "tdesktop", "builtin", "tdesktop", "--jobs", "1"]), \
+                patch.object(verify, "matrix", return_value=({}, {})), \
+                patch.object(verify, "is_skin", return_value=True), \
+                patch.object(verify, "use_desktop_runner", return_value=True), \
+                patch.object(verify, "desktop_runner_path", return_value=Path("/usr/bin/true")), \
+                patch.dict(os.environ, {"LOOM_BIN": "/usr/bin/true"}), \
+                patch.object(verify, "verify_all", return_value={"tdesktop": [], "builtin": []}) as verify_mock:
+            with self.assertRaises(SystemExit) as exited:
+                verify.main()
+        self.assertEqual(exited.exception.code, 0)
+        self.assertEqual(verify_mock.call_args.args[0], ["tdesktop", "builtin"])
 
 
 if __name__ == "__main__":

@@ -146,3 +146,45 @@ fn keeps_empty_and_refused_wire_results_separate() {
     expected.extend("\u{feff}🙂".as_bytes());
     assert_eq!(encode(&items), Some(expected));
 }
+
+#[test]
+fn bridge_omits_only_unconstructible_records_and_never_ignores_bad_markup() {
+    use telegram_update_feed::encode_feed;
+
+    let scaffold = |body: &str| format!("<rss><channel>{body}</channel></rss>");
+    let every_required = "sparkle:version='bad' sparkle:os='' url='' length='not numeric' sparkle:edSignature='invalid signature text'";
+    let with_extras = scaffold(&format!(
+        "<item><enclosure unused='&#65;'/><enclosure {every_required} critical='yes' ignored='&#66;'/><description>x</description></item>"
+    ));
+    let only_needed = scaffold(&format!(
+        "<item><enclosure {every_required} critical='yes'/><description>x</description></item>"
+    ));
+    assert_eq!(
+        encode_feed(with_extras.as_bytes()).ok(),
+        encode(&text(&only_needed).unwrap())
+    );
+    assert_eq!(text(&with_extras).unwrap()[0].enclosures.len(), 2);
+    assert_eq!(
+        encode_feed(scaffold("<item><enclosure unknown='&broken;'/></item>").as_bytes()),
+        Err(Error::InvalidEntity)
+    );
+    assert_eq!(
+        encode_feed(scaffold("<item><enclosure unused='1' unused='2'/></item>").as_bytes()),
+        Err(Error::InvalidMarkup)
+    );
+}
+
+#[test]
+fn bridge_keeps_near_cap_unconstructible_feed_wire_at_four_bytes() {
+    use telegram_update_feed::encode_feed;
+
+    let body = "<item><enclosure/></item>";
+    let mut input = format!(
+        "<rss><channel>{}</channel></rss>",
+        body.repeat(((8 << 20) - 48) / body.len())
+    );
+    assert!(input.len() < 8 << 20);
+    assert_eq!(encode_feed(input.as_bytes()), Ok(vec![0; 4]));
+    input.push_str("<broken");
+    assert_eq!(encode_feed(input.as_bytes()), Err(Error::InvalidMarkup));
+}

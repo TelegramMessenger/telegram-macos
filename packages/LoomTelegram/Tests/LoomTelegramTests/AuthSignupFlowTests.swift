@@ -12,9 +12,7 @@ final class AuthSignupFlowTests: XCTestCase {
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.signup.loom"), encoding: .utf8)
+        let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.signup.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { [unowned self] args, _, update in
             XCTAssertEqual(args.first, .string("signup")); self.update = update; update(initial); return {}
@@ -30,7 +28,7 @@ final class AuthSignupFlowTests: XCTestCase {
             } : []
             self.calls.append("menu:" + (args.first?.text ?? "") + ":" + ids.joined(separator: ","))
         }
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.signup"))
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()

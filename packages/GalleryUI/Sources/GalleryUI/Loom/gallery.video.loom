@@ -1,6 +1,7 @@
 import messages
 import ui
 import motion
+import store
 import text
 import entities from "telegram:entities"
 import "./gallery.geometry.loom"
@@ -47,7 +48,7 @@ state data = [
 ]
 state menuOptions = ["rate": 1, "quality": nil]
 state menuAd = nil
-state lastVolume = 0.8
+state lastVolume = 0.8 from store.watch("lastVolume", 0.8)
 
 state controlsHidden = true
 state idleTimer = nil
@@ -383,7 +384,10 @@ func adMenuItems() = ((data.ad.sponsorInfo ?? "") != "" ? [
 ] : [])
 
 func toggleVolume() {
-    if data.volume > 0 { lastVolume = data.volume }
+    if data.volume > 0 {
+        lastVolume = data.volume
+        store.set("lastVolume", lastVolume)
+    }
     ui.publish(["setVolume", data.volume == 0 ? lastVolume : 0])
 }
 
@@ -493,12 +497,14 @@ ZStack(alignment: .topLeading) {
             .frame(width: 40, height: 40)
             .pressScale(1.03)
             .pressOpacity(1)
-            .onTap {
+            .onTap(exclusive: true) {
                 if adCountdownActive() {
                     if data.isPremium {
-                        messages.setSponsoredEnabled(false)
-                        ui.publish(["hideAd"])
-                        ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                        try {
+                            await messages.setSponsoredEnabled(false)
+                            ui.publish(["hideAd"])
+                            ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                        } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
                     } else {
                         ui.publish(["showPremiumNoAds"])
                     }

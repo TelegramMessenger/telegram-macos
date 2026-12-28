@@ -128,11 +128,10 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         while let host = parent {
             parent = host.superview
             guard let document = host as? LoomView else { continue }
-            let stops = LoomFocusTraversal.order(in: document.runtime, keeping: nil) { $0.isInteractive }
-            guard let current = stops.first(where: { field in
+            guard let next = document.nextFocus(forward: forward, from: { field in
                 guard field.kind == .textField, let mounted = document.nativeView(for: field) else { return false }
                 return view.isDescendant(of: mounted)
-            }), let next = LoomFocusTraversal.next(in: stops, after: current, forward: forward) else { continue }
+            }) else { continue }
             guard let controls = document.surface.controls else { return document.focusField(id: next.style.id) }
             if next.kind != .textField && !next.kind.isFieldInput { view.window?.makeFirstResponder(document) }
             controls.focus(on: next)

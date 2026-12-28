@@ -43,7 +43,7 @@ final class ChatCompactEmbeddedCardItem: HostedRowItem, ChatSurfaceRow {
         return card.view(width: frame.width).map { ChatSurfaceControl.record(key: key, view: $0, frame: frame) }
     }
 
-    func surfaceControl(for _: Element, key _: Int, in _: LoomView) -> LoomNativeControl? {
+    func surfaceControl(release _: @escaping () -> Void, key _: Int, in _: LoomView) -> LoomNativeControl? {
         card.view(width: layout.width).map(ChatSurfaceControl.init)
     }
 

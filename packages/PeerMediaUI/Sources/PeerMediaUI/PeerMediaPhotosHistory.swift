@@ -181,7 +181,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         return true
     }
 
-    private var batch: Int { max(1, view?.runtime.value(of: "batch")?.asInt ?? 1) }
+    private var batch: Int { max(1, view?.value(of: "batch")?.asInt ?? 1) }
 
     func start() {
         if locationValue == nil { setLocation(.Initial(count: batch, scrollPosition: nil)) }

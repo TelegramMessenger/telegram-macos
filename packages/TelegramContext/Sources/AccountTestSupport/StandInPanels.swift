@@ -28,7 +28,7 @@ public final class StandInPanels: OpenPanelPhotoPicker, PlatformPanel {
         if case let .above(owner) = host { window = owner }
         willPresent?(self)
         willSave()
-        completion(answer.map { .chosen($0) } ?? .cancelled)
+        completion(answer.map { .chosen($0) } ?? (fails ? .failed : .cancelled))
         return self
     }
 }

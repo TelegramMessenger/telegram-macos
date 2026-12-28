@@ -5,7 +5,7 @@ use crate::{
 
 #[derive(Clone, Debug)]
 pub struct Enhancement {
-    curve: [f32; Self::RESOLUTION + 1],
+    curve: Box<[f32; Self::RESOLUTION + 1]>,
     shadows: f32,
     vibrance: f32,
 }
@@ -132,7 +132,7 @@ impl Enhancement {
             let bend = if x < mid { swift_min_f32(0.0, bias) } else { swift_max_f32(0.0, bias) };
             start + (end - start) * (t + (bend * t) * (1.0 - t))
         };
-        let mut curve = [0.0f32; Self::RESOLUTION + 1];
+        let mut curve = Box::new([0.0f32; Self::RESOLUTION + 1]);
         for (index, slot) in curve.iter_mut().enumerate() {
             let x = encode(index as f32 / Self::RESOLUTION as f32);
             let y = if x < mid { adjust(x, black, mid, lower) } else { adjust(x, mid, white, upper) };

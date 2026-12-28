@@ -313,6 +313,7 @@ on cropDrag(dx, dy, ended, x, y) {
                 : crop.resized(drag.mode, prev, min(max(0, ceil(x + dx - 2)), w), min(max(0, ceil(y + dy - 2)), h), w, h)
             let corner = drag.mode == "move" ? "" : drag.mode
             emit("commitRect", applyRect(target, corner, prev, w, h, aspect, false), false)
+            emit("statusChanged", ["reframed": true])
         }
     }
 }
@@ -452,6 +453,7 @@ on canvasCommand(command) {
             redoStack = []
             aspect = fixedSize == nil ? "none" : preset
         }
+        emit("statusChanged", ["reframed": true])
         emit("layout", cw, ch, pixelWidth(), pixelHeight(), false)
         if command == "rotate" {
             emit("rotateRect", prior.x, prior.y, prior.w, prior.h, oldWidth, oldHeight, aspect)
@@ -465,6 +467,7 @@ on canvasCommand(command) {
         emit("setRect", rx, ry, rw, rh, command.setDimensions, true)
         revision = revision + 1
         emit("statusChanged", status())
+        emit("statusChanged", ["reframed": true])
     }
 }
 

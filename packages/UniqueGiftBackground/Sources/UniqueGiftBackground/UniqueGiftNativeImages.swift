@@ -3,29 +3,31 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import UniqueGiftRenderer
-#if os(macOS)
-import PlatformGiftMac
 
-public typealias UniqueGiftGlyph = MacGiftGlyph
-
-extension UniqueGiftBackgroundRequest where Space == LoomColorSpace {
-    static func renderSpace(_ target: LoomColorSpace?) -> LoomColorSpace {
-        MacGiftBackgroundRenderer.renderColorSpace(target)
-    }
-
-    public func render(glyph: UniqueGiftGlyph?, placeholder: Bool = false) -> LoomPixelImage? {
-        MacGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: glyph?.mask, scale: scale, colorSpace: colorSpace, placeholder: placeholder)
-    }
-}
-#else
 public final class UniqueGiftGlyph {
     let mask: UniqueGiftGlyphMask
     public let template: LoomPixelImage
 
     public init?(image: LoomPixelImage) {
-        guard let pixels = PlatformImage(image).pixels,
-              let mask = UniqueGiftGlyphMask(width: image.width, height: image.height, premultipliedRGBA: pixels.premultipliedRGBA),
-              let template = mask.whitePixels.image(in: UniqueGiftBackgroundKey.renderSpace(nil)) else { return nil }
+        let mask: UniqueGiftGlyphMask?
+        if let pixels = PlatformImage(image).pixels {
+            mask = UniqueGiftGlyphMask(width: image.width, height: image.height, premultipliedRGBA: pixels.premultipliedRGBA)
+        } else {
+            let width = image.width, height = image.height
+            var drawing = LoomPictureDrawing(size: CGSize(width: width, height: height), space: UniqueGiftBackgroundKey.renderSpace(nil))
+            drawing.draw(image, in: drawing.bounds)
+            var alpha: [UInt8] = []
+            _ = drawing.image { pixels, w, h, bpr in
+                alpha.reserveCapacity(w * h)
+                for y in 0 ..< h {
+                    for x in 0 ..< w {
+                        alpha.append(pixels[y * bpr + x * 4 + 3])
+                    }
+                }
+            }
+            mask = UniqueGiftGlyphMask(width: width, height: height, alpha: alpha)
+        }
+        guard let mask, let template = mask.whitePixels.image(in: UniqueGiftBackgroundKey.renderSpace(nil)) else { return nil }
         (self.mask, self.template) = (mask, template)
     }
 }
@@ -63,7 +65,6 @@ extension UniqueGiftBackgroundRequest where Space == LoomColorSpace {
         UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: glyph?.mask, scale: scale, placeholder: placeholder, convert: converted)?.image(in: colorSpace)
     }
 }
-#endif
 
 public typealias UniqueGiftGlyphCache = UniqueGiftGlyphStore<UniqueGiftGlyph>
 public typealias UniqueGiftBackgroundKey = UniqueGiftBackgroundRequest<LoomColorSpace>

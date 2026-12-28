@@ -68,11 +68,10 @@ func scheduled() = night.schedule != nil
 func sunrise() = locating || night.schedule.kind == "sunrise"
 
 SettingsPage(ready: night.ready, sections: [
-    ["rows": [
+    ["footer": night.system ? l10n("AutoNight.Settings.SystemBasedDesc") : nil, "rows": [
         ["kind": "check", "id": "disabled", "event": "select", "title": l10n("AutoNight.Settings.Disabled"), "on": !scheduled() && !night.system],
         ["kind": "check", "id": "scheduled", "event": "select", "title": l10n("AutoNight.Settings.Scheduled"), "on": scheduled()],
         ["kind": "check", "id": "system", "event": "select", "title": l10n("AutoNight.Settings.SystemBased"), "on": night.system]]],
-    ["header": l10n("AutoNight.Settings.SystemBasedDesc"), "gap": 0, "hidden": !night.system],
     ["hidden": !scheduled(), "footer": sunrise() ? sunText() : nil, "rows": [
         ["kind": "switch", "id": "sunrise", "title": l10n("AutoNight.Settings.SunsetAndSunrise"), "on": sunrise(), "controlled": true, "pending": locating && night.schedule.kind == "hours"],
         ["kind": "location", "id": "update", "title": l10n("AutoNight.Settings.UpdateLocation"), "value": night.schedule.geo ?? "", "hidden": !sunrise()],

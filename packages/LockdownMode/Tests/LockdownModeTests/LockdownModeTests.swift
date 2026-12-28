@@ -282,6 +282,15 @@ final class LockdownModeTests: XCTestCase {
         }
     }
 
+    private func expectImageFormatsFollowTheRule() {
+        XCTAssertFalse(LockdownMode.restrictImageFormats())
+        LockdownMode.setRule(.allow, for: .rareImageFormats)
+        LockdownMode.isEnabled = true
+        XCTAssertFalse(LockdownMode.restrictImageFormats())
+        LockdownMode.setRule(.never, for: .rareImageFormats)
+        XCTAssertTrue(LockdownMode.restrictImageFormats())
+    }
+
     #if !LOOM_PORTABLE
     @available(macOS 13.0, *) func testWebLockdownAppliesOnlyWhenEnabled() {
         withDefaults { _ in
@@ -328,12 +337,7 @@ final class LockdownModeTests: XCTestCase {
         let png = rep.representation(using: .png, properties: [:])!
         let bmp = rep.representation(using: .bmp, properties: [:])!
         withDefaults { _ in
-            XCTAssertFalse(LockdownMode.restrictImageFormats())
-            LockdownMode.setRule(.allow, for: .rareImageFormats)
-            LockdownMode.isEnabled = true
-            XCTAssertFalse(LockdownMode.restrictImageFormats())
-            LockdownMode.setRule(.never, for: .rareImageFormats)
-            XCTAssertTrue(LockdownMode.restrictImageFormats())
+            expectImageFormatsFollowTheRule()
             let decodedPNG = CGImageSourceCreateWithData(png as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
             let decodedBMP = CGImageSourceCreateWithData(bmp as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
             XCTAssertNotNil(decodedPNG)
@@ -345,12 +349,7 @@ final class LockdownModeTests: XCTestCase {
     #else
     func testImageFormatsAreRestrictedWithoutAPictureDecoderInTheApp() {
         withDefaults { _ in
-            XCTAssertFalse(LockdownMode.restrictImageFormats())
-            LockdownMode.setRule(.allow, for: .rareImageFormats)
-            LockdownMode.isEnabled = true
-            XCTAssertFalse(LockdownMode.restrictImageFormats())
-            LockdownMode.setRule(.never, for: .rareImageFormats)
-            XCTAssertTrue(LockdownMode.restrictImageFormats())
+            expectImageFormatsFollowTheRule()
         }
     }
     #endif

@@ -472,6 +472,9 @@ final class PlatformRegularFileTests: FolderTestCase {
         let target = try XCTUnwrap(paths.first { $0 == path }, path)
         XCTAssertEqual(files.readFile(URL(fileURLWithPath: target), maximumBytes: 2)?.bytes, [5, 6])
         XCTAssertEqual(URL(fileURLWithPath: paths[0] + ".gone").followingLinks.path, paths[0] + ".gone")
+        let link = root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: paths[0])
+        XCTAssertEqual(files.readFile(link.followingLinks, maximumBytes: 2)?.bytes, [5, 6])
     }
 
     func testAFolderNamedLikeAShareStaysAFolder() throws {

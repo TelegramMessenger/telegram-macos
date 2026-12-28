@@ -57,27 +57,15 @@ impl<'a> Reader<'a> {
     }
 
     fn opt_str(&mut self) -> Option<Option<&'a str>> {
-        if self.bool()? {
-            Some(Some(self.str()?))
-        } else {
-            Some(None)
-        }
+        if self.bool()? { Some(Some(self.str()?)) } else { Some(None) }
     }
 
     fn opt_i64(&mut self) -> Option<Option<i64>> {
-        if self.bool()? {
-            Some(Some(self.i64()?))
-        } else {
-            Some(None)
-        }
+        if self.bool()? { Some(Some(self.i64()?)) } else { Some(None) }
     }
 
     fn site(&mut self) -> Option<security::Site<'a>> {
-        Some(security::Site {
-            scheme: self.opt_str()?,
-            host: self.opt_str()?,
-            port: self.opt_i64()?,
-        })
+        Some(security::Site { scheme: self.opt_str()?, host: self.opt_str()?, port: self.opt_i64()? })
     }
 
     fn str_list(&mut self) -> Option<Vec<&'a str>> {
@@ -241,11 +229,7 @@ pub fn parse(mode: u64, input: &[u8]) -> LoomBridgeAnswer {
 
 pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        let holder = if id == 0 {
-            None
-        } else {
-            Some(find::<Json>(id)?)
-        };
+        let holder = if id == 0 { None } else { Some(find::<Json>(id)?) };
         let payload = holder.as_deref();
         let mut r = Reader { rest: input };
         let op = r.u8()?;
@@ -253,61 +237,40 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         match op {
             0 => {
                 let key = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                push_opt_str(
-                    &mut out,
-                    payload.and_then(|p| p.get(key)).and_then(Json::string),
-                );
+                if !r.rest.is_empty() { return None; }
+                push_opt_str(&mut out, payload.and_then(|p| p.get(key)).and_then(Json::string));
             }
             1 => {
                 let key = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match payload.and_then(|p| p.get(key)).and_then(Json::boolean) {
-                    Some(v) => {
-                        out.push(1);
-                        out.push(u8::from(v));
-                    }
+                    Some(v) => { out.push(1); out.push(u8::from(v)); }
                     None => out.push(0),
                 }
             }
             2 => {
                 let bot = r.opt_str()?;
                 let cfg = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 out.push(u8::from(rules::is_verify_age_bot(bot, cfg)));
             }
             3 => {
                 let min_age = r.i32()?;
                 let is_bot = r.bool()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::verify_age(payload, min_age, is_bot) {
-                    Some(v) => {
-                        out.push(1);
-                        out.push(u8::from(v));
-                    }
+                    Some(v) => { out.push(1); out.push(u8::from(v)); }
                     None => out.push(0),
                 }
             }
             4 => {
                 let path = r.str()?;
                 let prefix = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_opt_str(&mut out, rules::telegram_link(path, prefix).as_deref());
             }
             5 => {
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::open_link(payload) {
                     Some(link) => {
                         out.push(1);
@@ -320,30 +283,20 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
             6 => {
                 let raw = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_opt_str(&mut out, rules::sanitize_download_file_name(raw).as_deref());
             }
             7 => {
                 let name = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 out.push(download_kind_code(rules::download_kind(name)));
             }
             8 => {
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::download_request(payload) {
                     None => out.push(0),
                     Some(rules::Download::Reject) => out.push(1),
-                    Some(rules::Download::File {
-                        url,
-                        file_name,
-                        kind,
-                    }) => {
+                    Some(rules::Download::File { url, file_name, kind }) => {
                         out.push(2);
                         push_str(&mut out, url);
                         push_str(&mut out, &file_name);
@@ -352,9 +305,7 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 }
             }
             9 => {
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::share_to_story(payload) {
                     Some(s) => {
                         out.push(1);
@@ -366,9 +317,7 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
             10 => {
                 let bot = r.opt_str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::switch_inline_query(payload, bot) {
                     Some(s) => {
                         out.push(1);
@@ -384,25 +333,16 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             11 => {
                 let raw = r.opt_str()?;
                 let is_simple = r.bool()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_opt_str(&mut out, rules::send_data(raw, is_simple).as_deref());
             }
             12 => {
                 let is_simple = r.bool()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                push_opt_str(
-                    &mut out,
-                    rules::send_data_payload(payload, is_simple).as_deref(),
-                );
+                if !r.rest.is_empty() { return None; }
+                push_opt_str(&mut out, rules::send_data_payload(payload, is_simple).as_deref());
             }
             13 => {
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::custom_method(payload) {
                     Some(m) => {
                         out.push(1);
@@ -416,22 +356,13 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             14 => {
                 let bot_id = r.i64()?;
                 let values = r.json(0)?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                let Json::Array(items) = values else {
-                    return None;
-                };
-                out.push(u8::from(rules::is_whitelisted_bot(
-                    Some(bot_id),
-                    Some(&items),
-                )));
+                if !r.rest.is_empty() { return None; }
+                let Json::Array(items) = values else { return None };
+                out.push(u8::from(rules::is_whitelisted_bot(Some(bot_id), Some(&items))));
             }
             15 => {
                 let default_title = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::popup(payload, default_title) {
                     Some(p) => {
                         out.push(1);
@@ -448,9 +379,7 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 }
             }
             16 => {
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::biometry_token_update(payload) {
                     None => out.push(0),
                     Some(rules::BiometryToken::Invalid) => out.push(1),
@@ -463,9 +392,7 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             17 => {
                 let op_code = storage_op(r.u8()?)?;
                 let has_bot = r.bool()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::storage_request(op_code, payload, has_bot) {
                     None => out.push(0),
                     Some(rules::StorageDecision::Fail { request_id, error }) => {
@@ -473,11 +400,7 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                         push_str(&mut out, request_id);
                         out.push(storage_failure_code(error));
                     }
-                    Some(rules::StorageDecision::Save {
-                        request_id,
-                        key,
-                        value,
-                    }) => {
+                    Some(rules::StorageDecision::Save { request_id, key, value }) => {
                         out.push(2);
                         push_str(&mut out, request_id);
                         push_str(&mut out, key);
@@ -501,18 +424,13 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
             18 => {
                 let ts = r.i32()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match rules::parse_emoji_status(payload, ts) {
                     Ok(s) => {
                         out.push(1);
                         push_i64(&mut out, s.file_id);
                         match s.duration {
-                            Some(d) => {
-                                out.push(1);
-                                push_i32(&mut out, d);
-                            }
+                            Some(d) => { out.push(1); push_i32(&mut out, d); }
                             None => out.push(0),
                         }
                     }
@@ -527,53 +445,38 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
             19 => {
                 let url = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 out.push(u8::from(media::is_allowed(url)));
             }
             21 => {
                 let host = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match media::parse_ipv6(host) {
-                    Some(b) => {
-                        out.push(1);
-                        out.extend_from_slice(&b);
-                    }
+                    Some(b) => { out.push(1); out.extend_from_slice(&b); }
                     None => out.push(0),
                 }
             }
             24 => {
                 let event = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 out.push(u8::from(security::is_sensitive(event)));
             }
             25 => {
                 let scheme = r.opt_str()?;
                 let host = r.opt_str()?;
                 let port = r.opt_i64()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_opt_str(&mut out, security::origin(scheme, host, port).as_deref());
             }
             26 => {
                 let launch = r.site()?;
                 let target = r.site()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 out.push(u8::from(security::is_www_counterpart(launch, target)));
             }
             27 => {
                 let value = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_str(&mut out, &text::script_string(value));
             }
             28 => {
@@ -581,13 +484,8 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 let data = r.opt_str()?;
                 let same_origin = r.bool()?;
                 let origin = r.opt_str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                push_opt_str(
-                    &mut out,
-                    security::response_script(event, data, same_origin, origin).as_deref(),
-                );
+                if !r.rest.is_empty() { return None; }
+                push_opt_str(&mut out, security::response_script(event, data, same_origin, origin).as_deref());
             }
             29 => {
                 let event = r.str()?;
@@ -596,43 +494,22 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 let trusted = r.str_list()?;
                 let msg = r.opt_str()?;
                 let cur = r.opt_str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                out.push(u8::from(security::accepts(
-                    event,
-                    same_origin,
-                    main_frame,
-                    &trusted,
-                    msg,
-                    cur,
-                )));
+                if !r.rest.is_empty() { return None; }
+                out.push(u8::from(security::accepts(event, same_origin, main_frame, &trusted, msg, cur)));
             }
             30 => {
                 let event = r.str()?;
                 let same_origin = r.bool()?;
                 let trusted = r.str_list()?;
                 let cur = r.opt_str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                out.push(u8::from(security::permits_response(
-                    event,
-                    same_origin,
-                    &trusted,
-                    cur,
-                )));
+                if !r.rest.is_empty() { return None; }
+                out.push(u8::from(security::permits_response(event, same_origin, &trusted, cur)));
             }
             31 => {
                 let event = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 match security::rejection(event, payload) {
-                    Some(ev) => {
-                        out.push(1);
-                        push_event(&mut out, ev);
-                    }
+                    Some(ev) => { out.push(1); push_event(&mut out, ev); }
                     None => out.push(0),
                 }
             }
@@ -641,46 +518,28 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 let same_origin = r.bool()?;
                 let main_frame = r.bool()?;
                 let sender = r.opt_str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                push_opt_str(
-                    &mut out,
-                    security::rejection_script(event, payload, same_origin, main_frame, sender)
-                        .as_deref(),
-                );
+                if !r.rest.is_empty() { return None; }
+                push_opt_str(&mut out, security::rejection_script(event, payload, same_origin, main_frame, sender).as_deref());
             }
             33 => {
                 let value = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_str(&mut out, &text::json_string(value));
             }
             34 => {
                 let value = r.json(0)?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                let encoded = if value.is_finite() {
-                    reply::encode_object(&value)
-                } else {
-                    "{}".to_owned()
-                };
+                if !r.rest.is_empty() { return None; }
+                let encoded = if value.is_finite() { reply::encode_object(&value) } else { "{}".to_owned() };
                 push_str(&mut out, &encoded);
             }
             35 => {
                 let n = r.len()?;
-                if n > r.rest.len() / 16 {
-                    return None;
-                }
+                if n > r.rest.len() / 16 { return None; }
                 let mut pairs = Vec::with_capacity(n);
                 for _ in 0..n {
                     pairs.push((r.str()?, r.str()?));
                 }
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_event(&mut out, reply::theme_changed(&pairs));
             }
             36 => {
@@ -689,9 +548,7 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 let bottom = r.f64()?;
                 let left = r.f64()?;
                 let right = r.f64()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 let ev = if content {
                     reply::content_safe_area_changed(top, bottom, left, right)
                 } else {
@@ -706,20 +563,13 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 let grant = r.bool()?;
                 let saved = r.bool()?;
                 let dev = r.opt_str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                push_event(
-                    &mut out,
-                    reply::biometry_info(available, kind, req, grant, saved, dev),
-                );
+                if !r.rest.is_empty() { return None; }
+                push_event(&mut out, reply::biometry_info(available, kind, req, grant, saved, dev));
             }
             38 => {
                 let req_id = r.str()?;
                 let result_json = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_event(&mut out, reply::custom_method_invoked(req_id, result_json));
             }
             39 => {
@@ -727,104 +577,33 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 let req_id = r.str()?;
                 let val = r.opt_str()?;
                 let can_restore = r.bool()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                push_event(
-                    &mut out,
-                    reply::storage_key_received(kind, req_id, val, can_restore),
-                );
+                if !r.rest.is_empty() { return None; }
+                push_event(&mut out, reply::storage_key_received(kind, req_id, val, can_restore));
             }
             40 => {
                 let sub = r.u8()?;
                 let ev = match sub {
-                    0 => {
-                        let v = r.bool()?;
-                        reply::fullscreen_changed(v)
-                    }
-                    1 => {
-                        let v = r.opt_str()?;
-                        reply::popup_closed(v)
-                    }
-                    2 => {
-                        let s = r.str()?;
-                        reply::biometry_token_updated(s)
-                    }
-                    3 => {
-                        let s = r.str()?;
-                        let t = r.opt_str()?;
-                        reply::biometry_auth_requested(s, t)
-                    }
-                    4 => {
-                        let s = r.str()?;
-                        reply::file_download_requested(s)
-                    }
-                    5 => {
-                        let a = r.bool()?;
-                        reply::write_access_requested(a)
-                    }
-                    6 => {
-                        let s = r.bool()?;
-                        reply::phone_requested(s)
-                    }
-                    7 => {
-                        let id = r.str()?;
-                        let t = r.opt_str()?;
-                        reply::clipboard_text_received(id, t)
-                    }
-                    8 => {
-                        let k = storage_kind(r.u8()?)?;
-                        let id = r.str()?;
-                        reply::storage_key_saved(k, id)
-                    }
-                    9 => {
-                        let id = r.str()?;
-                        let v = r.opt_str()?;
-                        reply::storage_key_restored(id, v)
-                    }
-                    10 => {
-                        let k = storage_kind(r.u8()?)?;
-                        let id = r.str()?;
-                        reply::storage_cleared(k, id)
-                    }
-                    11 => {
-                        let k = storage_kind(r.u8()?)?;
-                        let id = r.str()?;
-                        let e = storage_failure(r.u8()?)?;
-                        reply::storage_failed(k, id, e)
-                    }
-                    12 => {
-                        let id = r.str()?;
-                        let e = r.str()?;
-                        reply::custom_method_failed(id, e)
-                    }
-                    13 => {
-                        let s = r.str()?;
-                        let st = r.str()?;
-                        reply::invoice_closed(s, st)
-                    }
-                    14 => {
-                        let id = r.str()?;
-                        let s = r.bool()?;
-                        reply::requested_chat(id, s)
-                    }
-                    15 => {
-                        let e = r.str()?;
-                        reply::prepared_message_failed(e)
-                    }
-                    16 => {
-                        let e = r.str()?;
-                        reply::emoji_status_failed(e)
-                    }
-                    17 => {
-                        let s = r.str()?;
-                        reply::emoji_status_access_requested(s)
-                    }
+                    0 => { let v = r.bool()?; reply::fullscreen_changed(v) }
+                    1 => { let v = r.opt_str()?; reply::popup_closed(v) }
+                    2 => { let s = r.str()?; reply::biometry_token_updated(s) }
+                    3 => { let s = r.str()?; let t = r.opt_str()?; reply::biometry_auth_requested(s, t) }
+                    4 => { let s = r.str()?; reply::file_download_requested(s) }
+                    5 => { let a = r.bool()?; reply::write_access_requested(a) }
+                    6 => { let s = r.bool()?; reply::phone_requested(s) }
+                    7 => { let id = r.str()?; let t = r.opt_str()?; reply::clipboard_text_received(id, t) }
+                    8 => { let k = storage_kind(r.u8()?)?; let id = r.str()?; reply::storage_key_saved(k, id) }
+                    9 => { let id = r.str()?; let v = r.opt_str()?; reply::storage_key_restored(id, v) }
+                    10 => { let k = storage_kind(r.u8()?)?; let id = r.str()?; reply::storage_cleared(k, id) }
+                    11 => { let k = storage_kind(r.u8()?)?; let id = r.str()?; let e = storage_failure(r.u8()?)?; reply::storage_failed(k, id, e) }
+                    12 => { let id = r.str()?; let e = r.str()?; reply::custom_method_failed(id, e) }
+                    13 => { let s = r.str()?; let st = r.str()?; reply::invoice_closed(s, st) }
+                    14 => { let id = r.str()?; let s = r.bool()?; reply::requested_chat(id, s) }
+                    15 => { let e = r.str()?; reply::prepared_message_failed(e) }
+                    16 => { let e = r.str()?; reply::emoji_status_failed(e) }
+                    17 => { let s = r.str()?; reply::emoji_status_access_requested(s) }
                     _ => return None,
                 };
-                if !r.rest.is_empty() {
-                    return None;
-                }
+                if !r.rest.is_empty() { return None; }
                 push_event(&mut out, ev);
             }
             41 => {
@@ -866,19 +645,9 @@ mod tests {
 
         let mut url_ok = vec![19];
         push_str(&mut url_ok, "https://cdn.example.com/a.png");
-        assert_eq!(
-            find::<Vec<u8>>(answer_id(call(0, &url_ok)).unwrap())
-                .unwrap()
-                .as_slice(),
-            &[1]
-        );
+        assert_eq!(find::<Vec<u8>>(answer_id(call(0, &url_ok)).unwrap()).unwrap().as_slice(), &[1]);
         let mut url_bad = vec![19];
         push_str(&mut url_bad, "https://127.0.0.1/a.png");
-        assert_eq!(
-            find::<Vec<u8>>(answer_id(call(0, &url_bad)).unwrap())
-                .unwrap()
-                .as_slice(),
-            &[0]
-        );
+        assert_eq!(find::<Vec<u8>>(answer_id(call(0, &url_bad)).unwrap()).unwrap().as_slice(), &[0]);
     }
 }

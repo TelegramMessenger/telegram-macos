@@ -7,6 +7,7 @@ meta priority = "medium"
 meta host = "InviteLinksUI.InvitePage"
 requires account, peerId
 
+import searchField from "telegram:searchfield"
 import app
 import navigate
 import peers
@@ -16,6 +17,7 @@ state peerId = ""
 state data = nil from peers.joinRequests(peerId, "")
 state searching = false
 state query = ""
+state mark = nil
 state matches = nil from peers.joinRequests(peerId, searchQuery())
 state reviewed = []
 state bar = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
@@ -55,7 +57,7 @@ on rightButton() {
     if hasRequests() {
         ui.menu("pickAction", [
             ["id": "search", "title": l10n("Context.Menu.Search"), "icon": "menu_search"],
-            ["id": "inviteLinks", "title": l10n("ManageLinks.TitleNew"), "icon": "menu_link"],
+            ["id": "inviteLinks", "title": l10n("ManageLinks.TitleNew"), "icon": "menu_copy_link"],
             ["id": "approveAll", "title": l10n("RequestJoin.List.Approve.All"), "icon": "menu_add"],
             ["id": "dismissAll", "title": l10n("RequestJoin.List.Dismiss.All"), "icon": "menu_clear_history"]
         ])
@@ -79,8 +81,21 @@ on toggleSearch() {
 
 on search(text) { query = text }
 
-on key(name) {
-    if name == "search" && (hasRequests() || searching) { emit("toggleSearch") } else { ui.pass() }
+on key(name, modifiers, repeated) {
+    if name == "search" && (hasRequests() || searching) {
+        emit("toggleSearch")
+    } else {
+        let ids = searching && (searchQuery() == "" || matches?.query == query) ? map(pendingRequests(), "id") : []
+        let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            emit("open", hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
+    }
 }
 
 on scrollEnd() {
@@ -133,22 +148,21 @@ FillScreen(bottom: 0) {
             let requests = pendingRequests()
             let awaitingPage = count(requests) == 0 && moreMatches()
             if searchQuery() != "" && (matches?.query != query || !matches.loaded || awaitingPage) {
-                Card { LoadingRow() }.frame(maxWidth: 640).alignSelf(.center).id("search-loading")
+                SettingsColumn { Card { LoadingRow() }.id("search-loading") }
             } else if searchQuery() != "" && count(requests) == 0 {
-                Label(text: l10n("RequestJoin.List.SearchEmpty", query), role: .secondary).textAlign(.center).padding(16).fillWidth().id("search-empty")
+                SearchEmpty(query: query).id("search-empty")
             } else if count(requests) > 0 {
-                ListCard(trailing: 0) {
+                SettingsColumn { ListCard(trailing: 0) {
                     List(spacing: 0) {
                         for request in requests key request.id {
-                            RequestRow(request: request)
+                            Surface(role: searchField.marksResult(mark, query, request.id) ? "selection" : "plain") { RequestRow(request: request) }
                         }
                     }.fillWidth()
-                }.frame(maxWidth: 640).alignSelf(.center)
+                } }
             }
             Spacer().frame(height: 12)
         } else if data.loaded {
-            Label(text: l10n(data.broadcast ? "RequestJoin.List.Empty2.Channel" : "RequestJoin.List.Empty2.Group"), role: .secondary)
-                .textAlign(.center).padding(16).fillWidth().id("empty")
+            EmptyState(text: l10n(data.broadcast ? "RequestJoin.List.Empty2.Channel" : "RequestJoin.List.Empty2.Group")).id("empty")
         } else {
             ZStack {
                 BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading"))

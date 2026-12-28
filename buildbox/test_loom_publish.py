@@ -626,5 +626,43 @@ class LoomPublishTests(unittest.TestCase):
             publish.pack_update(manifest, {"chat.info": b"y"})
 
 
+class LoomPublishStringsTests(unittest.TestCase):
+    def test_missing_exact_key_is_not_satisfied_by_prefixed_key(self):
+        used = publish.keys_in_source('Screen { Text(l10n("Chat.New")) }')
+        patterns = publish.missing_string_patterns(used, {"Chat.Title"})
+        absent, shipped = publish.resolve_missing_strings(patterns, {"Chat.New_hint": "Hint"})
+        self.assertEqual(absent, ["Chat.New"])
+        self.assertEqual(shipped, {})
+
+        absent, shipped = publish.resolve_missing_strings(patterns, {"Chat.New": "New", "Chat.New_hint": "Hint"})
+        self.assertEqual(absent, [])
+        self.assertEqual(shipped, {"Chat.New": "New"})
+
+        plural_used = publish.keys_in_source('Screen { Text(l10nPlural("Chat.New", 2)) }')
+        plural_patterns = publish.missing_string_patterns(plural_used, {"Chat.Title"})
+        absent, shipped = publish.resolve_missing_strings(plural_patterns, {"Chat.New_one": "1 new", "Chat.New_other": "%d new"})
+        self.assertEqual(absent, [])
+        self.assertEqual(shipped, {"Chat.New_one": "1 new", "Chat.New_other": "%d new"})
+
+    def test_commented_entries_do_not_override_live_strings(self):
+        source = (
+            '"Chat.Title" = "Live";\n'
+            '"Chat.Link" = "https://example.org /* keep */";\n'
+            '/*\n'
+            '"Chat.Title" = "Old";\n'
+            '"Ghost" = "ghost";\n'
+            '*/\n'
+            '// "Commented" = "nope";\n'
+        )
+        for encoding in ("utf-16", "utf-8"):
+            with self.subTest(encoding=encoding):
+                data = source.encode(encoding)
+                self.assertEqual(publish.string_keys(data), {"Chat.Title", "Chat.Link"})
+                self.assertEqual(publish.string_values(data), {
+                    "Chat.Title": "Live",
+                    "Chat.Link": "https://example.org /* keep */",
+                })
+
+
 if __name__ == "__main__":
     unittest.main()

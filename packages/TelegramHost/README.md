@@ -31,7 +31,7 @@ Speech becomes text on the computer itself: a voice message, a recording before 
 
 It connects through the SOCKS5 or HTTP proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). "Use system proxy settings" on the page of the proxies turns that off. With "Use for Calls" a call takes the SOCKS5 proxy too; an HTTP proxy can't carry one. It also follows a proxy that is turned on, off or changed while the program runs.
 
-Each start on Linux makes the program the one that opens `tg:` links of the desktop (`DesktopLinkHandler.registerUnlessTaken`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
+Each start on Linux without `--sample` makes the program the one that opens `tg:` links of the desktop (`DesktopLinkHandler.registerUnlessTaken`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. Choosing an account there, even the one that is open already, brings the window back too. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there. While the icon is there, the close button and Ctrl+W hide the window and the program goes on (`program.staysInTray`); without the icon, they end the program. Quit in the menu and Ctrl+Q end it in both cases.
 
@@ -67,7 +67,7 @@ When nothing changed since the last build, `build.py` says so, prints where the 
 
 A PDF file shows its first page on Linux. On Windows only its text is read, and outside the Mac a GIF can't be sent as a film: nothing there writes one.
 
-On Linux, install Tesseract 5 and language data to read text in photos. For English on Debian or Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. Without them the helper can still read QR codes. The Windows package has no such helper yet.
+On Linux, install Tesseract 5 and language data to read text in photos. For English on Debian or Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. Without them the helper can still read QR codes. On Windows the text recognition of the system reads the text, in the languages that are added in the settings of Windows.
 
 | Option | Effect |
 |---|---|
@@ -93,7 +93,7 @@ The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md
 `packages/TelegramHost/build.py` names everything that is missing on the machine before it starts, with the command that installs it, so it can be run first and after each step. On Ubuntu 24.04:
 
 ```sh
-sudo apt-get install -y ca-certificates curl git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make perl pkg-config gcc \
+sudo apt-get install -y ca-certificates curl git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make patch perl pkg-config gcc \
     libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev \
     libx11-dev libxcomposite-dev libxdamage-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev \
     libfontconfig-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwebkit2gtk-4.1-dev
@@ -102,13 +102,15 @@ sudo apt-get install -y ca-certificates curl git python3 clang-18 lld-18 llvm-18
 Debian 12 has the same names, but no LLVM 18 of its own: add it from [apt.llvm.org](https://apt.llvm.org). On Fedora:
 
 ```sh
-sudo dnf install -y ca-certificates curl git python3 clang18 lld18 llvm18 cmake ninja-build meson nasm gperf make perl pkgconf-pkg-config gcc \
+sudo dnf install -y ca-certificates curl git python3 clang18 lld18 llvm18 cmake ninja-build meson nasm gperf make patch perl pkgconf-pkg-config gcc \
     alsa-lib-devel pulseaudio-libs-devel pipewire-devel glib2-devel mesa-libgbm-devel libdrm-devel libglvnd-devel zlib-ng-compat-devel \
     libX11-devel libXcomposite-devel libXdamage-devel libXext-devel libXfixes-devel libXrandr-devel libXtst-devel \
     fontconfig-devel freetype-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel webkit2gtk4.1-devel
 ```
 
-Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust from [rustup.rs](https://rustup.rs). The submodules are listed with SSH addresses; the setting on the command line takes them over HTTPS, without a key:
+On Arch Linux and CachyOS, the speech library needs the `patch` package when it is built or rebuilt.
+
+Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust from [rustup.rs](https://rustup.rs). The Linux and Windows packages are built with Swift 6.4.4, the version of the CI and of `ubuntu-22.04.Dockerfile`. The submodules are listed with SSH addresses; the setting on the command line takes them over HTTPS, without a key:
 
 ```sh
 git clone --branch loom https://github.com/TelegramMessenger/telegram-macos.git
@@ -135,7 +137,7 @@ Embedded pages need the system's WebKitGTK 4.1 and the other runtime dependencie
 
 ### For older systems
 
-A package built on Ubuntu 24.04 needs glibc 2.39, which Debian 12 and Ubuntu 22.04 don't have. Build the package that you give to others on Ubuntu 22.04, with the image of [ubuntu-22.04.Dockerfile](../../tools/package-app/ubuntu-22.04.Dockerfile). It has Swift for Ubuntu 22.04, clang 18 from apt.llvm.org, newer CMake and Meson than the system's, and Rust. The package needs glibc 2.35 and `GLIBCXX_3.4.30`, which Ubuntu 22.04 and Debian 12 have.
+A package built on Ubuntu 24.04 needs glibc 2.39, which Debian 12 and Ubuntu 22.04 don't have. Build the package that you give to others on Ubuntu 22.04, with the image of [ubuntu-22.04.Dockerfile](../../tools/package-app/ubuntu-22.04.Dockerfile). It has Swift for Ubuntu 22.04, clang 18 from apt.llvm.org, newer CMake and Meson than the system's, and Rust. The package must not require symbol versions newer than `GLIBC_2.35` from glibc or `GLIBCXX_3.4.30` and `CXXABI_1.3.13` from the system libstdc++. Ubuntu 22.04 and Debian 12 provide these versions.
 
 The PipeWire headers in the image come from Ubuntu 24.04: the call library doesn't compile against those of PipeWire 0.3.48 in 22.04. No PipeWire library goes into the package; the calls load the one of the system when they need it, and every function they ask it for is in 0.3.48.
 
@@ -176,5 +178,7 @@ packages/TelegramHost/pages.py --output pages.md
 `pages.py` starts the Debug program that `build.py` made with the made-up account of `--sample`, opens every page of `LoomScreenRegistry` by day and by night, closes it again and writes a table: whether the page opened and why not, what it shows, the functions of its document that this program doesn't have, the app actions and account hooks that it asked for and nobody set, and the errors in the log. Above the table are the missing functions with their pages, the texts that speak of the Mac, and the hooks and app actions that are never set. A text gets its own words for Linux and Windows under its key with `_computer` in `Localizable.strings`. It needs no window and no network, and runs the same way on Linux and Windows. A page that hangs or stops the program is written down as such, and a new program goes on with the next one. A page whose answers by day and by night differ is opened again, up to twice, before the table says so. The opening status and visible content come from the last attempt. The report keeps missing functions, Mac-specific text, unanswered actions and log findings across attempts.
 
 A page gets the chat, the group or the channel of the made-up account when it has a slot for one. A page that needs something the account hasn't, such as a gift or an order, is in the table with what it needs. "Empty" means that no text and no picture is visible: a page that waits for Telegram's server stays empty or shows only a spinner here, and the table names the functions that gave it nothing. On Windows run the script with `python`. If the `.build/debug` link is missing, it looks for a single Windows Debug program for the machine's architecture. If it cannot find one unambiguously, or the program was built in another folder, give it the program that `build.py` printed with `--program`. `--only <page> …` opens only these pages, `--limit` is the time after which a page counts as hanging, and `--jobs` says how many programs run at once.
+
+For CI, add `--fail-on-crash-or-hang` to either survey. It finishes the remaining pages and writes the full report, then exits with status 1 if a page crashed or hung in either appearance, even if a later attempt succeeded. A page refusing the sample account does not trigger this status. Without the flag, these findings only appear in the report.
 
 `packages/TelegramHost/pages.py --click --output clicks.tsv` presses the controls and first-level menu items it finds separately by day and by night. A row with `-` in the Control column reports a failure while finding the controls or a page with no controls. The survey still presses any controls it found. The table shows matching answers once. If a control appears in only one theme or the answers differ, the page name includes `(day)` or `(night)`. In this mode `--jobs` limits the total number of programs across both themes.

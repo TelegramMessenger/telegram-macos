@@ -26,7 +26,7 @@ final class WalletAmountHeroTests: XCTestCase {
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         runtime.set("hero", result)
         _ = runtime.flush()
-        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 360, height: 800))
+        FixedMeasurer().layout(runtime, in: CGSize(width: 360, height: 800))
         return runtime
     }
 

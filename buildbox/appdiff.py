@@ -208,12 +208,15 @@ def diff_file(tempdir, self_base_path, path1, path2):
     elif is_xcconfig(path1):
         return diff_xcconfigs(path1, path2)
     else:
-        if filecmp.cmp(path1, path2):
+        if filecmp.cmp(path1, path2, shallow=False):
             return 'equal'
     return 'not_equal'
 
 
 def appdiff(self_base_path, app1, app2):
+    for app in (app1, app2):
+        if not os.path.isdir(app):
+            sys.exit(f'Not an application directory: {app}')
     tempdir = tempfile.mkdtemp()
 
     app1_dir = app1
@@ -255,6 +258,7 @@ def appdiff(self_base_path, app1, app2):
         print('Different files in ' + app1 + ' and ' + app2)
         for relative_file_path in different_files:
             print('    ' + relative_file_path)
+        sys.exit(1)
     else:
         if len(encrypted_files) != 0:
             print('    Excluded files that couldn\'t be checked due to being encrypted:')
@@ -268,8 +272,9 @@ def appdiff(self_base_path, app1, app2):
                 print('        ' + relative_file_path)
 
 
-if len(sys.argv) != 3:
-    print('Usage: appdiff app1 app2')
-    sys.exit(1)
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        print('Usage: appdiff app1 app2')
+        sys.exit(1)
 
-appdiff(os.path.dirname(sys.argv[0]), sys.argv[1], sys.argv[2])
+    appdiff(os.path.dirname(sys.argv[0]), sys.argv[1], sys.argv[2])

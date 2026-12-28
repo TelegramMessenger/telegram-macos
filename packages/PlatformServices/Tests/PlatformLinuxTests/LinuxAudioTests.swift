@@ -126,6 +126,26 @@ final class LinuxAudioTests: XCTestCase {
         try XCTUnwrap((audio ?? self.audio()).makeOutput(stereo, speed: 1.5, gain: 0.5, source: source))
     }
 
+    private func startedOutput(audio: LinuxAudio? = nil) throws -> (Counter, PlatformPCMOutput, UInt32) {
+        let source = Counter()
+        let output = try output(source, audio: audio)
+        XCTAssertTrue(output.start())
+        return (source, output, try XCTUnwrap(engine.ids().first))
+    }
+
+    private func holdPull(_ source: Counter, _ id: UInt32, bytes: Int) -> DispatchSemaphore {
+        let inside = DispatchSemaphore(value: 0)
+        let leave = DispatchSemaphore(value: 0)
+        source.inside = {
+            inside.signal()
+            leave.wait()
+        }
+        let pull = Thread { self.engine.ask(id, bytes) }
+        pull.start()
+        XCTAssertEqual(inside.wait(timeout: .now() + 5), .success)
+        return leave
+    }
+
     func testOnlyFormatsTheDriverCanPlayGetAnOutputAndNothingIsOpenedBeforeStart() throws {
         let linux = audio()
         for (rate, channels) in [(0, 2), (3999, 1), (192_001, 2), (48_000, 0), (48_000, 3)] {
@@ -209,10 +229,7 @@ final class LinuxAudioTests: XCTestCase {
     }
 
     func testTheDriverIsFedExactlyWhatItAsksForInOrderAndNeverBeforeItAsks() throws {
-        let source = Counter()
-        let output = try output(source)
-        XCTAssertTrue(output.start())
-        let id = try XCTUnwrap(engine.ids().first)
+        let (source, output, id) = try startedOutput()
         XCTAssertEqual(source.counts, [])
         engine.ask(id, 96)
         engine.ask(id, 40)
@@ -223,10 +240,7 @@ final class LinuxAudioTests: XCTestCase {
     }
 
     func testAPausedOutputPullsNothingAndResumesWithoutReopening() throws {
-        let source = Counter()
-        let output = try output(source)
-        XCTAssertTrue(output.start())
-        let id = try XCTUnwrap(engine.ids().first)
+        let (source, output, id) = try startedOutput()
         output.stop()
         XCTAssertFalse(output.isRunning)
         engine.ask(id, 64)
@@ -238,22 +252,11 @@ final class LinuxAudioTests: XCTestCase {
     }
 
     func testASeekFlushesTheDriverThenRepositionsExactlyOnceWithNoPullInBetween() throws {
-        let source = Counter()
-        let output = try output(source)
-        XCTAssertTrue(output.start())
-        let id = try XCTUnwrap(engine.ids().first)
+        let (source, output, id) = try startedOutput()
         engine.ask(id, 16)
         var repositions = 0
         var rendersDuringReset = 0
-        let inside = DispatchSemaphore(value: 0)
-        let leave = DispatchSemaphore(value: 0)
-        source.inside = {
-            inside.signal()
-            leave.wait()
-        }
-        let pull = Thread { self.engine.ask(id, 32) }
-        pull.start()
-        XCTAssertEqual(inside.wait(timeout: .now() + 5), .success)
+        let leave = holdPull(source, id, bytes: 32)
         let seeking = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             output.reset {
@@ -282,19 +285,8 @@ final class LinuxAudioTests: XCTestCase {
     }
 
     func testNothingIsPulledAfterCloseReturnsEvenWhenAPullWasInFlight() throws {
-        let source = Counter()
-        let output = try output(source)
-        XCTAssertTrue(output.start())
-        let id = try XCTUnwrap(engine.ids().first)
-        let inside = DispatchSemaphore(value: 0)
-        let leave = DispatchSemaphore(value: 0)
-        source.inside = {
-            inside.signal()
-            leave.wait()
-        }
-        let pull = Thread { self.engine.ask(id, 16) }
-        pull.start()
-        XCTAssertEqual(inside.wait(timeout: .now() + 5), .success)
+        let (source, output, id) = try startedOutput()
+        let leave = holdPull(source, id, bytes: 16)
         let closing = DispatchSemaphore(value: 0)
         var rendersAtClose = 0
         DispatchQueue.global().async {
@@ -363,10 +355,7 @@ final class LinuxAudioTests: XCTestCase {
         let linux = audio()
         var told = 0
         let watching = try XCTUnwrap(linux.observeDefaultOutput { told += 1 })
-        let source = Counter()
-        let output = try output(source, audio: linux)
-        XCTAssertTrue(output.start())
-        let id = try XCTUnwrap(engine.ids().first)
+        let (source, output, id) = try startedOutput(audio: linux)
         engine.ask(id, 96)
         output.stop()
         XCTAssertFalse(output.isRunning)

@@ -11,6 +11,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
+import TelegramHelpers
 import HostedRows
 import FoundationUtils
 
@@ -370,6 +371,9 @@ enum ChatLoomDrawnRowActions {
     }
 
     private static func fetch(_ cell: VisualCell, context: any AccountContextProtocol, owner: ChatLoomDrawnRows) {
+        #if DEBUG || SAMPLE_ACCOUNT
+        if OfflineAccountSeed.stressCancel(cell.parent.id, cancelled: false) { return }
+        #endif
         guard let id = watchID(cell) else { return }
         let parent = cell.parent
         var signals: [Signal<Void, NoError>] = []
@@ -387,6 +391,9 @@ enum ChatLoomDrawnRowActions {
     }
 
     private static func cancelFetching(_ cell: VisualCell, owner: ChatLoomDrawnRows) {
+        #if DEBUG || SAMPLE_ACCOUNT
+        if OfflineAccountSeed.stressCancel(cell.parent.id, cancelled: true) { return }
+        #endif
         guard let media = cell.media, let parameters = cell.parameters else { return }
         if let id = watchID(cell) {
             ChatLoomDrawnRowActionsState.state(for: owner).cancelFetch(id)

@@ -274,7 +274,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         let snapshots = lists.map { $0.takeSnapshot(headers: true) }
         let readerSnapshot = reader?.snapshot()
         if reader != nil, readerSnapshot == nil { NewsFeedTrace.log("unload skipped: reader busy"); return }
-        readerScreen?.loomView?.runtime.stopSources()
+        readerScreen?.loomView?.stopSources()
         reader = nil
         readerScreen = nil
         unloadedLists = !lists.isEmpty
@@ -295,7 +295,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     }
 
     private static func warm(_ home: LoomScreenController, level: Int) {
-        guard let current = home.loomView?.runtime.value(of: "deferred")?.asInt, current > level else { return }
+        guard let current = home.loomView?.value(of: "deferred")?.asInt, current > level else { return }
         _ = home.handle("warm", [.int(level)])
     }
 
@@ -438,7 +438,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
 
     private func routeSearchWheel(_ event: PlatformInputEvent) -> Bool {
         guard !routingWheel, searchActive, let loomView = home?.loomView, loomView.hostWindow === event.hostWindow,
-              let searchTop = loomView.runtime.value(of: "searchTop")?.asDouble,
+              let searchTop = loomView.value(of: "searchTop")?.asDouble,
               loomView.point(event.locationInWindow, fromHost: nil).y < searchTop,
               let scroll = loomView.scrollElement(id: "posts") else { return false }
         routingWheel = true

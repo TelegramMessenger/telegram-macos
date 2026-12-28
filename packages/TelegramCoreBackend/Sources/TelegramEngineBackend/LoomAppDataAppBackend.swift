@@ -122,7 +122,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
             func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
-            let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { _ in send() }
+            let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in send() }
             send()
             return { NotificationCenter.default.removeObserver(observer) }
         case .shortcuts:
@@ -221,7 +221,7 @@ package enum LoomAppSettingsCatalog {
         func stored(_ key: String, _ kind: LoomAppSetting.Kind, read: @escaping () -> Value, write: @escaping (Value) -> Void) -> LoomAppSetting {
             LoomAppSetting(key, kind, observe: { emit in
                 emit(read())
-                let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: nil) { _ in emit(read()) }
+                let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in emit(read()) }
                 return { NotificationCenter.default.removeObserver(observer) }
             }, write: write)
         }
@@ -252,7 +252,7 @@ package enum LoomAppSettingsCatalog {
                            write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),
             stored("app.autostart", .bool, read: { .bool(autostart?.isOn() ?? false) }, write: { value in
                 autostart?.set(value.isTruthy)
-                NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+                NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
             }),
             stored("app.close_action", .choice(PlatformCloseAction.allCases.map(\.rawValue)), read: { .string(PlatformCloseAction.current.rawValue) }, write: { PlatformCloseAction.current = PlatformCloseAction(rawValue: $0.text) ?? .tray }),
             fast("app.copy_formatting", { FastSettings.enableRTF }, { FastSettings.enableRTF = $0 }),
@@ -262,6 +262,7 @@ package enum LoomAppSettingsCatalog {
             fast("app.in_app_sounds", { FastSettings.inAppSounds }, { FastSettings.toggleInAppSouds($0) }),
             fast("emoji.replace", { FastSettings.isPossibleReplaceEmojies }, { FastSettings.toggleAutomaticReplaceEmojies($0) }),
             fast("emoji.suggest_custom", { FastSettings.suggestSwapEmoji }, { FastSettings.toggleSwapEmoji($0) }),
+            fast("contacts.by_name", { FastSettings.contactsSort == .name }, { FastSettings.contactsSort = $0 ? .name : .lastSeen }),
             fast("input.channel_hashtag_used", { FastSettings.hasHashtagChannelBadge }, { FastSettings.hasHashtagChannelBadge = $0 }),
             fast("media.group_attachments", { FastSettings.isNeedCollage }, { FastSettings.isNeedCollage = $0 }),
             fast("media.send_large_photos", { FastSettings.sendLargePhotos }, { FastSettings.sendLargePhotos($0) }),

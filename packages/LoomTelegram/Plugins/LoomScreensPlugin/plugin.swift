@@ -7,8 +7,7 @@ struct LoomScreensPlugin: BuildToolPlugin {
         let tool = try context.tool(named: "loom-screens").path
         var commands: [Command] = []
         for name in ["Icons", "Loom"] {
-            let folder = target.directory.appending(name)
-            let manager = FileManager.default
+            let folder = target.directory.appending(name), manager = FileManager.default
             guard manager.fileExists(atPath: folder.string) else { continue }
             let output = context.pluginWorkDirectory.appending(name)
             let icons = name == "Icons"
@@ -21,6 +20,8 @@ struct LoomScreensPlugin: BuildToolPlugin {
             } else {
                 guard let resources = resourcesDirectory(context.package) else { throw MissingLoomTelegramResources() }
                 let libraries = resources.appending("TelegramLibraries.json")
+                let bridge = resources.appending("..", "..", "..", "..", "..", "rust", "app", "build", "libloom_bridge.dylib")
+                if manager.fileExists(atPath: bridge.string) { inputs.append(bridge) }
                 arguments += [context.pluginWorkDirectory.appending("cache").string, libraries.string]
                 inputs += [resources.appending("prelude.loom"), resources.appending("contracts.json"), libraries]
                 for group in ["families", "modules"] {
@@ -29,9 +30,9 @@ struct LoomScreensPlugin: BuildToolPlugin {
                     inputs += [directory] + files.sorted().map { directory.appending($0) }
                 }
             }
-            let description = icons ? "icons" : "Loom screens"
-            commands.append(.buildCommand(displayName: "Compiling \(description) of \(target.name)", executable: tool,
-                                          arguments: arguments, inputFiles: inputs, outputFiles: [output]))
+            commands.append(.buildCommand(displayName: "Compiling \(icons ? "icons" : "Loom screens") of \(target.name)", executable: tool,
+                                          arguments: arguments, environment: ProcessInfo.processInfo.environment.filter { $0.key == "LOOM_SWIFT_COMPILER" },
+                                          inputFiles: inputs, outputFiles: [output]))
         }
         return commands
     }

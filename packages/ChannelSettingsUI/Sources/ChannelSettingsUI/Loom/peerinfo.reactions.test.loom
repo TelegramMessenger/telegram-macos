@@ -98,3 +98,31 @@ test "saving tells what the page had when it was opened" {
     expectCall("ui.request", args: [["opened", [["builtin": "👍"], ["builtin": "👎"]], nil, nil]], count: 1)
     expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]]]], count: 1)
 }
+
+test "changed group reactions count as unsaved until they are saved" {
+    scenario("some")
+    set(peer: "100")
+    expect(!hasDraft())
+    tap("👍")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    tap("👍")
+    expect(!hasDraft())
+    tap("none")
+    expect(hasDraft())
+    tap("some")
+    expect(!hasDraft())
+    tap("all")
+    expect(hasDraft())
+    handle("done")
+    expectCall("navigate.back", count: 1)
+    expect(!hasDraft())
+}
+
+test "reactions that are saved at once never count as unsaved" {
+    scenario("channel")
+    set(peer: "100")
+    tap("👍")
+    expectCall("peers.setReactions", count: 1)
+    expect(!hasDraft())
+}

@@ -9,7 +9,7 @@ fn swift_answers() {
         assert_eq!(text::answer(&sizes, options), expected, "{input}");
         cases += 1;
     }
-    assert_eq!(cases, 40);
+    assert_eq!(cases, 250);
 }
 
 #[test]

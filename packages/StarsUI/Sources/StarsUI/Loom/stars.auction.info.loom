@@ -10,6 +10,10 @@ import ui
 state gift = ""
 state roundSize = nil
 
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
 on primary() { ui.done() }
 
 func giftsPerRound() = roundSize ?? 50

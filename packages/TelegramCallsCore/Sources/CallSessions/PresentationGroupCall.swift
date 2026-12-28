@@ -304,10 +304,11 @@ package struct GroupCallPlatform {
     package let isNoiseSuppressed: Signal<Bool, NoError>
     package let channelAdmins: (PeerId) -> Signal<Set<PeerId>, NoError>
     package let joinFailed: (String) -> Void
+    package let endFailed: () -> Void
     package var makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)?
 
     package init(engine: TelegramEngine, configuration: @escaping () -> AppConfiguration, devices: @escaping () -> Devices, deviceChanges: Signal<Devices, NoError>,
-                 isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (PeerId) -> Signal<Set<PeerId>, NoError>, joinFailed: @escaping (String) -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
+                 isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (PeerId) -> Signal<Set<PeerId>, NoError>, joinFailed: @escaping (String) -> Void, endFailed: @escaping () -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
         self.engine = engine
         self.configuration = configuration
         self.devices = devices
@@ -315,6 +316,7 @@ package struct GroupCallPlatform {
         self.isNoiseSuppressed = isNoiseSuppressed
         self.channelAdmins = channelAdmins
         self.joinFailed = joinFailed
+        self.endFailed = endFailed
         self.makePlayer = makePlayer
     }
 }
@@ -327,7 +329,6 @@ open class GroupCallSession {
     private let loadPeerDisposable = MetaDisposable()
 
     private let startDisposable = MetaDisposable()
-    private let subscribeDisposable = MetaDisposable()
     private let updateGroupCallJoinAsDisposable = MetaDisposable()
     private let sendAsDisposable = MetaDisposable()
     
@@ -766,7 +767,6 @@ open class GroupCallSession {
         self.devicesDisposable.dispose()
         self.loadPeerDisposable.dispose()
         self.startDisposable.dispose()
-        self.subscribeDisposable.dispose()
         self.updateGroupCallJoinAsDisposable.dispose()
         self.settingsDisposable?.dispose()
         self.dredWeightsDisposable?.dispose()
@@ -1512,10 +1512,18 @@ open class GroupCallSession {
             return
         }
         
+        var saved: Signal<Never, UpdateGroupCallJoinAsPeerError> = .complete()
         if self.stateValue.scheduleTimestamp != nil, let callPeerId = self.peerId {
-            updateGroupCallJoinAsDisposable.set(engine.calls.updateGroupCallJoinAsPeer(peerId: callPeerId, joinAs: peerId).start())
+            saved = engine.calls.updateGroupCallJoinAsPeer(peerId: callPeerId, joinAs: peerId)
         }
-        
+        updateGroupCallJoinAsDisposable.set((saved |> deliverOnMainQueue).start(error: { [weak self] _ in
+            self?.invitationErrorsPipe.putNext(.generic)
+        }, completed: { [weak self] in
+            self?.switchJoinAs(peerId)
+        }))
+    }
+    
+    private func switchJoinAs(_ peerId: PeerId) {
         let _ = (self.account.postbox.transaction { transaction -> Peer? in
             return transaction.getPeer(peerId)
         }
@@ -1556,6 +1564,7 @@ open class GroupCallSession {
         if let joined, terminateIfPossible {
             self.leaveDisposable.set((engine.calls.stopGroupCall(peerId: self.peerId, callId: joined.id, accessHash: joined.accessHash)
             |> deliverOnMainQueue).start(error: { [weak self] _ in
+                self?.platform.endFailed()
                 self?.markAsCanBeRemoved()
             }, completed: { [weak self] in
                 self?.markAsCanBeRemoved()
@@ -1897,11 +1906,12 @@ open class GroupCallSession {
         } else {
             guard let callInfo = self.internalState.callInfo, !self.invitedPeersValue.contains(where: { $0.id == peerId }) else { return false }
             
-            var updatedInvitedPeers = self.invitedPeersValue
-            updatedInvitedPeers.insert(PresentationGroupCallInvitedPeer(id: peerId, state: nil), at: 0)
-            self.invitedPeersValue = updatedInvitedPeers
+            self.invitedPeersValue.insert(PresentationGroupCallInvitedPeer(id: peerId, state: nil), at: 0)
             
-            let _ = self.engine.calls.inviteToGroupCall(callId: callInfo.id, accessHash: callInfo.accessHash, peerId: peerId).start()
+            let _ = (self.engine.calls.inviteToGroupCall(callId: callInfo.id, accessHash: callInfo.accessHash, peerId: peerId) |> deliverOnMainQueue).start(error: { [weak self] _ in
+                self?.invitedPeersValue.removeAll(where: { $0.id == peerId })
+                self?.invitationErrorsPipe.putNext(.generic)
+            })
             
             return true
         }
@@ -1935,13 +1945,19 @@ open class GroupCallSession {
     
     public func updateTitle(_ title: String, force: Bool) {
         guard let callInfo = self.internalState.callInfo else { return }
+        let kept = self.participantsContext?.immediateState.map(\.title) ?? self.stateValue.title
+        guard title != kept ?? "" else { return }
         self.stateValue.title = title.isEmpty ? nil : title
         
         var signal = engine.calls.editGroupCallTitle(callId: callInfo.id, accessHash: callInfo.accessHash, title: title)
         if !force {
             signal = signal |> delay(0.2, queue: .mainQueue())
         }
-        updateTitleDisposable.set(signal.start())
+        updateTitleDisposable.set((signal |> deliverOnMainQueue).start(error: { [weak self] _ in
+            guard let self else { return }
+            self.stateValue.title = kept
+            self.invitationErrorsPipe.putNext(.generic)
+        }))
     }
     
     public var inviteLinks: Signal<GroupCallInviteLinks?, NoError> {
@@ -2031,19 +2047,15 @@ open class GroupCallSession {
             guard let self else { return }
             self.isScheduledStarted = false
             self.stateValue.scheduleTimestamp = callInfo.scheduleTimestamp
+            self.invitationErrorsPipe.putNext(.generic)
             self.requestCall(movingFromBroadcastToRtc: false)
         }))
     }
         
-    public func toggleScheduledSubscription(_ subscribe: Bool) {
-        guard case let .active(callInfo) = self.internalState, callInfo.scheduleTimestamp != nil, self.peerId != nil else { return }
-        
-        guard let peerId = self.peerId else { return }
-        
-        self.stateValue.subscribedToScheduled = subscribe
-        
-        self.subscribeDisposable.set((engine.calls.toggleScheduledGroupCallSubscription(peerId: peerId, reference: .id(id: callInfo.id, accessHash: callInfo.accessHash), subscribe: subscribe)
-        |> deliverOnMainQueue).start())
+    public func toggleScheduledSubscription(_ subscribe: Bool) -> Signal<Void, ToggleScheduledGroupCallSubscriptionError> {
+        guard case let .active(callInfo) = self.internalState, callInfo.scheduleTimestamp != nil, let peerId = self.peerId else { return .fail(.generic) }
+        return engine.calls.toggleScheduledGroupCallSubscription(peerId: peerId, reference: .id(id: callInfo.id, accessHash: callInfo.accessHash), subscribe: subscribe)
+            |> deliverOnMainQueue |> beforeNext { [weak self] _ in self?.stateValue.subscribedToScheduled = subscribe }
     }
     
     public func sendMessage(text: String, entities: [MessageTextEntity], paidStars: Int64?) {

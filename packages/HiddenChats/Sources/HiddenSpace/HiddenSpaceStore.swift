@@ -119,7 +119,7 @@ public final class HiddenSpaceStore {
     var headerURL: URL { self.directory.appendingPathComponent("header", isDirectory: false) }
     var lockURL: URL { self.directory.appendingPathComponent("lock", isDirectory: false) }
     var layoutURL: URL { self.directory.appendingPathComponent("layout", isDirectory: false) }
-    public var usesUniformSlots: Bool { FileManager.default.fileExists(atPath: self.layoutURL.path) }
+    public var usesUniformSlots: Bool { PlatformFiles.exists(self.layoutURL) }
 
     public func legacyOccupiedSlots() throws -> Set<Int> {
         try self.withExclusiveLock {
@@ -130,9 +130,7 @@ public final class HiddenSpaceStore {
 
     public func adoptUniformSlots() throws {
         try self.withExclusiveLock {
-            if !FileManager.default.fileExists(atPath: self.layoutURL.path) {
-                try HiddenSpaceStore.replaceFile(at: self.layoutURL, with: Data())
-            }
+            if !self.usesUniformSlots { try HiddenSpaceStore.replaceFile(at: self.layoutURL, with: Data()) }
         }
     }
 
@@ -140,18 +138,14 @@ public final class HiddenSpaceStore {
         guard self.usesUniformSlots else { return }
         try self.withExclusiveLock {
             guard let salt = self.readHeader()?.salt else { throw HiddenSpaceError.headerUnavailable }
-            let fileManager = FileManager.default
             var sizes: [String: [Int]] = [:], present: [Int: Set<String>] = [:]
             for index in 0 ..< HiddenSpaceHeader.slotCount {
                 let directory = self.slotDirectory(salt: salt, index: index)
                 try Self.ensureDirectory(directory)
                 let reserved = directory.appendingPathComponent(HiddenSpaceStore.reservedName, isDirectory: false)
-                if !fileManager.fileExists(atPath: reserved.path) { try HiddenSpaceStore.replaceFile(at: reserved, with: Data()) }
-                for name in names {
-                    let url = directory.appendingPathComponent(name, isDirectory: false)
-                    if !fileManager.fileExists(atPath: url.path) {
-                        try HiddenSpaceStore.replaceFile(at: url, with: try HiddenSpaceCrypto.randomData(count: HiddenSpaceSlot.paddedSealedSize))
-                    }
+                if !PlatformFiles.exists(reserved) { try HiddenSpaceStore.replaceFile(at: reserved, with: Data()) }
+                for url in names.map({ directory.appendingPathComponent($0, isDirectory: false) }) where !PlatformFiles.exists(url) {
+                    try HiddenSpaceStore.replaceFile(at: url, with: try HiddenSpaceCrypto.randomData(count: HiddenSpaceSlot.paddedSealedSize))
                 }
                 for name in Self.directoryEntries(in: directory, hidden: false) {
                     sizes[name, default: []].append(Self.fileSize(at: directory.appendingPathComponent(name)) ?? 0)
@@ -223,7 +217,7 @@ public final class HiddenSpaceStore {
             if let existing = self.readHeader() {
                 header = existing
             } else {
-                if fileManager.fileExists(atPath: self.headerURL.path) {
+                if PlatformFiles.exists(self.headerURL) {
                     guard let size = Self.fileSize(at: self.headerURL), size != HiddenSpaceHeader.size else { throw HiddenSpaceError.headerUnavailable }
                 }
                 header = try HiddenSpaceHeader.random()
@@ -348,16 +342,13 @@ public final class HiddenSpaceStore {
     }
 
     private func isEmptyDirectory(_ url: URL) -> Bool {
-        guard let contents = try? FileManager.default.contentsOfDirectory(atPath: url.path) else { return !FileManager.default.fileExists(atPath: url.path) }
+        guard let contents = try? FileManager.default.contentsOfDirectory(atPath: url.path) else { return !PlatformFiles.exists(url) }
         return contents.isEmpty
     }
 
     private func emptyDirectory(_ url: URL, into leftovers: inout URL?) throws {
         let fileManager = FileManager.default
-        if !fileManager.fileExists(atPath: url.path) {
-            try Self.ensureDirectory(url)
-            return
-        }
+        try Self.ensureDirectory(url)
         let contents = try fileManager.contentsOfDirectory(atPath: url.path)
         guard !contents.isEmpty else { return }
         let trash = self.directory.appendingPathComponent(".trash-\(UUID().uuidString)", isDirectory: true)

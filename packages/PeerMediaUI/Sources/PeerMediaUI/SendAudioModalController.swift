@@ -2,10 +2,12 @@ import ChatCore
 import FeatureNavigation
 import TelegramMedia
 import Foundation
+import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -180,14 +182,14 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
         }
         guard let id = value.asString else { return }
         if id == "files" {
-            FeatureFilePanelsHooks.filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], for: context.hostWindow) { [weak screen] paths in
+            FeatureFilePanelsHooks.filePanel(with: MediaFileKinds.soundExtensions, for: context.hostWindow) { [weak screen] paths in
                 if let paths, !paths.isEmpty { screen?.handle("filesSelected", [.list(paths.map(Value.string))]) }
             }
         } else if let file = audio(id) {
             if let player = APController.current(context), player.currentSong?.resource.id == file.resource.id { _ = player.playOrPause(); return }
             let (title, performer) = file.musicText
             let wrapper = APSingleWrapper(resource: file.resource, name: title, performer: performer, duration: file.duration, id: file.fileId, file: file)
-            let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true)
+            let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
             player.show()
             player.start()
         }

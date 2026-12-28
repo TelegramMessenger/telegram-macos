@@ -70,15 +70,30 @@ extension ChatCompactChrome {
     }
 }
 
-extension ChatCompactMediaChromeRow where Self: HostedRowItem {
-    var menuAndReplyActions: [PlatformAccessibilityAction]? {
-        menuAndReplyActions(checkPrivateReply: true)
+extension ChatHistoryMessageRow {
+    var hiddenSpoiler: MessageId? {
+        guard let message = (self as? ChatCompactMediaItem)?.captionMessage ?? message, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id),
+              message.shownText.entities.contains(where: { $0.type == .Spoiler }) else { return nil }
+        return message.id
     }
 
-    func menuAndReplyActions(checkPrivateReply: Bool) -> [PlatformAccessibilityAction]? {
+    var spoilerActions: [PlatformAccessibilityAction] {
+        hiddenSpoiler.map { id in [PlatformAccessibilityAction(L.textView.transformSpoiler) { [weak chatInteraction] in
+            chatInteraction?.revealSpoiler(id)
+            return chatInteraction != nil
+        }] } ?? []
+    }
+}
+
+extension ChatCompactMediaChromeRow where Self: HostedRowItem {
+    func menuAndReplyActions(checkPrivateReply: Bool = true) -> [PlatformAccessibilityAction]? {
         guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
-            self?.view?.accessibilityPerformShowMenu() ?? false
+        var actions = spoilerActions + [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
+            guard let self else { return false }
+            if let view { return view.accessibilityPerformShowMenu() }
+            guard let list = (chatHistory?.surface as? ChatLoomHistoryListHost)?.list,
+                  let key = list.drawnKey(for: self), list.item(for: key) === self else { return false }
+            return list.interaction.native?.showMenu(key: key) ?? false
         }]
         if chatInteraction.presentation.canReplyInRestrictedMode, !checkPrivateReply || ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
             actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
@@ -183,7 +198,7 @@ extension ChatCompactMediaChromeRow {
             forwardHeader.append(message: message, authorHeight: mediaHeader?.height, bubble: chromeBubble, rowHeight: height,
                                  incoming: isIncoming, suffix: "cf", to: &chrome)
         }
-        mediaChrome.marks?.append(to: &chrome, at: chromeStamp)
+        mediaChrome.marks?.append(to: &chrome, row: self, at: chromeStamp)
         ChatCompactChrome.shareButton(bubble: chromeBubble, stamp: chromeStamp, presentation: presentation, scale: presentation.scaleFactor,
                                       shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
         if isBubbled, let comments {
@@ -199,7 +214,7 @@ extension ChatCompactMediaChromeRow {
     func appendLogAvatar(to chrome: inout ChatLoomDrawnRowChrome) {
         guard ChatCompactChrome.fillsPhoto(chatInteraction), isBubbled, (mediaChrome?.avatarInset ?? 0) > 0, let peer else { return }
         let rect = ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: height - bubbleGapDelta, isBubbled: true)
-        _ = ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: firstMessage, frame: rect), to: &chrome)
+        _ = ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: firstMessage, frame: rect), row: self, to: &chrome)
     }
 
     var drawnMediaChrome: ChatLoomDrawnRowChrome {

@@ -188,43 +188,23 @@ enum ChatListFolderDrop {
 }
 
 enum ChatListFolderDrag {
-    static func marks(of avatar: Element, key: String, in view: LoomView) -> [Element] {
-        let suffix = "-" + key
-        let matches: (Element) -> Bool = { $0.style.id.hasPrefix("folder-drag-mark-") && $0.style.id.hasSuffix(suffix) }
-        var row: Element? = avatar
-        while let current = row, current.style.id != key { row = current.parent }
-        guard let row else {
-            return view.elements(where: matches)
-        }
-        var result: [Element] = []
-        var stack: [Element] = [row]
-        while let element = stack.popLast() {
-            guard !element.style.hidden else { continue }
-            if matches(element) { result.append(element) }
-            stack.append(contentsOf: element.children.filter { element.hostsChosenAlternative($0) })
-        }
-        return result
-    }
-
-    static func isReorderableRow(containing element: Element) -> Bool {
-        var current: Element? = element
-        while let node = current {
-            if node.kind == .group, let list = node.parent, list.kind == .forEach, list.style.onMove != nil {
-                return !node.style.moveDisabled && !node.children.contains { $0.style.moveDisabled }
-            }
-            current = node.parent
-        }
-        return false
-    }
+    static func isReorderableRow(containing element: Element) -> Bool { element.canMoveRow }
 
     static func install(on loomView: LoomView, context: any AccountContextProtocol, peer: @escaping (String) -> Peer?) {
         loomView.plugin(ChatListFolderLoomPointer.self)?.candidate = { [weak loomView] point in
-            guard let loomView,
-                  let avatar = loomView.deepestElement(at: point, where: { $0.style.id.hasPrefix("avatar-") }),
-                  let surface = ChatListFolderLoomSurface(view: loomView, element: avatar) else { return nil }
-            let key = String(avatar.style.id.dropFirst("avatar-".count))
-            guard peer(key) != nil, context.layout != .minimisize || !isReorderableRow(containing: avatar) else { return nil }
-            let decorations = marks(of: avatar, key: key, in: loomView).compactMap { ChatListFolderLoomSurface(view: loomView, element: $0) }
+            guard let loomView, let id = loomView.hitID(at: point, where: { $0.hasPrefix("avatar-") }),
+                  let surface = ChatListFolderLoomSurface(view: loomView, id: id) else { return nil }
+            let key = String(id.dropFirst("avatar-".count))
+            guard peer(key) != nil else { return nil }
+            let matches: (String) -> Bool = { $0.hasPrefix("folder-drag-mark-") && $0.hasSuffix("-" + key) }
+            let decorations: [ChatListFolderLoomSurface]
+            if loomView.showsRustRows {
+                guard context.layout != .minimisize || loomView.displayedPart(id: id)?.movable == false else { return nil }
+                decorations = loomView.namedParts(in: key).filter(matches).compactMap { ChatListFolderLoomSurface(view: loomView, id: $0) }
+            } else {
+                guard let avatar = loomView.placement(id: id), context.layout != .minimisize || !avatar.target.canMoveRow else { return nil }
+                decorations = avatar.matchingTargets(inAncestor: key, where: matches).compactMap { ChatListFolderLoomSurface(view: loomView, id: $0.placement(in: loomView).id) }
+            }
             return ChatListFolderLoomPointer.Candidate(avatar: surface, decorations: decorations, eligible: { [weak loomView] in
                 loomView?.window != nil && peer(key) != nil
             }, begin: { [weak loomView] event, candidate in

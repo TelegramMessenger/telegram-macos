@@ -43,3 +43,16 @@ fn removed_ends_and_empty_edits_leave_no_extra_pieces() {
     assert!(edits.remaining(5..i64::MAX).is_empty());
     assert!(edits.remaining(i64::MIN..0).is_empty());
 }
+
+#[test]
+fn removals_keep_original_units_and_protect_surrogate_pairs() {
+    use telegram_preview_ranges::PreviewEdits;
+    let mut text = String::from("a\r\nbcdef");
+    assert!(PreviewEdits::remove(&[], &mut text).is_none());
+    let edits = PreviewEdits::remove(&[1..4, 3..6], &mut text).unwrap();
+    assert_eq!(text, "aef");
+    assert_eq!(edits.original(1..6).as_deref(), Some("\r\nbcd"));
+    let mut emoji = String::from("a😀b");
+    assert!(PreviewEdits::remove(&[1..2], &mut emoji).is_none());
+    assert_eq!(emoji, "a😀b");
+}

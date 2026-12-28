@@ -18,3 +18,8 @@ test "themed rows open the group" {
     tap("102")
     expectCall("ui.publish", args: ["102"])
 }
+
+test "the cards stand in the middle of a wide page" {
+    scenario("wide")
+    expect(element("101").frame.x == 168 && element("101").frame.width == 600)
+}

@@ -29,14 +29,48 @@ test "page and boundary keys move between recipients" {
     expect(highlighted == "peer:100")
 }
 
+test "the field with the chips is the search that typed letters go to" {
+    focus("search")
+    expect(showCaption())
+}
+
+test "a forward cannot go to the previous search result" {
+    scenario("focused")
+    set(isForward: true, multipleSelection: false, searchFocused: true)
+    handle("searchChanged", args: ["https://t.me/ada"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 0)
+    set(items: ["ready": false, "query": "@ada", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada"]]])
+    handle("change", args: ["items"])
+    expectCall("share.selectRecipient", count: 0)
+    handle("clearSearch")
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 0)
+    handle("searchChanged", args: ["https://t.me/ada"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", args: ["recipientDone", "5", "", "", [], "returnKey"], count: 1)
+}
+
+test "a new search cannot mark a previous recipient or send to the chosen ones" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    focus("search")
+    handle("tokenTextChanged", args: ["Alice"])
+    handle("key", args: ["down"])
+    expect(highlighted == "")
+    handle("key", args: ["return"])
+    expect(query == "Alice" && !inDestination())
+    expect(count(tokens) == 1 && tokens[0].id == "400")
+    expectCall("share.submit", count: 0)
+}
+
 test "return in the field with the chips picks the marked recipient or the first one found" {
     handle("togglePeer", args: ["400", "Bob", false, ""])
-    focus("tokenField")
+    focus("search")
     handle("key", args: ["end"])
     handle("key", args: ["up"])
     handle("key", args: ["return"])
     expect(count(tokens) == 2 && tokens[1].id == "300")
-    set(query: "Lab", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:500", "peerId": "500", "title": "Lab Group", "selectable": true]]])
+    set(query: "Lab", items: ["ready": true, "query": "Lab", "rows": [["kind": "peer", "id": "peer:500", "peerId": "500", "title": "Lab Group", "selectable": true]]])
     handle("key", args: ["return", [], true])
     expect(count(tokens) == 2)
     handle("key", args: ["return"])
@@ -50,11 +84,11 @@ test "return in the field with the chips picks the marked recipient or the first
 test "return in the empty field with the chips sends a comment only with the key for sending" {
     handle("togglePeer", args: ["400", "Bob", false, ""])
     type("comment", "Have a look")
-    focus("tokenField")
-    handle("fieldKey", args: ["return", "tokenField", false])
+    focus("search")
+    handle("fieldKey", args: ["return", "search", false])
     handle("key", args: ["return"])
     expectCall("share.submit", count: 0)
-    handle("fieldKey", args: ["return", "tokenField", true])
+    handle("fieldKey", args: ["return", "search", true])
     handle("key", args: ["return"])
     expectCall("share.submit", count: 1)
 }
@@ -62,7 +96,7 @@ test "return in the empty field with the chips sends a comment only with the key
 test "return in the field with the chips picks nobody once the last chip is gone" {
     handle("togglePeer", args: ["400", "Bob", false, ""])
     handle("togglePeer", args: ["400", "Bob", false, ""])
-    focus("tokenField")
+    focus("search")
     handle("key", args: ["return"])
     expect(count(tokens) == 0)
     expectCall("share.submit", count: 0)
@@ -131,6 +165,8 @@ test "topics and community chats are filtered by the query in the document" {
     expect(count(listRows()) == 2)
     set(query: "lab")
     expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
+    handle("moveHighlight", args: [1])
+    expect(highlighted == "topic:2")
     set(query: "notes ")
     expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
     set(query: "дфи")
@@ -203,10 +239,28 @@ test "folder tabs preserve custom emoji, the animation setting and plain titles"
     expect(folderId == 3)
 }
 
+test "Return in a new folder opens its first chat even when the previous mark is in both lists" {
+    set(isForward: true, multipleSelection: false, selectTopics: false, hasFolders: true,
+        foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    key("end")
+    expect(highlighted == "peer:400")
+    tap("tab.folders.1")
+    handle("change", args: ["items"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", args: ["recipientDone", "100", "", "", [], "returnKey"], count: 1)
+}
+
 test "the first available folder replaces a stale selection" {
-    set(folderId: 42, foldersData: ["ready": true, "folders": [["id": 3], ["id": 7]]])
+    handle("togglePeer", args: ["300", "Ada", true, ""])
+    key("end")
+    set(folderId: 42, shownFolder: 42, foldersData: ["ready": true, "folders": [["id": 3], ["id": 7]]])
     handle("change", args: ["foldersData"])
     expect(folderId == 3)
+    handle("change", args: ["items"])
+    expect(highlighted == "" && count(tokens) == 1 && tokens[0].id == "300")
+    key("down")
+    handle("change", args: ["items"])
+    expect(highlighted == "peer:100")
     set(folderId: 7)
     handle("change", args: ["foldersData"])
     expect(folderId == 7)
@@ -281,6 +335,21 @@ test "a comment that came with the link, was sent or stays behind a forum closes
     expectCall("ui.confirm", count: 0)
 }
 
+test "up and down move between lines of a comment and still pick chats on one line" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    type("comment", "First line\nSecond")
+    focus("comment")
+    handle("key", args: ["up"])
+    handle("key", args: ["down"])
+    set(comment: "A long comment that wraps onto the next line without a line break in the text")
+    handle("key", args: ["up"])
+    expectCall("ui.pass", count: 3)
+    expect(highlighted == "")
+    set(comment: "Short")
+    handle("key", args: ["down"])
+    expect(highlighted == "peer:100")
+}
+
 test "return in the comment sends to the recipient picked with the keyboard" {
     handle("moveHighlight", args: [1])
     handle("moveHighlight", args: [1])
@@ -296,7 +365,7 @@ test "return in the comment sends to the recipient picked with the keyboard" {
 
 test "return in the comment sends to the picked chats and adds none of the found ones" {
     handle("togglePeer", args: ["300", "Lab Group", false, ""])
-    set(query: "Design", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])
+    set(query: "Design", items: ["ready": true, "query": "Design", "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])
     type("comment", "For the group only")
     focus("comment")
     key("return")
@@ -342,15 +411,42 @@ test "formatting a supplied comment asks before closing until the formatting is 
     expectCall("ui.done", args: [false], count: 1)
 }
 
+test "a reply opens one chat without offering Select or a comment" {
+    set(multipleSelection: false, mutableSelection: false)
+    menu("peer:400")
+    expectCall("ui.menu", count: 0)
+    handle("rowMenu", args: ["peer:400"])
+    expect(!multipleSelection && count(tokens) == 0)
+    expect(!element("comment").exists && !element("sendButton").exists)
+    tap("peer:300")
+    expectCall("share.selectRecipient", args: ["recipientDone", "300", "", "", [], "rowAction"], count: 1)
+}
+
 test "a forward sends to the chat that is tapped, and Select starts a choice of several with a comment" {
     set(isForward: true, multipleSelection: false)
     expect(!element("heading").exists || element("peer:400").frame.height == 56)
     tap("peer:400")
     expectCall("share.selectRecipient", count: 1)
     set(submitting: false)
+    menu("peer:400")
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Select", "id": "peer:400", "icon": "menu_select_messages"]]], count: 1)
     handle("rowMenu", args: ["peer:400"])
     expect(multipleSelection && count(tokens) == 1 && tokens[0].id == "400")
+    tap("peer:300")
+    expect(count(tokens) == 2 && tokens[1].id == "300")
     expect(element("comment").exists && element("sendButton").exists)
+}
+
+test "Select starts a new recipient list without the keyboard mark from before search" {
+    set(isForward: true, multipleSelection: false)
+    key("end")
+    expect(highlighted == "peer:400")
+    handle("searchFocus", args: [true])
+    handle("rowMenu", args: ["peer:300"])
+    focus("search")
+    handle("key", args: ["return"])
+    expect(count(tokens) == 1 && tokens[0].id == "300")
+    expectCall("share.submit", count: 1)
 }
 
 test "sharing keeps its own recipients and adds no forward heading" {
@@ -374,6 +470,19 @@ test "a choice with a secret chat can't be scheduled" {
     expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 2)
 }
 
+test "scheduling asks about the only recipient, and about no one when there are several" {
+    set(multipleSelection: true, items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "400", "peerId": "400", "kind": "peer", "title": "Bob", "tokenTitle": "Bob", "selectable": true, "countsTowardLimit": false],
+        ["id": "500", "peerId": "500", "kind": "peer", "title": "Ann", "tokenTitle": "Ann", "selectable": true, "countsTowardLimit": false]
+    ]])
+    handle("open", args: ["400"])
+    handle("sendMenu", args: ["schedule"])
+    expectCall("share.pickScheduleDate", args: ["schedulePicked", "400"])
+    handle("open", args: ["500"])
+    handle("sendMenu", args: ["schedule"])
+    expectCall("share.pickScheduleDate", args: ["schedulePicked", "0"])
+}
+
 test "escape clears the recipient search before the box closes" {
     set(query: "Lab")
     handle("key", args: ["escape"])
@@ -381,4 +490,11 @@ test "escape clears the recipient search before the box closes" {
     expectCall("ui.pass", count: 0)
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
+}
+
+test "in a window narrower than the picker it is as wide as the window" {
+    handle("windowSize", args: [304, 440])
+    expect(state("modalSize")[0] == 288)
+    handle("windowSize", args: [380, 550])
+    expect(state("modalSize")[0] == 360)
 }

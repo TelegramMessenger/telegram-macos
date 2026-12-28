@@ -39,8 +39,26 @@ NATIVE_TYPE = re.compile(r"(?:NSPasteboard(?:\.PasteboardType)?|NSScreen|NSCurso
 def native_signature(source, match):
     if not NATIVE_TYPE.match(source, match.start()):
         return False
-    prefix = source[source.rfind("\n", 0, match.start()) + 1:match.start()]
-    return NATIVE_SIGNATURE.search(prefix) is not None
+    pos = match.start()
+    line_start = source.rfind("\n", 0, pos) + 1
+    if NATIVE_SIGNATURE.search(source[line_start:pos]) is not None:
+        return True
+    depth = 0
+    i = pos - 1
+    while i >= 0:
+        ch = source[i]
+        if ch in "{};":
+            break
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            if depth == 0:
+                if NATIVE_SIGNATURE.search(source[source.rfind("\n", 0, i) + 1:i + 1]) is not None:
+                    return True
+                break
+            depth -= 1
+        i -= 1
+    return False
 
 
 class Service:
@@ -69,7 +87,7 @@ SERVICES = (
     Service("sharing", "NSSharingService and NSSharingServicePicker", ("NSSharingService",), r"\bNSSharingService(?:Picker)?\b"),
     Service("media-controls", "MPNowPlayingInfoCenter and MPRemoteCommandCenter", ("MPNowPlaying", "MPRemoteCommand"), r"\bMP(?:NowPlaying|RemoteCommand)\w*\b"),
     Service("capture-permissions", "camera and microphone permissions", ("AVCaptureDevice",),
-            r"\bAVCaptureDevice\.(?:authorizationStatus|requestAccess)\b"),
+            r"\bAVCaptureDevice\s*\.\s*(?:authorizationStatus|requestAccess)\b"),
     Service("location", "CLLocationManager", ("CLLocationManager",), r"\bCLLocationManager(?:Delegate)?\b"),
     Service("network", "NWPathMonitor and nw_path_monitor", ("NWPath", "nw_path"), r"\b(?:NWPath|nw_path_)\w*"),
     Service("power", "IOKit power sources and registry lookups", ("IOPS", "IOServiceGetMatchingService"), r"\bIO(?:PS[A-Z]\w*|ServiceGetMatchingService\b)"),

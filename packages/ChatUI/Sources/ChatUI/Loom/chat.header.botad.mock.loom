@@ -89,3 +89,10 @@ scenario "premium" {
         "premium": true, "hasAdId": true,
     ])
 }
+
+scenario "premiumRefused" {
+    library("messages.setSponsoredEnabled", ["error": "failed"])
+    state(panel: [
+        "premium": true, "hasAdId": true,
+    ])
+}

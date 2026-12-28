@@ -22,6 +22,19 @@ test "search survives an outgoing search completing" {
     expect(!element("s2").exists && state("opacity") == 1)
 }
 
+test "a search that is still closing is gone when the page leaves the window" {
+    set(width: 320, height: 600, list: "rows")
+    handle("showSearch", args: ["s1", true])
+    handle("closeSearch", args: [true])
+    expect(element("s1").exists)
+    handle("disappear")
+    expectEvent("release", args: ["s1"])
+    expect(!element("s1").exists)
+    handle("showSearch", args: ["s2", true])
+    advance(300)
+    expect(element("s2").exists)
+}
+
 test "overlay search keeps the list still and retires a closing pane before reopening" {
     set(width: 320, height: 600, list: "rows")
     handle("showSearch", args: ["s1", true, ["searchOverlay": 1]])
@@ -137,8 +150,28 @@ test "contacts in a box start right under the search row and the box buttons clo
     set(width: 364, height: 540, list: "rows", contacts: true, boxed: true)
     expect(element("list.rows").frame.y == 92)
     expect(element("list.rows").frame.height == 448)
+    handle("appeared")
+    expectEvent("focus", count: 1)
     handle("cancel")
     expectCall("ui.open", args: ["contacts.add"])
     handle("primary")
     expectCall("ui.done")
+}
+
+test "only the contacts box has the sort button, and it changes the stored order" {
+    set(contacts: true)
+    handle("willAppear")
+    expect(sortButton.hidden)
+    handle("skinChanged", args: [["searchOverlay": 1], true])
+    expect(!sortButton.hidden && sortButton.image == "theme:td_contacts_alphabet:grayIcon")
+    handle("rightButton")
+    expectCall("settings.set", args: ["contacts.by_name", true])
+    set(byName: true)
+    handle("change", args: ["byName"])
+    expect(sortButton.image == "theme:td_contacts_online:grayIcon")
+    handle("rightButton")
+    expectCall("settings.set", args: ["contacts.by_name", false])
+    set(contacts: false)
+    handle("skinChanged", args: [["searchOverlay": 1], true])
+    expect(sortButton.hidden)
 }

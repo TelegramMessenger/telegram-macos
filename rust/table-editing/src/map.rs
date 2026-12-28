@@ -24,6 +24,7 @@ pub struct TableMap<Id> {
     anchors: Vec<Anchor<Id>>,
     owners: Vec<Option<usize>>,
     well_formed: bool,
+    max_rowspan: usize,
 }
 
 impl<Id: Clone> TableMap<Id> {
@@ -32,6 +33,7 @@ impl<Id: Clone> TableMap<Id> {
         let mut owners = vec![None; rows * columns];
         let mut anchors = Vec::new();
         let mut clamped = false;
+        let mut max_rowspan = 1;
         let filled = if columns == 0 { &[] } else { table.rows.as_slice() };
         for (row, cells) in filled.iter().enumerate() {
             let mut column = 0;
@@ -46,6 +48,7 @@ impl<Id: Clone> TableMap<Id> {
                 let asked = (cell.colspan.max(1), cell.rowspan.max(1));
                 let colspan = asked.0.min((columns - column) as i64) as usize;
                 let rowspan = asked.1.min((rows - row) as i64) as usize;
+                max_rowspan = max_rowspan.max(rowspan);
                 clamped |= asked != (colspan as i64, rowspan as i64);
                 for covered in row..row + rowspan {
                     let start = covered * columns + column;
@@ -56,7 +59,7 @@ impl<Id: Clone> TableMap<Id> {
             }
         }
         let well_formed = !clamped && owners.iter().all(Option::is_some);
-        Self { rows, columns, anchors, owners, well_formed }
+        Self { rows, columns, anchors, owners, well_formed, max_rowspan }
     }
 
     pub fn rows(&self) -> usize {
@@ -123,7 +126,10 @@ impl<Id: Clone> TableMap<Id> {
         let mut current = rect;
         loop {
             let mut next = current;
-            for anchor in &self.anchors {
+            let earliest = current.top.saturating_sub((self.max_rowspan - 1) as i64);
+            let start = self.anchors.partition_point(|anchor| (anchor.row as i64) < earliest);
+            let end = self.anchors.partition_point(|anchor| anchor.row as i64 <= current.bottom);
+            for anchor in &self.anchors[start.min(end)..end] {
                 let (top, left) = (anchor.row as i64, anchor.column as i64);
                 let bottom = top + anchor.rowspan as i64 - 1;
                 let right = left + anchor.colspan as i64 - 1;

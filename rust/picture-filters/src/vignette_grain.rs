@@ -13,8 +13,7 @@ struct GrainState {
     bottom_right: [f32; 2],
     top_left: [f32; 2],
     top_right: [f32; 2],
-    known_point: [[f32; 2]; CACHE_SIZE],
-    known_gradient: [[f32; 2]; CACHE_SIZE],
+    gradients: Box<[([f32; 2], [f32; 2])]>,
 }
 
 impl GrainState {
@@ -25,8 +24,7 @@ impl GrainState {
             bottom_right: [0.0; 2],
             top_left: [0.0; 2],
             top_right: [0.0; 2],
-            known_point: [[f32::NAN; 2]; CACHE_SIZE],
-            known_gradient: [[0.0; 2]; CACHE_SIZE],
+            gradients: vec![([f32::NAN; 2], [0.0; 2]); CACHE_SIZE].into_boxed_slice(),
         }
     }
 
@@ -42,8 +40,9 @@ impl GrainState {
         } else {
             0
         };
-        if self.known_point[slot] == point {
-            return self.known_gradient[slot];
+        let cached = &mut self.gradients[slot];
+        if cached.0 == point {
+            return cached.1;
         }
         let lx = (point[0] + 0.5) / 256.0;
         let ly = (point[1] + 0.5) / 256.0;
@@ -53,8 +52,7 @@ impl GrainState {
         let p0 = seed;
         let p1 = seed * 1.2154_f32;
         let gradient = [(p0 - p0.floor()) * 8.0 - 5.0, (p1 - p1.floor()) * 8.0 - 5.0];
-        self.known_point[slot] = point;
-        self.known_gradient[slot] = gradient;
+        *cached = (point, gradient);
         gradient
     }
 

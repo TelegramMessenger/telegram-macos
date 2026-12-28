@@ -7,7 +7,6 @@ import PlatformServices; import FoundationUtils; import Colors
 
 public enum LoomTooltip {
     static let screenId = "app.tooltip"
-    static let canvas = NSSize(width: 1000, height: 1000)
 
     #if DEBUG
     public static var onShow: ((InteractionContentAnchor.Region, String, LoomTextAlignment) -> Void)?
@@ -35,7 +34,7 @@ public enum LoomTooltip {
         if let existing, let current = existing.loom, current.superview === content {
             (tooltip, loom) = (existing, current)
         } else {
-            guard let fresh = makeView() else { return }
+            guard let fresh = makeView(in: content.bounds) else { return }
             (tooltip, loom) = (TooltipSession(loom: fresh), fresh)
             active.setObject(tooltip, forKey: window)
         }
@@ -51,16 +50,16 @@ public enum LoomTooltip {
             ("reduced", Value.bool(Platform.current.accessibility.reduceMotion)), ("text", .string(text)), ("spans", .null),
             ("markdown", .bool(markdown)), ("button", .string(button?.0 ?? "")), ("maxWidth", .double(Double(maxWidth))),
             ("align", .string(alignment == .leading ? "left" : alignment == .trailing ? "right" : "center")),
-        ] { loom.runtime.set(slot, value) }
+        ] { loom.set(slot, value) }
         if loom.superview !== content { content.addSubview(loom) }
         else if unparks, content.subviews.last !== loom { content.addSubview(loom, positioned: .above, relativeTo: nil) }
         tooltip.anchorRect = { [weak anchor, weak content, rect = region.rect] in anchor.flatMap { view in (view.window as? HandlerWindow).map { ($0, view.convert(rect, to: content)) } } }
         tooltip.place(animated: reused)
         if unparks { loom.isHidden = false }
-        if !reused { loom.runtime.set("shown", .bool(true)); loom.updateNow() }
+        if !reused { loom.set("shown", .bool(true)); loom.updateNow() }
         updateText { [weak tooltip] text in
             guard let tooltip, tooltip.generation == generation, let loom = tooltip.loom, loom.superview != nil, !tooltip.isClosing, !tooltip.isParked else { return false }
-            loom.runtime.set("text", .string(text))
+            loom.set("text", .string(text))
             tooltip.place(animated: false)
             return true
         }
@@ -83,13 +82,12 @@ public enum LoomTooltip {
         (InputDataUIHooks.loomEnvironment(theme)?.refreshTheme()).map { LoomSkinHost.style?(screenId, $0, .bundled) ?? $0 }
     }
 
-    private static func makeView() -> LoomView? {
+    private static func makeView(in bounds: NSRect) -> LoomView? {
         guard let document, let context = context(theme) else { return nil }
-        let loom = LoomView(document: document, context: context, initialState: [:], frame: NSRect(origin: .zero, size: canvas), trust: .app)
+        let loom = LoomView(document: document, context: context, frame: bounds, trust: .app)
         loom.backgroundToken = "clear"
         loom.clipsContent(false)
         loom.acceptsFocus = false
-        loom.structuralAnimation = 0
         return loom
     }
 }
@@ -143,17 +141,19 @@ private final class TooltipSession {
 
     func place(animated: Bool) {
         guard let loom, let content = loom.superview, let (window, target) = anchorRect?() else { return }
-        loom.setFrameSize(LoomTooltip.canvas)
+        let bounds = content.bounds
+        loom.set("viewport", ["width": .double(bounds.width), "height": .double(bounds.height)])
+        loom.setFrameSize(bounds.size)
         let natural = LoomMenuLayout.naturalSize(loom)
         let size = NSSize(width: ceil(natural.width), height: ceil(natural.height))
-        let pointer = pointsAtMouse ? window.pointerLocation.x : target.midX
-        _ = loom.runtime.handle("place", [.record(LoomRecord([
-            "midX": .double(Double(target.midX)), "maxY": .double(Double(content.isFlipped ? -target.minY : target.maxY)), "offset": .double(Double(offset)),
-            "pointer": .double(Double(pointer)), "windowWidth": .double(Double(window.frame.width)), "scale": .double(Double(System.backingScale)),
-        ])), .double(Double(size.width))])
-        guard case let .record(placement)? = loom.runtime.value(of: "placement") else { return }
+        let pointer = pointsAtMouse ? content.convert(window.pointerLocation, from: nil).x : target.midX
+        loom.dispatch("place", [[
+            "midX": .double(target.midX - bounds.minX), "maxY": .double(content.isFlipped ? bounds.maxY - target.minY : target.maxY - bounds.minY),
+            "anchorHeight": .double(target.height), "pointer": .double(pointer - bounds.minX), "offset": .double(offset), "scale": .double(System.backingScale)
+        ], .double(size.width)])
+        guard case let .record(placement)? = loom.value(of: "placement") else { return }
         let y = placement["y"]?.asDouble ?? 0
-        let frame = NSRect(x: placement["x"]?.asDouble ?? 0, y: content.isFlipped ? -y - size.height : y, width: size.width, height: size.height)
+        let frame = NSRect(x: bounds.minX + (placement["x"]?.asDouble ?? 0), y: content.isFlipped ? bounds.maxY - y - size.height : bounds.minY + y, width: size.width, height: size.height)
         loom.setFrameSize(size)
         loom.updateNow()
         let duration = placement["duration"]?.asDouble ?? 0
@@ -187,7 +187,7 @@ private final class TooltipSession {
         guard animated else { return finish() }
         let work = DispatchWorkItem { [weak self] in self?.finish() }
         closing = work
-        loom.runtime.set("shown", .bool(false))
+        loom.set("shown", .bool(false))
         loom.updateNow()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
@@ -203,7 +203,7 @@ private final class TooltipSession {
         loom.isHidden = true
         isParked = true
         #endif
-        loom.runtime.set("shown", .bool(false))
+        loom.set("shown", .bool(false))
         loom.updateNow()
     }
 }

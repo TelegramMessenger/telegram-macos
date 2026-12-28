@@ -198,8 +198,7 @@ final class AccessibilityTests: XCTestCase {
         for child in children { XCTAssertTrue(child.accessibilityPerformPress()) }
         XCTAssertEqual(events, ["accept", "revoke"])
 
-        view.runtime.set("shown", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("shown", .bool(false))
         XCTAssertFalse(row.isAccessibilitySelectorAllowed(press))
         XCTAssertFalse(row.accessibilityPerformPress())
         XCTAssertFalse(row.accessibilityPerformShowMenu())
@@ -221,15 +220,13 @@ final class AccessibilityTests: XCTestCase {
         view.lazyMargin = 0.25
         let filler = (0..<40).map { Value.record(["id": .string("filler-\($0)")]) }
         let review: Value = .record(["id": "review", "proxy": true])
-        view.runtime.set("rows", .list(filler + [review]))
-        view.updateNow()
+        view.setAndUpdate("rows", .list(filler + [review]))
         XCTAssertNil(view.element(id: "review"))
 
         var includesReview = true
         var model: NSObject? = NSObject()
         view.accessibilityRowProxyPolicy = { ("review", includesReview, model) }
-        view.runtime.set("rows", .list(filler + [review, .record(["id": "new-tail"])]))
-        view.updateNow()
+        view.setAndUpdate("rows", .list(filler + [review, .record(["id": "new-tail"])]))
         let proxy = try XCTUnwrap(element(view, "Review") as? LoomAccessibilityElement)
         let scroll = try XCTUnwrap(view.element(id: "scroll"))
         XCTAssertFalse(proxy.accessibilityFrame().isEmpty)
@@ -261,8 +258,7 @@ final class AccessibilityTests: XCTestCase {
         }
         view.trust = .app
         model = nil
-        view.runtime.set("rows", .list(filler))
-        view.updateNow()
+        view.setAndUpdate("rows", .list(filler))
         XCTAssertNil(element(view, "Review"))
         XCTAssertFalse(replacement.accessibilityPerformPress())
     }
@@ -509,21 +505,21 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue(sounds.accessibilityPerformPress())
         XCTAssertEqual(events.first?.0, "toggle")
         XCTAssertEqual(events.first?.1, [.string("sounds")])
-        view.runtime.set("on", .bool(false)); view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         XCTAssertTrue(element(view, "Sounds") === sounds)
         XCTAssertEqual(sounds.accessibilityValue() as? NSNumber, 0)
-        view.runtime.set("picked", .int(0)); view.updateNow()
+        view.setAndUpdate("picked", .int(0))
         XCTAssertEqual(element(view, "Mode, Language")?.accessibilityValue() as? NSNumber, 1)
-        XCTAssertTrue(element(view, "Locked")!.accessibilityPerformPress())
+        XCTAssertTrue(try XCTUnwrap(element(view, "Locked")).accessibilityPerformPress())
         XCTAssertEqual(events.last?.0, "disabled")
 
-        XCTAssertTrue(element(view, "Learn more")!.accessibilityPerformPress())
+        XCTAssertTrue(try XCTUnwrap(element(view, "Learn more")).accessibilityPerformPress())
         XCTAssertEqual(events.last?.1, [.string("https://telegram.org")])
-        let links = (element(view, "Read this and that.")!.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        let links = (try XCTUnwrap(element(view, "Read this and that.")).accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
         XCTAssertEqual(links.map { $0.accessibilityLabel() }, ["this", "that"])
-        XCTAssertTrue(links[1].accessibilityPerformPress())
+        XCTAssertTrue(try XCTUnwrap(links.dropFirst().first).accessibilityPerformPress())
         XCTAssertEqual(events.last?.1, [.string("b")])
-        let lang = element(view, "General, Language")!
+        let lang = try XCTUnwrap(element(view, "General, Language"))
         XCTAssertTrue(lang.accessibilityPerformShowMenu())
         XCTAssertEqual(events.last?.0, "menu")
         XCTAssertEqual(events.last?.1, [.string("lang")])

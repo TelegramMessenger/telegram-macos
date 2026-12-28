@@ -3,6 +3,7 @@ import argparse
 import base64
 import glob
 import json
+import math
 import os
 import socket
 import sys
@@ -32,21 +33,40 @@ def send(payload, timeout):
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.settimeout(timeout)
     try:
-        client.connect(info["socket"])
-    except OSError as error:
-        sys.exit("tgdev: cannot connect to %s (%s). Is the app running with Dev Inspector on?" % (info["socket"], error))
-    client.sendall((json.dumps(payload) + "\n").encode())
-    chunks = []
-    while True:
-        chunk = client.recv(1 << 16)
-        if not chunk:
-            break
-        chunks.append(chunk)
-    client.close()
+        try:
+            client.connect(info["socket"])
+        except OSError as error:
+            sys.exit("tgdev: cannot connect to %s (%s). Is the app running with Dev Inspector on?" % (info["socket"], error))
+        client.sendall((json.dumps(payload) + "\n").encode())
+        chunks = []
+        while True:
+            chunk = client.recv(1 << 16)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        client.close()
     data = b"".join(chunks)
     if not data:
         sys.exit("tgdev: empty response")
     return json.loads(data)
+
+
+def finite_float(value):
+    try:
+        number = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("expected a finite number") from error
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError("expected a finite number")
+    return number
+
+
+def parse_point(value):
+    parts = value.split(",")
+    if len(parts) != 2:
+        raise argparse.ArgumentTypeError("expected x,y")
+    return [finite_float(parts[0]), finite_float(parts[1])]
 
 
 def target(args, payload):
@@ -57,8 +77,7 @@ def target(args, payload):
     if getattr(args, "axid", None):
         payload["axid"] = args.axid
     if getattr(args, "point", None):
-        x, y = args.point.split(",")
-        payload["point"] = [float(x), float(y)]
+        payload["point"] = args.point
     return payload
 
 
@@ -78,7 +97,7 @@ def main():
         if element:
             p.add_argument("--id", help="Loom element id")
             p.add_argument("--axid", help="view accessibility identifier")
-            p.add_argument("--point", help="x,y in window points, origin top-left")
+            p.add_argument("--point", type=parse_point, help="x,y in window points, origin top-left")
         return p
 
     command("ping", "check the connection", window=False)
@@ -125,18 +144,18 @@ def main():
     p = command("type", "type text (needs Allow Input)")
     p.add_argument("text")
     p = command("scroll", "scroll at an element or point (needs Allow Input)", element=True)
-    p.add_argument("--dy", type=float, default=0, help="points; negative scrolls content down")
-    p.add_argument("--dx", type=float, default=0)
+    p.add_argument("--dy", type=finite_float, default=0, help="points; negative scrolls content down")
+    p.add_argument("--dx", type=finite_float, default=0)
     p = command("fling", "trackpad fling with finger and momentum phases at an element or point, default the window center (needs Allow Input)", element=True)
     p.add_argument("--direction", choices=["up", "down"], default="up", help="up reveals older content above")
-    p.add_argument("--velocity", type=float, default=8000, help="momentum start speed in points per second")
-    p.add_argument("--finger", type=float, default=80, help="finger phase in ms")
-    p.add_argument("--hz", type=float, default=120, help="event rate")
-    p.add_argument("--decay", type=float, default=0.9967, help="momentum velocity factor per ms")
-    p.add_argument("--stop", type=float, default=30, help="momentum ends below this speed, points per second")
-    p.add_argument("--delay", type=float, default=0, help="ms before the first event; a fling that starts during another one interrupts it")
+    p.add_argument("--velocity", type=finite_float, default=8000, help="momentum start speed in points per second")
+    p.add_argument("--finger", type=finite_float, default=80, help="finger phase in ms")
+    p.add_argument("--hz", type=finite_float, default=120, help="event rate")
+    p.add_argument("--decay", type=finite_float, default=0.9967, help="momentum velocity factor per ms")
+    p.add_argument("--stop", type=finite_float, default=30, help="momentum ends below this speed, points per second")
+    p.add_argument("--delay", type=finite_float, default=0, help="ms before the first event; a fling that starts during another one interrupts it")
     p.add_argument("--sample", action="store_true", help="also sample the scroll's presented rows each event tick until --settle ms after the last event")
-    p.add_argument("--settle", type=float, default=700, help="ms of sampling after the last event")
+    p.add_argument("--settle", type=finite_float, default=700, help="ms of sampling after the last event")
     p.add_argument("--probe", help="with --sample, also sample layers whose class or owning view class contains one of these comma-separated names, e.g. AvatarImageLayer,ChatHistoryStickView")
     p.add_argument("--events", help="write the event log and samples as JSON to this file")
     p = command("mock", "list, open or reload a mockup from the checkout's mockups/ folder", window=False)

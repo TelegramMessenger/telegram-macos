@@ -92,8 +92,10 @@ extension LoomAppDataWrite: AppDataOperation {
             if rawRights != .null {
                 let fields = ["changeInfo", "manageLinkedPeers", "banUsers", "addAdmins"]
                 guard case let .record(rights) = rawRights, rights.count == fields.count, fields.allSatisfy({ key in
-                    if case .bool? = rights[key] { return true }
-                    return false
+                    switch rights[key] {
+                    case .bool?, .null?: return true
+                    default: return false
+                    }
                 }) else { return nil }
             }
             return [.string(id), .string(member), rawRights]
@@ -154,7 +156,7 @@ extension LoomAppDataWrite: AppDataOperation {
             else if let text = LoomAppData.text(rawTitle, limit: 512), !text.isEmpty, text.utf16.count <= 128 { title = .string(text) }
             else { return nil }
             let icon: Value
-            if rawIcon == .null || rawIcon == "" { icon = .null }
+            if rawIcon == .null || rawIcon == "" { icon = rawIcon }
             else if let raw = LoomAppData.integer(rawIcon) { icon = .string(String(raw)) }
             else { return nil }
             let hidden: Value

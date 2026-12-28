@@ -232,9 +232,6 @@ component StoryStreamReaction(b) {
         Text(b.text).font(size: 10, weight: "bold", design: "rounded").color("#ffffff").lineLimit(1).margin(leading: 28.5, top: 3)
     }.frame(width: b.w, height: b.h).background("#ffac04").cornerRadius(8)
 }
-component StoryHeaderRuns(spans, size) {
-    MeasuredText(spans: spans).font(size: size)
-}
 component StoryTemperature(spans) {
     Text(spans: spans).monospaced("digits").lineLimit(1).accessibility(role: "none")
 }
@@ -501,8 +498,7 @@ component StoryNextButton(title, image, width, height, enabled = true) {
 }
 component StoryRecordingClock(text) {
     ZStack(alignment: .center) {
-        Label(text, role: "largeTitle", tone: "onColor")
-            .textAlign(.center).lineLimit(1)
+        Text(text).font(size: 21).monospaced("digits").lineHeight(points: 28).color("white").lineLimit(1).accessibility(role: "staticText")
     }.frame(width: 68.0, height: 28.0).background("#ff3b30").cornerRadius(4)
 }
 component StoryEditorBackdrop(width, height) {

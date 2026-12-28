@@ -153,17 +153,9 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
             }.open(context, from: call)
         }
         save = { selection, sending in
-            let edit = store.edit, privacy = context.engine.privacy, chosen = edit.changes(selection), row = kind.rawValue
+            let edit = store.edit, chosen = edit.changes(selection)
             if chosen.isEmpty { return }
-            sending.change(row) { [weak sending] now in
-                let changes = edit.changes(selection, now: now)
-                if changes.global != nil { sending?.edit(row) { $0 = edit.changes(selection, global: $0).global ?? $0 } }
-                return [changes.discovery.map { privacy.updatePhoneNumberDiscovery(value: $0) },
-                        changes.settings.map { privacy.updateSelectiveAccountPrivacySettings(type: kind.update, settings: $0) },
-                        changes.calls.map { privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: $0) }].compactMap { $0 }
-            }
-            context.privacyStore?.updatePrivacySettings { $0.apply(edit.changes(selection, now: $0), to: kind) }
-            context.privacyStore?.refreshPrivacy()
+            sending.change(kind.rawValue, [(kind.path, kind.update), (\.voiceCallsP2P, .voiceCallsP2P)]) { $0.apply(edit.changes(selection, now: $0), to: kind) }
             if chosen.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
                 Analytics.shared.send(AnalyticsEvents.settingsChange(change))
             }

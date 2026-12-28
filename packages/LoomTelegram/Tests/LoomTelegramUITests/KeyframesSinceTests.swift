@@ -21,16 +21,13 @@ final class KeyframesSinceTests: XCTestCase {
         }
         """, 40, 40)
         let start = CACurrentMediaTime() - 0.6
-        view.runtime.set("t0", .double(start))
-        view.updateNow()
+        view.setAndUpdate("t0", .double(start))
         let first = try spin(view)
         let a = try XCTUnwrap(first.animation(forKey: "loom.kf.rotation"))
         XCTAssertEqual(a.beginTime, first.convertTime(start, from: nil), accuracy: 1e-9)
         XCTAssertEqual(a.fillMode, .backwards)
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
+        view.setAndUpdate("on", .bool(true))
         let again = try spin(view)
         XCTAssertEqual(try XCTUnwrap(again.animation(forKey: "loom.kf.rotation")).beginTime, again.convertTime(start, from: nil), accuracy: 1e-9)
     }

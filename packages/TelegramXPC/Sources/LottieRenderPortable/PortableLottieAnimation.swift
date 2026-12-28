@@ -2,6 +2,7 @@ import BoundedInflateNative
 import Foundation
 import LottieRenderCore
 import LottieRenderHelper
+import TelegramRust
 import TLottieNative
 
 package final class PortableLottieAnimation: LottieAnimationRendering {
@@ -53,8 +54,16 @@ package final class PortableLottieAnimation: LottieAnimationRendering {
     }
 
     private func painted() -> [UInt8] {
-        var painter = LottieKeyPathColors(json)
-        return painter.apply(colors)
+        var input: [UInt8] = []
+        func add(_ value: UInt64) { input += stride(from: 0, to: 64, by: 8).map { UInt8(truncatingIfNeeded: value >> $0) } }
+        add(UInt64(colors.count))
+        for color in colors {
+            for component in [color.red, color.green, color.blue] { add(Double(component).bitPattern) }
+            add(UInt64(color.keyPath.utf8.count))
+            input += color.keyPath.utf8
+        }
+        input += json
+        return telegram_sticker_key_paths(0, input, input.count).bytes ?? json
     }
 }
 

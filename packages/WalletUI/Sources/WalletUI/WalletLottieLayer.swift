@@ -4,7 +4,7 @@ import LoomUI
 import LottiePlayer
 import PlatformServices
 
-final class WalletLottieLayer: LoomLayerProvider {
+final class WalletLottieLayer: LoomSlotLayer {
     private static let lock = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let gram = Bundle.module.url(forResource: "GramDiamondLight", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let staking = Bundle.module.url(forResource: "WalletStakingOk", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
@@ -17,23 +17,23 @@ final class WalletLottieLayer: LoomLayerProvider {
         layer.contentsGravity = .resize
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        let lock = element.style.image == "walletCommentLock", gram = element.style.image == "walletGramDiamond"
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        let lock = slot.image == "walletCommentLock", gram = slot.image == "walletGramDiamond"
         guard size.width > 0, size.height > 0, let data = gram ? Self.gram : lock ? Self.lock : Self.staking else { return }
         let policy: LottiePlayPolicy
         if lock {
-            guard case let .record(frames) = element.style.playback,
+            guard case let .record(frames) = slot.playback,
                   let first = frames["first"]?.asInt.flatMap(Int32.init(exactly:)),
                   let start = frames["start"]?.asInt.flatMap(Int32.init(exactly:)),
                   let end = frames["end"]?.asInt.flatMap(Int32.init(exactly:)),
                   0 <= start, start <= first, first <= end, end <= 29 else { return }
             policy = .loopAt(firstStart: first, range: start ... end)
-        } else if gram, case let .record(state) = element.style.embedState, state["loops"] == true {
+        } else if gram, case let .record(state) = slot.embedState, state["loops"] == true {
             policy = .loop
         } else {
-            policy = element.style.image == "walletStakingOk:still" ? .framesCount(1) : .onceEnd
+            policy = slot.image == "walletStakingOk:still" ? .framesCount(1) : .onceEnd
         }
-        let tint = theme.color(element.style.tint, default: "accent")
+        let tint = theme.color(slot.tint, default: "accent")
         let backing = scale.animationScale
         if let current, current == (size, backing, policy, tint) { return }
         current = (size, backing, policy, tint)

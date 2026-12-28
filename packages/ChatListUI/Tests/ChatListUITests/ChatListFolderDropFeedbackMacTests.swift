@@ -20,18 +20,18 @@ final class DragFeedbackMacTests: XCTestCase {
         view.updateNow()
         let targets = ChatListFolderLoomTargets(view: view)
         targets.update([("row", ["icon", "badge", "title"])])
-        let row = try XCTUnwrap(targets.row("row"))
-        let contents = try XCTUnwrap(targets.contents("row"))
-        let images = try contents.map { content -> CGImage in
-            try XCTUnwrap(content.snapshot(scale: 2))
-        }
+        let row = try XCTUnwrap(targets.row("row")), contents = try XCTUnwrap(targets.contents("row"))
         let overlay = ChatListFolderDropOverlay(frame: view.bounds, theme: view.theme)
         view.addSubview(overlay.view)
-        let highlight = ChatListFolderDropHighlight(overlay: overlay)
+        let highlight = ChatListFolderDropHighlight(overlay: overlay), images = try contents.map { try XCTUnwrap($0.snapshot(scale: 2)) }
         let feedback = ChatListFolderDropFeedback(filterId: 1, row: row, contents: contents, overlay: overlay,
                                                  appearance: (NSObject(), true, { [(images[0], images[1], images[2]), (images[1], images[1], images[1]), (images[2], images[0], images[2])] }), highlight: highlight)
         feedback.update(scale: 1.5, selected: true, offset: 5)
-        let layers = try ["icon", "badge", "title"].map { id in try XCTUnwrap(view.element(id: id)?.renderObject as? CALayer) }
+        let layers = try ["icon", "badge", "title"].flatMap { id in
+            let parts = view.showsRustRows ? view.attachmentLayers(id: id) : [try XCTUnwrap(view.attachmentLayer(id: id))]
+            XCTAssertFalse(parts.isEmpty)
+            return parts
+        }
         XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) == true })
         feedback.remove()
         XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) != true })

@@ -23,26 +23,6 @@ extension StarGift.UniqueGift {
 }
 
 enum SelectColorStatusUpdate {
-    static func accountUpdateSignals(
-        context: any AccountContextProtocol,
-        peer: EnginePeer,
-        nameColor: PeerColor,
-        backgroundEmojiId: Int64?,
-        profileColor: PeerNameColor?,
-        profileBackgroundEmojiId: Int64?,
-        emojiStatus: PeerEmojiStatus?,
-        emojiStatusGift: StarGift.UniqueGift?
-    ) -> [Signal<Never, SelectColorSaveError>] {
-        [
-            context.engine.accountData.updateNameColorAndEmoji(
-                nameColor: nameColor.getUpdate(backgroundEmojiId),
-                profileColor: profileColor,
-                profileBackgroundEmojiId: profileBackgroundEmojiId
-            ) |> ignoreValues |> mapError { _ in .generic },
-            request(context: context, peer: peer, status: emojiStatus, gift: emojiStatusGift),
-        ]
-    }
-
     static func request(context: any AccountContextProtocol, peer: EnginePeer, status: PeerEmojiStatus?, gift: StarGift.UniqueGift?) -> Signal<Never, SelectColorSaveError> {
         guard status != peer.emojiStatus else { return .complete() }
         let engine = context.engine

@@ -13,6 +13,15 @@ test "a viewer search waits for the server before it says nothing was found" {
     expect(contains(element("emptySearch").text, "No Results Found") && contains(element("emptySearch").text, "\"harbour\""))
 }
 
+test "the viewer list loads before it says that nobody is in it" {
+    set(story: [...story, "channel": false, "timestamp": 86400, "expiresAt": 86401, "views": ["seen": 12]], page: ["rows": [], "loaded": 0, "total": 12, "pending": true])
+    expect(element("loading").exists && !element("empty").exists)
+    set(page: ["rows": [], "loaded": 0, "total": 0, "pending": false])
+    expect(!element("loading").exists && contains(element("empty").text, "Nobody has viewed"))
+    set(story: [...story, "expiresAt": 0])
+    expect(contains(element("empty").text, "becomes unavailable"))
+}
+
 test "a Premium change updates the expired viewer list" {
     set(story: [...story, "timestamp": 86401, "expiresAt": 0], isPremium: false)
     expect(expired())
@@ -47,4 +56,14 @@ test "escape clears the viewer search before the window closes" {
     expectCall("ui.pass", count: 0)
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
+}
+
+test "Down and Return open a found viewer from the search field" {
+    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 20, "reacted": 0]], query: "an",
+        page: ["total": 2, "loaded": 2, "rows": [["id": "v1", "peerId": "1", "kind": "view", "name": "Ann", "timestamp": 100], ["id": "v2", "peerId": "2", "kind": "view", "name": "Anton", "timestamp": 100]]])
+    focus("search")
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["return", [], false])
+    expectCall("ui.done", args: ["2"], count: 1)
 }

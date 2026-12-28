@@ -2,6 +2,7 @@ import hashlib
 import io
 import os
 import subprocess
+import shlex
 import sys
 import tarfile
 import tempfile
@@ -54,10 +55,32 @@ class CallsTests(unittest.TestCase):
                 calls.main()
         self.assertFalse(output.exists())
 
-    def test_a_checkout_with_a_space_keeps_the_path_of_pkg_config_whole(self):
-        with patch.object(calls, "HERE", Path("/my code/core-xprojects/calls")):
-            known = self.known("x64")
-        self.assertEqual(calls.commands("ffmpeg", known)[0], ["cp", str(Path("/my code/core-xprojects/calls/pkg-config")), "codecs-pkg-config"])
+    @unittest.skipUnless(sys.platform == "linux", "the Linux codec builder")
+    def test_ffmpeg_refuses_a_spaced_output_before_building(self):
+        output = self.folder / "my ffmpeg"
+        result = subprocess.run([sys.executable, "-B", str(Path(calls.__file__)), str(output), "--ffmpeg"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("choose an output folder without spaces", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_both_call_builders_refuse_invalid_jobs_before_creating_output(self):
+        for script, flags in (("calls.py", []), ("calls.py", ["--ffmpeg"]), ("calls_windows.py", [])):
+            for jobs in ("0", "-1", "1.5"):
+                with self.subTest(script=script, flags=flags, jobs=jobs):
+                    output = self.folder / "result"
+                    command = [sys.executable, "-B", str(calls.HERE / script), str(output), "--jobs", jobs, *flags]
+                    result = subprocess.run(command, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("argument --jobs", result.stderr)
+                    self.assertFalse(output.exists())
+
+    def test_the_checkout_path_is_one_pkg_config_argument(self):
+        for folder in ("my code", "Jean's code"):
+            directory = Path("/") / folder / "core-xprojects/calls"
+            with self.subTest(folder=folder), patch.object(calls, "HERE", directory):
+                known = self.known("x64")
+                self.assertEqual(calls.commands("ffmpeg", known)[0], ["cp", str(directory / "pkg-config"), "codecs-pkg-config"])
 
     def test_unpacks_only_the_pinned_archive(self):
         archive, checksum = self.archive()
@@ -97,9 +120,20 @@ class CallsTests(unittest.TestCase):
         self.assertEqual(answer("--libs", "openh264"), "-L/out/lib -lopenh264 -lstdc++ -lm")
         self.assertEqual(answer("--cflags", "zlib"), "")
 
+    def test_tde2e_preserves_an_apostrophe_in_the_output_path(self):
+        for folder in ("output", "output's"):
+            with self.subTest(folder=folder):
+                output = self.folder / folder
+                configure = calls.commands("tde2e", self.known("x64") | {"output": output})[2]
+                self.assertIn(f"-DOPENSSL_INCLUDE_DIR={output}/build/openssl/include", configure)
+                self.assertIn("-DTDUTILS_MIME_TYPE=OFF", configure)
+                flags = next(arg.removeprefix("-DCMAKE_CXX_FLAGS=") for arg in configure if arg.startswith("-DCMAKE_CXX_FLAGS="))
+                self.assertEqual(shlex.split(flags), [f"-ffile-prefix-map={output}=."])
+
     def test_only_a_foreign_architecture_needs_the_emulator(self):
         for arch, machine, emulator in (("x64", "x86_64", ""), ("arm64", "x86_64", "/usr/bin/qemu-aarch64-static"), ("arm64", "aarch64", ""), ("x64", "aarch64", "/usr/bin/qemu-x86_64-static")):
-            self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", self.known(arch, machine)["toolchain"].split())
+            command = calls.commands("jpeg", self.known(arch, machine))[0]
+            self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", command)
 
     def test_flags_of_the_caller_stay_out(self):
         with patch.dict(os.environ, {"PATH": "/bin", "CFLAGS": "-g", "MAKEFLAGS": "-n", "SOURCE_DATE_EPOCH": "0"}, clear=True):
@@ -166,10 +200,29 @@ class CallsTests(unittest.TestCase):
     def test_a_finished_build_can_be_moved(self):
         for target in calls.HEADERS.values():
             (self.folder / "one/build" / target).mkdir(parents=True, exist_ok=True)
-        calls.link_headers(self.folder / "one")
+        calls.publish_headers(self.folder / "one")
         (self.folder / "one").rename(self.folder / "two")
         for name in calls.HEADERS:
             self.assertTrue((self.folder / "two/include" / name).is_dir(), name)
+
+    def test_ffmpeg_headers_outlive_the_build_directory(self):
+        output = self.folder / "ffmpeg"
+        for header in ("libavformat/avformat.h", "libavutil/pixdesc.h", "libavutil/pixfmt.h"):
+            source = output / "build/ffmpeg" / header
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(header)
+        (output / "build/ffmpeg/libavformat/avformat.o").touch()
+        calls.publish_headers(output, standalone=True)
+        (output / "build").rename(self.folder / "removed-build")
+        self.assertTrue(calls.ffmpeg_headers_present(output))
+        self.assertFalse((output / "include/libavformat/avformat.o").exists())
+        self.assertEqual((output / "include/libavformat/avformat.h").read_text(), "libavformat/avformat.h")
+        for header in ("pixdesc.h", "pixfmt.h"):
+            path = output / "include/libavutil" / header
+            content = path.read_text()
+            path.unlink()
+            self.assertFalse(calls.ffmpeg_headers_present(output), header)
+            path.write_text(content)
 
     def test_a_failed_library_names_its_log(self):
         (self.folder / "source").mkdir()

@@ -5,7 +5,9 @@ import ChatUI
 import Foundation
 import InputDataUI
 import LoomCompiler
+import LoomCore
 import LoomDesktop
+import LoomTelegram
 import LoomUI
 import PlatformServices
 import Postbox
@@ -17,10 +19,11 @@ import TelegramCore
 import TelegramUtils
 import XCTest
 
-final class ShownWindows: LoomWindowPresenter {
+class ShownWindows: LoomWindowPresenter {
     private(set) var shown: [LoomPresentedWindow] = []
     func present(_ window: LoomPresentedWindow) { if !shown.contains(where: { $0 === window }) { shown.append(window) } }
     func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func activate(_: LoomPresentedWindow) {}
     func place(_: LoomPresentedWindow, _: CGRect) {}
     func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
     func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
@@ -66,7 +69,21 @@ final class StartChatWindowsTests: XCTestCase {
         start.window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: start.window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
         XCTAssertTrue(start.window.isVisible)
 
+        let libraries = LoomTelegramLibraries.registry(), asking = try LoomScreenController(.binary(LoomCompiler.compile("Rect()").encoded()), environment: main.loomUI)
+        StartLibraries.connectInterface(libraries, window: start.window); window.contentView?.addSubview(asking.view)
+        libraries.callAction("ui.confirm", [.string("yes"), .string("Title"), .string("Text")], LoomCall(origin: try XCTUnwrap(asking.loomView), trust: .app) { _, _ in })
+        XCTAssertEqual(LoomModals.controllers(in: window).count, 1, "a question opens in the window that asks it"); LoomModals.closeAll(in: window)
+
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
+
+        let draft = LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile("meta holdsInput = true\non close() {}\nRect()").encoded()), environment: main.loomUI))
+        XCTAssertTrue(LoomScreens.present(draft, for: window, style: .overlay.animated(false)))
+        window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
+        XCTAssertNotNil(app.chats.context(peerId: Self.friend, accountId: id), "the box with the draft is closed as Escape closes it, and it stays to ask")
+        LoomAppUI.ask("Discard Changes", for: window)
+        window.close()
+        XCTAssertNotNil(app.chats.context(peerId: Self.friend, accountId: id), "a second close takes the question down, not the window with the draft")
+        LoomModals.closeAll(in: window)
 
         window.close()
         XCTAssertFalse(presenter.shown.contains { $0 === window })

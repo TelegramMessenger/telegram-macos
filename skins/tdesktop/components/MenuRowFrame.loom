@@ -1,7 +1,7 @@
 component MenuRowFrame(title, pick = -1, enabled = true, selected = false, height = 26, wrap = 0, value = "", plain = nil) {
     let key = plain.animation ?? ""
     let icons = ["menu_copy": "copy", "menu_copy_link": "link", "menu_copy_media": "copy", "menu_view_replies": "view_replies", "menu_save_as": "save_image",
-                 "menu_open_with": key == "menu_open_with" && title == l10n("Account.OpenInWindow") ? "new_window" : nil, "menu_open_profile": "profile", "menu_gear": key == "menu_gear" && title == l10n("PeerList.Archive.Settings") ? "manage" : "settings", "menu_faq": "faq",
+                 "menu_open_with": key == "menu_open_with" && title == l10n("Account.OpenInWindow") ? "new_window" : nil, "menu_open_profile": "profile", "menu_gear": key == "menu_gear" && contains([l10n("PeerList.Archive.Settings"), l10n("PeerInfo.Manage.Group"), l10n("PeerInfo.Manage.Channel")], title) ? "manage" : "settings",
                  "menu_add_to_folder": "add_to_folder", "menu_unread": "unread", "menu_unarchive": "unarchive",
                  "menu_eye": "name_show", "menu_eye_slash": "name_hide", "menu_show": "name_show", "menu_hide": "name_hide",
                  "menu_stories": "add_story", "menu_expand": "expand", "menu_collapse": "collapse",
@@ -27,13 +27,12 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                  "menu_report": "report", "menu_leave": "leave", "menu_search": "search", "menu_boost": "boosts",
                  "menu_edit": "edit", "menu_gram": "wallet", "menu_note_download": key == "menu_note_download" && title == l10n("ProxySettings.AddFromClipboard") ? "import_theme" : "export",
                  "menu_disable_sharing": "share_off", "menu_enable_sharing": "share_on", "menu_folder": "add_to_folder", "menu_folder_add": "add_to_folder",
-                 "menu_restrict": "block", "menu_unblock": "unblock", "menu_delete": "delete", "menu_add_story": "add_story",
-                 "menu_settings": "manage"]
+                 "menu_restrict": "block", "menu_unblock": "unblock", "menu_delete": "delete"]
     let walletIcon = key == "menu_message" && contains([l10n("Wallet.SendController.AddComment"), l10n("Wallet.SendController.EditComment")], title) ? "chat_bubble"
         : key == "menu_globe" && startsWith(title, l10n("Wallet.Controller.Currency") + ": ") ? "ip_address"
         : key == "menu_cloud" && title == l10n("Wallet.Controller.KeysAndBackup") ? "permissions"
         : key == "menu_apps" && title == l10n("Wallet.Controller.ConnectedApps") ? "link"
-        : key == "menu_show_info" && contains([l10n("Wallet.Controller.HowItWorks"), l10n("Wallet.TransactionController.WhatIsGram")], title) ? "faq"
+        : key == "menu_show_info" && contains([l10n("Archive.Guide.Help"), l10n("Wallet.Controller.HowItWorks"), l10n("Wallet.TransactionController.WhatIsGram")], title) ? "faq"
         : key == "menu_atsign" && title == l10n("Wallet.Username.UseAsAddress") ? "payment_email"
         : key == "menu_transfer" && title == l10n("Gift.Context.Transfer") ? "input_replace"
         : key == "menu_open_with" && contains([l10n("Wallet.TransactionController.ViewInExplorer"), l10n("Wallet.CollectibleDetailsController.ViewInExplorer")], title) ? "search"

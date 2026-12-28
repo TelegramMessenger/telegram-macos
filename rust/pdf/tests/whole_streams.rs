@@ -27,7 +27,7 @@ fn painted(steps: &str, header: &str, data: &str) -> Option<Vec<u8>> {
     let [x, y] = *steps.as_bytes() else { panic!("steps") };
     let (header, data) = (bytes(header), bytes(data));
     let mut file = File::open(MINIMAL)?;
-    let plate = Plate::read(Bytes::new(&data), &dictionary(&header), &Dict::default(), &mut file, false)?;
+    let plate = Plate::read(Bytes::new(&data), &dictionary(&header), &Dict::default(), &mut file, false, [1.; 2])?;
     let (x, y) = (usize::from(x - b'0'), usize::from(y - b'0'));
     let picture = plate.picture(x, y, None, None, plate.is_smooth(), &mut file.budget)?;
     Some(picture.pixels().to_vec())

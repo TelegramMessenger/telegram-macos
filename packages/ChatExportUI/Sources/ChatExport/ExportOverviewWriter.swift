@@ -89,82 +89,104 @@ package final class ExportOverviewWriter {
     }
 
     package func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) {
-        write(fileName, kind: 0, title: title) { text in
-            text.put(accountName ?? "")
-            text.put(accountAvatarSrc)
-            text.put(accountColorIndex)
-            text.put(accountInitials)
-            text.put(menu) {
-                $0.put($1.title)
-                $0.put($1.counter)
-                $0.put($1.href)
-            }
-            text.put(chatsHeader)
-            text.put(chats, Self.put)
+        var input: [UInt8] = []
+        ExportWire.appendString(title, to: &input)
+        if let accountName {
+            ExportWire.appendBool(true, to: &input)
+            ExportWire.appendString(accountName, to: &input)
+            ExportWire.appendOptionalString(accountAvatarSrc, to: &input)
+            ExportWire.appendI64(Int64(accountColorIndex), to: &input)
+            ExportWire.appendString(accountInitials, to: &input)
+        } else {
+            ExportWire.appendBool(false, to: &input)
         }
+        ExportWire.appendU32(menu.count, to: &input)
+        for item in menu {
+            ExportWire.appendString(item.title, to: &input)
+            ExportWire.appendOptionalString(item.counter, to: &input)
+            ExportWire.appendString(item.href, to: &input)
+        }
+        ExportWire.appendOptionalString(chatsHeader, to: &input)
+        appendEntries(chats, to: &input)
+        writePage(fileName: fileName, kind: 0, input: input)
     }
 
     package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) {
-        write(fileName, kind: 1, title: title) { text in
-            text.put(colorIndex)
-            text.put(initials)
-            text.put(photoSrcs) { $0.put($1) }
-            text.put(rows) {
-                $0.put($1.label)
-                $0.put($1.value)
-            }
+        var input: [UInt8] = []
+        ExportWire.appendString(title, to: &input)
+        ExportWire.appendI64(Int64(colorIndex), to: &input)
+        ExportWire.appendString(initials, to: &input)
+        ExportWire.appendU32(photoSrcs.count, to: &input)
+        for photo in photoSrcs { ExportWire.appendString(photo, to: &input) }
+        ExportWire.appendU32(rows.count, to: &input)
+        for row in rows {
+            ExportWire.appendString(row.label, to: &input)
+            ExportWire.appendString(row.value, to: &input)
         }
+        writePage(fileName: fileName, kind: 1, input: input)
     }
 
     package func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) {
-        write(fileName, kind: 2, title: title) { text in
-            text.put(about)
-            text.put(entries, Self.put)
-        }
+        var input: [UInt8] = []
+        ExportWire.appendString(title, to: &input)
+        ExportWire.appendOptionalString(about, to: &input)
+        appendEntries(entries, to: &input)
+        writePage(fileName: fileName, kind: 2, input: input)
     }
 
     package func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) {
-        write(fileName, kind: 3, title: title) { text in
-            text.put(about)
-            text.put(items) {
-                $0.put($1.mediaSrc)
-                $0.put($1.thumbSrc)
-                $0.put($1.isVideo)
-                $0.put($1.caption)
-                $0.put($1.dateBadge)
-                $0.put($1.colorIndex)
-            }
+        var input: [UInt8] = []
+        ExportWire.appendString(title, to: &input)
+        ExportWire.appendOptionalString(about, to: &input)
+        ExportWire.appendU32(items.count, to: &input)
+        for item in items {
+            ExportWire.appendOptionalString(item.mediaSrc, to: &input)
+            ExportWire.appendOptionalString(item.thumbSrc, to: &input)
+            ExportWire.appendBool(item.isVideo, to: &input)
+            ExportWire.appendString(item.caption, to: &input)
+            ExportWire.appendString(item.dateBadge, to: &input)
+            ExportWire.appendI64(Int64(item.colorIndex), to: &input)
         }
+        writePage(fileName: fileName, kind: 3, input: input)
     }
 
     package func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) {
-        write(fileName, kind: 4, title: title) { text in
-            text.put(chats) {
-                $0.put($1.colorIndex)
-                $0.put($1.initials)
-                $0.put($1.title)
-                $0.put($1.subtitle)
-                $0.put($1.messagesHref)
-                $0.put($1.photoSrc)
-            }
+        var input: [UInt8] = []
+        ExportWire.appendString(title, to: &input)
+        ExportWire.appendU32(chats.count, to: &input)
+        for chat in chats {
+            ExportWire.appendI64(Int64(chat.colorIndex), to: &input)
+            ExportWire.appendString(chat.initials, to: &input)
+            ExportWire.appendString(chat.title, to: &input)
+            ExportWire.appendOptionalString(chat.subtitle, to: &input)
+            ExportWire.appendString(chat.messagesHref, to: &input)
+            ExportWire.appendOptionalString(chat.photoSrc, to: &input)
+        }
+        writePage(fileName: fileName, kind: 4, input: input)
+    }
+
+    private func appendEntries(_ entries: [ExportListEntry], to out: inout [UInt8]) {
+        ExportWire.appendU32(entries.count, to: &out)
+        for entry in entries {
+            ExportWire.appendI64(Int64(entry.colorIndex), to: &out)
+            ExportWire.appendString(entry.initials, to: &out)
+            ExportWire.appendString(entry.title, to: &out)
+            ExportWire.appendOptionalString(entry.subtitle, to: &out)
+            ExportWire.appendU32(entry.info.count, to: &out)
+            for item in entry.info { ExportWire.appendString(item, to: &out) }
+            ExportWire.appendOptionalString(entry.href, to: &out)
+            ExportWire.appendOptionalString(entry.photoSrc, to: &out)
         }
     }
 
-    private static func put(_ text: inout ExportText, _ entry: ExportListEntry) {
-        text.put(entry.colorIndex)
-        text.put(entry.initials)
-        text.put(entry.title)
-        text.put(entry.subtitle)
-        text.put(entry.href)
-        text.put(entry.photoSrc)
-        text.put(entry.info) { $0.put($1) }
-    }
-
-    private func write(_ fileName: String, kind: UInt64, title: String, _ page: (inout ExportText) -> Void) {
-        var text = ExportText { $0.put(title) }
-        page(&text)
+    private func writePage(fileName: String, kind: UInt64, input: [UInt8]) {
         do {
-            try Data(text.answer(telegram_export_overview, kind)).write(to: baseURL.appendingPathComponent(fileName))
-        } catch { writeError = writeError ?? error }
+            guard let bytes = telegram_export_text_page(kind, input, input.count).bytes else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try Data(bytes).write(to: baseURL.appendingPathComponent(fileName))
+        } catch {
+            writeError = writeError ?? error
+        }
     }
 }

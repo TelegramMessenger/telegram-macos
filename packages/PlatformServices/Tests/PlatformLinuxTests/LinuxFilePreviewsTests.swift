@@ -128,7 +128,7 @@ final class LinuxFilePreviewsTests: XCTestCase {
     }
 }
 
-private final class PreviewerBus: LinuxPreviewerBus, PortalWorkspaceBus {
+private final class PreviewerBus: SilentPortalWorkspaceBus, LinuxPreviewerBus {
     var hides = 0
     var supportsHiding = true
     func hidePreview() -> Bool {
@@ -151,13 +151,9 @@ private final class PreviewerBus: LinuxPreviewerBus, PortalWorkspaceBus {
         return PlatformBlockObservation {}
     }
 
-    func showItems(_ uris: [String]) -> Bool {
+    override func showItems(_ uris: [String]) -> Bool {
         revealed.append(uris)
         return true
     }
-
-    func openURI(_ uri: String) -> Bool { false }
-    func openFile(_ path: String) -> Bool { false }
-    func openDirectory(containing path: String) {}
 }
 #endif

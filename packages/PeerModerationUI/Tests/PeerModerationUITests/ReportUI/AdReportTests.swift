@@ -21,7 +21,9 @@ final class AdReportTests: XCTestCase {
             XCTAssertEqual(heading, "Report ad")
             self.pages.append(first)
             while case let .list(options)? = self.pages.last??.subject {
+                let shown = self.pages.count
                 _ = choose(options[options.count - 1]).start(next: { self.pages.append($0) })
+                if self.pages.count == shown { break }
             }
         }, finished: { ends.append($0) }).start()
         XCTAssertEqual(requested.count, answers.count)
@@ -45,8 +47,7 @@ final class AdReportTests: XCTestCase {
             XCTAssertEqual(report(answer), ends)
             XCTAssertTrue(pages.isEmpty)
             XCTAssertEqual(report(reasons, answer), ends)
-            XCTAssertEqual(pages.count, 2)
-            XCTAssertNil(pages[1])
+            XCTAssertEqual(pages.count, ends == [.refused] ? 1 : 2)
         }
     }
 }

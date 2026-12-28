@@ -6,3 +6,8 @@ test "Group and channel fields use their management limits" {
     expect(editTextLimit(["id": "title", "peerKind": "channel"]) == 128)
     expect(editTextLimit(["id": "about"]) == 255)
 }
+
+test "A pasted name becomes one line and keeps its letters" {
+    expect(editNameLine("River error ") == "River error ")
+    expect(editNameLine(jsonParse("\"River\\r\\nrow\\nerror\"")) == "River row error")
+}

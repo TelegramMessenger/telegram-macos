@@ -8,16 +8,14 @@ public struct ChatCompactRowGeometry: Equatable {
         public var read: CGSize?
         public var sending = false
         public var failed: CGSize?
-        public var effect = false
         public var hidesDate = false
 
-        public init(date: CGSize? = nil, state: CGSize? = nil, read: CGSize? = nil, sending: Bool = false, failed: CGSize? = nil, effect: Bool = false, hidesDate: Bool = false) {
+        public init(date: CGSize? = nil, state: CGSize? = nil, read: CGSize? = nil, sending: Bool = false, failed: CGSize? = nil, hidesDate: Bool = false) {
             self.date = date
             self.state = state
             self.read = read
             self.sending = sending
             self.failed = failed
-            self.effect = effect
             self.hidesDate = hidesDate
         }
     }
@@ -71,7 +69,7 @@ public struct ChatCompactRowGeometry: Equatable {
         public var centeredThread = false
         public var wideAvatarInset: CGFloat = 0
 
-        public init(avatarInset: CGFloat = 0, headerHeight: CGFloat = 0, nameWidth: CGFloat = 0, sideButtons: Int = 0, rightLead: CGFloat = 0, forwardInset: CGFloat = 0, forwardTrailingInset: CGFloat = 0, forwardWidth: CGFloat = 0, bottomHeight: CGFloat = 0, commentsWidth: CGFloat = 0, commentsHeight: CGFloat = 0, centeredThread: Bool = false, wideAvatarInset: CGFloat = 0) {
+        public init(avatarInset: CGFloat = 0, headerHeight: CGFloat = 0, nameWidth: CGFloat = 0, sideButtons: Int = 0, rightLead: CGFloat = 0, forwardInset: CGFloat = 0, forwardTrailingInset: CGFloat = 0, bottomHeight: CGFloat = 0, commentsWidth: CGFloat = 0, commentsHeight: CGFloat = 0, centeredThread: Bool = false, wideAvatarInset: CGFloat = 0) {
             self.avatarInset = avatarInset
             self.headerHeight = headerHeight
             self.nameWidth = nameWidth
@@ -79,7 +77,6 @@ public struct ChatCompactRowGeometry: Equatable {
             self.rightLead = rightLead
             self.forwardInset = forwardInset
             self.forwardTrailingInset = forwardTrailingInset
-            self.forwardWidth = forwardWidth
             self.bottomHeight = bottomHeight
             self.commentsWidth = commentsWidth
             self.commentsHeight = commentsHeight
@@ -114,7 +111,7 @@ public struct ChatCompactRowGeometry: Equatable {
         public var heightDelta: CGFloat = 0
         public var visibilityBadge: CGSize? = nil
 
-        public init(rowWidth: CGFloat, isIncoming: Bool, sideButtons: Int, text: Body, right: Right?, chrome: Chrome = .none, isList: Bool = false, listAvatarColumn: Bool = true, selecting: Bool = false, listDateWidth: CGFloat? = nil, reactions: Reactions? = nil, reply: ChatCompactReply? = nil, replySize: CGSize? = nil, verticalMonoforum: Bool = false, widensForMarkup: Bool = false, factCheck: CGSize? = nil, webpage: CGSize? = nil, webpageAbove: Bool = false, centeredThread: Bool = false, tightTop: Bool = false, heightDelta: CGFloat = 0, visibilityBadge: CGSize? = nil) {
+        public init(rowWidth: CGFloat, isIncoming: Bool, sideButtons: Int, text: Body, right: Right?, chrome: Chrome = .none, isList: Bool = false, listAvatarColumn: Bool = true, selecting: Bool = false, listDateWidth: CGFloat? = nil, reactions: Reactions? = nil, reply: ChatCompactReply? = nil, verticalMonoforum: Bool = false, visibilityBadge: CGSize? = nil) {
             self.rowWidth = rowWidth
             self.isIncoming = isIncoming
             self.sideButtons = sideButtons
@@ -127,15 +124,7 @@ public struct ChatCompactRowGeometry: Equatable {
             self.listDateWidth = listDateWidth
             self.reactions = reactions
             self.reply = reply
-            self.replySize = replySize
             self.verticalMonoforum = verticalMonoforum
-            self.widensForMarkup = widensForMarkup
-            self.factCheck = factCheck
-            self.webpage = webpage
-            self.webpageAbove = webpageAbove
-            self.centeredThread = centeredThread
-            self.tightTop = tightTop
-            self.heightDelta = heightDelta
             self.visibilityBadge = visibilityBadge
         }
     }
@@ -146,18 +135,9 @@ public struct ChatCompactRowGeometry: Equatable {
         public var read: CGRect?
         public var sending: CGRect?
         public var failed: CGRect?
-        public var effect: CGRect?
         public var width: CGFloat
 
-        public init(date: CGRect? = nil, state: CGRect? = nil, read: CGRect? = nil, sending: CGRect? = nil, failed: CGRect? = nil, effect: CGRect? = nil, width: CGFloat) {
-            self.date = date
-            self.state = state
-            self.read = read
-            self.sending = sending
-            self.failed = failed
-            self.effect = effect
-            self.width = width
-        }
+        public static let empty = RightFrames(width: 0)
 
         public var size: CGSize { CGSize(width: width, height: width > 0 ? ChatCompactRowGeometry.rightHeight : 0) }
 
@@ -168,7 +148,6 @@ public struct ChatCompactRowGeometry: Equatable {
                 read: read?.offsetBy(dx: dx, dy: dy),
                 sending: sending?.offsetBy(dx: dx, dy: dy),
                 failed: failed?.offsetBy(dx: dx, dy: dy),
-                effect: effect?.offsetBy(dx: dx, dy: dy),
                 width: width
             )
         }
@@ -177,7 +156,6 @@ public struct ChatCompactRowGeometry: Equatable {
     public let blockWidth: CGFloat
     public let contentSize: CGSize
     public let rightFrames: RightFrames?
-    public let rightSize: CGSize
     public let height: CGFloat
     public let bubbleFrame: CGRect
     public let contentFrame: CGRect
@@ -215,11 +193,11 @@ public struct ChatCompactRowGeometry: Equatable {
     public static func rightFrames(_ right: Right, isIncoming: Bool, isList: Bool = false, leading: CGFloat = 0, rightToLeft: Bool = LoomView.interfaceRightToLeft) -> RightFrames {
         let facts: Value = [
             "date": ChatHistoryStatus.size(right.date), "state": ChatHistoryStatus.size(right.state), "read": ChatHistoryStatus.size(right.read),
-            "sending": .bool(right.sending), "failed": ChatHistoryStatus.size(right.failed), "effect": .bool(right.effect),
+            "sending": .bool(right.sending), "failed": ChatHistoryStatus.size(right.failed),
             "hidesDate": .bool(right.hidesDate), "incoming": .bool(isIncoming), "list": .bool(isList), "leading": .double(Double(leading)),
             "rtl": .bool(rightToLeft), "height": .double(Double(rightHeight)), "m": ChatHistoryMetrics.current.status
         ]
-        return ChatHistoryStatus.plan("frames", facts).flatMap(ChatHistoryStatus.frames) ?? RightFrames(width: 0)
+        return ChatHistoryStatus.plan("frames", facts).flatMap(ChatHistoryStatus.frames) ?? .empty
     }
 
     public static func lastLine(_ text: LoomHostTextLayout) -> (width: CGFloat, single: Bool)? {
@@ -244,7 +222,7 @@ public struct ChatCompactRowGeometry: Equatable {
     public init(_ input: Input) {
         let chrome = input.chrome
         rightFrames = input.right.map { Self.rightFrames($0, isIncoming: input.isIncoming, isList: input.isList, leading: chrome.rightLead) }
-        rightSize = rightFrames?.size ?? .zero
+        let rightSize = rightFrames?.size ?? .zero
         let column = Self.textColumn(width: input.rowWidth, incoming: input.isIncoming, list: input.isList, avatarColumn: input.listAvatarColumn,
                                      vertical: input.verticalMonoforum, webpage: input.webpage != nil, chrome: chrome, buttons: input.sideButtons,
                                      right: rightSize.width, date: input.listDateWidth)

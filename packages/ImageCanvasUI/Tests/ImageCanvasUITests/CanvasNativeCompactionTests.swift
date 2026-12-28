@@ -4,13 +4,13 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramTheme
+import enum Strings.KeyboardKey
 import XCTest
 @testable import ImageCanvasUI
 
 final class CanvasNativeCompactionTests: XCTestCase {
     func testCanvasMouseSequenceCommitsAStrokeAndAStationaryFill() throws {
-        let image = try canvasBitmap(80, 60)
-        let session = canvasFixture(image, [])
+        let session = try canvasFixture(canvasBitmap(80, 60), [])
         let canvas = session.canvas
         canvas.press(at: CGPoint(x: 120, y: 180))
         XCTAssertNotNil(canvas.drawView.activeTouch)
@@ -40,10 +40,6 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let bubble = EditImageCanvasEntity(id: 1, content: .bubble(.init(drawType: .stroke, color: .white, lineWidth: 0.1,
             size: CGSize(width: 25, height: 20), tailPosition: tail)), position: CGPoint(x: 35, y: 28), referenceSize: CGSize(width: 80, height: 60))
         let other = EditImageCanvasEntity(id: 2, content: bubble.content, position: CGPoint(x: 69, y: 50), referenceSize: bubble.referenceSize)
-        let size = CGSize(width: 720, height: 600)
-        let screen = canvasFixture(image, [bubble, other])
-        let session = screen
-        let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()
         let ui = LoomLibraries([LoomTelegramLibraries.ui])
         var menu: (items: [LoomMenuItem], pick: (Value) -> Void)?
         ui.implementAction("ui.menu") { args, call in
@@ -52,13 +48,9 @@ final class CanvasNativeCompactionTests: XCTestCase {
             menu = (LoomMenuItem.parse(args[1]), { call.send(args[0].text, [$0]) })
         }
         func localized(_ key: String) -> String { "localized-" + key }
-        var context = LoomUIContext(theme: .light, localize: localized)
-        ui.implementAction("ui.publish") { args, _ in args.first.map(session.perform) }
-        context.libraries = ui
-        let view = LoomView(document: document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
+        let (session, view) = try hostedEditor(canvasFixture(image, [bubble, other]), ui: ui, localize: localized)
         defer { withExtendedLifetime(view) {} }
         let canvas = session.canvas
-        session.attach(view)
         let point = canvas.toCanvas(bubble.position)
         let event = try canvasEvent(.rightMouseDown, at: point)
 
@@ -90,13 +82,16 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(session.state.entities.map(\.id), [other.id, bubble.id])
     }
 
-    func testCancellingOrConfirmingUnchangedTextPreservesRedo() throws {
-        let image = try canvasBitmap(800, 600)
-        let session = canvasFixture(image, [])
+    private func sessionWithText() throws -> (EditImageCanvasSession, Int64) {
+        let session = try canvasFixture(canvasBitmap(800, 600), [])
         session.addText()
         session.updateEditorText("First")
         session.finishTextEditing(commit: true)
-        let id = try XCTUnwrap(session.state.selectedEntityId)
+        return (session, try XCTUnwrap(session.state.selectedEntityId))
+    }
+
+    func testCancellingOrConfirmingUnchangedTextPreservesRedo() throws {
+        let (session, id) = try sessionWithText()
         session.deleteSelected()
         session.restoreHistory(.undo)
 
@@ -114,12 +109,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     func testClearingExistingTextIsOneUndoableDeletion() throws {
-        let image = try canvasBitmap(800, 600)
-        let session = canvasFixture(image, [])
-        session.addText()
-        session.updateEditorText("First")
-        session.finishTextEditing(commit: true)
-        let id = try XCTUnwrap(session.state.selectedEntityId)
+        let (session, id) = try sessionWithText()
         session.beginTextEditing(id)
         session.updateEditorText("")
         session.finishTextEditing(commit: true)
@@ -293,21 +283,31 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(released["snapY"], .bool(false))
     }
 
-    private func hostedEditor() throws -> (session: EditImageCanvasSession, view: LoomView) {
-        let image = try canvasBitmap(80, 60)
-        let size = CGSize(width: 720, height: 600)
-        let screen = canvasFixture(image, [])
+    private func hostedEditor(_ editor: EditImageCanvasSession? = nil, ui: LoomLibraries = LoomLibraries([LoomTelegramLibraries.ui]), localize: @escaping (String) -> String = { $0 }) throws -> (session: EditImageCanvasSession, view: LoomView) {
+        let screen = try editor ?? canvasFixture(canvasBitmap(80, 60), [])
         let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()
-        var context = LoomUIContext(theme: .light, localize: { $0 })
-        let ui = LoomLibraries([LoomTelegramLibraries.ui])
+        var context = LoomUIContext(theme: .light, localize: localize)
         ui.implementAction("ui.publish") { args, _ in args.first.map(screen.perform) }
         context.libraries = ui
-        let view = LoomView(document: document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
+        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 720, height: 600), trust: .app, rendersInitially: false)
         screen.attach(view)
         view.hostedLayers = screen.configuration.layers
         view.updateNow()
         return (screen, view)
     }
+
+    #if !os(macOS)
+    func testAHiddenEditorTakesNoWindowKeys() throws {
+        let (session, view) = try hostedEditor(), window = PortableWindow(size: view.frame.size), before = session.stateValue()
+        session.attachWindow(window)
+        window.makeKeyAndOrderFront(nil)
+        for hidden in [true, false] {
+            view.isHidden = hidden
+            window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: KeyboardKey.E.rawValue, location: .zero))
+            XCTAssertEqual(session.stateValue() == before, hidden)
+        }
+    }
+    #endif
 
     #if os(macOS)
     func testCanvasTextIsTypedInALoomEditorThatOwnsReturnAndTheShortcuts() throws {
@@ -383,8 +383,10 @@ final class CanvasNativeCompactionTests: XCTestCase {
             var label: Element?
             button.forEachDescendant { if $0.kind == .text, label == nil { label = $0 } }
             let width = view.rect(of: try XCTUnwrap(label, font.title)).width
-            let legacy = canvasTextWidth(font.title, font.font(size: 15))
-            let system = canvasTextWidth(font.title, .systemFont(ofSize: 15, weight: .semibold))
+            let legacy = canvasTextWidth(font.drawn.title, font.drawn.font(size: 15))
+            let system = canvasTextWidth(font.drawn.title, .systemFont(ofSize: 15, weight: .semibold))
+            XCTAssertEqual(record(record(session.stateValue())?["selectedText"])?["fontId"], .int(font.drawn.rawValue), font.title)
+            XCTAssertEqual(session.state.selectedEntity?.text?.font, font)
             XCTAssertEqual(width, ceil(legacy), font.title)
             if ceil(legacy) != ceil(system) {
                 XCTAssertNotEqual(width, ceil(system), font.title)

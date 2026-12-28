@@ -97,10 +97,11 @@ func editActionLayout(r) {
         linked ? r.tableWidth - 40 - r.leftInset - r.rightInset - icon.width - min(10, r.leftInset) - trust :
         profileActionWidth([...r, "iconWidth": icon.width ?? r.iconWidth], r.layoutWidth - r.leftInset - r.rightInset)
     let title = editLabel(r.name, r.nameSize, r.nameInk, width, linked ? "medium" : "regular", reset ? nil : 1)
-    let detail = r.detail == nil ? nil : editLabel(r.detail, 14, r.detailInk, r.layoutWidth - title.w - r.rightInset - r.outerInset - 10, "regular", 1)
+    let arrow = r.arrowInk == nil ? r.next : editArtwork("theme:Icon_GeneralNext:" + r.arrowInk + ":0.5", [7, 12])
+    let taken = r.leftInset + r.rightInset + title.w + (icon == nil ? 0 : icon.width + 10) + (arrow == nil ? 0 : arrow.width + 6) + 10
+    let detail = r.detail == nil ? nil : editLabel(r.detail, 14, r.detailInk, max(1, r.layoutWidth - taken), "regular", 1)
     let value = detail == nil || detail.w == 0 ? nil : [...detail, "background": r.detailFill]
     let alpha = r.enabled == false ? 0.7 : 1
-    let arrow = r.arrowInk == nil ? r.next : editArtwork("theme:Icon_GeneralNext:" + r.arrowInk + ":0.5", [7, 12])
     let next = arrow == nil ? nil : [...arrow, "alpha": arrow.alpha ?? alpha]
     return [...r, "label": r.label ?? editActionLabel(r), "pressColor": r.pressColor ?? editActionPress(r),
             "next": next, "swatchAlpha": r.swatchAlpha ?? alpha,
@@ -358,14 +359,16 @@ component EditField(field, text, data, colors, separatorId) {
     }.id(data.key + "row:" + field.id)
 }
 
+func editNameLine(text) = contains(text, "\n") ? join(map(split(text, "\n"), part => trim(part)), " ") : text
+
 component ManageTitle(field, text, id, saving) {
     DesktopFormField(focused: focusedField == id, placeholder: l10n(field.peerKind == "channel" ? "PeerInfo.Manage.ChannelName" : "PeerInfo.Manage.GroupName"), filled: text != "") {
         slot input(fill, hint) {
             HStack(spacing: 10) {
                 PlainTextInput(text: text, placeholder: hint, fill: fill)
-                    .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 20)
+                    .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 24, maxHeight: 160).margin(bottom: -4)
                     .limit(editTextLimit(field)).id(id).fillWidth().disabled(saving == true)
-                    .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
+                    .onChange { text = editNameLine(text); emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                 ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)
                     .frame(width: 24, height: 24)
                     .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
@@ -407,7 +410,7 @@ component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, 
                         .padding(leading: 14, top: profileFieldLayout == 1 ? 8 : 9, bottom: profileFieldLayout == 1 ? 16 : 2).fillWidth().id(data.key + "notesFooter")
                 }
             } else if kind == "rows" {
-                EditActionRows(pressedValue: pressedValue, card: card, data: [...data, "sampleName": data.manage && find(data.cards, part => part.kind == "info").peerKind != "group" ? title : ""])
+                EditActionRows(pressedValue: pressedValue, card: card, data: [...data, "sampleName": data.manage && find(data.cards, part => editCardKind(part) == "info").peerKind != "group" ? title : ""])
             } else if kind == "info" && data.manage == true {
                 let field = find(card.fields, item => item.id == "about")
                 if field != nil {

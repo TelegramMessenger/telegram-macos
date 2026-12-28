@@ -84,6 +84,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.layoutTokens = LoomSkinHost.tokens
         split.sidebarSide = layout.sidebarSide
         columns.canFold = { shell.isCanMinimisize() }
+        columns.holdsKeyboard = { [weak self] in self?.window?.hasFocus(in: $0) == true }
         columns.willChange = { [weak self] in
             self?.layoutWillChange?($0.legacy)
             self?.updateChrome(for: $0.legacy)
@@ -157,7 +158,9 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         case .settings, nil: break
         }
         launch = nil
-        (context.sharedContext as? AppShared)?.mainWindowOpened.putNext(context)
+        let shared = context.sharedContext as? AppShared
+        shared?.mainContext = context
+        shared?.mainWindowOpened.putNext(context)
     }
 
     public func installKeys(in window: any HandlerWindow) {

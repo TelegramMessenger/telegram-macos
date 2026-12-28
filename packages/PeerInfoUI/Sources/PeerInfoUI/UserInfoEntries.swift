@@ -376,14 +376,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
 
     func toggleCopyProtection(_ enabled: Bool) {
-        toggleCopyProtectionDisposable.set((context.engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .applied:
-                self.notice("copyProtection", [.bool(enabled), .bool(false)])
-            case .requested:
-                self.notice("copyProtection", [.bool(enabled), .bool(true)])
-            }
+        toggleCopyProtectionDisposable.set(context.sayIfRefused(context.setCopyProtection(enabled, in: peerId) |> deliverOnMainQueue |> afterNext { [weak self] result in
+            self?.notice("copyProtection", [.bool(enabled), .bool(result == .requested)])
         }))
     }
     
@@ -574,7 +568,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let peerId = self.peerId
         LoomAppUI.ask(L.userInfo.removeBotFromCommunity, for: context.window) { answer in
             guard answer.ok else { return }
-            _ = context.engine.peers.toggleCommunityPeerLink(communityId: communityId, peerId: peerId, action: .unlink).start()
+            context.sayIfRefused(context.engine.peers.toggleCommunityPeerLink(communityId: communityId, peerId: peerId, action: .unlink))
         }
     }
     func botShare(_ botName: String) {
@@ -915,7 +909,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             let signal = context.engine.contacts.updateContactPhoto(peerId: peerId, resource: nil, videoResource: nil, videoStartTimestamp: nil, markup: nil, mode: .custom, mapResourceToAvatarSizes: { _,_  in
                 return .complete()
             })
-            _ = peerInfoWork(signal, work: pendingWork, window: context.window).start()
+            context.sayIfRefused(peerInfoWork(signal, work: pendingWork, window: context.window))
         }
     }
 
@@ -1148,7 +1142,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
             return cached?.note.map { note in
                 .init([note]) {
                     TextAndLabelItem($1, stableId: $0.stableId.hashValue, label: $0.title, copyMenuText: copyTitle, text: note.text, context: arguments.context, viewType: $0.viewType, profileStyle: true,
-                                     openInfo: { peerId, toChat, postId, _ in arguments.openPeer(peerId, toChat: toChat, postId: postId) }, description: role["text"]?.asString, entities: note.entities)
+                                     openInfo: { peerId, toChat, postId, action in arguments.openPeer(peerId, toChat: toChat, postId: postId, action: action) }, description: role["text"]?.asString, entities: note.entities)
                 }
             }
         case "manager": return manager.map { arguments.linkedPeerRow(EnginePeer($0), title: "@\($0.addressName ?? $0.displayTitle)") }

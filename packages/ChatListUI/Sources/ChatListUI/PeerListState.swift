@@ -67,8 +67,6 @@ public struct PeerListState : Equatable {
         public var messageTags: MessageTags? { rawValue > 0 ? MessageTags(rawValue: UInt32(rawValue)) : nil }
     }
 
-    public typealias ContactsSort = InAppSettings.ContactsSort
-
     public enum AppearMode : Equatable {
         case normal
         case short
@@ -122,8 +120,6 @@ public struct PeerListState : Equatable {
     public var filterData: FilterData
     public var presentation: TelegramPresentationTheme
     public var hasOpenMiniApps: Bool = false
-
-    public var contactsSort: ContactsSort = FastSettings.contactsSort
 
     public var selectedTag: SelectedSearchTag = .chats
     public var peerTag: EnginePeer? = nil

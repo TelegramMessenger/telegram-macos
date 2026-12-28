@@ -161,8 +161,7 @@ public struct EditedImageData : Equatable {
     private func animatedStickers(for size: CGSize) -> [(id: Int64, animation: EditImageCanvasStickerAnimation, size: CGSize)] {
         entities.compactMap { entity in
             guard let sticker = entity.sticker, let animation = sticker.animation else { return nil }
-            let side = max(sticker.baseSize.width, sticker.baseSize.height) * entity.scale * size.width / max(1, entity.referenceSize.width)
-            return (entity.id, animation, editImageCanvasStickerRenderSize(sticker, side: side))
+            return (entity.id, animation, editImageCanvasStickerRenderSize(sticker, side: entity.stickerSide(sticker, width: size.width)))
         }
     }
 
@@ -185,9 +184,7 @@ public struct EditedImageData : Equatable {
     private static let videoQueue = Queue(name: "EditImageCanvasVideo")
 
     private static func makeVideo(_ image: LoomPixelImage, data: EditedImageData, selectedRect: NSRect, isCancelled: @escaping () -> Bool) -> URL? {
-        guard data.hasAnimatedStickers, selectedRect.width >= 2, selectedRect.height >= 2 else {
-            return nil
-        }
+        guard data.hasAnimatedStickers, selectedRect.width >= 2, selectedRect.height >= 2 else { return nil }
         let scale = min(1, 1920 / max(selectedRect.width, selectedRect.height))
         var data = data
         var source = image
@@ -223,9 +220,7 @@ public struct EditedImageData : Equatable {
             }
             return range.indices.map { offset in
                 var images: [Int64: LoomPixelImage] = [:]
-                for (index, item) in sourceList.enumerated() {
-                    images[item.key] = perSource[index][offset - range.lowerBound]
-                }
+                for (index, item) in sourceList.enumerated() { images[item.key] = perSource[index][offset - range.lowerBound] }
                 return images
             }
         }, render: { images in
@@ -234,6 +229,17 @@ public struct EditedImageData : Equatable {
             frameData.entities = replacingStickerFrames(animatedEntities) { images[$0] }
             return frameData.composed(base, crop: cropRect)
         })
+    }
+
+    public func animatedPhoto(_ image: LoomPixelImage) -> LoomHostedArtwork {
+        let photo = EditImageCanvasAnimatedPhoto()
+        editImageCanvasSourceQueue.async { [weak photo] in
+            let width = min(1080, image.width), height = Int((CGFloat(image.height * width) / CGFloat(image.width)).rounded())
+            let base = width == image.width ? image : PlatformImage(image).resized(width: width, height: max(1, height))?.cgImage ?? image
+            guard let (below, above) = prepareAnimatedLayers(base, size: base.size, firstAnimated: { $0.sticker?.animation != nil }) else { return }
+            DispatchQueue.main.async { photo?.show(below, above) }
+        }
+        return photo
     }
 
     public func videoOverlay(base: LoomPixelImage) -> ((Double) -> LoomPixelImage?)? {
@@ -253,8 +259,7 @@ public struct EditedImageData : Equatable {
         guard let (below, above) = prepareAnimatedLayers(base, size: size, firstAnimated: { animatedIds.contains($0.id) }) else { return nil }
         let lock = NSLock()
         var sources: [Int64: EditImageCanvasStickerFrameSource] = [:]
-        var previousIndex = -1
-        var previousFrame: LoomPixelImage?
+        var previousIndex = -1, previousFrame: LoomPixelImage?
         let prepareSources = {
             for item in animated {
                 guard let source = EditImageCanvasStickerFrameSource(animation: item.animation, size: item.size) else { continue }
@@ -273,9 +278,7 @@ public struct EditedImageData : Equatable {
             let index = Int(max(0, time.isFinite ? time : 0) * Double(editImageCanvasAnimationFps))
             lock.lock()
             defer { lock.unlock() }
-            if index == previousIndex {
-                return previousFrame
-            }
+            if index == previousIndex { return previousFrame }
             let frameEntities = Self.replacingStickerFrames(above) { sources[$0]?.image(at: index) }
             let frame = Self.drawPaint(over: below, size: below.size, paintings: [], entities: frameEntities)
             previousFrame = frame
@@ -297,38 +300,29 @@ public struct EditedImageData : Equatable {
     }
 
     public static func generateNewUrl(data: EditedImageData, selectedRect: NSRect, selectedImageSize: CGSize, drawPaintings: Bool = true, allowsAnimation: Bool = false) -> Signal<EditedImageExportResult, NoError> {
-        let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
+        let export = { () -> EditedImageExportResult in
             guard PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil,
                   let image = isolatedEditorImage(contentsOf: data.originalUrl) else {
-                subscriber.putNext(.failure)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return .failure
             }
             if selectedRect == CGRect(origin: .zero, size: selectedImageSize), data.hasntData {
-                subscriber.putNext(.success(data.originalUrl))
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return .success(data.originalUrl)
             }
             let exportData = data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
             guard let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: exportData.orientation)),
                   let cropped = exportData.composed(image, crop: crop, paint: drawPaintings) else {
-                subscriber.putNext(.failure)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return .failure
             }
-            if let url = editImageExportToTemp(cropped) {
-                subscriber.putNext(.success(url))
-            } else {
-                subscriber.putNext(.failure)
-            }
+            return editImageExportToTemp(cropped).map { .success($0) } ?? .failure
+        }
+        let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
+            subscriber.putNext(export())
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(exportQueue)
 
         guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
-              PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else {
-            return still
-        }
+              PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else { return still }
         let video = renderAnimatedPhoto(data: data) {
             isolatedEditorImage(contentsOf: data.originalUrl)
         } selectedRect: { image in
@@ -358,9 +352,7 @@ public struct EditedImageData : Equatable {
                 let isCancelled = { cancelled.with { $0 } }
                 let url = image().flatMap { self.makeVideo($0, data: exportData?($0) ?? data, selectedRect: selectedRect($0), isCancelled: isCancelled) }
                 if isCancelled() {
-                    if let url {
-                        try? FileManager.default.removeItem(at: url)
-                    }
+                    if let url { try? FileManager.default.removeItem(at: url) }
                     return
                 }
                 subscriber.putNext(url)

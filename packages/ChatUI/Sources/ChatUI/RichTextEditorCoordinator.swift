@@ -90,7 +90,7 @@ final class RichTextEditorCoordinator {
             let analyticsPresentation = current.beginPresentation()
             defer { analyticsPresentation.end() }
             if let shown { Analytics.shared.screens.hideStandalone(owner: shown) }
-            guard let urls = response.value else { return }
+            guard let urls = response.value else { return FeatureFilePanelsHooks.announceFailure(of: response, for: (window as? PlatformWindow) ?? InputDataUIHooks.mainWindow()) }
             completion(urls, current)
         }
     }
@@ -158,7 +158,7 @@ final class RichTextEditorCoordinator {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        FeatureFilePanelsHooks.filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], allowMultiple: false, for: context.window, analyticsContext: origin, completion: { [editor] paths in
+        FeatureFilePanelsHooks.filePanel(with: MediaFileKinds.soundExtensions, allowMultiple: false, for: context.window, analyticsContext: origin, completion: { [editor] paths in
             let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
             let analyticsPresentation = current.beginPresentation()
             defer { analyticsPresentation.end() }

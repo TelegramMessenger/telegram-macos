@@ -167,6 +167,8 @@ private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
 
     func videoOverlay(size: CGSize) -> ((Double) -> LoomPixelImage?)? { edits.videoOverlay(size: size) }
 
+    func animatedPhoto(_ image: LoomPixelImage) -> LoomHostedArtwork { edits.animatedPhoto(image) }
+
     func animatedPhotoFrames(_ image: LoomPixelImage) -> ((Double) -> LoomPixelImage?)? { edits.videoOverlay(base: image) }
 
     func renderAnimatedPhoto(_ image: LoomPixelImage) -> Signal<URL?, NoError> { edits.renderAnimatedPhoto(image) }
@@ -183,11 +185,10 @@ private func storyReactionArtwork(account: Account, reaction: MessageReaction.Re
 }
 
 private func makeStoryReactionPicker(context: any AppAccountContext, reaction: EditImageCanvasReaction, select: @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenController? {
-    let selection: EmojiesSectionRowItem.SelectedItem.Source?
-    switch reaction.reaction {
-    case let .builtin(value): selection = .builtin(value)
-    case let .custom(fileId): selection = .custom(fileId)
-    case .stars: selection = nil
+    let selection: EmojiesSectionRowItem.SelectedItem.Source? = switch reaction.reaction {
+    case let .builtin(value): .builtin(value)
+    case let .custom(fileId): .custom(fileId)
+    case .stars: nil
     }
     let panel = EmojiesPanel(selectedItems: selection.map { [.init(source: $0, type: .normal)] } ?? [])
     guard let picker = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "reactions"], native: ["panel": panel]) as? LoomScreenController else { return nil }

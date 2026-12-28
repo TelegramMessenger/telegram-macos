@@ -19,7 +19,7 @@ enum NewsRefreshDropMedia {
     }
 }
 
-private final class NewsRefreshDropLayer: LoomHostedArtwork {
+private final class NewsRefreshDropLayer: LoomSlotArtwork {
     private let player = LottieLayerPlayer(frame: .zero)
     private let popping: Bool
     private var playback = NewsDropPlayback<PlatformColor>()
@@ -29,8 +29,8 @@ private final class NewsRefreshDropLayer: LoomHostedArtwork {
         super.init(player.layer)
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
-        let tint = element.style.foreground.flatMap { PlatformColor(loomTheme.color($0, default: "accent")) } ?? theme.colors.accent
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
+        let tint = slot.foreground.flatMap { PlatformColor(loomTheme.color($0, default: "accent")) } ?? theme.colors.accent
         playback.configure(size: size, scale: scale, tint: tint)
         playbackChanged()
     }

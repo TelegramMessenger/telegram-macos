@@ -338,6 +338,32 @@ class Farm(unittest.TestCase):
         self.assertNotEqual(code.returncode, 0)
         self.assertFalse(outside.exists())
 
+    def test_test_rejects_extra_arguments(self):
+        with mock.patch.object(main.slots, "current"), mock.patch.object(main.build, "test") as run_test:
+            with self.assertRaises(host.Failure):
+                main.test(["P", "C", "testX"])
+            run_test.assert_not_called()
+
+    def test_unknown_class_in_multiple_targets_fails(self):
+        from fwlib import build
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            pkg = Path(temp)
+            write(pkg / "Tests/A/T.swift", "class C {}")
+            write(pkg / "Tests/B/T.swift", "class D {}")
+            slot = mock.Mock(tree=pkg)
+            with mock.patch.object(build, "package_folder", return_value=pkg), mock.patch.object(build, "xctest") as xctest:
+                with self.assertRaises(host.Failure):
+                    build.test(slot, "P", "Missing/testX")
+                xctest.assert_not_called()
+
+    def test_scheme_escapes_xml_attribute_values(self):
+        import xml.etree.ElementTree as ET
+        from fwlib import build
+        parsed = ET.fromstring(build.scheme_text("A&B", 'T"1'))
+        ref = parsed.find(".//BuildableReference")
+        self.assertEqual(ref.attrib["ReferencedContainer"], "container:packages/A&B")
+        self.assertEqual(ref.attrib["BlueprintName"], 'T"1')
+
 
 if __name__ == "__main__":
     unittest.main()

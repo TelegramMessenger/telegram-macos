@@ -182,7 +182,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         self.visibilityTitle = visibilityTitle
         let delivery = ChatCompactChrome.Delivery.state(messages, updating: entry.additionalData.updatingMedia != nil)
         var list = bubbled ? nil : ChatCompactChrome.List(parent, itemType: type, interaction: interaction, presentation: presentation,
-                                                         incoming: incoming, read: read, storyAvatar: entry.additionalData.authorStoryStats != nil, delivery: delivery,
+                                                         entry: entry, incoming: incoming, read: read, delivery: delivery,
                                                          group: messages)
         guard bubbled || list?.attach(parent, entry: first, interaction: interaction, presentation: presentation) == true else { return nil }
         listChrome = list
@@ -203,7 +203,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
             layout.botShare = layout.channel == nil && !layout.forwardShare && ChatCompactChrome.mediaShares(parent, interaction: interaction, isIncoming: incoming, single: messages.count == 1)
             layout.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
             layout.markup = self.markupSource
-            layout.marks = .init(messages, channel: layout.channel, interaction: interaction, look: look, overlay: overlay)
+            layout.marks = .init(messages, entry: entry, channel: layout.channel, interaction: interaction, look: look, overlay: overlay)
             chrome = layout
         }
         let processing = parent.pendingProcessingAttribute
@@ -647,7 +647,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         let status = mediaStatus(read: isRead, consumable: ChatMessageAccessibility.isConsumable(kind))
         let selected = chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) }
         return .init(kind: kind, isIncoming: isIncoming, authorName: parent.author?.displayTitle,
-                     announceAuthor: listChrome?.showsAvatar == true, caption: captionMessage?.text, timestamp: parent.timestamp,
+                     announceAuthor: listChrome?.showsAvatar == true, caption: captionMessage.flatMap { ChatMessageAccessibility.caption(for: $0, kind: kind, revealed: hiddenSpoiler == nil) }, timestamp: parent.timestamp,
                      untilOnline: parent.timestamp == scheduleWhenOnlineTimestamp, status: status, forward: ChatCompactForward.accessibility(parent, accountPeerId: context.peerId), isSelected: selected)
     }
 
@@ -656,6 +656,6 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         ([accessibility.spoken.value] + [visibilityTitle].compactMap { $0 }).joined(separator: "\n")
     }
 
-    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions() }
 
 }

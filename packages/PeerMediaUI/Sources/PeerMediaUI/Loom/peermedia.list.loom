@@ -420,7 +420,7 @@ ScrollView {
             if data.ready {
                 ColorFill(color: data.emptyBackground) {
                     Icon(name: data.emptyIcon).frame(width: data.emptyWidth, height: data.emptyHeight).offset(y: -data.emptyHeight / 2)
-                    TintedLabel(text: emptyText(data.kind), font: 15, ink: data.secondary).padding(h: 30)
+                    TintedLabel(text: emptyText(data.kind), font: 15, ink: data.secondary).textAlign(.center).padding(h: 30)
                     .offset(y: 25)
                 }.fillWidth().fillHeight().id("historyEmpty")
             }

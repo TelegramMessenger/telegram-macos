@@ -38,18 +38,28 @@ def render(groups):
     total = 0
     items = 0
     for heading, texts in groups:
-        block = ([heading + ":"] if heading else []) + ["• " + text for text in texts]
-        for line in block:
-            is_item = line.startswith("• ")
-            if is_item and items >= MAX_ITEMS:
-                continue
-            if total + len(line) + 1 > MAX_TOTAL:
+        if items >= MAX_ITEMS:
+            break
+        remaining = texts[:MAX_ITEMS - items]
+        if not remaining:
+            continue
+        lines = ["• " + text for text in remaining]
+        if heading:
+            separator = "\n\n" if output else ""
+            header = heading + ":"
+            if total + len(separator) + len(header) + 1 + len(lines[0]) > MAX_TOTAL:
                 return "\n".join(output)
-            if not is_item and output:
+            if output:
                 output.append("")
+            output.append(header)
+            total += len(separator) + len(header)
+        for line in lines:
+            separator = 1 if output else 0
+            if total + separator + len(line) > MAX_TOTAL:
+                return "\n".join(output)
             output.append(line)
-            total += len(line) + 1
-            items += 1 if is_item else 0
+            total += separator + len(line)
+            items += 1
     return "\n".join(output)
 
 

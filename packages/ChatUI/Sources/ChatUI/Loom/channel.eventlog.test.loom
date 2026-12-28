@@ -247,3 +247,13 @@ test "a search or filter with no result does not say there were no events" {
     handle("filtersApplied", args: [["selectedAdmins": ["10"], "full": true]])
     expect(element("no-results").exists)
 }
+
+test "the search button turns into a cross and back outside a window" {
+    scenario("history")
+    handle("rightButton")
+    expect(searching && !boxSearching && searchButton == searchButtonSpec(true))
+    handle("search", args: ["weekend"])
+    expect(searching)
+    handle("rightButton")
+    expect(!searching && searchButton == searchButtonSpec(false))
+}

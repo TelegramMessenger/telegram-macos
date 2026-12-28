@@ -1,4 +1,3 @@
-use std::array::from_fn;
 use std::sync::LazyLock;
 
 const LOWEST: u32 = 0x3b00_0000;
@@ -10,7 +9,7 @@ static ENCODING: LazyLock<Power> = LazyLock::new(|| Power::new(1.0 / 2.4));
 
 pub(crate) struct Power {
     exponent: f32,
-    places: [[f64; 2]; 640],
+    places: Box<[[f64; 2]]>,
     steps: [f64; 4],
 }
 
@@ -18,10 +17,12 @@ impl Power {
     pub(crate) fn new(exponent: f32) -> Self {
         let power = f64::from(exponent);
         let second = power * (power - 1.0) / 2.0;
-        let places = from_fn(|place| {
-            let middle = f64::from(f32::from_bits(LOWEST + ((place as u32) << 17) + (1 << 16)));
-            [1.0 / middle, middle.powf(power)]
-        });
+        let places = (0..640u32)
+            .map(|place| {
+                let middle = f64::from(f32::from_bits(LOWEST + (place << 17) + (1 << 16)));
+                [1.0 / middle, middle.powf(power)]
+            })
+            .collect();
         let third = second * (power - 2.0) / 3.0;
         Self { exponent, places, steps: [power, second, third, third * (power - 3.0) / 4.0] }
     }
@@ -90,6 +91,7 @@ pub fn srgb_encode_all<const N: usize>(values: &mut [f32; N]) {
 mod tests {
     use super::*;
     use crate::{srgb_decode, srgb_encode};
+    use std::array::from_fn;
 
     #[test]
     fn many_colors_are_the_same_as_one_by_one() {

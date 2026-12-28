@@ -108,15 +108,28 @@ class CountBaseline:
         return totals
 
     def validate(self, data):
+        if not isinstance(data, dict):
+            raise ValueError(f"{self.path}: expected a JSON object")
         files = data.get("files")
-        if not isinstance(files, dict) or not all(isinstance(v, dict) and all(isinstance(n, int) for n in v.values()) for v in files.values()):
+        if not isinstance(files, dict) or not all(
+            isinstance(v, dict) and all(type(n) is int and n >= 0 for n in v.values())
+            for v in files.values()
+        ):
             raise ValueError(f'{self.path}: "files" must map a path to {{{self.field}: count}}')
         group = self.field + "s"
         unknown = sorted({name for found in files.values() for name in found} - set(self.names))
         if unknown:
             raise ValueError(f"{self.path}: unknown {group} {', '.join(unknown)}")
         totals = self.totals(files)
-        if data.get("total") != sum(totals.values()) or data.get(group) != totals:
+        raw_total = data.get("total")
+        raw_group = data.get(group)
+        if (
+            type(raw_total) is not int
+            or raw_total != sum(totals.values())
+            or not isinstance(raw_group, dict)
+            or any(type(v) is not int for v in raw_group.values())
+            or raw_group != totals
+        ):
             raise ValueError(f'{self.path}: "total" and "{group}" don\'t add up to "files"; change it only with --update-baseline')
         return files
 

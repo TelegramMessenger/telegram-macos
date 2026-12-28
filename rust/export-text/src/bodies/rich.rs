@@ -390,3 +390,16 @@ pub fn rich_bodies(page: &[u8]) -> Option<RichPage> {
     })?;
     Some(RichPage { bytes, messages, captions })
 }
+
+pub fn single_rich_body(record: &[u8]) -> Option<(String, String)> {
+    let mut reader = Reader { input: Input(record), captions: Vec::new(), nodes: 1 << 20, remaining: MAX_PAGE };
+    let complete = reader.input.flag()?;
+    let mut body = reader.blocks(0)?;
+    if !reader.input.0.is_empty() {
+        return None;
+    }
+    if !complete {
+        body.html.push_str("<p class=\"details\">The app has only the beginning of this message.</p>\n");
+    }
+    Some((body.html, body.text))
+}

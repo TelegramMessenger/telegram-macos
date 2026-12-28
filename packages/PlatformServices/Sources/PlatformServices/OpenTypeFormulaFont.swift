@@ -127,6 +127,11 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
+        guard size > 0, let letters = Platform.formulaText else { return ownMetrics(of: text, size: size) }
+        return metrics(of: pieces(of: text, with: letters), size: size, with: letters)
+    }
+
+    func ownMetrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
         let bits = Double(size).bitPattern
         var input: [UInt8] = [
             1,

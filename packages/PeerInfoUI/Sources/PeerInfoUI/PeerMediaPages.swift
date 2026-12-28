@@ -451,7 +451,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             }
             updateGiftIcons()
         }
-        bar.directoryId = directoryId
+        bar.directoryHeader = directoryId.map { $0 == -5 ? 62 : 64 }
         return bar.mount(in: screen)
     }
 
@@ -491,7 +491,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     private var declaredSectionIds: [String]? {
-        guard case let .record(tabs)? = screenProvider()?.loomView?.runtime.value(of: "tabs") else { return nil }
+        guard case let .record(tabs)? = screenProvider()?.loomView?.value(of: "tabs") else { return nil }
         return tabs["ids"]?.asList?.compactMap(\.asString)
     }
 
@@ -811,7 +811,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             if id.asString == "select" { self?.startSelection() }
         }
         guard !items.isEmpty else { return }
-        screen.showMenu(items)
+        screen.loomView?.showMenu(items)
     }
 
     private var myStoriesController: PeerMediaMyStoriesPage? {
@@ -822,6 +822,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         screen.onEvent = { [weak self, weak screen] name, args in
             guard let self, let screen else { return }
             switch name {
+            case "focusSearch": _ = screen.window?.makeFirstResponder(screen.firstResponder())
             case "searchTab":
                 if let event = Platform.current.input.currentEvent, event.kind == .keyDown { Hosts.current.type(event, in: screen.firstResponder()) }
             case "subtitle":
@@ -851,6 +852,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
 
     private func set(_ values: [String: Value]) {
         if let counts = values["counts"], accountDirectory { tabsBar?.setAccountCounts(counts) }
+        if let searching = values["searching"] { stripBar?.searching = searching.isTruthy }
         for (key, value) in values { snapshot[key] = value }
         state.set(.record(snapshot))
     }
@@ -945,14 +947,11 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
 
     private func searchable(for mode: PeerMediaCollectionMode) -> (any PeerMediaSearchable)? {
         switch mode {
-        case .photoOrVideo, .gifs, .file, .webpage, .music, .voice:
+        case .photoOrVideo, .gifs, .file, .webpage, .music, .voice, .saved:
             _ = controller(for: "\(mode.rawValue)")
-            return listSearches[mode]
+            return mode == .saved ? savedSearch : listSearches[mode]
         case .savedMessages:
             return savedMessagesSearch
-        case .saved:
-            _ = controller(for: "\(mode.rawValue)")
-            return savedSearch
         default:
             return nil
         }
@@ -1083,9 +1082,8 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         let context = self.context
         let peerId = self.peerId
         let threadInfo = self.threadInfo
-        let openChat: (PeerId, ChatFocusTarget?, AnalyticsContext) -> Void = { [weak self] id, focusTarget, analyticsContext in
-            let location: ChatLocation
-            let mode: ChatMode
+        let openChat: (PeerId, ChatFocusTarget?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] id, focusTarget, action, analyticsContext in
+            let location: ChatLocation, mode: ChatMode
             if let threadInfo = threadInfo, peerId == id {
                 location = .thread(threadInfo.message)
                 if threadInfo.isMonoforumPost {
@@ -1098,11 +1096,11 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
                 mode = .history
             }
             let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
-            PeerInfoAppActions.navigateToChatObserved(navigation, context, location, mode, focusTarget, threadInfo?.contextHolder, analyticsContext: analyticsContext)
+            PeerInfoAppActions.navigateToChatObserved(navigation, context, location, mode, focusTarget, threadInfo?.contextHolder, action: action, analyticsContext: analyticsContext)
         }
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, _, analyticsContext in
+        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
             if toChat {
-                openChat(peerId, .init(messageId: postId), analyticsContext)
+                openChat(peerId, .init(messageId: postId), action, analyticsContext)
             } else {
                 let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
                 PeerInfoSession<Context>.push(navigation: navigation, context: context, peerId: peerId, threadInfo: threadInfo, analyticsContext: analyticsContext)
@@ -1112,7 +1110,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             LoomScreens.present("share.modal", context: context, native: ["forward": messages])
         }
         interactions.focusMessageId = { _, target, _ in
-            openChat(peerId, target, Analytics.shared.unresolvedContext())
+            openChat(peerId, target, nil, Analytics.shared.unresolvedContext())
         }
         interactions.inlineAudioPlayer = { [weak self] controller in
             let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()

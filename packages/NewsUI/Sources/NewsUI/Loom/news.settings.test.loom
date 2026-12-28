@@ -89,3 +89,16 @@ test "reads the encoded interests, where a topic without an emoji has no emoji f
     set(interests: ["failed": true, "categories": []])
     expect(element("interestsFailed").exists)
 }
+
+test "Return presses Done" {
+    key("return")
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a refused choice is said" {
+    scenario("refused")
+    tap("archive")
+    handle("folders", args: [[2]])
+    handle("doNotTranslate", args: [["it"]])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 3)
+}

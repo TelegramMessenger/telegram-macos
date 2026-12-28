@@ -19,10 +19,9 @@ import TelegramScreenBackend
 import TelegramUtils
 import XCTest
 
-private final class CallStage: LoomWindowPresenter {
+private final class CallStage: ShownWindows {
     let loading = ValuePromise(false), context: StartContext
     var opened: [LoomPresentedWindow] = []
-    private(set) var shown: [LoomPresentedWindow] = []
     private(set) weak var raised: LoomPresentedWindow?
     private let calls: IncomingCalls
 
@@ -36,18 +35,16 @@ private final class CallStage: LoomWindowPresenter {
         installCalls()
         calls = IncomingCalls(shared) { [loading] _ in loading.get() }
         self.context = context
+        super.init()
         LoomPresentedWindow.presenter = self
     }
 
-    func present(_ window: LoomPresentedWindow) {
+    override func present(_ window: LoomPresentedWindow) {
         if !opened.contains(where: { $0 === window }) { opened.append(window) }
-        if !shown.contains(where: { $0 === window }) { shown.append(window) }
+        super.present(window)
     }
 
-    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-    func activate(_ window: LoomPresentedWindow) { raised = window }
-    func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-    func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+    override func activate(_ window: LoomPresentedWindow) { raised = window }
 }
 
 private final class SharedPhone: PlatformCaptureInput {
@@ -64,7 +61,10 @@ private final class SharedWindow: PlatformScreenSharing {
 extension AccountMediaTests {
     private static let otherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
 
-    private func openStage() -> CallStage { CallStage(Self.shared, Self.account) }
+    private func openStage() -> CallStage {
+        (Platform.current.captureDevices as? HeadlessCaptureDevices)?.microphones = [HeadlessMicrophoneInput(uniqueID: "microphone")]
+        return CallStage(Self.shared, Self.account)
+    }
 
     private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, sharedContext: Self.shared, peerId: Self.friend)) }
 
@@ -153,6 +153,27 @@ extension AccountMediaTests {
         XCTAssertFalse(host.hasActiveCall)
         XCTAssertTrue(settles { stage.shown.isEmpty && host.peerCall == nil })
         XCTAssertEqual(dropReason(id), .ended(.hungUp))
+    }
+
+    func testWithoutAMicrophoneNoCallIsStartedButOneIsStillAnswered() throws {
+        let stage = openStage(), host = Self.shared!
+        let devices = try XCTUnwrap(Platform.current.captureDevices as? HeadlessCaptureDevices)
+        finishEarlierSteps()
+        devices.microphones = []
+        let starting = ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false)
+        defer { starting.dispose() }
+        finishEarlierSteps()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 3))
+        XCTAssertFalse(host.hasActiveCall)
+        let id = try ring(from: Self.friend)
+        XCTAssertTrue(settles { host.hasActiveCall })
+        let call = try XCTUnwrap(host.getCrossAccountCallSession())
+        defer { end(call) }
+        call.acceptCallSession()
+        XCTAssertEqual(first(id) { state -> Bool? in
+            if case .accepting = state { return true }
+            return nil
+        }, true)
     }
 
     func testTheWindowOfACallIsNamedMovesAndFollowsThePointer() throws {
@@ -301,7 +322,7 @@ extension AccountMediaTests {
 
     func testTheCallsTabListsAStoredCallAndCallsBack() throws {
         let stage = openStage(), id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: GlobalMessageTags = [.Calls, .MissedCalls]
-        let missed = TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: false))
+        let missed = TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: true))
         let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: tags, localTags: [], forwardInfo: nil,
                                    authorId: Self.friend, text: "", attributes: [], media: [missed])
         _ = Self.outcome(Self.account.postbox.transaction { $0.replaceGlobalMessageTagsHole(globalTags: tags, index: .absoluteUpperBound(), with: nil, messages: [message]) })
@@ -315,11 +336,8 @@ extension AccountMediaTests {
             return true
         })
         XCTAssertEqual(title, "Alice Cooper")
-        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)", call = try startsACall {
-            page.handle("open", [.string(row)])
-            return EmptyDisposable
-        }
-        XCTAssertEqual(call.peerId, Self.friend)
+        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)", call = try startsACall { page.handle("open", [.string(row)]); return EmptyDisposable }
+        XCTAssertTrue(call.peerId == Self.friend && call.isVideo)
         end(call)
     }
 }

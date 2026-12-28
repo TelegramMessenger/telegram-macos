@@ -1,4 +1,5 @@
 """Builds, tests and the running app: today's tools with the slot's folders and the same flags every time."""
+import html
 import json
 import os
 import re
@@ -100,10 +101,12 @@ def test(slot, name, only=None):
     names = only.split(".", 1)[-1] if only and only.split(".")[0] in targets and "." in only else (None if only in targets else only)
     schemes = slot.tree / "Telegram-Mac.xcworkspace/xcshareddata/xcschemes"
     failed = []
+    ran = 0
     for target in wanted:
         if names and len(wanted) > 1 and not any(re.search(rf"\b(class|struct)\s+{re.escape(names.split('/')[0])}\b", f.read_text(errors="replace"))
                                                  for f in (folder / "Tests" / target).glob("**/*.swift")):
             continue
+        ran += 1
         scheme = f"Fw{target}-{uuid.uuid4().hex[:6]}"
         file = schemes / f"{scheme}.xcscheme"
         file.write_text(scheme_text(folder.name, target))
@@ -112,13 +115,17 @@ def test(slot, name, only=None):
         finally:
             remove(file)
         failed += xctest(slot, target, names)
+    if not ran:
+        raise Failure(f"no test target matched {only!r} in {folder.name}" if only else f"no test targets found in {folder.name}")
     if failed:
         raise SystemExit(1)
 
 
 def scheme_text(package_name, target):
-    reference = (f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{target}" BuildableName="{target}" '
-                 f'BlueprintName="{target}" ReferencedContainer="container:packages/{package_name}"/>')
+    safe_package = html.escape(package_name, quote=True)
+    safe_target = html.escape(target, quote=True)
+    reference = (f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{safe_target}" BuildableName="{safe_target}" '
+                 f'BlueprintName="{safe_target}" ReferencedContainer="container:packages/{safe_package}"/>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<Scheme LastUpgradeVersion="2700" version="1.7"><BuildAction parallelizeBuildables="YES" '
             'buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" '
             f'buildForArchiving="NO" buildForAnalyzing="NO">{reference}</BuildActionEntry></BuildActionEntries></BuildAction><TestAction '

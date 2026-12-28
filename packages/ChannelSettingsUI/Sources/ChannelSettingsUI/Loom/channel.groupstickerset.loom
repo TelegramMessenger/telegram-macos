@@ -23,6 +23,7 @@ state ready = false
 state canSave = false
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false]
 state installed = [] from stickers.packs("stickers")
+state unsaved = false from ui.unsaved(hasDraft())
 state initial = ["ready": false, "pack": nil] from stickers.groupPack(peerId)
 state resolution = nil from stickers.resolve(lookup)
 
@@ -33,6 +34,7 @@ func loaded() = picked ?? found()
 func failed() = lookup != "" && !resolving() && found() == nil
 func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != nil ? initial.pack.id : "")
+func hasDraft() = !saving && edited && input != (initial.pack.shortName ?? "")
 func savable() = !saving && (loaded() != nil || (edited && input == ""))
 func doneBar() = ["title": "Navigation.Done", "enabled": canSave || saving, "loading": saving]
 func syncBar() { canSave = savable(); bar = doneBar() }
@@ -108,7 +110,7 @@ FillScreen(bottom: 0) {
         let currentPack = shownPack()
         Card(trailing: 0) {
             ZStack(alignment: .bottomLeading) {
-                ZStack(alignment: .topTrailing) {
+                ZStack(alignment: .trailing) {
                     HStack(spacing: 0) {
                         PlainTextInput(text: $input).limit(utf16(stickerLink(urlPrefix())) + 64).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
                             .accessibility(l10n("PeerInfo.SetGroupStickersSet"))
@@ -116,7 +118,7 @@ FillScreen(bottom: 0) {
                             .onTap { emit("submit", "packLink") }
                     }.padding(leading: 14, top: 12, bottom: 12, trailing: 40).fillWidth()
                     ImageButton(image: "icon.recentDismiss", width: 24, height: 24).id("clearLink")
-                        .margin(top: 8, trailing: 14)
+                        .margin(trailing: 14)
                         .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
                         .onTap { if input != "" { emit("editLink", "") } }
                 }.fillWidth()
@@ -132,14 +134,11 @@ FillScreen(bottom: 0) {
                 }
             }
         }
-        Label(text: mentionLinks(l10n("GroupStickers.CreateDescription")), role: .secondary)
-            .markdown("links").onLink { emit("link", url) }
-            .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
+        Footer(text: mentionLinks(l10n("GroupStickers.CreateDescription")), bold: false)
     }
     SectionGap()
     groupPack.PackSection {
-        Label(text: l10n("GroupStickers.ChooseHeader"), role: .secondary).id("installedHeader")
-            .padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset)
+        Header(text: l10n("GroupStickers.ChooseHeader")).id("installedHeader")
         let total = count(installed)
         let selection = selectedId()
         List(spacing: 0) {

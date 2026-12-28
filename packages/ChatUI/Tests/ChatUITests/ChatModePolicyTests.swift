@@ -1,7 +1,33 @@
 import Foundation; import Postbox; import TelegramCore; import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
+import TelegramContext
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
+    func testEscapeOffersTheDockedPickerItsSearchBeforeClosingTheSidebar() throws {
+        final class Picker: LoomController, WindowPanes {
+            let offersEmoji = true
+            var showsEmoji = true
+            var searching = true
+            func focusEmoji(_ visible: Bool, animated: Bool) {}
+            func setTopics(owner: LoomScreenHost, page: LoomScreenHost?, open: Bool) {}
+            override func escapeKeyAction() -> KeyHandlerResult {
+                guard searching else { return .rejected }
+                searching = false
+                return .invoked
+            }
+        }
+        let opened = try openAnna(1), picker = Picker()
+        let context = opened.context, chat = opened.chat
+        context.bindings = AccountContextBindings(rootNavigation: context.bindings.rootNavigation, entertainment: { picker })
+        context.bindings.panes = picker
+        chat.chatInteraction.toggleSidebar = { picker.showsEmoji.toggle() }
+        XCTAssertEqual(chat.chatEscapeKeyAction(), .invoked)
+        XCTAssertFalse(picker.searching)
+        XCTAssertTrue(picker.showsEmoji)
+        XCTAssertEqual(chat.chatEscapeKeyAction(), .invoked)
+        XCTAssertFalse(picker.showsEmoji)
+    }
+
     func testScheduledAndSwitchInlineChatsLeaveTheStackAndOnlySwitchInlineBacksOutWithCancel() throws {
         let context = try sharedCardAccount(), peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), fallbackId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
         let plain = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController

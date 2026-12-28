@@ -7,6 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
+import TelegramHelpers
 
 struct ChatUnreadCounts: Equatable, LoomEncodableRecord {
     var messages: Int32 = 0
@@ -56,7 +57,12 @@ extension ChatController {
         let account = context.account, engine = context.engine, mode = self.mode, peerId = chatInteraction.peerId
         let isPrivate = peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.SecretChat
         guard chatInteraction.hiddenChatsFloor == nil || !isPrivate else { return .single([]) }
-        return chatLocationValue |> mapToSignal { account.peerInputActivities(peerId: .init(peerId: peerId, category: mode.activityCategory($0.threadId))) }
+        return chatLocationValue |> mapToSignal { location -> Signal<[(PeerId, PeerInputActivity)], NoError> in
+            #if DEBUG || SAMPLE_ACCOUNT
+            if let activities = OfflineAccountSeed.stressActivities(peerId) { return activities }
+            #endif
+            return account.peerInputActivities(peerId: .init(peerId: peerId, category: mode.activityCategory(location.threadId)))
+        }
         |> mapToSignal { activities in
             guard !activities.isEmpty else { return .single([]) }
             return engine.data.get(EngineDataMap(activities.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.0) })) |> map { peers in

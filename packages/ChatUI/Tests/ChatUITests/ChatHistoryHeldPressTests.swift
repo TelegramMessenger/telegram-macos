@@ -44,4 +44,30 @@ extension ChatHistoryMediaModeTests {
             }
         }
     }
+
+    func testAPlaceInTheHistoryBelongsToTheMessageShownThere() throws {
+        applyMacEnglishStrings()
+        try cardContext { _, peer, interaction in
+            let frame = CGRect(x: 0, y: 0, width: 460, height: 400), window = UITestBootstrap.window(size: frame.size, deferred: false)
+            defer { window.close() }
+            let model = ChatLoomHistoryModel(frame: frame)
+            let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
+            window.mount(model.container)
+            let items = try (1 ... Int32(60)).reversed().map { id in
+                let entry = bubbleTestEntry(plainTextMessage(chat: peer, id: id, text: "Message \(id)"), isRead: false)
+                let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: entry, interaction: interaction, presentation: theme, channelCommentButton: false))
+                _ = item.makeSize(frame.width)
+                return item
+            }
+            model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+            let view = try XCTUnwrap(host.list.loomView)
+            for deleted in [[], [0]] {
+                if !deleted.isEmpty { model.merge(with: ChatHistoryTransition(deleted: deleted, inserted: [], updated: [])) }
+                view.updateNow()
+                let places = items.compactMap { item in host.list.drawnTarget(for: item).map { (item, CGPoint(x: $0.row.midX, y: $0.row.midY)) } }.filter { view.bounds.contains($0.1) }
+                XCTAssertTrue(places.count > 3 && places.count < 30 && places.first?.0 === items[deleted.count], "\(places.count)")
+                for (item, point) in places { XCTAssertTrue(host.list.drawnTarget(atRoot: point)?.item === item) }
+            }
+        }
+    }
 }

@@ -4,7 +4,9 @@ import InAppSettings
 @testable import InputDataUI
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
+import Strings
 import TelegramCore
 import TelegramMediaResources
 @testable import TelegramStart
@@ -39,8 +41,9 @@ extension AccountMediaTests {
             FastSettings.sendLargePhotos(isLarge)
             FastSettings.isNeedCollage = isAlbum
             let chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), name = "\(count) \(isAlbum) \(isLarge) \(steps)"
-            var sent: [[Media]] = []
-            chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent.append(media) }
+            _ = chat.appendText("typed before")
+            var sent: [(media: [Media], text: String)] = []
+            chat.sendMedias = { media, caption, _, apart, _, _, _, _, _ in sent.append((media, (apart ?? caption).inputText)) }
             let modal = try XCTUnwrap(LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": true], native: ["urls": Array(photos.prefix(count)), "interaction": chat])), screen = modal.screen
             defer { LoomDocumentModal.presented.forEach { $0.close() } }
             func field(_ name: String, of value: Value?) -> Value? {
@@ -54,6 +57,7 @@ extension AccountMediaTests {
                 return session("rows")?.asList ?? []
             }
             let keys = rowsWhenReady().compactMap { field("key", of: $0) }, started = Date()
+            window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: "z", charactersIgnoringModifiers: "z", keyPress: KeyboardKey.Z.rawValue, modifiers: .meta, location: .zero))
             for step in steps + (expected.isEmpty ? [] : ["send", "send"]) {
                 switch step {
                 case "pick": screen.handle("optionPicked", [.string("largePhotos")])
@@ -67,11 +71,12 @@ extension AccountMediaTests {
             if steps.last == "edit" { XCTAssertTrue(AccountPageTestCase.wait { LoomDocumentModal.presented.count > 1 }, name) }
             _ = Self.wait(expected.isEmpty ? 3 : 60) { !sent.isEmpty }
             _ = Self.wait(0.5) { sent.count > 1 }
-            XCTAssertEqual(try sent.map { try $0.map { media in
+            XCTAssertEqual(try sent.map { try $0.media.map { media in
                 let photo = try XCTUnwrap(largestImageRepresentation(XCTUnwrap(media as? TelegramMediaImage).representations)), file = try XCTUnwrap(photo.resource as? LocalFileReferenceMediaResource).localFilePath
                 let made = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file)[.modificationDate] as? Date)
                 return "\(photo.dimensions.width)" + (made > started ? " made again" : "")
             } }, expected.isEmpty ? [] : [expected], name)
+            XCTAssertEqual(sent.map(\.text), expected.isEmpty ? [] : ["typed before"], name)
         }
     }
 }

@@ -18,7 +18,7 @@ public enum PremiumDemoPhone {
     }
 }
 
-final class PremiumFeatureNativeControl: LoomHostProvider {
+final class PremiumFeatureNativeControl: LoomFixedControl {
     private let videoView = MediaPlayerView()
     var nativeHost: LoomHost { videoView }
     fileprivate let configuration = MetaDisposable()
@@ -48,6 +48,4 @@ final class PremiumFeatureNativeControl: LoomHostProvider {
             playback.set((mediaPlayer.status |> deliverOnMainQueue).start(next: { timestamp(.double($0.timestamp)) }))
         }
     }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

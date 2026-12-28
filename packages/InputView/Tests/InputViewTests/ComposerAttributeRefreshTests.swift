@@ -106,6 +106,24 @@ class ComposerAttributeRefreshTests: XCTestCase {
         }
     }
 
+    func testALinkOnTheSameTextKeepsItsFormatting() {
+        let url = "https://example.org/new"
+        let input = ChatTextInputState(inputText: "ab12😀3cd", selectionRange: 2 ..< 7, attributes: [
+            .quote(0 ..< 9, false), .bold(0 ..< 9), .italic(3 ..< 6), .strikethrough(2 ..< 7), .underline(6 ..< 8), .spoiler(2 ..< 3),
+            .animated(4 ..< 6, "😀", 42, nil, nil), .url(1 ..< 8, "https://example.org/old"), .analyticsExcluded(6 ..< 8)
+        ]).textInputState()
+        let linked = chatTextInputAddLinkAttribute(input, selectionRange: 2 ..< 7, url: url, text: "12😀3")
+        XCTAssertEqual(linked.string, input.string)
+        XCTAssertEqual(linked.selectionRange, 2 ..< 7)
+        let isLink = { (attribute: ChatTextInputAttribute) in ChatTextInputStyle.url.matches(attribute) }
+        XCTAssertEqual(linked.attributes.filter(isLink), [.url(1 ..< 2, "https://example.org/old"), .url(2 ..< 7, url), .url(7 ..< 8, "https://example.org/old")])
+        XCTAssertEqual(linked.attributes.filter { !isLink($0) }, input.attributes.filter { !isLink($0) })
+        let other = ChatTextInputState(inputText: "abcdefgh", selectionRange: 2 ..< 6, attributes: [
+            .code(0 ..< 3), .uid(3 ..< 4, 7), .date(4 ..< 5, 1_700_000_000), .pre(5 ..< 8, "swift")
+        ]).textInputState()
+        XCTAssertEqual(chatTextInputAddLinkAttribute(other, selectionRange: 2 ..< 6, url: url, text: "cdef").attributes.filter { !isLink($0) }, [.pre(6 ..< 8, "swift"), .code(0 ..< 2)])
+    }
+
     func testRemoveLinkOnlyAffectsSelectionAndKeepsOtherStyles() {
         let url = "https://example.org"
         let draft = ChatTextInputState(inputText: "abcdef", selectionRange: 2 ..< 4, attributes: [.bold(0 ..< 6), .url(0 ..< 6, url)])

@@ -36,6 +36,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("LocalAnimations", "../LocalAnimations"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("ChatCore", "../ChatCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatMessageContent", "../ChatMessageContent"),
     ("SceneEffects", "../SceneEffects"),
@@ -76,7 +77,7 @@ let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.
     targets: rules + [
         .target(
             name: "NewsUI",
-            dependencies: ["NewsRules", .product(name: "PlatformServices", package: "PlatformServices"),
+            dependencies: ["NewsRules", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),

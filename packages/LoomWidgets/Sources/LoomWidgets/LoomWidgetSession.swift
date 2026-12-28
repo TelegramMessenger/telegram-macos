@@ -104,7 +104,7 @@ public final class LoomWidgetSession {
     private func performAsk(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.utf8.count <= LoomWidgetSession.maximumAskBytes, !trimmed.hasPrefix("/") else { return }
-        guard view?.runtime.isHandlingDirectInput == true else { return }
+        guard view?.isHandlingDirectInput == true else { return }
         let time = now()
         guard time - lastAsk >= LoomWidgetSession.askInterval else { return }
         lastAsk = time
@@ -140,10 +140,10 @@ public final class LoomWidgetSession {
         switch result {
         case let .success(answer):
             let text = answer.map { String(decoding: Array($0.utf8.prefix(LoomWidgetSession.maximumResponseBytes)), as: UTF8.self) } ?? ""
-            view.runtime.set(LoomWidgetSession.responseErrorSlot, .null)
-            view.runtime.set(LoomWidgetSession.responseSlot, .string(text))
+            view.set(LoomWidgetSession.responseErrorSlot, .null)
+            view.set(LoomWidgetSession.responseSlot, .string(text))
         case let .failure(failure):
-            view.runtime.set(LoomWidgetSession.responseErrorSlot, .string(failure.rawValue))
+            view.set(LoomWidgetSession.responseErrorSlot, .string(failure.rawValue))
         }
         view.updateNow()
     }
@@ -151,7 +151,7 @@ public final class LoomWidgetSession {
     public func height(for width: CGFloat, fixed: CGFloat) -> CGFloat {
         if fixed > 0 { return min(max(fixed, LoomWidgetSession.minimumHeight), LoomWidgetSession.maximumHeight) }
         let view = makeView(width: width)
-        let size = view.layoutEngine.size(view.runtime.root, CGSize(width: width, height: .infinity))
+        let size = view.measurePage(in: CGSize(width: width, height: .infinity))
         guard size.height.isFinite else { return LoomWidgetSession.maximumHeight }
         return min(max(ceil(size.height), LoomWidgetSession.minimumHeight), LoomWidgetSession.maximumHeight)
     }

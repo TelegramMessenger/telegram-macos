@@ -62,12 +62,7 @@ extension ChatController {
             }
             self?.showInlineAudioPlayer(controller)
         }
-        chatInteraction.searchPeerMessages = { [weak self] peer in
-            guard let `self` = self else { return }
-            self.chatInteraction.update({ current in
-                return current.updatedSearchMode(.init(inSearch: true, peer: .init(peer), query: nil, tag: nil))
-            })
-        }
+        chatInteraction.searchPeerMessages = { [weak self] in self?.genericView.header.searchMessages(from: $0) }
         chatInteraction.movePeerToInput = { [weak self] peer in
             guard let self, case let chat = self.chatInteraction.presentation, chat.state == .normal || chat.state == .editing, let input = chat.effectiveInput.replacingMention(with: peer) else { return }
             self.chatInteraction.update { $0.withUpdatedEffectiveInputState(input) }
@@ -111,7 +106,7 @@ extension ChatController {
 
         chatInteraction.restartTopic = { [weak self] in
             guard case let .thread(data)? = self?.chatLocation else { return }
-            _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false).start()
+            context.sayIfRefused(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false))
         }
 
         chatInteraction.replyToAnother = { [weak self] subject, reset in

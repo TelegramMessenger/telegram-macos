@@ -380,6 +380,14 @@ test "a scheduled call viewer sets a reminder with a toast" {
     expectCall("calls.toggleReminder", args: [true])
 }
 
+test "a reminder that the server refuses says so" {
+    fixture("scheduled-refused")
+    tap("speak-btn")
+    expectCall("calls.toggleReminder", args: [true], count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "a subscribed viewer sees the late countdown and can cancel the reminder" {
     fixture("scheduled-late")
     expect(element("schedule-timer").text == "00:01")

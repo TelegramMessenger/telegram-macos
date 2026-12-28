@@ -67,16 +67,13 @@ public final class ChatDocumentPasteCoordinator {
         observe(interaction.presentation.effectiveInput.inputText)
         let entry = Entry(range: interaction.presentation.effectiveInput.selectionRange, action: interaction.captureDocumentPasteAction(), completion: completion)
         entries.append(entry)
-        entry.disposable.set((signal |> deliverOnMainQueue).start(next: { [weak self, weak entry] value in
+        let finish: (RichTextPaste?) -> Void = { [weak self, weak entry] value in
             guard let self, let entry, !entry.ready else { return }
             entry.value = value
             entry.ready = true
             self.drain()
-        }, completed: { [weak self, weak entry] in
-            guard let self, let entry, !entry.ready else { return }
-            entry.ready = true
-            self.drain()
-        }))
+        }
+        entry.disposable.set(interaction.readingAttachment(signal).start(next: finish, completed: { finish(nil) }))
     }
 
     public func dispose() {
@@ -133,11 +130,7 @@ public final class ChatDocumentPasteCoordinator {
         draining = true
         defer {
             draining = false
-            if entries.isEmpty {
-                inputDisposable.set(nil)
-                self.interaction = nil
-                previousText = ""
-            }
+            if entries.isEmpty { dispose() }
         }
         while let entry = entries.first, entry.ready || !entry.action.isAvailable {
             observe(interaction.presentation.effectiveInput.inputText)
@@ -150,24 +143,20 @@ public final class ChatDocumentPasteCoordinator {
                 inserted = true
                 applying = true
                 defer { applying = false }
-                var selection = interaction.presentation.effectiveInput.selectionRange
+                let state = interaction.presentation.state
+                guard state == .normal || state == .editing else { return }
+                var input = interaction.presentation.effectiveInput.textInputState()
                 func apply(_ text: Updated_ChatTextInputState, replacing range: Range<Int>, advance: Bool) {
-                    let result = interaction.appendText(text, selectedRange: range)
-                    let delta = result.count - range.count
-                    for pending in entries { pending.transform(replacing: range, insertedCount: result.count, advanceAtInsertion: advance) }
-                    func mapped(_ position: Int) -> Int {
-                        if position < range.lowerBound { return position }
-                        if position >= range.upperBound { return position + delta }
-                        return result.upperBound
+                    for pending in entries { pending.transform(replacing: range, insertedCount: text.length, advanceAtInsertion: advance) }
+                    let ends = [input.selectionRange.lowerBound, input.selectionRange.upperBound].map {
+                        $0 < range.lowerBound ? $0 : max($0, range.upperBound) + text.length - range.count
                     }
-                    selection = mapped(selection.lowerBound)..<mapped(selection.upperBound)
+                    input = input.inserting(text, replacing: range)
+                    input.selectionRange = ends[0]..<ends[1]
                 }
                 for range in entry.replacements.reversed() { apply(Updated_ChatTextInputState(), replacing: range, advance: false) }
                 apply(text, replacing: entry.position..<entry.position, advance: true)
-                interaction.update { current in
-                    let state = current.effectiveInput
-                    return current.withUpdatedEffectiveInputState(ChatTextInputState(inputText: state.inputText, selectionRange: selection, attributes: state.attributes))
-                }
+                interaction.update { $0.withUpdatedEffectiveInputState(input.textInputState()) }
                 previousText = interaction.presentation.effectiveInput.inputText
             }
         }

@@ -101,6 +101,12 @@ public final class LoomPluginInterface {
         overlays = LoomPluginOverlays(runtime: runtime, theme: theme, locale: locale)
         runtime.inputCaptureHint = localize("Plugins.PressEscToExit")
         runtime.showPanel = { [weak self] item, context in self?.present(item, context: context) }
+        runtime.panelWindowAction = { [weak self] session, action, args in
+            self?.panels.windowAction(for: session, action: action, arguments: args)
+        }
+        runtime.panelWindowState = { [weak self] session in
+            self?.panels.windowState(for: session) ?? .null
+        }
         runtime.showSurface = { [weak self] item, context, gesture in self?.presentSurface(item, context: context, gesture: gesture) }
         runtime.requestPermission = { [weak self] plugin, grant, completion in
             guard let self, let permission = plugin.manifest.permissions.first(where: { $0.id == grant }) else { completion(false); return }
@@ -120,10 +126,6 @@ public final class LoomPluginInterface {
             guard let self else { completion(false); return }
             self.confirm(heading: "\(plugin.manifest.name): \(title)", detail: message,
                          primary: button, requiresDirectInput: true, complete: completion)
-        }
-        runtime.confirmLocalWrite = { [weak self] plugin, fields, completion in
-            guard let self else { completion(false); return }
-            self.presentMutationConfirmation(plugin: plugin.manifest.name, title: self.localize("Plugins.ReviewChanges"), primary: self.localize("Plugins.ApplyChanges"), fields: fields, done: completion)
         }
         runtime.confirmLocalWriteWithReview = { [weak self] plugin, fields, review, completion in
             guard let self else { completion(false); return }
@@ -1369,12 +1371,12 @@ public final class LoomPluginInterface {
     #endif
 
     public static func morphSource(of view: LoomView?) -> (() -> AnyObject?)? {
-        guard let view, view.runtime.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }
+        guard let view, view.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }
         return { [weak view] in view?.interactionView(id: id) }
     }
 
     func isDirectInput(_ view: LoomView) -> Bool {
-        guard view.runtime.isHandlingDirectInput, let event = currentEvent(),
+        guard view.isHandlingDirectInput, let event = currentEvent(),
               event.kind == .mouseUp || event.kind == .keyDown else { return false }
         return event.isFromHardware
     }

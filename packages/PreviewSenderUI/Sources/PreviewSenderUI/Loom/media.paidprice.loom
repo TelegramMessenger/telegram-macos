@@ -14,6 +14,7 @@ import ui
 state maximum = nil from account.config("stars_paid_post_amount_max")
 state amount = ""
 state resolved = false
+state unsaved = false from ui.unsaved(amount != "")
 
 func maximumPrice() = maximum ?? 10000
 func priceColor(price) = price > 0 && price <= maximumPrice() ? "text" : "red"
@@ -61,7 +62,7 @@ on primary() {
 
 on link(url) { if !resolved { navigate.link(url) } }
 
-on closeButton() {
+on close() {
     if !resolved {
         resolved = true
         ui.done()

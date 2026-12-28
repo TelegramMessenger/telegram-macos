@@ -1,5 +1,6 @@
 import Foundation
 import LoomAssetWire
+import TelegramRust
 import LoomAudioPayload
 import LoomModelPayload
 import PlatformServices
@@ -94,18 +95,10 @@ package final class DraftStore {
     }
 
     package static func allowedPath(_ path: String) -> Bool {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-        guard (1...200).contains(path.utf8.count), parts.count <= 4, parts.allSatisfy({ part in
-            !part.isEmpty && !part.hasPrefix(".") && !part.hasSuffix(".") && part.utf8.allSatisfy {
-                (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || [45, 46, 95].contains($0)
-            }
-        }) else { return false }
-        if path == "plugin.json" { return true }
-        if path.hasPrefix("documents/") { return path.hasSuffix(".loom") && !path.hasSuffix(".test.loom") && !path.hasSuffix(".mock.loom") }
-        if path.hasPrefix("l10n/") { return path.hasSuffix(".json") && parts.count == 2 }
-        if path.hasPrefix("tests/") { return parts.count == 2 && (path.hasSuffix(".test.loom") || path.hasSuffix(".mock.json")) }
-        if path.hasPrefix("assets/") { return parts.count == 2 && assetExtensions.contains((path as NSString).pathExtension.lowercased()) }
-        return false
+        guard !path.isEmpty else { return false }
+        let utf8 = Array(path.utf8)
+        var out: [UInt8] = [0]
+        return telegram_studio_snapshot_allowed_path(0, utf8, utf8.count, &out, 1) == TELEGRAM_RUST_DONE && out[0] == 1
     }
 
     package func folder(_ id: String) -> URL {

@@ -85,6 +85,18 @@ class RenderTests(unittest.TestCase):
             converter.write(path, after, "statusText")
             self.assertEqual(path.read_text(encoding="utf-8"), after)
 
+    def test_rewrite_keeps_commented_fixture_header(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "demo.test.loom"
+            manual = 'test "keep" {\n    // test "f fixtures 1" {\n    expect(true)\n}\n'
+            path.write_text(manual, encoding="utf-8")
+            generated, _ = converter.render(self.cases(1, function="f"), "f", 50, None)
+            converter.write(path, generated, "f")
+            converter.write(path, generated, "f")
+            result = path.read_text(encoding="utf-8")
+            self.assertTrue(result.startswith(manual + "\n"))
+            self.assertEqual(result.count('test "f fixtures 1" {'), 2)
+
     def test_rewriting_replaces_generated_blocks_and_keeps_other_tests(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "s.test.loom")
@@ -101,6 +113,11 @@ class RenderTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
+    def test_check_without_output_rejects_stale_tests(self):
+        result = self.run_script("--check", "demo", "--loom", "false", stdin='{"fn":"f","result":999}\n')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--out", result.stderr)
+
     def test_check_requires_matching_tests_and_a_successful_runner(self):
         def check():
             return converter.check("demo", "f", {"expect(f())": ["case"]}, "loom")
@@ -200,6 +217,36 @@ class CommandTests(unittest.TestCase):
     def test_rejects_cases_without_a_result_or_a_name(self):
         self.assertIn("needs a result", self.run_script("-", stdin='{"fn": "f", "args": []}\n').stderr)
         self.assertIn("fn must be a function name", self.run_script("-", stdin='{"fn": "a.b", "args": [], "result": 1}\n').stderr)
+
+    def test_name_rejects_carriage_return(self):
+        result = self.run_script("--name", "a\rb", stdin='{"fn":"f","result":1}\n')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("line breaks", result.stderr)
+
+    def test_check_skips_braces_in_stdout_preamble(self):
+        stdout = 'building {demo}\n{"tests":[{"name":"f fixtures 1"}]}'
+        result = subprocess.CompletedProcess([], 0, stdout, "")
+        with mock.patch.object(converter.subprocess, "run", return_value=result):
+            self.assertEqual(converter.check("demo", "f", {"x": ["A"]}, "loom"), 0)
+
+    def test_check_attributes_duplicate_expectations_to_the_failing_batch_only(self):
+        import io
+        cases = [{"fn": "f", "args": [], "result": 1, "name": n, "where": "x"} for n in "AB"]
+        src, lines = converter.render(cases, "f", 1, None)
+        report = {
+            "tests": [
+                {"name": "f fixtures 1", "file": "d", "line": 2, "error": "oops"},
+                {"name": "f fixtures 2"},
+            ]
+        }
+        result = subprocess.CompletedProcess([], 1, json.dumps(report), "")
+        out = io.StringIO()
+        with mock.patch.object(converter.subprocess, "run", return_value=result), \
+                mock.patch("builtins.open", mock.mock_open(read_data=src)), \
+                mock.patch.object(sys, "stdout", out):
+            self.assertEqual(converter.check("demo", "f", lines, "loom", 1), 1)
+        self.assertIn("FAIL A (d:2): oops", out.getvalue())
+        self.assertNotIn("A, B", out.getvalue())
 
 
 if __name__ == "__main__":

@@ -187,6 +187,27 @@ final class FetchManagerTests: XCTestCase {
         }
     }
 
+    func testAFileRemovedFromTheCacheCanBeDownloadedAgainFromTheSameRows() throws {
+        try withDownloads { downloads in
+            let rows = [downloads.start(file: 1, message: 1), downloads.start(file: 1, message: 2)], other = downloads.start(file: 2, message: 3)
+            XCTAssertTrue(waitUntil { downloads.requested == [1] })
+            downloads.finish(0)
+            XCTAssertTrue(waitUntil { downloads.requested == [1, 2] })
+            downloads.finish(1)
+            XCTAssertTrue(waitUntil { (rows + [other]).allSatisfy { $0.status == .Local } && downloads.queued.isEmpty })
+
+            downloads.remove(file: 1)
+            XCTAssertTrue(waitUntil { rows.allSatisfy { $0.status == .Remote(progress: 0) } })
+            XCTAssertEqual(other.status, .Local)
+            XCTAssertEqual(downloads.requested, [1, 2])
+
+            let again = downloads.start(file: 1, message: 1)
+            XCTAssertTrue(waitUntil { downloads.requested == [1, 2, 1] })
+            downloads.finish(2)
+            XCTAssertTrue(waitUntil { (rows + [again]).allSatisfy { $0.status == .Local } })
+        }
+    }
+
     private static var openPostboxes: [Postbox] = []
 
     private func withDownloads(_ body: (Downloads) throws -> Void) throws {
@@ -238,14 +259,14 @@ private final class Downloads {
 
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
     private let requests = Atomic<[Request]>(value: [])
-    private let manager: FetchManagerImpl
+    private let manager: FetchManagerImpl, mediaBox: MediaBox
     private let summary = MetaDisposable()
     private(set) var queued: [Int32] = []
 
     var requested: [Int64] { requests.with { $0.map(\.file) } }
 
     init(postbox: Postbox) {
-        manager = FetchManagerImpl(postbox: postbox, storeManager: nil)
+        (manager, mediaBox) = (FetchManagerImpl(postbox: postbox, storeManager: nil), postbox.mediaBox)
         postbox.mediaBox.fetchResource = { [requests] resource, _, _ in
             Signal { subscriber in
                 _ = requests.modify { $0 + [((resource as! LocalFileMediaResource).fileId, subscriber)] }
@@ -277,6 +298,8 @@ private final class Downloads {
     func cancel(file: Int64) {
         manager.cancelInteractiveFetches(resourceId: makeTestFile(id: file).resource.id.stringRepresentation)
     }
+
+    func remove(file: Int64) { _ = mediaBox.removeCachedResources([makeTestFile(id: file).resource.id], force: true, notify: true).start() }
 
     func pause(file: Int64, _ isPaused: Bool) {
         manager.toggleInteractiveFetchPaused(resourceId: makeTestFile(id: file).resource.id.stringRepresentation, isPaused: isPaused)

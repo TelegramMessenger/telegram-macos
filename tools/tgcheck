@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import functools
 import glob
 import gzip
 import hashlib
@@ -35,11 +36,11 @@ DICTATOR = "tools/agent-harness"
 DICTATOR_PACKAGES = DICTATOR + "/Packages"
 FLAVOURS = {"debug": ["DEBUG"], "beta": ["BETA"], "stable": ["STABLE"], "appstore": ["APP_STORE"], "alpha": ["ALPHA"], "harness": ["BETA", "HARNESS"]}
 FLAVOUR_GROUPS = {"release": ["beta", "stable", "appstore"], "all": ["debug", "beta", "stable", "appstore", "alpha", "harness"]}
-DIAGNOSTIC = re.compile(r"^(?:[^\s|`][^:]*:\d+:\d+: |<unknown>:\d+: )?(error|warning): ")
+DIAGNOSTIC = re.compile(r"^(?:[^\s|`][^:]*:\d+:\d+: |<unknown>:(?:\d+:)? )?(error|warning): ")
 CHANNEL_DEFINES = {"DEBUG", "BETA", "STABLE", "APP_STORE", "ALPHA", "HARNESS", "PRODUCTION"}
 APP_DROPPED_WITH_VALUE = {"-output-file-map", "-emit-module-path", "-index-store-path", "-emit-objc-header-path", "-ivfsstatcache",
                           "-dependency-scan-serialize-diagnostics-path", "-const-gather-protocols-list", "-clang-scanner-module-cache-path",
-                          "-sdk-module-cache-path", "-clang-build-session-file", "-working-directory"}
+                          "-sdk-module-cache-path", "-clang-build-session-file", "-working-directory", "-j"}
 APP_DROPPED = {"-c", "-incremental", "-enable-batch-mode", "-save-temps", "-explicit-module-build", "-emit-dependencies", "-emit-module",
                "-serialize-diagnostics", "-emit-const-values", "-emit-objc-header", "-validate-clang-modules-once", "-g",
                "-no-color-diagnostics", "-parseable-output", "-use-frontend-parseable-output", "-experimental-emit-module-separately"}
@@ -194,7 +195,7 @@ def nearest_existing(path):
     return path
 
 
-def resolve(argument):
+def resolve(argument, get_targets=targets_of):
     path = os.path.join(ROOT, argument) if not os.path.isabs(argument) else argument
     if not os.path.exists(path) and argument.endswith(".swift") and os.path.dirname(argument):
         existing = nearest_existing(path)
@@ -205,7 +206,7 @@ def resolve(argument):
         if package is None:
             return None, "%s is not inside a Swift package (the app target can't be typechecked alone; build it)" % argument
         relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
-        targets = targets_of(package)
+        targets = get_targets(package)
         owning = [t for t in targets if relative == t["path"] or relative.startswith(t["path"].rstrip("/") + "/")]
         if not owning and os.path.isdir(path):
             owning = targets
@@ -214,11 +215,11 @@ def resolve(argument):
         return owning, None
     for package in (os.path.join(ROOT, "packages", argument), os.path.join(ROOT, DICTATOR_PACKAGES, argument)):
         if os.path.isfile(os.path.join(package, "Package.swift")):
-            targets = targets_of(package)
+            targets = get_targets(package)
             named = [t for t in targets if t["name"] == argument]
             return named or targets[:1], None
     for manifest in package_manifests():
-        for target in targets_of(os.path.dirname(manifest)):
+        for target in get_targets(os.path.dirname(manifest)):
             if target["name"] == argument:
                 return [target], None
     return None, "no package, target or file named %r" % argument
@@ -412,6 +413,9 @@ def app_arguments(recorded, flavour, scratch):
         if argument in APP_DROPPED or argument.startswith("-j") or argument.startswith("-fmodules-prune"):
             index += 1
             continue
+        if argument == "-D" and index + 1 < len(recorded) and recorded[index + 1] in CHANNEL_DEFINES:
+            index += 2
+            continue
         if argument.startswith("-D") and argument[2:] in CHANNEL_DEFINES:
             index += 1
             continue
@@ -560,8 +564,9 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
 
 def check_1013(arguments, scratch):
     chosen = {}
+    get_targets = functools.cache(targets_of)
     for argument in arguments:
-        owning, problem = resolve(argument)
+        owning, problem = resolve(argument, get_targets)
         if problem:
             print(problem)
             return 2
@@ -661,6 +666,7 @@ def main(argv):
             return 0
     targets = {}
     status = 0
+    get_targets = functools.cache(targets_of)
     for argument in arguments:
         path = argument if os.path.isabs(argument) else os.path.join(ROOT, argument)
         try:
@@ -672,7 +678,7 @@ def main(argv):
         if relative.startswith("Telegram-Mac" + os.sep) and package_dir_of(nearest_existing(path)) is None:
             app = True
             continue
-        owning, problem = resolve(argument)
+        owning, problem = resolve(argument, get_targets)
         if problem:
             if not changed:
                 print(problem)

@@ -21,8 +21,8 @@ public final class DesktopCapturerWindow: DesktopCapturePicker {
     fileprivate func present(_ controller: LoomScreenController, devices: DevicesContext) {
         let window = Hosts.current.pickerWindow(controller, name: "DesktopCapturerWindow", size: CGSize(width: 700, height: 600))
         window.closeInterceptor = { [self] in orderOut(); return false }
-        self.window = window
-        self.controller = controller
+        window.set(.Escape, nil, with: self, priority: .low) { [weak controller] _ in controller?.handle("windowKey", [.string("escape")]); return .invoked }
+        (self.window, self.controller) = (window, controller)
         orderFront()
         session.start(devices: devices.signal, exposure: window.exposure) { [weak controller] in controller?.handle("captureChanged", [$0]) }
     }

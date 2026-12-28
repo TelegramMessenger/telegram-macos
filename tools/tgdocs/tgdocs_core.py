@@ -814,7 +814,7 @@ def resolve_show(index, target):
         lowered = lowered[:-3]
     line = None
     match = re.match(r"^(.*?):(\d+)$", target)
-    if match:
+    if match and len(match.group(2)) <= 9:
         target_path, line = match.group(1), int(match.group(2))
         paths = show_path_candidates(target_path)
         best = None
@@ -860,7 +860,11 @@ def command_show(args, as_json):
         sys.stderr.write("usage: tgdocs show <id|path[:line]> [page]\n")
         return 2
     target = args[0]
-    page = 1
+    line_match = re.match(r"^(.*?):(\d+)$", target)
+    if line_match and len(line_match.group(2)) > 9:
+        sys.stderr.write("tgdocs show: line requires a reasonable decimal integer\n")
+        return 2
+    page = None
     if len(args) > 1:
         try:
             page = int(args[1]) if args[1].isdecimal() and len(args[1]) <= 6 else 0
@@ -892,7 +896,12 @@ def command_show(args, as_json):
             return position
         return None
 
-    if page > 1:
+    if page == 1 and current > 1:
+        first = index.section(base)
+        if first is not None and index.sections[first][2] == section[2]:
+            section = index.sections[first]
+            current = 1
+    elif page is not None and page > 1:
         paged = page_index(page)
         if paged is None:
             sys.stderr.write("%s has no page %d\n" % (base, page))

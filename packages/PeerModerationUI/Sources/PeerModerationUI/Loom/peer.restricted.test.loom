@@ -175,7 +175,7 @@ test "the restriction editor presents exactly one duration control" {
 }
 
 test "the media switch follows a saved ban on all media and one tap allows it" {
-    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true], banFlags: 167248376, banUntil: 2147483647)
+    scenario("all media banned")
     expect(!allowed(4))
     expect(element("right_4").text == "Send Media 0/10")
 
@@ -267,8 +267,8 @@ test "a restriction that has run out says forever and is not applied again by it
 }
 
 test "a right changed after the end is sent with the length on the screen" {
-    scenario("exception")
-    set(durationChoices: false, banUntil: 1799999700)
+    scenario("run out")
+    set(durationChoices: false)
     handle("toggleRight", args: [32768, false])
     handle("primary")
     expect(until() == forever)
@@ -286,8 +286,7 @@ test "an end within half a minute counts as run out" {
 }
 
 test "choosing forever for a restriction that has run out is sent" {
-    scenario("exception")
-    set(banFlags: 120, banUntil: 1799999700)
+    scenario("run out")
     handle("durationPicked", args: [2147483647])
     handle("primary")
     expectCall("ui.done", args: [["flags": unionFlags(completeRights(flags()), 131072), "until": 2147483647]], count: 1)
@@ -301,4 +300,115 @@ test "bot presence exclusion and grouped sub-rights work" {
     expectCall("ui.toast", count: 1)
     tap("right_128")
     expect(element("right_4").text == "Send Media 8/10")
+}
+
+test "a changed restriction counts as unsaved until it is applied" {
+    scenario("exception")
+    expect(!hasDraft())
+    handle("toggleRight", args: [32768, false])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    handle("toggleRight", args: [32768, true])
+    expect(editedFlags != nil && !hasDraft())
+    handle("durationPicked", args: [86400])
+    expect(hasDraft())
+    handle("customUntil", args: [1800003600])
+    expect(!hasDraft())
+    handle("durationPicked", args: [2147483647])
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+}
+
+test "a member without an exception starts without anything unsaved" {
+    expect(!hasDraft())
+    handle("durationPicked", args: [2147483647])
+    expect(!hasDraft())
+    handle("toggleRight", args: [4, false])
+    expect(hasDraft())
+    handle("toggleRight", args: [4, true])
+    expect(!hasDraft())
+}
+
+test "a ban set elsewhere stays with its end when another right is switched" {
+    scenario("banned elsewhere")
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 33718400, "until": 1800086400]], count: 1)
+}
+
+test "only the end that was chosen here replaces the one set elsewhere" {
+    scenario("banned elsewhere")
+    handle("durationPicked", args: [2592000])
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 33685632, "until": 1802592000]], count: 1)
+}
+
+test "a right allowed here is allowed and the other bans stay" {
+    scenario("banned elsewhere")
+    handle("toggleRight", args: [131072, true])
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 33554560, "until": 1800086400]], count: 1)
+}
+
+test "a ban lifted elsewhere stays lifted" {
+    scenario("lifted elsewhere")
+    handle("durationPicked", args: [86400])
+    handle("primary")
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "a right forbidden here is sent alone when the other ban was lifted elsewhere" {
+    scenario("lifted elsewhere")
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 32768, "until": 1800604800]], count: 1)
+}
+
+test "somebody removed elsewhere is not let back in and the window says so" {
+    scenario("removed elsewhere")
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(hasDraft())
+    handle("open", args: ["delete"])
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 2)
+}
+
+test "somebody without an exception who is removed elsewhere is not let back in" {
+    scenario("removed elsewhere")
+    set(banFlags: nil, banUntil: nil, bannedBy: nil, bannedAt: nil)
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(hasDraft())
+}
+
+test "somebody without an exception keeps the ban set elsewhere" {
+    scenario("banned elsewhere")
+    set(banFlags: nil, banUntil: nil, bannedBy: nil, bannedAt: nil)
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 33718400, "until": 1800086400]], count: 1)
+}
+
+test "a member who left gets no ban and the window says so" {
+    scenario("left elsewhere")
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(hasDraft())
+}
+
+test "without an answer nothing is sent and the draft stays" {
+    scenario("no answer")
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(hasDraft())
 }

@@ -242,12 +242,7 @@ fn read_budget(input: &[u8], offset: usize) -> Option<BudgetSnapshot> {
     let next = read_usize(input, offset + 8)?;
     let data = read_usize(input, offset + 16)?;
     let stopped = *input.get(offset + 24)? != 0;
-    Some(BudgetSnapshot {
-        left,
-        next,
-        data,
-        stopped,
-    })
+    Some(BudgetSnapshot { left, next, data, stopped })
 }
 
 enum WorkerEvent {
@@ -333,10 +328,7 @@ impl Channel {
             if guard.closed {
                 return HostMessage::Close;
             }
-            guard = self
-                .signal
-                .wait(guard)
-                .unwrap_or_else(PoisonError::into_inner);
+            guard = self.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -362,10 +354,7 @@ impl Channel {
             if guard.worker_done {
                 return WorkerEvent::Closed;
             }
-            guard = self
-                .signal
-                .wait(guard)
-                .unwrap_or_else(PoisonError::into_inner);
+            guard = self.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -375,10 +364,7 @@ impl Channel {
         guard.message = Some(HostMessage::Close);
         self.signal.notify_all();
         while !guard.worker_done {
-            guard = self
-                .signal
-                .wait(guard)
-                .unwrap_or_else(PoisonError::into_inner);
+            guard = self.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
         }
     }
 }
@@ -404,15 +390,8 @@ impl Unpack for HostUnpacker {
         let mut encoder = EncodeBudget::new(budget.data());
         encoder.encode_dict(&mut packet, settings, 0)?;
         encoder.encode_bytes(&mut packet, input)?;
-        match self
-            .channel
-            .worker_send_and_wait(WorkerEvent::Unpack(packet))
-        {
-            HostMessage::UnpackReply {
-                ok,
-                budget: next,
-                output,
-            } => {
+        match self.channel.worker_send_and_wait(WorkerEvent::Unpack(packet)) {
+            HostMessage::UnpackReply { ok, budget: next, output } => {
                 budget.restore(next.left, next.next, next.data, next.stopped);
                 ok.then_some(output)
             }
@@ -468,9 +447,7 @@ fn run_worker(data: Vec<u8>, channel: Arc<Channel>) {
         HostMessage::CancelReply(cancelled) => cancelled,
         _ => true,
     };
-    let unpacker = HostUnpacker {
-        channel: Arc::clone(&channel),
-    };
+    let unpacker = HostUnpacker { channel: Arc::clone(&channel) };
     let Some(mut file) = File::with_options(&data, &cancel, &unpacker) else {
         channel.worker_finish(WorkerEvent::Closed);
         return;
@@ -495,8 +472,7 @@ fn run_worker(data: Vec<u8>, channel: Arc<Channel>) {
                 next_event = WorkerEvent::CommandDone(reply);
             }
             HostMessage::Page { index, budget } => {
-                file.budget
-                    .restore(budget.left, budget.next, budget.data, budget.stopped);
+                file.budget.restore(budget.left, budget.next, budget.data, budget.stopped);
                 let reply = if file.budget.left() == 0 || file.budget.stopped() {
                     vec![REPLY_FAIL]
                 } else {
@@ -505,8 +481,7 @@ fn run_worker(data: Vec<u8>, channel: Arc<Channel>) {
                 next_event = WorkerEvent::CommandDone(reply);
             }
             HostMessage::Load { number, budget } => {
-                file.budget
-                    .restore(budget.left, budget.next, budget.data, budget.stopped);
+                file.budget.restore(budget.left, budget.next, budget.data, budget.stopped);
                 let object = if file.budget.left() == 0 || file.budget.stopped() {
                     Object::Null
                 } else {
@@ -522,14 +497,8 @@ fn run_worker(data: Vec<u8>, channel: Arc<Channel>) {
                 }
                 next_event = WorkerEvent::CommandDone(out);
             }
-            HostMessage::Plain {
-                offset,
-                len,
-                reference,
-                budget,
-            } => {
-                file.budget
-                    .restore(budget.left, budget.next, budget.data, budget.stopped);
+            HostMessage::Plain { offset, len, reference, budget } => {
+                file.budget.restore(budget.left, budget.next, budget.data, budget.stopped);
                 let plain = if file.budget.left() == 0 || file.budget.stopped() {
                     Some(Vec::new())
                 } else {
@@ -564,8 +533,7 @@ struct WorkerSlot {
     signal: Condvar,
 }
 
-static WORKER_POOL: LazyLock<Mutex<Vec<Arc<WorkerSlot>>>> =
-    LazyLock::new(|| Mutex::new(Vec::new()));
+static WORKER_POOL: LazyLock<Mutex<Vec<Arc<WorkerSlot>>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 fn dispatch(job: Job) {
     let reused = {
@@ -578,42 +546,27 @@ fn dispatch(job: Job) {
         slot.signal.notify_one();
         return;
     }
-    let slot = Arc::new(WorkerSlot {
-        job: Mutex::new(Some(job)),
-        signal: Condvar::new(),
-    });
+    let slot = Arc::new(WorkerSlot { job: Mutex::new(Some(job)), signal: Condvar::new() });
     let worker_slot = Arc::clone(&slot);
-    thread::spawn(move || {
-        loop {
-            let next = {
-                let mut guard = worker_slot
-                    .job
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
-                loop {
-                    if let Some(job) = guard.take() {
-                        break job;
-                    }
-                    guard = worker_slot
-                        .signal
-                        .wait(guard)
-                        .unwrap_or_else(PoisonError::into_inner);
+    thread::spawn(move || loop {
+        let next = {
+            let mut guard = worker_slot.job.lock().unwrap_or_else(PoisonError::into_inner);
+            loop {
+                if let Some(job) = guard.take() {
+                    break job;
                 }
-            };
-            let channel = Arc::clone(&next.channel);
-            if catch_unwind(AssertUnwindSafe(move || {
-                run_worker(next.data, next.channel)
-            }))
-            .is_err()
-            {
-                channel.worker_finish(WorkerEvent::Closed);
+                guard = worker_slot.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
             }
-            let mut pool = WORKER_POOL.lock().unwrap_or_else(PoisonError::into_inner);
-            if pool.len() >= IDLE_POOL_LIMIT {
-                return;
-            }
-            pool.push(Arc::clone(&worker_slot));
+        };
+        let channel = Arc::clone(&next.channel);
+        if catch_unwind(AssertUnwindSafe(move || run_worker(next.data, next.channel))).is_err() {
+            channel.worker_finish(WorkerEvent::Closed);
         }
+        let mut pool = WORKER_POOL.lock().unwrap_or_else(PoisonError::into_inner);
+        if pool.len() >= IDLE_POOL_LIMIT {
+            return;
+        }
+        pool.push(Arc::clone(&worker_slot));
     });
 }
 
@@ -636,14 +589,8 @@ pub fn open(_flags: u64, input: &[u8]) -> LoomBridgeAnswer {
                 return None;
             }
             let channel = Arc::new(Channel::new());
-            dispatch(Job {
-                data: input.to_vec(),
-                channel: Arc::clone(&channel),
-            });
-            Some(Session {
-                channel,
-                phase: Mutex::new(Phase::Initial),
-            })
+            dispatch(Job { data: input.to_vec(), channel: Arc::clone(&channel) });
+            Some(Session { channel, phase: Mutex::new(Phase::Initial) })
         },
     )
 }
@@ -655,18 +602,16 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         let cmd = *input.first()?;
         let message = match (*phase, cmd) {
             (Phase::Initial, CMD_CONTINUE) if input.len() == 1 => None,
-            (Phase::WaitCancel, CMD_CONTINUE) if input.len() == 2 => {
-                Some(HostMessage::CancelReply(input[1] != 0))
-            }
+            (Phase::WaitCancel, CMD_CONTINUE) if input.len() == 2 => Some(HostMessage::CancelReply(input[1] != 0)),
             (Phase::WaitUnpack, CMD_CONTINUE) if input.len() >= 27 => {
                 let ok = input[1] != 0;
                 let budget = read_budget(input, 2)?;
                 let output = input[27..].to_vec();
                 Some(HostMessage::UnpackReply { ok, budget, output })
             }
-            (Phase::Ready, CMD_PAGE_SIZE) if input.len() == 9 => Some(HostMessage::PageSize {
-                index: read_usize(input, 1)?,
-            }),
+            (Phase::Ready, CMD_PAGE_SIZE) if input.len() == 9 => {
+                Some(HostMessage::PageSize { index: read_usize(input, 1)? })
+            }
             (Phase::Ready, CMD_PAGE) if input.len() == 34 => {
                 let index = read_usize(input, 1)?;
                 let budget = read_budget(input, 9)?;
@@ -680,17 +625,9 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             (Phase::Ready, CMD_PLAIN) if input.len() == 58 => {
                 let offset = read_usize(input, 1)?;
                 let len = read_usize(input, 9)?;
-                let reference = Reference {
-                    number: read_usize(input, 17)?,
-                    generation: read_usize(input, 25)?,
-                };
+                let reference = Reference { number: read_usize(input, 17)?, generation: read_usize(input, 25)? };
                 let budget = read_budget(input, 33)?;
-                Some(HostMessage::Plain {
-                    offset,
-                    len,
-                    reference,
-                    budget,
-                })
+                Some(HostMessage::Plain { offset, len, reference, budget })
             }
             _ => return None,
         };
@@ -734,22 +671,15 @@ mod tests {
         assert!(!is_done(open(0, &[])));
         let sample = b"%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 40 20]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/Contents 4 0 R>>endobj\n4 0 obj<</Length 2>>stream\n()\nendstream endobj\n";
         let channel = Arc::new(Channel::new());
-        dispatch(Job {
-            data: sample.to_vec(),
-            channel: Arc::clone(&channel),
-        });
+        dispatch(Job { data: sample.to_vec(), channel: Arc::clone(&channel) });
         let mut event = channel.host_exchange(None);
         while matches!(event, WorkerEvent::CheckCancel) {
             event = channel.host_exchange(Some(HostMessage::CancelReply(false)));
         }
-        let WorkerEvent::Opened(packet) = event else {
-            panic!()
-        };
+        let WorkerEvent::Opened(packet) = event else { panic!() };
         assert_eq!(packet[0], REPLY_OPENED);
         assert_eq!(read_u64(&packet, 1), Some(1));
-        let WorkerEvent::CommandDone(size) =
-            channel.host_exchange(Some(HostMessage::PageSize { index: 0 }))
-        else {
+        let WorkerEvent::CommandDone(size) = channel.host_exchange(Some(HostMessage::PageSize { index: 0 })) else {
             panic!()
         };
         assert_eq!(size[0], REPLY_PAGE_SIZE);

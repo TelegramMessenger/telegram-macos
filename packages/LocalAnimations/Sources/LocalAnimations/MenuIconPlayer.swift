@@ -42,7 +42,7 @@ public final class MenuIconPlayer {
     }
 }
 
-final class LocalMenuIconLayer: LoomHostedArtwork, LoomHostedPlaybackLayer {
+final class LocalMenuIconLayer: LoomSlotArtwork, LoomHostedPlaybackLayer {
     private let icon: MenuIconPlayer
     private var shown: (color: PlatformColor, scale: CGFloat)?
     var onPlaybackEvent: ((Value) -> Void)?
@@ -54,12 +54,12 @@ final class LocalMenuIconLayer: LoomHostedArtwork, LoomHostedPlaybackLayer {
         super.init(slot, playsMedia: false)
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        let color = PlatformColor(theme.color(element.style.foreground, default: "text"))
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        let color = PlatformColor(theme.color(slot.foreground, default: "text"))
         if shown?.color != color || shown?.scale != scale {
             shown = (color, scale)
             icon.load(color, scale: scale.animationScale)
         }
-        icon.update(hot: element.style.image.hasSuffix(":hot"), color: color, scale: scale.animationScale)
+        icon.update(hot: slot.image.hasSuffix(":hot"), color: color, scale: scale.animationScale)
     }
 }

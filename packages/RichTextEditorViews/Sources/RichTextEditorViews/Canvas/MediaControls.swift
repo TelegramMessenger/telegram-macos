@@ -1,7 +1,7 @@
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 @available(macOS 12, *)
-public enum MediaControlsKind: Equatable { case singleImage, singleVideo, collage, slider }
+public enum MediaControlsKind: String { case singleImage, singleVideo, collage, slider }
 
 @available(macOS 12, *)
 public struct EditorMediaContext {

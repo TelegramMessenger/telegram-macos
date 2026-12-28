@@ -6,6 +6,17 @@ fn bytes(hex: &str) -> Vec<u8> {
 }
 
 #[test]
+fn media_filters_keep_dialog_order_and_refuse_mixed_unknown_types() {
+    use telegram_file_rules::media_kinds;
+
+    let types = ["public.movie", "public.image", "public.audio", "public.movie"];
+    assert_eq!(media_kinds(&types), Some(vec![0, 1, 2]));
+    assert_eq!(media_kinds(&["public.audio", "public.audio"]), Some(vec![2]));
+    assert_eq!(media_kinds(&["public.movie", "Public.image"]), None);
+    assert_eq!(media_kinds(&[]), None);
+}
+
+#[test]
 fn answers_of_swift() {
     let recorded = include_str!("recorded.txt");
     assert!(recorded.lines().count() > 90);
@@ -71,4 +82,25 @@ fn edge_cases_for_fast_paths() {
     assert_eq!(usable(Rules::Linux, &["a."]), Vec::<&str>::new());
     assert_eq!(filter(Rules::Linux, &["png", "jpg"]), Some(("*.png, *.jpg".into(), vec!["png", "jpg"])));
     assert_eq!(filter(Rules::Linux, &["", "."]), None);
+}
+
+#[test]
+fn short_linux_extension_lists_agree_with_the_large_list() {
+    use telegram_file_rules::{Rules, usable};
+    let mut extensions = vec![".JPG", "jpg", "..Png", "pNG", "Ж", "ж", "a/b", "bad.", "a b"];
+    let expected = ["JPG", "Png", "Ж", "ж"];
+    for size in [9, 16, 17, 40] {
+        extensions.resize(size, "Jpg");
+        assert_eq!(usable(Rules::Linux, &extensions), expected);
+    }
+}
+
+#[test]
+fn linux_component_checks_both_ascii_separators_and_unicode_controls() {
+    use telegram_file_rules::{Rules, suggested_name};
+    let name = |s: &str| suggested_name(Rules::Linux, s, &[]);
+    assert_eq!(name("a/b\0c").as_deref(), Some("a_b_c"));
+    assert_eq!(name("я\u{202e}a").as_deref(), Some("я_a"));
+    assert_eq!(name(".."), None);
+    assert_eq!(name("a 2.jpg").as_deref(), Some("a 2.jpg"));
 }

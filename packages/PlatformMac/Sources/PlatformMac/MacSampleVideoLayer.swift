@@ -15,18 +15,14 @@ extension AVLayerVideoGravity {
 final class MacSampleVideoLayer: PlatformSampleVideoLayer {
     private let layer: AVSampleBufferDisplayLayer
 
-    init(_ layer: AVSampleBufferDisplayLayer) {
-        self.layer = layer
-    }
+    init(_ layer: AVSampleBufferDisplayLayer) { self.layer = layer }
 
     var clock: AnyObject? {
         get { layer.controlTimebase }
         set { layer.controlTimebase = newValue.map { $0 as! CMTimebase } }
     }
 
-    var clockSeconds: Double {
-        layer.controlTimebase.map { CMTimebaseGetTime($0).seconds } ?? 0
-    }
+    var clockSeconds: Double { layer.controlTimebase.map { CMTimebaseGetTime($0).seconds } ?? 0 }
 
     var gravity: PlatformSampleGravity {
         get {
@@ -41,28 +37,34 @@ final class MacSampleVideoLayer: PlatformSampleVideoLayer {
 
     var preventsCapture: Bool {
         get {
-            if #available(macOS 10.15, *) {
-                return layer.preventsCapture
-            }
+            if #available(macOS 10.15, *) { return layer.preventsCapture }
             return false
         }
-        set {
-            if #available(macOS 10.15, *) {
-                layer.preventsCapture = newValue
-            }
-        }
+        set { if #available(macOS 10.15, *) { layer.preventsCapture = newValue } }
     }
 
     var hasFailed: Bool { layer.status == .failed }
     var isReadyForMoreMediaData: Bool { layer.isReadyForMoreMediaData }
+    var isReadyForDisplay: Bool {
+        if #available(macOS 14.4, *) { return layer.isReadyForDisplay }
+        return layer.status == .rendering
+    }
+
+    func observeDisplayReadiness(_ changed: @escaping () -> Void) -> PlatformObservation {
+        guard #available(macOS 14.4, *) else {
+            let observation = layer.observe(\.status) { _, _ in DispatchQueue.main.async(execute: changed) }
+            return PlatformBlockObservation { observation.invalidate() }
+        }
+        let center = NotificationCenter.default
+        let token = center.addObserver(forName: .AVSampleBufferDisplayLayerReadyForDisplayDidChange, object: layer, queue: .main) { _ in changed() }
+        return PlatformBlockObservation { center.removeObserver(token) }
+    }
 
     func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
         layer.requestMediaDataWhenReady(on: queue, using: block)
     }
 
-    func stopRequestingMediaData() {
-        layer.stopRequestingMediaData()
-    }
+    func stopRequestingMediaData() { layer.stopRequestingMediaData() }
 
     func mark(_ sample: AnyObject, display: PlatformSampleDisplay, resetsDecoder: Bool) {
         guard let sample = sampleBuffer(from: sample),
@@ -89,11 +91,6 @@ final class MacSampleVideoLayer: PlatformSampleVideoLayer {
         layer.enqueue(buffer)
     }
 
-    func flush() {
-        layer.flush()
-    }
-
-    func flushAndRemoveImage() {
-        layer.flushAndRemoveImage()
-    }
+    func flush() { layer.flush() }
+    func flushAndRemoveImage() { layer.flushAndRemoveImage() }
 }

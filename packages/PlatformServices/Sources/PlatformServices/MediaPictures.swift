@@ -69,10 +69,12 @@ final class MediaPictures {
     var firstCursor: MediaPictureCursor? { composition.pictures.first.flatMap { cursors[$0.id] } }
     private let step: MediaFrameStep
     private var placedLook: PlatformVideoFrame.Look?
-    private lazy var renderer: PlatformPictureRenderer = {
-        if case let .filter(_, _, renderer?, _) = composition.rule { return renderer }
-        return pictures.renderer(managesColor: true)
+    private var isOpaque = true
+    private lazy var ownRenderer: PlatformPictureRenderer? = {
+        if case let .filter(_, _, renderer, _) = composition.rule { return renderer }
+        return nil
     }()
+    private lazy var renderer = ownRenderer ?? pictures.renderer(managesColor: true)
 
     init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures, longestSkip: Double = MediaPictures.longestSkip, isCancelled: @escaping () -> Bool = { false }, after earlier: MediaPictures? = nil) {
         let size = composition.renderSize
@@ -103,8 +105,7 @@ final class MediaPictures {
         case .plain, .filter: break
         }
         guard let track = composition.pictures.first else { return nil }
-        let next = try cursors[track.id]?.change(after: time)
-        if let next { return next < track.end ? next : nil }
+        if let next = try cursors[track.id]?.change(after: time) { return next < track.end ? next : nil }
         return tick(after: time, before: track.end)
     }
 
@@ -135,9 +136,12 @@ final class MediaPictures {
 
     func image(at time: MediaTicks) throws -> PlatformImage? {
         let bounds = NSMakeRect(0, 0, CGFloat(size.width), CGFloat(size.height))
-        guard let picture = try picture(at: time),
-              let image = renderer.image(picture.composited(over: pictures.color(Self.black)), in: bounds) else { throw MediaDecodingFailure() }
-        return image
+        guard let picture = try picture(at: time) else { return nil }
+        if isOpaque, NSEqualRects(picture.extent, bounds), let image = ownRenderer?.image(picture, in: bounds) {
+            isOpaque = image.pixels?.isOpaque == true
+            if isOpaque { return image }
+        }
+        return renderer.image(picture.composited(over: pictures.color(Self.black)), in: bounds)
     }
 
     func frame(at time: MediaTicks) throws -> PlatformVideoFrame {

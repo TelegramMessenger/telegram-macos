@@ -4,6 +4,7 @@ import BuildConfig
 import ColorPalette
 import Foundation
 import Localization
+import LockdownMode
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -82,8 +83,8 @@ final class PictureSource: LoomImageSource {
     func deliver(_ image: LoomPixelImage?, final: Bool) { update?(image, final) }
 }
 
-func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil) -> TelegramUser {
-    TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
+func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil, accessHash: TelegramPeerAccessHash? = nil) -> TelegramUser {
+    TelegramUser(id: id, accessHash: accessHash, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
                  nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 }
 
@@ -127,6 +128,13 @@ class WiringTestCase: XCTestCase {
             return nil
         }
         (OpenedScreen.opened, OpenedScreen.answer) = ([], nil)
+    }
+
+    func restoreLockdown(_ category: LockdownMode.Category) {
+        addTeardownBlock { [enabled = LockdownMode.isEnabled, rule = LockdownMode.rule(for: category)] in
+            LockdownMode.setRule(rule, for: category)
+            LockdownMode.isEnabled = enabled
+        }
     }
 
     override func tearDown() {

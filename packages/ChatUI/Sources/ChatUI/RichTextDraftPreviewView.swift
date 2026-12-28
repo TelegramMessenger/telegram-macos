@@ -22,7 +22,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     private var publishedViewport: Value = .null
 
     var maxContentHeight: () -> CGFloat = { 180 }
-    var richDraftVInset: CGFloat { CGFloat(screen.view.runtime.value(of: "verticalInset")?.asDouble ?? 0) }
+    var richDraftVInset: CGFloat { CGFloat(screen.view.value(of: "verticalInset")?.asDouble ?? 0) }
     var onSend: (() -> Void)?
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
@@ -85,18 +85,17 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         screen.presentationOverride = presentationTheme
         pageView.context = chatInteraction?.interactionContext
         pageView.mediaContentConfig = chatInteraction.map { self.makeMediaConfig($0, presentationTheme) }
-        let runtime = screen.view.runtime
-        guard runtime.handle("measureDraft", [.double(width)]),
-              let widths = runtime.value(of: "widths")?.asList, widths.count == 2,
+        guard screen.view.dispatch("measureDraft", [.double(width)]),
+              let widths = screen.view.value(of: "widths")?.asList, widths.count == 2,
               let fullWidth = widths[0].asFiniteDouble, let reservedWidth = widths[1].asFiniteDouble else { return 0 }
         let webpage = TelegramMediaWebpage(page: instantPage)
         let ipTheme = ChatInstantPageTheme.buildInstantPageTheme(for: presentationTheme, isIncoming: true, isBubbled: false)
         func measure(_ pageWidth: CGFloat, reservesScroller: Bool) -> (InstantPageV2Layout, Value)? {
             let layout = layoutInstantPageV2(webpage: webpage, instantPage: instantPage, boundingWidth: pageWidth, horizontalInset: 0, theme: ipTheme)
             let bottom = layout.items.map { $0.frame.maxY }.max() ?? layout.contentSize.height
-            guard runtime.handle("fitDraft", [.double(width), .double(pageWidth), .double(layout.contentSize.height), .double(bottom),
+            guard screen.view.dispatch("fitDraft", [.double(width), .double(pageWidth), .double(layout.contentSize.height), .double(bottom),
                                               .double(maxContentHeight()), .bool(reservesScroller)]),
-                  let viewport = runtime.value(of: "viewport") else { return nil }
+                  let viewport = screen.view.value(of: "viewport") else { return nil }
             return (layout, viewport)
         }
         guard var (layout, viewport) = measure(fullWidth, reservesScroller: false),

@@ -2,7 +2,7 @@
 
 mod percent;
 
-pub use percent::nice_percent;
+pub use percent::{nice_percent, nice_percent_i64};
 use std::collections::{HashMap, HashSet};
 
 pub struct Voter<'a> {

@@ -78,7 +78,7 @@ open class ChatRecordingState : ValueEquatable {
         return (analyticsContext ?? Analytics.shared.unresolvedContext()).preservingPresentation(data |> deliverOnMainQueue)
     }
   
-    public let autohold: Bool
+    public var autohold: Bool
     public let holdpromise: ValuePromise<Bool> = ValuePromise()
     
     public var isOneTime: Bool = false

@@ -83,6 +83,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private let sections: [PanelSection]
+    public var pages: [LoomScreenController?] { sections.map(\.controller) }
     private let plan: EntertainmentPanel.TabPlan
     private let lifecycle: EntertainmentSectionsLifecycle
     private var pageControls: [Int: EntertainmentHostedPageControl] = [:]
@@ -96,12 +97,10 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     private weak var panelScreen: LoomScreenController?
     private var willAppearFloating: (() -> Void)?
     private var glassSettingObserver: NSObjectProtocol?
-    private var tabsTheme: PresentationTheme?
     public typealias Mode = EntertainmentViewControllerMode
     
     private let emojiPanel = EmojiesPanel()
-    private let stickersChat = StickersPanelChat()
-    private let gifChat = StickersPanelChat()
+    private let mediaChat = StickersPanelChat()
     
     private var selectedController: LoomScreenController {
         return sections[lifecycle.selectedIndex].controller
@@ -168,8 +167,9 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         self.interactions = interactions
         
         emojiPanel.update(with: interactions, chatInteraction: chatInteraction)
-        stickersChat.update(interactions: interactions, chatInteraction: chatInteraction)
-        gifChat.update(interactions: interactions, chatInteraction: chatInteraction)
+        mediaChat.update(interactions: interactions, chatInteraction: chatInteraction)
+        let isSelfChat = Value.bool(chatInteraction.peerId == context.peerId)
+        for section in sections where section.state != .emoji { section.controller.set("isSelfChat", isSelfChat) }
         if let index = index(of: .gifs) { sections[index].controller.handle("chatUpdated") }
     }
 
@@ -194,6 +194,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     public static func screen(context: any AccountContextProtocol, mode: Mode = .common, size: CGSize = CGSize(width: 350, height: 350), presentation: TelegramPresentationTheme? = nil) -> LoomScreenHost {
         let panel = EntertainmentPanel(context: context, mode: mode, presentation: presentation)
         let screen = panel.sections.isEmpty ? nil : LoomScreens.controller("entertainment.panel", context: context, native: ["panel": panel]) as? LoomScreenController
+        for page in panel.pages + [screen] { page?.presentationOverride = presentation }
         screen?._frameRect = size.bounds
         return screen ?? LoomScreenHost(frame: size.bounds)
     }
@@ -202,7 +203,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         self.context = context
         self.presentation = presentation
         let plan = EntertainmentPanel.tabPlan(stored: FastSettings.entertainmentState, hostMode: mode.rawValue)
-        let emojiPanel = self.emojiPanel, stickersChat = self.stickersChat, gifChat = self.gifChat
+        let emojiPanel = self.emojiPanel, mediaChat = self.mediaChat
         let built = plan.tabs.compactMap { state -> PanelSection? in
             let controller: LoomScreenController?
             switch state {
@@ -210,9 +211,9 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
                 controller = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": .string(plan.emojiMode.rawValue), "glass": .bool(true), "bottomInset": .int(Int(entertainmentTabsAreaHeight)), "defersFullSetUntilShown": .bool(true)], native: ["panel": emojiPanel, "presentation": presentation as Any]) as? LoomScreenController
                 controller?.analyticsScreen = .chatInputEmoji
             case .stickers:
-                controller = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": stickersChat]) as? LoomScreenController
+                controller = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": mediaChat]) as? LoomScreenController
             case .gifs:
-                controller = LoomScreens.controller("entertainment.gifs", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": gifChat]) as? LoomScreenController
+                controller = LoomScreens.controller("entertainment.gifs", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": mediaChat]) as? LoomScreenController
             }
             return controller.map { PanelSection(state: state, controller: $0) }
         }
@@ -259,11 +260,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
             pageReady.set((selectedController.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak screen] _ in
                 screen?.set("pageReady", .bool(true))
             }))
-            languageDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
-                guard let self else { return }
-                self.tabsTheme = self.presentation ?? appearance.presentation
-                self.updateTabsState()
-            }))
+            languageDisposable.set(appearanceSignal.start(next: { [weak self] _ in self?.updateTabsState() }))
         case "showPages":
             if screen.popover != nil { willAppearFloating?() }
             for section in sections { section.controller.handle("hostWillAppear") }
@@ -369,9 +366,9 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private func installPagingHandlers() {
-        window?.set(.Tab, nil, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
+        window?.set(.Tab, nil, with: self, priority: .high) { [weak self] event -> KeyHandlerResult in
             guard let self, self.sections.count > 1 else { return .rejected }
-            return self.panelScreen?.handle("nextTab") == true ? .invoked : .rejected
+            return self.panelScreen?.handle("nextTab", [.bool(event.modifiers.contains(.shift))]) == true ? .invoked : .rejected
         }
         window?.set(.All, nil, with: self, priority: .modal) { [weak self] event in self?.followMessage(event) ?? .rejected }
         window?.set(.mouseDown, with: self, priority: .modal) { [weak self] event in self?.followMessage(event) ?? .rejected }
@@ -414,14 +411,13 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private func updateTabsState() {
-        let current = tabsTheme ?? presentation ?? theme
-        let backing = LoomColorComponents.rgbRecord(current.colors.background.sRGB)
-        panelScreen?.set("data", EntertainmentPanel.record(tabs: sections.map(\.state), backing: backing, overrideDark: presentation?.colors.isDark, dark: current.colors.isDark))
+        let colors = (presentation ?? theme).colors
+        panelScreen?.set("data", EntertainmentPanel.record(tabs: sections.map(\.state), backing: LoomColorComponents.rgbRecord(colors.background.sRGB), overrideDark: presentation?.colors.isDark, dark: colors.isDark))
     }
 
     private func previewPremium(_ file: TelegramMediaFile) {
         premiumShown = true
-        panelScreen?.set("premium", premiumPreview.rawRecord(file: file, width: panelScreen?.bounds.width ?? 0, dark: theme.colors.isDark))
+        panelScreen?.set("premium", premiumPreview.rawRecord(file: file, width: panelScreen?.bounds.width ?? 0, dark: (presentation ?? theme).colors.isDark))
     }
 
     private func closePremium() {
@@ -438,10 +434,8 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private func warmShellMaterial() {
-        guard let material = EntertainmentPanel.warmMaterial(shellSettings) else {
-            return
-        }
-        LoomMaterialWarmup.warm(material, dark: (tabsTheme ?? presentation ?? theme).colors.isDark)
+        guard let material = EntertainmentPanel.warmMaterial(shellSettings) else { return }
+        LoomMaterialWarmup.warm(material, dark: (presentation ?? theme).colors.isDark)
     }
 
     private var shellSettings: EntertainmentPanel.ShellSettings {

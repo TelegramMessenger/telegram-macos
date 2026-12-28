@@ -201,17 +201,25 @@ impl<'a> Frame<'a> {
         let next = || bands.lock().ok()?.next();
         let work = || {
             let mut paint = painter();
+            let mut tile: Option<Box<Tile>> = None;
             while let Some((band, target)) = next() {
                 if turn.is_sideways() {
                     let left = band * COLUMNS;
-                    self.turn(turn, 0..height, left..left + target.len() / height, target, &mut paint);
+                    self.turn(
+                        turn,
+                        0..height,
+                        left..left + target.len() / height,
+                        target,
+                        &mut paint,
+                        tile.get_or_insert_with(Tile::new),
+                    );
                 } else {
                     let top = band * rows;
                     let rows = top..top + target.len() / width;
                     if turn == Turn::None {
                         self.paint(rows, 0..width, target, width, &mut paint);
                     } else {
-                        self.turn(turn, rows, 0..width, target, &mut paint);
+                        self.turn(turn, rows, 0..width, target, &mut paint, tile.get_or_insert_with(Tile::new));
                     }
                 }
             }
@@ -233,8 +241,8 @@ impl<'a> Frame<'a> {
         columns: Range<usize>,
         target: &mut [Pixel],
         paint: &mut impl FnMut(Piece, &mut [Pixel]),
+        tile: &mut Tile,
     ) {
-        let mut tile = Tile::new();
         let (across, down) = turn.tile_size();
         for top in rows.clone().step_by(down) {
             let bottom = rows.end.min(top + down);

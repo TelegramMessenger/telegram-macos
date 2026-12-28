@@ -1,5 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
+use telegram_particles::reaction::{self, Sample};
 use telegram_particles::{Burst, Confirmation, Effect, Input, SPRITES, STATES};
 
 type KeptBurst = Mutex<Burst>;
@@ -33,11 +34,7 @@ fn burst_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 return Some(Mutex::new(guard.clone()));
             }
             let [flags, width, height, seed] = u64s::<4>(input)?;
-            let effect = if flags & 1 != 0 {
-                Effect::Strike
-            } else {
-                Effect::Confetti
-            };
+            let effect = if flags & 1 != 0 { Effect::Strike } else { Effect::Confetti };
             let stars = flags & 2 != 0;
             let reduce_motion = flags & 4 != 0;
             Some(Mutex::new(Burst::new(
@@ -111,10 +108,7 @@ fn burst_read(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 fn confirm_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || (id == 0 && input.is_empty()).then(|| Mutex::new(Confirmation::new())),
-    )
+    keep(|_| 0, || (id == 0 && input.is_empty()).then(|| Mutex::new(Confirmation::new())))
 }
 
 fn confirm_advance(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -174,6 +168,54 @@ fn confirm_sprites(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
+fn put_sample(sample: &Sample, output: &mut [[u8; 8]; 5]) {
+    let [x, y] = sample.position;
+    let [width, height] = sample.scale;
+    for (slot, value) in output.iter_mut().zip([x, y, width, height, sample.opacity]) {
+        *slot = value.to_le_bytes();
+    }
+}
+
+fn reaction_tracks(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+    loom_bridge::bytes(|| {
+        if id != 0 || !input.is_empty() {
+            return None;
+        }
+        let samples: Vec<Sample> = reaction::tracks().concat();
+        let mut output = vec![[[0; 8]; 5]; samples.len()];
+        for (slot, sample) in output.iter_mut().zip(&samples) {
+            put_sample(sample, slot);
+        }
+        Some(output.as_flattened().as_flattened().to_vec())
+    })
+}
+
+fn reaction_sample(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let Some([copy, frame]) = u64s::<2>(input) else {
+        return false;
+    };
+    let (values, []) = output.as_chunks_mut::<8>() else {
+        return false;
+    };
+    let Ok(values) = <&mut [[u8; 8]; 5]>::try_from(values) else {
+        return false;
+    };
+    let copy = usize::try_from(copy).ok();
+    let Some(sample) = copy.and_then(|copy| reaction::sample(copy, f64::from_bits(frame))) else {
+        return false;
+    };
+    put_sample(&sample, values);
+    id == 0
+}
+
+loom_bridge::border! {
+    answer telegram_particles_reaction_tracks = reaction_tracks;
+}
+
+loom_bridge::border! {
+    fill telegram_particles_reaction_sample = reaction_sample;
+}
+
 loom_bridge::border! {
     answer telegram_particles_burst_open = burst_open;
     answer telegram_particles_confirm_open = confirm_open;
@@ -206,10 +248,7 @@ mod tests {
         let burst = id(burst_open(0, &args)).unwrap();
         let clone = id(burst_open(burst, &[])).unwrap();
         assert_ne!(burst, clone);
-        let step: Vec<u8> = [(1.0f64 / 60.0).to_bits(), 0]
-            .into_iter()
-            .flat_map(u64::to_le_bytes)
-            .collect();
+        let step: Vec<u8> = [(1.0f64 / 60.0).to_bits(), 0].into_iter().flat_map(u64::to_le_bytes).collect();
         let mut status = [0u8; 16];
         assert!(burst_advance(burst, &step, &mut status));
         let count = u32::from_le_bytes(status[8..12].try_into().unwrap()) as usize;
@@ -236,5 +275,19 @@ mod tests {
         let mut sprites = vec![0u8; SPRITES * 32];
         assert!(confirm_sprites(confirm, &[], &mut sprites));
         assert!(!confirm_sprites(confirm, &[], &mut sprites[..32]));
+    }
+
+    #[test]
+    fn reaction_border_validates_inputs() {
+        let args = |copy: u64| [copy, 12.0f64.to_bits()].map(u64::to_le_bytes).concat();
+        let mut output = [0u8; 40];
+        assert!(reaction_sample(0, &args(6), &mut output));
+        assert!(!reaction_sample(0, &args(7), &mut output));
+        assert!(!reaction_sample(1, &args(0), &mut output));
+        assert!(!reaction_sample(0, &args(0)[..8], &mut output));
+        assert!(!reaction_sample(0, &args(0), &mut output[..32]));
+        assert!(id(reaction_tracks(1, &[])).is_none());
+        assert!(id(reaction_tracks(0, &[0])).is_none());
+        assert!(id(reaction_tracks(0, &[])).is_some());
     }
 }

@@ -94,12 +94,15 @@ struct Piece {
 }
 
 struct Reader<'a, F> {
+    extra_work: usize,
     rest: &'a [u8],
     sanitized: bool,
     ask: F,
     state: State,
     stack: Vec<State>,
-    text: Vec<u16>,
+    text: String,
+    units: usize,
+    high: Option<u16>,
     pieces: Vec<Piece>,
     paragraph: usize,
     starts_run: bool,
@@ -130,16 +133,23 @@ const MOST_GROUPS: usize = 256;
 const OPAQUE: [f64; 4] = [0., 0., 0., 1.];
 
 pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Option<RichText> {
+    read_with_work(data, sanitized, ask, &mut 0)
+}
+
+pub fn read_with_work(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool, work: &mut usize) -> Option<RichText> {
     if !data.starts_with(br"{\rtf") || data.len() > if sanitized { 2_097_152 } else { 64 << 20 } {
         return None;
     }
     let mut reader = Reader {
+        extra_work: 0,
         rest: &data[1..],
         sanitized,
         ask,
         state: State { fallback: 1, ..State::default() },
         stack: Vec::new(),
-        text: Vec::with_capacity(data.len().min(4096)),
+        text: String::with_capacity(data.len().min(4096)),
+        units: 0,
+        high: None,
         pieces: Vec::new(),
         paragraph: 0,
         starts_run: true,
@@ -163,7 +173,9 @@ pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Opt
         skip: 0,
         optional: false,
     };
-    reader.parse().ok()?;
+    let result = reader.parse();
+    *work = data.len() - reader.rest.len() + reader.extra_work;
+    result.ok()?;
     Some(reader.output())
 }
 
@@ -213,14 +225,16 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 0 | 10 | 13 => {}
                 32..=126 if self.state.dest == Destination::Text && self.skip == 0 && !self.pair => {
                     self.append(b.into())?;
-                    let n = rest
-                        .iter()
-                        .take_while(|&&c| (32..=126).contains(&c) && !matches!(c, b'{' | b'}' | b'\\'))
-                        .count();
-                    if self.text.len() + n > self.text_limit() {
+                    let stop = |c| !(32..=126).contains(&c) | matches!(c, b'{' | b'}' | b'\\');
+                    let head = rest.len().min(16);
+                    let n = scan::find(&rest[..head], 0, stop)
+                        .or_else(|| scan::find_in_chunks(rest, head, stop))
+                        .unwrap_or(rest.len());
+                    if self.units + n > self.text_limit() {
                         return Err(Refused);
                     }
-                    self.text.extend(rest[..n].iter().map(|&c| u16::from(c)));
+                    self.text.push_str(std::str::from_utf8(&rest[..n]).map_err(|_| Refused)?);
+                    self.units += n;
                     self.rest = &rest[n..];
                 }
                 _ => self.character(b)?,
@@ -242,6 +256,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         {
             return None;
         }
+        self.extra_work += address.len();
         if self.links.last().is_none_or(|last| !is_same(last, &address)) {
             self.links.push(address)
         }
@@ -308,6 +323,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         let mut decoded = std::mem::take(&mut self.decoded);
         decoded.clear();
+        self.extra_work += self.pending.len();
         self.page().decode(&self.pending, &mut decoded);
         self.pending.clear();
         for unit in std::str::from_utf8(&decoded).map_err(|_| Refused)?.encode_utf16() {
@@ -363,21 +379,34 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 if u == 0 || self.sanitized && u == 0xfffc {
                     return Ok(());
                 }
-                if self.text.len() >= self.text_limit() {
+                if self.units >= self.text_limit() {
                     return Err(Refused);
                 }
                 if self.starts_run {
                     self.open_run()?
                 }
-                self.text.push(u);
+                self.units += 1;
+                if let Some(high) = self.high.take() {
+                    if (0xdc00..=0xdfff).contains(&u) {
+                        let scalar = 0x10000 + (u32::from(high - 0xd800) << 10) + u32::from(u - 0xdc00);
+                        self.text.push(char::from_u32(scalar).ok_or(Refused)?);
+                        return Ok(());
+                    }
+                    self.text.push(char::REPLACEMENT_CHARACTER);
+                }
+                if (0xd800..=0xdbff).contains(&u) {
+                    self.high = Some(u);
+                } else {
+                    self.text.push(char::from_u32(u.into()).unwrap_or(char::REPLACEMENT_CHARACTER));
+                }
             }
         }
         Ok(())
     }
 
     fn close_surrogate(&mut self) {
-        if let Some(last @ 0xd800..=0xdbff) = self.text.last_mut() {
-            *last = 0xfffd
+        if self.high.take().is_some() {
+            self.text.push(char::REPLACEMENT_CHARACTER);
         }
     }
 
@@ -393,13 +422,14 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 let n = self.links[i].len();
                 if self.link_bytes + n > 2_097_152 { style.link = None } else { self.link_bytes += n }
             }
-            self.pieces.push(Piece { start: self.text.len(), style, alignment: None });
+            self.pieces.push(Piece { start: self.units, style, alignment: None });
         }
         Ok(())
     }
 
     fn end_paragraph(&mut self) -> Result<(), Refused> {
         self.close_surrogate();
+        self.extra_work += self.pieces.len() - self.paragraph;
         for piece in &mut self.pieces[self.paragraph..] {
             piece.alignment = self.state.alignment
         }
@@ -690,7 +720,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let end = self.pieces.get(i + 1).map_or(self.text.len(), |p| p.start);
+                let end = self.pieces.get(i + 1).map_or(self.units, |p| p.start);
                 let s = p.style;
                 let f = self.fonts.get(&s.font);
                 Run {
@@ -710,7 +740,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 }
             })
             .collect();
-        RichText { text: String::from_utf16_lossy(&self.text), runs, links: self.links, font_names: self.names }
+        RichText { text: self.text, runs, links: self.links, font_names: self.names }
     }
 }
 

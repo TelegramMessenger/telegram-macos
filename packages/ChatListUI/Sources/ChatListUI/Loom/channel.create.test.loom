@@ -110,6 +110,9 @@ test "going back before channel creation fails skips the alert" {
     expectCall("peers.createChannel", count: 1)
     expectCall("ui.alert", count: 0)
     expectCall("ui.done", count: 0)
+    handle("willAppear")
+    handle("done")
+    expectCall("peers.createChannel", count: 2)
 }
 
 test "a required username must be available" {
@@ -204,4 +207,14 @@ test "a description over 255 characters shakes instead of being sent" {
     set(about: "🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤a")
     handle("done")
     expectCall("peers.createChannel", count: 1)
+}
+
+test "a refused name is scrolled back into view" {
+    scenario("short")
+    set(name: "", about: "line\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline")
+    scroll(100000)
+    expect(element("name").frame.y < 0)
+    handle("done")
+    advance(1)
+    expect(element("name").frame.y >= 0)
 }

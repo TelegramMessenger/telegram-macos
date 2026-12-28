@@ -3,9 +3,9 @@ import TelegramRust
 
 package struct ChatExportName {
     package enum LengthUnit: UInt8 {
-        case utf8
-        case decomposedUTF16
-        case windows
+        case utf8 = 0
+        case decomposedUTF16 = 1
+        case windows = 2
 
         package static func forVolume(containing directory: URL) -> Self {
             #if os(macOS)
@@ -35,25 +35,26 @@ package struct ChatExportName {
         }
     }
 
-    private static let anyVolume: UInt8 = 3
-
-    private let name: String
+    private let rawName: String
     private let prefix: String
     private let defaultExtension: String
     private let isDirectory: Bool
-    private var isNeutral = false
+    private let isNeutral: Bool
 
     package init(_ name: String, prefix: String = "", defaultExtension: String = "", isDirectory: Bool = false) {
-        self.name = name
+        self.init(rawName: name, prefix: prefix, defaultExtension: defaultExtension, isDirectory: isDirectory, isNeutral: false)
+    }
+
+    private init(rawName: String, prefix: String, defaultExtension: String, isDirectory: Bool, isNeutral: Bool) {
+        self.rawName = rawName
         self.prefix = prefix
         self.defaultExtension = defaultExtension
         self.isDirectory = isDirectory
+        self.isNeutral = isNeutral
     }
 
     package var neutral: ChatExportName {
-        var name = self
-        name.isNeutral = true
-        return name
+        ChatExportName(rawName: rawName, prefix: prefix, defaultExtension: defaultExtension, isDirectory: isDirectory, isNeutral: true)
     }
 
     package func createdFolder(in directory: URL) -> URL {
@@ -62,38 +63,65 @@ package struct ChatExportName {
         return isCreated ? url : neutral.availableURL(in: directory)
     }
 
-    package func component(lengthUnit: LengthUnit, suffix: String = "") -> String {
-        return component(unit: lengthUnit.rawValue, suffix: suffix) ?? prefix + "_" + suffix
+    private func baseInput() -> [UInt8] {
+        var input: [UInt8] = []
+        ExportWire.appendBool(isDirectory, to: &input)
+        ExportWire.appendString(rawName, to: &input)
+        ExportWire.appendString(prefix, to: &input)
+        ExportWire.appendString(defaultExtension, to: &input)
+        return input
     }
 
-    private func component(unit: UInt8, suffix: String) -> String? {
-        let text = ExportText {
-            $0.put(tag: unit)
-            $0.put(isDirectory)
-            $0.put(isNeutral)
-            for part in [name, prefix, defaultExtension, suffix] { $0.put(part) }
-        }
-        return (try? text.answer(telegram_export_name)).map { String(decoding: $0, as: UTF8.self) }
+    package func component(lengthUnit: LengthUnit, suffix: String = "") -> String {
+        var input = baseInput()
+        ExportWire.appendU8(lengthUnit.rawValue, to: &input)
+        ExportWire.appendString(suffix, to: &input)
+        guard let out = telegram_export_text_name(isNeutral ? 2 : 0, input, input.count).bytes else { return "_" }
+        return String(decoding: out, as: UTF8.self)
     }
 
     private func lengthUnitForCollisions(in directory: URL) -> LengthUnit {
         #if os(macOS)
-        return component(unit: Self.anyVolume, suffix: "") == nil ? .forVolume(containing: directory) : .utf8
+        if !isNeutral {
+            let input = baseInput()
+            if let out = telegram_export_text_name(1, input, input.count).bytes, out.first == 1 {
+                return .utf8
+            }
+        }
+        return .forVolume(containing: directory)
         #else
         return .forVolume(containing: directory)
         #endif
     }
 
     package func availableURL(in directory: URL, lengthUnit: LengthUnit? = nil) -> URL {
-        let lengthUnit = lengthUnit ?? lengthUnitForCollisions(in: directory)
-        var attempt = 1
-        while true {
-            let suffix = attempt == 1 ? "" : "_\(attempt)"
-            let url = directory.appendingPathComponent(component(lengthUnit: lengthUnit, suffix: suffix), isDirectory: isDirectory)
-            if !FileManager.default.fileExists(atPath: url.path) {
-                return url
+        let unit = lengthUnit ?? lengthUnitForCollisions(in: directory)
+        let first = directory.appendingPathComponent(component(lengthUnit: unit), isDirectory: isDirectory)
+        if !FileManager.default.fileExists(atPath: first.path) { return first }
+        if isNeutral {
+            var attempt = 2
+            while true {
+                let url = directory.appendingPathComponent(component(lengthUnit: unit, suffix: "_\(attempt)"), isDirectory: isDirectory)
+                if !FileManager.default.fileExists(atPath: url.path) { return url }
+                attempt += 1
             }
-            attempt += 1
+        }
+        var start = 2
+        let batch = 64
+        while true {
+            var input = baseInput()
+            ExportWire.appendU8(unit.rawValue, to: &input)
+            ExportWire.appendU32(start, to: &input)
+            ExportWire.appendU32(batch, to: &input)
+            guard let out = telegram_export_text_name(3, input, input.count).bytes else { return first }
+            var cursor = 0
+            guard let count = ExportWire.readU32(out, &cursor) else { return first }
+            for _ in 0 ..< count {
+                guard let name = ExportWire.readString(out, &cursor) else { break }
+                let url = directory.appendingPathComponent(name, isDirectory: isDirectory)
+                if !FileManager.default.fileExists(atPath: url.path) { return url }
+            }
+            start += batch
         }
     }
 }

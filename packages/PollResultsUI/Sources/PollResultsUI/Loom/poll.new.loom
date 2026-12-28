@@ -39,6 +39,7 @@ state explanationEntities = []
 func emptyOption(id) = ["id": id, "text": "", "entities": [], "selected": false]
 state options = [emptyOption("opt_1"), emptyOption("opt_2")]
 state nextOptionId = 3
+state rightAnswer = ""
 
 state mode = "normal"
 state isAnonymous = true
@@ -54,6 +55,7 @@ state limitByCountry = false
 state countries = []
 state pendingAttachSlot = ""
 state pendingRewrite = nil
+state adding = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func moved(list, from, to) = from < to
@@ -79,7 +81,7 @@ func canSubmit() = count(longFields()) == 0 && (isAddOption()
     : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o))))
 
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
-func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit()]
+func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit() && !adding, "loading": adding]
 
 func deadlineText() = deadlineDate != nil
     ? formatDate(deadlineDate, ["pattern": l10n("NewPoll.DateFormat")], appLocale.language)
@@ -210,6 +212,7 @@ on attachPicked(choice) {
 }
 
 on selectQuiz(id) {
+    rightAnswer = id
     options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": o.id == id])
     button = buttonFor()
 }
@@ -263,7 +266,7 @@ on quizAnchor(id) {
 
 on toggleQuiz() {
     let wasQuiz = mode == "quiz"
-    options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": false])
+    options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": !wasQuiz && o.id == rightAnswer])
     mode = wasQuiz ? "normal" : "quiz"
     if !wasQuiz { allowAddingOptions = false }
     button = buttonFor()
@@ -306,9 +309,6 @@ on customDeadlinePicked(seconds) {
 
 on toggleLimitByCountry() {
     limitByCountry = !limitByCountry
-    if !limitByCountry {
-        countries = []
-    }
 }
 
 on countriesPicked(selected) {
@@ -370,14 +370,18 @@ on primary() {
     if isUploading() {
         ui.toast(l10n("NewPoll.MediaUploading"))
     } else if isAddOption() {
-        if canSubmit() {
+        if canSubmit() && !adding {
+            adding = true
+            button = buttonFor()
             messages.addPollOption(options[0])
-            ui.done()
         }
     } else if canSubmit() {
         if mode == "quiz" && !hasSelectedQuizOption() {
             ui.reveal(options[0].id, false, false)
             emit("quizHint")
+        } else if preset.isChannel && limitByCountry && count(countries) == 0 {
+            ui.reveal("allowedCountries", false)
+            ui.shake("allowedCountries")
         } else if pendingRewrite != nil {
             messages.cancelPollRewrite()
             pendingRewrite = nil
@@ -392,6 +396,11 @@ on primary() {
     }
 }
 
+on optionRefused() {
+    adding = false
+    button = buttonFor()
+}
+
 on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
@@ -402,7 +411,7 @@ on rewriteFinished(replacement) {
 
 on fieldKey(name, id) {
     if name == "delete" && !isAddOption() && count(options) > 1 {
-        let emptyIds = map(filter(options, o => o.text == ""), "id")
+        let emptyIds = map(filter(options, o => o.text == "" && attachments[o.id] == nil), "id")
         let target = contains(emptyIds, id) ? id : ""
         if target != "" {
             let idx = findIndex(options, o => o.id == target)

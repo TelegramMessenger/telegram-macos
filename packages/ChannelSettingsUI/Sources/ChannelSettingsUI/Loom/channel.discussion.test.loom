@@ -13,7 +13,7 @@ test "the search finds any part of a title ignoring case" {
             ["id": "5", "title": "Release Readers", "avatar": "peer:5", "group": true, "username": ""]
         ]
     )
-    handle("boxMenu")
+    handle("rightButton")
     expect(state("searching") == true)
 
     handle("search", args: ["WoRk"])
@@ -25,6 +25,11 @@ test "the search finds any part of a title ignoring case" {
     expect(element("1").exists)
     expect(element("3").exists)
     expect(!element("2").exists)
+    key("down")
+    key("down")
+    key("return")
+    expectCall("ui.modal", count: 1)
+    expect(state("pendingGroup") == "3")
 
     handle("search", args: ["shop"])
     expect(element("1").exists)
@@ -35,7 +40,7 @@ test "the search finds any part of a title ignoring case" {
     handle("search", args: ["photo"])
     expect(element("4").exists)
     key("return")
-    expectCall("ui.modal", count: 1)
+    expectCall("ui.modal", count: 2)
     expect(state("pendingGroup") == "4")
 }
 
@@ -91,4 +96,14 @@ test "the linked peer supplies the title and discussion mode" {
     set(currentPeer: ["kind": "group", "title": "Room"])
     handle("change", args: ["currentPeer"])
     expect(!isChannel && peerTitle == "Room" && titleKey == "DiscussionController.Group.Title")
+}
+
+test "a plain search finds a discussion group with the dots stored separately" {
+    set(isChannel: true, linked: ["id": ""], available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+        groups: [["id": "1", "title": "Фёдор", "avatar": ""]])
+    handle("rightButton")
+    expect(searching && element("1").exists)
+    handle("search", args: ["федор"])
+    expect(element("1").exists)
+    expect(!element("searchEmpty").exists)
 }

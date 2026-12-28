@@ -93,7 +93,7 @@ VStack(spacing: 0) {
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != nil).id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
-        AuthButton(title: l10n("Login.New.Register.Next"), enabled: !data.locked)
+        AuthButton(title: l10n("Login.New.Register.Next"), enabled: !data.locked, loading: data.locked)
             .id("next")
             .onTap { emit("submit") }
     }

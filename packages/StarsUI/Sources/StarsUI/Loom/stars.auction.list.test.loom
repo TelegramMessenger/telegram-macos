@@ -46,3 +46,9 @@ test "the rows follow the clock and the list closes after the last round" {
     handle("change", args: ["now"])
     expectCall("ui.done", count: 1)
 }
+
+test "a row shows the whole line about the bid" {
+    expect(element("auction-1").frame.height == 105 && element("auction-2").frame.height == 105)
+    set(data: [...data, "items": [[...data.items[0], "amount": 1250000, "place": 1204, "perRound": 5000], data.items[1]]])
+    expect(element("auction-1").frame.height > 105 && element("auction-2").frame.height == 105)
+}

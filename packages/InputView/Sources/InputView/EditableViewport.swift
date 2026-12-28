@@ -24,10 +24,10 @@ final class EditableViewport {
 
     func layout(for viewport: CGSize, textHeight: CGFloat, anchor: CGFloat?, allowsAnimation: Bool,
                 animatedTransition: Bool, textAttached: Bool, emojiAttached: Bool) -> Layout? {
-        view.runtime.handle("configure", [.double(Double(viewport.width)), .double(Double(viewport.height)), .double(Double(textHeight)), anchor.map { .double(Double($0)) } ?? .null,
+        view.dispatch("configure", [.double(Double(viewport.width)), .double(Double(viewport.height)), .double(Double(textHeight)), anchor.map { .double(Double($0)) } ?? .null,
                                           .bool(allowsAnimation), .bool(animatedTransition), .bool(textAttached), .bool(emojiAttached)])
         view.updateNow()
-        guard case let .record(layout)? = view.runtime.value(of: "layout"),
+        guard case let .record(layout)? = view.value(of: "layout"),
               let documentHeight = layout["documentHeight"]?.asFiniteDouble,
               let textY = layout["textY"]?.asFiniteDouble else { return nil }
         return Layout(documentHeight: CGFloat(documentHeight), text: CGRect(x: 0, y: CGFloat(textY), width: viewport.width, height: textHeight),
@@ -37,8 +37,8 @@ final class EditableViewport {
     var offset: CGFloat { view.scrollElement(id: "editable-scroll")?.scrollOffset.y ?? 0 }
 
     func show(_ rect: CGRect, by handler: String) {
-        view.runtime.handle(handler, [.double(Double(rect.minY)), .double(Double(rect.maxY))])
-        if let target = view.runtime.value(of: "target")?.asFiniteDouble { view.scroll(id: "editable-scroll", toOffset: CGFloat(target), animated: false) }
+        view.dispatch(handler, [.double(Double(rect.minY)), .double(Double(rect.maxY))])
+        if let target = view.value(of: "target")?.asFiniteDouble { view.scroll(id: "editable-scroll", toOffset: CGFloat(target), animated: false) }
         view.updateNow()
     }
 }

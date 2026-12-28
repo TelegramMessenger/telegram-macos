@@ -1,5 +1,6 @@
 import AppAnalytics
 import InputDataUI
+import Localization
 import LockdownMode
 import LoomCore
 import LoomTelegramAPI
@@ -127,7 +128,10 @@ public final class GroupMessageSelection: LoomScreenLibrary, LoomPageBackend {
                 }
             }
             if let (id, member) = community {
-                run(engine.peers.toggleCommunityParticipantBanned(communityId: id, participantId: member, banned: true) |> `catch` { _ in .complete() })
+                run(engine.peers.toggleCommunityParticipantBanned(communityId: id, participantId: member, banned: true) |> deliverOnMainQueue |> `catch` { [account] _ -> Signal<Void, NoError> in
+                    LoomAppUI.info(translate(key: "UnknownError", []), title: translate(key: "Supergroup.DeleteRestriction.BanUser", []), for: account.window)
+                    return .complete()
+                })
             }
             call.send("applied", [ran ? "applied" : "cancelled"])
         }

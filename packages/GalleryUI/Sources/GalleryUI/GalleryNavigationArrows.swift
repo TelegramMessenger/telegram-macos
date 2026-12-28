@@ -41,7 +41,7 @@ final class GalleryNavigationArrows {
     }
 
     private func send(_ event: String, _ arguments: [Value] = []) {
-        screen.view.runtime.handle(event, arguments)
-        if screen.view.runtime.hasPendingChanges { screen.view.updateNow() }
+        screen.view.dispatch(event, arguments)
+        if screen.view.hasPendingUpdate { screen.view.updateNow() }
     }
 }

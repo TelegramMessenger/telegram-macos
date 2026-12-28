@@ -161,7 +161,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
                     }
                 }
             } else if isInChatList, tag == nil, let opaqueState = (initialData?.storedInterfaceState).flatMap(_internal_decodeStoredChatInterfaceState) {
-                if let historyScrollState = ChatInterfaceState.parse(opaqueState, peerId: _chatLocation.peerId, threadId: _chatLocation.threadId, context: context)?.historyScrollState {
+                if let historyScrollState = ChatInterfaceState.parse(opaqueState)?.historyScrollState {
                     scrollPosition = .positionRestoration(index: historyScrollState.messageIndex, relativeOffset: CGFloat(historyScrollState.relativeOffset))
                 }
             } else {

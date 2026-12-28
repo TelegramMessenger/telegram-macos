@@ -11,7 +11,7 @@ import TelegramTheme
 import TelegramCore
 import PlatformServices; import FoundationUtils; import Colors
 
-final class ActivitySurfaceHost: LoomLayerProvider {
+final class ActivitySurfaceHost: LoomSlotLayer {
     private let surface = ChatNeuralActivitySurface()
     private weak var root: LoomView?
     let playbackVisibleAncestorID: String?
@@ -24,8 +24,8 @@ final class ActivitySurfaceHost: LoomLayerProvider {
     }
 
     func setPlayable(_ playable: Bool) { surface.setPlaying(playable, in: root?.window) }
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        surface.update(size: size, scale: scale, tint: theme.color(element.style.foreground, default: "text"), space: space)
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        surface.update(size: size, scale: scale, tint: theme.color(slot.foreground, default: "text"), space: space)
     }
 }
 

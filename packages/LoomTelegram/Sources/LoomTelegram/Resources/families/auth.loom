@@ -58,7 +58,7 @@ component DatabaseUpgradePercent(value, smooth = false) {
     ZStack(alignment: .center) {
         Text("\(value)%").font(size: 12, weight: .medium).monospaced().smoothFonts(smooth).color(.secondary).textAlign(.end).lineLimit(1)
             .frame(width: 44)
-    }.frame(width: 44, height: 4).accessibility(role: "none")
+    }.frame(width: 44, height: 4).alignsOverflow().accessibility(role: "none")
 }
 component RecoveryProgress(value) {
     Progress(value).frame(height: 4).tint("accent").background("secondary@0.2")
@@ -74,8 +74,11 @@ component TipChip(title, width, selected = false) {
 component AuthButton(title, enabled = true, loading = nil, variant = "primary") {
     if variant == "next" {
         Button {
-            Label(text: title, role: "listMedium", tone: "onAccent").lineLimit(1).textAlign(.center)
-        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(enabled ? .accent : .secondary)
+            ZStack(alignment: .center) {
+                Label(text: title, role: "listMedium", tone: "onAccent").lineLimit(1).textAlign(.center).opacity(loading == true ? 0 : 1)
+                if loading == true { ButtonSpinner(color: "accentText", size: 18) }
+            }
+        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(enabled || loading == true ? .accent : .secondary)
             .cornerRadius(18).pressScale(1.03).pressOpacity(1).disabled(!enabled)
     } else {
         Button {
@@ -86,7 +89,7 @@ component AuthButton(title, enabled = true, loading = nil, variant = "primary") 
                     Text(title).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
                 }
             }
-        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(enabled ? "accent" : "secondary")
+        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(enabled || loading == true ? "accent" : "secondary")
             .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(!enabled)
     }
 }

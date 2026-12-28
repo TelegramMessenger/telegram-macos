@@ -8,24 +8,15 @@ import InputDataUI
 import InputView
 
 public enum BusinessChatPicker {
-    private static let categories: [(name: String, filter: ChatListFilterPeerCategories)] = [
-        ("existingChats", .existingChats),
-        ("newChats", .newChats),
-        ("contacts", .contacts),
-        ("nonContacts", .nonContacts),
-    ]
+    private static let categories: [(name: String, filter: ChatListFilterPeerCategories)] = [("existingChats", .existingChats), ("newChats", .newChats), ("contacts", .contacts), ("nonContacts", .nonContacts)]
 
     public static func category(_ name: String) -> (peer: Peer, title: String)? {
-        guard let entry = categories.first(where: { $0.name == name }) else { return nil }
-        let peer = TelegramFilterCategory(category: entry.filter)
-        return (peer, peer.displayTitle ?? "")
+        categories.first { $0.name == name }.map { TelegramFilterCategory(category: $0.filter) }.map { ($0, $0.displayTitle ?? "") }
     }
 
     public static func pick(context: any AccountContextProtocol, categories offeredCategories: [String], selected: [String], limit: Int, categoriesTitle: String, chatsTitle: String, limitText: String, onPicked: @escaping ([String]) -> Void) {
         let names = Dictionary(uniqueKeysWithValues: categories.map { (TelegramFilterCategory(category: $0.filter).id, $0.name) })
-        let selected = Set(selected.compactMap { id in
-            categories.first(where: { $0.name == id }).map { TelegramFilterCategory(category: $0.filter).id } ?? Int64(id).map(PeerId.init)
-        })
+        let selected = Set(selected.compactMap { category($0)?.peer.id ?? Int64($0).map(PeerId.init) })
         let offered = offeredCategories.compactMap { name in category(name).map { ShareAdditionItem(peer: $0.peer, status: "") } }
         let additional = offered.isEmpty ? nil : ShareAdditionItems(items: offered, topSeparator: categoriesTitle, bottomSeparator: chatsTitle)
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false)) |> deliverOnMainQueue).startStandalone(next: { list in
@@ -37,7 +28,7 @@ public enum BusinessChatPicker {
     }
 }
 
-private final class BusinessChats: ShareObject {
+private final class BusinessChats: ShareChatPicker {
     private let callback: ([PeerId]) -> Void
     private let limitText: String
     private let contacts: Set<PeerId>
@@ -48,9 +39,6 @@ private final class BusinessChats: ShareObject {
     }
 
     override var selectTopics: Bool { false }
-    override var hasFolders: Bool { false }
-    override var hasCaptionView: Bool { false }
-    override var blockCaptionView: Bool { true }
     override var showsPresence: Bool { false }
     override var alwaysEnableDone: Bool { true }
     override var searchPlaceholderKey: String { "ChatList.Add.Placeholder" }
@@ -65,7 +53,5 @@ private final class BusinessChats: ShareObject {
         return .complete()
     }
     override func limitReached() { LoomAppUI.info(limitText, for: context.window) }
-    override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        !(peer is TelegramSecretChat) && !excludePeerIds.contains(peer.id) && peer.isUser && !peer.isBot
-    }
+    override func possibilityPerformTo(_ peer: Peer) -> Bool { !(peer is TelegramSecretChat) && !excludePeerIds.contains(peer.id) && peer.isUser && !peer.isBot }
 }

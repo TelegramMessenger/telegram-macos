@@ -54,8 +54,12 @@ class WriteParameter:
 
 def parse_parameters(spec):
     parameters = []
+    seen = set()
     for token in spec.split():
         name, _, rest = token.partition(":")
+        if name in seen:
+            raise ValueError(f"duplicate write parameter {name}")
+        seen.add(name)
         kind, _, default = rest.partition("=")
         nullable = kind.endswith("?")
         kind = kind.rstrip("?")
@@ -181,8 +185,8 @@ def write_declarations(bound):
         return "[" + ", ".join(f".init(rawValue: {json.dumps(p)})" for p in permissions) + "]"
 
     def fields(item):
-        slots = [f".init(label: {json.dumps(label)}, parameter: {item.index(name)})" for label, name in item.write.fields]
-        slots += [f".init(label: {json.dumps(label)}, value: {json.dumps(value)})" for label, value in item.write.extra.items()]
+        slots = [f".init(label: {json.dumps(label, ensure_ascii=False)}, parameter: {item.index(name)})" for label, name in item.write.fields]
+        slots += [f".init(label: {json.dumps(label, ensure_ascii=False)}, value: {json.dumps(value, ensure_ascii=False)})" for label, value in item.write.extra.items()]
         return "[" + ", ".join(slots) + "]"
 
     properties = [
@@ -214,7 +218,14 @@ def write_declarations(bound):
 
 
 def referenced(template, name):
-    return re.search(r"(?<![\w.])" + re.escape(name) + r"\b(?!\s*:)", template) is not None
+    pattern = re.compile(r"(?<![\w.])" + re.escape(name) + r"\b")
+    for match in pattern.finditer(template):
+        if re.match(r"\s*:", template[match.end():]):
+            prefix = template[:match.start()].rstrip()
+            if prefix.endswith(("(", ",")):
+                continue
+        return True
+    return False
 
 
 def bindings(item, template):
@@ -308,7 +319,7 @@ def write_inventory(bound):
     for item in bound:
         write = item.write
         params = ", ".join(p.name + ("?" if p.omittable else "") for p in item.parameters)
-        permissions = " or ".join(f"`{p}`" for p in [write.permission, *write.accepted.split()])
+        permissions = write.permission_note or " or ".join(f"`{p}`" for p in [write.permission, *write.accepted.split()])
         checks = []
         if write.admin:
             checks.append(f"admin: {write.admin}")

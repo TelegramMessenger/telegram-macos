@@ -10,7 +10,7 @@ final class ReportFailureTests: XCTestCase {
             var pages: [ComplicatedReport?] = []
             _ = complicatedReportPage(.fail(error), title: "Spam") { sent.append($0) }.start(next: { pages.append($0) })
             XCTAssertEqual(sent, [false])
-            XCTAssertEqual(pages, [nil])
+            XCTAssertTrue(pages.isEmpty, "the page with the comment stays")
         }
     }
 }

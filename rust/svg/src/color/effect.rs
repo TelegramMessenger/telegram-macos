@@ -210,11 +210,15 @@ impl Effect {
                 if !budget.allows(256) {
                     return None;
                 }
-                let tables = transfer.each_ref().map(Transfer::table);
+                let mut tables = [[0.0; 256]; 4];
+                for (table, channel) in tables.iter_mut().zip(transfer.iter()) {
+                    *table = channel.table();
+                }
                 inputs[0].changed(area, tables[3][0] > 0.0, budget, |light| {
                     let mut color = straight(light);
                     color[3] = light[3];
-                    solid([0, 1, 2, 3].map(|i| tables[i][(color[i] * 255.0 + 0.5).clamp(0.0, 255.0) as usize]))
+                    let indices = color.map(|value| (value * 255.0 + 0.5) as u8);
+                    solid([0, 1, 2, 3].map(|i| tables[i][indices[i] as usize]))
                 })
             }
         }

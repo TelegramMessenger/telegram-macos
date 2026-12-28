@@ -5,12 +5,12 @@ import LoomUI
 final class SidebarFolderDropArtwork {
     let selected: Bool, images: [(LoomPixelImage?, LoomPixelImage?, LoomPixelImage?)]
     init?(id: String, view: LoomView, snapshots: () -> [LoomPixelImage?]) {
-        guard case let .record(model)? = view.runtime.value(of: "m") else { return nil }
+        guard case let .record(model)? = view.value(of: "m") else { return nil }
         let contents = snapshots()
         guard contents.count == 3, let icon = contents[0], let title = contents[2] else { return nil }
-        let preview = LoomView(document: view.runtime.document, theme: view.theme, environment: view.runtime.environment,
+        let preview = LoomView(document: view.pageDocument, theme: view.theme, environment: view.pageEnvironment,
                                initialState: ["m": .record(model), "pw": .double(view.bounds.width)],
-                               frame: view.bounds, images: view.images, trust: view.runtime.trust, startsSources: false, rendersInitially: false)
+                               frame: view.bounds, images: view.images, trust: view.trust, startsSources: false, rendersInitially: false)
         preview.backgroundToken = view.backgroundToken
         _ = preview.handle("previewFolder", [.string(id)])
         let scale = CGFloat(model["scale"]?.asFiniteDouble ?? 1)

@@ -1,11 +1,12 @@
 #if !os(Windows)
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 @testable import PlatformLinux
 
 final class LinuxSettingsTests: XCTestCase {
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("settings-\(UUID())")
+    private lazy var folder = temporaryFolder("settings-")
     private var programs: URL { folder.appendingPathComponent("bin") }
     private var record: URL { folder.appendingPathComponent("started") }
 
@@ -13,8 +14,6 @@ final class LinuxSettingsTests: XCTestCase {
         try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("share/applications"), withIntermediateDirectories: true)
     }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     private func install(_ names: String..., panels: [String] = []) throws {
         for name in names {
@@ -28,7 +27,7 @@ final class LinuxSettingsTests: XCTestCase {
     private func workspace(_ desktop: String?, path: String? = nil) -> PortalWorkspace {
         var environment = ["PATH": path ?? "\(folder.path)/none:\(folder.path)/broken:\(programs.path)", "XDG_DATA_DIRS": "\(folder.path)/none:\(folder.path)/share"]
         environment["XDG_CURRENT_DESKTOP"] = desktop
-        let workspace = PortalWorkspace(bus: SilentWorkspaceBus(), base: Platform.headless().workspace)
+        let workspace = PortalWorkspace(bus: SilentPortalWorkspaceBus(), base: Platform.headless().workspace)
         workspace.settings = LinuxSettings(environment)
         return workspace
     }
@@ -98,12 +97,5 @@ final class LinuxSettingsTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: programs.appendingPathComponent("gnome-control-center").path)
         XCTAssertNil(started(by: "GNOME", .notifications))
     }
-}
-
-private final class SilentWorkspaceBus: PortalWorkspaceBus {
-    func openURI(_ uri: String) -> Bool { false }
-    func openFile(_ path: String) -> Bool { false }
-    func showItems(_ uris: [String]) -> Bool { false }
-    func openDirectory(containing path: String) {}
 }
 #endif

@@ -9,6 +9,7 @@ import LoomCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import TelegramCore
 
 extension ChatController {
     func installChatMembershipActions() {
@@ -24,7 +25,6 @@ extension ChatController {
             ])
             if plan?["action"]?.asString == "tooltip" { return plan?["text"]?.asString }
             if plan?["action"]?.asString == "settings", let modal = LoomScreens.modal("settings.chatautodelete", context: context, state: ["onlyDelete": .bool(true), "peerId": .string(String(peer.id.toInt64()))]) {
-                modal.screen.titleText = plan?["title"]?.asString
                 LoomScreens.present(modal, for: context.window)
             }
             return nil
@@ -65,6 +65,20 @@ extension ChatController {
             }
             let analyticsContext = self.chatInteraction.captureAnalyticsContext()
             joinChannel(context: context, peerId: peerId, analyticsContext: analyticsContext)
+        }
+
+        chatInteraction.returnGroup = { [weak self] in
+            guard let self, let window = self.window else { return }
+            let analyticsContext = self.chatInteraction.captureAnalyticsContext()
+            _ = withLoomSpinner(context.engine.peers.addGroupMember(peerId: peerId, memberId: context.peerId), progress: LoomSpinnerBinding.current, window: window).start(error: { error in
+                let refusal: JoinChannelError
+                switch error {
+                case .tooManyChannels: refusal = .tooMuchJoined
+                case .groupFull: refusal = .tooMuchUsers
+                case .generic, .privacy, .notMutualContact: refusal = .generic
+                }
+                presentJoinChannelError(refusal, context: context, analyticsContext: analyticsContext)
+            })
         }
 
         chatInteraction.joinGroupCall = { [weak self] activeCall, joinHash in

@@ -30,6 +30,7 @@ state bannedAt = nil
 state reference = 0
 state chat = nil from peers.permissions(peerId)
 state member = nil from peers.peer(memberId)
+state group = nil from peers.peer(peerId)
 state author = nil from peers.peer(bannedBy)
 state timeDifference = 0 from account.timeDifference()
 state editedFlags = nil
@@ -39,6 +40,7 @@ state mediaExpanded = false
 state durationChoices = profileFieldLayout == 1
 state finished = false
 state now = 0 from time.now(60000)
+state unsaved = false from ui.unsaved(hasDraft())
 
 let forever = 2147483647
 let intervals = [86400, 604800, 2592000, 2147483647]
@@ -49,6 +51,9 @@ func initialUntil() = banUntil ?? forever
 func hasException() = banFlags != nil
 func submitsUnedited(participant, isChannel, banFlags) = participant == "member" ? banFlags == nil : participant == "" && isChannel == true
 func flags() = editedFlags ?? initialFlags()
+func restricted(flags) = unionFlags(completeRights(flags), chat.defaults)
+func changedUntil() = editedUntil != nil && until() != initialUntil()
+func hasDraft() = !finished && available() && (restricted(flags()) != restricted(initialFlags()) || changedUntil())
 func clock() = max(reference, floor(now + timeDifference))
 func ended(moment) = moment < clock() + 30
 func until() = ended(editedUntil ?? initialUntil()) ? forever : editedUntil ?? initialUntil()
@@ -84,8 +89,7 @@ on open(id) {
         ui.menu("durationPicked", map(intervals, seconds => ["id": seconds, "title": seconds == forever ? l10n("Channel.BanForever") : timer.periodTitle(seconds)]))
     }
     if id == "delete" && !finished {
-        finished = true
-        ui.done(["flags": 0, "until": 0])
+        emit("apply", ["flags": 0, "until": 0])
     }
 }
 
@@ -96,21 +100,41 @@ on durationPicked(seconds) {
     }
 }
 
+func changeFlags(flags, from, to) = reduce(map(range(30), i => pow(2, i)), 0, (sum, bit) => hasBit(hasBit(from, bit) == hasBit(to, bit) ? flags : to, bit) ? sum + bit : sum)
+
 on primary() {
     if !finished {
-        finished = true
-        if available() && (editedFlags != nil || editedUntil != nil || submitsUnedited(participant, chat.isChannel, banFlags)) {
-            let completed = completeRights(flags())
-            let effective = unionFlags(completed, chat.defaults)
-            let expiry = until()
-            if (hasException() && (completed != initialFlags() || (editedUntil != nil && expiry != initialUntil()))) || (!hasException() && effective != 0) {
-                ui.done(["flags": effective, "until": expiry])
-            } else {
-                ui.done()
-            }
+        let edited = editedFlags != nil || editedUntil != nil || submitsUnedited(participant, chat.isChannel, banFlags)
+        if available() && edited && (hasException() ? changedUntil() || completeRights(flags()) != initialFlags() : restricted(flags()) != 0) {
+            emit("apply")
         } else {
+            finished = true
             ui.done()
         }
+    }
+}
+
+on apply(result) {
+    finished = true
+    try {
+        let ban = await ui.request(["ban"])
+        if ban == nil || (hasBit(ban.flags, banReadMessages) && !hasBit(banFlags, banReadMessages)) {
+            finished = false
+            ui.info(l10n("MemberTagActions.NotMember", peerInfo.title(member), group.title))
+        } else if result != nil {
+            ui.done(result)
+        } else {
+            let merged = changeFlags(restricted(ban.flags ?? chat.defaults), restricted(initialFlags()), restricted(flags()))
+            let end = changedUntil() || ban.flags == nil ? until() : ended(ban.until) ? forever : ban.until
+            if ban.flags == nil ? hasException() && merged == chat.defaults : merged == ban.flags && end == ban.until {
+                ui.done()
+            } else {
+                ui.done(["flags": merged, "until": end])
+            }
+        }
+    } catch _ {
+        finished = false
+        ui.info(l10n("UnknownError"))
     }
 }
 

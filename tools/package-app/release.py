@@ -18,6 +18,7 @@ SIGNER = Path(__file__).resolve().parents[2] / "buildbox/ed25519-sign.swift"
 PROGRAMS = {"Telegram.exe": "windows", "Telegram.bin": "linux"}
 PE_MACHINES = {0x8664: "x64", 0xAA64: "arm64"}
 ELF_MACHINES = {62: "x64", 183: "arm64"}
+UNKNOWN_HARDLINK = object()
 FEED = """<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
 <channel>
@@ -33,13 +34,39 @@ FEED = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def architecture(program):
-    if program[:4] == b"\x7fELF" and len(program) >= 20:
+def architecture(program, system):
+    if system == "linux" and program[:4] == b"\x7fELF" and len(program) >= 20:
         return ELF_MACHINES.get(struct.unpack_from("<H", program, 18)[0])
-    if program[:2] == b"MZ" and len(program) >= 0x40:
+    if system == "windows" and program[:2] == b"MZ" and len(program) >= 0x40:
         header = struct.unpack_from("<I", program, 0x3C)[0]
         if program[header:header + 4] == b"PE\0\0" and len(program) >= header + 6:
             return PE_MACHINES.get(struct.unpack_from("<H", program, header + 4)[0])
+    return None
+
+
+def package_system(files):
+    return next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b""), system))), None)
+
+
+def tar_path(parts):
+    if ".." in parts:
+        return None
+    return tuple(part for part in parts if part not in ("", "."))
+
+
+def linux_entrypoint_problem(archive, entries, root):
+    for name in ("Telegram", "Telegram.bin"):
+        member = entries.get((root, name))
+        if member is UNKNOWN_HARDLINK:
+            continue
+        if member is None:
+            return f"does not contain a regular Linux entry point {name}"
+        if not member.mode & stat.S_IXUSR:
+            return f"contains Linux entry point {name} without owner execute permission"
+        if name == "Telegram" and not member.mode & stat.S_IRUSR:
+            with archive.extractfile(member) as file:
+                if file.read(2) == b"#!":
+                    return f"contains Linux launcher {name} without owner read permission"
     return None
 
 
@@ -63,24 +90,40 @@ def beginnings(path, wanted):
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
-        return found
+        return found, None
+    entries = {}
     with tarfile.open(path) as archive:
         for member in archive:
             parts = parts_in_root(member.name, member.issym())
+            canonical = tar_path(parts)
+            if canonical is not None:
+                if member.isfile():
+                    entries[canonical] = member
+                elif member.islnk():
+                    target = None if member.linkname.startswith("/") else tar_path(member.linkname.split("/"))
+                    entries[canonical] = entries.get(target, UNKNOWN_HARDLINK)
+                else:
+                    entries[canonical] = None
             if len(parts) == 2 and parts[1] in wanted and member.isfile():
                 found[parts[1]] = archive.extractfile(member).read(1 << 16)
-    return found
+        system = package_system(found)
+        problem = linux_entrypoint_problem(archive, entries, next(iter(roots))) if system and system.startswith("linux-") else None
+    return found, problem
 
 
 def read_package(path):
     try:
-        files = beginnings(path, {"Info.plist", *PROGRAMS})
+        files, entrypoint_problem = beginnings(path, {"Info.plist", *PROGRAMS})
         information = plistlib.loads(files["Info.plist"])
+    except FileNotFoundError:
+        sys.exit(f"{path} does not exist")
     except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException):
         sys.exit(f"{path} is not a package of the app")
-    system = next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b"")))), None)
+    system = package_system(files)
     if system is None:
         sys.exit(f"{path} holds no program for Linux or Windows")
+    if entrypoint_problem:
+        sys.exit(f"{path} {entrypoint_problem}")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
         sys.exit(f"{path} was packed without --feed, so it could never be updated again")
     return {
@@ -137,6 +180,31 @@ def feed(packages, address, notes, date=None):
     )
 
 
+def download_folder(value: str) -> str:
+    try:
+        address = urllib.parse.urlsplit(value)
+        if (value.startswith("https://") and address.hostname
+                and not any(char in "?#" or char.isspace() for char in value)):
+            return value.rstrip("/") + "/"
+    except ValueError:
+        pass
+    sys.exit("--address must name an https:// folder with a host and without a query or fragment")
+
+
+def output_path(path, packages):
+    output = path.resolve()
+    if any(output == package.resolve() for package in packages):
+        sys.exit("the feed output must not replace a package")
+    if not output.parent.is_dir():
+        sys.exit(f"the feed output directory {output.parent} does not exist or is not a directory")
+    if output.exists():
+        if not output.is_file():
+            sys.exit(f"{path} is not a regular file")
+        if not os.access(output, os.W_OK):
+            sys.exit(f"{path} is not writable")
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sign the packages of one build and write the feed that updates the app on Linux and Windows. It uploads nothing")
     parser.add_argument("packages", type=Path, nargs="+", help="the archives from package.py --feed, one for each system")
@@ -145,21 +213,15 @@ def main():
     parser.add_argument("--notes", type=Path, help="a text file with what is new")
     parser.add_argument("--output", type=Path, default=Path("versions.xml"), help="the feed to write (versions.xml)")
     options = parser.parse_args()
-    if not options.address.startswith("https://"):
-        sys.exit("--address has to start with https://")
+    address = download_folder(options.address)
     packages = [read_package(path) for path in options.packages]
     check(packages)
+    output = output_path(options.output, options.packages)
     if signer("public", options.key) != packages[0]["key"]:
         sys.exit("the packages expect another key, so no app would accept this update")
     for package in packages:
         package["signature"] = signer("sign", package["path"], options.key)
-    text = feed(packages, options.address.rstrip("/") + "/", options.notes.read_text("utf-8") if options.notes else "")
-    output = options.output.resolve()
-    if output.exists():
-        if not output.is_file():
-            sys.exit(f"{options.output} is not a regular file")
-        if not os.access(output, os.W_OK):
-            sys.exit(f"{options.output} is not writable")
+    text = feed(packages, address, options.notes.read_text("utf-8") if options.notes else "")
     with tempfile.TemporaryDirectory(prefix=".appcast-", dir=output.parent) as folder:
         staged = Path(folder) / output.name
         staged.write_text(text, "utf-8", newline="\n")

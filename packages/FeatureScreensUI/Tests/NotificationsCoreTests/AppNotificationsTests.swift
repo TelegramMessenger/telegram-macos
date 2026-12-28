@@ -106,6 +106,13 @@ final class AppNotificationsTests: XCTestCase {
         return messageId
     }
 
+    @discardableResult private func react(to id: Int32, in chat: Peer, isUnseen: Bool = true) -> MessageId {
+        let message = store(id, in: chat, flags: [])
+        change { [ann, bob, guide] in $0.replaceContactPeerIds(Set([ann, bob, guide].map(\.id))) }
+        server.react("❤", to: message, isUnseen: isUnseen)
+        return message
+    }
+
     private func sent(to chat: Peer) -> [Message] {
         var messages: [Message] = []
         change { $0.withAllMessages(peerId: chat.id, namespace: Namespaces.Message.Local) { messages.append($0); return true } }
@@ -191,6 +198,8 @@ final class AppNotificationsTests: XCTestCase {
     func testNothingIsLostWhileAPictureLoadsAndWhatIsReadDeletedOrSwitchedOffStaysHidden() {
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1, height: 1), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)
         change { [ann] in $0.updatePeersInternal([ann.withUpdatedPhoto([photo])]) { $1 } }
+        react(to: 5, in: ann)
+        server.readContents([5])
         for (index, chat) in [ann, bob, bob, guide].enumerated() {
             server.send("Private", from: chat.id, id: Int32(index + 1))
             wait("the message") { unread(chat) > 0 }
@@ -342,15 +351,78 @@ final class AppNotificationsTests: XCTestCase {
         wait("removed") { center.removed == ["reaction"] }
     }
 
+    func testASeenReactionTakesOnlyItsNotificationAwayAndSoDoesTheNextOne() {
+        let messages = [ann, bob, guide].enumerated().map { react(to: Int32($0 + 1), in: $1, isUnseen: $1 !== guide) }
+        server.send("Hello", from: ann.id, id: 4)
+        let seen = NotificationKey.deliveredMessage(messages[0], accountId: offline.account.id)
+        XCTAssertEqual(shown(4).map(\.title).sorted(), ["Ann", "Ann", "Bob", "Guide"])
+        server.readContents([1])
+        wait("removed") { !center.removed.isEmpty }
+        change { _ in }
+        XCTAssertEqual(center.removed, [seen])
+        center.removed = []
+        server.react("🔥", to: messages[0])
+        XCTAssertEqual(shown(5).last?.identifier, seen)
+        change { _ in }
+        XCTAssertEqual(center.removed, [])
+        offline.account.viewTracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: [messages[0]])
+        wait("removed again") { center.removed == [seen] }
+    }
+
+    func testAReactionThatComesWhileTheSeenOneIsTakenAwayStays() {
+        react(to: 1, in: ann)
+        var next = shown()[0], asked = 0
+        next.userInfo["reaction"] = "the next one"
+        center.whenAskedForPending = { [center] in (asked, center.posted) = (asked + 1, [next]) }
+        server.readContents([1])
+        wait("the request") { asked > 0 }
+        change { _ in }
+        XCTAssertEqual(center.removed, [])
+    }
+
     func testReadingOnAnotherDeviceClearsTheNotificationsOfAnAccountInTheBackground() {
+        react(to: 3, in: guide)
+        let reaction = shown()[0].identifier
         listener.updateAccounts((nil, [(offline.account.id, offline.account)]))
         server.send("Hello", from: ann.id, id: 1)
         server.send("Kept", from: bob.id, id: 2)
-        let shown = shown(2), ann = ann.id
+        let posted = shown(3), ann = ann.id
         change { $0.applyIncomingReadMaxId(MessageId(peerId: ann, namespace: Namespaces.Message.Cloud, id: 1)) }
         wait("removed") { !center.removed.isEmpty }
         change { _ in }
-        XCTAssertEqual(center.removed, [shown[0].identifier])
+        XCTAssertEqual(center.removed, [posted[1].identifier])
+        server.readContents([3])
+        wait("the reaction") { center.removed == [posted[1].identifier, reaction] }
+    }
+
+    func testATopicReadOnAnotherDeviceTakesItsNotificationAway() {
+        let club = TelegramChannel(id: testPeerId(Namespaces.Peer.CloudChannel, 6), accessHash: .personal(1), title: "Club", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        change { transaction in
+            transaction.updatePeersInternal([club]) { $1 }
+            transaction.updatePeerChatListInclusion(club.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+            transaction.resetIncomingReadStates([club.id: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 13, count: 2, markedUnread: false)]])
+        }
+        for (id, threadId) in [(Int32(12), Int64(7)), (13, 8)] {
+            var userInfo: [String: Any] = ["accountId": offline.account.id.int64]
+            setNotificationMessageId(store(id, in: club, threadId: threadId), for: "reply", in: &userInfo)
+            notifications.deliver(PlatformNotificationRequest(identifier: "topic \(threadId)", title: "Club", body: "Question", userInfo: userInfo))
+        }
+        change { transaction in
+            for threadId in [Int64(7), 8] {
+                let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: club.id, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: 1, isMarkedUnread: false, maxIncomingReadId: 10, maxKnownMessageId: 13, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+                transaction.setMessageHistoryThreadInfo(peerId: club.id, threadId: threadId, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: 1, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
+            }
+        }
+        _ = shown(2)
+        change { _ in }
+        DeliveredNotifications.queue.sync {}
+        server.readTopic(7, in: club.id, upTo: 12)
+        wait("the topic is read") {
+            var read: Int32 = 0
+            change { read = $0.getMessageHistoryThreadInfo(peerId: club.id, threadId: 7)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId ?? 0 }
+            return read == 12
+        }
+        wait("removed") { center.removed == ["topic 7"] }
     }
 
     func testOpeningAndAnUnknownAccountStayWithTheApp() {

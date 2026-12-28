@@ -83,6 +83,25 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(albumRow.mediaChrome?.marks?.paid?.count.attributedString.string, "6")
     }
 
+    func testMessageEffectMarkShowsAcrossRowKindsAndRenderModes() throws {
+        try cardContext { _, peer, interaction in
+            let file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
+            let voice = localTestFile(4, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
+            let effect = AvailableMessageEffects.MessageEffect(id: 7, isPremium: false, emoticon: "🎉", staticIcon: nil, effectSticker: .init(file), effectAnimation: .init(file))
+            let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
+            for (index, media) in ([localTestPhoto(10), file, voice, contact] as [Media]).enumerated() {
+                for render: ChatItemRenderType in [.bubble, .list] {
+                    let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: .Incoming, author: peer, media: [media], peers: SimpleDictionary([peer.id: peer]))
+                    let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(messageEffect: effect)))
+                    let item = try XCTUnwrap(ChatLoomHistoryItems.compact(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, channelCommentButton: nil) as? any ChatCompactListRow)
+                    _ = item.makeSize(460, oldWidth: 0)
+                    let chrome = item.listChrome?.drawing(row: item, header: nil, stamp: .zero) ?? (item as? any ChatCompactMediaChromeRow)?.drawnMediaChrome
+                    XCTAssertEqual((chrome?.families ?? (item as? ChatCompactCardItem)?.drawnBubble(width: 460, textOffset: 0, backingScale: 2)?.families)?.contains(.effects), true, "\(index) \(render)")
+                }
+            }
+        }
+    }
+
     func testPaidMediaPreviewsAreDustedTilesWithUnlockButtonAndCaptionSupport() throws {
         applyMacEnglishStrings()
         try cardContext { _, peer, interaction in

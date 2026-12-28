@@ -43,3 +43,9 @@ test "two participants draw two avatars" {
 test "participant avatars ask for letters a third of the 35 point side plus 3, as the legacy stack drew them" {
     expect(endsWith(participantAvatars()[0], ":letters:" + str(35 / 3 + 3)) && 35 / 3 + 3 > 14.66 && 35 / 3 + 3 < 14.67)
 }
+
+test "two lines about who has joined are centered in the whole window, like the lines above" {
+    expect(element("joined").frame.width == 380 && element("joined").frame.height < 45)
+    set(participants: [["id": "1", "user": ["firstName": "Elizabeth Josephine"]], ["id": "2", "user": ["firstName": "Alexander Christopher"]]])
+    expect(element("joined").frame.width == 380 && element("joined").frame.height > 45)
+}

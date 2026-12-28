@@ -16,11 +16,12 @@ func forwardMenu(input) {
 }
 
 func pinKind(v) = v.scheduled || v.deleted || !v.sent || !v.samePeer || v.service || v.custom || v.ephemeralNoReply ? ""
-    : v.channelCanPin && v.canSend ? (!v.thread && (v.pinned || !v.pinnedMode) ? (v.supergroup ? "supergroup" : "channel") : "")
     : v.isSelf ? "self"
+    : !v.canPin ? ""
+    : v.channel ? (!v.thread && (v.pinned || !v.pinnedMode) ? (v.supergroup ? "supergroup" : "channel") : "")
     : (!v.pinned && v.pinnedMode) ? ""
-    : v.groupCanPin ? "group"
-    : v.dialogCanPin && v.hasDialogPeer ? "dialog" : ""
+    : v.group ? "group"
+    : v.hasDialogPeer ? "dialog" : ""
 
 func asksPin(kind, pinned) = !pinned && (kind == "supergroup" || kind == "group" || kind == "dialog")
 func pinOption(kind, older, peer) = kind == "dialog" ? l10n("Chat.Confirm.PinFor", peer)

@@ -33,12 +33,6 @@ final class GlassForceBlurTests: WindowTestCase {
         return try mountTestView(testView(source, 300, 200, context: context), windows: &windows)
     }
 
-    private func element(_ view: LoomView, id: String) -> Element? {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, $0.style.id == id { found = $0 } }
-        return found
-    }
-
     private func alpha(_ color: CGColor?) -> CGFloat? {
         color.flatMap { $0.alpha }
     }
@@ -50,7 +44,7 @@ final class GlassForceBlurTests: WindowTestCase {
         XCTAssertEqual(spec.tintAlpha, 0.3)
         XCTAssertFalse(spec.forceBlur)
         XCTAssertFalse(spec.customTint)
-        let layer = try XCTUnwrap(element(view, id: "g")?.renderObject as? LoomLayer)
+        let layer = try XCTUnwrap(element(view, withId: "g")?.renderObject as? LoomLayer)
         XCTAssertEqual(layer.surface?.hostedGlass?.poolKey, "")
     }
 
@@ -83,7 +77,7 @@ final class GlassForceBlurTests: WindowTestCase {
         XCTAssertEqual(try XCTUnwrap(alpha(spec.tint)), 1, accuracy: 0.001)
         XCTAssertTrue(spec.shadow)
         XCTAssertTrue(spec.border)
-        let layer = try XCTUnwrap(element(view, id: "glass")?.renderObject as? LoomLayer)
+        let layer = try XCTUnwrap(element(view, withId: "glass")?.renderObject as? LoomLayer)
         XCTAssertEqual(layer.surface?.hostedGlass?.poolKey, "#blur")
     }
 
@@ -99,8 +93,7 @@ final class GlassForceBlurTests: WindowTestCase {
         }
         """)
         XCTAssertEqual(made.count, 1)
-        view.runtime.set("blur", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("blur", .bool(false))
         XCTAssertEqual(made.count, 2)
         XCTAssertFalse(try XCTUnwrap(made.last?.specs.last).forceBlur)
     }

@@ -1,89 +1,68 @@
 import Foundation
+import TelegramRust
 
 package struct VideoCaptionsChunks: Equatable {
     package static let length: Double = 30.0
-    static let cutSearch: Double = 2.0
     static let overlap: Double = 1.5
-
-    static let minimumLastLength: Double = 5.0
 
     package let duration: Double
     package let count: Int
 
     package init(duration: Double) {
-        self.duration = max(0.0, duration)
-        self.count = max(1, Int(((self.duration - VideoCaptionsChunks.minimumLastLength) / VideoCaptionsChunks.length).rounded(.up)))
+        let out = Self.ask(0, [duration.bitPattern], [0, 1])
+        self.duration = Double(bitPattern: out[0])
+        self.count = Int(out[1])
     }
 
-    package func index(at time: Double) -> Int {
-        time.isFinite ? min(count - 1, max(0, Int(time / VideoCaptionsChunks.length))) : 0
+    private static func ask(_ question: UInt64, _ input: [UInt64], _ unanswered: [UInt64]) -> [UInt64] {
+        var out = unanswered
+        _ = telegram_video_captions_chunks(question, input, input.count * 8, &out, out.count * 8)
+        return out
     }
+
+    package func index(at time: Double) -> Int { Int(Self.ask(1, [duration.bitPattern, time.bitPattern], [0])[0]) }
 
     package func boundary(_ index: Int) -> Double {
-        if index <= 0 {
-            return 0.0
-        }
-        if index >= self.count {
-            return self.duration
-        }
-        return Double(index) * VideoCaptionsChunks.length
+        Double(bitPattern: Self.ask(2, [duration.bitPattern, UInt64(bitPattern: Int64(index))], [0])[0])
     }
 
     package func audioRange(_ index: Int) -> Range<Double> {
-        let margin = VideoCaptionsChunks.cutSearch + VideoCaptionsChunks.overlap
-        let lower = index <= 0 ? 0.0 : max(0.0, self.boundary(index) - margin)
-        let upper = index >= self.count - 1 ? self.duration : min(self.duration, self.boundary(index + 1) + margin)
-        return lower ..< max(lower, upper)
+        let out = Self.ask(3, [duration.bitPattern, UInt64(bitPattern: Int64(index))], [0, 0])
+        return Double(bitPattern: out[0]) ..< Double(bitPattern: out[1])
     }
 
     package static func cut(boundary: Double, samples: [Float], start: Double, sampleRate: Double = 16000.0) -> Double {
-        let window = Int(0.1 * sampleRate)
-        let step = Int(0.01 * sampleRate)
-        let first = max(0, Int(((boundary - VideoCaptionsChunks.cutSearch - start) * sampleRate).rounded()))
-        let last = min(samples.count, Int(((boundary + VideoCaptionsChunks.cutSearch - start) * sampleRate).rounded()))
-        if last - first < window {
-            return boundary
+        let boundsInput: [UInt64] = [boundary.bitPattern, UInt64(samples.count), start.bitPattern, sampleRate.bitPattern]
+        var bounds: [UInt64] = [0, 0]
+        guard telegram_video_captions_chunks(5, boundsInput, 32, &bounds, 16) == TELEGRAM_RUST_DONE else { return boundary }
+        let first = Int(bounds[0]), last = Int(bounds[1])
+        var input = [Float]()
+        input.reserveCapacity(8 + last - first)
+        for word in [boundary.bitPattern, start.bitPattern, sampleRate.bitPattern, UInt64(first)] {
+            input.append(Float(bitPattern: UInt32(truncatingIfNeeded: word)))
+            input.append(Float(bitPattern: UInt32(truncatingIfNeeded: word >> 32)))
         }
-        var bestEnergy = Float.greatestFiniteMagnitude
-        var bestMiddle = boundary
-        do {
-            var position = first
-            while position + window <= last {
-                var energy: Float = 0.0
-                for index in position ..< (position + window) {
-                    energy += samples[index] * samples[index]
-                }
-                let middle = start + (Double(position) + Double(window) / 2.0) / sampleRate
+        input.append(contentsOf: samples[first ..< last])
+        var out: [UInt64] = [boundary.bitPattern]
+        guard telegram_video_captions_cut(0, input, input.count * 4, &out, 8) == TELEGRAM_RUST_DONE else { return boundary }
+        return Double(bitPattern: out[0])
+    }
 
-                if energy < bestEnergy || (energy == bestEnergy && abs(middle - boundary) < abs(bestMiddle - boundary)) {
-                    bestEnergy = energy
-                    bestMiddle = middle
-                }
-                position += step
-            }
-        }
-        return bestMiddle
+    private static func cuts(_ lower: Double?, _ upper: Double?) -> [UInt64] {
+        [lower == nil ? 0 : 1, (lower ?? 0).bitPattern, upper == nil ? 0 : 1, (upper ?? 0).bitPattern]
     }
 
     package static func recognized(samples: [Float], start: Double, lowerCut: Double?, upperCut: Double?, sampleRate: Double = 16000.0) -> (samples: [Float], start: Double) {
-        var lower = 0
-        if let lowerCut {
-            lower = min(samples.count, max(0, Int(((lowerCut - VideoCaptionsChunks.overlap - start) * sampleRate).rounded())))
-        }
-        var upper = samples.count
-        if let upperCut {
-            upper = min(samples.count, max(lower, Int(((upperCut + VideoCaptionsChunks.overlap - start) * sampleRate).rounded())))
-        }
-        return (Array(samples[lower ..< upper]), start + Double(lower) / sampleRate)
+        let input = [UInt64(samples.count), start.bitPattern] + cuts(lowerCut, upperCut) + [sampleRate.bitPattern]
+        let out = ask(4, input, [0, UInt64(samples.count), start.bitPattern])
+        return (Array(samples[Int(out[0]) ..< Int(out[1])]), Double(bitPattern: out[2]))
     }
 
     package static func kept(_ words: [CaptionWord], lowerCut: Double?, upperCut: Double?) -> [CaptionWord] {
-        func halfSamples(_ seconds: Double) -> Double { (seconds * Double(VideoCaptionAudioWindow.timescale) * 2).rounded() }
-        let lower = lowerCut.map(halfSamples) ?? -.infinity
-        let upper = upperCut.map(halfSamples) ?? .infinity
-        return words.filter { word in
-            let middle = halfSamples((word.start + word.end) / 2)
-            return lower <= middle && middle < upper
-        }
+        guard !words.isEmpty else { return [] }
+        let input = cuts(lowerCut, upperCut) + words.flatMap { [$0.start.bitPattern, $0.end.bitPattern] }
+        var mask = [UInt8](repeating: 0, count: words.count)
+        guard telegram_video_captions_kept(0, input, input.count * 8, &mask, mask.count) == TELEGRAM_RUST_DONE else { return [] }
+        return zip(words, mask).filter { $1 != 0 }.map(\.0)
     }
 }

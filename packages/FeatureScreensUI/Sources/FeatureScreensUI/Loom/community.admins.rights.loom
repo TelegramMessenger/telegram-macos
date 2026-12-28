@@ -19,8 +19,10 @@ state button = [:]
 state admins = [] from peers.get(editor == nil ? [] : [editor.id])
 state edits = nil
 state phase = "idle"
+state unsaved = false from ui.unsaved(hasDraft())
 
 func rights() = edits ?? editor.rights
+func hasDraft() = phase == "idle" && rights() != editor.rights
 func canEdit() = editor != nil && editor.role != "creator" && phase == "idle"
 func canDismiss() = canEdit() && editor.role == "admin"
 
@@ -40,15 +42,17 @@ on open(id) {
 
 on primary() {
     if editor != nil && phase == "idle" {
-        if editor.role == "creator" {
+        if editor.role == "creator" || editor.role == "admin" && !hasDraft() {
             phase = "closed"
             ui.done()
         } else {
-            save(rights())
+            save(editor.role == "admin" ? changes() : rights())
         }
     }
 }
 
+func changed(id) = rights()[id] != editor.rights[id] ? rights()[id] : nil
+func changes() = ["changeInfo": changed("changeInfo"), "manageLinkedPeers": changed("manageLinkedPeers"), "banUsers": changed("banUsers"), "addAdmins": changed("addAdmins")]
 func adminError(code) = [
     "notMember": "Channel.Admins.Promote.UnmemberAdminError",
     "blocked": "Group.ErrorAddBlocked",

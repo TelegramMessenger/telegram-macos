@@ -1116,7 +1116,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
         }
         self.appendingRequest = nil
         switch outcome {
-        case let .appended(start, end):
+        case let .appended(start, end) where start.isFinite && end.isFinite:
             if self.timeline.firstAppendCompleted == nil {
                 self.timeline.firstAppendCompleted = self.environment.now
             }
@@ -1145,7 +1145,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
             if reportsAppend {
                 self.emitBufferChanged()
             }
-        case .failed:
+        case .appended, .failed:
             // The bytes may be gone from disk (a cleared cache): judge the level's init from disk again.
             self.loadedInits.remove(level)
             self.flushAfterAppend = false

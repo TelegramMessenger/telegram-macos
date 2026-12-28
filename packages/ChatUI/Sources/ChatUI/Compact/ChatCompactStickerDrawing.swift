@@ -12,7 +12,6 @@ extension ChatCompactStickerLocationRow {
     }
 
     var dateFrame: CGRect? { stampParts.date?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
-    var effectFrame: CGRect? { stampParts.effect?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
     var stakeFrame: CGRect? { stampParts.stake?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
     var authorFrame: CGRect? {
         author.map { CGRect(origin: CGPoint(x: contentLeft - forwardInset, y: contentTop), size: $0.layoutSize) }
@@ -37,7 +36,7 @@ extension ChatCompactStickerLocationRow {
                 chrome.parts.append(.init(suffix: "ls", text: .init(stake, drawingSize: frame.size, origin: frame.origin)))
             }
             chrome.marks += stampMarks
-            marks.append(to: &chrome, at: stamp)
+            marks.append(to: &chrome, row: self, at: stamp)
             if let comments {
                 _ = chrome.addComments(comments.drawn(bubbleMode: false), content: chromeContent, rowHeight: height)
             }
@@ -48,18 +47,8 @@ extension ChatCompactStickerLocationRow {
             if showsAvatar, let peer {
                 let frame = avatarFrame
                 ChatCompactChrome.addAvatar(peer, message: parent, frame: frame,
-                                            hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: false), to: &chrome)
+                                            hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: entry.additionalData.authorStoryStats != nil), row: self, to: &chrome)
             }
-        }
-        if let effect = historyMessageEffect, let effectFrame {
-            if !chrome.addEffectBadge(effect, row: self, frame: effectFrame),
-               let layout = ChatHostSelectableText(ChatTextSpans(effect.emoticon, color: .black, font: .normal(10)), width: 10_000, mode: .textView, mayItems: true) {
-                let box = effectFrame.offsetBy(dx: -1, dy: 0)
-                let inner = CGRect(origin: .zero, size: box.size).focus(layout.layoutSize)
-                let origin = CGPoint(x: box.minX + inner.minX, y: box.minY + inner.minY)
-                chrome.parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin), region: .effect))
-            }
-            chrome.families.insert(.effects)
         }
         return chrome
     }

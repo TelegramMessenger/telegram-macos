@@ -70,10 +70,7 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
         named[name]?()
     })
     loomTheme.imageScale = System.backingScale
-    let filter = theme.contentFilter
-    if !filter.isIdentity {
-        loomTheme.hostTextContentFilter = .init(id: filter, applyBGRA: filter.applyBGRA)
-    }
+    loomTheme.hostTextContentFilter = theme.hostTextContentFilter
     return loomTheme
 }
 

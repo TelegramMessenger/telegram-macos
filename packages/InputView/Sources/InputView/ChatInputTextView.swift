@@ -31,8 +31,6 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     
     func chatInputTextViewDidUpdateText()
     func chatInputTextViewDidChangeSelection(dueToEditing: Bool)
-    func chatInputTextViewDidBeginEditing()
-    func chatInputTextViewDidFinishEditing()
         
     func chatInputTextView(shouldChangeTextIn _: NSRange, replacementText _: String) -> Bool
     
@@ -1140,8 +1138,6 @@ extension ChatInputTextView {
     }
 
     public var acceptsPastedImages: Bool { delegate?.acceptsPastedImages == true }
-    public func editorDidBeginEditing() { delegate?.chatInputTextViewDidBeginEditing() }
-    public func editorDidFinishEditing() { delegate?.chatInputTextViewDidFinishEditing() }
     public func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) { rules.adjustLine(&rect, at: index, in: text) }
     public func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { rules.spacing(at: index, before: before, in: text) }
 

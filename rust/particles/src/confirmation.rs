@@ -20,7 +20,7 @@ pub struct Input {
 
 #[derive(Clone, Debug)]
 pub struct Confirmation {
-    states: [[f32; 4]; STATES],
+    states: Box<[[f32; 4]]>,
     time: f32,
     cursor: usize,
     edge: f64,
@@ -39,7 +39,7 @@ impl Default for Confirmation {
 impl Confirmation {
     pub fn new() -> Self {
         Self {
-            states: [[0.0, -100.0, 0.0, 0.0]; STATES],
+            states: vec![[0.0, -100.0, 0.0, 0.0]; STATES].into_boxed_slice(),
             time: 0.0,
             cursor: 0,
             edge: 0.0,

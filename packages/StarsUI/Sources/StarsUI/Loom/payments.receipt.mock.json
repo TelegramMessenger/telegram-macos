@@ -58,6 +58,16 @@
         "receipt": null
       }
     },
+    "failed": {
+      "state": {
+        "invoiceTitle": "Coffee",
+        "invoiceDescription": "A cup of coffee",
+        "photo": null,
+        "receipt": {
+          "failed": true
+        }
+      }
+    },
     "flex": {
       "state": {
         "invoiceTitle": "Coffee",

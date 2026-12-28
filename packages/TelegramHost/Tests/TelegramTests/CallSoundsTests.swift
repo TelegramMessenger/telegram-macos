@@ -8,7 +8,7 @@ final class CallSoundsTests: XCTestCase {
         for name in names {
             let file = URL(fileURLWithPath: name)
             let path = Bundle.main.path(forResource: file.deletingPathExtension().lastPathComponent, ofType: file.pathExtension)
-            XCTAssertEqual(path.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }, folder.appendingPathComponent(name).resolvingSymlinksInPath().path, name)
+            XCTAssertEqual(path.flatMap { FileManager.default.contents(atPath: $0) }, FileManager.default.contents(atPath: folder.appendingPathComponent(name).path), name)
         }
     }
 }

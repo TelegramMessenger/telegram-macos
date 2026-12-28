@@ -190,6 +190,7 @@ fn fractions_do_not_count_as_a_second_list_item() {
 
 #[test]
 fn host_match_uses_per_scalar_lowercasing() {
-    let doc = inline::read("[x.ΟΣ](https://x.οσ/)".as_bytes(), false, true, None, &mut System).unwrap();
+    let labels = Labels { image_with_alt: "[{alt} from {host}]", image: "[image from {host}]" };
+    let doc = inline::read("[x.ΟΣ](https://x.οσ/)".as_bytes(), false, true, Some(labels), &mut System).unwrap();
     assert_eq!(doc.text, "x.ΟΣ");
 }

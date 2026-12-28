@@ -11,6 +11,7 @@ meta height = 500
 meta returnKey = "sendCurrent"
 meta analytics = "chat.attach.location"
 
+import searchField from "telegram:searchfield"
 import ui
 import locationPicker
 import app
@@ -33,6 +34,7 @@ state requested = nil
 state selected = false
 state focusedUser = false
 state venueRows = []
+state mark = nil
 state venues = ["loading": true, "query": "", "items": []]
 state venueResult = nil from locationPicker.venues(venueLocation(), query, venueReady())
 state choices = ["exact": nil, "city": nil] from locationPicker.storyChoices(isStory() ? selectedLocation() : nil)
@@ -54,7 +56,7 @@ func storyRows() = !expanded() && choices.exact != nil && sameSpot(pickedLocatio
 func storyList() = choices.city != nil ? [choices.city, choices.exact] : [choices.exact]
 
 func hasVenues() = count(venueRows) > 0 || venues.query != ""
-func hasExpand() = isStory() || (destination == "chat" && (venues.loading || hasVenues()) && !(!expanded() && pickKind() == "custom"))
+func hasExpand() = isStory() || (destination == "chat" && (venues.loading || venues.failed == true || hasVenues()) && !(!expanded() && pickKind() == "custom"))
 func barHeight() = hasExpand() ? 50 : 0
 func expandedRowsHeight() = 110 + (count(venueRows) > 0 ? count(venueRows) * 60 : height)
 func normalRowsHeight() = storyRows() ? count(storyList()) * 60 : 60
@@ -94,6 +96,21 @@ func venueColor(v) {
     ]
     let t = v.type ?? ""
     return v.color ?? (t == "" ? "#008df2" : (colors[t] ?? colors[first(split(t, "/"))] ?? palette[abs(v.colorHash ?? 0) % 9]))
+}
+
+// Only rows that answer the typed text: Return must not send a place that an older search found.
+func resultIds() = focusedField == "search" && venues.query == query && !venues.loading ? map(filterEq(venueRows, "message", "mapLocation"), "id") : []
+
+on key(name, modifiers, repeated) {
+    let hit = searchField.pressResult(name, modifiers, repeated, expanded() ? resultIds() : [], mark, query)
+    if hit == nil {
+        ui.pass()
+    } else if hit.open != nil {
+        emit("requestSend", hit.open)
+    } else if hit.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal(mark.id, hit.edge)
+    }
 }
 
 on showVenues() {
@@ -412,7 +429,7 @@ Surface(role: .card) {
                 }.padding(h: 10, v: 10).frame(height: 50).fillWidth()
                 if count(venueRows) > 0 {
                     for v in venueRows key v.id {
-                        VenueRow(v: v)
+                        Surface(role: searchField.marksResult(mark, query, v.id) ? "selection" : "plain") { VenueRow(v: v) }
                             .id(v.id)
                             .onTap { if v.message == "mapLocation" { emit("requestSend", v.id) } }
                     }
@@ -420,6 +437,10 @@ Surface(role: .card) {
                     ZStack {
                         BusyIndicator(variant: .tinted, ink: "accent").frame(width: 24, height: 24)
                     }.frame(height: max(0, listHeight() - 110)).fillWidth().id("loading")
+                } else if venues.failed == true {
+                    ZStack {
+                        Label(text: l10n("UnknownError"), role: .secondary).textAlign(.center)
+                    }.frame(height: max(0, listHeight() - 110)).fillWidth().id("failed")
                 } else {
                     ZStack { SearchEmpty(query: venues.query) }.frame(height: max(0, listHeight() - 110)).fillWidth().id("empty")
                 }
@@ -442,7 +463,7 @@ Surface(role: .card) {
     }
 
     if hasExpand() {
-        LocationNearbyBar(busy: !isStory() && (venues.loading || !hasVenues()), title: barTitle())
+        LocationNearbyBar(busy: !isStory() && (venues.loading || (venues.failed != true && !hasVenues())), title: barTitle())
             .id("nearby")
             .accessibility(barTitle(), role: "button")
             .onTap { emit("toggleNearby") }

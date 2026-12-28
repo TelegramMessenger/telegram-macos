@@ -152,6 +152,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
     private let prefix = "theme-preview:\(UUID().uuidString):"
     private let fallback = theme.withUpdatedChatMode(true).withUpdatedBackgroundSize(NSMakeSize(350, 350))
     private var prepared: TelegramPresentationTheme?
+    private var paletteChoice = 0
     private var pattern: LoomPixelImage?
     private let environment: LoomUIEnvironment?, preview: (any ChatPagePreview)?
 
@@ -227,7 +228,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
             let changed = cloud.file == nil || original.colors != value.colors || original.wallpaper != value.wallpaper
             let palette = changed ? value.colors.withUpdatedName(title).toString : nil
             let image = changed ? SettingsHooks.themePreviewPNG(value.colors, value.wallpaper.wallpaper, value.backgroundMode) : nil
-            saveCloudTheme(backend: backend, accountManager: context.sharedContext.accountManager, name: title, slug: slug, cloud: cloud, palette: palette, preview: image, call: call) { [cloud, manager = context.sharedContext.accountManager] updated in
+            saveCloudTheme(backend: backend, accountManager: context.sharedContext.accountManager, name: Self.edited(title, since: cloud.title), slug: Self.edited(slug, since: cloud.slug), cloud: cloud, palette: palette, preview: image, call: call) { [cloud, manager = context.sharedContext.accountManager] updated in
                 updateThemeInteractivetly(accountManager: manager) { settings in
                     guard settings.cloudTheme?.id == cloud.id else { return settings }
                     let associated = AssociatedWallpaper(cloud: value.wallpaper.associated?.cloud, wallpaper: value.wallpaper.wallpaper)
@@ -238,6 +239,8 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
         }
         return true
     }
+
+    static func edited(_ value: String, since opened: String) -> String? { value == opened ? nil : value }
 
     private func record(_ status: String) -> Value {
         let value = prepared ?? fallback
@@ -263,10 +266,10 @@ extension AppearanceThemeDraft {
     private func bindEditor(_ screen: inout LoomScreenConfiguration) {
         guard let environment else { return }
         var shown: Int?
-        func rows(_ element: Element) -> (any ChatPagePreview)? {
-            guard element.style.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
+        func rows(_ element: any LoomMediaSlot) -> (any ChatPagePreview)? {
+            guard element.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
             if shown != revision {
-                preview.update(messages: settingsPreviewMessages(element.style.embedState), bubbled: prepared.bubbled, presentation: prepared)
+                preview.update(messages: settingsPreviewMessages(element.embedState), bubbled: prepared.bubbled, presentation: prepared)
                 shown = revision
             }
             return preview
@@ -287,37 +290,51 @@ extension AppearanceThemeDraft {
         }
     }
 
-    private func choosePalette(_ call: LoomCall) {
+    func choosePalette(_ call: LoomCall) {
         guard original != nil else { return call.fail("failed") }
         call.waiveTimeout()
         FeatureFilePanelsHooks.filePanel(with: ["palette"], allowMultiple: false, for: context.window) { [weak self] paths in
             guard let self, !call.isCancelled, let presentation = self.prepared else { return }
             guard let path = paths?.first else { return call.reply() }
-            guard let palette = importPalette(path) else { return call.fail("failed") }
-            let updated = presentation.withUpdatedColors(palette)
-            func apply(_ value: TelegramPresentationTheme) {
-                self.prepared = value
-                self.revision += 1
-                self.revisions.set(self.revision)
+            self.paletteChoice += 1
+            let choice = self.paletteChoice
+            Queue.concurrentDefaultQueue().async {
+                let palette = importPalette(path)
+                Queue.mainQueue().async { [weak self] in
+                    guard let self, !call.isCancelled else { return }
+                    guard choice == self.paletteChoice else { return call.reply() }
+                    guard let palette else { return call.fail("failed") }
+                    self.apply(palette, call: call)
+                }
             }
-            if palette.wallpaper == presentation.colors.wallpaper {
-                apply(updated)
-                return call.reply()
-            }
-            guard case let .url(url) = palette.wallpaper else {
-                let wallpaper = palette.wallpaper.wallpaper
-                apply(updated.withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper, associated: AssociatedWallpaper(cloud: nil, wallpaper: wallpaper))))
-                return call.reply()
-            }
-            guard let source = themeWallpaper(context: self.context, link: url) else { return call.fail("failed") }
-            let load = source
-            |> map { ThemeWallpaper(wallpaper: $0.0, associated: AssociatedWallpaper(cloud: $0.1, wallpaper: $0.0)) }
-            |> `catch` { _ -> Signal<ThemeWallpaper, NoError> in .single(ThemeWallpaper(wallpaper: .none, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))) }
-            call.complete(load |> take(1), value: { wallpaper in
-                apply(updated.withUpdatedWallpaper(wallpaper))
-                return .null
-            })
         }
+    }
+
+    private func apply(_ palette: ColorPalette, call: LoomCall) {
+        guard let presentation = prepared else { return call.fail("failed") }
+        let updated = presentation.withUpdatedColors(palette)
+        func apply(_ value: TelegramPresentationTheme) {
+            self.prepared = value
+            self.revision += 1
+            self.revisions.set(self.revision)
+        }
+        if palette.wallpaper == presentation.colors.wallpaper {
+            apply(updated)
+            return call.reply()
+        }
+        guard case let .url(url) = palette.wallpaper else {
+            let wallpaper = palette.wallpaper.wallpaper
+            apply(updated.withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper, associated: AssociatedWallpaper(cloud: nil, wallpaper: wallpaper))))
+            return call.reply()
+        }
+        guard let source = themeWallpaper(context: self.context, link: url) else { return call.fail("failed") }
+        let load = source
+        |> map { ThemeWallpaper(wallpaper: $0.0, associated: AssociatedWallpaper(cloud: $0.1, wallpaper: $0.0)) }
+        |> `catch` { _ -> Signal<ThemeWallpaper, NoError> in .single(ThemeWallpaper(wallpaper: .none, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))) }
+        call.complete(load |> take(1), value: { wallpaper in
+            apply(updated.withUpdatedWallpaper(wallpaper))
+            return .null
+        })
     }
 }
 
@@ -340,7 +357,7 @@ public final class NewThemePage: LoomBoundLibrary, LoomPageBackend {
     }
 }
 
-private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: AccountManager<TelegramAccountManagerTypes>, name: String, slug: String?,
+private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: AccountManager<TelegramAccountManagerTypes>, name: String?, slug: String?,
                             cloud: TelegramTheme?, palette: String?, preview: Data?, call: LoomCall, applied: @escaping (TelegramTheme) -> Signal<Void, NoError>) {
     var resource: MediaResource?, temporary: URL?
     if let palette {
@@ -351,17 +368,19 @@ private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: 
         temporary = file
     }
     let request: Signal<CreateThemeResult, CreateThemeError>
-    if let slug, let cloud {
+    if let cloud, name == nil, slug == nil, resource == nil {
+        request = .single(.result(cloud))
+    } else if let cloud {
         request = updateTheme(account: backend.engine.account, accountManager: accountManager, theme: cloud, title: name, slug: slug, resource: resource, thumbnailData: preview, settings: nil)
     } else {
-        request = TelegramCore.createTheme(account: backend.engine.account, title: name, resource: resource, thumbnailData: preview, settings: nil)
+        request = TelegramCore.createTheme(account: backend.engine.account, title: name ?? "", resource: resource, thumbnailData: preview, settings: nil)
     }
     let signal = request |> mapToSignal { result -> Signal<Void, CreateThemeError> in
         guard case let .result(updated) = result else { return .complete() }
         return applied(updated) |> castError(CreateThemeError.self)
     } |> take(1) |> then(.fail(.generic)) |> afterDisposed { [temporary] in if let temporary { try? FileManager.default.removeItem(at: temporary) } }
-    backend.complete(call, signal, value: { _ in slug == nil ? .null : true }, error: { error in
-        guard slug != nil else { return "failed" }
+    backend.complete(call, signal, value: { _ in cloud == nil ? .null : true }, error: { error in
+        guard cloud != nil else { return "failed" }
         switch error {
         case .slugOccupied: return "taken"
         case .slugInvalid: return "invalid"
@@ -388,8 +407,7 @@ final class AppearancePreviewRows {
         refresh()
     }
 
-    private func adopt(_ element: Element) {
-        let next = element.style.embedState
+    private func adopt(_ next: Value) {
         guard next != sample else { return }
         sample = next
         refresh()
@@ -403,7 +421,7 @@ final class AppearancePreviewRows {
     var media: LoomNativeControlFactory {
         { [weak self] element, _ in
             guard let self, element.style.image.hasPrefix("appearance.preview:") else { return nil }
-            self.adopt(element)
+            self.adopt(element.style.embedState)
             return self.preview?.makeControl()
         }
     }
@@ -411,7 +429,7 @@ final class AppearancePreviewRows {
     var measure: LoomNativeControlMeasure {
         { [weak self] element, width in
             guard let self, element.style.image.hasPrefix("appearance.preview:"), let preview = self.preview else { return nil }
-            self.adopt(element)
+            self.adopt(element.style.embedState)
             return CGSize(width: width, height: preview.height(width: width))
         }
     }

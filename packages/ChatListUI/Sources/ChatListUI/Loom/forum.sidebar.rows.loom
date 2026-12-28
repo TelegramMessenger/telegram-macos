@@ -197,7 +197,7 @@ component ForumAvatarMarks(chat, active) {
 
 component ForumSidebarRow(chat, active, edge = false) {
     let menuLit = contextMenuRow == chat.id
-    let sender = rowFields.sender(chat, tokens)
+    let sender = rowFields.sender(chat, tokens, env.rtl)
     let hasSender = count(sender) > 0
     let basePreview = chat.typing == "" && !hasSender
     let unread = forumHasUnreadMarks(chat)

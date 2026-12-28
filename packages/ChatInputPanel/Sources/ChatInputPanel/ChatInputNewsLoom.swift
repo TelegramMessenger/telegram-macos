@@ -119,17 +119,6 @@ final class ChatInputNewsChannelActions {
         }
     }
 
-    private func presentJoinError(_ error: JoinChannelError, origin: ActionContext) {
-        guard origin.isCurrent() else { return }
-        let context = origin.context
-        switch error {
-        case .tooMuchJoined:
-            FeatureNavigationAppActions.showInactiveChannelsObserved(context, .join, analyticsContext: origin.analyticsContext)
-        case .inviteRequestSent: LoomAppUI.toast(L.chat.sendJoinRequestInfo, title: L.chat.sendJoinRequestTitle, for: context.window)
-        default: LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
-        }
-    }
-
     func addToNews() {
         guard !joining, !menuPending, let origin = capture() else { return }
         let presentation = origin.analyticsContext.beginPresentation()
@@ -177,7 +166,8 @@ final class ChatInputNewsChannelActions {
         }, error: { [weak self] error in
             guard let self, origin.isCurrent() else { return }
             pending(self, false)
-            self.presentJoinError(error, origin: origin)
+            guard origin.isCurrent() else { return }
+            presentJoinChannelError(error, context: origin.context, analyticsContext: origin.analyticsContext)
         }, completed: { [weak self] in
             guard let self, origin.isCurrent(), !forNews || !received else { return }
             pending(self, false)

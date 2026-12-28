@@ -4,11 +4,9 @@ import TelegramUtils
 import SwiftSignalKit
 @testable import StoryCreation
 
-private final class FakeObject {}
-
 private final class FakeStoryCamera: PlatformStoryCamera {
-    let previewLayer: AnyObject = FakeObject()
-    let captureSession: AnyObject = FakeObject()
+    let previewLayer: AnyObject = NSObject()
+    let captureSession: AnyObject = NSObject()
     var isRunning = true
     var hasVideoInput = true
     var canSwitch = true
@@ -21,7 +19,6 @@ private final class FakeStoryCamera: PlatformStoryCamera {
     var started = false
     var stopped = false
     var photoData: Data?
-    var previewPaused = false
 
     func configure(preferredDeviceID: String?, allowsAudio: Bool, recordsVideoNote: Bool, installRecorder: () -> Void) {
         configured = true
@@ -29,13 +26,13 @@ private final class FakeStoryCamera: PlatformStoryCamera {
     }
 
     func startRunning() -> Bool { started = true; isRunning = true; return true }
-    func stopRunning() { stopped = true; isRunning = false; previewPaused = true }
+    func stopRunning() { stopped = true; isRunning = false }
     func switchInput() { switched = true }
     func ensureAudioInput(allowsAudio: Bool) {}
     func capturePhoto(_ completion: @escaping (Data?) -> Void) { completion(photoData) }
 }
 
-private final class FakeRecorder: PlatformCameraVideoRecorder {
+final class FakeRecorder: PlatformCameraVideoRecorder {
     var hasVideoConnection = true
     var onStarted: (() -> Void)?
     var onFinished: ((URL?, Double) -> Void)?
@@ -53,75 +50,73 @@ private final class FakeRecorder: PlatformCameraVideoRecorder {
 }
 
 final class StoryCreationCameraTests: XCTestCase {
-    func testHeadlessFallbackReportsUnavailable() {
-        let camera = StoryCreationCamera(platformCamera: nil, videoRecorder: nil)
-        let ready = expectation(description: "ready")
-        var readyDelivered = false
-        camera.onReady = { value, capabilities in
-            guard !readyDelivered else { return }
-            readyDelivered = true
-            XCTAssertFalse(value)
-            XCTAssertFalse(capabilities.canSwitch)
+    @discardableResult
+    private func readiness(_ camera: StoryCreationCamera, expected: Bool = true, trigger: (() -> Void)? = nil) throws -> StoryCreationCamera.Capabilities {
+        let ready = expectation(description: "camera ready: \(expected)")
+        var capabilities: StoryCreationCamera.Capabilities?
+        camera.onReady = { value, reported in
+            XCTAssertEqual(value, expected)
+            capabilities = reported
             ready.fulfill()
         }
-        camera.start()
+        (trigger ?? camera.start)()
         wait(for: [ready], timeout: 2)
         camera.onReady = nil
+        return try XCTUnwrap(capabilities)
     }
 
-    func testCameraWithoutARecorderOpensForPhotosAndRefusesVideo() {
-        let platform = FakeStoryCamera()
-        platform.photoData = Data([4, 5])
-        let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: nil)
-        let ready = expectation(description: "ready")
-        let photo = expectation(description: "photo")
-        let video = expectation(description: "video")
-        camera.onReady = { value, _ in XCTAssertTrue(value); ready.fulfill() }
-        camera.start()
-        wait(for: [ready], timeout: 2)
-        camera.onCapture = { result in
-            guard case let .photo(file) = result else { return XCTFail("no photo") }
-            XCTAssertEqual(try? Data(contentsOf: file.url), Data([4, 5]))
-            photo.fulfill()
-        }
-        camera.photo()
-        wait(for: [photo], timeout: 2)
-        camera.onCapture = { XCTAssertNil($0); video.fulfill() }
-        camera.record()
-        wait(for: [video], timeout: 2)
-        camera.stop()
-    }
-
-    func testCameraStaysClosedWhenAVideoNoteCannotBeRecorded() {
+    func testUnavailableCameraAndUnsupportedRecorderDoNotStart() throws {
         let idle = FakeRecorder()
         idle.hasVideoConnection = false
-        for (recorder, recordsVideoNote) in [(nil, true), (idle, true), (idle, false)] as [(FakeRecorder?, Bool)] {
-            let platform = FakeStoryCamera()
+        let cases: [(FakeStoryCamera?, FakeRecorder?, Bool)] = [
+            (nil, nil, false),
+            (FakeStoryCamera(), nil, true),
+            (FakeStoryCamera(), idle, true),
+            (FakeStoryCamera(), idle, false)
+        ]
+        for (platform, recorder, recordsVideoNote) in cases {
             let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder, recordsVideoNote: recordsVideoNote)
-            let answered = expectation(description: "answered")
-            camera.onReady = { value, _ in XCTAssertFalse(value); answered.fulfill() }
-            camera.start()
-            wait(for: [answered], timeout: 2)
-            XCTAssertFalse(platform.started)
+            let capabilities = try readiness(camera, expected: false)
+            XCTAssertFalse(platform?.started == true)
+            XCTAssertEqual(capabilities.canSwitch, platform?.canSwitch ?? false)
         }
     }
 
-    func testStartCapabilitiesAndSwitch() {
+    func testPhotoCaptureWithAndWithoutARecorder() throws {
+        for (recorder, bytes) in [(FakeRecorder?.none, Data([4, 5])), (FakeRecorder(), Data([1, 2, 3]))] {
+            let platform = FakeStoryCamera()
+            platform.photoData = bytes
+            let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder)
+            let photo = expectation(description: "photo")
+            camera.onCapture = { result in
+                guard case let .photo(file) = result else { return XCTFail("no photo") }
+                XCTAssertTrue(FileManager.default.fileExists(atPath: file.url.path))
+                XCTAssertEqual(try? Data(contentsOf: file.url), bytes)
+                try? FileManager.default.removeItem(at: file.url)
+                photo.fulfill()
+            }
+            try readiness(camera)
+            camera.photo()
+            wait(for: [photo], timeout: 2)
+
+            let rejected = expectation(description: recorder == nil ? "no recorder" : "no photo data")
+            camera.onCapture = { XCTAssertNil($0); rejected.fulfill() }
+            if recorder != nil { platform.photoData = nil }
+            if recorder == nil { camera.record() } else { camera.photo() }
+            wait(for: [rejected], timeout: 2)
+            camera.stop()
+        }
+    }
+
+    func testStartCapabilitiesAndSwitch() throws {
         let platform = FakeStoryCamera()
         let recorder = FakeRecorder()
         let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder)
-        let ready = expectation(description: "ready")
         let switched = expectation(description: "switched")
-        camera.onReady = { value, capabilities in
-            XCTAssertTrue(value)
-            XCTAssertTrue(capabilities.canSwitch)
-            XCTAssertEqual(capabilities.alternateDeviceID, "alternate")
-            ready.fulfill()
-        }
         camera.onSwitchCompleted = { switched.fulfill() }
-        camera.start()
-        wait(for: [ready], timeout: 2)
-        camera.onReady = nil
+        let capabilities = try readiness(camera)
+        XCTAssertTrue(capabilities.canSwitch)
+        XCTAssertEqual(capabilities.alternateDeviceID, "alternate")
         camera.setPreviewPaused(true)
         camera.setPreviewPaused(false)
         camera.switchDevice()
@@ -132,16 +127,11 @@ final class StoryCreationCameraTests: XCTestCase {
         XCTAssertTrue(recorder.installed)
     }
 
-    func testRuntimeErrorReportsNotReady() {
+    func testRuntimeErrorReportsNotReady() throws {
         let platform = FakeStoryCamera()
         let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: FakeRecorder())
-        let ready = expectation(description: "ready")
-        camera.onReady = { value, _ in
-            if !value { ready.fulfill() }
-        }
         platform.isRunning = false
-        platform.onRuntimeError?()
-        wait(for: [ready], timeout: 2)
+        try readiness(camera, expected: false) { platform.onRuntimeError?() }
     }
 
     func testHeadlessOperationsDoNotCapture() {
@@ -160,42 +150,15 @@ final class StoryCreationCameraTests: XCTestCase {
         camera.stop()
     }
 
-    func testPhotoWritesJpeg() {
-        let platform = FakeStoryCamera()
-        platform.photoData = Data([1, 2, 3])
-        let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: FakeRecorder())
-        let ready = expectation(description: "ready")
-        let captured = expectation(description: "captured")
-        camera.onReady = { value, _ in if value { ready.fulfill() } }
-        camera.onCapture = { result in
-            guard case let .photo(file) = result else { return }
-            XCTAssertTrue(FileManager.default.fileExists(atPath: file.url.path))
-            XCTAssertEqual(try? Data(contentsOf: file.url), Data([1, 2, 3]))
-            try? FileManager.default.removeItem(at: file.url)
-            captured.fulfill()
-        }
-        camera.start()
-        wait(for: [ready], timeout: 2)
-        camera.photo()
-        wait(for: [captured], timeout: 2)
-        platform.photoData = nil
-        let rejected = expectation(description: "rejected")
-        camera.onCapture = { XCTAssertNil($0); rejected.fulfill() }
-        camera.photo()
-        wait(for: [rejected], timeout: 2)
-    }
-
-    func testRecordingSwitchAccumulatesSegmentsAndZoom() {
+    func testRecordingSwitchAccumulatesSegmentsAndZoom() throws {
         let platform = FakeStoryCamera()
         let recorder = FakeRecorder()
         let queue = Queue(name: "StoryCreationCameraTests")
         let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder, queue: queue)
-        let ready = expectation(description: "ready")
         let started1 = expectation(description: "started1")
         let started2 = expectation(description: "started2")
         let captured = expectation(description: "captured")
         var startedElapsed: [Double] = []
-        camera.onReady = { value, _ in if value { ready.fulfill() } }
         camera.onRecordingStarted = { _, elapsed in
             startedElapsed.append(elapsed)
             if startedElapsed.count == 1 { XCTAssertEqual(elapsed, 0, accuracy: 0.01); started1.fulfill() }
@@ -209,10 +172,8 @@ final class StoryCreationCameraTests: XCTestCase {
             XCTAssertEqual(startedElapsed[1], 0.3, accuracy: 0.01)
             captured.fulfill()
         }
-        camera.start()
-        wait(for: [ready], timeout: 2)
+        try readiness(camera)
         var segment = 0
-        camera.onReady = nil
         recorder.onRecord = { _ in recorder.onStarted?() }
         recorder.onStop = {
             segment += 1
@@ -230,15 +191,12 @@ final class StoryCreationCameraTests: XCTestCase {
         XCTAssertTrue(platform.switched)
     }
 
-    func testStopRecordingAndStopCancel() {
+    func testStopRecordingAndStopCancel() throws {
         let platform = FakeStoryCamera()
         let recorder = FakeRecorder()
         let queue = Queue(name: "StoryCreationCameraStopTests")
         let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder, queue: queue)
-        let ready = expectation(description: "ready")
-        camera.onReady = { value, _ in if value { ready.fulfill() } }
-        camera.start()
-        wait(for: [ready], timeout: 2)
+        try readiness(camera)
         camera.record()
         camera.stopRecording()
         camera.stop()

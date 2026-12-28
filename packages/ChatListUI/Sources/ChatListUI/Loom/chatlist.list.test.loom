@@ -53,10 +53,11 @@ test "only forum creators get the actions and compact layout suppresses them" {
     tap("empty-disable-forum")
     expectEvent("newTopic", args: ["empty"])
     expectCall("peers.setForum", args: ["17", false, true, false])
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true, "compactLayout": true]], "pinned": [], "rest": []])
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true]], "pinned": [], "rest": []])
+    set(minimised: true)
     expect(!element("empty-text").exists && !element("empty-sticker").exists)
     expect(!element("empty-create-topic").exists && !element("empty-disable-forum").exists)
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "isForum": true, "isCreator": true, "hideContent": true]], "pinned": [], "rest": []])
+    set(minimised: false, rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "isForum": true, "isCreator": true, "hideContent": true]], "pinned": [], "rest": []])
     expect(!element("empty-text").exists && !element("empty-sticker").exists)
     expect(element("empty-create-topic").visible && element("empty-disable-forum").visible)
 }
@@ -458,6 +459,23 @@ test "a new login can be confirmed or revoked only with a review id" {
     expectCall("session.review", count: 2)
 }
 
+test "a login that could not be ended is not called prevented" {
+    scenario("freshReset")
+    set(viewportWidth: 205, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "rest": [], "pinned": []])
+    tap("login-revoke")
+    expectCall("session.review", args: ["-42", false], count: 1)
+    expectCall("ui.modal", count: 0)
+    expectCall("ui.confirm", args: ["openSessions", "Someone just got access to your messages!", "For security reasons, you can't terminate older sessions from a device that you've just connected. Please use an earlier connection or wait for a few hours.", "Active Sessions"])
+    expect(!reviewing)
+}
+
+test "a review that fails in another way says so" {
+    scenario("reviewFails")
+    handle("reviewLogin", args: [["reviewId": "-42"], true])
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."])
+}
+
 test "the system notice is snoozed only with the third button" {
     scenario("keepDeprecated")
     handle("openDeprecated")
@@ -576,7 +594,7 @@ test "list paging, native file drops and menu actions retain their target" {
 
 test "forum rail avatars stay in the exposed column and topics retain individual actions" {
     set(tokens: ["forumRailWidth": 76, "chatRowHeight": 62, "chatTopicRowHeight": 68, "chatTopicIcon": 22, "chatTopicTextLeading": 44])
-    set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "compact": true, "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
+    set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
     expect(element("avatar-rail").frame.x == 12 && element("avatar-rail").frame.width == 51)
     expect(element("rail").frame.height == 68)
     set(rows: ["width": 270, "head": [], "pinned": [], "rest": [["id": "topic", "kind": "chat", "title": "Lab", "topicIcon": ":0:16478047:0:Lab", "date": "Tue", "badge": "", "typing": "", "tags": [], "text": []]]])
@@ -585,6 +603,35 @@ test "forum rail avatars stay in the exposed column and topics retain individual
     expect(topicDate(["topicYMD": [2026, 3, 2]], "Tue") == "Tue")
     tap("topic")
     expectCall("app.activateRow", args: ["topic", "open"])
+}
+
+test "the rows on the screen take the narrow form and the wide form again without new rows" {
+    set(viewportWidth: 320, rows: ["head": [
+        ["id": "archive", "kind": "archive", "collapsed": true, "title": "Archived Chats", "date": "", "text": [], "ring": "", "peers": [], "stories": [], "swipe": nil]
+    ], "pinned": [], "rest": [
+        ["id": "forum", "kind": "chat", "chatType": "group", "title": "Forum", "avatar": "peer:1", "topicIcon": "", "badge": "", "typing": "", "date": "12:04", "senderName": "Bob", "spoken": "See you at nine",
+         "text": [["text": "See you at nine"]], "tags": [], "forum": true, "topics": true, "chips": [["text": "General"]], "chipsWidth": 200],
+        ["id": "tagged", "kind": "chat", "title": "Tagged", "avatar": "peer:2", "topicIcon": "", "badge": "", "typing": "", "date": "12:03", "text": [["text": "Hello"]],
+         "tags": [["text": "WORK", "color": "accent", "fill": "card", "width": 30]], "miniApp": true, "miniAppTextWidth": 30, "miniAppButton": ["text": "OPEN", "width": 44, "height": 20, "top": 40, "trailing": 9]]
+    ]])
+    expect(element("archive").frame.height == 35)
+    expect(contains(element("forum").text, "General") && !contains(element("forum").text, "See you at nine"))
+    expect(contains(element("tagged").text, "WORK") && element("mini-app-tagged").visible)
+    expect(element("avatar-forum").frame.x == 10)
+    set(minimised: true, viewportWidth: 90)
+    expect(element("archive").frame.height == 70)
+    expect(element("forum").frame.y == element("archive").frame.y + 70 && element("avatar-forum").frame.y == element("archive").frame.y + 80)
+    expect(!contains(element("forum").text, "General") && !contains(element("forum").text, "Forum"))
+    expect(!contains(element("tagged").text, "WORK") && !element("mini-app-tagged").exists)
+    expect(element("forum").frame.height == 70 && element("avatar-forum").frame.width == 50)
+    expect(chatSpoken(openedRow(rows.rest[0], false)) == "Bob, See you at nine, 12:04")
+    tap("forum")
+    expectCall("app.activateRow", args: ["forum", "open"])
+    set(minimised: false, viewportWidth: 320)
+    expect(element("archive").frame.height == 35)
+    expect(element("forum").frame.y == element("archive").frame.y + 35)
+    expect(contains(element("forum").text, "General") && contains(element("tagged").text, "WORK") && element("mini-app-tagged").visible)
+    expect(chatSpoken(openedRow(rows.rest[0], false)) == "12:04")
 }
 
 test "a row says who wrote the last message, its text and its date after the name" {
@@ -611,13 +658,13 @@ test "Select chats marks pinned and ordinary rows without opening them" {
     tap("chat-1")
     expect(!element("marked-chat-1").exists)
     tap("chats.read")
-    expectEvent("applyToChats", args: ["read", ["chat-2"]])
+    expectEvent("applyToChats", args: ["read", ["1"]])
     expect(!element("chats.cancel").exists)
     handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
     handle("markChat", args: [["id": "topic", "peerId": "1", "swipe": ["topic": true]]])
     handle("markChat", args: [["id": "chat-2", "peerId": "1", "swipe": ["topic": false], "archived": false]])
     tap("chats.archive")
-    expectEvent("applyToChats", args: ["archive", ["chat-1", "chat-2"]])
+    expectEvent("applyToChats", args: ["archive", ["0", "1"]])
     handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
     tap("chats.cancel")
     expect(!element("marked-chat-1").exists)
@@ -629,6 +676,50 @@ test "Select chats marks pinned and ordinary rows without opening them" {
     expect(!element("chats.cancel").exists)
     tap("chat-2")
     expectCall("app.activateRow", args: ["chat-2", "open"])
+}
+
+test "a chosen chat stays chosen when the list no longer holds its row" {
+    set(rows: ["head": [], "pinned": [], "rest": [["id": "far", "kind": "chat", "title": "far", "peerId": "71", "swipe": ["topic": false]], ["id": "near", "kind": "chat", "title": "near", "peerId": "72", "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "far", true]])
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "near", "kind": "chat", "title": "near", "peerId": "72", "swipe": ["topic": false]], ["id": "last", "kind": "chat", "title": "last", "peerId": "73", "swipe": ["topic": false]]]])
+    tap("last")
+    expect(contains(element("chats.read").text, "2"))
+    tap("chats.read")
+    expectEvent("applyToChats", args: ["read", ["71", "73"]])
+    set(rows: ["head": [], "pinned": [], "rest": [["id": "far", "kind": "chat", "title": "far", "peerId": "71", "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "far", true]])
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "last", "kind": "chat", "title": "last", "peerId": "73", "swipe": ["topic": false]]]])
+    tap("last")
+    tap("chats.archive")
+    expectEvent("applyToChats", args: ["archive", ["71", "73"]])
+    handle("rowMenuPick", args: [["selectChats", "far", true]])
+    expect(!element("chats.cancel").exists)
+}
+
+test "Archive waits until every chosen chat can move, whichever was chosen first" {
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "old", "kind": "chat", "title": "old", "peerId": "81", "archived": true, "swipe": ["topic": false]], ["id": "own", "kind": "chat", "title": "own", "peerId": "82"], ["id": "friend", "kind": "chat", "title": "friend", "peerId": "83", "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "friend", true]])
+    tap("own")
+    expect(element("chats.archive").disabled)
+    tap("own")
+    tap("old")
+    expect(element("chats.archive").disabled)
+    tap("friend")
+    expect(!element("chats.unarchive").disabled)
+    tap("friend")
+    expect(element("chats.archive").disabled)
+    tap("old")
+    tap("chats.archive")
+    expectEvent("applyToChats", args: ["archive", ["83"]])
+}
+
+test "the chats chosen in the Archive can leave it together" {
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "first", "kind": "chat", "title": "first", "peerId": "91", "archived": true, "swipe": ["topic": false]], ["id": "second", "kind": "chat", "title": "second", "peerId": "92", "archived": true, "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "first", false]])
+    tap("second")
+    expect(!element("chats.archive").exists)
+    tap("chats.unarchive")
+    expectEvent("applyToChats", args: ["unarchive", ["91", "92"]])
 }
 
 test "condensed rows open stories from ringed avatars while keeping chat, menu and drag actions" {
@@ -791,4 +882,29 @@ test "avatar marks and community badge match avatar size at heights 62 and 70 wi
     expect(!element("folder-drag-mark-timer-online").exists && !element("folder-drag-mark-star-online").exists && !element("folder-drag-mark-call-online").exists)
     expect(element("topic").visible)
     expect(!element("folder-drag-mark-online-topic").exists && !element("folder-drag-mark-timer-topic").exists && !element("folder-drag-mark-star-topic").exists && !element("folder-drag-mark-call-topic").exists && !element("folder-drag-mark-community-topic").exists && !element("community-topic").exists && !element("folder-drag-mark-live-topic").exists)
+}
+
+test "group sender keeps LTR text unchanged without an RTL mark" {
+    scenario("proof-senders")
+    expect(contains(element("s1").text, "🤡 Alice") && !contains(element("s1").text, fromCodepoints([8207])))
+}
+
+test "group sender marks the avatar right to left in an RTL chat list" {
+    scenario("rtl")
+    set(rows: [
+        "width": 380,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "group-latin", "kind": "chat", "chatType": "group", "peerId": "1", "avatar": "", "title": "Message Lab", "titleColor": "text", "date": "08:22",
+             "senderName": "Alice Cooper", "senderAvatar": "avatar.1", "text": [["text": "Thanks"]], "typing": "", "badge": "", "label": "Message Lab", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "group-rtl"],
+            ["id": "group-rtl", "kind": "chat", "chatType": "group", "peerId": "2", "avatar": "", "title": "فريق", "titleColor": "text", "date": "08:21",
+             "senderName": "דני", "senderAvatar": "avatar.2", "text": [["text": "שלום"]], "typing": "", "badge": "", "label": "فريق", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "group-arabic"],
+            ["id": "group-arabic", "kind": "chat", "chatType": "group", "peerId": "3", "avatar": "", "title": "مجموعة", "titleColor": "text", "date": "08:20",
+             "senderName": "أحمد علي", "senderAvatar": "avatar.3", "text": [["text": "مرحبا"]], "typing": "", "badge": "", "label": "مجموعة", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": ""]
+        ]
+    ])
+    expect(contains(element("group-latin").text, fromCodepoints([8207]) + " 🤡 Alice Cooper"))
+    expect(contains(element("group-rtl").text, fromCodepoints([8207]) + " 🤡 דני"))
+    expect(contains(element("group-arabic").text, fromCodepoints([8207]) + " 🤡 أحمد علي"))
 }

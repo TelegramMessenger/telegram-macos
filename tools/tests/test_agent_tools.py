@@ -502,8 +502,9 @@ class TgtestTests(unittest.TestCase):
                 self.assertIn(option, errors.getvalue())
         run.assert_not_called()
 
+    @mock.patch.object(tgtest.subprocess, "call", return_value=0)
     @mock.patch.object(tgtest, "run_package", return_value=True)
-    def test_valid_options_reach_the_test_plan(self, run):
+    def test_valid_options_reach_the_test_plan(self, run, bridge):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(tgtest.main(["--workers", "3", "--package", self.package, "--serial", "PanelTests"]), 0)
         self.assertEqual(run.call_args.args[:5], (os.path.realpath(self.package), ["PanelTests"], 3, True, True))
@@ -553,8 +554,9 @@ class TgtestTests(unittest.TestCase):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
 
+    @mock.patch.object(tgtest.subprocess, "call", return_value=0)
     @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, "Suite.PanelTests/testOpen"))
-    def test_incomplete_report_fails_the_package_and_keeps_running(self, build):
+    def test_incomplete_report_fails_the_package_and_keeps_running(self, build, bridge):
         other = self.add_test("Other", "OtherTests", "final class PanelTests: XCTestCase {}")
         ran = []
 

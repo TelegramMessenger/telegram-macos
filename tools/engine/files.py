@@ -2,11 +2,13 @@ import io
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+from collections import deque
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -23,7 +25,7 @@ def extended(path):
 
 
 def unix_newlines(data):
-    return data if b"\0" in data else data.replace(b"\r\n", b"\n")
+    return data if b"\r" not in data or b"\0" in data else data.replace(b"\r\n", b"\n")
 
 
 def read(path, encoding="utf-8"):
@@ -83,15 +85,16 @@ def resolved(path, linked):
     return path
 
 
-def copy(source, target, excluded=(), linked=frozenset()):
+def copy(source, target, excluded=(), linked=frozenset(), make_parent=True):
     source = resolved(source, linked)
     if extended(source).is_dir():
         extended(target).mkdir(parents=True, exist_ok=True)
         for entry in sorted(os.listdir(extended(source))):
             if entry not in excluded and not any(fnmatchcase(entry, pattern) for pattern in SKIPPED):
-                copy(source / entry, target / entry, linked=linked)
+                copy(source / entry, target / entry, linked=linked, make_parent=False)
     else:
-        extended(target).parent.mkdir(parents=True, exist_ok=True)
+        if make_parent:
+            extended(target).parent.mkdir(parents=True, exist_ok=True)
         extended(target).write_bytes(unix_newlines(extended(source).read_bytes()))
 
 
@@ -117,16 +120,18 @@ def mirror(source, target, kept=()):
             remove(target / entry)
     for entry in names.difference(kept):
         old, new = target / entry, source / entry
-        if old.is_symlink() or old.exists() and old.is_dir() != new.is_dir():
+        new_is_dir = new.is_dir()
+        try:
+            info = old.lstat()
+        except FileNotFoundError:
+            info = None
+        if info and (stat.S_ISLNK(info.st_mode) or stat.S_ISDIR(info.st_mode) != new_is_dir):
             remove(old)
-        if new.is_dir():
+            info = None
+        if new_is_dir:
             mirror(new, old, kept)
-        elif (
-            not old.exists()
-            or old.stat().st_size != new.stat().st_size
-            or old.read_bytes() != new.read_bytes()
-        ):
-            if old.exists() and old.stat().st_nlink > 1:
+        elif info is None or info.st_size != new.stat().st_size or old.read_bytes() != new.read_bytes():
+            if info is not None and info.st_nlink > 1:
                 with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
                     pending = Path(scratch) / old.name
                     shutil.copyfile(new, pending)
@@ -141,7 +146,8 @@ def listed(folder):
     found = set()
     for parent, folders, names in os.walk(folder):
         folders[:] = [name for name in folders if name not in BUILT]
-        found.update((Path(parent) / name).relative_to(folder).as_posix() for name in names if name not in BUILT)
+        relative = Path(parent).relative_to(folder)
+        found.update((relative / name).as_posix() for name in names if name not in BUILT)
     return found
 
 
@@ -151,7 +157,7 @@ def lines(data):
 
 def sections(patch):
     found = {}
-    for section in re.split(rb"(?m)^(?=--- a/[^\n]*\n\+\+\+ b/)", unix_newlines(patch)):
+    for section in re.split(rb"(?m)^(?=--- a/[^\n]*\n\+\+\+ b/[^\n]+\n@@ )", unix_newlines(patch)):
         if section:
             header = re.match(rb"--- a/([^\n]+)\n\+\+\+ b/\1\n(?=@@ )", section)
             if header is None:
@@ -161,15 +167,15 @@ def sections(patch):
 
 
 def hunks(section):
-    body = lines(section)[2:]
+    body = deque(lines(section)[2:])
     while body:
-        header = HUNK.match(body.pop(0))
+        header = HUNK.match(body.popleft())
         if header is None:
             raise ValueError("a hunk header is missing")
         start, before, after = int(header[1]), int(header[2] or 1), int(header[4] or 1)
         changes = []
         while before > 0 or after > 0 or body and body[0].startswith(b"\\"):
-            line = body.pop(0) if body else b""
+            line = body.popleft() if body else b""
             kind, text = (b" ", line) if line == b"\n" else (line[:1], line[1:])
             if kind == b"\\":
                 changes[-1] = (changes[-1][0], changes[-1][1].removesuffix(b"\n"))
@@ -183,6 +189,7 @@ def hunks(section):
 
 
 def position(text, wanted, expected, first, last):
+    expected = min(max(expected, first), last)
     for distance in range(len(text) + 1):
         for place in (expected + distance, expected - distance):
             if first <= place <= last and text[place:place + len(wanted)] == wanted:

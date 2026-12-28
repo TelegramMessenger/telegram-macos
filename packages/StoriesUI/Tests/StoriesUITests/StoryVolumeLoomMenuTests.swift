@@ -4,17 +4,8 @@ import LoomUI
 import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import StoriesUI
-import LoomTelegram
-import LoomCompiler
 
 final class StoryVolumeLoomMenuTests: XCTestCase {
-    private func bundledDocument() throws -> Document {
-        let package = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let url = package.appendingPathComponent("Sources/StoriesUI/Loom/stories.viewer-volume.loomb")
-        return try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
-    }
-
     private func pointer(_ type: NSEvent.EventType, fraction: CGFloat, in slider: LoomView) throws -> NSEvent {
         let window = try XCTUnwrap(slider.window)
         let point = slider.convert(NSPoint(x: 34 + 7 + 139 * fraction, y: 6 + 13), to: nil)
@@ -23,7 +14,7 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
     }
 
     func testBundledSliderKeepsBetaLayoutAndSnapsOnlyPointerChanges() throws {
-        let document = try bundledDocument()
+        let document = try storyDocument("stories.viewer-volume")
         let context = LoomUIContext(theme: .light, localize: { $0 })
         var amounts: [Float] = []
         let view = StoryVolumeLoomMenu.makeContent(document, context: context, value: 0.25) { amounts.append($0) }
@@ -64,7 +55,7 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
     }
 
     func testNamedVolumePanelDoesNotPauseTheStory() throws {
-        let document = try bundledDocument()
+        let document = try storyDocument("stories.viewer-volume")
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 500))
         let window = show(host)
         let presenter = LoomMenuPresenter(entries: [.init(title: "", enabled: false)],

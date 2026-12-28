@@ -207,6 +207,11 @@ OtherHooks.run = run"""}
             with patch.object(program, "start", lambda part: started.append(len(part)) or len(part)):
                 program.run()
         self.assertEqual(started, [pages.PRESSES, 1, pages.PRESSES + 1])
+        seen = []
+        program = pages.Program("Telegram", "day", [{"id": f"p{i}", "click": []} for i in range(pages.PRESSES * 3 + 1)], 1)
+        with patch.object(program, "start", lambda part: seen.append(len(part)) or len(part)):
+            program.run()
+        self.assertEqual(seen, [pages.PRESSES, pages.PRESSES, pages.PRESSES, 1])
 
     def test_a_focused_field_and_page_effects(self):
         for effect in ("already focused", "asks its caller: open"):
@@ -461,15 +466,60 @@ final class Host {
         self.assertIn("| Actions of `navigate.*` that only show a message | `open`, `share` |", report)
         self.assertIn("| App actions that nobody registers | `a.unset` |", report)
 
-    def page_report(self, names, start):
+    def page_report(self, names, start, *flags, status=0):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "pages.md"
-            arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output)]
+            arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output), *flags]
             with patch.object(sys, "argv", arguments), patch.object(pages, "Code", Code), \
                     patch.object(pages, "registry", return_value={name: {"id": name} for name in names}), \
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
-                pages.main()
+                if status:
+                    with self.assertRaises(SystemExit) as stopped:
+                        pages.main()
+                    self.assertEqual(stopped.exception.code, status)
+                else:
+                    pages.main()
             return output.read_text(encoding="utf-8")
+
+    def test_exit_status_after_a_crash_or_hang_keeps_the_whole_report(self):
+        for end, theme in (("crashes", "night"), ("hangs", "day")):
+            with self.subTest(end=end):
+                def start(program, batch):
+                    if program.theme == theme and batch[0]["id"] == "a":
+                        pipe = Pipe("page-opens a", ends=end == "crashes")
+                        with patch.object(pipe, "get", side_effect=lambda timeout: queue.Queue.get(pipe, block=False)):
+                            return program.follow(None, pipe, batch)
+                    lines = [line for page in batch for line in ("page-opens " + page["id"], "page-closed")]
+                    return program.follow(None, Pipe(*lines, "page-end"), batch)
+
+                report = self.page_report("ab", start)
+                self.assertIn(f"`a` ({theme}) | {end}", report)
+                self.assertIn("`b` | yes", report)
+                self.assertEqual(self.page_report("ab", start, "--fail-on-crash-or-hang", status=1), report)
+
+    def test_a_repeated_control_cannot_erase_a_crash_from_the_exit_status(self):
+        def start(program, batch):
+            lines = ["page-opens a"]
+            if not batch[0]["click"]:
+                lines.append('page-shown {"controls":["Save","Save"]}')
+            elif len(batch) == 2 and program.theme == "night":
+                return program.follow(None, Pipe(*lines), batch)
+            else:
+                lines.append('page-shown {"answer":"changed"}')
+            return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
+
+        report = self.page_report("a", start, "--click", "--fail-on-crash-or-hang", status=1)
+        self.assertEqual(report, "Page\tControl\tAnswer\na\tSave\tchanged\n")
+
+    def test_refusals_and_text_do_not_count_as_crashes_or_hangs(self):
+        def start(program, batch):
+            lines = ["page-opens a", "reading failed", "page-refused a", "page-opens b",
+                     'page-shown {"answer":"hangs"}', "page-closed b", "page-end"]
+            return program.follow(None, Pipe(*lines), batch)
+
+        for flags in ((), ("--click",)):
+            self.assertEqual(self.page_report("ab", start, *flags, "--fail-on-crash-or-hang"),
+                             self.page_report("ab", start, *flags))
 
     def test_retry_checks_what_the_page_shows_even_when_counts_match(self):
         batches = {"day": [], "night": []}
@@ -751,6 +801,29 @@ final class Host {
         self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
         self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)
 
+    def test_moderation_pages_get_the_group_or_channel_they_manage(self):
+        for name, chat in (("peer.permissions", pages.GROUP), ("peer.members", pages.CHANNEL),
+                           ("peer.blocklist", pages.CHANNEL), ("peer.info.page", pages.USER)):
+            with self.subTest(page=name):
+                self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], chat)
+
+    def test_restrictions_target_a_regular_member_of_the_sample_group(self):
+        header = {"id": "peer.restricted", "requires": ["account", "peerId", "memberId"]}
+        state = pages.request(header, "")["state"]
+        self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
+        self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
+
+    def test_the_survey_supplies_a_channel_post_and_a_venue_only_to_their_pages(self):
+        post = pages.request({"id": "statistics.message", "requires": ["account", "postId"]}, 'state peerId = ""')
+        self.assertEqual(post["state"]["peerId"], pages.CHANNEL)
+        self.assertEqual(post["state"]["postId"], f"message:{pages.CHANNEL}:0:2")
+        preview = pages.request({"id": "location.preview", "requires": ["account", "venue"]}, "")
+        self.assertEqual(preview["state"]["venue"], {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"})
+        plain = pages.request({"id": "chat.screen"}, 'state postId = ""\nstate venue = nil')
+        self.assertEqual(plain["state"]["peerId"], pages.USER)
+        self.assertNotIn("postId", plain["state"])
+        self.assertNotIn("venue", plain["state"])
+
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
         source = 'state peer = ""'
@@ -761,6 +834,20 @@ final class Host {
         self.assertEqual(boost["state"]["peer"], str(pages.CHANNEL))
         page = {"end": "refused", "log": pages.PageLog()}
         self.assertEqual(pages.reason(page, header, source, Code()), "no: its library refuses the sample account")
+
+    def test_invitation_management_uses_the_group_without_an_admin_filter(self):
+        header = {"id": "invite.links", "requires": ["account", "peerId"]}
+        state = pages.request(header, 'state adminId = ""')["state"]
+        self.assertNotIn("adminId", state)
+        self.assertEqual(state["peerId"], pages.GROUP)
+        for name in ("invite.edit", "invite.details", "invitelinks.joinrequests"):
+            with self.subTest(page=name):
+                self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
+
+    def test_other_invite_pages_and_admin_inputs_keep_their_samples(self):
+        self.assertEqual(pages.request({"id": "invite.privacyLimited"}, "")["state"]["peerId"], pages.USER)
+        header = {"id": "channel.admin", "requires": ["account", "peerId", "adminId"]}
+        self.assertEqual(pages.request(header, "")["state"]["adminId"], pages.USER)
 
     def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
         sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")
@@ -836,7 +923,7 @@ class PageSelectionTests(unittest.TestCase):
 
     def test_only_keeps_all_valid_requests(self):
         for click in (False, True):
-            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"]):
+            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"], ["chat.screen", "chat.screen"]):
                 with self.subTest(click=click, ids=ids):
                     status, visited, errors = self.survey(ids, click)
                     self.assertEqual(status, 0)
@@ -977,6 +1064,44 @@ class ProgramLookupTests(unittest.TestCase):
         for system in ("Linux", "Darwin"):
             with self.subTest(system=system):
                 self.survey(program, system=system)
+
+    def test_refused_page_looks_up_host_arguments_once_across_themes(self):
+        calls = []
+
+        class RecordingCode(Code):
+            def natives(self, header, source):
+                calls.append((header, source))
+                return ["peer"]
+
+        refused = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        report = pages.table({"a": {"id": "a"}}, {"a": "meta host = \"Demo.Host\""}, {"day": {"a": refused}, "night": {"a": refused}}, {}, RecordingCode())
+        self.assertEqual(len(calls), 1)
+        self.assertIn("| `a` | no: needs `peer` from its caller |", report)
+
+
+    def test_natives_reuses_parsed_host_arguments_across_pages(self):
+        code = pages.Code.__new__(pages.Code)
+        code.bindings = {"settings": "TelegramSettings.SettingsHost"}
+        code.linked = {
+            "SettingsHost.swift": """
+final class SettingsHost {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let token = arguments.native("token"),
+              let channel = arguments.peer("channelId"),
+              let topic = arguments.state["userId"]?.asInt else { return nil }
+    }
+}
+"""
+        }
+
+        first = code.natives({"libraries": ["settings"]}, "")
+        second = code.natives({"requires": ["channelId"]}, 'meta host = "TelegramSettings.SettingsHost"')
+        code.__dict__["host_sources"] = []
+        third = code.natives({"libraries": ["settings"]}, "state userId = 1")
+
+        self.assertEqual(first, ["channelId", "token", "userId"])
+        self.assertEqual(second, ["token", "userId"])
+        self.assertEqual(third, ["channelId", "token"])
 
 
 if __name__ == "__main__":

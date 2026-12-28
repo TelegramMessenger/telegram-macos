@@ -10,20 +10,21 @@ mod table;
 mod tall;
 mod text;
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::BTreeMap;
 use std::ops::Range;
 
 use crate::font::{Constant, Font};
 use crate::formula::{Formula, LineStyle};
 use crate::numbers::{Bounds, Point, most};
-use crate::reader::{Error, read};
+use crate::reader::{Error, ErrorCode, MAXIMUM_ATOMS, MAXIMUM_BYTES, read};
 use line::Line;
 use nodes::{Id, Nodes};
 
 pub const MAXIMUM_SIDE: f64 = 8192.0;
 pub const MAXIMUM_AREA: f64 = 4096.0 * 1024.0;
-pub const MAXIMUM_ATOMS: usize = 1 << 18;
-const MAXIMUM_TEXT: usize = 1 << 24;
 const MAXIMUM_NODES: usize = 1 << 21;
 const SMALLEST_SIZE: f64 = 6.0;
 
@@ -53,6 +54,12 @@ pub enum Shape {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextPlace {
+    pub list: Point,
+    pub in_list: Point,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextSize {
     pub advance: f64,
     pub bounds: Bounds,
@@ -71,6 +78,7 @@ pub struct Drawing {
     pub descent: f64,
     pub canvas: [f64; 2],
     pub shapes: Vec<Shape>,
+    pub text_places: Vec<TextPlace>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -83,7 +91,11 @@ pub struct Layout {
 }
 
 pub fn render(latex: &str, font: &Font, size: f64, mode: Mode, sizes: &[TextSize]) -> Result<Layout, Error> {
-    read(latex).map(|formula| lay_out(formula, font, size, mode, sizes))
+    match read(latex) {
+        Ok(formula) => Ok(lay_out(formula, font, size, mode, sizes)),
+        Err(error) if error.code == ErrorCode::TooComplex => Ok(Layout::default()),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn lay_out(formula: Formula, font: &Font, size: f64, mode: Mode, sizes: &[TextSize]) -> Layout {
@@ -136,7 +148,7 @@ impl<'a> Typesetter<'a> {
     }
 
     fn is_full(&self) -> bool {
-        self.nodes.len() > MAXIMUM_NODES || self.pieces.len() > MAXIMUM_NODES || self.formula.text.len() > MAXIMUM_TEXT
+        self.nodes.len() > MAXIMUM_NODES || self.pieces.len() > MAXIMUM_NODES || self.formula.text.len() > MAXIMUM_BYTES
     }
 
     fn points(&self, units: f64, size: f64) -> f64 {
@@ -154,7 +166,12 @@ impl<'a> Typesetter<'a> {
     fn metrics(&self, glyph: u16, size: f64) -> (f64, Bounds) {
         let unit = size / self.font.units_per_em;
         let glyph = self.font.glyph(glyph);
-        (f64::from(glyph.advance) * unit, glyph.bounds.scaled(unit))
+        let bounds = if self.font.has_control_boxes {
+            glyph.bounds.scaled_by_edges(unit).scaled(1.0)
+        } else {
+            glyph.bounds.scaled(unit)
+        };
+        (f64::from(glyph.advance) * unit, bounds)
     }
 
     fn scaled(&self, size: f64, style: LineStyle) -> f64 {

@@ -14,9 +14,7 @@ final class TextStoreTests: WindowTestCase {
     }
 
     private func texts(_ view: LoomView) -> [TextLayer] {
-        var found: [TextLayer] = []
-        view.runtime.root.forEachDescendant { e in if e.kind == .text, let l = e.renderObject as? TextLayer { found.append(l) } }
-        return found
+        view.elements(where: { $0.kind == .text }).compactMap { view.attachmentLayer(for: $0) as? TextLayer }
     }
 
     private func isLive(_ l: TextLayer) -> Bool { l.sublayers?.contains { $0 is LiveTextLayer } == true }
@@ -43,7 +41,7 @@ final class TextStoreTests: WindowTestCase {
         XCTAssertEqual(t.filter(isLive).count, 1)
         let rasters = t.filter { !isLive($0) }.compactMap { $0.contents as AnyObject? }
         XCTAssertEqual(rasters.count, 2)
-        XCTAssertTrue(rasters[0] === rasters[1])
+        XCTAssertTrue(try XCTUnwrap(rasters.first) === XCTUnwrap(rasters.dropFirst().first))
     }
 
     func testSeveralInksKeepTheRaster() throws {
@@ -61,12 +59,10 @@ final class TextStoreTests: WindowTestCase {
         Screen { VStack { if on { Text("Shared").id("a") }; Text("Shared").id("b") } }
         """)
         XCTAssertEqual(texts(view).filter(isLive).count, 1)
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         let b = try XCTUnwrap(texts(view).first)
         XCTAssertTrue(b.hasGlyphs)
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         let t = texts(view)
         XCTAssertEqual(t.count, 2)
         XCTAssertTrue(t.allSatisfy { $0.hasGlyphs })
@@ -81,8 +77,7 @@ final class TextStoreTests: WindowTestCase {
         let l = try XCTUnwrap(texts(view).first)
         let live = try XCTUnwrap(l.sublayers?.first { $0 is LiveTextLayer } as? LiveTextLayer)
         XCTAssertEqual(live.color, LoomTheme.light.color(.token("text"), default: "text"))
-        view.runtime.set("dim", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("dim", .bool(true))
         XCTAssertEqual(live.color, LoomTheme.light.color(.token("secondary"), default: "text"))
     }
 
@@ -96,17 +91,14 @@ final class TextStoreTests: WindowTestCase {
         let counter = try XCTUnwrap(view.element(id: "c")?.renderObject as? TextLayer)
         let label = try XCTUnwrap(view.element(id: "s")?.renderObject as? TextLayer)
         XCTAssertTrue(isLive(counter))
-        view.runtime.set("n", .int(1))
-        view.updateNow()
+        view.setAndUpdate("n", .int(1))
         XCTAssertTrue(isLive(counter), "a text that changes once (a loaded value) keeps the A8 store")
         XCTAssertFalse(counter.changesText)
-        view.runtime.set("n", .int(2))
-        view.updateNow()
+        view.setAndUpdate("n", .int(2))
         XCTAssertTrue(counter.changesText)
         XCTAssertFalse(isLive(counter), "a text that keeps changing draws through the raster cache, off the CA backing store")
         XCTAssertNotNil(counter.contents, "the raster lands in the same update, so the text never blinks empty")
-        view.runtime.set("n", .int(3))
-        view.updateNow()
+        view.setAndUpdate("n", .int(3))
         XCTAssertFalse(isLive(counter))
         XCTAssertNotNil(counter.contents)
         XCTAssertTrue(isLive(label), "unchanged text stays in its store")
@@ -119,8 +111,7 @@ final class TextStoreTests: WindowTestCase {
         Screen { VStack { if shown { Text("Count \\(n)").id("c") } } }
         """)
         for i in 1...3 {
-            view.runtime.set("n", .int(i))
-            view.updateNow()
+            view.setAndUpdate("n", .int(i))
         }
         let counter = try XCTUnwrap(view.element(id: "c")?.renderObject as? TextLayer)
         XCTAssertTrue(counter.changesText)

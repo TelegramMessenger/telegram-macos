@@ -3,81 +3,86 @@ import InputDataUI
 import LoomUI
 
 final class ChatListFolderLoomSurface {
-    private struct Ancestor {
-        weak var element: Element?
-        let id: String
-        let key: Value
-    }
-
     private(set) weak var view: LoomView?
     private(set) var targetFrame: CGRect = .zero
-    fileprivate private(set) weak var element: Element?
-    private let backing: LoomElementBacking
-    private let ancestry: [Ancestor]
+    private let id: String
+    private let backing: LoomElementBacking?
+    private let location: () -> (frame: CGRect, visible: CGRect)?
+    private var reveal: (() -> Void)?
 
-    init?(view: LoomView, element: Element) {
+    convenience init?(view: LoomView, element: Element) { self.init(view: view, id: element.style.id, element: element) }
+
+    init?(view: LoomView, id: String, element: Element? = nil) {
         self.view = view
-        self.element = element
-        backing = LoomElementBacking(element, in: view)
-        ancestry = sequence(first: element, next: \.parent).map {
-            Ancestor(element: $0, id: $0.style.id, key: $0.key)
-        }
-        guard isCurrent else { return nil }
-    }
-
-    var isCurrent: Bool {
-        guard let view, let element, backing.isAttached,
-              ancestry.last?.element === view.runtime.root else { return false }
-        var current: Element? = element
-        for ancestor in ancestry {
-            guard let node = current, node === ancestor.element, node.style.id == ancestor.id, node.key == ancestor.key,
-                  !node.style.hidden, node.style.opacity > 0,
-                  node.parent?.hostsChosenAlternative(node) != false,
-                  node.parent.map({ parent in parent.children.contains(where: { $0 === node }) }) != false else { return false }
-            current = node.parent
-        }
-        return true
-    }
-
-    var frame: CGRect? {
-        guard isCurrent, let view, let element else { return nil }
-        let frame = view.renderedFrame(element)
-        guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite, !frame.isEmpty else { return nil }
-        return frame
-    }
-
-    var visibleFrame: CGRect? {
-        frame.flatMap(clippedFrame)
-    }
-
-    private func clippedFrame(_ frame: CGRect) -> CGRect? {
-        guard let view, !view.isHiddenOrHasHiddenAncestor else { return nil }
-        var visible = frame.intersection(view.bounds).intersection(view.visibleRect)
-        for ancestor in ancestry.dropFirst() {
-            if let element = ancestor.element, element.kind.isScroll || element.style.clip {
-                visible = visible.intersection(view.renderedFrame(element))
+        self.id = id
+        if view.showsRustRows {
+            guard let key = view.displayedPart(id: id)?.identity else { return nil }
+            backing = nil
+            location = { [weak view] in
+                guard let part = view?.displayedPart(id: id), part.identity == key else { return nil }
+                return (part.frame, part.visible)
             }
+        } else {
+            guard let item = element ?? view.element(id: id) else { return nil }
+            let source = LoomElementBacking(item, in: view)
+            backing = source
+            let path = sequence(first: item, next: \.parent).map { (ObjectIdentifier($0), $0.style.id, $0.key) }
+            location = { [weak view, weak item] in
+                guard let view, let item, source.isAttached else { return nil }
+                var node: Element? = item, clip = CGRect.infinite
+                for (identity, name, key) in path {
+                    guard let part = node, ObjectIdentifier(part) == identity, part.style.id == name, part.key == key, view.placement(of: part).isActive else { return nil }
+                    if part !== item, part.kind.isScroll || part.style.clip { clip = clip.intersection(view.renderedFrame(part)) }
+                    node = part.parent
+                }
+                let frame = view.renderedFrame(item)
+                guard node == nil, frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite, !frame.isEmpty else { return nil }
+                return (frame, frame.intersection(clip))
+            }
+            guard isCurrent else { return nil }
         }
-        return visible.isNull || visible.isEmpty ? nil : visible
     }
 
+    var isCurrent: Bool { location() != nil }
+    var frame: CGRect? { location()?.frame }
+
+    private var onScreen: (frame: CGRect, visible: CGRect)? {
+        guard let view, !view.isHiddenOrHasHiddenAncestor, let part = location() else { return nil }
+        let visible = part.visible.intersection(view.bounds).intersection(view.visibleRect)
+        return visible.isEmpty ? nil : (part.frame, visible)
+    }
+
+    var visibleFrame: CGRect? { onScreen?.visible }
     var screenFrame: CGRect? {
-        guard let frame, clippedFrame(frame) != nil, let view, let window = view.window, window.isVisible else { return nil }
+        guard let frame = onScreen?.frame, let view, let window = view.window, window.isVisible else { return nil }
         return window.convertToScreen(view.convert(frame, to: nil))
     }
 
-    fileprivate func refresh(_ element: Element) -> Bool {
-        guard self.element === element, let frame, clippedFrame(frame) != nil else { return false }
+    fileprivate func refresh() -> Bool {
+        guard let frame = onScreen?.frame else { return false }
         targetFrame = frame
         return true
     }
 
-    func snapshot(scale: CGFloat? = nil) -> LoomPixelImage? { frame.flatMap { _ in backing.picture(scale: scale) } }
-    func hide() { if isCurrent { backing.hide() } }
-    func restore() { backing.show() }
+    func snapshot(scale: CGFloat? = nil) -> LoomPixelImage? {
+        guard isCurrent else { return nil }
+        if let backing { return backing.picture(scale: scale) }
+        return view?.snapshot(id: id, scale: scale)
+    }
+
+    func hide() {
+        guard reveal == nil, isCurrent, let view else { return }
+        if let backing { return backing.hide() }
+        let layers = view.attachmentLayers(id: id), key = "loom.elementBacking." + UUID().uuidString
+        LoomLayerConceal.hide(layers, key: key)
+        reveal = { LoomLayerConceal.show(layers, key: key) }
+    }
+
+    func restore() { reveal?(); reveal = nil; backing?.show() }
+    deinit { restore() }
 }
 
-final class ChatListFolderLoomPointer: LoomViewPlugin {
+final class ChatListFolderLoomPointer: LoomPagePressPlugin {
     struct Candidate {
         let avatar: ChatListFolderLoomSurface
         let decorations: [ChatListFolderLoomSurface]
@@ -92,7 +97,7 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
 
     var candidate: ((CGPoint) -> Candidate?)?
     var scheduleHold: (Double, DispatchWorkItem) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }
-    private var press: (event: PlatformInputEvent, point: CGPoint, candidate: Candidate, target: ChatListFolderLoomSurface, tap: Int32?, hold: DispatchWorkItem?)?
+    private var press: (event: PlatformInputEvent, point: CGPoint, candidate: Candidate, target: AnyHashable, tap: Int32?, hold: DispatchWorkItem?)?
     private var drag: (candidate: Candidate, session: Session)?
     private var consumed = false
 
@@ -104,22 +109,26 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         }
     }()
 
+    func wantsPress(_ view: LoomView, at point: CGPoint) -> Bool {
+        candidate != nil && view.hitID(at: point) { $0.hasPrefix("avatar-") } != nil
+    }
+
     func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool {
         invalidate()
         consumed = false
         guard let event = event.platformEvent, event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
               !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
               candidate.avatar.visibleFrame?.contains(point) == true,
-              let target = view.interactiveElement(at: point),
-              let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }
-        press = (event, point, candidate, targetSurface, target.style.onTap, nil)
-        if let action = target.style.onLongPress, let delay = LoomPointerPress.holdDelay(of: target) {
-            let hold = DispatchWorkItem { [weak self, weak view, weak targetSurface] in
-                guard let self, let view, let targetSurface, self.press?.target === targetSurface else { return }
+              let hit = view.pressHit(at: point) else { return false }
+        press = (event, point, candidate, hit.identity, hit.target.style.onTap, nil)
+        if let action = hit.target.style.onLongPress, let delay = LoomPointerPress.holdDelay(of: hit.target) {
+            let hold = DispatchWorkItem { [weak self, weak view] in
+                guard let self, let view, self.press?.event === event else { return }
                 self.validate(view)
-                guard self.press != nil, let target = targetSurface.element, target.style.onLongPress == action, !target.style.disabled else { return }
+                guard let press = self.press, let hit = view.pressHit(at: point), hit.identity == press.target,
+                      hit.target.style.onLongPress == action, !hit.target.style.disabled else { return }
                 (self.press, self.consumed) = (nil, true)
-                view.runtime.perform(action: action, on: target, directInput: true)
+                view.dispatchLongPress(on: hit.target, directInput: true)
             }
             press?.hold = hold
             scheduleHold(delay, hold)
@@ -144,10 +153,11 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         guard let press else { return false }
         validate(view)
         guard self.press != nil else { return true }
+        press.hold?.cancel()
         self.press = nil
-        guard let target = press.target.element, let action = press.tap,
-              target.style.onTap == action, view.interactiveElement(at: point) === target else { return true }
-        view.runtime.perform(action: action, on: target, directInput: true)
+        guard let action = press.tap, let hit = view.pressHit(at: point), hit.identity == press.target,
+              hit.target.style.onTap == action, !hit.target.style.disabled else { return true }
+        view.dispatchTap(on: hit.target, directInput: true)
         return true
     }
 
@@ -163,7 +173,7 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
 
     private func validate(_ view: LoomView) {
         let interrupted = view.window == nil || view.isRevealActive || view.isReordering
-        if let press, interrupted || !press.candidate.eligible() || press.candidate.avatar.visibleFrame == nil || !press.target.isCurrent {
+        if let press, interrupted || !press.candidate.eligible() || press.candidate.avatar.visibleFrame == nil {
             (self.press, consumed) = (nil, true)
         }
         if let drag, interrupted || !drag.session.isPresenting() || !drag.candidate.eligible() || drag.candidate.avatar.visibleFrame == nil {
@@ -173,6 +183,7 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
     }
 
     func invalidate() {
+        press?.hold?.cancel()
         let cancel = drag?.session.cancel
         (press, drag) = (nil, nil)
         cancel?()
@@ -198,19 +209,14 @@ final class ChatListFolderLoomTargets {
         var updated: [String: Entry] = [:]
         updated.reserveCapacity(targets.count)
         for (id, ids) in targets {
-            guard let element = view.element(id: id) else { continue }
             let visibleIds = ids.lazy.filter { !$0.isEmpty }
-            if let entry = entries[id], entry.contentIds == ids, entry.row.refresh(element),
-               zip(visibleIds, entry.contents).allSatisfy({ contentId, content in
-                   guard let element = view.element(id: contentId) else { return false }
-                   return content.refresh(element)
-               }) {
+            if let entry = entries[id], entry.contentIds == ids, entry.row.refresh(), entry.contents.allSatisfy({ $0.refresh() }) {
                 updated[id] = entry
                 continue
             }
-            guard let row = ChatListFolderLoomSurface(view: view, element: element), row.refresh(element) else { continue }
+            guard let row = ChatListFolderLoomSurface(view: view, id: id), row.refresh() else { continue }
             let contents: [ChatListFolderLoomSurface] = visibleIds.compactMap { id in
-                guard let element = view.element(id: id), let surface = ChatListFolderLoomSurface(view: view, element: element), surface.refresh(element) else { return nil }
+                guard let surface = ChatListFolderLoomSurface(view: view, id: id), surface.refresh() else { return nil }
                 return surface
             }
             guard contents.count == visibleIds.count else { continue }
@@ -247,8 +253,8 @@ final class ChatListFolderLoomViewport {
     }
 
     var frame: CGRect {
-        guard let view, !view.isReordering, !view.isRevealActive, let scroll = view.element(id: scrollId) else { return .zero }
-        return view.renderedFrame(scroll).intersection(view.bounds).intersection(view.visibleRect)
+        guard let view, !view.isReordering, !view.isRevealActive, let frame = view.pageRect(id: scrollId) else { return .zero }
+        return frame.intersection(view.bounds).intersection(view.visibleRect)
     }
 
     private func step(at point: CGPoint, horizontal: Bool) -> (view: LoomView, scroll: Element, offset: CGFloat, next: CGFloat)? {

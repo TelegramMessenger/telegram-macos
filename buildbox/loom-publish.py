@@ -192,10 +192,48 @@ def strings_text(data):
     return data.decode("utf-8", errors="replace")
 
 
+def strip_strings_comments(text):
+    out = []
+    index = 0
+    length = len(text)
+    in_string = False
+    while index < length:
+        char = text[index]
+        if in_string:
+            out.append(char)
+            if char == "\\" and index + 1 < length:
+                out.append(text[index + 1])
+                index += 2
+                continue
+            if char == '"':
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+            out.append(char)
+            index += 1
+        elif char == "/" and index + 1 < length and text[index + 1] == "*":
+            end = text.find("*/", index + 2)
+            if end < 0:
+                break
+            out.append("\n" * text.count("\n", index, end + 2))
+            index = end + 2
+        elif char == "/" and index + 1 < length and text[index + 1] == "/":
+            end = text.find("\n", index + 2)
+            if end < 0:
+                break
+            index = end
+        else:
+            out.append(char)
+            index += 1
+    return "".join(out)
+
+
 def string_keys(data):
     if data.startswith(b"bplist"):
         return set(plistlib.loads(data).keys())
-    return set(match.group(1) for match in re.finditer(r'^\s*"((?:[^"\\]|\\.)*)"\s*=', strings_text(data), re.M))
+    return set(match.group(1) for match in re.finditer(r'^\s*"((?:[^"\\]|\\.)*)"\s*=', strip_strings_comments(strings_text(data)), re.M))
 
 
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
@@ -209,7 +247,7 @@ def unescape(text):
 def string_values(data):
     if data.startswith(b"bplist"):
         return {str(key): str(value) for key, value in plistlib.loads(data).items()}
-    return {unescape(key): unescape(value) for key, value in STRING_ENTRY.findall(strings_text(data))}
+    return {unescape(key): unescape(value) for key, value in STRING_ENTRY.findall(strip_strings_comments(strings_text(data)))}
 
 
 def strings_for(used, values):
@@ -229,15 +267,24 @@ def keys_in_source(text):
     return keys | set(META_KEY.findall(text))
 
 
-def missing_strings(used, strings):
+def missing_string_patterns(used, strings):
     missing = []
     for key in sorted(used):
         if key.endswith("_") and key[:-1] not in strings:
             if not any(known.startswith(key) for known in strings):
-                missing.append(key[:-1])
+                missing.append(key)
         elif not key.endswith("_") and key not in strings:
             missing.append(key)
     return missing
+
+
+def missing_strings(used, strings):
+    return [key[:-1] if key.endswith("_") else key for key in missing_string_patterns(used, strings)]
+
+
+def resolve_missing_strings(patterns, values):
+    absent = [key[:-1] if key.endswith("_") else key for key in patterns if not strings_for([key], values)]
+    return absent, strings_for(patterns, values)
 
 
 def loom_sources(repository):
@@ -843,15 +890,16 @@ def update(arguments):
         used |= keys_in_source(read(path).decode(errors="replace"))
     if not strings:
         log("warning: %s %s recorded no strings, so new string keys are not checked" % (flavour, app_build))
-    missing = missing_strings(used, strings) if strings else []
+    missing_patterns = missing_string_patterns(used, strings) if strings else []
+    missing = [key[:-1] if key.endswith("_") else key for key in missing_patterns]
     shipped_strings = {}
-    if missing and changed:
+    if missing_patterns and changed:
         if "strings" not in features:
             raise NeedsAppBuild("this change needs a new app build: %s %s has no strings %s" % (flavour, app_build, ", ".join(missing[:12]) + (" and %d more" % (len(missing) - 12) if len(missing) > 12 else "")))
-        absent = [key for key in missing if not strings_for([key, key + "_"], values)]
+        absent, found_strings = resolve_missing_strings(missing_patterns, values)
         if absent:
             raise PublishError("the screens use strings %s that %s does not define" % (", ".join(absent[:12]), STRINGS))
-        shipped_strings.update(strings_for(set(missing) | set(key + "_" for key in missing), values))
+        shipped_strings.update(found_strings)
     if "strings" in features and baseline_values is not None:
         everywhere = set()
         for relative, path in sources.items():

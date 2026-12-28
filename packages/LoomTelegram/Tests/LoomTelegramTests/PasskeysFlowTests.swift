@@ -25,10 +25,7 @@ final class PasskeysFlowTests: XCTestCase {
     }
 
     private func screen(_ calls: Calls, items: [Value] = []) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let path = "SettingsUI/Sources/SettingsUI/Loom/settings.privacy.passkeys.loom"
-        let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        let file = featureLoomFile("SettingsUI/Sources/SettingsUI/Loom/settings.privacy.passkeys.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("passkeys.initial") { _, _, update in
             update(.list(items))
@@ -55,7 +52,7 @@ final class PasskeysFlowTests: XCTestCase {
         libraries.implementAction("ui.confirm") { args, _ in calls.confirmations.append(args) }
         libraries.implementAction("ui.info") { args, _ in calls.alerts.append(args[0].text) }
         libraries.implementAction("ui.done") { args, _ in calls.results.append(args.first ?? .null) }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(document.meta["button"], .string("Passkeys.CreatePasskey"))
         XCTAssertEqual(document.meta["buttonEnabled"], .string("createEnabled"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))

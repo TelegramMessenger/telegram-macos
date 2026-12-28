@@ -55,8 +55,7 @@ final class RevealThinkingTests: XCTestCase {
         VStack { if on { Text("hello").keyframes(reveal: [0, 5], duration: 0.5).id("t") } else { Text("hello").id("t") } }
         """)
         XCTAssertTrue(try layer(view, "t").mask is LoomRevealMask)
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         XCTAssertFalse(try layer(view, "t").mask is LoomRevealMask)
     }
 

@@ -60,9 +60,9 @@ final class LoomSearchBand {
         resolved = document
         field.style = .init(style?.search ?? presentation.search)
         field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear")
-        view.runtime.set("embedded", .bool(style != nil))
-        view.runtime.set("fill", .string(style?.background.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
-        view.runtime.set("ink", .string(style?.ink.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
+        view.set("embedded", .bool(style != nil))
+        view.set("fill", .string(style?.background.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
+        view.set("ink", .string(style?.ink.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
         view.updateNow()
     }
     func focus() {
@@ -133,7 +133,7 @@ extension LoomScreenController {
     }
     private func syncSearch(animated: Bool) {
         guard let slot = searchSlot, let view = loomView else { return }
-        let shown = view.runtime.value(of: slot)?.isTruthy ?? false
+        let shown = view.value(of: slot)?.isTruthy ?? false
         guard shown != searchShown, let search = searchBand ?? makeSearchBand() else { return }
         searchShown = shown
         insetSectionsForSearch(shown, animated: animated)

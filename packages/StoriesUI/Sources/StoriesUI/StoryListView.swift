@@ -33,7 +33,7 @@ extension MediaArea {
     }
 }
 
-final class StoryViewerPageControl: LoomHostedControl {
+final class StoryViewerPageControl: LoomSlotView {
     static let prefix = "storyViewer:page:"
     let key: String
     let list: StoryListView
@@ -48,8 +48,8 @@ final class StoryViewerPageControl: LoomHostedControl {
 
     override func frame(for rect: CGRect) -> CGRect { rect.offsetBy(dx: 0, dy: list.containerBox.minY) }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let size = element.frame.size
+    override func updateSlot(_ mediaSlot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let size = mediaSlot.frame.size
         guard size != slot else { return }
         slot = size
         list.resize(size)
@@ -648,8 +648,8 @@ final class StoryListView {
                 _ = Sender.enqueue(messages: [.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: context, peerId: context.peerId).start()
                 arguments?.actions?.notice("musicSaved")
             case "profile":
-                _ = context.engine.peers.addSavedMusic(file: .standalone(media: file)).start()
-                arguments?.actions?.notice("musicAddedToProfile")
+                _ = (context.engine.peers.addSavedMusic(file: .standalone(media: file)) |> deliverOnMainQueue).start(error: { _ in arguments?.actions?.notice("error") },
+                    completed: { arguments?.actions?.notice("musicAddedToProfile") })
             default:
                 break
             }

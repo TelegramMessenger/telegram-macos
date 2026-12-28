@@ -27,32 +27,32 @@ final class RichEditorSpoilerEffect: SpoilerEffect {
         SpoilerDust.freeze(dust.layer, true)
 
         dust.onPlayback = { [weak surface] playable in
-            surface?.runtime.handle("windowKeyChanged", [.bool(playable)])
+            surface?.dispatch("windowKeyChanged", [.bool(playable)])
         }
         surface.onEmit = { name, args in
             if name == "freeze" { SpoilerDust.freeze(dust.layer, args.first?.isTruthy != false) }
         }
     }
 
-    var isRevealed: Bool { surface.runtime.value(of: "revealed")?.isTruthy == true }
+    var isRevealed: Bool { surface.value(of: "revealed")?.isTruthy == true }
 
     func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect]) {
         let area = wordRects.reduce(Float.zero) { $0 + Float($1.width * $1.height) }
         surface.performPresentationUpdate {
-            surface.runtime.handle("measure", [.double(size.width), .double(size.height), .double(Double(area))])
-            let rate = surface.runtime.value(of: "birthRate")?.asFiniteFloat ?? 0
+            surface.dispatch("measure", [.double(size.width), .double(size.height), .double(Double(area))])
+            let rate = surface.value(of: "birthRate")?.asFiniteFloat ?? 0
             SpoilerDust.update(dust.particles, rect: CGRect(origin: .zero, size: size), color: color, wordRects: wordRects, birthRate: rate)
             surface.updateNow()
         }
     }
 
     func dissolve() {
-        surface.runtime.handle("dissolve")
+        surface.dispatch("dissolve")
         surface.updateNow()
-        let delay = surface.runtime.value(of: "completionDelay")?.asFiniteDouble ?? 0
-        guard surface.runtime.value(of: "startsFade")?.isTruthy == true else { return }
+        let delay = surface.value(of: "completionDelay")?.asFiniteDouble ?? 0
+        guard surface.value(of: "startsFade")?.isTruthy == true else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak surface] in
-            surface?.runtime.handle("finishDissolve")
+            surface?.dispatch("finishDissolve")
             surface?.removeFromSuperview()
         }
     }

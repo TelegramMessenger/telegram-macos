@@ -89,9 +89,10 @@ func textsMatch() = matches(titleBox, barTitleBox, 0.69) && matches(artistBox, b
 func heroOpacity(hero, bar, expected) = textsMatch() ? 1 - band(textStep(), 0.5, 0.7) : 1 - band(textStep(), 0.42, 0.58)
 func barOpacity(hero, bar, expected) = textsMatch() ? band(textStep(), 0.3, 0.55) : band(textStep(), 0.42, 0.58)
 func transportStep() = band(collapse(), 0, 0.92)
-func transportX(from, to) = (to - from) * easeOut(transportStep())
+func transportX(from, to) = (to - from - narrowed() / 2) * easeOut(transportStep())
 func transportY() = -(300 - shortBy()) * transportStep()
-func edgeWidth() = lerp(1, 1.1176, band(collapse(), 0.55, 1))
+func narrowed() = compact || modalSize == nil ? 0 : 380 - modalSize[0]
+func edgeWidth() = lerp(1, (380 - narrowed()) / (340 - narrowed()), band(collapse(), 0.55, 1))
 func fadeOut(until) = 1 - band(collapse(), 0, until)
 func midY(box, fallback) = box == nil ? fallback : box.rootY + box.height / 2
 func ratio(hero, bar, expected) = matches(hero, bar, expected) ? bar.width / hero.width : expected
@@ -140,7 +141,7 @@ func panelHeight(rows) = rows < 2 ? 0 : min(280, 6 + 49 * rows + 2) + 10
 func playlistOffset(index) = compact ? 49 * index : 377 - shortBy() + 56 * index
 
 on windowSize(width, height) {
-    modalSize = compact ? [344, 290] : [380, clamp(height - 40, min(360, height), 636)]
+    modalSize = compact ? [344, 290] : [width < 380 ? max(1, width - 16) : 380, clamp(height - 40, min(360, height), 636)]
 }
 
 on playlistScrolled(previousOffset, scrollPosition) {
@@ -272,10 +273,10 @@ component Transport(view) {
 
 component Player(view) {
     ZStack(alignment: .top) {
-        MusicHairline(palette: shownPalette(palette)).frame(width: 340, height: 1).margin(top: 401 - shortBy()).id("playerEdge")
+        MusicHairline(palette: shownPalette(palette)).frame(width: 340 - narrowed(), height: 1).margin(top: 401 - shortBy()).id("playerEdge")
             .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
         PlayerTransport(part: "progress", view: view, style: "line", palette: shownPalette(palette))
-            .frame(width: 340, height: 6).margin(top: 398 - shortBy())
+            .frame(width: 340 - narrowed(), height: 6).margin(top: 398 - shortBy())
             .layoutDirection(.leftToRight).id("barProgress").accessibility(role: "none")
             .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
             .opacity(band(collapse(), 0.06, 0.3)).hidden(collapse() < 0.06)
@@ -288,7 +289,7 @@ component Player(view) {
                 Spacer()
                 MusicTime(text: playback.remaining ?? playlist.trackLength(first(tracks.items)) ?? "00:00", palette: shownPalette(palette)).id("remaining")
             }
-        }.frame(width: 328).layoutDirection(.leftToRight).margin(top: 261 - shortBy())
+        }.frame(width: 328 - narrowed()).layoutDirection(.leftToRight).margin(top: 261 - shortBy())
             .offset(y: -0.75 * lift()).opacity(fadeOut(0.14)).hidden(collapse() >= 0.14)
         HStack(spacing: 10) {
             MusicVolume(volume: playback.volume, palette: shownPalette(palette))
@@ -311,7 +312,7 @@ component Player(view) {
                     .frame(height: 15).lineLimit(1).id("barArtist").geometry($barArtistBox)
                     .anchor(.leading).offset(x: -artistDX() * (1 - textStep()), y: -artistDY() * (1 - textStep()))
                     .scale(lerp(1 / artistRatio(), 1, textStep())).opacity(barOpacity(artistBox, barArtistBox, 0.92))
-            }.frame(width: 144, alignment: .leading).id("barLabel")
+            }.frame(width: 144 - narrowed(), alignment: .leading).id("barLabel")
                 .accessibility(playback.title ?? first(tracks.items).title ?? "", role: collapsed() ? "button" : "none", value: playback.artist ?? "")
                 .onTap { emit("expand") }
             Spacer()

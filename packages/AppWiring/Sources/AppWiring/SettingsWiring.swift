@@ -1,18 +1,11 @@
-import FeatureNavigation
 import AvatarEditorUI
-import ChatCore
-import ChatModeTypes
 import ChatUI
+import FeatureNavigation
 import FeatureScreensUI
-import InputDataUI
-import LoomUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import SettingsUI
-import SwiftSignalKit
 import TelegramContext
-import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
 
@@ -26,7 +19,7 @@ func installSettings() {
 }
 
 extension LoomAppDataAccountHooks {
-    mutating func connectSettingsPages(_: any AppAccountContext) {
+    mutating func connectSettingsPages(_ context: any AppAccountContext) {
         nightModeChanged = SettingsUI.nightModeChanged
     }
 }

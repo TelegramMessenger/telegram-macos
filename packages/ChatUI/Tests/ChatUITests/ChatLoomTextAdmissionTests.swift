@@ -8,10 +8,6 @@ import XCTest
 final class ChatLoomTextAdmissionTests: ChatUITestCase {
     private let imageSize = CGSize(width: 8, height: 8)
 
-    private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)
-    }
-
     func testAudioAdmissionRollsBackTextOnCostOrImageFailureAndResolvesNestedRecords() throws {
         var audio = ChatLoomDrawnAudio(kind: .voice, backdrop: nil, fillMode: ChatLoomTextBubble.stretchFill, content: CGRect(x: 41, y: 9, width: 170, height: 40))
         let time = text("14:30"), duration = text("0:09")

@@ -122,8 +122,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         let bubbled = entry.renderType == .bubble
         let isIncoming = message.isIncoming(context.account, bubbled)
         var list = bubbled ? nil : ChatCompactChrome.List(message, itemType: itemType, interaction: interaction, presentation: presentation,
-                                                         incoming: isIncoming, read: isRead,
-                                                         storyAvatar: entry.additionalData.authorStoryStats != nil,
+                                                         entry: entry, incoming: isIncoming, read: isRead,
                                                          delivery: ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil), pins: true)
         let baseChrome = list.map { list in
             ChatCompactChrome.Layout(chat: list.chat, peer: list.peer, header: nil, avatarInset: 0)
@@ -138,7 +137,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         chrome.forward = bubbled && ChatCompactChrome.showsForward(message, accountPeerId: context.peerId) == true ? ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: isIncoming) : nil
         chrome.forwardHasTrailingInset = ChatCompactForward.hasTrailingInset(entry)
         guard let statusLook = ChatHistoryStatus.look(.init(incoming: isIncoming), presentation: presentation) else { return nil }
-        if bubbled { chrome.marks = .init([message], channel: chrome.channel, interaction: interaction, look: statusLook, pays: false) }
+        if bubbled { chrome.marks = .init([message], entry: entry, channel: chrome.channel, interaction: interaction, look: statusLook, pays: false) }
         if chrome.chat == .channel, ChatCompactChrome.hasComments(message, interaction: interaction, button: channelCommentButton) {
             guard let comments = ChatCompactChrome.comments(message, isLoading: entry.additionalData.isThreadLoading, presentation: presentation) else { return nil }
             chrome.comments = comments
@@ -389,7 +388,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                                        read: isBubbled ? (!isIncoming && isRead && !sending && !isFailed ? statusLook.icon("readIcon") : nil) : listChrome?.read,
                                                        family: family, share: isBubbled ? share(geometry) : nil,
                                                        comments: self.chrome.comments?.drawn(bubbleMode: isBubbled),
-                                                       header: listHeader, avatar: filledAvatar, delivery: bubbleDelivery(geometry)) else { return nil }
+                                                       header: listHeader, avatar: filledAvatar, delivery: bubbleDelivery(geometry), marks: self.chrome.marks) else { return nil }
         if let header = fittedHeader ?? self.chrome.header {
             let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
             guard ChatCompactChrome.addHeader(header, message: message, verificationColor: color, topOffset: headerTopOffset, to: &chrome) else { return nil }

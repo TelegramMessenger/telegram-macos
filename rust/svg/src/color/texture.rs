@@ -1,5 +1,6 @@
 use super::affine::Affine;
-use super::budget::Hold;
+use super::budget::{Budget, Hold};
+use super::film::allows_pixels;
 use super::pixels::{Color, share};
 use path_raster::Point;
 use std::ops::Range;
@@ -9,6 +10,49 @@ pub(super) struct TexturePixels {
     pub size: [usize; 2],
     pub bytes: Vec<u8>,
     pub _hold: Hold,
+}
+
+impl TexturePixels {
+    pub fn half(&self, budget: &mut Budget) -> Option<Self> {
+        let [width, height] = self.size;
+        let [small_width, small_height] = self.size.map(|side| (side / 2).max(1));
+        let count = small_width * small_height;
+        if !allows_pixels(budget, width * height) || !allows_pixels(budget, count) {
+            return None;
+        }
+        let hold = budget.hold(count * 4)?;
+        let mut bytes = Vec::with_capacity(count * 4);
+        let pixels = self.bytes.as_chunks::<4>().0;
+        let across = weights(width);
+        let down = weights(height);
+        for y in 0..small_height {
+            for x in 0..small_width {
+                let mut sum = [8_u32; 4];
+                for (j, &high) in down.iter().enumerate() {
+                    let start = (2 * y + j) * width + 2 * x;
+                    for (i, &wide) in across.iter().enumerate() {
+                        let sample = pixels[start + i];
+                        let weight = high * wide;
+                        for (total, value) in sum.iter_mut().zip(sample) {
+                            *total += u32::from(value) * weight;
+                        }
+                    }
+                }
+                bytes.extend(sum.map(|value| (value >> 4) as u8));
+            }
+        }
+        Some(Self { size: [small_width, small_height], bytes, _hold: hold })
+    }
+}
+
+fn weights(side: usize) -> &'static [u32] {
+    if side == 1 {
+        &[4]
+    } else if side.is_multiple_of(2) {
+        &[2, 2]
+    } else {
+        &[1, 2, 1]
+    }
 }
 
 pub(super) struct Texture {
@@ -22,11 +66,17 @@ pub(super) struct Texture {
 }
 
 impl Texture {
-    pub fn new(pixels: Rc<TexturePixels>, matrix: Affine, opacity: f32, repeats: bool) -> Option<Self> {
+    pub fn new(
+        pixels: Rc<TexturePixels>,
+        matrix: Affine,
+        opacity: f32,
+        repeats: bool,
+        is_smooth: bool,
+    ) -> Option<Self> {
         let Affine { across, down, origin } = matrix.inverse()?;
         let start = [0, 1].map(|axis| origin[axis] + (across[axis] + down[axis]) / 2.0);
-        let smooth =
-            across != [1.0, 0.0] || down != [0.0, 1.0] || start.iter().any(|&value| value != value.floor() + 0.5);
+        let smooth = is_smooth
+            && (across != [1.0, 0.0] || down != [0.0, 1.0] || start.iter().any(|&value| value != value.floor() + 0.5));
         let origin = if smooth { start.map(|value| value - 0.5) } else { start };
         Some(Self { pixels, origin, across, down, opacity, smooth, repeats })
     }
@@ -166,7 +216,7 @@ mod tests {
         for ((across, down, origin), repeats) in
             matrices.into_iter().flat_map(|matrix| [(matrix, true), (matrix, false)])
         {
-            let texture = Texture::new(pixels.clone(), Affine { across, down, origin }, 0.6, repeats).unwrap();
+            let texture = Texture::new(pixels.clone(), Affine { across, down, origin }, 0.6, repeats, true).unwrap();
             for row in 0..20 {
                 let mut colors = Vec::new();
                 texture.colors(3..90, row, &mut colors);

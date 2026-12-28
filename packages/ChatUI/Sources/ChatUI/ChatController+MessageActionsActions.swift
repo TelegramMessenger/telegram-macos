@@ -164,7 +164,7 @@ extension ChatController {
             let current = strongSelf.uiState.transribe[messageId]
             let finished = message.audioTranscription.map { !$0.isPending && $0.error == nil && !$0.text.isEmpty } == true
             let resting: TranscribeAudioState = tap == .expand || voiceFile?.isInstantVideo == true ? .collapsed(true) : .revealed(true)
-            if let value = current ?? (finished ? resting : nil) {
+            if let value = current ?? (finished ? resting : nil), value != .collapsed(false) {
                 strongSelf.mutateState { state in
                     switch value {
                     case let .revealed(success):
@@ -211,12 +211,7 @@ extension ChatController {
                     guard let strongSelf = strongSelf else { return }
                     strongSelf.mutateState { state in
                         guard state.transribe[messageId] == .loading else { return }
-                        switch result {
-                        case .success:
-                            state.transribe[messageId] = .revealed(true)
-                        case .error:
-                            state.transribe[messageId] = .revealed(false)
-                        }
+                        state.transribe[messageId] = .revealed(result == .success)
                     }
                     
                 }))

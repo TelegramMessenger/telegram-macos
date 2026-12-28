@@ -33,7 +33,6 @@ pub struct Known {
     places: [u16; BLOCK],
     new: [u32; BLOCK],
     levels: [[u32; 4]; BLOCK],
-    codes: [[u32; 4]; BLOCK],
 }
 
 impl Tables {
@@ -78,39 +77,37 @@ impl Tables {
         }
     }
 
-    fn codes(&self, levels: &[[u32; 4]], codes: &mut [[u32; 4]]) {
+    fn codes(&self, levels: &mut [[u32; 4]]) {
         match &self.gain {
-            Gain::None => self.fill(levels, codes, |_, _| 1.0),
-            Gain::Luminance(gains) => self.fill(levels, codes, |light, _| {
-                gains[(light[3].to_bits() >> 16).saturating_sub(DARKEST) as usize % LIGHTS]
-            }),
-            Gain::Brightest(gains) => self.fill(levels, codes, |_, brightest| gains[brightest]),
+            Gain::None => self.fill(levels, |_, _| 1.0),
+            Gain::Luminance(gains) => self
+                .fill(levels, |light, _| gains[(light[3].to_bits() >> 16).saturating_sub(DARKEST) as usize % LIGHTS]),
+            Gain::Brightest(gains) => self.fill(levels, |_, brightest| gains[brightest]),
         }
     }
 
     #[inline(always)]
-    fn fill(&self, levels: &[[u32; 4]], codes: &mut [[u32; 4]], gain: impl Fn(&Light, usize) -> f32) {
-        for (codes, levels) in codes.iter_mut().zip(levels) {
+    fn fill(&self, levels: &mut [[u32; 4]], gain: impl Fn(&Light, usize) -> f32) {
+        for levels in levels {
             let [red, green, blue, brightest] = levels.map(|level| level as usize % LEVELS);
             let (red, green, blue) = (&self.reds[red], &self.greens[green], &self.blues[blue]);
             let light: Light = std::array::from_fn(|part| red[part] + green[part] + blue[part]);
             let gain = gain(&light, brightest);
-            *codes = light.map(|light| (light * gain).max(0.0).to_bits() >> 15);
+            *levels = light.map(|light| (light * gain).max(0.0).to_bits() >> 15);
         }
     }
 }
 
 impl Known {
-    pub fn new(count: usize) -> Self {
-        Self {
+    pub fn new(count: usize) -> Box<Self> {
+        Box::new(Self {
             pixels: vec![0; count.next_power_of_two().min(MOST_KNOWN)],
             colors: [0; BLOCK],
             keys: [0; BLOCK],
             places: [0; BLOCK],
             new: [0; BLOCK],
             levels: [[0; 4]; BLOCK],
-            codes: [[0; 4]; BLOCK],
-        }
+        })
     }
 
     pub fn color(&mut self, chroma: &[u8]) {
@@ -128,11 +125,12 @@ impl Known {
         }
         let last = self.pixels.len() - 1;
         let mut count = 0;
-        let Self { pixels, keys, places, .. } = &mut *self;
+        let Self { pixels, keys, places, new, .. } = &mut *self;
         let mut look = |x: usize, key: &u32, target: &mut [u8; 4]| {
             let pixel = pixels[*key as usize & last];
             *target = (pixel as u32).to_le_bytes();
             places[count % BLOCK] = x as u16;
+            new[count % BLOCK] = *key;
             count += usize::from((pixel >> 32) as u32 != *key);
         };
         let (steps, rest) = target.as_chunks_mut::<STEP>();
@@ -148,19 +146,16 @@ impl Known {
         if count == 0 {
             return;
         }
-        let (places, keys) = (&self.places[..count], &mut self.new[..count]);
-        for (new, place) in keys.iter_mut().zip(places) {
-            *new = self.keys[usize::from(*place) % BLOCK];
-        }
-        let (levels, codes) = (&mut self.levels[..count], &mut self.codes[..count]);
-        for (levels, key) in levels.iter_mut().zip(&*keys) {
+        let (places, keys) = (&self.places[..count], &self.new[..count]);
+        let levels = &mut self.levels[..count];
+        for (levels, key) in levels.iter_mut().zip(keys) {
             let cb = key >> 8 & 15 | key >> 12 & 0xf0;
             let cr = key >> 12 & 15 | key >> 16 & 0xf0;
             *levels = matrix.levels((key & 255) as i32, cb as i32, cr as i32);
         }
-        tables.codes(levels, codes);
+        tables.codes(levels);
         let code: &[u8; CODES] = CODE.get_or_init(|| table(encoded));
-        for ((codes, key), place) in codes.iter().zip(&*keys).zip(places) {
+        for ((codes, key), place) in levels.iter().zip(keys).zip(places) {
             let [red, green, blue, _] = codes.map(|index| u32::from(code[index as usize % CODES]));
             let pixel = 255 << 24 | red << 16 | green << 8 | blue;
             self.pixels[*key as usize & last] = u64::from(*key) << 32 | u64::from(pixel);

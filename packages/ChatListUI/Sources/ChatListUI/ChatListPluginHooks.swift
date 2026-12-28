@@ -60,9 +60,20 @@ extension ChatListSession {
 
 final class ChatListPluginBadges {
     private var badges: [String: LoomView] = [:]
+    private var updateScheduled = false
 
     deinit {
         for badge in badges.values { badge.removeFromSuperview() }
+    }
+
+    func scheduleUpdate(in body: ChatListLoomBody, context: any AccountContextProtocol) {
+        guard !updateScheduled else { return }
+        updateScheduled = true
+        DispatchQueue.main.async { [weak self, weak body] in
+            guard let self, let body else { return }
+            self.updateScheduled = false
+            self.update(in: body, context: context)
+        }
     }
 
     func update(in body: ChatListLoomBody, context: any AccountContextProtocol) {
@@ -75,27 +86,23 @@ final class ChatListPluginBadges {
 
     func update(in view: LoomView, badge: (String) -> LoomView?) {
         var visible = Set<String>()
-        lists: for list in view.runtime.lazyForEaches {
-            guard let rows = list.lazyRows else { continue }
-            for index in list.renderedRange where rows.indices.contains(index) {
-                if visible.count == 22 { break lists }
-                guard let row = rows[index], let key = row.key.asString,
-                      let drawn = row.kind.isTransparent ? row.layoutChildren.first : row else { continue }
-                let rect = view.renderedFrame(drawn)
-                guard rect.height > 32, rect.width > 185, rect.intersects(view.bounds) else { continue }
-                visible.insert(key)
-                let overlay: LoomView
-                if let current = badges[key] {
-                    overlay = current
-                } else {
-                    guard let created = badge(key) else { continue }
-                    created.allowsHitTest = { _ in false }
-                    overlay = created
-                    view.addSubview(overlay, positioned: .above, relativeTo: nil)
-                    badges[key] = overlay
-                }
-                overlay.frame.origin = NSPoint(x: rect.maxX - overlay.frame.width - 12, y: rect.minY + 5)
+        for row in view.renderedRows(presentation: true) {
+            if visible.count == 22 { break }
+            guard let key = row.key.asString else { continue }
+            let rect = row.rect
+            guard rect.height > 32, rect.width > 185, rect.intersects(view.bounds) else { continue }
+            visible.insert(key)
+            let overlay: LoomView
+            if let current = badges[key] {
+                overlay = current
+            } else {
+                guard let created = badge(key) else { continue }
+                created.allowsHitTest = { _ in false }
+                overlay = created
+                view.addSubview(overlay, positioned: .above, relativeTo: nil)
+                badges[key] = overlay
             }
+            overlay.frame.origin = NSPoint(x: rect.maxX - overlay.frame.width - 12, y: rect.minY + 5)
         }
         for key in badges.keys where !visible.contains(key) { badges.removeValue(forKey: key)?.removeFromSuperview() }
     }

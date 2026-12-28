@@ -62,16 +62,27 @@ pub struct Pixels {
 }
 
 impl Background<'_> {
+    pub fn render_into(&self, bgra: &mut [u8]) -> Option<(usize, usize, usize)> {
+        let canvas = Canvas::new(self)?;
+        let bytes_per_row = canvas.width.checked_mul(4)?.checked_next_multiple_of(64)?;
+        let needed = bytes_per_row.checked_mul(canvas.height)?;
+        if bgra.len() != needed {
+            return None;
+        }
+        let fill = self.fill.map(|color| Fill::new(color, &canvas));
+        let radial = self.gradient.as_ref().map(|gradient| Radial::new(gradient, &canvas));
+        paint::background(bgra, bytes_per_row, &canvas, fill.as_ref(), radial.as_ref());
+        if let Some(pattern) = &self.pattern {
+            glyph::pattern(bgra, bytes_per_row, &canvas, pattern, &Tint::new(pattern, &canvas));
+        }
+        Some((canvas.width, canvas.height, bytes_per_row))
+    }
+
     pub fn render(&self) -> Option<Pixels> {
         let canvas = Canvas::new(self)?;
         let bytes_per_row = canvas.width.checked_mul(4)?.checked_next_multiple_of(64)?;
         let mut bgra = vec![0; bytes_per_row.checked_mul(canvas.height)?];
-        let fill = self.fill.map(|color| Fill::new(color, &canvas));
-        let radial = self.gradient.as_ref().map(|gradient| Radial::new(gradient, &canvas));
-        paint::background(&mut bgra, bytes_per_row, &canvas, fill.as_ref(), radial.as_ref());
-        if let Some(pattern) = &self.pattern {
-            glyph::pattern(&mut bgra, bytes_per_row, &canvas, pattern, &Tint::new(pattern, &canvas));
-        }
-        Some(Pixels { width: canvas.width, height: canvas.height, bytes_per_row, bgra })
+        let (width, height, bytes_per_row) = self.render_into(&mut bgra)?;
+        Some(Pixels { width, height, bytes_per_row, bgra })
     }
 }

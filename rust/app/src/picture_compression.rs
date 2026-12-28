@@ -65,11 +65,7 @@ fn bounded_lzw_size(size: u64, input_len: usize) -> Option<usize> {
     (size <= LZW_MAXIMUM_OUTPUT && input_len <= MAXIMUM_INPUT).then_some(size)
 }
 
-fn bounded_fax_output(
-    width: u64,
-    count: u64,
-    input_len: usize,
-) -> Option<(usize, usize, usize, usize)> {
+fn bounded_fax_output(width: u64, count: u64, input_len: usize) -> Option<(usize, usize, usize, usize)> {
     let width = usize::try_from(width).ok()?;
     let count = usize::try_from(count).ok()?;
     if width == 0 || width > MAXIMUM_WIDTH || input_len > MAXIMUM_INPUT {
@@ -377,13 +373,7 @@ mod tests {
 
         let opened = fax_open(0, &fax_header(8, 2, 0, 1, &[0x83, 0x83]));
         let text = format!("{opened:?}");
-        let id: u64 = text
-            .split(['{', ':', ','])
-            .nth(2)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
+        let id: u64 = text.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap();
         let mut state = [9u8];
         assert!(fax_step(id, &[], &mut state));
         assert_eq!(state[0], 0);

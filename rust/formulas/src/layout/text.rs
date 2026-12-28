@@ -14,24 +14,31 @@ fn may_join(character: char) -> bool {
     }
 }
 
+fn is_mark(character: char) -> bool {
+    matches!(character, '\u{300}'..='\u{36F}' | '\u{20D0}'..='\u{20FF}')
+}
+
 impl Typesetter<'_> {
     pub(super) fn text_node(&mut self, span: Span, size: f64) -> (Id, f64) {
         let font = self.font;
         let unit = size / font.units_per_em;
+        let (letter_unit, text_unit) = if font.has_control_boxes { (unit, 1.0) } else { (1.0, unit) };
         let first_letter = self.letters.len() as u32;
         let (mut advance, mut bounds) = (0.0, Bounds::default());
         let (mut is_foreign, mut has_joined) = (false, false);
         for character in self.formula.text[span.range()].chars() {
             let id = font.glyph_of(character);
             let glyph = font.glyph(id);
-            bounds = bounds.joined(glyph.bounds.moved(advance));
-            advance += f64::from(glyph.advance);
+            let own = if font.has_control_boxes { glyph.bounds.scaled_by_edges(unit) } else { glyph.bounds };
+            bounds = bounds.joined(own.moved(advance));
+            advance += f64::from(glyph.advance) * letter_unit;
             self.letters.push(Letter { glyph: id, advance: glyph.advance });
             is_foreign |= id == 0;
             has_joined |= may_join(character);
         }
-        let (mut advance, mut bounds) = (advance * unit, bounds.scaled(unit));
-        if is_foreign || (has_joined && self.has_long_cluster(span)) {
+        let (mut advance, mut bounds) = (advance * text_unit, bounds.scaled(text_unit));
+        let is_shaped = font.has_control_boxes && self.formula.text[span.range()].starts_with(is_mark);
+        if is_foreign || is_shaped || (has_joined && self.has_long_cluster(span)) {
             if let Some(outside) = self.sizes.get(self.foreign.len()) {
                 (advance, bounds) = (outside.advance, outside.bounds);
             }

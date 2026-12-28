@@ -4,20 +4,29 @@ import WinSDK
 #endif
 
 public struct WindowsDownloadMark {
-    private static let content = Array("[ZoneTransfer]\r\nZoneId=3\r\n".utf8)
+    static let content = Array("[ZoneTransfer]\r\nZoneId=3\r\n".utf8)
 
     private let isAllowed: () -> Bool
     private let write: (_ content: [UInt8], _ stream: String, _ file: String) -> Void
 
-    init(isAllowed: @escaping () -> Bool, write: @escaping (_ content: [UInt8], _ stream: String, _ file: String) -> Void) {
-        self.isAllowed = isAllowed
-        self.write = write
+    private let read: (_ stream: String) -> Data?
+
+    init(isAllowed: @escaping () -> Bool, write: @escaping (_ content: [UInt8], _ stream: String, _ file: String) -> Void,
+         read: @escaping (_ stream: String) -> Data? = { FileHandle(forReadingAtPath: $0)?.readData(ofLength: WindowsDownloadMark.content.count + 1) }) {
+        (self.isAllowed, self.write, self.read) = (isAllowed, write, read)
     }
 
     func apply(to file: URL) {
-        guard let path = WindowsFilePath.windowsPath(from: file), isAllowed() else { return }
-        let target = "\\\\?\\" + (path.hasPrefix("\\\\") ? "UNC" + path.dropFirst() : path)
+        guard let target = Self.target(of: file), isAllowed() else { return }
         write(Self.content, target + ":Zone.Identifier", target)
+    }
+
+    func isMarked(_ file: URL) -> Bool {
+        Self.target(of: file).map { read($0 + ":Zone.Identifier") == Data(Self.content) } ?? false
+    }
+
+    private static func target(of file: URL) -> String? {
+        WindowsFilePath.windowsPath(from: file).map { "\\\\?\\" + ($0.hasPrefix("\\\\") ? "UNC" + $0.dropFirst() : $0) }
     }
 }
 

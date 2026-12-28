@@ -91,31 +91,16 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         return nearest.flatMap { CMTimeAbsoluteValue($0 - requested) <= tick ? $0 : nil } ?? requested
     }
 
-    func insertVideo(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
-        insertVideo(from: AVURLAsset(url: url), range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform)
+    func insertVideo(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
+        macResolveMediaSource(source).flatMap { insertVideo(from: $0.asset, range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform) }
     }
 
-    func insertVideo(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
-        guard let mac = composition as? MacVideoComposition else { return nil }
-        return insertVideo(from: mac.asset, range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform)
+    func insertAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
+        macResolveMediaSource(source).flatMap { insertAudio(from: $0.asset, range: range, at: destination, intoTrack: trackID) }
     }
 
-    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        insertAudio(from: AVURLAsset(url: url), range: range, at: destination, intoTrack: trackID)
-    }
-
-    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        guard let mac = composition as? MacVideoComposition else { return nil }
-        return insertAudio(from: mac.asset, range: range, at: destination, intoTrack: trackID)
-    }
-
-    func insertAllAudio(from url: URL, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
-        insertAllAudio(from: AVURLAsset(url: url), range: range, at: destination)
-    }
-
-    func insertAllAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
-        guard let mac = composition as? MacVideoComposition else { return [] }
-        return insertAllAudio(from: mac.asset, range: range, at: destination)
+    func insertAllAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
+        macResolveMediaSource(source).map { insertAllAudio(from: $0.asset, range: range, at: destination) } ?? []
     }
 
     func applyPictureFilter(renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) {
@@ -209,6 +194,8 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
 
 final class MacMediaEditing: PlatformMediaEditing {
     private let pictures = MacPictures()
+
+    func makeCompositionPlayer() -> PlatformMediaPlayer? { nil }
 
     func inspect(url: URL) -> PlatformMediaInfo? {
         let asset = AVURLAsset(url: url)

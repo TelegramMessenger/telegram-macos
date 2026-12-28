@@ -104,7 +104,7 @@ extension OfflineAccountSeed {
         ]
     }
 
-    private static func storeReactions(transaction: Transaction) {
+    static func storeReactions(transaction: Transaction) {
         let icon = file(items[1], mimeType: "image/png", size: 0, attributes: [.FileName(fileName: "photo.png"), .ImageSize(size: PixelDimensions(width: 100, height: 100))])
         let motion = file(items[6], mimeType: "application/x-tgsticker", size: 0, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .FileName(fileName: "sticker.tgs")])
         let names = [("👍", "Thumbs Up"), ("👎", "Thumbs Down"), ("❤", "Red Heart"), ("🔥", "Fire"), ("🎉", "Party Popper"), ("😁", "Beaming Face"), ("🤔", "Thinking Face")]

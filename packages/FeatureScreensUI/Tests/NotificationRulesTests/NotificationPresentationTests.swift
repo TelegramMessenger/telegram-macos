@@ -31,9 +31,10 @@ final class NotificationPresentationTests: XCTestCase {
         let chat = testPeerId(Namespaces.Peer.CloudUser, 1), bot = testPeerId(Namespaces.Peer.CloudUser, 2)
         let account = AccountRecordId(rawValue: 1)
         let identifiers = try readFromTestPostbox { transaction -> [String] in
+            let seen = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [.init(value: .stars, isLarge: false, isUnseen: false, isMy: false, peerId: chat, timestamp: 1)], topPeers: [])
             let messages: [(String, PeerId, Int32, Int64?, StoreMessageFlags)] = [("chat read", chat, 10, nil, [.Incoming]), ("chat unread", chat, 11, nil, [.Incoming]), ("own", chat, 9, nil, []), ("topic read", bot, 120, 100, [.Incoming]), ("other topic unread", bot, 115, 101, [.Incoming])]
             _ = transaction.addMessages(messages.map { _, peerId, id, threadId, flags in
-                StoreMessage(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "", attributes: [], media: [])
+                StoreMessage(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "", attributes: flags.isEmpty ? [seen] : [], media: [])
             }, location: .Random)
             transaction.resetIncomingReadStates([chat: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 10, maxOutgoingReadId: 0, maxKnownId: 11, count: 1, markedUnread: false)]])
             for (threadId, readId) in [(Int64(100), Int32(120)), (101, 0)] {
@@ -46,9 +47,10 @@ final class NotificationPresentationTests: XCTestCase {
                     PlatformDeliveredNotification(identifier: "\(accountId) \(name)", userInfo: ["accountId": accountId, "reply.message.id": id, "reply.message.namespace": Namespaces.Message.Cloud, "reply.peer.namespace": peerId.namespace._internalGetInt32Value(), "reply.peer.id": peerId.id._internalGetInt64Value()])
                 }
             }
-            return readNotificationIdentifiers(delivered, accountId: account, transaction: transaction)
+            let reaction = PlatformDeliveredNotification(identifier: "seen reaction", userInfo: delivered[2].userInfo.merging(["reaction": ""]) { $1 })
+            return readNotifications(delivered + [reaction], accountId: account, transaction: transaction).map(\.identifier)
         }
-        XCTAssertEqual(identifiers, ["1 chat read", "1 topic read"])
+        XCTAssertEqual(identifiers, ["1 chat read", "1 topic read", "seen reaction"])
     }
 
     func testToneAndPreviewFollowTheSameSettingsAsInTheEngine() throws {

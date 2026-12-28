@@ -175,6 +175,13 @@ public final class ChatEditState: ValueEquatable {
         self.largeMedia = largeMedia
     }
 
+    public var hasNewText: Bool { !inputState.inputText.isEmpty && changesText }
+
+    var changesText: Bool {
+        let sent = ChatEditState(message: message).inputState
+        return sent.inputText != inputState.inputText || sent.messageTextEntities() != inputState.messageTextEntities()
+    }
+
     public var canEditMedia: Bool {
         !message.media.isEmpty && (message.media[0] is TelegramMediaImage || message.media[0] is TelegramMediaFile) && message.pendingProcessingAttribute == nil
     }
@@ -190,12 +197,17 @@ public final class ChatEditState: ValueEquatable {
         )
     }
 
-    public func withUpdatedMedia(_ media: Media) -> ChatEditState {
-        copy(
+    public var hasUnsavedChanges: Bool {
+        editMedia != .keep || invertMedia != message.invertMedia || inputState.inputText != ChatEditState(message: message).inputState.inputText
+    }
+
+    public func withUpdatedMedia(_ media: Media, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
+        if media === originalMedia, self.editedData == nil, editedData == nil { return self }
+        return copy(
             message: message.withUpdatedMedia([media]).withUpdatedStableVersion(stableVersion: message.stableVersion + 1),
-            originalMedia: originalMedia ?? message.anyMedia,
+            originalMedia: editedData == nil ? media : originalMedia,
             editMedia: .update(AnyMediaReference.standalone(media: media)),
-            addedMedia: message.media.isEmpty || addedMedia
+            editedData: .some(editedData), addedMedia: message.media.isEmpty || addedMedia
         )
     }
 
@@ -205,7 +217,6 @@ public final class ChatEditState: ValueEquatable {
 
     public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
     public func withUpdated(state: ChatTextInputState) -> ChatEditState { copy(state: state) }
-    public func withUpdatedEditedData(_ editedData: OpaqueEditedImageData?) -> ChatEditState { copy(editedData: .some(editedData)) }
     public func withUpdatedDisableUrlPreview(_ disableUrlPreview: String?) -> ChatEditState { copy(disableUrlPreview: .some(disableUrlPreview)) }
     public func withUpdatedLinkBelowMessage(_ value: Bool) -> ChatEditState { copy(linkBelowMessage: value) }
     public func withUpdatedLargeMedia(_ value: Bool?) -> ChatEditState { copy(largeMedia: .some(value)) }
@@ -221,16 +232,20 @@ public final class ChatEditState: ValueEquatable {
 }
 
 public enum ChatUnfinishedEdits {
-    private struct Key: Hashable { let account: AccountRecordId, peerId: PeerId, threadId: Int64? }
-    private static let states = Atomic<[Key: ChatEditState]>(value: [:])
+    private struct Kept { let edit: SubmittedEdit; weak var postbox: Postbox? }
+    private static let all = Atomic<[Kept]>(value: [])
 
-    public static func keep(_ state: ChatEditState?, _ context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?) {
-        _ = states.modify { var states = $0; states[Key(account: context.account.id, peerId: peerId, threadId: threadId)] = state; return states }
+    public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of postbox: Postbox) {
+        let kept = state.map { [Kept(edit: SubmittedEdit(number: 0, edit: $0, place: place, composer: .init()), postbox: postbox)] } ?? []
+        _ = all.modify { $0.filter { $0.postbox != nil && ($0.edit.place != place || $0.postbox !== postbox) } + kept }
     }
 
-    static func state(_ context: (any AccountContextProtocol)?, peerId: PeerId?, threadId: Int64?) -> ChatEditState? {
-        guard let context, let peerId else { return nil }
-        return states.with { $0[Key(account: context.account.id, peerId: peerId, threadId: threadId)] }
+    static func state(in place: SubmittedEdit.Place?, of postbox: Postbox?) -> ChatEditState? {
+        all.with { $0.first { $0.edit.place == place && $0.postbox === postbox }?.edit.edit }
+    }
+
+    public static func store() {
+        for kept in all.with({ $0 }) where kept.edit.edit.changesText { kept.postbox.map { RefusedEdits.shared.keep(kept.edit, in: $0) } }
     }
 }
 
@@ -297,12 +312,10 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
             && messageEffect == rhs.messageEffect && suggestPost == rhs.suggestPost
     }
 
-    public static func parse(_ state: OpaqueChatInterfaceState?, peerId: PeerId?, threadId: Int64?, context: (any AccountContextProtocol)?) -> ChatInterfaceState? {
-        guard let state else { return nil }
-        let decoded = state.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()
-        return decoded
-            .withUpdatedSynchronizeableInputState(state.synchronizeableInputState)
-            .updatedEditState { _ in ChatUnfinishedEdits.state(context, peerId: peerId, threadId: threadId) }
+    public static func parse(_ state: OpaqueChatInterfaceState?, in place: SubmittedEdit.Place? = nil, of postbox: Postbox? = nil) -> ChatInterfaceState? {
+        let edit = ChatUnfinishedEdits.state(in: place, of: postbox)
+        guard state != nil || edit != nil else { return nil }
+        return (state?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()).withUpdatedSynchronizeableInputState(state?.synchronizeableInputState).updatedEditState { _ in edit }
     }
 
     public init() {}

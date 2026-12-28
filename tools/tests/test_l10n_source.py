@@ -763,6 +763,27 @@ let normal = Localization.translate(key: "App.Present", [])
             self.assertEqual(len(targets), 1)
             self.assertEqual([file.name for file in targets[0].sources], ["Strings+Display.swift"])
 
+    def test_swift_multiline_key(self):
+        source = 'translate(key: """\n    A.B\n    """)'
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["A.B"],
+        )
+
+    def test_optional_chain_ternary(self):
+        source = 'translate(key: user?.ok == true ? "A" : "B")'
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["A", "B"],
+        )
+
+    def test_cr_line_comment(self):
+        source = "// note\rlet x = L.foo.bar"
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(2, "foo.bar")],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

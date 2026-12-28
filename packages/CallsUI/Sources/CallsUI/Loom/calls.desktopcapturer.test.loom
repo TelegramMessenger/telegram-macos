@@ -90,3 +90,8 @@ test "a tile without access shows its title without a shade" {
     expect(!element("shade-desktop:1").exists)
     expect(element("desktop:1").exists)
 }
+
+test "Escape closes the window without a choice" {
+    handle("windowKey", args: ["escape"])
+    expectCall("ui.done", args: [])
+}

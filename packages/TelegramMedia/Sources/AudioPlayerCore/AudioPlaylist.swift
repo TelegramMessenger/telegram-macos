@@ -30,7 +30,7 @@ enum APPlaylistSource {
         let updated: Bool
     }
 
-    func snapshots(account: Account, filter: ((Message) -> Bool)?, original: MessageIndex? = nil) -> Signal<Snapshot, NoError> {
+    func snapshots(account: Account, filter: ((Message) -> Bool)?, moved: Signal<MessageIndex, NoError>, original: MessageIndex? = nil) -> Signal<Snapshot, NoError> {
         typealias Entries = ([APEntry], ProfileSavedMusicContext.State?)
         let input: Signal<Entries, NoError>
         let matches: (APEntry) -> Bool
@@ -53,13 +53,20 @@ enum APPlaylistSource {
                 input = .single((messages.map(APEntry.song), nil))
                 break
             }
-            let anchor = (original ?? index).map(MessageHistoryAnchorIndex.message) ?? .upperBound
-            let history = isScheduled
-                ? account.viewTracker.scheduledMessagesViewForLocation(location, additionalData: [])
-                : account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: 100, fixedCombinedReadStates: nil, tag: .tag(voice ? .voiceOrInstantVideo : .music), orderStatistics: [], additionalData: [], keepingMessageIdsUnderHoles: original.map { [$0.id] } ?? [])
-            let window = original == nil ? (history |> delay(0.1, queue: .mainQueue())) : history
-            input = window |> map { view, _, _ in
-                let messages = view.entries.map(\.message).filter { filter?($0) ?? true }
+            func view(_ anchor: MessageHistoryAnchorIndex, count: Int, keeping id: MessageId? = nil) -> Signal<MessageHistoryView, NoError> {
+                account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: count, fixedCombinedReadStates: nil, tag: .tag(voice ? .voiceOrInstantVideo : .music), orderStatistics: [], additionalData: [], keepingMessageIdsUnderHoles: id.map { [$0] } ?? []) |> map { $0.0 }
+            }
+            let anchors = .single(original ?? index) |> then(moved |> map(Optional.init)) |> distinctUntilChanged
+            let history = isScheduled ? account.viewTracker.scheduledMessagesViewForLocation(location, additionalData: []) |> map { $0.0.entries } : anchors |> mapToSignal { index in
+                view(index.map(MessageHistoryAnchorIndex.message) ?? .upperBound, count: 100, keeping: index?.id) |> mapToSignal { near in
+                    guard (near.earlierId == nil) != (near.laterId == nil), let first = near.entries.first?.index, let last = near.entries.last?.index else { return .single(near.entries) }
+                    return view(near.laterId == nil ? .lowerBound : .upperBound, count: 10) |> map { far in
+                        far.entries.filter { $0.index < first } + near.entries + far.entries.filter { $0.index > last }
+                    }
+                }
+            }
+            input = (original == nil ? history |> delay(0.1, queue: .mainQueue()) : history) |> map { found in
+                let messages = found.map(\.message).filter { filter?($0) ?? true }
                 let entries = (voice ? messages : expandSharedMusicMessages(messages)).compactMap { message -> APEntry? in
                     guard let file = message.anyMedia as? TelegramMediaFile, Self.queues(file, voice: voice),
                           message.id.peerId.isSecretChat || !message.attributes.contains(where: { $0 is AutoclearTimeoutMessageAttribute }) else { return nil }
@@ -87,24 +94,14 @@ public class APChatController: APController {
     public let chatLocationInput: ChatLocationInput
     public let messages: [Message]
 
-    public init(context: any AccountContextProtocol, chatLocationInput: ChatLocationInput, isScheduled: Bool, index: MessageIndex?, streamable: Bool, baseRate: Double = 1, volume: Float = 1, messages: [Message] = [], voice: Bool = false) {
+    public init(context: any AccountContextProtocol, chatLocationInput: ChatLocationInput, isScheduled: Bool, index: MessageIndex?, baseRate: Double = 1, volume: Float = 1, messages: [Message] = [], voice: Bool = false) {
         self.chatLocationInput = chatLocationInput
         self.messages = messages
-        super.init(context: context, source: .chat(chatLocationInput, isScheduled: isScheduled, index, messages, voice: voice), streamable: streamable, baseRate: baseRate, volume: volume)
+        super.init(context: context, source: .chat(chatLocationInput, isScheduled: isScheduled, index, messages, voice: voice), streamable: !voice, baseRate: baseRate, volume: volume)
     }
 }
 
-public final class APChatMusicController: APChatController {
-    public init(context: any AccountContextProtocol, chatLocationInput: ChatLocationInput, isScheduled: Bool, index: MessageIndex?, baseRate: Double = 1, volume: Float = 1, messages: [Message] = []) {
-        super.init(context: context, chatLocationInput: chatLocationInput, isScheduled: isScheduled, index: index, streamable: true, baseRate: baseRate, volume: volume, messages: messages)
-    }
-}
-
-public final class APChatVoiceController: APChatController {
-    public init(context: any AccountContextProtocol, chatLocationInput: ChatLocationInput, isScheduled: Bool, index: MessageIndex?, baseRate: Double = 1, volume: Float = 1) {
-        super.init(context: context, chatLocationInput: chatLocationInput, isScheduled: isScheduled, index: index, streamable: false, baseRate: baseRate, volume: volume, voice: true)
-    }
-}
+public final class APChatMusicController: APChatController {}
 
 public final class APSingleResourceController: APController {
     public let wrapper: APSingleWrapper

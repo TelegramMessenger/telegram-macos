@@ -44,7 +44,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         },
         recall: { [weak session] in
             guard let session else { return }
-            _ = (phoneCall(account: session.account, sharedContext: sharedContext, window: session.window, peerId: session.peerId, ignoreSame: true) |> deliverOnMainQueue).startStandalone(next: { callScreen($0) })
+            _ = (phoneCall(account: session.account, sharedContext: sharedContext, window: session.window, peerId: session.peerId, ignoreSame: true, isVideo: session.isVideo) |> deliverOnMainQueue).startStandalone(next: { callScreen($0) })
         },
         acceptcall: { [weak session] in
             if let session { Analytics.shared.send(AnalyticsEvents.callAccept(video: session.isVideo)) }

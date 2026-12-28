@@ -27,9 +27,7 @@ final class DatabaseUpgradeOverlayTests: XCTestCase {
 
     private func texts(_ view: LoomView) -> [String] {
         view.updateNow()
-        var texts: [String] = []
-        view.runtime.root.forEachDescendant { if $0.kind == .text, !$0.style.text.isEmpty { texts.append($0.style.text) } }
-        return texts
+        return view.elements(where: { $0.kind == .text && !$0.style.text.isEmpty }).map(\.style.text)
     }
 
     func testTheProgressIsShownInOneOverlayUntilTheUpgradeIsDone() throws {

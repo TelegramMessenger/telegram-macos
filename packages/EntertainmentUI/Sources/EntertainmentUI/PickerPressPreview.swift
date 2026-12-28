@@ -43,9 +43,9 @@ final class PickerPressPreview: QuickPreviewSource {
     func media(at point: NSPoint) -> String? { hit(at: point) { $0 } }
 
     private func hit<T>(at point: NSPoint, resolve: (String) -> T?) -> T? {
-        guard let view, let plan else { return nil }
+        guard let view, let plan, let root = view.elements(where: { _ in true }, limit: 1).first else { return nil }
         return pickerHit(
-            at: view.convert(point, from: nil), visible: view.visibleRect, root: view.runtime.root,
+            at: view.convert(point, from: nil), visible: view.visibleRect, root: root,
             cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
             mediaKey: { $0.kind == .media ? $0.style.image : nil }, frame: view.rect(of:),
             children: \.children, resolve: resolve

@@ -305,12 +305,6 @@ final class ArgumentFormattingTests: XCTestCase {
         return String(decoding: formatted, as: UTF16.self)
     }
 
-    private func englishCatalog() throws -> [String: String] {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Telegram-Mac/en.lproj/Localizable.strings").standardizedFileURL
-        let data = try Data(contentsOf: url)
-        return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String])
-    }
-
     func testReplacementAtScalarBoundariesPreservesBytesAndCapturedOffsets() {
         let cases = [
             "%@\u{301} after", "👨🏾‍💻 %@\u{fe0f}", "\u{600}%@!", "🇨🇦\r\n%2$@\u{301} %1$@\u{301}",

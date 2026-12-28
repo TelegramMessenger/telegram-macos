@@ -11,6 +11,15 @@ import requirements
 
 @unittest.skipUnless(sys.platform == "linux" and shutil.which("pkg-config"), "requires Linux and pkg-config")
 class LinuxRequirementsTests(unittest.TestCase):
+    def test_preflight_requires_nm_only_on_linux_with_prebuilt_libraries(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"PATH": folder}):
+            for system in ("Linux", "Windows", "Darwin"):
+                with self.subTest(system=system):
+                    with self.assertRaises(SystemExit) as error:
+                        requirements.check(Path(folder), system, None, (), ())
+                    missing = [line for line in str(error.exception).splitlines() if line.startswith("- missing programs:")]
+                    self.assertEqual(missing, ["- missing programs: cc, nm"] if system == "Linux" else [])
+
     def test_pkg_config_checks_available_libraries_together(self):
         libraries = {"a": ("liba", "a"), "b": ("libb", "b")}
         with patch.object(requirements.shutil, "which", return_value="/bin/tool"), \
@@ -41,8 +50,9 @@ class LinuxRequirementsTests(unittest.TestCase):
 
 class CheckoutTests(unittest.TestCase):
     paths = ("packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift",
-             "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml",
+             "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat",
              "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls",
+             "submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml",
              "submodules/telegram-ios/submodules/.keep", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt")
 
     def check(self, system, absent=(), calls=False):
@@ -63,6 +73,16 @@ class CheckoutTests(unittest.TestCase):
             for absent in ((), ("submodules/tlottie",), ("submodules/tinyasr",), ("submodules/tlottie", "submodules/tinyasr")):
                 with self.subTest(system=system, absent=absent):
                     self.assertEqual(self.check(system, absent), self.expected(absent if system != "Darwin" else ()))
+
+    def test_staged_engine_still_needs_the_native_helpers_toolchain(self):
+        missing = ("submodules/telegram-ios/third-party/mtproto-engine",)
+        for system in ("Linux", "Windows"):
+            with self.subTest(system=system):
+                problems = self.check(system, missing)
+                self.assertEqual(len(problems), 1)
+                self.assertIn("git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine", problems[0])
+                self.assertTrue(any(requirements.TELEGRAM_IOS in p for p in self.check(system, ("submodules/telegram-ios",))))
+        self.assertEqual(self.check("Darwin", missing), [])
 
     def test_existing_checkout_diagnostics(self):
         absent = ("packages/Loom", "third-party/widget-sandbox")
@@ -103,6 +123,17 @@ class WindowsCheckoutLinkTests(unittest.TestCase):
         self.assertEqual([p for p in requirements.checkout_problems(self.root, "Windows", True, False, False) if "Git checked out Swift symlinks" in p], [])
         link.unlink()
         self.assertEqual([p for p in requirements.checkout_problems(self.root, "Windows", True, False, False) if "Git checked out Swift symlinks" in p], [])
+
+    def test_multiple_placeholders_and_materialized_files_keep_their_own_targets(self):
+        names = [f"packages/Example/Sources/{name}.swift" for name in ("a", "b", "c", "d")]
+        self.link(names[0], b"first.swift")
+        self.link(names[1], b"other.swift").write_bytes(b"first.swift")
+        self.link(names[2], b"longer\nname.swift")
+        self.link(names[3], b"first.swift")
+        problems = requirements.windows_link_problems(self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(", ".join((names[0], names[2], names[3])), problems[0])
+        self.assertNotIn(names[1], problems[0])
 
     def test_test_only_and_generated_sources_do_not_block_app(self):
         self.link("packages/Example/Tests/ExampleTests/Bootstrap.swift")

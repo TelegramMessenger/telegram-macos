@@ -17,6 +17,7 @@ pub struct Matches<'a> {
     offset: usize,
     handled: usize,
     failed_string: bool,
+    utf8: bool,
 }
 
 impl<'a> Matches<'a> {
@@ -26,6 +27,17 @@ impl<'a> Matches<'a> {
             offset: 0,
             handled: 0,
             failed_string: false,
+            utf8: false,
+        }
+    }
+
+    pub fn new_utf8(text: &'a str) -> Self {
+        Self {
+            text,
+            offset: 0,
+            handled: 0,
+            failed_string: false,
+            utf8: true,
         }
     }
 }
@@ -83,6 +95,30 @@ fn string_end(text: &[u8], start: usize) -> Option<usize> {
         index = place + 2;
     }
     Some(text.len())
+}
+
+enum StringEnd {
+    Found(usize),
+    BadEscape,
+    TrailingSlash,
+}
+
+fn string_end_utf8(text: &str, start: usize) -> StringEnd {
+    let mut chars = text[start + 1..].char_indices();
+    while let Some((offset, ch)) = chars.next() {
+        match ch {
+            '"' => return StringEnd::Found(start + 1 + offset + 1),
+            '\\' => match chars.next() {
+                None => return StringEnd::TrailingSlash,
+                Some((_, '\n' | '\r' | '\u{0085}' | '\u{2028}' | '\u{2029}')) => {
+                    return StringEnd::BadEscape;
+                }
+                Some(_) => {}
+            },
+            _ => {}
+        }
+    }
+    StringEnd::Found(text.len())
 }
 
 fn literal(text: &str, from: usize, paren: usize) -> Option<Literal<'_>> {
@@ -198,9 +234,15 @@ impl<'a> Iterator for Matches<'a> {
             let found = match bytes[from] {
                 b'"' => {
                     if !self.failed_string {
-                        match string_end(bytes, from) {
-                            Some(end) => self.offset = end,
-                            None => self.failed_string = true,
+                        let end = if self.utf8 {
+                            string_end_utf8(self.text, from)
+                        } else {
+                            string_end(bytes, from).map_or(StringEnd::TrailingSlash, StringEnd::Found)
+                        };
+                        match end {
+                            StringEnd::Found(end) => self.offset = end,
+                            StringEnd::BadEscape => {}
+                            StringEnd::TrailingSlash => self.failed_string = true,
                         }
                     }
                     None

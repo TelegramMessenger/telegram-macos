@@ -88,34 +88,19 @@ struct EditVideoRenderSpec {
     var trimStart: Double
     var trimEnd: Double
     var isMuted: Bool
-    var tools: [EditVideoTool: Int]
-    var tint: EditVideoTint
-    var orientation: EditVideoOrientation
+    var tools: [EditVideoTool: Int] = [:]
+    var tint = EditVideoTint()
+    var orientation = EditVideoOrientation.up
     var crop: CGRect?
     var overlay: LoomPixelImage?
-    var overlayAtTime: ((Double) -> LoomPixelImage?)?
     var quality: EditVideoQuality?
-
-    init(url: URL, trimStart: Double, trimEnd: Double, isMuted: Bool, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, overlay: LoomPixelImage? = nil, quality: EditVideoQuality? = nil, overlayAtTime: ((Double) -> LoomPixelImage?)? = nil) {
-        self.url = url
-        self.trimStart = trimStart
-        self.trimEnd = trimEnd
-        self.isMuted = isMuted
-        self.tools = tools
-        self.tint = tint
-        self.orientation = orientation
-        self.crop = crop
-        self.overlay = overlay
-        self.overlayAtTime = overlayAtTime
-        self.quality = quality
-    }
 
     var hasAdjustments: Bool {
         return tools.values.contains(where: { $0 != 0 }) || !tint.isDefault
     }
 
     var needsRender: Bool {
-        return hasAdjustments || orientation != .up || crop != nil || overlay != nil || overlayAtTime != nil || quality != nil
+        return hasAdjustments || orientation != .up || crop != nil || overlay != nil || quality != nil
     }
 }
 
@@ -196,9 +181,9 @@ enum EditVideoRenderer {
         return CGSize(width: width, height: height)
     }
 
-    static func render(_ source: PlatformPicture, spec: EditVideoRenderSpec, enhance: PlatformPictureEnhancer?, outputSize: CGSize?, time: Double = 0) -> PlatformPicture {
+    static func render(_ source: PlatformPicture, spec: EditVideoRenderSpec, enhance: PlatformPictureEnhancer?, outputSize: CGSize?) -> PlatformPicture {
         var image = adjust(source, tools: spec.tools, tint: spec.tint, enhance: enhance)
-        if let overlay = spec.overlayAtTime?(time) ?? spec.overlay {
+        if let overlay = spec.overlay {
             let extent = image.extent
             let overlayImage = picture(overlay)
             let scaled = overlayImage.transformed(by: AffineTransform(m11: extent.width / overlayImage.extent.width, m12: 0, m21: 0, m22: extent.height / overlayImage.extent.height, tX: extent.minX, tY: extent.minY))
@@ -223,9 +208,9 @@ enum EditVideoRenderer {
     static func videoComposition(for source: PlatformMediaSource, spec: EditVideoRenderSpec, renderSize: CGSize, preview: Bool = false) -> PlatformVideoComposition? {
         guard let media = Platform.current.mediaEditing else { return nil }
         let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhancer(for: source, at: preview ? spec.trimStart : 0) : nil
-        let fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil || spec.overlayAtTime != nil)
-        return media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) {
-            render($0, spec: spec, enhance: enhance, outputSize: preview ? nil : renderSize, time: $1)
+        let fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil)
+        return media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) { picture, _ in
+            render(picture, spec: spec, enhance: enhance, outputSize: preview ? nil : renderSize)
         }
     }
 }

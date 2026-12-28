@@ -91,6 +91,6 @@ impl<'a> Painter<'a> {
         .map(|value| if value == 0.0 { 0 } else { value.to_bits() });
         let key = TileKey { owner, size: size_in_pixels, coordinates };
         let pixels = self.tile_pixels(key, content, view, user)?;
-        Texture::new(pixels, scaled(step, tile.low).followed_by(&matrix), opacity, true).map(Shade::Texture)
+        Texture::new(pixels, scaled(step, tile.low).followed_by(&matrix), opacity, true, true).map(Shade::Texture)
     }
 }

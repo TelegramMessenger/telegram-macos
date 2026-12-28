@@ -137,7 +137,7 @@ public final class NotificationListener {
                         }
                         return notificationResources(paths, lockedValue: [], initiallyLocked: screenIsLocked, screenLocked: screenLocked) |> mapToSignal { paths, locked in
                             combineLatest(settings, account.postbox.transaction { transaction in
-                                Set(sources.flatMap { source in source.messages.filter { !isReadOrDeleted($0.id, transaction: transaction) }.map(source.key) })
+                                Set(sources.flatMap { source in source.messages.filter { !isReadOrDeleted($0.id, isUnseenReaction: source.isUnseenReaction, transaction: transaction) }.map(source.key) })
                             }) |> map { settings, unread in ((sources, images, settings, accountPeer, presentations.filter { unread.contains($0.key) }, paths), locked) }
                         }
                     }

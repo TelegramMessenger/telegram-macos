@@ -1,6 +1,5 @@
 import LoomCore
 import Postbox
-import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import SettingsRules
@@ -157,18 +156,19 @@ final class PrivacyRulesTests: XCTestCase {
 
     func testTheSummaryListsEveryRuleAndEveryMessageMode() throws {
         let summary = try XCTUnwrap(settings(contacts(listed(1), listed(2, 3), premium: true), calls: everyone).loomRecord.record)
-        let rule: Value = ["mode": "contacts", "allowed": [1], "denied": [1, 1], "premium": true]
+        let rule: Value = ["mode": "contacts", "allowed": [1], "denied": [1, 1], "premium": true, "bots": false]
         for kind in SelectivePrivacySettingsKind.allCases { XCTAssertEqual(summary[kind.rawValue], rule) }
+        XCTAssertEqual(settings(nobody(bots: true), calls: everyone).loomRecord.record?["gifts"], ["mode": "nobody", "allowed": [], "premium": false, "bots": true])
+        XCTAssertEqual(settings(contacts(bots: true), calls: everyone).loomRecord.record?["gifts"], ["mode": "contacts", "allowed": [], "denied": [], "premium": false, "bots": true])
         let contacts: Value = ["mode": "contacts", "price": 0, "nanos": 0], everyone: Value = ["mode": "everyone", "price": 0, "nanos": 0], paid: Value = ["mode": "paid", "price": 25, "nanos": 0]
         XCTAssertEqual(summary["messages"], contacts)
         XCTAssertEqual([.everybody, .paidMessages(StarsAmount(value: 25, nanos: 0))].map { (mode: GlobalPrivacySettings.NonContactChatsPrivacy) in mode.loomSelection }, [everyone, paid])
     }
 
-    func testFeeExceptionsAreSentWhenTheyDiffer() {
-        var fees = PrivacyFeeExceptions(contacts(listed(1)))
-        XCTAssertNil(fees.settings)
-        fees.peers = listed(1, 2)
-        XCTAssertEqual(fees.settings, contacts(listed(1, 2)))
-        XCTAssertEqual(PrivacyFeeExceptions(nobody(listed(1))).peers, [:])
+    func testOnlyTheOwnChangesOfTheFeeExceptionsAreSent() {
+        var fees = PrivacyFeeExceptions(contacts(listed(1, 2)))
+        XCTAssertNil(fees.settings(over: contacts(listed(1, 3))))
+        fees.peers = listed(1, 4)
+        XCTAssertEqual([listed(1, 2, 3), listed(1, 4), listed(2)].map { fees.settings(over: contacts($0)) }, [contacts(listed(1, 3, 4)), nil, contacts(listed(4))])
     }
 }

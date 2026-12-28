@@ -18,12 +18,6 @@ final class CodeHighlightProcessTests: XCTestCase {
         try FileManager.default.removeItem(at: directory)
     }
 
-    private func bundledGrammarsURL() -> URL {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 5 { root.deleteLastPathComponent() }
-        return root.appendingPathComponent("submodules/libprisma/libprisma/grammars.dat")
-    }
-
     private func installRunner(withGrammars: Bool) throws {
         let program = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent(IsolatedHelper.codeHighlight.name)
         try FileManager.default.copyItem(at: program, to: directory.appendingPathComponent(IsolatedHelper.codeHighlight.name))

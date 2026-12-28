@@ -21,9 +21,12 @@ func channelMemberOrder(row) {
     return priority * memberDateRange + within
 }
 
+func memberStatusKey(row, facts) = row.botAccess == nil ? "Peer.Status.recently"
+    : row.botAccess || (facts.highlightAdmins && row.role != "member") ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess"
+
 component SidebarMember(row, facts) {
     let seen = row.botAccess == nil && row.presence != nil ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], facts.now ?? 0, facts.timeDifference ?? 0) : nil
-    let status = row.botAccess == nil ? "Peer.Status.recently" : (row.botAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
+    let status = memberStatusKey(row, facts)
     let rank = row.rank ?? (row.role == "member" ? "" : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
     let mark = peerStatus.markWidth(row, false)
     RowBackdrop(variant: .detail, height: 64, press: "highlight") {
@@ -31,6 +34,8 @@ component SidebarMember(row, facts) {
             Picture(name: row.avatar).frame(width: 51, height: 51).margin(trailing: 16)
             VStack(spacing: 0, alignment: .leading) {
                 HStack(spacing: 2, alignment: .center) {
+                    let verification = peerStatus.markWidth(row, true)
+                    if verification { Media("peerStatus:" + row.id + ":left").frame(width: verification, height: 16).id("sidebarVerification:" + row.id) }
                     TintedLabel(text: row.title, font: 14, ink: facts.text, weight: "semibold").lineLimit(1)
                     if mark { Media("peerStatus:" + row.id).frame(width: mark, height: 16) }
                 }.frame(height: 22)

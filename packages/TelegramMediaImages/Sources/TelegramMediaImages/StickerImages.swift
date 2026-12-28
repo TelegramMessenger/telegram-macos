@@ -29,15 +29,14 @@ func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRende
     let image = data.fullSizeComplete ? data.fullSizeData.flatMap { isolatedCGImage(data: $0, sourceIdentity: data.fullSizeIdentity) } : nil
     let thumbnail = image == nil ? data.thumbnailData.flatMap { isolatedCGImage(data: $0, sourceIdentity: data.thumbnailIdentity) }.flatMap { blurredStickerThumbnail($0) } : nil
     let rect = arguments.centered(arguments.imageSize, scale: scale)
-    var drawing = LoomPictureDrawing(size: arguments.drawingSize, scale: scale.isZero ? System.backingScale : scale)
-    drawing.isHighQuality = image != nil
-    if case let .color(color)? = arguments.emptyColor { drawing.fill(arguments.drawingRect, color) }
-    if let image {
-        drawing.draw(image, in: rect, quality: .medium)
-    } else if let thumbnail {
-        drawing.draw(thumbnail, in: stickerThumbnailRect(thumbnail, in: rect), quality: .low, blend: arguments.emptyColor == nil ? .copy : .normal)
+    return arguments.picture(scale: scale, isHighQuality: image != nil) { drawing in
+        if case let .color(color)? = arguments.emptyColor { drawing.fill(arguments.drawingRect, color) }
+        if let image {
+            drawing.draw(image, in: rect, quality: .medium)
+        } else if let thumbnail {
+            drawing.draw(thumbnail, in: stickerThumbnailRect(thumbnail, in: rect), quality: .low, blend: arguments.emptyColor == nil ? .copy : .normal)
+        }
     }
-    return drawing.render()
 }
 
 public func chatMessageDiceSticker(postbox: Postbox, file: TelegramMediaFile, emoji: String, value: String, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {

@@ -86,6 +86,16 @@ test "a topic search that matches nothing says so" {
     expect(!element("topics_empty").exists && element("topic_1").exists)
 }
 
+test "a plain search finds a forum topic with a separate accent" {
+    set(forum: "40", forumGeneration: 1, topicReply: ["ready": true, "generation": 1, "peer": "40",
+        "items": [["id": "1", "title": "Café", "icon": "", "avatar": "t1"]]])
+    handle("change", args: ["topicReply"])
+    expect(element("topic_1").exists)
+    handle("queryChanged", args: ["cafe"])
+    expect(element("topic_1").exists)
+    expect(!element("topics_empty").exists)
+}
+
 test "the account switcher lists the active account first and offers another while there is room" {
     set(mode: "accounts")
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil,
@@ -200,4 +210,17 @@ test "Return waits for the chats of the typed text" {
     handle("change", args: ["list"])
     handle("change", args: ["list"])
     expectCall("navigate.pushChat", args: ["2", "bob"], count: 1)
+}
+
+test "Clearing and retyping the same name cancels a pending Return" {
+    type("search", "al")
+    handle("key", args: ["return"])
+    set(query: "")
+    handle("queryChanged", args: [""])
+    type("search", "al")
+    set(list: [...list, "query": "al", "complete": false, "peers": [["id": "1", "peerId": "1", "title": "Alice"]]])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", count: 0)
+    handle("key", args: ["return"])
+    expectCall("navigate.pushChat", args: ["1", "al"], count: 1)
 }

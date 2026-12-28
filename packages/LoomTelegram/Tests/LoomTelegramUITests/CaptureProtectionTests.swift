@@ -26,11 +26,9 @@ final class CaptureProtectionTests: WindowTestCase {
         VStack { Rect().background("accent").frame(width: 40, height: 40).preventsCapture(p).id("r") }
         """)
         let mask = try waitForMask(try layer(view, "r"))
-        view.runtime.set("p", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("p", .bool(false))
         XCTAssertNil(try layer(view, "r").mask)
-        view.runtime.set("p", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("p", .bool(true))
         XCTAssertTrue(try layer(view, "r").mask === mask)
     }
 
@@ -39,8 +37,7 @@ final class CaptureProtectionTests: WindowTestCase {
         state p = true
         VStack { Rect().background("accent").frame(width: 40, height: 40).preventsCapture(p).id("r") }
         """)
-        view.runtime.set("p", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("p", .bool(false))
         LoomCaptureMask.drainForTesting()
         let drained = expectation(description: "capture mask delivery drained")
         DispatchQueue.main.async { drained.fulfill() }
@@ -66,15 +63,12 @@ final class CaptureProtectionTests: WindowTestCase {
         """)
         XCTAssertNil(try layer(view, "r").mask)
         autoreleasepool { CATransaction.flush() }
-        view.runtime.set("p", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("p", .bool(true))
         let mask = try waitForMask(try layer(view, "r"))
-        view.runtime.set("w", .int(160))
-        view.updateNow()
+        view.setAndUpdate("w", .int(160))
         XCTAssertTrue(try layer(view, "r").mask === mask)
         XCTAssertEqual(mask.frame.size, CGSize(width: 160, height: 80))
-        view.runtime.set("p", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("p", .bool(false))
         XCTAssertNil(try layer(view, "r").mask)
     }
 

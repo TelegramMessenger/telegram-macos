@@ -45,7 +45,7 @@ extension StoryInputBar {
         self.updateInputState(animated: true)
         
         if let input = arguments?.interaction.presentation.findInput(groupId) {
-            textView.set(input)
+            textView.set(input, startsHistory: true)
         }
         if let arguments = arguments {
             self.updateState(arguments.interaction.presentation, animated: false)

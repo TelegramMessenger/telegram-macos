@@ -125,7 +125,7 @@ enum ChatInputAttachMenu {
             case "editMedia": action = { chatInteraction.updateEditingMessageMedia(nil, true) }
             case "editFile": action = { chatInteraction.updateEditingMessageMedia(nil, false) }
             case "editGalleryMedia": action = { chatInteraction.updateEditingMessageMedia(FeatureFilePanelsHooks.mediaExts, true) }
-            case "editAudio": action = { chatInteraction.updateEditingMessageMedia(FeatureFilePanelsHooks.audioExts, false) }
+            case "editAudio": action = { chatInteraction.updateEditingMessageMedia(MediaFileKinds.soundExtensions, false) }
             case "editCurrentPhoto":
                 guard let image = editState?.originalMedia as? TelegramMediaImage else { return nil }
                 action = { chatInteraction.editEditingMessagePhoto(image) }
@@ -211,10 +211,7 @@ extension ChatInteraction {
             defer { presentation.end() }
             let input = current.isExcluded || current.scope?.isValid != true ? translated.excludingAnalytics : translated
             let end = input.inputText.utf16.count
-            self.applyAIEditorDraft(ChatTextInputState(inputText: input.inputText, selectionRange: end ..< end, attributes: input.attributes))
-            if send {
-                if let sendAIEditorResult = self.sendAIEditorResult { sendAIEditorResult() } else { self.sendMessage(true, nil, nil) }
-            }
+            self.applyAIEditorDraft(ChatTextInputState(inputText: input.inputText, selectionRange: end ..< end, attributes: input.attributes), send: send)
         }
         ChatInputAppActions.presentTranslation(context, Translate.detectLanguage(for: text), appAppearance.languageCode, draft, alwaysUsePeerId: editMessageId == nil ? alwaysUseAIEditorPeerId : nil, analyticsContext: analyticsContext, onUse: { apply($0, false) }, onSend: { apply($0, true) }, source: morphRegion.map { .region($0) } ?? .automatic)
     }
@@ -237,7 +234,7 @@ final class ChatInputAttachModel {
         icon.onEvent = { [weak self] name, args in
             guard let self else { return }
             switch name {
-            case "partTap": showMenu(acceptsCurrentClick: self.icon.menuView?.runtime.isHandlingDirectInput == true)
+            case "partTap": showMenu(acceptsCurrentClick: self.icon.menuView?.isHandlingDirectInput == true)
             case "partLong", "partMenu": showMenu()
             case "partDrag":
                 let delta = ChatInputButtonsLoomForward.drag(Array(args.dropFirst()))

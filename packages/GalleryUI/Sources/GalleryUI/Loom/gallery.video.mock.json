@@ -45,6 +45,8 @@
         "controlsHidden": false
       }
     },
+    "countdown": {"state": {"data": {"ad": {"title": "Channel", "text": "Sponsored text", "entities": [], "sponsorInfo": "", "authorId": 1}, "status": "paused", "isPremium": true, "adClock": 5, "adDeadline": 15, "adMinDuration": 10}, "controlsHidden": false}},
+    "countdownRefused": {"state": {"data": {"ad": {"title": "Channel", "text": "Sponsored text", "entities": [], "sponsorInfo": "", "authorId": 1}, "status": "paused", "isPremium": true, "adClock": 5, "adDeadline": 15, "adMinDuration": 10}, "controlsHidden": false}, "libraries": {"messages.setSponsoredEnabled": {"error": "failed"}}},
     "sponsor": {
       "state": {
         "data": {

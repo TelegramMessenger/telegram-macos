@@ -287,7 +287,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
         content = ChatPreviewRowContent(chrome: chrome)
         content.showsChrome = !news
         let view = chrome.view
-        view.runtime.set("previewDirectRow", .bool(true))
+        view.set("previewDirectRow", .bool(true))
         view.hostHitTest = { [weak self, weak view] point, fallback in
             let hit = fallback()
             guard let self, let view else { return hit }
@@ -530,7 +530,7 @@ private final class ChatPreviewRowContent {
             palette.images = surface.view.theme.images
             surface.view.theme = palette
         }
-        surface.view.runtime.set("replySpeech", .list([model.headerSpans, model.messageSpans].compactMap { $0.map { .string($0.spoken) } }))
+        surface.view.set("replySpeech", .list([model.headerSpans, model.messageSpans].compactMap { $0.map { .string($0.spoken) } }))
         surface.updateTextPreview(model: model, frame: bounds)
         surface.view.onEmit = { [weak item] event, _ in
             guard event == "openReply", let item, let message = item.message else { return }
@@ -646,7 +646,7 @@ private final class ChatPreviewBackdrop {
         source = nil
         images = [:]
         gradient = []
-        view.runtime.handle("showPreviewBackdrop", [.null])
+        view.dispatch("showPreviewBackdrop", [.null])
         view.updateNow()
     }
 
@@ -662,7 +662,7 @@ private final class ChatPreviewBackdrop {
         let arguments = [rect, size, duration, .bool(rotated)]
         guard !view.isHidden, arguments != gradient else { return }
         gradient = arguments
-        view.runtime.handle("placePreviewBackdropGradient", arguments)
+        view.dispatch("placePreviewBackdropGradient", arguments)
         view.updateNow()
     }
 
@@ -682,8 +682,8 @@ private final class ChatPreviewBackdrop {
                 record["assetScale"] = .double(Double(assetScale))
             }
         }
-        view.runtime.handle("showPreviewBackdrop", [.record(LoomRecord(record))])
-        if !gradient.isEmpty { view.runtime.handle("placePreviewBackdropGradient", gradient) }
+        view.dispatch("showPreviewBackdrop", [.record(LoomRecord(record))])
+        if !gradient.isEmpty { view.dispatch("placePreviewBackdropGradient", gradient) }
         view.updateNow()
     }
 }
@@ -828,7 +828,7 @@ private final class ChatPreviewInk {
 
     func concealSpoilers() {
         registry.unregister("body")
-        view.runtime.set("content", .list([]))
+        view.set("content", .list([]))
         view.updateNow()
     }
 
@@ -836,8 +836,7 @@ private final class ChatPreviewInk {
         self.layout = layout
         self.string = string
         bodyFrame.size = size
-        let filter = presentation.contentFilter
-        let textFilter = filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA)
+        let textFilter = presentation.hostTextContentFilter
         view.performPresentationUpdate {
             if view.theme.hostTextContentFilter?.id != textFilter?.id { view.theme.hostTextContentFilter = textFilter }
             updateCanvas()
@@ -868,8 +867,8 @@ private final class ChatPreviewInk {
 
     func updateFontSmoothing() {
         let smoothing = Value.bool((view.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 1) == 1)
-        guard view.runtime.value(of: "smooth") != smoothing else { return }
-        view.runtime.set("smooth", smoothing)
+        guard view.value(of: "smooth") != smoothing else { return }
+        view.set("smooth", smoothing)
         if string != nil || stamp != nil { view.updateNow() }
     }
 
@@ -882,7 +881,7 @@ private final class ChatPreviewInk {
             registry.unregister("body")
             content = .list([])
         }
-        view.runtime.set("content", content)
+        view.set("content", content)
         publishDate()
     }
 
@@ -895,19 +894,18 @@ private final class ChatPreviewInk {
             registry.unregister("date")
             content = .list([])
         }
-        view.runtime.set("dateContent", content)
+        view.set("dateContent", content)
     }
 
     private func updateCanvas() {
         let rect = ChatScreenLoomLayout.rectValue
-        let runtime = view.runtime
-        guard runtime.handle("inkGeometry", [.double(Double(bodyFrame.width)), .double(Double(bodyFrame.height)), stamp == nil ? .null : rect(stampFrame)]),
-              let canvas = ChatScreenLoomLayout.rect(runtime.value(of: "inkCanvas")),
-              let ink = ChatScreenLoomLayout.rect(runtime.value(of: "inkBounds")) else { return }
+        guard view.dispatch("inkGeometry", [.double(Double(bodyFrame.width)), .double(Double(bodyFrame.height)), stamp == nil ? .null : rect(stampFrame)]),
+              let canvas = ChatScreenLoomLayout.rect(view.value(of: "inkCanvas")),
+              let ink = ChatScreenLoomLayout.rect(view.value(of: "inkBounds")) else { return }
         inkBounds = ink
         view.frame = canvas.offsetBy(dx: bodyFrame.minX, dy: bodyFrame.minY)
-        if let stamp, let frame = runtime.value(of: "inkStampFrame") {
-            runtime.set("stamp", .record([
+        if let stamp, let frame = view.value(of: "inkStampFrame") {
+            view.set("stamp", .record([
                 "frame": frame, "date": stamp.dateFrame.map(rect) ?? .null,
                 "state": stamp.stateFrame.map(rect) ?? .null, "read": stamp.readFrame.map(rect) ?? .null,
                 "stateSource": stamp.stateImage.map { _ in .string("preview-state-\(stampRevision)") } ?? .null,
@@ -916,7 +914,7 @@ private final class ChatPreviewInk {
                 "tooltip": stamp.tooltip.map(Value.string) ?? .null
             ]))
         } else {
-            runtime.set("stamp", .null)
+            view.set("stamp", .null)
         }
     }
 }
@@ -1118,7 +1116,7 @@ final class ChatPreviewParagraph {
         codeCopies = prepared.codeCopies
         dates = prepared.dates
         if isShell {
-            view.runtime.handle("resetShellPointer")
+            view.dispatch("resetShellPointer")
             updateShellLinks(for: text)
         }
         keyboardRange = nil
@@ -1129,9 +1127,9 @@ final class ChatPreviewParagraph {
             updateKeyboardFocus(false)
         }
         view.nativeParagraphText = LoomCoreTextBackend.Label(text.value.string, font: .normal(.text))
-        view.runtime.set("copyProtected", .bool(protected))
-        view.runtime.set("selectable", .bool(selectable))
-        view.runtime.set("spoken", .string(String.spokenLabel(text.value.spoken)))
+        view.set("copyProtected", .bool(protected))
+        view.set("selectable", .bool(selectable))
+        view.set("spoken", .string(String.spokenLabel(text.value.spoken)))
         ink.updateText(prepared.layout, string: text.value.string, size: text.layoutSize)
         if selectable, let selection, let element = view.element(id: "body-ink") {
             view.setTextSelection(element, selection)
@@ -1167,7 +1165,7 @@ final class ChatPreviewParagraph {
 
     private func dateMenuEvent(at rect: CGRect?) -> PlatformInputEvent? {
         guard let window = view.window else { return nil }
-        let body = view.element(id: "body-ink").map(view.rect(of:))
+        let body = view.pageRect(id: "body-ink")
         let anchor = rect.flatMap { rect in body.map { rect.offsetBy(dx: $0.minX, dy: $0.minY) } }
         if let event = Platform.current.input.currentEvent, event.hostWindow === window, [.mouseDown, .mouseUp].contains(event.kind),
            anchor?.insetBy(dx: -2, dy: -2).contains(view.convert(event.locationInWindow, from: nil)) ?? true {
@@ -1199,9 +1197,8 @@ final class ChatPreviewParagraph {
         let positions: [Value] = links.map { target, link in
             .record(["target": .string(target), "location": .int(link.range.location)])
         }
-        let runtime = view.runtime
-        runtime.handle("orderShellLinks", [.list(positions)])
-        shellLinks = (runtime.value(of: "shellLinkOrder")?.asList ?? []).compactMap { value in
+        view.dispatch("orderShellLinks", [.list(positions)])
+        shellLinks = (view.value(of: "shellLinkOrder")?.asList ?? []).compactMap { value in
             guard let target = value.asString, let link = links[target] else { return nil }
             let label = String.spokenLabel(text.value.substring(link.range) ?? "")
             guard !label.isEmpty else { return nil }
@@ -1284,7 +1281,7 @@ final class ChatPreviewParagraph {
     }
 
     private func cursor(at point: CGPoint) -> PlatformCursorShape? {
-        guard let text, let frame = view.element(id: "body-ink").map(view.rect(of:)), frame.contains(point) else {
+        guard let text, let frame = view.pageRect(id: "body-ink"), frame.contains(point) else {
             finishHover()
             return nil
         }
@@ -1299,7 +1296,7 @@ final class ChatPreviewParagraph {
             return .pointingHand
         }
         finishHover()
-        return permitsSelection && view.runtime.value(of: "selectable")?.isTruthy == true ? .iBeam : nil
+        return permitsSelection && view.value(of: "selectable")?.isTruthy == true ? .iBeam : nil
     }
 
     private func finishHover() {
@@ -1362,23 +1359,21 @@ private final class ChatPreviewShellPointer: PointerHandler {
 
     var linkTarget: ((CGPoint) -> String?)?
 
-    func detach(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
-    func windowChanged(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
+    func detach(_ view: LoomView) { view.dispatch("resetShellPointer") }
+    func windowChanged(_ view: LoomView) { view.dispatch("resetShellPointer") }
 
     func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
-        view.runtime.handle("shellPointerDown", [.int(event.clickCount), LoomView.keyModifiers(event.modifiers)])
-        return false
+        guard linkTarget?(point) != nil else { return false }
+        return view.dispatch("shellPointerDown", [.int(event.clickCount), LoomView.keyModifiers(event.modifiers)]) && view.value(of: "shellPointerArmed")?.isTruthy == true
     }
 
     func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
-        let runtime = view.runtime
-        defer { runtime.handle("resetShellPointer") }
-        let target = runtime.value(of: "shellPointerArmed")?.isTruthy == true ? linkTarget?(point) : nil
-        guard runtime.handle("shellPointerUp", [target.map(Value.string) ?? .null]),
-              let activated = runtime.value(of: "shellReleaseTarget")?.asString,
-              let element = view.element(id: "body-ink"), let action = element.style.onLink else { return false }
-        runtime.perform(action: action, on: element, arguments: [.string(activated)], directInput: true)
-        return true
+        defer { view.dispatch("resetShellPointer") }
+        let target = view.value(of: "shellPointerArmed")?.isTruthy == true ? linkTarget?(point) : nil
+        guard view.dispatch("shellPointerUp", [target.map(Value.string) ?? .null]),
+              let activated = view.value(of: "shellReleaseTarget")?.asString,
+              let element = view.element(id: "body-ink") else { return false }
+        return view.dispatchLink(activated, on: element, directInput: true)
     }
 }
 

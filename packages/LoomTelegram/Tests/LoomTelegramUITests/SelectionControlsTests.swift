@@ -15,8 +15,7 @@ extension SelectionControlsTests {
         XCTAssertEqual(layer.track.cornerRadius, 10)
         XCTAssertEqual(layer.knob.frame, CGRect(x: 2, y: 4, width: 26, height: 16))
         XCTAssertEqual(layer.slider.position.x, 22)
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         XCTAssertEqual(layer.slider.position.x, 36)
     }
 
@@ -24,8 +23,7 @@ extension SelectionControlsTests {
         let view = try makeView("state on = false\nVStack { Switch(on: on) }")
         let layer = try XCTUnwrap(element(view) { $0.kind == .toggle }?.renderObject as? ToggleLayer)
         XCTAssertNil(layer.slider.animation(forKey: "switchPosition"))
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         let move = try XCTUnwrap(layer.slider.animation(forKey: "switchPosition") as? CASpringAnimation)
         let frequency = 2 * Double.pi / 0.47
         XCTAssertEqual(Double(move.stiffness), frequency * frequency, accuracy: 1e-6)
@@ -136,11 +134,9 @@ extension SelectionControlsTests {
         let layer = try XCTUnwrap(toggle.renderObject as? ToggleLayer)
         func rgb(_ c: CGColor?) -> [Int] { (c?.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components ?? []).prefix(3).map { Int(($0 * 255).rounded()) } }
         XCTAssertEqual(rgb(layer.track.backgroundColor), [255, 0, 0])
-        view.runtime.set("enabled", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("enabled", .bool(false))
         XCTAssertEqual(rgb(layer.track.backgroundColor), [0, 255, 0])
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         XCTAssertEqual(rgb(layer.track.backgroundColor), [0, 255, 0])
     }
 
@@ -166,8 +162,7 @@ extension SelectionControlsTests {
         XCTAssertEqual(layer.mark.opacity, 0)
         XCTAssertEqual(layer.mark.transform.m11, 0.2, accuracy: 1e-9)
         XCTAssertNil(layer.mark.animation(forKey: "transform"))
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         XCTAssertTrue(box.renderObject === layer)
         XCTAssertEqual(layer.mark.opacity, 1)
         XCTAssertTrue(CATransform3DIsIdentity(layer.mark.transform))
@@ -184,8 +179,7 @@ extension SelectionControlsTests {
         let fade = try XCTUnwrap(layer.mark.animation(forKey: "opacity") as? CABasicAnimation)
         XCTAssertEqual(fade.duration, 0.2, accuracy: 1e-9)
         XCTAssertEqual(fade.timingFunction, CAMediaTimingFunction(name: .easeOut))
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         XCTAssertEqual(layer.mark.opacity, 0)
         XCTAssertEqual(layer.mark.transform.m11, 0.2, accuracy: 1e-9)
         let back = try XCTUnwrap(layer.mark.animation(forKey: "transform") as? CASpringAnimation)
@@ -207,8 +201,7 @@ extension SelectionControlsTests {
         XCTAssertEqual(layer.bounds.size, CGSize(width: 22, height: 22))
         XCTAssertEqual(layer.opacity, 0.7, accuracy: 1e-6)
         XCTAssertFalse(Flattener.isFlattenable(e))
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         XCTAssertEqual(layer.mark.opacity, 1)
         XCTAssertEqual(view.accessibilityInfo(for: e, prefix: "").value, .state(true))
     }

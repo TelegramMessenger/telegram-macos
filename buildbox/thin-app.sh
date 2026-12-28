@@ -30,7 +30,7 @@ if [ "${TELEGRAM_VERIFIED_SOURCE_APP:-}" != "$SOURCE_APP" ]; then
     verify_loading "$SOURCE_APP"
 fi
 rm -rf "${DEST_APP:?}"
-ditto --arch "$ARCH" "$SOURCE_APP" "$DEST_APP"
+ditto --noclone --arch "$ARCH" "$SOURCE_APP" "$DEST_APP"
 
 legacy_font="Contents/PlugIns/TelegramShare.appex/Contents/Resources/fonts/SFCompactRounded-Semibold.otf"
 if [ "$ARCH" = arm64 ] && [ "$MODE" = unsigned ]; then

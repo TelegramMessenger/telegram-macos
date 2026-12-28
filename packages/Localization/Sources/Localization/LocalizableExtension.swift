@@ -3,6 +3,7 @@ import TelegramCore
 import NumberPluralization
 import Strings
 import Foundation
+import TelegramRust
 
 private func tableFromLocalization(_ value: Localization) -> LocalizedStringTable {
     let entries = value.entries
@@ -274,153 +275,71 @@ private func argumentText(_ argument: CVarArg) -> String {
     return "\(argument)"
 }
 
-@available(macOS 26.0, *)
-private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstPercent: Int, args: [CVarArg], capture: LocalizedTextRecorder?) -> String? {
-    var slots = InlineArray<8, (range: Range<String.Index>, position: Int)>(repeating: (format.startIndex..<format.startIndex, 0))
-    var count = 0
-    var start = firstPercent
-    var lastPosition = 0
-    var ordered = true
-    while start < bytes.count {
-        var typeIndex = start + 1
-        if typeIndex == bytes.count { break }
-        var position = count
-        if bytes[typeIndex] >= UInt8(ascii: "0"), bytes[typeIndex] <= UInt8(ascii: "9"),
-           typeIndex + 2 < bytes.count, bytes[typeIndex + 1] == UInt8(ascii: "$") {
-            position = Int(bytes[typeIndex] - UInt8(ascii: "0"))
-            typeIndex += 2
-        }
-        let code = bytes[typeIndex]
-        if code == UInt8(ascii: "@") || code == UInt8(ascii: "d") || code == UInt8(ascii: "f") {
-            let lower = format.utf8.index(format.startIndex, offsetBy: start)
-            let upper = format.utf8.index(format.startIndex, offsetBy: typeIndex + 1)
-            guard count < slots.count else { return nil }
-            if position < lastPosition {
-                ordered = false
-            }
-            lastPosition = position
-            slots[count] = (lower..<upper, position)
-            count += 1
-            start = typeIndex + 1
-        } else {
-            guard code < 128, !(UInt8(ascii: "0")...UInt8(ascii: "9")).contains(code) else { return nil }
-            start = typeIndex
-        }
-        while start < bytes.count && bytes[start] != UInt8(ascii: "%") {
-            start += 1
-        }
-    }
-    guard count > 0 else { return format }
-    let args = args.count < count ? sharedArguments(args, in: format) : args
-    var result = ""
-    let offset = args.count - count
-    var cursor = format.startIndex
-    for index in 0..<count {
-        let slot = slots[index]
-        let range = slot.range
-        var argument = index
-        if !ordered {
-            argument = 0
-            for other in 0..<count {
-                if (slots[other].position, other) < (slot.position, index) {
-                    argument += 1
-                }
-            }
-        }
-        let value = offset < 0 ? "" : argumentText(args[offset + argument])
-        if index == 0, count > 1 {
-            result.reserveCapacity(bytes.count + value.utf8.count - 2)
-        }
-        if cursor < range.lowerBound {
-            if count == 1 {
-                result = String(format[..<range.lowerBound])
-            } else {
-                result.append(contentsOf: format[cursor..<range.lowerBound])
-            }
-        }
-        if let capture, capture.range == nil, !capture.value.isEmpty, value == capture.value {
-            capture.range = NSRange(location: result.utf16.count, length: value.utf16.count)
-        }
-        result.append(value)
-        cursor = range.upperBound
-    }
-    if cursor < format.endIndex {
-        result.append(contentsOf: format[cursor...])
-    }
-    return result
+@inline(__always)
+private func appendLE32(_ value: Int, to buffer: inout [UInt8]) {
+    let bits = UInt32(value)
+    buffer.append(UInt8(truncatingIfNeeded: bits))
+    buffer.append(UInt8(truncatingIfNeeded: bits >> 8))
+    buffer.append(UInt8(truncatingIfNeeded: bits >> 16))
+    buffer.append(UInt8(truncatingIfNeeded: bits >> 24))
 }
 
-private func sharedArguments(_ args: [CVarArg], in format: String) -> [CVarArg] {
-    let positions = scanArgumentRanges(format).map { $0.2 }.sorted(), distinct = Set(positions).sorted()
-    let values = Dictionary(uniqueKeysWithValues: zip(distinct, args.suffix(distinct.count)))
-    return positions.compactMap { values[$0] }
+@inline(__always)
+private func readLE32(_ bytes: [UInt8], at offset: Int) -> Int {
+    Int(UInt32(bytes[offset]) | (UInt32(bytes[offset + 1]) << 8) | (UInt32(bytes[offset + 2]) << 16) | (UInt32(bytes[offset + 3]) << 24))
+}
+
+@inline(__always)
+private func hasPercent(_ text: String) -> Bool {
+    if #available(macOS 26.0, *), text.isContiguousUTF8 {
+        let bytes = text.utf8Span.span
+        for index in 0..<bytes.count where bytes[index] == UInt8(ascii: "%") {
+            return true
+        }
+        return false
+    }
+    return text.utf8.contains(UInt8(ascii: "%"))
 }
 
 internal func applyArguments(_ format: String, _ args: [CVarArg], capture: LocalizedTextRecorder? = nil) -> String {
     capture?.range = nil
-    if #available(macOS 26.0, *), format.isContiguousUTF8 {
-        let bytes = format.utf8Span.span
-        var index = 0
-        while index < bytes.count {
-            if bytes[index] == UInt8(ascii: "%") {
-                return applyInlineArguments(format, bytes, firstPercent: index, args: args, capture: capture)
-                    ?? applyCachedArguments(format, source: format as NSString, args, capture: capture)
-            }
-            index += 1
+    guard hasPercent(format) else { return format }
+    let wanted = capture?.value ?? ""
+    var input: [UInt8] = []
+    input.reserveCapacity(12 + format.utf8.count + wanted.utf8.count + args.count * 16)
+    appendLE32(format.utf8.count, to: &input)
+    appendLE32(wanted.utf8.count, to: &input)
+    appendLE32(args.count, to: &input)
+    input.append(contentsOf: format.utf8)
+    input.append(contentsOf: wanted.utf8)
+    for arg in args {
+        let text = argumentText(arg)
+        appendLE32(text.utf8.count, to: &input)
+        input.append(contentsOf: text.utf8)
+    }
+    var output = [UInt8](repeating: 0, count: max(64, 16 + input.count))
+    guard telegram_localized_format(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE else {
+        return format
+    }
+    let length = readLE32(output, at: 0)
+    if 16 + length > output.count {
+        output = [UInt8](repeating: 0, count: 16 + length)
+        guard telegram_localized_format(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE else {
+            return format
         }
-        return format
     }
-    let source = format as NSString
-    if source.range(of: "%", options: .literal).location == NSNotFound {
-        return format
+    if let capture, readLE32(output, at: 4) != 0 {
+        capture.range = NSRange(location: readLE32(output, at: 8), length: readLE32(output, at: 12))
     }
-    return applyCachedArguments(format, source: source, args, capture: capture)
+    return String(decoding: output[16..<(16 + length)], as: UTF8.self)
 }
 
-private func applyCachedArguments(_ format: String, source: NSString, _ args: [CVarArg], capture: LocalizedTextRecorder?) -> String {
-    let layout = argumentLayout(source)
-    guard !layout.isEmpty else { return format }
-    if layout.count == 1 {
-        let value = args.last.map(argumentText) ?? ""
-        let range = layout[0].range
-        if let capture, !capture.value.isEmpty, value == capture.value {
-            capture.range = NSRange(location: range.location, length: value.utf16.count)
-        }
-        if #available(macOS 10.15, *), format.isContiguousUTF8, let bounds = Range(range, in: format) {
-            var result = format
-            result.replaceSubrange(bounds, with: value)
-            return result
-        }
-        return source.replacingCharacters(in: range, with: value)
-    }
-    func appendLiteral(_ slice: NSRange, to result: inout String) {
-        if #available(macOS 10.15, *), format.isContiguousUTF8, let bounds = Range(slice, in: format) {
-            result.append(contentsOf: format[bounds])
-        } else {
-            result.append(source.substring(with: slice))
-        }
-    }
-    var result = ""
-    result.reserveCapacity(format.utf8.count)
-    let args = args.count < layout.count ? sharedArguments(args, in: format) : args
-    let offset = args.count - layout.count
-    var cursor = 0
-    for slot in layout {
-        let range = slot.range
-        if cursor < range.location {
-            appendLiteral(NSRange(location: cursor, length: range.location - cursor), to: &result)
-        }
-        let value = offset < 0 ? "" : argumentText(args[offset + slot.index])
-        if let capture, capture.range == nil, !capture.value.isEmpty, value == capture.value {
-            capture.range = NSRange(location: result.utf16.count, length: value.utf16.count)
-        }
-        result.append(value)
-        cursor = NSMaxRange(range)
-    }
-    if cursor < source.length {
-        appendLiteral(NSRange(location: cursor, length: source.length - cursor), to: &result)
-    }
-    return result
+private func placeholderCount(_ format: String) -> Int {
+    guard hasPercent(format) else { return 0 }
+    let utf8 = Array(format.utf8)
+    var out = [UInt8](repeating: 0, count: 4)
+    guard telegram_localized_format(1, utf8, utf8.count, &out, 4) == TELEGRAM_RUST_DONE else { return 0 }
+    return readLE32(out, at: 0)
 }
 
 @inline(__always)
@@ -461,7 +380,7 @@ private func resolveFormat(
     func text(for form: PluralizationForm) -> String? {
         let value = _LocalizedStringFor(baseKey + form.name, asciiHash: pluralHashes?.hash(for: form), primary: primary, secondary: secondary, returnNilIfMissing: true)
         guard form == .one, count32 != 1, let singular = value, let general = _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary) else { return value }
-        let omitsCount = argumentLayout(singular as NSString).count < argumentLayout(general as NSString).count
+        let omitsCount = placeholderCount(singular) < placeholderCount(general)
         return omitsCount ? nil : singular
     }
     if let value = text(for: pluralForm) { return value }
@@ -473,88 +392,6 @@ private func resolveFormat(
 }
 
 private let argumentRegex = try! NSRegularExpression(pattern: "(%(((\\d+)\\$)?)([0-9])%(((\\d+)\\$)?)([@df]))|(%(((\\d+)\\$)?)([@df]))", options: [])
-private let argumentLayoutLock = NSLock()
-private var argumentLayoutCache: [NSString: [ArgumentSlot]] = [:]
-private var largeArgumentLayouts: [(key: NSString, bytes: Int)] = []
-private var largeArgumentLayoutBytes = 0
-
-private struct ArgumentSlot {
-    let range: NSRange
-    var index: Int
-}
-
-@inline(never)
-private func simpleArgumentRanges(_ value: NSString) -> [(Int, NSRange, Int)]? {
-    let length = value.length
-    guard length <= 1024 else { return nil }
-    let digits = UInt16(UInt8(ascii: "0"))...UInt16(UInt8(ascii: "9"))
-    var result: [(Int, NSRange, Int)] = []
-    var start = 0
-    while start < length - 1 {
-        let percent = value.range(of: "%", options: .literal, range: NSRange(location: start, length: length - start)).location
-        guard percent != NSNotFound, percent + 1 < length else { break }
-        var end = percent + 1
-        var position = result.count
-        var code = value.character(at: end)
-        if digits.contains(code) {
-            position = 0
-            repeat {
-                guard end - percent <= 9 else { return nil }
-                position = position * 10 + Int(code - digits.lowerBound)
-                end += 1
-                guard end < length else { return nil }
-                code = value.character(at: end)
-            } while digits.contains(code)
-            guard code == UInt8(ascii: "$"), end + 1 < length else { return nil }
-            end += 1
-            code = value.character(at: end)
-        }
-        if code == UInt8(ascii: "@") || code == UInt8(ascii: "d") || code == UInt8(ascii: "f") {
-            start = end + 1
-            result.append((result.count, NSRange(location: percent, length: start - percent), position))
-        } else {
-            guard code < 128, end == percent + 1 else { return nil }
-            start = end
-        }
-    }
-    return result
-}
-
-private func argumentLayout(_ value: NSString) -> [ArgumentSlot] {
-    argumentLayoutLock.lock()
-    if let cached = argumentLayoutCache[value] {
-        argumentLayoutLock.unlock()
-        return cached
-    }
-    argumentLayoutLock.unlock()
-    let ranges = simpleArgumentRanges(value) ?? scanArgumentRanges(value as String)
-    var result = ranges.map { ArgumentSlot(range: $0.1, index: $0.0) }
-    if ranges.indices.dropFirst().contains(where: { ranges[$0 - 1].2 > ranges[$0].2 }) {
-        for (index, match) in ranges.sorted(by: { $0.2 < $1.2 }).enumerated() {
-            result[match.0].index = index
-        }
-    }
-    let estimatedBytes = value.length * MemoryLayout<UInt16>.stride + result.count * MemoryLayout<ArgumentSlot>.stride
-    let largeLayoutBudget = 128 * 1024
-    guard estimatedBytes <= largeLayoutBudget else { return result }
-    argumentLayoutLock.lock()
-    if argumentLayoutCache.count >= 4096 {
-        argumentLayoutCache.removeAll()
-        largeArgumentLayouts.removeAll()
-        largeArgumentLayoutBytes = 0
-    }
-    if argumentLayoutCache.updateValue(result, forKey: value) == nil, estimatedBytes > 1024 {
-        largeArgumentLayouts.append((value, estimatedBytes))
-        largeArgumentLayoutBytes += estimatedBytes
-        while largeArgumentLayoutBytes > largeLayoutBudget {
-            let oldest = largeArgumentLayouts.removeFirst()
-            largeArgumentLayoutBytes -= oldest.bytes
-            argumentLayoutCache.removeValue(forKey: oldest.key)
-        }
-    }
-    argumentLayoutLock.unlock()
-    return result
-}
 
 internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
     var result: [(Int, NSRange, Int)] = []

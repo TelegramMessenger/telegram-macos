@@ -417,7 +417,7 @@ private extension LoomImage {
     }
 }
 
-private final class ChatLoomBundleMedia: LoomHostedArtwork {
+private final class ChatLoomBundleMedia: LoomSlotArtwork {
     private let artwork = SimpleLayer()
     private let natural: CGSize
     private let resize: Bool
@@ -448,7 +448,7 @@ private final class ChatLoomBundleMedia: LoomHostedArtwork {
         artwork.mask?.contentsScale = scale
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         layout(size, scale: scale)
     }
 }

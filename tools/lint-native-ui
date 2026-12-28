@@ -168,20 +168,82 @@ IMAGE_CALL = re.compile(r"\s*[?!]?\s*\(")
 IMAGE_SELECTOR = re.compile(r"\(\s*(?:\w+\s*:\s*)+\)")
 
 
+def _binding_targets(source):
+    bindings = {}
+    for m in IMAGE_BINDING.finditer(source):
+        pos = m.end()
+        parens = 0
+        while pos < len(source) and source[pos] == "(":
+            parens += 1
+            pos += 1
+            while pos < len(source) and source[pos].isspace():
+                pos += 1
+        bindings[pos] = (m[1], parens)
+    return bindings
+
+
+def _pending_func_params(source, start):
+    i = start
+    while i < len(source) and source[i].isspace():
+        i += 1
+    if i >= len(source) or source[i] != "(":
+        return set()
+    depth = 0
+    end = i
+    while end < len(source):
+        if source[end] == "(":
+            depth += 1
+        elif source[end] == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        end += 1
+    if depth != 0:
+        return set()
+    params = set()
+    chunk = source[i + 1:end]
+    part_start = 0
+    inner = 0
+    for idx, ch in enumerate(chunk + ","):
+        if ch in "([<":
+            inner += 1
+        elif ch in ")]":
+            inner -= 1
+        elif ch == ">" and (idx == 0 or chunk[idx - 1] != "-"):
+            inner -= 1
+        elif ch == "," and inner == 0:
+            part = chunk[part_start:idx].strip()
+            part_start = idx + 1
+            head = part.split(":", 1)[0].split()
+            if head:
+                name = head[-1]
+                if name != "_" and name.isidentifier():
+                    params.add(name)
+    return params
+
+
 def display_image_calls(source):
     if "generateDisplayImage" not in source:
         return
-    bindings = {m.end(): m[1] for m in IMAGE_BINDING.finditer(source)}
+    bindings = _binding_targets(source)
     aliases = [{"generateDisplayImage"}]
+    pending_shadows = set()
     history = []
     for token in re.finditer(r"\w+|\S", source):
         name = token.group()
         previous = history
         history = previous[-2:] + [(name, token.start())]
         if name == "{":
-            aliases.append(aliases[-1].copy())
+            scope = aliases[-1].copy()
+            if pending_shadows:
+                scope.difference_update(pending_shadows)
+                pending_shadows.clear()
+            aliases.append(scope)
         elif name == "}" and len(aliases) > 1:
             aliases.pop()
+            pending_shadows = set()
+        elif previous and previous[-1][0] == "func":
+            pending_shadows = _pending_func_params(source, token.end())
         elif previous and previous[-1][0] in ("let", "var"):
             aliases[-1].discard(name)
         elif name in aliases[-1]:
@@ -198,7 +260,23 @@ def display_image_calls(source):
             if call and not IMAGE_SELECTOR.match(source, call.end() - 1):
                 yield source.count("\n", 0, token.start()) + 1, name
             elif start in bindings:
-                aliases[-1].add(bindings[start])
+                target_name, parens = bindings[start]
+                if parens:
+                    rest = source[token.end():]
+                    j = 0
+                    matched = 0
+                    while j < len(rest) and matched < parens:
+                        if rest[j].isspace():
+                            j += 1
+                        elif rest[j] == ")":
+                            matched += 1
+                            j += 1
+                        else:
+                            break
+                    if matched == parens:
+                        aliases[-1].add(target_name)
+                else:
+                    aliases[-1].add(target_name)
 
 
 def added_display_image_calls(before, after):

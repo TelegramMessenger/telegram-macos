@@ -42,7 +42,7 @@ final class WalletDetailsTableTests: XCTestCase {
         runtime.delegate = sink
         runtime.set("table", measured)
         _ = runtime.flush()
-        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 360, height: 800))
+        FixedMeasurer().layout(runtime, in: CGSize(width: 360, height: 800))
         return (runtime, sink)
     }
 

@@ -822,7 +822,7 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
     
     public func withUpdatedAccentColor(_ color: PaletteAccentColor) -> ThemePaletteSettings {
         if skin?.selected == true {
-            return updating { if palette.isDark { $0.skin?.night = color.accent.hexString } else { $0.skin?.day = color.accent.hexString } }
+            return updating { if self.palette.isDark { $0.skin?.night = color.accent.hexString } else { $0.skin?.day = color.accent.hexString } }
         }
         let palette = self.palette.choosing(color)
         let preserveWallpaper = self.wallpaper.wallpaper != self.palette.wallpaper.wallpaper && (self.cloudTheme == nil || self.wallpaper.wallpaper != self.wallpaper.associated?.wallpaper)

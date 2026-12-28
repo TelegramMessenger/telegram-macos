@@ -150,7 +150,7 @@ extension ChatLoomDrawnChrome {
     static func compact(row: ChatHistoryMessageRow, mask: (LoomPixelImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
                         date: ChatHostSelectableText?, state stateIcon: LoomPixelImage?, read readIcon: LoomPixelImage?, family: ChatLoomBubbleFamilies,
                         share: ChatLoomDrawnRowChrome.Button?, comments: ChatLoomDrawnRowChrome.Comments?,
-                        header: ChatCompactChrome.List.Header?, avatar: ChatCompactChrome.FilledAvatar?, delivery: ChatCompactChrome.Delivery?) -> Self? {
+                        header: ChatCompactChrome.List.Header?, avatar: ChatCompactChrome.FilledAvatar?, delivery: ChatCompactChrome.Delivery?, marks: ChatCompactChrome.Stamp?) -> Self? {
         let interaction = row.chatInteraction
         let width = geometry.rowWidth
         guard width.isFinite, width > 0, !interaction.isMemberTagPreview else { return nil }
@@ -175,6 +175,7 @@ extension ChatLoomDrawnChrome {
         var rowChrome = list.flatMap { $0.listChrome?.drawing(row: $0, header: header, stamp: stamp) }
             ?? ChatLoomDrawnRowChrome(families: interaction.peerId.namespace == Namespaces.Peer.SecretChat ? [.secret] : [], account: row.context.account, stamp: stamp)
         delivery?.append(to: &rowChrome)
+        marks?.appendEffect(to: &rowChrome, row: row, at: stamp)
         share.map { rowChrome.addShare($0) }
         if let comments = comments {
             if mask == nil {
@@ -184,7 +185,7 @@ extension ChatLoomDrawnChrome {
             }
         }
         if let avatar = avatar {
-            guard ChatCompactChrome.addFilledAvatar(avatar, to: &rowChrome) else { return nil }
+            guard ChatCompactChrome.addFilledAvatar(avatar, row: row, to: &rowChrome) else { return nil }
         }
         families.formUnion(rowChrome.families)
         var time: ChatLoomTextBubble.Text?

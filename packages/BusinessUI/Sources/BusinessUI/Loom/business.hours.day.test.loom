@@ -71,9 +71,33 @@ test "a closing time before the opening time is on the next day" {
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 1080, "to": 1560]]]], count: 1)
 }
 
+test "the same opening and closing time is a whole day" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]])
+    handle("edit", args: [0])
+    handle("picked", args: [0, 0])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 0, "to": 1440]]]], count: 1)
+    handle("edit", args: [0])
+    handle("picked", args: [540, 540])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 1980]]]], count: 1)
+}
+
 test "moving an overnight shift to the day keeps it within the day" {
     set(day: ["open": true, "hours": [["id": 0, "from": 1320, "to": 1560]]])
     handle("edit", args: [0])
     handle("picked", args: [60, 120])
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 60, "to": 120]]]], count: 1)
+}
+
+test "a day switched off and on again keeps its opening hours" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 780], ["id": 1, "from": 840, "to": 1080]]])
+    handle("toggle", args: ["open"])
+    expect(day.open == false)
+    handle("toggle", args: ["open"])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 780], ["id": 1, "from": 840, "to": 1080]]]], count: 1)
+}
+
+test "a set added to a closed day does not bring the old sets back" {
+    set(day: ["open": false, "hours": [["id": 0, "from": 600, "to": 720]]])
+    handle("add")
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]]], count: 1)
 }

@@ -157,6 +157,103 @@ pub fn cut(boundary: f64, samples: &[f32], start: f64, sample_rate: f64) -> f64 
     best_middle
 }
 
+pub fn cut_window(boundary: f64, len: usize, start: f64, sample_rate: f64) -> Option<Range<usize>> {
+    if !boundary.is_finite()
+        || !start.is_finite()
+        || !sample_rate.is_finite()
+        || sample_rate < 100.0
+    {
+        return None;
+    }
+    let window = (0.1 * sample_rate) as usize;
+    let step = (0.01 * sample_rate) as usize;
+    let first = (((boundary - CUT_SEARCH - start) * sample_rate).round() as usize).min(len);
+    let last = (((boundary + CUT_SEARCH - start) * sample_rate).round() as usize).min(len);
+    (last.saturating_sub(first) >= window && step > 0).then_some(first..last)
+}
+
+pub fn cut_ne_bytes(
+    boundary: f64,
+    sample_bytes: &[u8],
+    offset: usize,
+    start: f64,
+    sample_rate: f64,
+) -> f64 {
+    let (chunks, []) = sample_bytes.as_chunks::<4>() else {
+        return boundary;
+    };
+    if !boundary.is_finite()
+        || !start.is_finite()
+        || !sample_rate.is_finite()
+        || sample_rate < 100.0
+    {
+        return boundary;
+    }
+    let window = (0.1 * sample_rate) as usize;
+    let step = (0.01 * sample_rate) as usize;
+    if chunks.len() < window || step == 0 {
+        return boundary;
+    }
+    let slice: Vec<f32> = chunks.iter().map(|&bytes| f32::from_ne_bytes(bytes)).collect();
+    let count = (slice.len() - window) / step + 1;
+    let mut best_energy = f32::MAX;
+    let mut best_middle = boundary;
+    let mut check = |position: usize, energy: f32| {
+        let middle = start + (position as f64 + window as f64 / 2.0) / sample_rate;
+        if energy < best_energy
+            || (energy == best_energy && (middle - boundary).abs() < (best_middle - boundary).abs())
+        {
+            best_energy = energy;
+            best_middle = middle;
+        }
+    };
+    let parallel = count / 4 * 4;
+    for index in (0..parallel).step_by(4) {
+        let at = index * step;
+        let windows: [&[f32]; 4] =
+            std::array::from_fn(|lane| &slice[at + lane * step..][..window]);
+        let mut totals = [0.0f32; 4];
+        for (((&a, &b), &c), &d) in windows[0]
+            .iter()
+            .zip(windows[1])
+            .zip(windows[2])
+            .zip(windows[3])
+        {
+            totals[0] += a * a;
+            totals[1] += b * b;
+            totals[2] += c * c;
+            totals[3] += d * d;
+        }
+        for (lane, energy) in totals.into_iter().enumerate() {
+            check(offset + at + lane * step, energy);
+        }
+    }
+    for index in parallel..count {
+        let at = index * step;
+        let energy = slice[at..at + window]
+            .iter()
+            .fold(0.0f32, |sum, &value| sum + value * value);
+        check(offset + at, energy);
+    }
+    best_middle
+}
+
+pub fn recognized_range(
+    len: usize,
+    start: f64,
+    lower_cut: Option<f64>,
+    upper_cut: Option<f64>,
+    sample_rate: f64,
+) -> (Range<usize>, f64) {
+    if !sample_rate.is_finite() || sample_rate <= 0.0 || !start.is_finite() {
+        return (0..len, start);
+    }
+    let index = |time: f64| (((time - start) * sample_rate).round() as usize).min(len);
+    let lower = lower_cut.map_or(0, |cut| index(cut - OVERLAP));
+    let upper = upper_cut.map_or(len, |cut| index(cut + OVERLAP).max(lower));
+    (lower..upper, start + lower as f64 / sample_rate)
+}
+
 pub fn recognized(
     samples: &[f32],
     start: f64,
@@ -164,15 +261,10 @@ pub fn recognized(
     upper_cut: Option<f64>,
     sample_rate: f64,
 ) -> Recognition<'_> {
-    if !sample_rate.is_finite() || sample_rate <= 0.0 || !start.is_finite() {
-        return Recognition { samples, start };
-    }
-    let index = |time: f64| (((time - start) * sample_rate).round() as usize).min(samples.len());
-    let lower = lower_cut.map_or(0, |cut| index(cut - OVERLAP));
-    let upper = upper_cut.map_or(samples.len(), |cut| index(cut + OVERLAP).max(lower));
+    let (range, start) = recognized_range(samples.len(), start, lower_cut, upper_cut, sample_rate);
     Recognition {
-        samples: &samples[lower..upper],
-        start: start + lower as f64 / sample_rate,
+        samples: &samples[range],
+        start,
     }
 }
 

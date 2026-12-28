@@ -54,3 +54,14 @@ fn a_route_needs_positive_supported_evidence() {
     assert_eq!(routing.route_among(&[("en", 0.5), ("fr", f32::NAN)], &current, false), None);
     assert_eq!(routing.route_among(&[("en", f32::INFINITY)], &current, false), Some(current));
 }
+
+#[test]
+fn language_choices_keep_spelling_aliases_and_preference_order() {
+    use telegram_speech_routing::{ordered, resolve};
+    let codes = ["en", "NB-no", "nn", "nb-NO", "NO", "zh_Hant", "zh_hans"];
+    assert_eq!(ordered("no", &codes, ""), ["NO", "NB-no", "nn"]);
+    assert_eq!(ordered("zh", &codes, "hans"), ["zh_hans", "zh_Hant"]);
+    assert_eq!(resolve(&["no"], &codes, &[("no", "NN")], |_| String::new()), ["nn"]);
+    assert_eq!(language_code("___ENG-US").as_deref(), Some("eng"));
+    assert_eq!(language_code("es-ñ"), None);
+}

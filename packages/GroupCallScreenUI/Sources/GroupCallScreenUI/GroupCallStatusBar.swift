@@ -21,9 +21,9 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
         theme.colors["background"] = PlatformColor.clear.cgColor
         let atlas = LoomView(document: document, theme: theme, initialState: ["drawAtlas": .bool(true)],
                              trust: .app, startsSources: false, rendersInitially: false)
-        guard let width = atlas.runtime.value(of: "frameWidth")?.asDouble,
-              let height = atlas.runtime.value(of: "frameHeight")?.asDouble,
-              let count = atlas.runtime.value(of: "frameCount")?.asInt, count > 0 else { return [] }
+        guard let width = atlas.value(of: "frameWidth")?.asDouble,
+              let height = atlas.value(of: "frameHeight")?.asDouble,
+              let count = atlas.value(of: "frameCount")?.asInt, count > 0 else { return [] }
         atlas.frame = NSRect(x: 0, y: 0, width: width * Double(count), height: height)
         atlas.updateNow()
         guard let image = atlas.snapshotImage(scale: System.backingScale), image.width.isMultiple(of: count) else { return [] }

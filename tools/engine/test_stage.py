@@ -1,5 +1,6 @@
 import contextlib
 import hashlib
+import http.server
 import io
 import os
 import re
@@ -9,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import zipfile
@@ -45,7 +47,16 @@ class FolderTests(unittest.TestCase):
 class NewlineTests(FolderTests):
     def test_text_gets_unix_newlines_and_binary_data_stays(self):
         self.assertEqual(files.unix_newlines(b"a\r\nb\rc\n"), b"a\nb\rc\n")
+        self.assertEqual(files.unix_newlines(b"a\rb\r"), b"a\rb\r")
         self.assertEqual(files.unix_newlines(b"\x89PNG\r\n\0"), b"\x89PNG\r\n\0")
+
+    def test_unix_text_skips_replacement(self):
+        class UnixText(bytes):
+            def replace(self, *args):
+                raise AssertionError("unexpected replacement")
+
+        text = UnixText(b"a\nb\n")
+        self.assertIs(files.unix_newlines(text), text)
 
     def test_reading_and_writing_never_adds_carriage_returns(self):
         path = self.put("strings", "\ufeffключ\r\n".encode("utf-16-le"))
@@ -69,6 +80,25 @@ class CopyTests(FolderTests):
         files.copy(self.root / "from", self.root / "to", excluded=("extra",))
         self.assertEqual(files.listed(self.root / "to"), {"Sources/a.swift", "build.rs"})
         self.assertEqual((self.root / "to/Sources/a.swift").read_bytes(), b"x\n")
+
+    def test_copy_makes_each_directory_once_and_single_file_makes_parent(self):
+        for index in range(10):
+            self.put(f"from/f{index}.txt", f"{index}\n".encode())
+        target = self.root / "to"
+        mkdir = Path.mkdir
+        seen = []
+
+        def record(path, *args, **kwargs):
+            seen.append(path)
+            return mkdir(path, *args, **kwargs)
+
+        with patch.object(Path, "mkdir", record):
+            files.copy(self.root / "from", target)
+        self.assertEqual(seen, [target])
+        self.assertEqual(len(files.listed(target)), 10)
+        nested = self.root / "single/nested/f0.txt"
+        files.copy(self.root / "from/f0.txt", nested)
+        self.assertEqual(nested.read_bytes(), b"0\n")
 
     def test_links_checked_out_as_text_are_followed(self):
         self.put("repo/shared/a.h", b"header")
@@ -309,6 +339,7 @@ class PatchTests(FolderTests):
             "final newline dropped": (b"a\nb\n", b"a\nc"),
             "several hunks": (NUMBERS * 9, b"first\n" + (NUMBERS * 9).replace(b"seven", b"7", 8)),
             "words like headers": (b"-- a/x\n++ b/x\n", b"-- a/y\n++ b/y\n"),
+            "adjacent header lines": (b"-- a/x\n", b"++ b/x\n"),
         }
         for name, (old, new) in cases.items():
             with self.subTest(name):
@@ -317,6 +348,14 @@ class PatchTests(FolderTests):
                         self.put(f"{side}/{name}", data)
                 section = files.difference(self.root, name, old, new)
                 self.assertEqual(files.applied(old, files.sections(section)[name]), new)
+
+    def test_patch_finds_context_after_source_prefix_shrinks(self):
+        prefix = b"unrelated\n" * 20
+        before = b"one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+        after = before.replace(b"four\n", b"changed\n")
+        self.put("base/one.swift", prefix + before)
+        section = files.difference(self.root, "one.swift", prefix + before, prefix + after)
+        self.assertEqual(files.applied(before, section), after)
 
     def test_binary_changes_are_refused(self):
         with self.assertRaises(ValueError):
@@ -456,6 +495,13 @@ class EngineTests(FolderTests):
             self.stage(*self.NAMES)
             self.assertEqual(package.read_bytes(), stage.manifest().encode())
 
+    def test_manifest_escapes_quotes_and_backslashes_in_services_path(self):
+        unusual = self.root / 'Telegram "next"' / r'sub\dir'
+        with patch.object(stage, "SERVICES", unusual):
+            rendered = stage.manifest()
+        expected = unusual.resolve().as_posix().replace("\\", "\\\\").replace('"', '\\"')
+        self.assertIn(stage.SERVICES_PACKAGE + expected + '"', rendered)
+
     def test_restaging_a_hardlinked_copy_preserves_the_original_stage(self):
         recorded = self.put("engine.patch")
         first, second = self.root / "first", self.root / "second"
@@ -476,7 +522,14 @@ class EngineTests(FolderTests):
         run(first)
         shutil.copytree(first, second, copy_function=os.link)
         value[0] = b"let version = 2\n"
-        run(second)
+        first_manifest = first / "Package.swift"
+        second_manifest = second / "Package.swift"
+        original = first_manifest.read_bytes()
+        with patch.object(stage, "SERVICES", self.root / "other-checkout/PlatformServices"):
+            run(second)
+            self.assertEqual(files.read(second_manifest), stage.manifest())
+        self.assertEqual(first_manifest.read_bytes(), original)
+        self.assertFalse(os.path.samefile(first_manifest, second_manifest))
         for folder in (Path("."), Path("cache/base")):
             old, new = first / folder / name, second / folder / name
             self.assertEqual(old.read_bytes(), b"let version = 1\n")
@@ -611,6 +664,7 @@ class SchemeTests(FolderTests):
         self.commands = []
         (self.root / "cache/generator").mkdir(parents=True)
         files.write(self.root / "cache/generator/revision.stamp", stage.GENERATOR_REVISION)
+        self.put("cache/generator/build-system/SwiftTL/Package.swift", b"fixture")
         self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
         self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
 
@@ -636,6 +690,14 @@ class SchemeTests(FolderTests):
             self.put("sources/TelegramApi/swift_scheme.tl", data)
             self.generate()
         self.assertEqual(self.seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+
+    def test_stale_scheme_stamps_the_old_output_once(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        with patch.object(stage, "source_stamp", wraps=stage.source_stamp) as stamped:
+            self.generate()
+        self.assertEqual(stamped.call_count, 2)
 
     def test_swifttl_build_passes_an_explicit_job_limit(self):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
@@ -729,7 +791,7 @@ class PublicSourcesTests(unittest.TestCase):
             "#elseif os(macOS)\n    sound = desktopSound", "Darwin.open(path)", "éopen(path) 🐝open(path) .open(path)",
             "stat()", "statfs()", "tm()", "stat(path)", "statfs(path)", "a: stat,", "b: statfs)", "c: tm = now",
             "__darwin_ino64_t", "truncate(self.partialPath, size)", *stage.POSIX_TYPES, *stage.POSIX_ALIASES, *stage.POSIX_VALUES,
-            *(name + "(fd)" for name in stage.POSIX_CALLS),
+            *(name + "(fd)" for name in stage.POSIX_CALLS), "getpid()", "getuid()",
         ]
         for source in samples:
             with self.subTest(source=source):
@@ -738,6 +800,11 @@ class PublicSourcesTests(unittest.TestCase):
                     expected = pattern.sub(replacement, expected)
                 self.assertNotEqual(expected, source)
                 self.assertEqual(stage.renamed(source, rules), expected)
+
+    def test_a_closure_with_the_name_of_a_system_call_keeps_its_name(self):
+        for source in ("signal { _ in read() |> deliverOn(queue) }", "let close = { }; close()"):
+            with self.subTest(source=source):
+                self.assertEqual(stage.renamed(source, stage.COMMON_RENAMES + stage.RENAMES), source)
 
     def test_open_files_are_listed_neither_by_the_pinned_nor_by_the_public_sources(self):
         for body in ("    for fd in 0 ..< maxFd {\n        errno = 0;\n    }\n", "    var fd: Int32 = 0\n    while fd < maxFd {\n        fd += 1\n    }\n"):
@@ -785,6 +852,56 @@ class GeneratedTests(FolderTests):
                     generated.generated_sources(self.root, cache)
                     self.assertTrue((output / name).read_bytes())
 
+    def test_flat_and_lean_sources_are_reused_independently(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        model = self.put("submodules/TelegramCore/FlatSerialization/Models/Model.fbs", b"one")
+        lean = self.put("submodules/TelegramCore/SyncCore/Core.lean", b"two")
+
+        def flat(models, cache, output, *, jobs=None):
+            (output / "Model_generated.swift").write_bytes(model.read_bytes())
+
+        def generate(output):
+            (output / "Core.swift").write_bytes(lean.read_bytes())
+
+        with patch.object(generated, "flat_serialization", side_effect=flat) as flatc, patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            swift = output / "FlatSerialization/Model_generated.swift"
+            model.write_bytes(b"new")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(swift.read_bytes(), b"new")
+            self.assertEqual((flatc.call_count, core.call_count), (2, 1))
+            lean.write_bytes(b"too")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual((output / "Core.swift").read_bytes(), b"too")
+            self.assertEqual((flatc.call_count, core.call_count), (2, 2))
+            swift.write_bytes(b"bad")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(swift.read_bytes(), b"new")
+            self.assertEqual((flatc.call_count, core.call_count), (3, 2))
+            extra = self.put("cache/generated/FlatSerialization/Old.swift")
+            generated.generated_sources(self.root, cache)
+            self.assertFalse(extra.exists())
+            self.assertEqual((flatc.call_count, core.call_count), (4, 2))
+
+    def test_failed_generation_does_not_publish_partial_results_or_a_stamp(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        stamp = self.put("cache/generated.stamp", b"0" * 64)
+        previous = self.put("cache/generated/FlatSerialization/Old.swift", b"old")
+
+        def flat(models, cache, output, *, jobs=None):
+            (output / "New.swift").write_bytes(b"new")
+
+        with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = SystemExit("failed")
+            with self.assertRaises(SystemExit):
+                generated.generated_sources(self.root, cache)
+            self.assertFalse(stamp.exists())
+            self.assertEqual(files.listed(cache / "generated"), {"FlatSerialization/Old.swift"})
+            self.assertEqual(previous.read_bytes(), b"old")
+
     def test_generation_job_limit_reaches_flatc_and_lean(self):
         cache = self.root / "cache"
         cache.mkdir()
@@ -797,6 +914,31 @@ class GeneratedTests(FolderTests):
             core.return_value.generate.side_effect = lean
             generated.generated_sources(self.root, cache, jobs=2)
             self.assertEqual(core.call_args.kwargs, {"jobs": 2})
+
+    def test_flat_serialization_lists_models_once(self):
+        models, output = self.root / "models", self.root / "output"
+        output.mkdir()
+        first = self.put("models/First.fbs", b"table First {}")
+        second = self.put("models/Second.fbs", b"table Second {}")
+        glob = Path.glob
+        calls = []
+
+        def record(path, pattern, *args, **kwargs):
+            if path == models and pattern == "*.fbs":
+                calls.append(pattern)
+            return glob(path, pattern, *args, **kwargs)
+
+        def fake_flatc(command, **kwargs):
+            for name in ("First_generated.swift", "Second_generated.swift"):
+                (output / name).write_bytes(b"swift")
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch.object(generated, "tool", return_value=self.root / "flatc"), \
+                patch.object(Path, "glob", record), \
+                patch.object(subprocess, "run", side_effect=fake_flatc) as run:
+            generated.flat_serialization(models, self.root / "cache", output)
+        self.assertEqual(calls, ["*.fbs"])
+        self.assertEqual(run.call_args.args[0][-2:], [str(first), str(second)])
 
     def test_lean_standard_library_uses_the_explicit_job_pool(self):
         core = object.__new__(generated.SyncCore)
@@ -894,6 +1036,31 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
                     self.assertIn(f"{address} could not be downloaded", str(refused.exception))
                     self.assertIn("on PATH", str(refused.exception))
                     self.assertEqual(files.listed(self.root / "cache"), set())
+
+    def test_short_download_reports_interruption_before_checksum_check(self):
+        class ShortResponse(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "14")
+                self.end_headers()
+                self.wfile.write(b"partial")
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), ShortResponse) as server:
+            server.timeout = 2
+            worker = threading.Thread(target=server.handle_request)
+            worker.start()
+            try:
+                address = f"http://127.0.0.1:{server.server_port}/flatc.zip"
+                with patch.dict(generated.DOWNLOADS["flatc"], {"Windows": (address, "0" * 64)}), patch("platform.system", return_value="Windows"):
+                    with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(SystemExit, "7 bytes still expected") as refused:
+                        generated.download("flatc", self.root / "cache")
+                self.assertIn("Run the command again", str(refused.exception))
+                self.assertEqual(files.listed(self.root / "cache"), set())
+            finally:
+                worker.join()
 
     def test_missing_download_names_the_tool(self):
         with patch("platform.system", return_value="Darwin"), self.assertRaises(SystemExit) as refused:

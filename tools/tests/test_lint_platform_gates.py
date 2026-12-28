@@ -147,6 +147,28 @@ class LintPlatformGatesTests(unittest.TestCase):
         self.write(MAC, "struct Holder {\n    func run() {\n#if os(Linux)\n        struct Temp {}\n#endif\n    }\n    func other() {\n        struct Temp {}\n    }\n}\n")
         self.assertEqual(self.run_lint("--ci")[0], 0)
 
+    def test_unrelated_private_type_does_not_hide_gated_duplicates(self):
+        self.write(MAC, "let x0 = 0\n#if os(Linux)\nprivate struct Helper {}\n#endif\n")
+        self.write(OTHER, "let x1 = 0\n#if os(macOS)\nprivate struct Helper {}\n#endif\n")
+        self.assertIn("Feature/Helper is defined twice", self.run_lint("--ci")[1])
+        self.write("packages/Feature/Sources/Feature/Shared.swift", "private struct Helper {}\n")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("Feature/Helper is defined twice", output)
+
+    def test_portable_name_and_dependency_are_not_exclusions(self):
+        for manifest, expected in (
+            ('let package = Package(name: "Portable", targets: [.target(name: "Feature")])\n', False),
+            ('.target(name: "Feature", dependencies: ["Portable"])\n', False),
+            ('// exclude: ["Portable"]\n', False),
+            ('exclude: ["Portable"]\n', True),
+            ('exclude: [\n    "Other",\n    "Portable",\n]\n', True),
+        ):
+            with self.subTest(manifest=manifest):
+                lint.leaves_out_portable.cache_clear()
+                self.write("packages/Feature/Package.swift", manifest)
+                self.assertEqual(lint.leaves_out_portable(self.root, "Feature"), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,7 +48,7 @@ func complicatedReportPage(_ request: Signal<ReportContentResult, ReportContentE
         }
     } |> `catch` { _ -> Signal<ComplicatedReport?, NoError> in
         finished(false)
-        return .single(nil)
+        return .complete()
     }
 }
 
@@ -90,7 +90,7 @@ func adReport(title: String, request: @escaping (Data?) -> Signal<ReportAdMessag
             return nil
         } |> `catch` { error in
             finished(error == .premiumRequired ? .premiumRequired : .refused)
-            return .single(nil)
+            return error == .premiumRequired ? .single(nil) : .complete()
         }
     }
     return answer(to: nil) |> mapToSignal { first in

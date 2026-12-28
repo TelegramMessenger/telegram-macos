@@ -541,7 +541,7 @@ public extension TransformImageArguments {
         var drawing = LoomPictureDrawing(size: drawingSize, scale: scale.isZero ? System.backingScale : scale)
         drawing.isHighQuality = isHighQuality
         drawing.isolated(draw)
-        drawing.cutCorners(self)
+        drawing.cutCorners(corners)
         return drawing.render()
     }
 

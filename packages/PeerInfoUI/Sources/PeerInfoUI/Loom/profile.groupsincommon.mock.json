@@ -27,6 +27,7 @@
     }
   },
   "scenarios": {
+    "wide": {"width": 936},
     "embedded": {
       "state": {
         "standalone": false

@@ -181,17 +181,8 @@ package func exportChatToHtml(context: ChatExportContext, peerId: PeerId, peerTi
 }
 
 package func initialsFor(_ name: String) -> String {
-    let components = name.split(separator: " ").filter { !$0.isEmpty }
-    var initials = ""
-    for component in components.prefix(2) {
-        if let first = component.first {
-            initials.append(first)
-        }
-    }
-    if initials.isEmpty, let first = name.first {
-        initials.append(first)
-    }
-    return initials.uppercased()
+    let initials = name.split(separator: " ", maxSplits: 2).prefix(2).compactMap(\.first)
+    return initials.isEmpty ? name.prefix(1).uppercased() : String(initials).uppercased()
 }
 
 private func chatExportFolderName(_ peerTitle: String) -> ChatExportName {
@@ -302,134 +293,76 @@ package final class ChatExportRun {
         }, timeout: 30.0) ?? nil
         let baseURL = outputURL ?? destinationURL()
         chatBaseURL = baseURL
-        if format.includesHtml {
-            let header = gatherChatHeader()
-            writer = ChatExportHtmlWriter(baseURL: baseURL, chatName: peerTitle, avatarSrc: header.avatarSrc, colorIndex: colorIndexFor(peerId), initials: initialsFor(peerTitle), subtitle: header.subtitle, themeColors: context.colors())
-            do {
+        do {
+            if format.includesHtml {
+                let header = gatherChatHeader()
+                writer = ChatExportHtmlWriter(baseURL: baseURL, chatName: peerTitle, avatarSrc: header.avatarSrc, colorIndex: colorIndexFor(peerId),
+                                              initials: initialsFor(peerTitle), subtitle: header.subtitle, themeColors: context.colors())
                 try writer.begin()
-            } catch {
-                emit(.failed(ExportFailure(.folder)))
-                return false
-            }
-        } else {
-            do {
-                try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true, attributes: nil)
-            } catch {
-                emit(.failed(ExportFailure(.folder)))
-                return false
-            }
-        }
-
-        var anchor: MessageHistoryAnchorIndex = .lowerBound
-        var afterIndex: MessageIndex?
-        var seen = Set<MessageId>()
-        var previousLast: MessageIndex?
-        processedCount = 0
-        totalCount = 0
-        mediaValue = nil
-
-        var selection = ChatExportSelection(from: settings.fromTimestamp, until: settings.untilTimestamp)
-        if let lastMessages = settings.lastMessages {
-            guard let newest = newestSelection(lastMessages) else {
-                if isCancelled {
-                    return false
-                }
-                emit(.failed(ExportFailure(.history)))
-                return false
-            }
-            selection = newest
-            totalCount = newest.limit ?? 0
-        }
-        var reachedRangeEnd = selection.isFilled(exported: 0)
-
-        if let lowerBound = selection.lowerBound {
-            anchor = .message(lowerBound)
-        } else if let fromTimestamp = settings.fromTimestamp, let index = historyIndex(at: fromTimestamp) {
-            anchor = .message(index)
-        }
-
-        while !reachedRangeEnd {
-            if isCancelled {
-                break
-            }
-            guard let view = blockingFirst(loadPage(anchor: anchor, isNew: { [afterIndex] index in afterIndex.map { index > $0 } ?? true }, hasMore: { $0.laterId != nil || $0.holeLater }), timeout: 90.0) else {
-                if isCancelled {
-                    return false
-                }
-                emit(.failed(ExportFailure(.history)))
-                return false
-            }
-            if selection.coversWholeChat, let pageTotal = view.entries.compactMap({ $0.location?.count }).max(), pageTotal > totalCount {
-                totalCount = pageTotal
-            }
-
-            let newEntries: [MessageHistoryEntry]
-            if let after = afterIndex {
-                newEntries = view.entries.filter { $0.index > after }
             } else {
-                newEntries = view.entries
+                try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true)
             }
-
-            for entry in newEntries {
-                if isCancelled {
-                    break
-                }
-                if seen.contains(entry.message.id) {
-                    continue
-                }
-                seen.insert(entry.message.id)
-                let step = selection.step(entry.index, exportable: !chatExportSkipsMessage(entry.message, cachedData: peerCachedData), exported: processedCount)
-                if step == .stop {
-                    reachedRangeEnd = true
-                    break
-                }
-                if step == .skip {
-                    continue
-                }
-                do {
-                    try appendMessage(entry.message)
-                } catch {
-                    emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
-                    return false
-                }
-                processedCount += 1
-                if processedCount % 15 == 0 {
-                    emitProgress()
-                }
-                if selection.isFilled(exported: processedCount) {
-                    reachedRangeEnd = true
-                    break
-                }
-            }
-
-            if reachedRangeEnd {
-                break
-            }
-
-            let hasMoreLater = view.laterId != nil || view.holeLater
-            guard let last = view.entries.last, hasMoreLater else {
-                break
-            }
-            if let prev = previousLast, prev == last.index {
-                emit(.failed(ExportFailure(.pagination)))
-                return false
-            }
-            previousLast = last.index
-            anchor = .message(last.index)
-            afterIndex = last.index
-        }
-
-        if isCancelled {
+        } catch {
+            emit(.failed(ExportFailure(.folder)))
             return false
         }
-        if format.includesHtml {
-            do {
+
+        func historyFailure() -> Bool {
+            if !isCancelled { emit(.failed(ExportFailure(.history))) }
+            return false
+        }
+        processedCount = 0
+        mediaValue = nil
+        guard let selection = historySelection() else { return historyFailure() }
+        totalCount = selection.limit ?? 0
+        let first = selection.lowerBound ?? settings.fromTimestamp.flatMap(historyIndex)
+        let start = first.map(MessageHistoryAnchorIndex.message) ?? .lowerBound
+        var afterIndex: MessageIndex?
+        var seen = Set<MessageId>()
+        do {
+            pages: while !isCancelled && !selection.isFilled(exported: processedCount) {
+                guard let (view, hasMore) = loadPage(from: start, edge: afterIndex, earlier: false) else {
+                    return historyFailure()
+                }
+                if selection.coversWholeChat, let count = view.entries.lazy.compactMap({ $0.location?.count }).max() {
+                    totalCount = max(totalCount, count)
+                }
+                for entry in view.entries {
+                    if let afterIndex, entry.index <= afterIndex {
+                        continue
+                    }
+                    if isCancelled { return false }
+                    guard seen.insert(entry.message.id).inserted else { continue }
+                    let exportable = !chatExportSkipsMessage(entry.message, cachedData: peerCachedData)
+                    switch selection.step(entry.index, exportable: exportable, exported: processedCount) {
+                    case .stop: break pages
+                    case .skip: continue
+                    case .export:
+                        try appendMessage(entry.message)
+                        processedCount += 1
+                        if processedCount % 15 == 0 {
+                            emitProgress()
+                        }
+                        if selection.isFilled(exported: processedCount) {
+                            break pages
+                        }
+                    }
+                }
+                guard hasMore, let last = view.entries.last else { break }
+                if afterIndex == last.index {
+                    emit(.failed(ExportFailure(.pagination)))
+                    return false
+                }
+                afterIndex = last.index
+            }
+            guard !isCancelled else { return false }
+            if format.includesHtml {
                 try files.check()
                 resultEntryURL = try writer.finish()
-            } catch {
-                emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
-                return false
             }
+        } catch {
+            emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
+            return false
         }
         resultMessageCount = processedCount
 
@@ -457,35 +390,37 @@ package final class ChatExportRun {
         return chatExportFolderName(peerTitle).createdFolder(in: URL(fileURLWithPath: settings.path, isDirectory: true))
     }
 
-    private func loadPage(anchor: MessageHistoryAnchorIndex, isNew: @escaping (MessageIndex) -> Bool, hasMore: @escaping (MessageHistoryView) -> Bool) -> Signal<MessageHistoryView, NoError> {
-        return context.history(peerId, anchor, 100)
-        |> filter { view in view.entries.contains { isNew($0.index) } || !hasMore(view) }
+    private func loadPage(from start: MessageHistoryAnchorIndex, edge: MessageIndex?, earlier: Bool) -> (MessageHistoryView, Bool)? {
+        func hasMore(_ view: MessageHistoryView) -> Bool {
+            earlier ? view.earlierId != nil || view.holeEarlier : view.laterId != nil || view.holeLater
+        }
+        let page = context.history(peerId, edge.map(MessageHistoryAnchorIndex.message) ?? start, 100)
+        |> filter { view in
+            guard hasMore(view) else { return true }
+            guard let edge else { return !view.entries.isEmpty }
+            return view.entries.contains { earlier ? $0.index < edge : $0.index > edge }
+        }
         |> take(1)
+        return blockingFirst(page, timeout: 90.0).map { ($0, hasMore($0)) }
     }
 
-    private func newestSelection(_ count: Int) -> ChatExportSelection? {
-        var start: MessageHistoryAnchorIndex = .upperBound
-        if let untilTimestamp = settings.untilTimestamp, let index = historyIndex(at: untilTimestamp) {
-            start = .message(index)
+    private func historySelection() -> ChatExportSelection? {
+        guard let count = settings.lastMessages else {
+            return ChatExportSelection(from: settings.fromTimestamp, until: settings.untilTimestamp)
         }
+        let start = settings.untilTimestamp.flatMap(historyIndex).map(MessageHistoryAnchorIndex.message) ?? .upperBound
         return ChatExportSelection.newest(count, from: settings.fromTimestamp, until: settings.untilTimestamp) { edge in
-            if self.isCancelled {
-                return nil
-            }
-            guard let view = self.blockingFirst(self.loadPage(anchor: edge.map { .message($0) } ?? start, isNew: { index in edge.map { index < $0 } ?? true }, hasMore: { $0.earlierId != nil || $0.holeEarlier }), timeout: 90.0) else {
+            guard !isCancelled, let (view, hasMore) = loadPage(from: start, edge: edge, earlier: true) else {
                 return nil
             }
             let candidates = view.entries.map { ChatExportCandidate(index: $0.index, exportable: !chatExportSkipsMessage($0.message, cachedData: peerCachedData)) }
-            return ChatExportEarlierPage(candidates: candidates, hasMoreEarlier: view.earlierId != nil || view.holeEarlier)
+            return ChatExportEarlierPage(candidates: candidates, hasMoreEarlier: hasMore)
         }
     }
 
     private func historyIndex(at timestamp: Int32) -> MessageIndex? {
-        let signal = context.find(peerId, timestamp)
-        guard let messageId = blockingFirst(signal, timeout: 30.0) ?? nil else {
-            return nil
-        }
-        return MessageIndex(id: messageId, timestamp: timestamp)
+        let id = blockingFirst(context.find(peerId, timestamp), timeout: 30.0) ?? nil
+        return id.map { MessageIndex(id: $0, timestamp: timestamp) }
     }
 
     // MARK: - Message → model
@@ -497,12 +432,14 @@ package final class ChatExportRun {
     private func appendMessage(_ message: Message) throws {
         if message.media.first is TelegramMediaAction {
             let (text, entities) = context.serviceText(message)
-            let html = ChatExportHtmlWriter.renderEntities(text: text, entities: entities)
-            if format.includesHtml, !html.isEmpty {
+            let html = format.includesHtml ? ChatExportHtmlWriter.renderEntities(text: text, entities: entities) : ""
+            if !html.isEmpty {
                 try writer.appendService(id: exportId(message), html: html, timestamp: message.timestamp)
             }
             if format.includesJson {
-                jsonSink?(buildServiceJson(message, actionText: text))
+                var object = messageFields(id: exportId(message), timestamp: message.timestamp, type: "service")
+                object["action"] = text
+                jsonSink?(object)
             }
             return
         }
@@ -515,44 +452,41 @@ package final class ChatExportRun {
         let pageBlocks = page.map { ChatExportHtmlWriter.mediaBlocks($0.blocks) } ?? []
         let pageMedia = page.map { buildPageMedia($0, blocks: pageBlocks, message: message) } ?? [:]
         let textHtml: String
-        if let page {
-            textHtml = !format.includesHtml ? "" : try ChatExportHtmlWriter.renderInstantPage(page) { block in
+        if !format.includesHtml {
+            textHtml = ""
+        } else if let page {
+            textHtml = try ChatExportHtmlWriter.renderInstantPage(page) { block in
                 try pageRender(block, media: pageMedia).map { try writer.renderMedia($0.media) } ?? ""
             }
         } else {
             textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.textEntitiesAttribute?.entities ?? [])
         }
 
-        var forwarded: String?
-        if let info = message.forwardInfo {
-            forwarded = info.author.map(context.title) ?? info.authorSignature ?? info.source.map(context.title)
+        let forwarded = message.forwardInfo.flatMap { info in
+            info.author.map(context.title) ?? info.authorSignature ?? info.source.map(context.title)
         }
-
         let replyTo = message.chatExportReplyAttribute?.messageId
-
-        var editedSuffix: String?
-        if message.attributes.contains(where: { ($0 as? EditedMessageAttribute)?.isHidden == false }) {
-            editedSuffix = "edited"
-        }
-
-        var reactions: [(emoji: String, count: Int32)] = []
-        if let attribute = message.reactionsAttribute {
-            for reaction in attribute.reactions {
-                reactions.append((emoji: chatExportReactionText(reaction.value, media: message.associatedMedia), count: reaction.count))
-            }
-        }
+        let edited = message.attributes.contains { ($0 as? EditedMessageAttribute)?.isHidden == false }
+        let reactions = format.includesHtml ? message.reactionsAttribute?.reactions.map { reaction in
+            (emoji: chatExportReactionText(reaction.value, media: message.associatedMedia), count: reaction.count)
+        } : nil
 
         let media = buildMedia(message, colorIndex: colorIndex)
         let avatarSrc = authorAvatarSrc(authorPeer)
         try files.check()
         let replyPeerId = chatExportReplyPeerId(replyTo, in: message.id.peerId)
 
-        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: chatExportViaBot(message.attributes, peers: message.peers), editedSuffix: editedSuffix, media: media, reactions: reactions, signature: chatExportSignature(message.attributes), avatarSrc: avatarSrc)
+        let model = ExportMessageModel(
+            id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex,
+            initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) },
+            replyToPeerId: replyPeerId, viaBot: chatExportViaBot(message.attributes, peers: message.peers), editedSuffix: edited ? "edited" : nil,
+            media: media, reactions: reactions ?? [], signature: chatExportSignature(message.attributes), avatarSrc: avatarSrc
+        )
         if format.includesHtml {
             try writer.appendMessage(model)
         }
         if format.includesJson {
-            var object = buildMessageJson(message, model: model, media: media, page: page)
+            var object = buildMessageJson(message, model: model, page: page)
             let blocks = pageBlocks.compactMap { block in pageRender(block, media: pageMedia).map { richBlockJson(block, type: $0.type, media: $0.media) } }
             if let page, !blocks.isEmpty || !page.isComplete {
                 object["rich_message"] = ["part": !page.isComplete, "blocks": blocks] as [String: Any]
@@ -605,7 +539,7 @@ package final class ChatExportRun {
     private func buildPageMedia(_ page: InstantPage, blocks: [InstantPageBlock], message: Message) -> [MediaId: ExportMediaRender] {
         var result: [MediaId: ExportMediaRender] = [:]
         for block in blocks {
-            guard let id = pageMediaId(block), result[id] == nil, let media = page.media[id]?._asMedia() else {
+            guard let id = pageAttachment(block)?.id, result[id] == nil, let media = page.media[id]?._asMedia() else {
                 continue
             }
             let index = message.media.count + result.count
@@ -618,12 +552,13 @@ package final class ChatExportRun {
         return result
     }
 
-    private func pageMediaId(_ block: InstantPageBlock) -> MediaId? {
+    private func pageAttachment(_ block: InstantPageBlock) -> (id: MediaId, type: String)? {
         switch block {
-        case let .image(id, _, _, _, _), let .video(id, _, _, _, _), let .audio(id, _), let .document(id, _):
-            return id
-        default:
-            return nil
+        case let .image(id, _, _, _, _): return (id, "photo")
+        case let .video(id, _, _, _, _): return (id, "video")
+        case let .audio(id, _): return (id, "audio")
+        case let .document(id, _): return (id, "file")
+        default: return nil
         }
     }
 
@@ -631,18 +566,8 @@ package final class ChatExportRun {
         if case let .map(latitude, longitude, _, _, _) = block {
             return latitude.isFinite && longitude.isFinite ? ("map", .location(latitude: latitude, longitude: longitude, title: "Location", address: nil)) : nil
         }
-        guard let render = pageMediaId(block).flatMap({ media[$0] }) else {
-            return nil
-        }
-        switch block {
-        case .image:
-            return ("photo", render)
-        case .video:
-            return ("video", render)
-        case .audio:
-            return ("audio", render)
-        default:
-            return ("file", render)
+        return pageAttachment(block).flatMap { item in
+            media[item.id].map { (item.type, $0) }
         }
     }
 
@@ -703,10 +628,8 @@ package final class ChatExportRun {
             return .roundVideo(thumb: downloadThumb(), src: downloadMain("round_video_messages", ext: "mp4"), duration: videoDuration(file))
         }
         if file.isVoice {
-            guard settings.mediaTypes.contains(.voiceMessages) else {
-                return .voice(src: nil, status: durationOrSize(file))
-            }
-            return .voice(src: downloadMain("voice_messages", ext: "ogg"), status: durationOrSize(file))
+            let src = settings.mediaTypes.contains(.voiceMessages) ? downloadMain("voice_messages", ext: "ogg") : nil
+            return .voice(src: src, status: durationOrSize(file))
         }
         if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
             guard settings.mediaTypes.contains(.stickers) else {
@@ -730,16 +653,12 @@ package final class ChatExportRun {
             let dimensions = mediaDimensions(file)
             return .video(thumb: downloadThumb(), src: downloadMain("video_files", ext: "mp4"), duration: videoDuration(file), width: dimensions?.0, height: dimensions?.1)
         }
+        let includeFiles = settings.mediaTypes.contains(.files)
+        let src = includeFiles ? downloadMain("files", ext: nil) : nil
         if file.isMusic {
-            guard settings.mediaTypes.contains(.files) else {
-                return .audio(src: nil, title: musicTitle(file), status: fileSize(file))
-            }
-            return .audio(src: downloadMain("files", ext: nil), title: musicTitle(file), status: fileSize(file))
+            return .audio(src: src, title: musicTitle(file), status: fileSize(file))
         }
-        guard settings.mediaTypes.contains(.files) else {
-            return .file(src: nil, thumb: nil, title: file.fileName ?? "File", status: fileSize(file))
-        }
-        return .file(src: downloadMain("files", ext: nil), thumb: downloadThumb(), title: file.fileName ?? "File", status: fileSize(file))
+        return .file(src: src, thumb: includeFiles ? downloadThumb() : nil, title: file.fileName ?? "File", status: fileSize(file))
     }
 
     private func download(media: Media, resource: MediaResource, contentType: MediaResourceUserContentType, subdir: String, fileName: ChatExportName, message: Message, showProgress: Bool) -> String? {
@@ -792,10 +711,8 @@ package final class ChatExportRun {
     // MARK: - Media helpers
 
     private func videoDuration(_ file: TelegramMediaFile) -> String? {
-        for attribute in file.attributes {
-            if case let .Video(duration, _, _, _, _, _, _) = attribute {
-                return formatDuration(duration.wholeSeconds)
-            }
+        for case let .Video(duration, _, _, _, _, _, _) in file.attributes {
+            return formatDuration(duration.wholeSeconds)
         }
         return nil
     }
@@ -813,30 +730,24 @@ package final class ChatExportRun {
     }
 
     private func stickerEmoji(_ file: TelegramMediaFile) -> String? {
-        for attribute in file.attributes {
-            if case let .Sticker(displayText, _, _) = attribute {
-                return displayText.isEmpty ? nil : displayText
-            }
+        for case let .Sticker(displayText, _, _) in file.attributes {
+            return displayText.isEmpty ? nil : displayText
         }
         return nil
     }
 
     private func durationOrSize(_ file: TelegramMediaFile) -> String {
-        for attribute in file.attributes {
-            if case let .Audio(_, duration, _, _, _) = attribute {
-                return formatDuration(duration)
-            }
+        for case let .Audio(_, duration, _, _, _) in file.attributes {
+            return formatDuration(duration)
         }
         return fileSize(file)
     }
 
     private func musicTitle(_ file: TelegramMediaFile) -> String {
-        for attribute in file.attributes {
-            if case let .Audio(_, _, title, performer, _) = attribute {
-                let parts = [performer, title].compactMap { $0 }.filter { !$0.isEmpty }
-                if !parts.isEmpty {
-                    return parts.joined(separator: " – ")
-                }
+        for case let .Audio(_, _, title, performer, _) in file.attributes {
+            let parts = [performer, title].compactMap { $0 }.filter { !$0.isEmpty }
+            if !parts.isEmpty {
+                return parts.joined(separator: " – ")
             }
         }
         return file.fileName ?? "Audio"
@@ -892,58 +803,37 @@ package final class ChatExportRun {
     }
 
     private func chatHeaderSubtitle(peer: Peer, cachedData: CachedPeerData?) -> String? {
+        func countLabel(_ count: some BinaryInteger, _ noun: String) -> String {
+            count == 1 ? "1 \(noun)" : "\(count) \(noun)s"
+        }
         if let channel = peer as? TelegramChannel {
             let count = (cachedData as? CachedChannelData)?.participantsSummary.memberCount
             switch channel.info {
-            case .broadcast:
-                if let count = count {
-                    return count == 1 ? "1 subscriber" : "\(count) subscribers"
-                }
-                return "Channel"
-            case .group:
-                if let count = count {
-                    return count == 1 ? "1 member" : "\(count) members"
-                }
-                return "Group"
-            }
-        } else if let group = peer as? TelegramGroup {
-            let count = group.participantCount
-            return count == 1 ? "1 member" : "\(count) members"
-        } else if let user = peer as? TelegramUser {
-            if user.botInfo != nil {
-                return "bot"
+            case .broadcast: return count.map { countLabel($0, "subscriber") } ?? "Channel"
+            case .group: return count.map { countLabel($0, "member") } ?? "Group"
             }
         }
-        return nil
+        if let group = peer as? TelegramGroup {
+            return countLabel(group.participantCount, "member")
+        }
+        return (peer as? TelegramUser)?.botInfo == nil ? nil : "bot"
     }
 
     // MARK: - JSON message model
 
-    private func buildMessageJson(_ message: Message, model: ExportMessageModel, media: [ExportMediaRender], page: InstantPage?) -> [String: Any] {
-        var object: [String: Any] = [:]
-        object["id"] = Int(model.id)
-        object["type"] = "message"
-        object["date"] = isoDate(message.timestamp)
-        object["date_unixtime"] = "\(message.timestamp)"
+    private func messageFields(id: Int32, timestamp: Int32, type: String) -> [String: Any] {
+        ["id": Int(id), "type": type, "date": isoDate(timestamp), "date_unixtime": "\(timestamp)"]
+    }
+
+    private func buildMessageJson(_ message: Message, model: ExportMessageModel, page: InstantPage?) -> [String: Any] {
+        var object = messageFields(id: model.id, timestamp: model.timestamp, type: "message")
         object["from"] = model.authorName
-        if let authorId = model.authorId {
-            object["from_id"] = chatExportPeerId(authorId)
-        }
-        if let forwarded = model.forwardedFrom {
-            object["forwarded_from"] = forwarded
-        }
-        if let viaBot = model.viaBot {
-            object["via_bot"] = viaBot
-        }
-        if let signature = model.signature {
-            object["signature"] = signature
-        }
-        if let replyToId = model.replyToId {
-            object["reply_to_message_id"] = Int(replyToId)
-        }
-        if let replyToPeerId = model.replyToPeerId {
-            object["reply_to_peer_id"] = chatExportPeerId(replyToPeerId)
-        }
+        object["from_id"] = model.authorId.map(chatExportPeerId)
+        object["forwarded_from"] = model.forwardedFrom
+        object["via_bot"] = model.viaBot
+        object["signature"] = model.signature
+        object["reply_to_message_id"] = model.replyToId.map { Int($0) }
+        object["reply_to_peer_id"] = model.replyToPeerId.map(chatExportPeerId)
         if model.editedSuffix != nil {
             object["edited"] = true
         }
@@ -968,22 +858,12 @@ package final class ChatExportRun {
                 }
             }
         }
-        for render in media {
+        for render in model.media {
             for (key, value) in Self.jsonMedia(render, prefix: jsonMediaPrefix) {
                 object[key] = value
             }
         }
         return object
-    }
-
-    private func buildServiceJson(_ message: Message, actionText: String) -> [String: Any] {
-        return [
-            "id": Int(exportId(message)),
-            "type": "service",
-            "date": isoDate(message.timestamp),
-            "date_unixtime": "\(message.timestamp)",
-            "action": actionText
-        ]
     }
 
     package static func jsonMedia(_ render: ExportMediaRender, prefix: String, missing: String = "(File not included. Change data exporting settings to download.)") -> [String: Any] {
@@ -993,37 +873,32 @@ package final class ChatExportRun {
         func path(_ src: String?) -> String {
             return prefixed(src) ?? missing
         }
+        func visual(_ type: String, _ src: String?, thumb: String?, duration: String? = nil,
+                    width: Int? = nil, height: Int? = nil, emoji: String? = nil) -> [String: Any] {
+            var fields: [String: Any] = ["file": path(src), "media_type": type]
+            if let thumb { fields["thumbnail"] = prefix + thumb }
+            if let duration { fields["duration"] = duration }
+            if let width { fields["width"] = width }
+            if let height { fields["height"] = height }
+            if let emoji { fields["sticker_emoji"] = emoji }
+            return fields
+        }
         switch render {
         case let .unavailable(media):
             return jsonMedia(media, prefix: prefix, missing: "(File unavailable, please try again later)")
         case let .photo(src, width, height):
-            var d: [String: Any] = ["photo": path(src)]
-            if let width = width { d["width"] = width }
-            if let height = height { d["height"] = height }
-            return d
+            var fields: [String: Any] = ["photo": path(src)]
+            if let width { fields["width"] = width }
+            if let height { fields["height"] = height }
+            return fields
         case let .video(thumb, src, duration, width, height):
-            var d: [String: Any] = ["file": path(src), "media_type": "video_file"]
-            if let t = prefixed(thumb) { d["thumbnail"] = t }
-            if let duration = duration { d["duration"] = duration }
-            if let width = width { d["width"] = width }
-            if let height = height { d["height"] = height }
-            return d
+            return visual("video_file", src, thumb: thumb, duration: duration, width: width, height: height)
         case let .gif(thumb, src):
-            var d: [String: Any] = ["file": path(src), "media_type": "animation"]
-            if let t = prefixed(thumb) { d["thumbnail"] = t }
-            return d
+            return visual("animation", src, thumb: thumb)
         case let .roundVideo(thumb, src, duration):
-            var d: [String: Any] = ["file": path(src), "media_type": "video_message"]
-            if let t = prefixed(thumb) { d["thumbnail"] = t }
-            if let duration = duration { d["duration"] = duration }
-            return d
+            return visual("video_message", src, thumb: thumb, duration: duration)
         case let .sticker(src, thumb, width, height, emoji):
-            var d: [String: Any] = ["file": path(src), "media_type": "sticker"]
-            if src == nil, let t = prefixed(thumb) { d["thumbnail"] = t }
-            if let emoji = emoji { d["sticker_emoji"] = emoji }
-            if let width = width { d["width"] = width }
-            if let height = height { d["height"] = height }
-            return d
+            return visual("sticker", src, thumb: src == nil ? thumb : nil, width: width, height: height, emoji: emoji)
         case let .voice(src, status):
             return ["file": path(src), "media_type": "voice_message", "status": status]
         case let .audio(src, title, status):

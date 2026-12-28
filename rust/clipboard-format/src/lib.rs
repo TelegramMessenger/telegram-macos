@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-use std::fmt::Write;
 use telegram_characters::{canonical, cluster_end};
 
 pub const STRING: &str = "public.utf8-plain-text";
@@ -106,10 +105,20 @@ fn split_semicolon(text: &str) -> Vec<&str> {
 }
 
 fn normalized(format: &str) -> String {
-    let lower: String = format.chars().flat_map(char::to_lowercase).collect();
-    let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
-    let filtered: String = clusters(&lower).filter(kept).collect();
-    let key = canonical(&filtered).into_owned();
+    let key = if format.is_ascii() {
+        let mut key = String::with_capacity(format.len());
+        for byte in format.bytes() {
+            if byte != b'"' && !char::from(byte).is_whitespace() {
+                key.push(char::from(byte.to_ascii_lowercase()));
+            }
+        }
+        key
+    } else {
+        let lower: String = format.chars().flat_map(char::to_lowercase).collect();
+        let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
+        let filtered: String = clusters(&lower).filter(kept).collect();
+        canonical(&filtered).into_owned()
+    };
     if !has_prefix(&key, "text/") || !clusters(&key).any(|cluster| cluster == ";") {
         return key;
     }
@@ -168,10 +177,13 @@ fn decoded(text: &str) -> Option<String> {
 
 pub fn pasteboard_type(format: &str) -> Option<String> {
     if has_prefix(&canonical(format), PRIVATE_PREFIX) {
+        if let Some(suffix) = format.strip_prefix(PRIVATE_PREFIX) {
+            return decoded(suffix);
+        }
         return decoded(&clusters(format).skip(PRIVATE_PREFIX.len()).collect::<String>());
     }
     let key = normalized(format);
-    let has = |entry: &&Entry| entry.written.iter().chain(entry.also_read).any(|name| normalized(name) == key);
+    let has = |entry: &&Entry| entry.written.iter().chain(entry.also_read).any(|name| name.eq_ignore_ascii_case(&key));
     ENTRIES.iter().find(has).map(|entry| entry.kind.into())
 }
 
@@ -181,7 +193,10 @@ fn private_format(kind: &str) -> String {
         if byte.is_ascii_alphanumeric() || b"-._".contains(&byte) {
             name.push(char::from(byte));
         } else {
-            let _ = write!(name, "%{byte:02X}");
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            name.push('%');
+            name.push(char::from(HEX[usize::from(byte >> 4)]));
+            name.push(char::from(HEX[usize::from(byte & 15)]));
         }
     }
     name
@@ -189,13 +204,10 @@ fn private_format(kind: &str) -> String {
 
 pub fn offered<'a>(formats: &[&'a str], kind: &str) -> Vec<&'a str> {
     let keys: Vec<String> = formats.iter().map(|format| normalized(format)).collect();
-    let find = |wanted: &str| {
-        let wanted = normalized(wanted);
-        keys.iter().position(|key| *key == wanted).map(|place| formats[place])
-    };
+    let find = |wanted: &str| keys.iter().position(|key| key.eq_ignore_ascii_case(wanted)).map(|place| formats[place]);
     match entry_of(kind) {
         Some(entry) => entry.written.iter().chain(entry.also_read).filter_map(|name| find(name)).collect(),
-        None => find(&private_format(kind)).into_iter().collect(),
+        None => find(&normalized(&private_format(kind))).into_iter().collect(),
     }
 }
 
@@ -261,7 +273,11 @@ pub fn text(data: &[u8], format: &str) -> Option<String> {
     match charset(format, data) {
         Some(Charset::Latin1) => {
             let end = data.iter().rposition(|&byte| byte != 0).map_or(0, |place| place + 1);
-            Some(data[..end].iter().map(|&byte| char::from(byte)).collect())
+            let data = &data[..end];
+            if data.is_ascii() {
+                return String::from_utf8(data.to_vec()).ok();
+            }
+            Some(data.iter().map(|&byte| char::from(byte)).collect())
         }
         Some(charset) => {
             if !data.len().is_multiple_of(2) {
@@ -279,5 +295,22 @@ pub fn text(data: &[u8], format: &str) -> Option<String> {
             let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
             String::from_utf8(data.to_vec()).ok()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn built_in_formats_need_only_ascii_case_folding() {
+        for entry in ENTRIES {
+            for name in entry.written.iter().chain(entry.also_read) {
+                assert_eq!(normalized(name), name.to_ascii_lowercase());
+                assert_eq!(pasteboard_type(name).as_deref(), Some(entry.kind));
+            }
+        }
+        let formats = ["STRING", "Text/Plain; mode=flowed; charset=\"UTF8\"", "text/plain"];
+        assert_eq!(offered(&formats, STRING), [formats[1], formats[2], formats[0]]);
     }
 }

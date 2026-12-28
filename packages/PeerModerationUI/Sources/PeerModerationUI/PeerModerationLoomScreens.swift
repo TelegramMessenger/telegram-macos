@@ -85,33 +85,33 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         return .record(fields)
     }
 
-    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard context?.account === backend.engine.account else { return false }
-        let peers = backend.engine.peers
-        func update(_ key: String, _ run: @escaping (PeerId) -> Void) {
-            guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { return }
-            backend.whenVisible(id) { run(id) }
-        }
-        switch action.fields {
-        case let .setDefaultRights(key, mask):
-            guard let flags = Int32(exactly: mask) else { return true }
-            let rights = TelegramChatBannedRights(flags: .init(rawValue: flags), untilDate: .max)
-            update(key) { _ = peers.updateDefaultChannelMemberBannedRights(peerId: $0, rights: rights).startStandalone() }
-        case let .setBoostsToUnrestrict(key, boosts):
-            update(key) { _ = peers.updateChannelBoostsToUnlockRestrictions(peerId: $0, boosts: Int32(boosts ?? 0)).startStandalone() }
-        case let .setPaidMessagePrice(key, price):
-            let stars = price.map { StarsAmount(value: Int64($0), nanos: 0) }
-            update(key) { _ = peers.updateChannelPaidMessagesStars(peerId: $0, stars: stars, broadcastMessagesAllowed: false).startStandalone() }
-        default: return false
-        }
-        return true
-    }
-
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard let context, context.account === backend.engine.account else { return false }
         let peers = backend.engine.peers
         let operation: (PeerId) -> Signal<Void, ConvertGroupToSupergroupError>
+        func confirm(_ key: String, _ request: @escaping (PeerId) -> Signal<Never, NoError>, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) {
+            guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { return call.fail("failed") }
+            let signal = backend.engine.confirmed(request(id), in: id, holds) |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) }
+            backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
+        }
         switch write.fields {
+        case let .setBoostsToUnrestrict(key, boosts):
+            let boosts = Int32(boosts ?? 0)
+            confirm(key, { peers.updateChannelBoostsToUnlockRestrictions(peerId: $0, boosts: boosts) }) { _, cached in
+                ((cached as? CachedChannelData)?.boostsToUnrestrict ?? 0) == boosts
+            }
+            return true
+        case let .setPaidMessagePrice(key, price):
+            let stars = price.map { StarsAmount(value: Int64($0), nanos: 0) }
+            confirm(key, { peers.updateChannelPaidMessagesStars(peerId: $0, stars: stars, broadcastMessagesAllowed: false) }) { peer, _ in
+                ((peer as? TelegramChannel)?.sendPaidMessageStars?.value ?? 0) == stars?.value ?? 0
+            }
+            return true
+        case let .setDefaultRights(key, mask):
+            guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { call.fail("failed"); return true }
+            let signal = context.setDefaultRights(.init(flags: .init(rawValue: Int32(clamping: mask)), untilDate: .max), in: id)
+            backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
+            return true
         case let .setSlowMode(key, timeout) where backend.peerId(key) == peerId:
             operation = { peers.updateChannelSlowModeInteractively(peerId: $0, timeout: Int32(clamping: timeout)) |> mapError { _ in .generic } }
         case let .setMemberRights(key, user, flags, until) where backend.peerId(key) == peerId:
@@ -205,8 +205,12 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .setMembersHidden(key, hidden) = action.fields, backend.peerId(key) == peerId, account === backend.engine.account else { return false }
+        let window = (call.ownerScreen?.account as? any AccountContextProtocol)?.hostWindow
         backend.whenVisible(peerId) { [engine = backend.engine, peerId] in
-            _ = engine.peers.updateChannelMembersHidden(peerId: peerId, value: hidden).startStandalone()
+            let request = engine.confirmed(engine.peers.updateChannelMembersHidden(peerId: peerId, value: hidden), in: peerId) { _, cached in
+                (cached as? CachedChannelData)?.membersHidden.knownValue?.value == hidden
+            }
+            _ = (request |> deliverOnMainQueue).startStandalone(next: { if !$0, let window { LoomAppUI.info(L.unscoped.unknownError, for: window) } })
         }
         return true
     }
@@ -255,7 +259,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             if let raw = args.first?.asString.flatMap(Int64.init), let participant = participants[PeerId(raw)] { openEditTag(participant) }
         case "search":
             let manager = context.peerChannelMemberCategoriesContextsManager
-            let data = screen.loomView?.runtime.value(of: "data")
+            let data = screen.loomView?.value(of: "data")
             let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
             let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self] peer, closeSearch in
                 guard let participant = participants.with({ $0[peer.id] }) else {
@@ -287,12 +291,14 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
 }
 
 final class RestrictedMember: LoomBoundLibrary {
+    private let peerId: PeerId, memberId: PeerId
     private let participant: ChannelParticipant?
     private let updated: ((TelegramChatBannedRights) -> Void)?
     private let origin: AnalyticsContext
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer(), let memberId = arguments.peer("memberId") else { return nil }
+        (self.peerId, self.memberId) = (peerId, memberId)
         participant = arguments.native("initialParticipant")
         updated = arguments.native("updated")
         origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
@@ -302,11 +308,23 @@ final class RestrictedMember: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["reference"] = .int(Int(Date().timeIntervalSince1970))
+        screen.libraries = LoomTelegramLibraries.requests { [weak self] _, _, call in self?.currentBan(call) }
         guard let participant else { return }
         if case .member = participant { screen.state["participant"] = "member" } else { screen.state["participant"] = "creator" }
         guard let ban = participant.banInfo else { return }
         screen.state.merge(["banFlags": .int(Int(ban.rights.flags.rawValue)), "banUntil": .int(Int(ban.rights.untilDate)),
                             "bannedBy": ban.restrictedBy.loomValue, "bannedAt": .int(Int(ban.timestamp))]) { $1 }
+    }
+
+    private func currentBan(_ call: LoomCall) {
+        guard peerId.namespace == Namespaces.Peer.CloudChannel else { return call.reply(.record([:])) }
+        guard let context = call.ownerScreen?.account as? any AccountContextProtocol else { return call.reply(.null) }
+        let request = context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: memberId)
+        let work = (pendingToast(request, for: context.hostWindow, cancellable: false) |> deliverOnMainQueue).start(next: { member in
+            guard let member else { return call.reply(.null) }
+            call.reply(.record(member.banInfo.map { ["flags": .int(Int($0.rights.flags.rawValue)), "until": .int(Int($0.rights.untilDate))] } ?? [:]))
+        })
+        call.onCancel { work.dispose() }
     }
 
     func attach(_ screen: LoomScreenController) {

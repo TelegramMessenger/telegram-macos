@@ -348,7 +348,7 @@ struct NewsExpandedPostLayout {
     }
 }
 
-final class NewsPostSlotControl: LoomHostProvider {
+final class NewsPostSlotControl: LoomFixedControl {
     private let content: NewsNativePostContent
     private let makeView: () -> LoomHost
     lazy var nativeHost = claim(makeView())
@@ -379,6 +379,4 @@ final class NewsPostSlotControl: LoomHostProvider {
         guard viewport.contains(location), let hit = view.hitTest(location) else { return false }
         return content.openLink(hit, point)
     }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

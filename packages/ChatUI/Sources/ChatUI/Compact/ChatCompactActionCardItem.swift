@@ -286,7 +286,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case let .wallpaper(data, telegram, forBoth):
             if data.isIncoming {
                 if forBoth, data.installed?.isBasicallyEqual(to: telegram) == true {
-                    _ = context.engine.themes.revertChatWallpaper(peerId: message.id.peerId).start()
+                    _ = (context.engine.themes.revertChatWallpaper(peerId: message.id.peerId) |> deliverOnMainQueue).start(error: { _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) })
                 } else {
                     LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": data.wallpaper, "source": WallpaperSource.message(message.id, nil), "complete": { [weak interaction] (_: TelegramWallpaper?) in
                         interaction?.closeChatThemes()
@@ -390,25 +390,21 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
     }
 }
 
-final class ChatLoomDrawnActionVideoLayer: LoomHostedArtwork {
+final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
     private let item: () -> HostedRowItem?
     private var surface: MediaPlayerSurface?
     private var player: MediaPlayer?
     private var videoId: MediaResourceId?
     private var wantsPlaying = false
-    private let statusDisposable = MetaDisposable()
 
     init(item: @escaping () -> HostedRowItem?) {
         self.item = item
         super.init(visibleAncestor: "suggested-photo-video-viewport")
     }
 
-    deinit {
-        statusDisposable.dispose()
-        player?.pause()
-    }
+    deinit { player?.pause() }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard let item = item() as? ChatCompactActionCardItem, case let .suggestPhoto(data) = item.content, let video = data.image.videoRepresentations.last,
               !LockdownContentPolicy.restrictsAutomaticMedia, let message = item.message else {
             removePlayer()
@@ -420,18 +416,12 @@ final class ChatLoomDrawnActionVideoLayer: LoomHostedArtwork {
         removePlayer()
         videoId = video.resource.id
         let context = item.context
-        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 0), partialReference: nil, resource: video.resource, previewRepresentations: data.image.representations,
-                                     videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: video.resource.size, attributes: [], alternativeRepresentations: [])
-        let reference: MediaResourceReference
-        if let peer = item.chatInteraction.peer, let peerReference = PeerReference(peer) {
-            reference = .avatar(peer: peerReference, resource: file.resource)
-        } else {
-            reference = .standalone(resource: file.resource)
-        }
-        let surface = MediaPlayerSurface()
+        let peer = item.chatInteraction.peer.flatMap { PeerReference($0) }
+        let reference: MediaResourceReference = peer.map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource)
+        let surface = MediaPlayerSurface(hidesUntilReady: true)
         surface.preventsCapture = ChatCompactRowHelpers.mediaProtected(message, cachedData: item.chatInteraction.presentation.cachedData)
         surface.setVideoLayerGravity(.resizeAspectFill)
-        surface.layer.opacity = 0
+        surface.layer.isHidden = !wantsPlaying
         surface.bounds = bounds
         layer.addSublayer(surface.layer)
         let player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), userContentType: .avatar, reference: reference, streamable: true,
@@ -441,9 +431,6 @@ final class ChatLoomDrawnActionVideoLayer: LoomHostedArtwork {
         player.attachPlayerSurface(surface)
         self.surface = surface
         self.player = player
-        statusDisposable.set((player.status |> deliverOnMainQueue).start(next: { [weak self] status in
-            if case .playing = status.status { self?.surface?.layer.opacity = 1 }
-        }))
         if wantsPlaying { player.play() }
     }
 
@@ -451,11 +438,11 @@ final class ChatLoomDrawnActionVideoLayer: LoomHostedArtwork {
         let playing = isPlayable && (host?.hostWindow.map { !$0.canBecomeKey || $0.isKeyWindow } ?? false)
         guard playing != wantsPlaying else { return }
         wantsPlaying = playing
+        surface?.layer.isHidden = !playing
         if playing { player?.play() } else { player?.pause() }
     }
 
     private func removePlayer() {
-        statusDisposable.set(nil)
         player?.pause()
         surface?.layer.removeFromSuperlayer()
         surface = nil

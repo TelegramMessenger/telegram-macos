@@ -192,7 +192,7 @@ extension ChatLoomHistoryList {
         }
         guard !(entries.isEmpty && resources.publishedFlights.isEmpty) else { return }
         resources.publishedFlights = Set(entries.keys)
-        root.runtime.set("fly", .record(LoomRecord(entries)))
+        root.set("fly", .record(LoomRecord(entries)))
     }
 
     private static func flightRect(_ rect: CGRect) -> Value {

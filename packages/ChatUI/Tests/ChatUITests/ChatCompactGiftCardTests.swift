@@ -3,6 +3,7 @@ import AppKit
 import LoomAppKit
 #endif
 import ChatHistoryModel
+import ChatMessageContent
 import ChatModeTypes
 import Foundation
 import InlineStickerLayer
@@ -31,9 +32,9 @@ final class OpenedGiftPage: LoomBoundLibrary {
 }
 
 extension ChatHistoryMediaModeTests {
-    private func giftEntry(_ action: TelegramMediaActionType, incoming: Bool = true, bubble: Bool = true, protected: Bool = false, in context: MediaModeTestContext)
+    private func giftEntry(_ action: TelegramMediaActionType, incoming: Bool = true, bubble: Bool = true, protected: Bool = false, chat: PeerId? = nil, in context: MediaModeTestContext)
         throws -> (item: ChatCompactGiftCardItem?, entry: ChatHistoryEntry, interaction: ChatInteraction, message: Message) {
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+        let peer = user(chat ?? PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
         let author: Peer = incoming ? peer : user(context.peerId, name: "Me")
         var flags: MessageFlags = incoming ? [.Incoming] : []
         if protected { flags.insert(.CopyProtected) }
@@ -61,13 +62,13 @@ extension ChatHistoryMediaModeTests {
                          prepaidUpgradeHash: nil, giftMessageId: nil, upgradeSeparate: false, isAuctionAcquired: false, toPeerId: nil, number: nil)
     }
 
-    private func uniqueGiftAction(withMessage: String? = nil, entities: [MessageTextEntity]? = nil) -> TelegramMediaActionType {
+    private func uniqueGiftAction(withMessage: String? = nil, entities: [MessageTextEntity]? = nil, assigned: Bool = false) -> TelegramMediaActionType {
         let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_800_010), resource: LocalFileMediaResource(fileId: 9_800_010),
                                          mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
         let gift = makeChatTestUniqueGift(file)
         return .starGiftUnique(gift: .unique(gift), isUpgrade: false, isTransferred: false, savedToProfile: false, canExportDate: nil, transferStars: nil, isRefunded: false,
                                isPrepaidUpgrade: false, peerId: nil, senderId: nil, savedId: nil, resaleAmount: nil, canTransferDate: nil, canResaleDate: nil,
-                               dropOriginalDetailsStars: nil, assigned: false, fromOffer: false, canCraftAt: nil, isCrafted: false, text: withMessage, entities: entities, nameHidden: false)
+                               dropOriginalDetailsStars: nil, assigned: assigned, fromOffer: false, canCraftAt: nil, isCrafted: false, text: withMessage, entities: entities, nameHidden: false)
     }
 
     private func admittedTexts(_ item: ChatCompactGiftCardItem) throws -> [LoomHostTextLayout] {
@@ -134,6 +135,16 @@ extension ChatHistoryMediaModeTests {
         }
 
         func close() { window.close() }
+    }
+
+    func testAGiftYouStartedDisplayingIsToldInTheChosenLanguage() throws {
+        applyMacEnglishStrings(macEnglishStrings().merging(["Notification.StarsGift.Assigned": "Shown: %@"]) { $1 })
+        defer { applyMacEnglishStrings() }
+        try withContext { context in
+            let row = try giftEntry(uniqueGiftAction(assigned: true), incoming: false, chat: context.peerId, in: context), text = ChatTextComposer()
+            _ = ChatServiceContent.make(message: row.message, media: try XCTUnwrap(row.message.media.first as? TelegramMediaAction), interaction: row.interaction, context: context, entry: row.entry, theme: theme, text: text)
+            XCTAssertTrue(text.string.contains("Shown: "), text.string)
+        }
     }
 
     func testStarUniqueAndLimitedGiftCardsDrawCorrectLayersAndCenter() throws {

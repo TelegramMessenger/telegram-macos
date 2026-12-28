@@ -2,7 +2,7 @@ test "changing one permission preserves the rest" {
     handle("toggle", args: ["addAdmins"])
     handle("toggle", args: ["changeInfo"])
     handle("primary")
-    expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": false, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false]], count: 1)
+    expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": false, "manageLinkedPeers": nil, "banUsers": nil, "addAdmins": nil]], count: 1)
 }
 
 test "the creator cannot be dismissed" {
@@ -36,4 +36,27 @@ test "a community admin goes after a yes" {
     scenario("confirmed")
     handle("open", args: ["dismiss"])
     expectCall("peers.setCommunityAdmin", args: ["42", "7", nil], count: 1)
+}
+
+test "a switched right counts as unsaved until it is switched back" {
+    expect(!hasDraft())
+    handle("toggle", args: ["changeInfo"])
+    expect(hasDraft())
+    handle("toggle", args: ["changeInfo"])
+    expect(!hasDraft())
+    handle("toggle", args: ["banUsers"])
+    handle("primary")
+    expect(!hasDraft())
+}
+
+test "saving a community admin with nothing switched writes nothing" {
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a new community admin gets every switch" {
+    scenario("new")
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": true, "manageLinkedPeers": true, "banUsers": false, "addAdmins": true]], count: 1)
 }

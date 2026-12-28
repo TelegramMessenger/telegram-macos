@@ -1,6 +1,7 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxSystemProxyChangesTests: XCTestCase {
@@ -12,14 +13,7 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
         func lookUpProxies(for uri: String, _ reply: @escaping @Sendable (PortalProxyReply) -> Void) { reply(.proxies(lock.withLock { entries })) }
     }
 
-    private var settings = URL(fileURLWithPath: "/")
-
-    override func setUpWithError() throws {
-        settings = FileManager.default.temporaryDirectory.appendingPathComponent("proxy-changes-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: settings, withIntermediateDirectories: true)
-    }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: settings) }
+    private lazy var settings = temporaryFolder("proxy-changes-")
 
     private func write(_ name: String, _ text: String, options: Data.WritingOptions = .atomic) throws {
         let file = settings.appendingPathComponent(name)

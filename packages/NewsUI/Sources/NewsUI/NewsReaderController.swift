@@ -504,9 +504,9 @@ final class NewsReaderController {
     }
 
     private func beginSlide() {
-        guard let runtime = screen?.loomView?.runtime, runtime.value(of: "reduceMotion")?.isTruthy == false,
-              let duration = runtime.value(of: "slideDuration")?.asDouble, duration > 0 else { return }
-        let hold = duration + (runtime.value(of: "motionSettle")?.asDouble ?? 0)
+        guard let pageClient = screen?.loomView, pageClient.value(of: "reduceMotion")?.isTruthy == false,
+              let duration = pageClient.value(of: "slideDuration")?.asDouble, duration > 0 else { return }
+        let hold = duration + (pageClient.value(of: "motionSettle")?.asDouble ?? 0)
         slideUntil = ProcessInfo.processInfo.systemUptime + hold
         slideTimer.schedule(after: hold)
     }
@@ -1021,8 +1021,8 @@ final class NewsReaderController {
         let modelTop = feed.rectOf(index: targetIndex).minY
         let modelFinal = finalOffset(top: modelTop)
         let modelTravel = modelFinal - currentScroll
-        let jumpDuration = view.runtime.value(of: "jumpDuration")?.asDouble ?? 0
-        let animates = jumpDuration > 0 && view.runtime.value(of: "reduceMotion")?.isTruthy == false && abs(modelTravel) > 0.5
+        let jumpDuration = view.value(of: "jumpDuration")?.asDouble ?? 0
+        let animates = jumpDuration > 0 && view.value(of: "reduceMotion")?.isTruthy == false && abs(modelTravel) > 0.5
         if animates { feed.holdAvatarsWithRows(until: ProcessInfo.processInfo.systemUptime + jumpDuration) }
         let margin = Self.bandMargin
         let finalBand = (modelFinal - margin) ..< (modelFinal + viewport + margin)
@@ -1044,7 +1044,7 @@ final class NewsReaderController {
         let stretch = animates && abs(travel) > 0.5 ? min(abs(travel), viewport) : 0
         NewsFeedTrace.log("jump build 0 rows \(String(format: "%.1f", firstMs)) ms travel \(Int(travel)) stretch \(Int(stretch))")
         let duration = stretch > 0.5 ? jumpDuration : 0
-        let hold = duration > 0 ? duration + (view.runtime.value(of: "motionSettle")?.asDouble ?? 0) : 0
+        let hold = duration > 0 ? duration + (view.value(of: "motionSettle")?.asDouble ?? 0) : 0
         jumpUntil = ProcessInfo.processInfo.systemUptime + max(hold, Self.jumpGuard)
         feed.holdWork(until: ProcessInfo.processInfo.systemUptime + hold)
         stopJumpMotion()

@@ -30,6 +30,10 @@ func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol
             if let alertWindow { CallNotices.show("microphoneDenied", for: alertWindow, onResult: { if $0 == .string("settings") { Platform.current.workspace.openSettings(.microphone) } }) }
             return .complete()
         }
+        if !hasMicrophone() {
+            if let alertWindow { CallNotices.show("noMicrophone", for: alertWindow) }
+            if Platform.current.captureDevices.microphones.isEmpty { return .complete() }
+        }
         return getPrivateCallSessionData(account, sharedContext: sharedContext, peerId: peerId)
             |> deliverOnMainQueue
             |> mapToSignal { data -> Signal<PCallResult, NoError> in

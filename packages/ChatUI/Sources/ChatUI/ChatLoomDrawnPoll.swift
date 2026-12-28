@@ -335,8 +335,9 @@ extension ChatLoomDrawnPoll {
         }
 
         if card.showResultsIn, let deadlineEnd = card.deadlineEnd {
+            let hidden = card.poll.hideResultsUntilClose
             guard let rect = ChatScreenLoomLayout.rect(footer["deadline"]) else { return nil }
-            let reading = resultsIn(until: deadlineEnd, now: currentTimestamp(card.timeDifference))
+            let reading = resultsIn(until: deadlineEnd, now: currentTimestamp(card.timeDifference), hidden: hidden)
             var element = ChatLoomDrawnElement.rect(resultsInID, rect, color: colors.grayText)
             element.custom = timeKind
             element.extra = ["title": .string(reading.text), "fs": .double(Double(LoomFont.normal(.small).pointSize))]
@@ -346,7 +347,7 @@ extension ChatLoomDrawnPoll {
                 var wasLive = reading.live
                 var armed = false
                 ChatLoomDrawnCountdown.watch(item, id: resultsInID) { [weak item] in
-                    let reading = resultsIn(until: deadlineEnd, now: currentTimestamp(difference))
+                    let reading = resultsIn(until: deadlineEnd, now: currentTimestamp(difference), hidden: hidden)
                     if armed, wasLive, !reading.live, let item { ChatLoomDrawnRichTextRefresh.invalidate(item) }
                     wasLive = reading.live
                     return reading
@@ -388,12 +389,7 @@ extension ChatLoomDrawnPoll {
 
         func formatted(_ key: String, _ args: [Value]) -> String? {
             if key == "ChatPoll.ViewVotes_other", let count = args.first?.asInt { return L.chatPoll.viewVotes(count) }
-            guard let argument = args.first?.asString else { return nil }
-            switch key {
-            case "MessageTimer.ShortDays": return L.messageTimer.shortDays(argument)
-            case "ChatPoll.ResultsIn": return L.chatPoll.resultsIn(argument)
-            default: return nil
-            }
+            return args.first?.asString.map { translate(key: key, [$0]) }
         }
     }
 
@@ -405,8 +401,8 @@ extension ChatLoomDrawnPoll {
         return output
     }
 
-    static func resultsIn(until end: Int32, now: Int32) -> ChatLoomDrawnCountdown.Reading {
-        let reading = footerOutput("read", [.int(Int(end)), .int(Int(now))])
+    static func resultsIn(until end: Int32, now: Int32, hidden: Bool) -> ChatLoomDrawnCountdown.Reading {
+        let reading = footerOutput("read", [.int(Int(end)), .int(Int(now)), .bool(hidden)])
         return .init(text: reading?["title"]?.asString ?? "", live: reading?["live"]?.isTruthy == true)
     }
 

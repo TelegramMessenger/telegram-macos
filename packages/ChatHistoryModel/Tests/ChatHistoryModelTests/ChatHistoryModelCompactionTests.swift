@@ -8,7 +8,6 @@ import TelegramUtils
 @testable import ChatHistoryModel
 
 final class ChatHistoryModelCompactionTests: XCTestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10))
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
     private let groupId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
 
@@ -120,7 +119,18 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         let editState = ChatEditState(message: message)
         XCTAssertFalse(editState.canEditMedia)
         let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let withMedia = editState.withUpdatedMedia(image).withUpdatedLoadingState(.progress(0.5)).withUpdatedEditedData(OpaqueEditedImageData(7)).withUpdatedInvertMedia(true)
+        let sent = ChatEditState(message: message.withUpdatedMedia([image]))
+        XCTAssertEqual([sent, sent.withUpdatedInvertMedia(true)].map(\.hasUnsavedChanges), [false, true])
+        XCTAssertTrue(sent.withUpdatedMedia(image) === sent)
+        let replacement = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 2), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let replaced = sent.withUpdatedMedia(replacement)
+        XCTAssertTrue(replaced.hasUnsavedChanges)
+        XCTAssertTrue(replaced.originalMedia === replacement)
+        let withMedia = editState.withUpdatedMedia(image, editedData: OpaqueEditedImageData(7))
+            .withUpdatedLoadingState(.progress(0.5)).withUpdatedInvertMedia(true)
+        XCTAssertTrue(replaced.withUpdatedMedia(image, editedData: withMedia.editedData).originalMedia === replacement)
+        XCTAssertNil(withMedia.withUpdatedMedia(replacement).editedData)
+        XCTAssertNil(withMedia.withUpdatedMedia(image).editedData)
         XCTAssertTrue(withMedia.canEditMedia)
         XCTAssertTrue(withMedia.addedMedia)
         XCTAssertEqual(withMedia.message.stableVersion, 1)
@@ -130,6 +140,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertNotEqual(editState, withMedia)
         let input = ChatTextInputState(inputText: "Wednesday", selectionRange: 3 ..< 6, attributes: [.bold(0 ..< 9)])
         let typed = editState.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
+        XCTAssertTrue(typed.hasUnsavedChanges)
         XCTAssertEqual(typed.withUpdatedMedia(image).withoutAddedMedia(), typed)
         XCTAssertEqual(ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5),
                        ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5))

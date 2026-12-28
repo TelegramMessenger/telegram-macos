@@ -50,6 +50,49 @@ fn read_u8<'a>(input: &mut &'a [u8]) -> Option<u8> {
     Some(byte)
 }
 
+pub fn rtf(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
+    use telegram_document_text::rtf;
+    bytes(|| {
+        let safe = |address: &[u8]| std::str::from_utf8(address).is_ok_and(telegram_document_records::is_safe_link);
+        let mut work = 0;
+        let result = match flags {
+            0 | 1 => rtf::read_with_work(input, flags == 1, safe, &mut work),
+            2 => rtf::read_rtfd(input, safe),
+            _ => return None,
+        };
+        let mut out = Vec::new();
+        put_u64(&mut out, work as u64);
+        let Some(value) = result else { return Some(out) };
+        out.reserve(value.text.len() + value.runs.len() * 30 + 16);
+        put_slice(&mut out, value.text.as_bytes())?;
+        for strings in [&value.font_names, &value.links] {
+            put_u32(&mut out, strings.len())?;
+            for string in strings {
+                put_slice(&mut out, string.as_bytes())?;
+            }
+        }
+        put_u32(&mut out, value.runs.len())?;
+        for run in value.runs {
+            out.extend_from_slice(&run.location.to_le_bytes());
+            out.extend_from_slice(&run.length.to_le_bytes());
+            put_u32(&mut out, run.font.map_or(0, |i| i + 1))?;
+            put_u32(&mut out, run.link.map_or(0, |i| i + 1))?;
+            put_u64(&mut out, run.size.unwrap_or_default().to_bits());
+            out.extend_from_slice(&run.underline.unwrap_or_default().to_le_bytes());
+            out.extend_from_slice(&run.strikethrough.unwrap_or_default().to_le_bytes());
+            out.push(run.alignment.unwrap_or(u8::MAX));
+            out.push(u8::from(run.bold) | u8::from(run.italic) << 1 | u8::from(run.monospaced) << 2
+                | u8::from(run.foreground.is_some()) << 3 | u8::from(run.background.is_some()) << 4);
+            for color in [run.foreground, run.background].into_iter().flatten() {
+                for component in color {
+                    put_u64(&mut out, component.to_bits());
+                }
+            }
+        }
+        Some(out)
+    })
+}
+
 pub fn html(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         if flags > 3 {
@@ -91,9 +134,7 @@ pub fn html(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
             return Some(out);
         }
         let parsed = parsed?;
-        let mut out = Vec::with_capacity(
-            parsed.text.len() + parsed.links.len() + parsed.runs.len() * 18 + 16,
-        );
+        let mut out = Vec::with_capacity(parsed.text.len() + parsed.links.len() + parsed.runs.len() * 18 + 16);
         out.push(0);
         put_slice(&mut out, &parsed.text)?;
         put_slice(&mut out, &parsed.links)?;
@@ -137,10 +178,7 @@ pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
         let (parsed, steps) = markdown::read(rest, |address| {
             if let Some(found) = known.get(address) {
-                return found.map(|(text, is_safe)| Address {
-                    text: text.to_vec(),
-                    is_safe,
-                });
+                return found.map(|(text, is_safe)| Address { text: text.to_vec(), is_safe });
             }
             if !has_known && seen.insert(address.to_vec()) {
                 missing.push(address.to_vec());
@@ -257,9 +295,6 @@ mod tests {
         assert!(!p.is_empty());
         let b = answer_bytes(html_blocks(0, b"<p>One</p><pre>Two</pre>")).unwrap();
         assert_eq!(&b[..4], &2u32.to_le_bytes());
-        assert_eq!(
-            answer_bytes(encode_link(0, b"https://example.org/a b")).unwrap(),
-            b"https://example.org/a%20b"
-        );
+        assert_eq!(answer_bytes(encode_link(0, b"https://example.org/a b")).unwrap(), b"https://example.org/a%20b");
     }
 }

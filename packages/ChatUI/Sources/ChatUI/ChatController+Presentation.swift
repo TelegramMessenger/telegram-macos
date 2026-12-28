@@ -129,13 +129,10 @@ extension ChatController {
             updateCaptureExclusion(peer.id.isSecretChat)
         }
 
-        if let group = oldValue.peer as? TelegramGroup, group.migrationReference == nil,
-           let updatedGroup = value.peer as? TelegramGroup, let upgradedToPeerId = updatedGroup.migrationReference?.peerId,
-           navigationController?.controller === self.page {
-            let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(upgradedToPeerId.toInt64()))]) as! LoomScreenController
-            navigationController?.removeAll()
-            navigationController?.push(controller, false, style: .none)
+        if let group = oldValue.peer as? TelegramGroup, group.migrationReference == nil, let supergroup = (value.peer as? TelegramGroup)?.migrationReference?.peerId {
+            openSupergroup(supergroup)
         }
+        if value.formerGroup != oldValue.formerGroup, appliedInitialHistory { chatInteraction.takeDraft() }
 
         if value.recordingState != oldValue.recordingState {
             genericView.syncScreenChrome(animated ? "panels" : .null)
@@ -157,6 +154,19 @@ extension ChatController {
         }
     }
 
+    private func openSupergroup(_ peerId: PeerId) {
+        let state = chatInteraction.presentation.recordingState
+        let recording = state?.isRoundVideo == true || chatInteraction.voiceTranscription?.isActive == true ? nil : state
+        guard navigationController?.controller === page, recording != nil || page?.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.openSupergroup(peerId) }) != true else { return }
+        let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController
+        let next = ChatController.binding(controller)?.chatInteraction
+        if let next { chatInteraction.giveDraft(to: next) }
+        chatInteraction.update(animated: false) { $0.withoutRecordingState() }
+        navigationController?.push(controller, false, style: .none, clearStack: true)
+        recording?.autohold = true
+        if let recording { next?.update(animated: false) { $0.withRecordingState(recording) } }
+    }
+
     private func applyEditMessageChange(_ messageId: MessageId?) {
         editingSessionId += 1
         cancel(.editedPhoto)
@@ -164,17 +174,25 @@ extension ChatController {
         chatInteraction.editDisposable.set(nil)
         cancel(.editedMessage)
         guard let messageId, messageId.namespace == Namespaces.Message.Cloud || messageId.namespace == Namespaces.Message.ScheduledCloud else { return }
-        let removed = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0 == nil } |> take(1) |> deliverOnMainQueue
-        run(.editedMessage, removed.start(next: { [weak self] _ in
-            guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-            self.chatInteraction.cancelEditing(true)
+        var wasThere = false
+        run(.editedMessage, (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).start(next: { [weak self] message in
+            guard message == nil else { return wasThere = true }
+            guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId, self.chatInteraction.leaveEditOfGoneMessage(), wasThere else { return }
+            LoomAppUI.toast(L.chat.openMessageNotExist, title: nil, for: self.context.window)
         }))
     }
 
     private func applySelectionStateChange(_ value: ChatPresentationInterfaceState) {
         let mode = chatInteraction.mode
         cancel(.selection)
+        cancel(.selectedMessages)
         if let selectionState = value.selectionState {
+            var seen = Set<MessageId>()
+            run(.selectedMessages, (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: selectionState.selectedIds)) |> deliverOnMainQueue).start(next: { [weak self] found in
+                let gone = seen.subtracting(found.keys)
+                seen.formUnion(found.keys)
+                if !gone.isEmpty { self?.chatInteraction.update { $0.withUpdatedSelectedMessages(($0.selectionState?.selectedIds ?? []).subtracting(gone)) } }
+            }))
             let messages = chatInteraction.selectionMessages(selectionState.selectedIds)
             let context = self.context
             run(.selection, (messages |> deliverOnMainQueue).start(next: { [weak self] messages, sendNow in

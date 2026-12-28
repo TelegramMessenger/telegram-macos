@@ -9,3 +9,10 @@ test "a chosen step of the battery slider is saved in percent" {
     handle("select", args: ["lowBattery", 2])
     expectCall("settings.set", args: ["power.low_battery", 30])
 }
+
+test "the icons are gray in a monochrome theme" {
+    set(theme: ["monochrome": false])
+    expect(toned("icon.liteMode.gif") == "icon.liteMode.gif")
+    set(theme: ["monochrome": true])
+    expect(toned("icon.liteMode.gif") == "gray:icon.liteMode.gif")
+}

@@ -78,14 +78,22 @@ class GateTests(unittest.TestCase):
         clean_env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
         with patch.dict(os.environ, {**clean_env, "LOOM_BIN": "/custom/loomc"}, clear=True):
             self.assertEqual(gate.loom_binary(), "/custom/loomc")
-        for os_name, expected in (("nt", ["bash", script, "--print-bin-path"]), ("posix", [script, "--print-bin-path"])):
-            with self.subTest(os_name=os_name), \
+        for platform, expected in (("win32", ["C:/Git/bin/bash.exe", script, "--print-bin-path"]), ("linux", [script, "--print-bin-path"]), ("darwin", [script, "--print-bin-path"])):
+            with self.subTest(platform=platform), \
                     patch.dict(os.environ, clean_env, clear=True), \
-                    patch.object(gate.os, "name", os_name), \
+                    patch("native_bash.sys.platform", platform), \
+                    patch("native_bash.bridge_bash", return_value="C:/Git/bin/bash.exe"), \
                     patch("layout_gate.subprocess.check_output", return_value="/bin/loomc\n") as check:
                 self.assertEqual(gate.loom_binary(), "/bin/loomc")
                 self.assertEqual(check.call_args.args[0], expected)
                 self.assertEqual(check.call_args.kwargs.get("encoding"), "utf-8")
+
+    def test_missing_native_bash_reports_actionable_error(self):
+        with patch.dict(os.environ, {"LOOM_BIN": ""}), patch("native_bash.sys.platform", "win32"), \
+                patch("native_bash.bridge_bash", return_value=None), patch("layout_gate.subprocess.check_output") as check:
+            with self.assertRaisesRegex(ValueError, "native Git Bash or MSYS2 Bash"):
+                gate.loom_binary()
+            check.assert_not_called()
 
     def test_is_module_decodes_utf8_output(self):
         run = subprocess.run
@@ -118,6 +126,25 @@ class GateTests(unittest.TestCase):
             run.return_value.stdout = '{"error":"0:0: no views","ok":false}'
             file.with_suffix(".mock.json").write_text("{}")
             self.assertFalse(gate.is_module("loomc-telegram", file))
+            file.with_suffix(".mock.json").unlink()
+            for stdout, stderr in (
+                ('{"ok":false,"error":"unknown key: no views"}', ""),
+                ('{"ok":false,"error":"3:1: unknown function"}', "warning: helper has no views"),
+                ("not json", "no views"),
+            ):
+                with self.subTest(stdout=stdout, stderr=stderr):
+                    run.return_value.stdout = stdout
+                    run.return_value.stderr = stderr
+                    self.assertFalse(gate.is_module("loomc-telegram", file))
+
+    def test_non_utf8_unrelated_path_does_not_abort_screen_discovery(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(gate, "ROOT", Path(folder)):
+            screen = gate.ROOT / "packages/A/Sources/A/Loom/nav.loom"
+            screen.parent.mkdir(parents=True)
+            screen.write_text('Text("hi")\n', encoding="utf-8")
+            screen.with_suffix(".mock.json").write_text("{}", encoding="utf-8")
+            with patch.object(gate, "git", side_effect=[b"", b"notes/\xff\0packages/A/Sources/A/Loom/nav.loom\0"]):
+                self.assertEqual(gate.changed_screens("HEAD"), [screen])
 
     def test_skin_and_theme_separation(self):
         issue = {"element": "@0.0.0.0.0", "rule": "contrast", "detail": "2.8"}

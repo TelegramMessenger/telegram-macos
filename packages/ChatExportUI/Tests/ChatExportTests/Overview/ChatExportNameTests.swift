@@ -12,7 +12,7 @@ final class ChatExportNameTests: XCTestCase {
     }
 
     func testLongNamesFitTheFileSystemAndKeepTheirExtension() throws {
-        let root = try makeDirectory()
+        let root = try makeExportDirectory()
         let lengthUnit = ChatExportName.LengthUnit.forVolume(containing: root)
 
         for character in ["a", "ж", "й", "😀", "👨‍👩‍👧"] {
@@ -49,7 +49,7 @@ final class ChatExportNameTests: XCTestCase {
     }
 
     func testUsesActualSpaceForFilePrefixAndExtension() throws {
-        let root = try makeDirectory()
+        let root = try makeExportDirectory()
 
         let prefix = "1_"
         let extensionPart = ".presentationformat"
@@ -64,7 +64,7 @@ final class ChatExportNameTests: XCTestCase {
     }
 
     func testByteLimitedVolumeCountsMultibyteCharactersAndCollisionSuffixes() throws {
-        let root = try makeDirectory()
+        let root = try makeExportDirectory()
 
         let prefix = "ChatExport_"
         let stem = String(repeating: "a", count: 240)
@@ -85,7 +85,7 @@ final class ChatExportNameTests: XCTestCase {
         let name = ChatExportName(cyrillic, prefix: prefix)
         XCTAssertEqual(name.component(lengthUnit: .decomposedUTF16), prefix + cyrillic)
         #if os(macOS)
-        let root = try makeDirectory()
+        let root = try makeExportDirectory()
         let notYetCreated = root.appendingPathComponent("future", isDirectory: true)
         XCTAssertEqual(name.availableURL(in: notYetCreated).lastPathComponent, prefix + cyrillic)
         XCTAssertEqual(name.availableURL(in: root).lastPathComponent, prefix + cyrillic)
@@ -94,7 +94,7 @@ final class ChatExportNameTests: XCTestCase {
     }
 
     func testFourDigitFolderCollisionUsesValidComponent() throws {
-        let root = try makeDirectory()
+        let root = try makeExportDirectory()
 
         let prefix = "ChatExport_"
         let title = String(repeating: "a", count: 255) + ".chat"
@@ -112,7 +112,7 @@ final class ChatExportNameTests: XCTestCase {
     }
 
     func testOversizedFirstGraphemeKeepsBothFilesWithAnExtension() throws {
-        let root = try makeDirectory()
+        let root = try makeExportDirectory()
 
         let grapheme = "a" + String(repeating: "\u{301}", count: 300)
         let first = ChatExportName(grapheme + "first.pdf", prefix: "1_").availableURL(in: root)
@@ -126,7 +126,7 @@ final class ChatExportNameTests: XCTestCase {
     }
 
     func testSuffixGrowthRefitsWholeCharactersAndKeepsOriginalBytes() throws {
-        let root = try makeDirectory()
+        let root = try makeExportDirectory()
         let cases: [(ChatExportName.LengthUnit, String, String, Int)] = [(.utf8, "export_", "👩‍💻", 11), (.decomposedUTF16, "x_", "é", 2)]
         for (unit, prefix, glyph, width) in cases {
             let name = ChatExportName(String(repeating: glyph, count: 150) + ".pdf", prefix: prefix)
@@ -141,12 +141,5 @@ final class ChatExportNameTests: XCTestCase {
                 try Data().write(to: root.appendingPathComponent(expected))
             }
         }
-    }
-
-    private func makeDirectory() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        addTeardownBlock { try FileManager.default.removeItem(at: root) }
-        return root
     }
 }

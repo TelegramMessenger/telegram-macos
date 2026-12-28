@@ -237,6 +237,17 @@ final class DocumentRecordsTests: XCTestCase {
         XCTAssertFalse(DocumentContact(fields: [.init(kind: .email, label: nil, value: "email", identifier: "job_company")], organizationName: "Example", jobTitle: "", birthday: nil).isValid)
     }
 
+    func testPlainTextChecksStillRejectDamagedReplies() {
+        let text = String(repeating: "a", count: DocumentTextPolicy.maximumTextUnits)
+        XCTAssertTrue(DocumentAttributedText(text: text, runs: []).isSanitized)
+        XCTAssertFalse(DocumentAttributedText(text: text + "b", runs: []).isSanitized)
+        XCTAssertFalse(DocumentAttributedText(text: text, runs: [.init(location: text.utf8.count, length: 1)]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: "a\u{fffc}b", runs: []).isSanitized)
+        XCTAssertFalse(DocumentAttributedText(text: "abc", runs: [.init(location: 0, length: 3, link: "file:///test")]).isSanitized)
+        XCTAssertFalse(DocumentAttributedText(text: "a😀b", runs: [.init(location: 0, length: 2)]).isValid)
+        XCTAssertTrue(DocumentAttributedText(text: "a😀b", runs: [.init(location: 1, length: 2)]).isSanitized)
+    }
+
     func testRunPastReturnedTextIsRejected() {
         XCTAssertFalse(DocumentAttributedText(text: "a", runs: [.init(location: 0, length: 2, bold: true)]).isValid)
         XCTAssertFalse(DocumentAttributedText(text: "ab", runs: [.init(location: 1, length: 2)]).isValid)

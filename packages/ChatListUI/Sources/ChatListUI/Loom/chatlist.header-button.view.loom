@@ -28,7 +28,7 @@ func headerChatsItems(m) = headerMenuGroups([
 ])
 export func composeItems(m) = m.kind == "forum" ? headerForumItems(m)
     : m.kind == "contacts" ? [headerMenuItem("NewContact.Title", "menu_add_member", "newContact")]
-    : m.kind == "archiveMenu" ? [headerMenuItem("Context.Menu.Search", "menu_search", "archiveSearch"), ["separator": true], headerMenuItem("PeerList.Archive.Settings", "menu_gear", "archiveSettings"), headerMenuItem("Archive.Guide.Help", "menu_faq", "archiveGuide")]
+    : m.kind == "archiveMenu" ? [headerMenuItem("Context.Menu.Search", "menu_search", "archiveSearch"), ["separator": true], headerMenuItem("PeerList.Archive.Settings", "menu_gear", "archiveSettings"), headerMenuItem("Archive.Guide.Help", "menu_show_info", "archiveGuide")]
     : m.kind == "archive" ? [headerMenuItem("PeerList.Archive.Settings", "menu_gear", "archiveSettings")]
     : m.kind == "chats" ? headerChatsItems(m) : []
 

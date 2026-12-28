@@ -29,7 +29,7 @@ test "More menu matches native gif rows" {
 }
 
 test "More menu matches native protected rows" {
-    handle("prepareMoreMenu", args: [["protected": true, "delete": ["count": 0, "thisIsPhoto": true]]])
+    handle("prepareMoreMenu", args: [["protected": true, "delete": ["current": ["photo": true], "members": []]]])
     expectCall("ui.menu", args: ["controlsMenuPick", [
         ["id": "deleteMessage", "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
@@ -47,7 +47,7 @@ test "a protected chat offers neither Save GIF nor Send Here" {
 }
 
 test "More menu matches native album rows" {
-    handle("prepareMoreMenu", args: [["protected": false, "delete": ["count": 2, "thisIsPhoto": true, "allPhotos": false, "allFiles": false]]])
+    handle("prepareMoreMenu", args: [["protected": false, "delete": ["current": ["photo": true], "members": [["photo": true], ["video": true]]]]])
     expectCall("ui.menu", args: ["controlsMenuPick", [
         ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
         ["id": "copy", "title": "Copy Media", "icon": "menu_copy"],
@@ -56,8 +56,21 @@ test "More menu matches native album rows" {
     ]])
 }
 
+test "Delete names grouped JPG files as photos" {
+    handle("prepareMoreMenu", args: [["protected": true, "delete": [
+        "current": ["photo": false, "video": false, "graphic": true],
+        "members": [["photo": false, "video": false, "graphic": true], ["photo": false, "video": false, "graphic": true]]
+    ]]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "deleteMessage", "title": "Delete", "icon": "menu_delete", "destructive": true, "items": [
+            ["id": "deleteMessage", "title": "This Photo", "icon": "menu_select_messages"],
+            ["id": "deleteAlbum", "title": "All 2 photos", "icon": "menu_select_multiple"]
+        ]]
+    ]])
+}
+
 test "More menu matches native history rows" {
-    handle("prepareMoreMenu", args: [["protected": false, "showMessage": true, "showGallery": true, "delete": ["count": 2, "thisIsPhoto": true, "allPhotos": false, "allFiles": false]]])
+    handle("prepareMoreMenu", args: [["protected": false, "showMessage": true, "showGallery": true, "delete": ["current": ["photo": true], "members": [["photo": true], ["video": true]]]]])
     expectCall("ui.menu", args: ["controlsMenuPick", [
         ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
         ["id": "copy", "title": "Copy Media", "icon": "menu_copy"],

@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class FoundationTimeZoneTests: XCTestCase {
@@ -56,9 +57,7 @@ final class FoundationTimeZoneTests: XCTestCase {
 
     func testNoNameStopsAFormatter() throws {
         let names = Self.names
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         let list = folder.appendingPathComponent("names"), progress = folder.appendingPathComponent("progress")
         try Data(names.joined(separator: "\n").utf8).write(to: list)
         var next = 0, stopped: [String] = []

@@ -14,6 +14,7 @@
     "header": {"emojiId": null}
   }},
   "scenarios": {
+    "refused-ads": {"libraries": {"messages.setSponsoredEnabled": {"error": "failed"}}},
     "refused-code": {"libraries": {"boosts.applyGiftCode": {"error": "premiumActive", "delayMs": 100}}},
     "accepted-code": {"libraries": {"boosts.applyGiftCode": {"value": null, "delayMs": 100}}},
     "premium": {"state": {"data": {

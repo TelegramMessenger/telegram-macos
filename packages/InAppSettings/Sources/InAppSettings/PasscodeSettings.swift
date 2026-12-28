@@ -2,8 +2,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-
-
 public struct PasscodeSettings: Codable, SettingsRecord, Equatable {
     
     public var timeout: Int32?
@@ -11,21 +9,11 @@ public struct PasscodeSettings: Codable, SettingsRecord, Equatable {
     public static var defaultValue: PasscodeSettings {
         return PasscodeSettings(timeout: 60 * 5)
     }
-}
 
-extension PasscodeSettings {
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.timeout = try container.decodeIfPresent(Int32.self, forKey: "t")
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encodeIfPresent(self.timeout, forKey: "t")
+    private enum CodingKeys: String, CodingKey {
+        case timeout = "t"
     }
 }
-
 
 public func passcodeSettings(_ transaction: AccountManagerModifier<TelegramAccountManagerTypes>) -> PasscodeSettings {
     return transaction.getSharedData(ApplicationSharedPreferencesKeys.passcodeSettings)?.get(PasscodeSettings.self) ?? PasscodeSettings.defaultValue

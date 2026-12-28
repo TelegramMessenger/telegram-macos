@@ -96,9 +96,9 @@ if Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
     package.products.append(.library(name: "ChatExport", targets: ["ChatExport"]))
 } else {
     package.products = []
-    package.dependencies = [.package(name: "TelegramRust", path: "../TelegramRust")]
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
     package.targets = [exportArchive, exportArchiveTests, chatExport, chatExportTests]
-    chatExport.dependencies = ["ExportArchive", .product(name: "TelegramRust", package: "TelegramRust")]
+    chatExport.dependencies = [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]
     chatExport.exclude = [
         "ChatExportHtmlWriter.swift", "ChatExportManager.swift", "ChatExportSelection.swift",
         "EncryptedExportSupport.swift", "ExportFileSaver.swift", "ExportJsonWriter.swift",

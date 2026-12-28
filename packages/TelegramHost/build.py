@@ -32,10 +32,11 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
-from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, swift_target, windows_resource
+from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, load, swift_target, windows_resource
 import requirements
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
+HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 BRIDGE = ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust")
 MEDIA_LIBRARIES = (
@@ -44,7 +45,7 @@ MEDIA_LIBRARIES = (
     ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
 )
 HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
-HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
+HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
@@ -110,11 +111,15 @@ def bash(script, *arguments):
     run(program, ROOT / "core-xprojects" / script, *arguments)
 
 
-def rust_library(script, name, sources, *arguments, inside="", build=True):
-    folder = (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
+def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
+    folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
-    if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
+    cargo_ready = cargo_tree is None or all((cargo_tree / name).is_file() for name in ("Cargo.toml", "Cargo.lock"))
+    if not build and (not library.is_file() or not cargo_ready):
+        return False
+    cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
+    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), *cache_stamp)
+    if cargo_ready and built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
         return True
     if not build:
         return False
@@ -124,16 +129,58 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
     return True
 
 
-def window_library(jobs):
+def speech_library(*, build=True):
+    source = ROOT / "third-party/speech-native"
+    output = ROOT / "core-xprojects/speech-native/build"
+    cargo_tree = None
+    if SYSTEM == "Linux":
+        cache = os.environ.get("TELEGRAM_CARGO_CACHE_PATH") or output / "cargo"
+        cargo_tree = (PACKAGE / cache / "speech-native").resolve()
+    return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build, cargo_tree=cargo_tree)
+
+
+def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str) -> Path:
+    messages = run(*command, "--message-format=json-render-diagnostics", cwd=folder, output=subprocess.PIPE)
+    libraries = set()
+    for line in messages.splitlines():
+        if not line.startswith("{"):
+            continue
+        message = json.loads(line)
+        if message.get("reason") == "compiler-artifact" and message.get("manifest_path") == str(manifest):
+            libraries.update(Path(file) for file in message["filenames"] if Path(file).name == filename)
+    if len(libraries) != 1:
+        sys.exit(f"Cargo did not report exactly one {filename} for {manifest}")
+    library = libraries.pop()
+    if not library.is_file():
+        sys.exit(f"Cargo reported {filename} at {library}, but the file is missing")
+    return library.parent
+
+
+def engine_library(engine: Path, jobs: int) -> Path | None:
+    native = engine / "native"
+    command = ["cargo", "build", "--release", "--jobs", jobs, "--target-dir", native / "target"]
+    if SYSTEM == "Linux":
+        return cargo_library(command, native, native / "Cargo.toml", "libclient_native.a")
+    run(*command, cwd=native)
+
+
+def window_library(jobs: int) -> Path:
     """The window of Loom with the Rust crates of the app in the same library: a program must have only one library in Rust. The lock file is Loom's own, cargo adds the crates of this repository."""
     shutil.copyfile(WINDOW / "Cargo.lock", WINDOW_WITH_APP.with_name("Cargo.lock"))
-    target = ["--filter-platform", os.environ.get("CARGO_BUILD_TARGET") or "host-tuple"] if SYSTEM == "Linux" else []
+    requested = os.environ.get("CARGO_BUILD_TARGET")
+    filter_platform = SYSTEM == "Linux" or (SYSTEM == "Darwin" and not requested)
+    target = ["--filter-platform", requested or "host-tuple"] if filter_platform else []
     run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, *target, cwd=WINDOW, output=subprocess.DEVNULL)
-    run("cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
+    command = ["cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent]
+    if SYSTEM != "Linux":
+        run(*command, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
+        return LIBRARY
+    return cargo_library(command, WINDOW, WINDOW_WITH_APP, "libloom_gpui.so")
 
 
 def forget_older(program):
     libraries = [file for pattern in ("*/build", "*/build/*") for file in (ROOT / "core-xprojects").glob(f"{pattern}/{stamp.NAME}")]
+    libraries.extend((ROOT / "rust/app/build").glob(stamp.NAME))
     if program.is_file() and (not executable(program) or any(library.stat().st_mtime > program.stat().st_mtime for library in libraries)):
         program.unlink()
 
@@ -160,7 +207,11 @@ def ffmpeg_ready():
         return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
     if SYSTEM == "Linux":
         folder = FFMPEG / architecture()
-        return (folder / "include/libavformat/avformat.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
+        return (
+            not (folder / stamp.UNFINISHED).is_file()
+            and (folder / "include/libavformat/avformat.h").is_file()
+            and load(CALLS).ffmpeg_headers_present(folder)
+        )
     return True
 
 
@@ -199,12 +250,7 @@ def tracked(path, resource=False, required=frozenset()):
     return found
 
 
-def helper_environment(package):
-    # These standalone service packages don't link the combined window library.
-    return {"TELEGRAM_RUST_STANDALONE": "1"} if package in {"DocumentXPC", "TelegramXPC"} else {}
-
-
-def fingerprint(sources, version, package, name):
+def fingerprint(sources, version, name):
     try:
         manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
@@ -213,7 +259,7 @@ def fingerprint(sources, version, package, name):
         def read(path):
             return tracked(path, path in resources, folders.get(path, frozenset()))
 
-        environment = os.environ | helper_environment(package)
+        environment = os.environ | HELPER_ENVIRONMENT
         return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
@@ -226,7 +272,7 @@ def fingerprints(sources=None):
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
         pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name) for package, names in HELPERS.items() for name in names}
-        return {key: fingerprint(result, version, *key) for key, result in pending.items()}
+        return {key: fingerprint(result, version, key[1]) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
@@ -243,12 +289,11 @@ def helpers_can_run(ready, output):
 
 def build_helper(package, name, ready, jobs):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
-    environment = helper_environment(package)
-    built = products("release", "--scratch-path", shared, cwd=folder, **environment)
+    built = products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT)
     program = built / PROGRAM(name)
     forget_older(program)
     with short_folder(shared) as short:
-        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **environment)
+        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **HELPER_ENVIRONMENT)
     check_executable(program)
     if ready.exists():
         shutil.rmtree(ready)
@@ -404,13 +449,15 @@ def place_helpers(output, ready):
     for names in HELPERS.values():
         for name in names:
             place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
-    shutil.copy2(GRAMMARS, output / GRAMMARS.name)
+    place_program(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
 
 
-def variables(engine):
-    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": LIBRARY.as_posix()}
+def variables(engine: Path | str, library: Path | None = None, native_library: Path | None = None) -> dict[str, str]:
+    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": (library or LIBRARY).as_posix()}
+    if native_library is not None and "CLIENT_NATIVE_LIBRARY" not in os.environ:
+        folders["CLIENT_NATIVE_LIBRARY"] = native_library.as_posix()
     if SYSTEM == "Darwin":
         return folders
     calls = call_engine()
@@ -436,7 +483,7 @@ def short_folder(folder):
         yield ["--scratch-path", folder]
         return
     folder.mkdir(parents=True, exist_ok=True)
-    free = (f"{letter}:" for letter in reversed(string.ascii_uppercase) if not Path(f"{letter}:/").exists())
+    free = (f"{letter}:" for letter in reversed(string.ascii_uppercase) if not os.path.exists(f"{letter}:/"))
     drive = next((drive for drive in free if subprocess.run(["subst", drive, str(folder)]).returncode == 0), None)
     if not drive:
         sys.exit("Free one drive letter: the command that links the app is too long for Windows without it")
@@ -466,10 +513,21 @@ def resources():
     return found
 
 
-def build_webkit(output, jobs):
+def cargo_host(folder: Path) -> str:
+    version = run("cargo", "-vV", cwd=folder, output=subprocess.PIPE)
+    host = re.search(r"^host: (\S+)$", version, re.M)
+    if not host:
+        sys.exit(f"Cannot determine the native {SYSTEM} target from cargo -vV")
+    return host[1]
+
+
+def build_webkit(output: Path, jobs: int) -> None:
     folder = WINDOW.with_name("webkit")
-    run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target-dir", folder / "target", cwd=folder)
-    place(folder / "target/release/loom-webkit", output)
+    target = cargo_host(folder)
+    run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target", target, "--target-dir", folder / "target", cwd=folder)
+    program = folder / "target" / target / "release" / "loom-webkit"
+    check_executable(program)
+    place(program, output)
 
 
 def files(engine):
@@ -484,14 +542,44 @@ def place(file, output):
         if not os.path.lexists(target):
             target.symlink_to(file, target_is_directory=file.is_dir())
     elif file.is_dir():
-        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
+        target = output / file.name
+        shutil.copytree(file, target, dirs_exist_ok=True)
+        if file == OFFICIAL_SKINS:
+            for archive in file.glob("*.tgskin"):
+                if not archive.is_file() or archive.is_symlink():
+                    continue
+                signature = archive.with_name(archive.name + ".sig")
+                stale = target / signature.name
+                if not os.path.lexists(signature) and stale.is_file() and not stale.is_symlink() and stale.resolve() == stale.absolute():
+                    stale.unlink()
     else:
         shutil.copy2(file, output / file.name)
 
 
 def copy_plane(output):
     plane = Path("Assets.xcassets/PlaneLogoPlain.dataset")
-    shutil.copytree(ROOT / "Telegram-Mac" / plane, output / plane, dirs_exist_ok=True)
+    source, target = ROOT / "Telegram-Mac" / plane, output.resolve() / plane
+    if target.parent.is_symlink() or target.is_symlink() or target.resolve() != target:
+        raise OSError(f"Cannot stage {plane} through a linked directory")
+    if source.is_dir() and target.is_dir():
+        if target.samefile(source):
+            raise shutil.SameFileError(source, target)
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
+
+
+def copy_zoneinfo(output: Path) -> None:
+    source = WINDOW.with_name("desktop") / "zoneinfo"
+    target = output / source.name
+    for name in ("zoneinfo64.res", "metaZones.res", "timezoneTypes.res", "windowsZones.res"):
+        if not (source / name).is_file():
+            raise FileNotFoundError(f"Cannot stage {source.name}: missing {source / name}")
+    if target.is_symlink():
+        raise OSError(f"Cannot stage {source.name} through a linked directory")
+    target.mkdir(exist_ok=True)
+    for file in source.iterdir():
+        if file.is_file():
+            place_program(file, target / file.name)
 
 
 def native_builds(engine):
@@ -524,6 +612,8 @@ def main():
     parser.add_argument("--only-app", action="store_true", help="on Linux and Windows, take the helper programs of the last build and stop if their sources have changed")
     parser.add_argument("--test", action="store_true", help="also run the tests")
     options = parser.parse_args()
+    if options.jobs < 1:
+        parser.error("--jobs must be positive")
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     if SYSTEM == "Darwin" and options.services and not (options.services / XPC_SERVICES).is_dir():
@@ -531,18 +621,15 @@ def main():
     unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
     unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
-        requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
+        needs_patch = SYSTEM == "Linux" and shutil.which("patch") is None and not speech_library(build=False)
+        requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg, needs_patch=needs_patch)
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
-    if SYSTEM == "Linux":
-        target = os.environ.pop("CARGO_BUILD_TARGET", "")
-        if target:
-            version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
-            host = re.search(r"^host: (\S+)$", version, re.M)
-            if not host:
-                sys.exit("Cannot determine the native Linux target from cargo -vV")
-            if target != host[1]:
-                sys.exit(f"TelegramHost builds natively on Linux: CARGO_BUILD_TARGET={target} does not match {host[1]}")
+    target = os.environ.pop("CARGO_BUILD_TARGET", "")
+    if target and target != "host-tuple":
+        host = cargo_host(WINDOW)
+        if target != host:
+            sys.exit(f"TelegramHost builds natively on {SYSTEM}: CARGO_BUILD_TARGET={target} does not match {host}")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
@@ -551,7 +638,9 @@ def main():
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     if not options.test:
         before = inputs(options, engine, scratch)
-        if (program := unchanged.program(last, before)) and helpers_can_run(helpers, Path(program).parent):
+        if ((program := unchanged.program(last, before))
+                and helpers_can_run(helpers, Path(program).parent)
+                and (SYSTEM != "Linux" or speech_library(build=False))):
             print(f"Nothing changed since the last build\n{program}")
             return
     last.unlink(missing_ok=True)
@@ -559,12 +648,12 @@ def main():
         check_helpers(helpers)
         calls = CALL_ENGINE / architecture()
         checked = stamp.saved(calls)
-    run("cargo", "build", "--release", "--jobs", options.jobs, "--target-dir", engine / "native/target", cwd=engine / "native")
-    window_library(options.jobs)
+    native_library = engine_library(engine, options.jobs)
+    library = window_library(options.jobs)
     if SYSTEM != "Darwin":
         call_engine(options.jobs)
-        rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
-    folders, information = variables(engine), app_information(PACKAGE, options.configuration.capitalize())
+        speech_library()
+    folders, information = variables(engine, library, native_library), app_information(PACKAGE, options.configuration.capitalize())
     if options.only_app and SYSTEM != "Darwin":
         current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()
         if current != checked or unfinished:
@@ -598,6 +687,7 @@ def main():
         place(file, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
+        copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
     if options.test:

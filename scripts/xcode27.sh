@@ -45,26 +45,51 @@ fail() {
 }
 
 head_version() {
-    git -C "$(dirname "$1")" show "HEAD:./$(basename "$1")"
+    git -C "${1%/*}" show "HEAD:./${1##*/}"
 }
 
 update() {
-    local action="$1" path="$2" file="$ROOT/$2" before
+    local action="$1" path="$2" file="$ROOT/$2" changed=
+    if [[ -L "$file" ]]; then
+        fail "linked: $path"
+        return
+    fi
     if [[ ! -f "$file" ]]; then
         fail "missing: $path"
         return
     fi
-    before="$(shasum "$file")"
     "$action" "$path" "$file"
-    if [[ "$(shasum "$file")" == "$before" ]]; then
-        echo "unchanged: $path"
-    else
+    if [[ -n "$changed" ]]; then
         echo "changed:   $path"
+    else
+        echo "unchanged: $path"
     fi
 }
 
+rewrite() {
+    changed="$(perl -e '
+        use strict;
+        my ($file) = @ARGV;
+        local $/;
+        open my $in, "<", $file or die "$file: $!\n";
+        my $mode = (stat $in)[2] or die "$file: $!\n";
+        my $text = <$in> // die "$file: $!\n";
+        close $in or die "$file: $!\n";
+        my $before = $text;
+    ' -e "$2" -e '
+        exit 0 if $text eq $before;
+        require File::Temp;
+        my ($out, $tmp) = File::Temp::tempfile("$file.XXXXXX", UNLINK => 1);
+        print $out $text or die "$tmp: $!\n";
+        close $out or die "$tmp: $!\n";
+        chmod($mode & 0777, $tmp) or die "$tmp: $!\n";
+        rename $tmp, $file or die "$file: $!\n";
+        print "changed";
+    ' "$1")"
+}
+
 raise_deployment_target() {
-    perl -pi -e 's/("?MACOSX_DEPLOYMENT_TARGET"? = )"?(?:10|11)(?:\.\d+)*"?(;|$)/${1}12.0$2/g' "$2"
+    rewrite "$2" '$text =~ s/("?MACOSX_DEPLOYMENT_TARGET"? = )"?(?:10|11)(?:\.\d+)*"?(;|$)/${1}12.0$2/gm;'
     if grep -qE 'MACOSX_DEPLOYMENT_TARGET"? = "?1[01]\.' "$2"; then
         fail "unexpected layout, set 12.0 by hand: $1"
     fi
@@ -75,56 +100,46 @@ restore_deployment_target() {
     head="$(head_version "$2")" || { fail "not in HEAD: $1"; return; }
     if [[ "$1" == *.xcconfig ]]; then
         TARGET="$(sed -n 's/^MACOSX_DEPLOYMENT_TARGET = //p' <<< "$head")" \
-            perl -pi -e 's/^(MACOSX_DEPLOYMENT_TARGET = )12\.0$/$1$ENV{TARGET}/' "$2"
+            rewrite "$2" '$text =~ s/^(MACOSX_DEPLOYMENT_TARGET = )12\.0$/$1$ENV{TARGET}/gm;'
         return
     fi
-    BUILD_CONFIGURATION="$BUILD_CONFIGURATION" perl -e '
-        my ($file) = @ARGV;
-        local $/;
+    BUILD_CONFIGURATION="$BUILD_CONFIGURATION" rewrite "$2" '
         my $head = <STDIN>;
         my %original;
         while ($head =~ /$ENV{BUILD_CONFIGURATION}/gms) {
             my ($id, $entry) = ($1, $&);
             $original{$id} = $1 if $entry =~ /MACOSX_DEPLOYMENT_TARGET"? = ([^;]+);/;
         }
-        open my $in, "<", $file or die "$file: $!\n";
-        my $text = <$in>;
-        close $in;
-        my $restored = $text;
-        $restored =~ s{$ENV{BUILD_CONFIGURATION}}{
+        $text =~ s{$ENV{BUILD_CONFIGURATION}}{
             my ($id, $entry) = ($1, $&);
             my $value = $original{$id};
             $entry =~ s/(MACOSX_DEPLOYMENT_TARGET"? = )12\.0;/$1$value;/ if defined $value;
             $entry;
         }gmse;
-        exit 0 if $restored eq $text;
-        open my $out, ">", $file or die "$file: $!\n";
-        print $out $restored;
-        close $out;
-    ' "$2" <<< "$head" || fail "restore by hand: $1"
+    ' <<< "$head" || fail "restore by hand: $1"
 }
 
 relax_telegram_core_warnings() {
-    perl -0pi -e '
-        s/swiftSettings: \[\.unsafeFlags\(\["-warnings-as-errors"\]\)\]/swiftSettings: [\n                .unsafeFlags([\n                    "-warnings-as-errors",\n                    "-Wwarning", "ImplicitStrongCapture"\n                ])\n            ]/
-            unless /ImplicitStrongCapture/;
-    ' "$2"
+    rewrite "$2" '
+        $text =~ s/\.unsafeFlags\(\["-warnings-as-errors"\]\)/.unsafeFlags(["-warnings-as-errors", "-Wwarning", "ImplicitStrongCapture"])/
+            unless $text =~ /ImplicitStrongCapture/;
+    '
     if ! grep -q ImplicitStrongCapture "$2"; then
         fail "unexpected layout, edit by hand: $1"
     fi
 }
 
 restore_telegram_core_warnings() {
-    perl -0pi -e '
-        s/swiftSettings: \[\s*\.unsafeFlags\(\[\s*"-warnings-as-errors",\s*"-Wwarning",\s*"ImplicitStrongCapture"\s*\]\)\s*\]/swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]/;
-    ' "$2"
+    rewrite "$2" '
+        $text =~ s/\.unsafeFlags\(\[\s*"-warnings-as-errors",\s*"-Wwarning",\s*"ImplicitStrongCapture"\s*\]\)/.unsafeFlags(["-warnings-as-errors"])/;
+    '
     if grep -q ImplicitStrongCapture "$2"; then
         fail "unexpected layout, restore by hand: $1"
     fi
 }
 
 remove_shader_resources() {
-    SHADER_RESOURCES="$SHADER_RESOURCES" perl -0pi -e 's/$ENV{SHADER_RESOURCES}//g' "$2"
+    SHADER_RESOURCES="$SHADER_RESOURCES" rewrite "$2" '$text =~ s/$ENV{SHADER_RESOURCES}//g;'
     if grep -q '\.metal")' "$2"; then
         fail "unexpected layout, edit by hand: $1"
     fi
@@ -134,19 +149,11 @@ restore_shader_resources() {
     local head
     grep -q '\.metal")' "$2" && return
     head="$(head_version "$2")" || { fail "not in HEAD: $1"; return; }
-    SHADER_RESOURCES="$SHADER_RESOURCES" perl -e '
-        my ($file) = @ARGV;
-        local $/;
+    SHADER_RESOURCES="$SHADER_RESOURCES" rewrite "$2" '
         my $head = <STDIN>;
-        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*")$ENV{SHADER_RESOURCES}/ or exit 0;
-        open my $in, "<", $file or die "$file: $!\n";
-        my $text = <$in>;
-        close $in;
+        my ($anchor, $resources) = $head =~ /([^\n]+)$ENV{SHADER_RESOURCES}/ or exit 0;
         $text =~ s/\Q$anchor\E/$anchor$resources/ or die "cannot find $anchor in $file\n";
-        open my $out, ">", $file or die "$file: $!\n";
-        print $out $text;
-        close $out;
-    ' "$2" <<< "$head" || fail "restore by hand: $1"
+    ' <<< "$head" || fail "restore by hand: $1"
 }
 
 apply() {

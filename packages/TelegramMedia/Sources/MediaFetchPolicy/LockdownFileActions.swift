@@ -1,4 +1,5 @@
 import TelegramMediaImages
+import TelegramMediaResources
 import Foundation
 import InputDataUI
 import LockdownDialogs
@@ -7,6 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import PlatformServices
 
 private let previewWarningExtensions = ["sh", "bash", "zsh", "csh", "tcsh", "ksh", "fish", "command", "tool", "terminal", "svg", "html", "htm", "shtml", "xhtml", "xhtm", "mhtml", "webarchive", "app", "exe", "msi", "scr", "bat", "cmd", "com", "bin", "run", "out", "pkg", "mpkg", "dmg", "iso", "img", "sparseimage", "xip", "docm", "xlsm", "pptm", "alias", "lnk", "fileloc", "inetloc", "webloc", "url", "desktop", "plist", "conf", "ini", "md", "scpt", "scptd", "applescript", "workflow", "action", "osax", "jar", "class", "py", "pyc", "pyz", "pyzw", "pyw", "pl", "pm", "rb", "php", "lua", "tcl", "js", "jse", "mjs", "vbs", "vbe", "wsf", "ps1", "psm1", "mobileconfig", "prefpane", "saver", "kext", "plugin", "bundle", "framework", "dylib", "so", "qlgenerator", "mdimporter", "appex", "xpc", "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "zst", "lz", "lzma", "cpio", "cpgz", "apk", "ipa", "deb", "rpm", "appimage"]
@@ -15,8 +17,13 @@ public func isRiskyFileExtension(_ ext: String) -> Bool {
     return previewWarningExtensions.contains(ext) || PlatformDownloadName.isRiskyForSystem(ext)
 }
 
-public func downloadName(_ file: TelegramMediaFile, nameless: String = "") -> PlatformDownloadName? {
-    return PlatformDownloadName(file.fileName ?? nameless, fallbackExtension: fileExt(file.mimeType))
+public func savedName(_ file: TelegramMediaFile?) -> String {
+    if let name = file?.fileName, !name.isEmpty { return name }
+    return "\(savedFileDate()).\(file.map { fileExt($0.mimeType) ?? "file" } ?? kMediaImageExt)"
+}
+
+public func downloadName(_ file: TelegramMediaFile) -> PlatformDownloadName? {
+    return PlatformDownloadName(savedName(file), fallbackExtension: fileExt(file.mimeType))
 }
 
 func savedFileExtension(_ file: TelegramMediaFile) -> String {

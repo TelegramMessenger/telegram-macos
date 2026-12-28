@@ -83,13 +83,11 @@ public final class RichTextEditorView {
             var blocks = newValue.blocks
             if blocks.isEmpty { blocks = [.paragraph(ParagraphBlock(id: BlockID.generate()))] }
             canvas.setBlocks(blocks, width: view.bounds.width)
-            view.needsLayout = true
         }
     }
 
     public func setOutgoingBlocks(_ blocks: [RichTextOutgoingBlock]) {
         canvas.setOutgoingBlocks(blocks, width: view.bounds.width)
-        view.needsLayout = true
     }
 
     public func setHostedTopClip(_ clip: CGFloat) {
@@ -105,11 +103,10 @@ public final class RichTextEditorView {
             canvas.setFrameSize(CGSize(width: width, height: canvas.frame.height))
         }
         canvas.layoutSubtreeIfNeeded()
-        let runtime = view.runtime
-        guard runtime.handle("layoutViewport", [
+        guard view.dispatch("layoutViewport", [
             .double(width), .double(view.bounds.height), .double(canvas.documentHeight),
             .bool(isScrollEnabled), .bool(showsScroller), .double(hostedTopClip)
-        ]), let next = runtime.value(of: "viewport"), case let .record(metrics) = next else { return }
+        ]), let next = view.value(of: "viewport"), case let .record(metrics) = next else { return }
 
         if next != viewport {
             viewport = next
@@ -213,16 +210,10 @@ public final class RichTextEditorView {
             let target = rect.insetBy(dx: 0, dy: -10)
             guard self.onScrollToVisible?(target) == nil else { return }
             let caret = self.view.convert(target, to: self.canvas.view)
-            self.view.runtime.handle("reveal", [.double(caret.minY), .double(caret.maxY)])
+            self.view.dispatch("reveal", [.double(caret.minY), .double(caret.maxY)])
             self.view.updateNow()
         }
     }
 }
 
-final class ViewportControl: LoomHostProvider {
-    let nativeHost: LoomHost
-
-    init(_ host: LoomHost) { nativeHost = host }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
+final class ViewportControl: LoomHostedControl {}

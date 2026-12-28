@@ -1,6 +1,7 @@
 title "News.Settings.TranslateTo"
 requires account
 
+import searchField from "telegram:searchfield"
 import newsSettings
 import ui
 import "./news.settings.parts.loom"
@@ -9,6 +10,7 @@ state selected = []
 state multiple = false
 state excluded = []
 state query = ""
+state mark = nil
 
 func languages() = filter(newsSettings.languages(), l => !contains(excluded, l.code))
 
@@ -30,7 +32,24 @@ on open(id) {
 
 func rows() = map(languages(), l => ["id": "lang_\(l.code)", "title": l.title, "code": l.code, "check": contains(selected, l.code)])
 
-ListPage(items: rows(), query: $query, match: ["title", "code"], placeholder: l10n("SearchField.Search"), limit: 150) {
+let searched = ["title", "code"]
+
+on key(name, modifiers, repeated) {
+    let hit = searchField.pressResult(name, modifiers, repeated, map(slice(listMatches(rows(), query, searched), 0, 150), "id"), mark, query)
+    if hit == nil {
+        ui.pass()
+    } else if hit.open != nil {
+        emit("open", hit.open)
+    } else if hit.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal(mark.id, hit.edge)
+    }
+}
+
+ListPage(items: rows(), query: $query, match: searched, placeholder: l10n("SearchField.Search"), limit: 150) {
+    slot row(x) {
+        Surface(role: searchField.marksResult(mark, query, x.id) ? "selection" : "plain") { ListRow(item: x) }
+    }
     if multiple {
         SectionGap()
         Card { ActionRow(title: l10n("News.Settings.Done"), id: "done") }

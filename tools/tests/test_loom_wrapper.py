@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 LOOM = Path(__file__).resolve().parents[1] / "loom"
-TOOLS = ("bash", "sh", "git", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv")
+TOOLS = ("bash", "sh", "git", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv", "python3")
 
 
 def write_script(path, body):
@@ -20,6 +20,10 @@ class WrapperToolsTests(unittest.TestCase):
         root = Path(folder).resolve()
         (root / "tools/loom").mkdir(parents=True)
         shutil.copy(LOOM / "loom", root / "tools/loom/loom")
+        shutil.copy(LOOM / "compiler.py", root / "tools/loom/compiler.py")
+        (root / "rust/app").mkdir(parents=True)
+        (root / "rust/app/.gitignore").write_text("/build/\n")
+        write_script(root / "rust/app/build.sh", 'cd "$(dirname "$0")" && mkdir -p build && : > build/libloom_bridge.a\n')
         write_script(root / "tools/loom/require-engine.sh", "exit 0\n")
         (root / "rust/app").mkdir(parents=True)
         (root / "rust/app/.gitignore").write_text("build/\n", encoding="utf-8")
@@ -36,6 +40,29 @@ class WrapperToolsTests(unittest.TestCase):
         write_script(path / "swift", 'case " $* " in *" --show-bin-path "*) echo "{}" ;; esac\n'.format(path))
         write_script(path / "loomc-telegram", 'echo "ran $*"\n')
         return root, path
+
+    def test_rust_is_the_default_for_compile_and_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            target = root / "target"
+            (target / "release").mkdir(parents=True)
+            write_script(path / "cargo", 'echo "cargo $*" >&2\n')
+            write_script(target / "release/loomc", 'echo "rust $*"\n')
+            write_script(path / "loomc-telegram", '''
+if [ "$1" = export-profile ]; then
+    mkdir -p "$2" && echo '{}' > "$2/profile.json"
+else
+    echo "swift $*"
+fi
+''')
+            env = dict(PATH=str(path), HOME=str(root), CARGO_TARGET_DIR=str(target))
+            for args, expected in [(("check", "--json"), "check --json"), (("compile", "page.loom"), "page.loom --host-prelude")]:
+                cli = [str(root / "tools/loom/loom"), *args]
+                rust = subprocess.run(cli, env=env, capture_output=True, text=True, check=True)
+                self.assertTrue(rust.stdout.startswith("rust " + expected), rust.stdout)
+                self.assertIn("--profile", rust.stdout)
+                swift = subprocess.run(cli, env=dict(env, LOOM_SWIFT_COMPILER="1"), capture_output=True, text=True, check=True)
+                self.assertEqual(swift.stdout, "swift " + expected + "\n")
 
     def run_wrapper(self, root, path, **environment):
         return subprocess.run(

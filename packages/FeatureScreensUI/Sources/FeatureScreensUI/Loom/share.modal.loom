@@ -20,10 +20,12 @@ meta ready = "ready"
 import amounts from "telegram:amounts"
 import "./feature.shared.loom"
 import share
+import text
 import ui
 import scroll
 import navigate
 import names from "telegram:names"
+import searchField from "telegram:searchfield"
 import usernames from "telegram:usernames"
 import actions from "./sidebar.folder.actions.loom"
 import timer from "telegram:timer"
@@ -49,6 +51,7 @@ state messagesCount = 1
 state limit = 0
 state placeholderKey = "ShareModal.Search.Placeholder"
 state comment = ""
+state commentBox = ["width": 0]
 state givenComment = ""
 state preview = false
 state commentEntities = []
@@ -118,13 +121,14 @@ func headerHeight() = 50 + (showFolders() ? 30 : 0)
 func destinationScope() = inDestination() ? last(destinations).kind + ":" + last(destinations).peerId : ""
 func findRow(id) = paneScope() == destinationScope() ? first(listRows(), r => r.id == id) : nil
 func opening(row) = inDestination() && paneScope() != destinationScope() && row.peerId == last(destinations).peerId
-func firstActionableRow() = first(listRows(), r => r.kind != "separator")
+func keyboardRows() = paneScope() == destinationScope() && (inDestination() || (items.query ?? "") == usernames.searched(query)) ? listRows() : []
+func firstActionableRow() = first(keyboardRows(), r => r.kind != "separator")
 func pastSeparator(rows, index, delta, current) {
     let rest = delta > 0 ? slice(rows, index + 1, count(rows)) : reverse(slice(rows, 0, index))
     let distance = findIndex(rest, r => r.kind != "separator")
     return distance < 0 ? current : index + delta * (distance + 1)
 }
-func highlightedRow() = highlighted == "" ? nil : first(listRows(), r => r.id == highlighted)
+func highlightedRow() = highlighted == "" ? nil : first(keyboardRows(), r => r.id == highlighted)
 func countsForLimit(list) = count(filter(list, t => t.countsTowardLimit))
 func paneScope() = items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
@@ -138,11 +142,12 @@ on appear() {
     if autoremove != nil { buttonState = ["title": l10n("GlobalTimer.Select.Apply", timer.timerPeriod(autoremove))] }
 }
 
-on windowSize(width, height) { modalSize = [360, min(600, max(400, height - 100), height - 60)] }
+on windowSize(width, height) { modalSize = [min(360, max(1, width - 16)), min(600, max(400, height - 100), height - 60)] }
 
 on change(name) {
     if name == "items" && items.ready && shownFolder != folderId {
         shownFolder = folderId
+        highlighted = ""
     }
     if name == "defaultsData" && defaultsData.ready && !defaultsApplied {
         defaultsApplied = true
@@ -279,7 +284,10 @@ func selectPeerRow(row, forceMultiple, activation) {
     } else if row.premiumRequired {
         emit("premiumRequired", row)
     } else if forceMultiple || (multipleSelection && row.selectable) {
-        if forceMultiple { multipleSelection = true }
+        if forceMultiple && !multipleSelection {
+            multipleSelection = true
+            highlighted = ""
+        }
         emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret")
     } else if !forceMultiple && !submitting {
         submitting = true
@@ -361,7 +369,7 @@ on sendMenu(choice) {
         if choice == "silent" {
             emit("doSubmit", "silent", 0, "sendMenu")
         } else if choice == "schedule" {
-            share.pickScheduleDate("schedulePicked")
+            share.pickScheduleDate("schedulePicked", count(tokens) == 1 ? tokens[0].id : "0")
         }
     }
 }
@@ -389,14 +397,16 @@ on fieldKey(name, id, send) {
     ui.pass()
 }
 
+func multilineComment() = contains(comment, "\n") || (commentBox.width > 0 && text.measure(comment, 13, commentBox.width, 2)[2] > 1)
+
 on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
-    let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
-    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
+    let step = searchField.resultStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
+    if name == "return" && focusedField == "search" && showCaption() && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
     } else if name == "escape" && (query != "" || searchText != "" || tokenText != "") && count(modifiers ?? []) == 0 {
         emit("clearSearch")
-    } else if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
+    } else if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && ((name != "down" && name != "up") || multilineComment())) {
         ui.pass()
     } else {
         if name == "home" || name == "end" { highlighted = "" }
@@ -405,13 +415,13 @@ on key(name, modifiers, repeated) {
 }
 
 on moveHighlight(delta) {
-    let rows = listRows()
+    let rows = keyboardRows()
     let n = count(rows)
     if n > 0 {
         let i = highlighted == "" ? -1
             : rows[highlightIndex].id == highlighted && rows[highlightIndex].kind != "separator" ? highlightIndex
             : findIndex(rows, r => r.id == highlighted && r.kind != "separator")
-        let next = pickerIndex(i, delta, n)
+        let next = searchField.resultIndex(i, delta, n)
         let target = rows[next].kind == "separator" ? pastSeparator(rows, next, delta > 0 ? 1 : -1, i) : next
         if target >= 0 {
             highlightIndex = target
@@ -490,7 +500,7 @@ on submitDone(result) {
             let reason = seconds == nil ? l10n("SlowMode.Multiple.Error")
                 : l10n("Channel.SlowMode.ToolTip", padStart(str(floor(seconds / 60)), 2, "0"), padStart(str(seconds % 60), 2, "0"))
             if reason != "" {
-                share.tooltip("tokenField", reason, result.targetId ?? "")
+                share.tooltip("search", reason, result.targetId ?? "")
             }
         }
     }
@@ -582,7 +592,7 @@ Surface(role: .card) { VStack(spacing: 0) {
 
             HStack(spacing: 0) {
                 if showCaption() {
-                    RecipientInput(placeholder: layout.placeholder ?? l10n(placeholderKey), text: $tokenText, tokens: tokenItems(), failed: failedTokenIds, fieldId: "tokenField", changed: "tokenTextChanged")
+                    RecipientInput(placeholder: layout.placeholder ?? l10n(placeholderKey), text: $tokenText, tokens: tokenItems(), failed: failedTokenIds, changed: "tokenTextChanged")
                         .fillWidth()
                 } else {
                     SearchInputFrame(placeholder: layout.placeholder ?? searchPlaceholder(), filled: searchText != "") {
@@ -669,7 +679,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                                 .onTap { emit("returnPressed") }
                         }
                     }
-                }.padding(leading: layout.commentInset).fillWidth()
+                }.geometry($commentBox).padding(leading: layout.commentInset).fillWidth()
                 HStack(spacing: 20) {
                     ImageButton(image: "icon.chatEntertainment")
                         .id("emojiButton")

@@ -251,7 +251,7 @@ component CollectionStrip() {
     let fill = chipSelectionFill()
     let addEmoji = "giftCollAdd." + (data.profileLabelColor == nil ? rgba(data.themeTextColor, 1) : "ffffffff")
     HStack(spacing: 0) {
-        ScrollView(.horizontal) {
+        ScrollView(.horizontal, wheel: "pass") {
             HStack(spacing: 0) {
                 for chip in chips key chip.id {
                     CollectionChip(chip: chip, selected: chip.kind != "add" && chip.id == data.selectedCollection, ink: ink, fill: fill, addEmoji: addEmoji)

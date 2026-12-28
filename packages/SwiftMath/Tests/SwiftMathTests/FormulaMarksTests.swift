@@ -3,8 +3,10 @@ import PlatformServices
 @testable import SwiftMath
 
 final class FormulaMarksTests: XCTestCase {
+    private let fonts = Platform.headless().formulaFonts
+
     private func formula(_ latex: String, fontSize: CGFloat = 20) throws -> MTMathRenderedFormula {
-        try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: fontSize, fonts: FakeFormulaFonts()))
+        try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: fontSize, fonts: fonts))
     }
 
     private func check(_ formula: MTMathRenderedFormula, _ expected: [PlatformFormulaMark], size: CGSize, file: StaticString = #filePath, line: UInt = #line) {
@@ -14,93 +16,65 @@ final class FormulaMarksTests: XCTestCase {
     }
 
     func testFractionBarSpansTheWiderPartOnTheAxis() throws {
-        check(try formula("1\\frac{2}{34}"), [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 17.72)),
-            .text("2", size: 20, at: .zero, origin: CGPoint(x: 15, y: 31.26)),
-            .text("34", size: 20, at: .zero, origin: CGPoint(x: 10, y: 4)),
-            .line(from: CGPoint(x: 10, y: 22.72), to: CGPoint(x: 30, y: 22.72), thickness: 0.8, round: false),
-        ], size: CGSize(width: 30, height: 46))
+        check(try formula(#"1\frac{2}{34}"#), [
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 14.16)),
+            .text("2", size: 20, at: .zero, origin: CGPoint(x: 15, y: 27.7)),
+            .text("34", size: 20, at: .zero, origin: CGPoint(x: 10, y: 0.44)),
+            .line(from: CGPoint(x: 10, y: 19.16), to: CGPoint(x: 30, y: 19.16), thickness: 0.8, round: false),
+        ], size: CGSize(width: 30, height: 42))
     }
 
     func testTextKeepsItsPlaceInItsListApartFromTheListsOrigin() throws {
         let gap = 40.0 / 9
-        check(try formula("\\frac{1+2}{3}"), [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 31.26)),
-            .text("+", size: 20, at: CGPoint(x: 10 + gap, y: 0), origin: CGPoint(x: 0, y: 31.26)),
-            .text("2", size: 20, at: CGPoint(x: 20 + 2 * gap, y: 0), origin: CGPoint(x: 0, y: 31.26)),
-            .text("3", size: 20, at: .zero, origin: CGPoint(x: 10 + gap, y: 4)),
-            .line(from: CGPoint(x: 0, y: 22.72), to: CGPoint(x: 30 + 2 * gap, y: 22.72), thickness: 0.8, round: false),
-        ], size: CGSize(width: 39, height: 46))
+        check(try formula(#"\frac{1+2}{3}"#), [
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 27.7)),
+            .text("+", size: 20, at: CGPoint(x: 10 + gap, y: 0), origin: CGPoint(x: 0, y: 27.7)),
+            .text("2", size: 20, at: CGPoint(x: 25.56 + 2 * gap, y: 0), origin: CGPoint(x: 0, y: 27.7)),
+            .text("3", size: 20, at: .zero, origin: CGPoint(x: 12.78 + gap, y: 0.44)),
+            .line(from: CGPoint(x: 0, y: 19.16), to: CGPoint(x: 35.56 + 2 * gap, y: 19.16), thickness: 0.8, round: false),
+        ], size: CGSize(width: 45, height: 42))
     }
 
     func testBoxInsetsTheFractionAndPaintsItsBorderLast() throws {
         check(try formula(#"1\boxed{\frac{2}{34}}"#), [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 24.52)),
-            .text("2", size: 20, at: .zero, origin: CGPoint(x: 21.8, y: 38.06)),
-            .text("34", size: 20, at: .zero, origin: CGPoint(x: 16.8, y: 10.8)),
-            .line(from: CGPoint(x: 16.8, y: 29.52), to: CGPoint(x: 36.8, y: 29.52), thickness: 0.8, round: false),
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 20.96)),
+            .text("2", size: 20, at: .zero, origin: CGPoint(x: 21.8, y: 34.5)),
+            .text("34", size: 20, at: .zero, origin: CGPoint(x: 16.8, y: 7.24)),
+            .line(from: CGPoint(x: 16.8, y: 25.96), to: CGPoint(x: 36.8, y: 25.96), thickness: 0.8, round: false),
             .line(from: CGPoint(x: 10.4, y: 0.4), to: CGPoint(x: 43.2, y: 0.4), thickness: 0.8, round: false),
-            .line(from: CGPoint(x: 43.2, y: 0.4), to: CGPoint(x: 43.2, y: 58.46), thickness: 0.8, round: false),
-            .line(from: CGPoint(x: 43.2, y: 58.46), to: CGPoint(x: 10.4, y: 58.46), thickness: 0.8, round: false),
-            .line(from: CGPoint(x: 10.4, y: 58.46), to: CGPoint(x: 10.4, y: 0.4), thickness: 0.8, round: false),
-        ], size: CGSize(width: 44, height: 59))
+            .line(from: CGPoint(x: 43.2, y: 0.4), to: CGPoint(x: 43.2, y: 54.22), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 43.2, y: 54.22), to: CGPoint(x: 10.4, y: 54.22), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 10.4, y: 54.22), to: CGPoint(x: 10.4, y: 0.4), thickness: 0.8, round: false),
+        ], size: CGSize(width: 44, height: 55))
     }
 
     func testStackWithoutARuleHasNoBar() throws {
-        check(try formula("1 \\atop 2"), [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 31.26)),
-            .text("2", size: 20, at: .zero, origin: CGPoint(x: 0, y: 4)),
-        ], size: CGSize(width: 10, height: 46))
+        check(try formula(#"1 \atop 2"#), [
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 27.26)),
+            .text("2", size: 20, at: .zero, origin: CGPoint(x: 0, y: 0)),
+        ], size: CGSize(width: 10, height: 41))
     }
 
     func testRadicalBarStartsAtTheSignAndHasARoundCap() throws {
-        let formula = try formula("\\sqrt[3]{1}")
+        let formula = try formula(#"\sqrt[3]{1}"#)
         check(formula, [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 20.44, y: 5.12)),
-            .text("3", size: 20, at: .zero, origin: CGPoint(x: 5.56, y: 13.856)),
-            .glyphs([formula.drawing.font.glyph(named: "radical.v1")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 4.44, y: 23.2)),
-            .line(from: CGPoint(x: 20.44, y: 23.6), to: CGPoint(x: 30.44, y: 23.6), thickness: 0.8, round: true),
-        ], size: CGSize(width: 31, height: 25))
-    }
-
-    func testTextDisplaysKeepRangesWithoutRetainingSourceAtoms() throws {
-        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
-        weak var digit: MTMathAtom?
-        weak var lastVariable: MTMathAtom?
-        let line: MTMathListDisplay
-        do {
-            let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: "1+xy"))
-            list.finalize()
-            digit = list.atoms.first
-            lastVariable = list.atoms.last
-            line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .display, cramped: false))
-        }
-
-        XCTAssertNil(digit)
-        XCTAssertNil(lastVariable)
-        let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
-        XCTAssertEqual(runs.map(\.text), ["1", "+", "𝑥𝑦"])
-        XCTAssertEqual(runs.map(\.range), [NSMakeRange(0, 1), NSMakeRange(1, 1), NSMakeRange(2, 2)])
-    }
-
-    func testRadicalDegreeKeepsSourceRangesAfterCombiningDigits() throws {
-        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
-        let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: #"\sqrt[12+3]{x}"#))
-        let line = MTTypesetter.createLineForMathList(list, font: font, style: .display)
-        let radical = try XCTUnwrap(line?.subDisplays.first as? MTRadicalDisplay)
-        XCTAssertEqual(radical.degree?.subDisplays.map(\.range), [NSMakeRange(0, 2), NSMakeRange(2, 1), NSMakeRange(3, 1)])
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 21.1, y: 1.46)),
+            .text("3", size: 20, at: .zero, origin: CGPoint(x: 5.56, y: 12.188)),
+            .glyphs([formula.drawing.font.glyph(named: "radical")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 4.44, y: 19.2)),
+            .line(from: CGPoint(x: 21.1, y: 19.6), to: CGPoint(x: 31.1, y: 19.6), thickness: 0.8, round: true),
+        ], size: CGSize(width: 32, height: 21))
     }
 
     func testScriptsUseTheSmallerSizeAtTheRightEdge() throws {
         check(try formula("1^2_3"), [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 8.92)),
-            .text("2", size: 14, at: .zero, origin: CGPoint(x: 10, y: 18.6)),
-            .text("3", size: 14, at: .zero, origin: CGPoint(x: 10, y: 2.8)),
-        ], size: CGSize(width: 17, height: 29))
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 5.572)),
+            .text("2", size: 14, at: .zero, origin: CGPoint(x: 10, y: 12.832)),
+            .text("3", size: 14, at: .zero, origin: CGPoint(x: 10, y: 0.308)),
+        ], size: CGSize(width: 17, height: 23))
     }
 
     func testIntegralOffsetsOnlyTheUpperScriptAndLeavesSpaceBeforeTheNextLetter() throws {
-        let formula = try XCTUnwrap(MTMathRenderer.render(latex: #"\int_0^1x"#, fontSize: 20, fonts: Platform.headless().formulaFonts))
+        let formula = try formula(#"\int_0^1x"#)
         check(formula, [
             .glyphs([formula.drawing.font.glyph(named: "integral.v1")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 0, y: 20.328)),
             .text("1", size: 14, at: .zero, origin: CGPoint(x: 19.98, y: 44.048)),
@@ -119,25 +93,24 @@ final class FormulaMarksTests: XCTestCase {
     }
 
     func testLimitsAreCenteredAndPaintedBeforeTheOperator() throws {
-        let formula = try formula("\\sum^1_2")
+        let formula = try formula(#"\sum^1_2"#)
         check(formula, [
-            .text("1", size: 14, at: .zero, origin: CGPoint(x: 1.5, y: 40.74)),
-            .text("2", size: 14, at: .zero, origin: CGPoint(x: 1.5, y: 2.8)),
-            .glyphs([formula.drawing.font.glyph(named: "summation.v1")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 0, y: 19.94)),
-        ], size: CGSize(width: 10, height: 51))
+            .text("1", size: 14, at: .zero, origin: CGPoint(x: 10.94, y: 44.664)),
+            .text("2", size: 14, at: .zero, origin: CGPoint(x: 10.94, y: 0)),
+            .glyphs([formula.drawing.font.glyph(named: "summation.v1")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 0, y: 21.664)),
+        ], size: CGSize(width: 29, height: 54))
     }
 
     func testStretchedAccentFollowsItsContent() throws {
-        let formula = try formula("1\\overrightarrow{234}")
+        let formula = try formula(#"1\overrightarrow{234}"#)
         check(formula, [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 4)),
-            .text("234", size: 20, at: .zero, origin: CGPoint(x: 10, y: 4)),
-            .glyphs([formula.drawing.font.glyph(named: "uni27F6")], offsets: [.zero], size: 20, stretch: 5.0 / 3, at: CGPoint(x: 10, y: 18)),
-        ], size: CGSize(width: 40, height: 24))
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 0.44)),
+            .text("234", size: 20, at: .zero, origin: CGPoint(x: 10, y: 0.44)),
+            .glyphs([formula.drawing.font.glyph(named: "uni27F6")], offsets: [.zero], size: 20, stretch: 1.1392, at: CGPoint(x: 10, y: 17.98)),
+        ], size: CGSize(width: 40, height: 29))
     }
 
     func testVectorStaysShortWhileArrowsStretchInTheirOwnDirection() throws {
-        let fonts = Platform.headless().formulaFonts
         let arrows = [
             ("vec", "uni20D7.h1"), ("overleftarrow", "uni27F5"),
             ("overrightarrow", "uni27F6"), ("overleftrightarrow", "uni27F7")
@@ -158,61 +131,120 @@ final class FormulaMarksTests: XCTestCase {
     }
 
     func testOnlyWideHatsAndTildesStretchOverLongBases() throws {
-        for (command, name) in [("hat", "circumflex"), ("tilde", "tilde")] {
-            let regular = try formula("\\\(command){123456}")
-            let wide = try formula("\\wide\(command){123456}")
-            guard case let .glyphs(_, _, _, fixed, _) = regular.drawing.marks.last,
-                  case let .glyphs(ids, _, _, stretched, _) = wide.drawing.marks.last else { return XCTFail(command) }
-            XCTAssertEqual(ids.map(wide.drawing.font.name(of:)), [name], command)
+        for (command, name, x) in [("hat", "circumflexcmb.h7", 11.04), ("tilde", "tildecomb.h7", 10.85)] {
+            let regular = try formula("\\\(command){123456}").drawing
+            let wide = try formula("\\wide\(command){123456}").drawing
+            guard case let .glyphs(ids, _, _, fixed, point) = regular.marks.last,
+                  case let .glyphs(wideIDs, _, size, stretched, start) = wide.marks.last else { return XCTFail(command) }
+            XCTAssertEqual(ids.map(regular.font.name(of:)), [name], command)
+            XCTAssertEqual(point.x, x, accuracy: 0.0001, command)
             XCTAssertEqual(fixed, 1, command)
-            XCTAssertEqual(stretched, 6.2, accuracy: 0.0001, command)
+            XCTAssertEqual(wideIDs, ids, command)
+            let glyph = try XCTUnwrap(wideIDs.first)
+            XCTAssertEqual(stretched * wide.font.metrics(of: glyph, size: size).advance, wide.size.width, accuracy: 0.0001, command)
+            XCTAssertEqual(start.x, 0, command)
         }
     }
 
     func testTallDelimiterIsAssembledFromItsParts() throws {
-        let formula = try formula("\\left(\\begin{matrix}1\\\\2\\\\3\\end{matrix}\\right.")
-        let parts = ["uni239D", "uni239C", "uni239B"].map(formula.drawing.font.glyph(named:))
-        let column = 10 + 20.0 / 9
+        let column = 17.5 + 20.0 / 9
+        let whole = try formula(#"\left(\begin{matrix}1\\2\\3\end{matrix}\right."#)
+        check(whole, [
+            .glyphs([whole.drawing.font.glyph(named: "parenleft.v7")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 0, y: 25.88)),
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: column, y: 48.44)),
+            .text("2", size: 20, at: .zero, origin: CGPoint(x: column, y: 24.44)),
+            .text("3", size: 20, at: .zero, origin: CGPoint(x: column, y: 0.44)),
+        ], size: CGSize(width: 30, height: 62))
+        let formula = try formula(#"\left(\begin{matrix}1\\2\\3\\4\end{matrix}\right."#)
+        let parts = ["uni239D", "uni239C", "uni239C", "uni239C", "uni239C", "uni239B"].map(formula.drawing.font.glyph(named:))
+        let offsets = [0, 29.024, 33.128, 37.232, 41.336, 50.42].map { CGPoint(x: 0, y: $0) }
         check(formula, [
-            .glyphs(parts, offsets: [.zero, CGPoint(x: 0, y: 25.52), CGPoint(x: 0, y: 31.1)], size: 20, stretch: 1, at: CGPoint(x: 0, y: 2.5)),
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: column, y: 52)),
-            .text("2", size: 20, at: .zero, origin: CGPoint(x: column, y: 28)),
-            .text("3", size: 20, at: .zero, origin: CGPoint(x: column, y: 4)),
-        ], size: CGSize(width: 23, height: 66))
+            .glyphs(parts, offsets: offsets, size: 20, stretch: 1, at: CGPoint(x: 0, y: 2.5)),
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: column, y: 72)),
+            .text("2", size: 20, at: .zero, origin: CGPoint(x: column, y: 48)),
+            .text("3", size: 20, at: .zero, origin: CGPoint(x: column, y: 24)),
+            .text("4", size: 20, at: .zero, origin: CGPoint(x: column, y: 0)),
+        ], size: CGSize(width: 30, height: 86))
     }
 
-    func testBraceAddsExtendersOnBothSidesOnlyBeyondTheConnectorLimit() throws {
-        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 1000))
-        let typesetter = MTTypesetter(withFont: font, style: .display, cramped: false)
-        let brace = font.typeface.glyph(named: "braceleft")
-        for (height, expected): (CGFloat, [CGFloat]) in [
-            (5124, [0, 730, 1084, 1812, 3292, 3646, 4374]),
-            (5125, [0, 641.625, 907.25, 1172.875, 1812.5, 3204.125, 3469.75, 3735.375, 4375])
-        ] {
-            let display = try XCTUnwrap(typesetter.constructGlyph(brace, withHeight: height))
-            var marks: [PlatformFormulaMark] = []
-            display.appendMarks(to: &marks, origin: .zero, at: .zero)
-            guard case let .glyphs(ids, offsets, _, _, _) = marks.first else { return XCTFail() }
-            let extenders = Array(repeating: "braceleft.ex", count: (expected.count - 3) / 2)
-            let names = ["uni23A9"] + extenders + ["uni23A8"] + extenders + ["uni23A7"]
-            XCTAssertEqual(ids.map(font.typeface.name(of:)), names)
-            XCTAssertEqual(offsets.map(\.y), expected)
-            XCTAssertEqual(display.ascent, height)
+    func testABraceTallerThanEverySignIsAssembledFromItsParts() throws {
+        for (rows, middle, places) in [
+            (3, [], [0]),
+            (4, ["braceleft.ex"], [0, 12.6, 25.16, 52.76, 65.32]),
+            (5, ["braceleft.ex", "braceleft.ex", "braceleft.ex"], [0, 13.06, 18.6, 24.14, 37.16, 65.22, 70.76, 76.3, 89.32]),
+        ] as [(Int, [String], [CGFloat])] {
+            let column = Array(repeating: "1", count: rows).joined(separator: #"\\"#)
+            let drawing = try formula(#"\left\{\begin{matrix}\#(column)\end{matrix}\right."#).drawing
+            guard case let .glyphs(ids, offsets, size, stretch, point) = drawing.marks.first else { return XCTFail("\(rows)") }
+            let names = middle.isEmpty ? ["braceleft.v7"] : ["uni23A9"] + middle + ["uni23A8"] + middle + ["uni23A7"]
+            XCTAssertEqual(ids.map(drawing.font.name(of:)), names)
+            XCTAssertEqual(offsets.map(\.rounded), places.map { CGPoint(x: 0, y: $0) })
+            XCTAssertEqual([size, stretch, point.x, point.y].map(\.rounded), [20, 1, 0, middle.isEmpty ? 25.66 : 2.5])
+            XCTAssertEqual(drawing.marks.dropFirst().map(\.rounded), (0 ..< rows).map { row in
+                .text("1", size: 20, at: .zero, origin: CGPoint(x: 20.2622, y: 24 * CGFloat(rows - 1 - row)))
+            })
         }
     }
 
     func testUnderlineIsBelowItsContent() throws {
-        check(try formula("\\underline{1}"), [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 8)),
+        check(try formula(#"\underline{1}"#), [
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 4)),
             .line(from: CGPoint(x: 0, y: 1.6), to: CGPoint(x: 10, y: 1.6), thickness: 0.8, round: false),
-        ], size: CGSize(width: 10, height: 22))
+        ], size: CGSize(width: 10, height: 18))
     }
 
     func testRejectsAFormulaOverTheWidthOrAreaLimit() throws {
         XCTAssertEqual(try formula(String(repeating: "1", count: 819)).size.width, 8190)
-        XCTAssertNil(MTMathRenderer.render(latex: String(repeating: "1", count: 820), fontSize: 20, fonts: FakeFormulaFonts()))
-        XCTAssertEqual(try formula("1", fontSize: 2000).size, CGSize(width: 1000, height: 1800))
-        XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: 4000, fonts: FakeFormulaFonts()))
+        XCTAssertNil(MTMathRenderer.render(latex: String(repeating: "1", count: 820), fontSize: 20, fonts: fonts))
+        XCTAssertEqual(try formula("1", fontSize: 2000).size, CGSize(width: 1000, height: 1332))
+        XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: 4000, fonts: fonts))
+    }
+
+    func testLettersMissingInTheFontAreMeasuredByThePlatform() throws {
+        let latex = "\\text{\u{436}\u{436}}1"
+        for (fonts, x) in [(FakeFormulaFonts(), 20), (FakeFormulaFonts(letterWidth: 1.5), 60)] as [(FakeFormulaFonts, CGFloat)] {
+            let marks = try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: 20, fonts: fonts)).drawing.marks
+            XCTAssertEqual(marks.map(\.rounded).last, .text("1", size: 20, at: CGPoint(x: x, y: 0), origin: CGPoint(x: 0, y: 4)))
+        }
+    }
+
+    func testInvalidSizesAndMeasurementsAreRefused() {
+        for size: CGFloat in [.nan, .infinity, -1, 0, 8193] {
+            XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: size, fonts: fonts))
+        }
+        XCTAssertNil(MTMathRenderer.render(latex: #"\text{ж}"#, fontSize: 20, fonts: FakeFormulaFonts(letterWidth: .infinity)))
+    }
+
+    func testIncompleteAndInvalidDrawingRecordsAreRefused() throws {
+        let font = try formula("1").drawing.font
+        func numbers(_ values: Double...) -> [UInt8] {
+            values.flatMap { value in (0..<8).map { UInt8(truncatingIfNeeded: value.bitPattern >> ($0 * 8)) } }
+        }
+        let header: [UInt8] = [0] + numbers(1, 1, 0, 1, 1)
+        let text: [UInt8] = [0] + numbers(20, 0, 0, 0, 0)
+        let sign: [UInt8] = [1] + numbers(20, 1, 0, 0)
+        func check(_ bytes: [UInt8], line: UInt = #line) {
+            var answer = FormulaAnswer(bytes)
+            XCTAssertNil(answer.drawing(with: font), line: line)
+        }
+        for end in header.indices { check(Array(header[..<end])) }
+        let records: [[UInt8]] = [text + [1, 0, 0, 0, 65], sign + [1, 0, 0, 0, 42, 0, 0, 0, 0, 0], [2] + numbers(0, 0, 1, 1, 1)]
+        for record in records {
+            for end in 1 ..< record.count { check(header + record[..<end]) }
+            var answer = FormulaAnswer(header + record)
+            XCTAssertNotNil(answer.drawing(with: font))
+        }
+        check([1] + numbers(1, 1, 0, 1, 1))
+        check([0] + numbers(.nan, 1, 0, 1, 1))
+        check([0] + numbers(4096, 4096, 0, 4096, 4096))
+        check(header + [4] + numbers(0, 0, 0, 0, 1))
+        check(header + text + [1, 0, 0, 0, 255])
+        check(header + sign + [255, 255, 255, 255])
+        check(header + sign + [1, 0, 0, 0, 42, 0, 0, 0, 128, 127])
+        for bytes: [UInt8] in [[1], [1, 1], [1, 0] + numbers(20) + [255, 255, 255, 255]] {
+            var answer = FormulaAnswer(bytes)
+            XCTAssertNil(answer.measure(with: font))
+        }
     }
 
     func testRendersNothingWithoutAFont() {

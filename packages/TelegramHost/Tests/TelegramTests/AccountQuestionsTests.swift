@@ -25,25 +25,12 @@ private final class EmptyPictures: LoomInkBackend {
 
 final class AccountQuestionsTests: XCTestCase {
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
-    private static var context: StartContext?, libraries: StartLibraries?, account: Disposable?, logger: Logger?, problem = "the account is not open"
+    private static var context: StartContext?, libraries: StartLibraries?, account: Disposable?, problem = "the account is not open"
 
     override class func setUp() {
         StartTheme.install()
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let opened = try StartFolder(folder.appendingPathComponent("root"), warn: { _ in })
-            let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true), accounts = shared.openAccounts!
-            logger = .shared
-            let libraries = StartLibraries(shared, window: window), subscriptions = DisposableSet()
-            subscriptions.add(accounts.signIns.start(next: { request in
-                if let account = request?.account { OfflineAccountSeed.run(folder.path, account: account, accounts: accounts, accountManager: shared.accountManager, folder: folder.path) }
-            }))
-            subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { state in
-                context = context ?? state.primary.map { StartContext($0, shared: shared, window: window, environment: LoomUIEnvironment { libraries.context() }) }
-            }))
-            (self.libraries, account) = (libraries, subscriptions)
-            accounts.start()
-            _ = wait { context != nil }
+            (context, libraries, account) = try openOfflineAccount(in: folder, window: window)
             let navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
             context?.bindings = AccountContextBindings(rootNavigation: { navigation })
         } catch {

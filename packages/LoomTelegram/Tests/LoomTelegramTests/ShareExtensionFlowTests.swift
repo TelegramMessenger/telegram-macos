@@ -3,7 +3,7 @@ import XCTest
 @testable import LoomCore
 import LoomTelegram
 #if !LOOM_PORTABLE
-@_spi(LoomTools) import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 #endif
 
 final class ShareExtensionFlowTests: XCTestCase {
@@ -19,9 +19,7 @@ final class ShareExtensionFlowTests: XCTestCase {
     ]
 
     private func source() throws -> String {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("TelegramShare/Loom/share.extension.loom"), encoding: .utf8)
+        try String(contentsOf: featureLoomFile("../TelegramShare/Loom/share.extension.loom"), encoding: .utf8)
     }
 
     private func realizeLists(_ runtime: LoomRuntime) {
@@ -586,8 +584,18 @@ final class ShareExtensionFlowTests: XCTestCase {
                 XCTAssertEqual(media, ["shareExt:topic:42": CGSize(width: 24, height: 24)], label)
 
                 func pixels(_ id: String) throws -> Data {
-                    let slot = try XCTUnwrap(view.element(id: id)?.layoutChildren.first, id)
-                    let image = try XCTUnwrap(view.renderedImage(of: view.rect(of: slot), scale: scale))
+                    var slot: CGRect?
+                    if view.rustDeferredLayout, let page = view.rustPage, page.isLive {
+                        var row: Int?
+                        page.inspect(false) { element, depth, _ in
+                            if row == nil { if element.style.id == id { row = depth }; return true }
+                            guard let row, depth == row + 1 else { return false }
+                            if element.kind.isTransparent { return true }
+                            slot = element.frame
+                            return false
+                        }
+                    } else { slot = view.element(id: id)?.layoutChildren.first.map(view.rect(of:)) }
+                    let image = try XCTUnwrap(view.renderedImage(of: XCTUnwrap(slot, id), scale: scale))
                     XCTAssertEqual(image.pixelSize, CGSize(width: 24 * scale, height: 24 * scale), label)
                     var data = Data()
                     _ = LoomImageTransform.mappingPixels(image) { bytes, width, height, stride in

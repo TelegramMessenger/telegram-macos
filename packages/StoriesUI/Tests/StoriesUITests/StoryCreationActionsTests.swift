@@ -15,6 +15,7 @@ final class StoryCreationActionsTests: XCTestCase {
         Hosts.prepare(); TestTheme.once
         let bundle = StoryCreationSurface.make(context: nil)
         XCTAssertEqual(bundle.libraries.unimplemented, [])
+        bundle.subscribe { _ in }()
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("stories.composer") { _, _, update in bundle.subscribe(update) }
         libraries.implementAction("ui.publish") { values, _ in
@@ -45,7 +46,7 @@ final class StoryCreationActionsTests: XCTestCase {
             return fields[key]
         }
 
-        XCTAssertEqual(field("hasCollage"), .bool(false))
+        XCTAssertEqual(["hasCollage", "canChooseMedia"].map { field($0) }, [.bool(false), .bool(true)])
         XCTAssertEqual(field("videoMode"), .bool(false))
         XCTAssertTrue(runtime.handle("video", [.bool(true)]))
         XCTAssertEqual(field("videoMode"), .bool(true))
@@ -95,6 +96,7 @@ final class StoryCreationActionsTests: XCTestCase {
             let note = try XCTUnwrap(parts.last)
             XCTAssertEqual(note.convert(note.bounds, to: screen), StoryNotePlacement().frame(in: size), rows)
             XCTAssertEqual(hosted["storyCreation:stage"]?.layer.convert(CGPoint.zero, to: screen), .zero, rows)
+            XCTAssertEqual(hosted["storyCreation:stage"]?.playsMedia, true, rows)
         }
     }
 

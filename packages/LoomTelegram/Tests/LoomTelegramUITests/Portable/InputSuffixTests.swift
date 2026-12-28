@@ -17,8 +17,7 @@ final class InputSuffixTests: InputRowTestCase {
         XCTAssertEqual(field.style.prefix, "@")
         XCTAssertEqual(field.style.suffix, "bot")
         XCTAssertEqual(field.style.text, "my")
-        v.runtime.set("username", .string(""))
-        v.updateNow()
+        v.setAndUpdate("username", .string(""))
         XCTAssertEqual(field.style.suffix, "")
         XCTAssertEqual(v.runtime.value(of: "username"), .string(""))
     }

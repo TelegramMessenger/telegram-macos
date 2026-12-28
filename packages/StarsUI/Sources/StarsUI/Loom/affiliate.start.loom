@@ -102,7 +102,7 @@ on endConfirmed() {
     emit("save", [:])
 }
 
-FormPage(ready: data.ready, sections: [
+SettingsPage(ready: data.ready, sections: [
     ["id": "intro", "gap": sectionGap],
     ["header": l10n("AffiliateSetup.SectionCommission"), "footer": l10n("AffiliateSetup.SectionCommissionFooter"), "trailing": 0, "rows": [["kind": "commission", "id": "commission"]]],
     ["id": "duration", "footer": l10n("AffiliateSetup.SectionDurationFooter")],

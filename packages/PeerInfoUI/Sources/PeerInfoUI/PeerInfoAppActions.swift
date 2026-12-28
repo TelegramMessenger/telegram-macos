@@ -50,11 +50,11 @@ enum PeerInfoAppActions {
         AppActions.perform(.featureOpenQrStudio, context, (peerId, morphSource, analyticsContext))
     }
 
-    static func navigateToChatObserved(_ navigation: LoomNavigationHost?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ mode: ChatMode, _ focus: ChatFocusTarget?, _ holder: Atomic<ChatLocationContextHolder?>?, analyticsContext: AnalyticsContext) {
+    static func navigateToChatObserved(_ navigation: LoomNavigationHost?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ mode: ChatMode, _ focus: ChatFocusTarget?, _ holder: Atomic<ChatLocationContextHolder?>?, action: ChatInitialAction? = nil, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: location.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        context.openChat(location, in: navigation, mode: mode, focus: focus, holder: holder, additional: true, analyticsContext: origin)
+        context.openChat(location, in: navigation, mode: mode, focus: focus, action: action, holder: holder, additional: true, analyticsContext: origin)
     }
 
     static func peerColors(_ peer: Peer?, context: any AccountContextProtocol) -> Value {

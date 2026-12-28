@@ -302,26 +302,16 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "setTextAlignment":
             if let alignment = EditImageCanvasEntity.TextAlignment(loomName: args.first) { self.updateSelectedText { $0.alignment = alignment } }
         case "setTextFont":
-            guard let raw = args.first?.asInt, let font = EditImageCanvasEntity.TextFont(rawValue: raw) else { return }
-            self.updateSelectedText { text in
-                text.font = font
-            }
+            if let font = args.first?.asInt.flatMap(EditImageCanvasEntity.TextFont.init) { self.updateSelectedText { $0.font = font } }
         case "undo":
             self.restoreHistory(.undo)
         case "redo":
             self.restoreHistory(.redo)
-        case "commitDone":
+        case "commitDone", "prepareCancel":
             let event = args.first?.text ?? ""
-            self.commitDone { [weak self] ok in
+            (name == "commitDone" ? commitDone : prepareCancel) { [weak self] answer in
                 if !event.isEmpty {
-                    _ = self?.loomView?.handle(event, [.bool(ok)])
-                }
-            }
-        case "prepareCancel":
-            let event = args.first?.text ?? ""
-            self.prepareCancel { [weak self] hasChanges in
-                if !event.isEmpty {
-                    _ = self?.loomView?.handle(event, [.bool(hasChanges)])
+                    _ = self?.loomView?.handle(event, [.bool(answer)])
                 }
             }
         default: break
@@ -346,9 +336,9 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
         self.loomView = view
         canvas.host = view
-        canvas.attach(view.window)
+        attachWindow(view.window as? HandlerWindow)
         view.onWindowChange = { [weak self] change in
-            if case let .attachment(window) = change { self?.canvas.attach(window) }
+            if case let .attachment(window) = change { self?.attachWindow(window as? HandlerWindow) }
         }
         view.claimsHitBeforeSubviews = { [weak self] point in
             self?.chromeClaimsHit(at: point) ?? false
@@ -382,7 +372,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         func bind(_ keys: [KeyboardKey], modifiers: PlatformModifierFlags? = nil, shortcut: String, when canHandle: @escaping () -> Bool = { true }) {
             for key in keys {
                 window.set(key, modifiers, with: self, priority: .modal) { [weak self] _ in
-                    guard let self, self.currentWindow?.hasTextResponder != true, canHandle() else { return .invokeNext }
+                    guard let self, self.currentWindow?.hasTextResponder != true, self.loomView?.isHiddenOrHasHiddenAncestor != true, canHandle() else { return .invokeNext }
                     guard let loomView = self.loomView else { return .invoked }
                     return loomView.handleTaking("windowShortcut", [.string(shortcut)]) ? .invoked : .invokeNext
                 }
@@ -474,7 +464,9 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             .record([
                 "style": .string(text.style.loomName),
                 "alignment": .string(text.alignment.loomName),
-                "fontId": .int(text.font.rawValue),
+                "fontId": .int(text.font.drawn.rawValue),
+                "fontName": text.font.drawn == .sanFrancisco ? .null : text.font.font(size: 15).drawnName.map(Value.string) ?? .null,
+                "fonts": .list(EditImageCanvasEntity.TextFont.offered.map { .int($0.rawValue) }),
             ])
         } ?? .null
 
@@ -1168,8 +1160,8 @@ enum EditImageCanvasLoomLibrary {
     }
 }
 
-public func makeImageCanvas(_ image: LoomPixelImage, context: (any AccountContextProtocol)?, actions: [EditImageDrawTouch], entities: [EditImageCanvasEntity], options: EditImageCanvasOptions, closed: @escaping () -> Void = {}, onResult: ((Value) -> Void)? = nil, updated: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void) -> LoomPresentable? {
-    makeMediaEditor("media.image_canvas", context: context, state: ["alone": .bool(options.alone), "embedded": .bool(options.embeddedInStory)],
+public func makeImageCanvas(_ image: LoomPixelImage, context: (any AccountContextProtocol)?, actions: [EditImageDrawTouch], entities: [EditImageCanvasEntity], options: EditImageCanvasOptions, keeps: Bool = true, closed: @escaping () -> Void = {}, onResult: ((Value) -> Void)? = nil, updated: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void) -> LoomPresentable? {
+    makeMediaEditor("media.image_canvas", context: context, state: ["alone": .bool(options.alone), "embedded": .bool(options.embeddedInStory), "overClosing": .bool(!keeps)],
         host: EditImageCanvasSession(image: image, actions: actions, entities: entities, context: context, updatedImage: updated, closeHandler: closed, options: options),
         analytics: options.analyticsContext, onResult: onResult)
 }

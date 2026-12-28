@@ -81,7 +81,7 @@ POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT 
 POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit", "PasscodeCore"}
 
 RENAMES = [
-    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
+    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?!(?<!getpid)(?<!getuid)\(\))(?=\((?!\w+:))"), r"posix_\1"),
     (("Darwin.",), re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
     (("stat()", "statfs()", "tm()"), re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
     (("stat(", "statfs("), re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
@@ -150,6 +150,7 @@ def reduced_lean_io(source):
 
 def generated_api(cache, *, jobs=None):
     tree = cache / "generator"
+    package = tree / "build-system/SwiftTL"
     revision = extended(tree / "revision.stamp")
     companion = tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
     changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode() or not extended(companion).is_file()
@@ -157,8 +158,11 @@ def generated_api(cache, *, jobs=None):
     inputs = GENERATOR_REVISION + "\0" + scheme
     output = cache / "api"
     stamp = cache / "api.stamp"
-    if not changed and stamp.is_file() and stamp.read_text() == source_stamp(inputs, output):
+    saved = stamp.read_text() if stamp.is_file() else None
+    current = source_stamp(inputs, output) if not changed and saved is not None else None
+    if not changed and saved is not None and saved == current:
         return output, companion
+    changed = changed or not extended(package / "Package.swift").is_file()
     if changed:
         if os.path.lexists(extended(tree)):
             files.remove(extended(tree))
@@ -166,7 +170,6 @@ def generated_api(cache, *, jobs=None):
             files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift")
         except subprocess.CalledProcessError:
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
-    package = tree / "build-system/SwiftTL"
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
     if changed or not program.is_file():
@@ -175,7 +178,7 @@ def generated_api(cache, *, jobs=None):
         if not program.is_file():
             sys.exit("SwiftTL did not build its program")
         write(revision, GENERATOR_REVISION)
-    if not stamp.is_file() or stamp.read_text() != source_stamp(inputs, output):
+    if saved is None or saved != (source_stamp(inputs, output) if changed else current):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
         output.mkdir(parents=True)
@@ -311,7 +314,8 @@ def patch(base, pristine=None, recorded=None):
 
 
 def manifest():
-    text = read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + SERVICES.resolve().as_posix(), 1)
+    path = SERVICES.resolve().as_posix().replace("\\", "\\\\").replace('"', '\\"')
+    text = read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + path, 1)
     return text.replace(HAS_WALLET_ENGINE + "false", HAS_WALLET_ENGINE + str(WALLET_ENGINE.is_dir()).lower(), 1)
 
 
@@ -335,9 +339,15 @@ def stage(output, cache, *, jobs=None):
         build_engine(base, cache, jobs=jobs)
         patch(base, cache / "base")
         package = extended(output / "Package.swift")
-        content = manifest().encode("utf-8")
-        if not package.is_file() or package.read_bytes() != content:
-            package.write_bytes(content)
+        content = manifest()
+        if not package.is_file() or package.read_bytes() != content.encode("utf-8"):
+            if package.is_file() and package.stat().st_nlink > 1:
+                replacement = Path(scratch) / package.name
+                write(replacement, content)
+                shutil.copymode(package, replacement)
+                extended(replacement).replace(package)
+            else:
+                write(package, content)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()

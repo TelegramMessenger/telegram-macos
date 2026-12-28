@@ -39,7 +39,7 @@ package = Package(
     targets: [
         .target(name: "PreviewRanges"),
         .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
-        .target(name: "MessageTypes", dependencies: ["SharedCore", .product(name: "LocalizedDateFormatting", package: "TelegramUtils")]),
+        .target(name: "MessageTypes", dependencies: ["SharedCore", .product(name: "LocalizedDateFormatting", package: "TelegramUtils"), "TelegramRust"]),
         .testTarget(name: "MessageTypesTests", dependencies: ["MessageTypes", "SharedCore"]),
         .target(name: "ChatPermissions", dependencies: [
             "SharedCore",

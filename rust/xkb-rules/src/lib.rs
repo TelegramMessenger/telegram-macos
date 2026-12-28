@@ -36,7 +36,8 @@ impl Registry {
             .get(id)
             .or_else(|| {
                 let (index, _) = id.bytes().enumerate().find(|&(i, b)| {
-                    b == b'+' && (i + 1 == id.len() || telegram_characters::cluster_end(id, i) == i + 1)
+                    b == b'+'
+                        && (i + 1 == id.len() || telegram_characters::cluster_end(id, i) == i + 1)
                 })?;
                 self.languages.get(&id[..index])
             })
@@ -52,9 +53,14 @@ impl Registry {
         let mut variants = variants.split(',');
         let mut ordered = Vec::new();
         let mut current = None;
+        let mut id = String::new();
         for (index, layout) in layouts.split(',').enumerate() {
             let variant = variants.next().unwrap_or_default();
-            let codes = self.languages(&format!("{layout}+{variant}"));
+            id.clear();
+            id.push_str(layout);
+            id.push('+');
+            id.push_str(variant);
+            let codes = self.languages(&id);
             if index as isize == active_group {
                 current = codes.first().map(String::as_str);
             }

@@ -18,27 +18,75 @@ extension ChatHistoryMediaModeTests {
         return host
     }
 
-    private func history(width: CGFloat = 460, height: CGFloat, count: Int) throws -> (TestWindow, ChatLoomHistoryListHost) {
-        let (window, host, _) = try growingHistory(width: width, height: height, count: count)
-        return (window, host)
-    }
-
-    private func growingHistory(width: CGFloat = 460, height: CGFloat, count: Int) throws -> (TestWindow, ChatLoomHistoryListHost, (Int) throws -> ChatCompactTextItem) {
+    private func history(width: CGFloat = 460, height: CGFloat, count: Int, groupId: Int64 = 772, title: String = "History",
+                         text: @escaping (Int) -> String = { "History message \($0) with text that wraps in a narrow window" })
+        throws -> (TestWindow, ChatLoomHistoryListHost, (Int, CGFloat) throws -> ChatCompactTextItem, [CGFloat]) {
         applyMacEnglishStrings()
-        let frame = NSMakeRect(0, 0, width, height)
-        let window = UITestBootstrap.window(size: frame.size, deferred: false)
-        let group = try resizeConversation(id: 772, title: "History")
-        let host = try historyHost(in: window, interaction: group.interaction)
-        let presentation = theme.new()
-        func row(_ id: Int) throws -> ChatCompactTextItem {
-            let message = group.message(Int32(id), incoming: id % 3 != 0, text: "History message \(id) with text that wraps in a narrow window")
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
-            _ = item.makeSize(frame.width)
+        let window = UITestBootstrap.window(size: CGSize(width: width, height: height), deferred: false)
+        let group = try resizeConversation(id: groupId, title: title)
+        let host = try historyHost(in: window, interaction: group.interaction), presentation = theme.new()
+        func row(_ id: Int, _ width: CGFloat) throws -> ChatCompactTextItem {
+            let message = group.message(Int32(id), incoming: id % 3 != 0, text: text(id))
+            let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: width, height: height), entry: bubbleTestEntry(message, isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            _ = item.makeSize(width)
             return item
         }
-        let rows = try (1 ... count).reversed().map(row)
+        let rows = try (1 ... count).reversed().map { try row($0, width) }, heights = rows.map(\.height)
         host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        return (window, host, row)
+        return (window, host, row, heights)
+    }
+
+    func testHistoryJumpPlacement() throws {
+        applyMacEnglishStrings()
+        let group = try resizeConversation(id: 798, title: "Jumps"), quote = group.message(1, incoming: true, text: "Saturday")
+        let sticker = localTestFile(8, mime: "image/webp", attributes: [.Sticker(displayText: "🙂", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])
+        let rows = prepareRows((2 ... 81).map { i -> ChatHistoryEntry in
+            let id = Int32(i)
+            switch i % 4 {
+            case 1: return bubbleTestEntry(group.message(id, incoming: true, media: [localTestPhoto(Int64(id))]))
+            case 2: return bubbleTestEntry(group.message(id, incoming: false, media: [sticker]))
+            case 3: return bubbleTestEntry(group.message(id, incoming: true, text: "See you", attributes: [ReplyMessageAttribute(messageId: quote.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], associatedMessages: SimpleDictionary([quote.id: quote])))
+            default: return bubbleTestEntry(group.message(id, incoming: true, text: String(repeating: "History ", count: i)))
+            }
+        }, interaction: group.interaction)
+        XCTAssertGreaterThan(Set(rows.map(\.height)).count, 3)
+        let target = rows[59], id = target.stableId, focus = TableScrollFocus(focus: true)
+        let center = 48 + max(0, 396 - group.interaction.bottomInset.with { $0 } - ceil(target.height)) / 2
+        for animated in [false, true] {
+            let jumps: [(TableScrollState, CGFloat)] = [
+                (.center(id: id, innerId: nil, animated: animated, focus: focus, inset: 0), center),
+                (.top(id: id, innerId: nil, animated: animated, focus: focus, inset: 67), 67),
+                (.bottom(id: id, innerId: nil, animated: animated, focus: focus, inset: 0), 48)
+            ]
+            for (state, top) in jumps {
+                for split in [rows.count, 40] {
+                    let window = UITestBootstrap.window(size: CGSize(width: 460, height: 500), deferred: false)
+                    defer { window.close() }
+                    let host = try historyHost(in: window, interaction: group.interaction), view = host.surfaceView
+                    host.model.contentInsets = PlatformEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
+                    host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.prefix(split).enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+                    view.set("rows", .list(host.list.rows.enumerated().map { index, value in
+                        guard index < 12, let row = LoomTableRow.identity(value) else { return value }
+                        return LoomTableRow.row(height: 90, key: row.key, revision: row.revision)
+                    }))
+                    view.updateNow()
+                    let key = host.list.key(for: target)
+                    XCTAssertFalse(view.renderedRows().contains { $0.key == .int(key) })
+                    var previous: Value?
+                    for tap in 1 ... 2 {
+                        host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.indices.dropFirst(host.model.count).map { ($0, rows[$0]) }, updated: [], state: state))
+                        let deadline = Date(timeIntervalSinceNow: 1)
+                        while host.model.positionBridge.glide != nil && Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+                        let tag = "\(state) loaded=\(split == rows.count) tap=\(tap)"
+                        let row = try XCTUnwrap(view.renderedRows().first { $0.key == .int(key) }, tag)
+                        XCTAssertEqual(row.rect.minY, top, accuracy: 0.5, tag)
+                        guard case let .record(ix)? = view.value(of: "ix"), case let .record(data)? = ix[String(key)], case let .record(effect)? = data["fo"] else { XCTFail("Missing focus \(tag)"); continue }
+                        XCTAssertNotEqual(effect["n"], previous, tag)
+                        previous = effect["n"]
+                    }
+                }
+            }
+        }
     }
 
     func testReplyClickFocusesOriginalMessage() throws {
@@ -74,10 +122,9 @@ extension ChatHistoryMediaModeTests {
 
     #if canImport(AppKit)
     func testGroupHistoryDrawsEveryBubbleAtEveryInterfaceScale() throws {
-        let (window, host) = try history(width: 631, height: 600, count: 4)
+        let (window, host, _, _) = try history(width: 631, height: 600, count: 4)
         defer { window.close() }
-        let view = try XCTUnwrap(host.list.loomView)
-        let rows = host.model.list
+        let view = try XCTUnwrap(host.list.loomView), rows = host.model.list
         for density: CGFloat in [1, 1.1, 1.25, 1.5, 1.75, 2, 2.2, 2.5, 3, 3.5, 4, 1] {
             view.setDeveloperRasterScale(density)
             view.updateNow()
@@ -90,7 +137,7 @@ extension ChatHistoryMediaModeTests {
     #endif
 
     func testDirectHistoryViewportResizeInsetsAndZeroDurationGlide() throws {
-        let (window, host) = try history(height: 300, count: 30)
+        let (window, host, _, _) = try history(height: 300, count: 30)
         defer { window.close() }
         let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
         let initialStructural = view.structuralAnimation
@@ -117,7 +164,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testMessagesThatFollowEachOtherQuicklyKeepTheHistoryAtItsEnd() throws {
-        let (window, host, row) = try growingHistory(height: 300, count: 30)
+        let (window, host, row, _) = try history(height: 300, count: 30)
         defer { window.close() }
         let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
         func pass(_ interval: Double) {
@@ -129,7 +176,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(model.positionBridge.isPinned)
         for id in 31 ... 33 {
             let before = scroll.maxScrollOffset
-            model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, try row(id))], updated: [], animated: true, state: .none(liveUpdate: true)))
+            model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, try row(id, 460))], updated: [], animated: true, state: .none(liveUpdate: true)))
             XCTAssertGreaterThan(scroll.maxScrollOffset, before)
             for _ in 0 ..< 2 { pass(0.01) }
             XCTAssertEqual(host.surfaceDistance ?? -1, 0, accuracy: 0.01)
@@ -191,47 +238,21 @@ extension ChatHistoryMediaModeTests {
 
     #if canImport(AppKit)
     func testSidebarLiveResizeOnlyMeasuresVisibleRowsPreservesAnchorAndSettlesFinalLayout() throws {
-        applyMacEnglishStrings()
-        let initialWidth: CGFloat = 600
-        let finalWidth: CGFloat = 480
-        let height: CGFloat = 500
-        let count = 160
-        let frame = NSMakeRect(0, 0, initialWidth, height)
-        let window = UITestBootstrap.window(size: frame.size, deferred: false)
+        let initialWidth: CGFloat = 600, finalWidth: CGFloat = 480, height: CGFloat = 500, count = 160
+        let samples = [
+            "quick check.",
+            "discussing the sidebar resize layout behavior across multiple lines when the chat pane narrows.",
+            "with a longer paragraph that definitely wraps differently at six hundred points compared to four hundred eighty points, exercising text measurement, bubble height reflow, and scroll anchor stability during a live drag.",
+            "containing an extended multi-sentence explanation of how compact chat bubbles recalculate line breaks as the split view divider moves smoothly from six hundred down to four hundred eighty points without stalling the main thread or measuring off-screen history rows until the resize gesture completes.",
+        ]
+        let (window, host, row, initialHeights) = try history(width: initialWidth, height: height, count: count, groupId: 873, title: "Live Resize") {
+            "Message \($0) \(samples[$0 % samples.count])"
+        }
         defer { window.close() }
-
-        let group = try resizeConversation(id: 873, title: "Live Resize")
-        let host = try historyHost(in: window, interaction: group.interaction)
-        let model = host.model
-        let view = try XCTUnwrap(host.list.loomView)
-        let presentation = theme.new()
-
-        let messages: [Message] = (1 ... count).reversed().map { id in
-            let text: String
-            switch id % 4 {
-            case 0:
-                text = "Message \(id) quick check."
-            case 1:
-                text = "Message \(id) discussing the sidebar resize layout behavior across multiple lines when the chat pane narrows."
-            case 2:
-                text = "Message \(id) with a longer paragraph that definitely wraps differently at six hundred points compared to four hundred eighty points, exercising text measurement, bubble height reflow, and scroll anchor stability during a live drag."
-            default:
-                text = "Message \(id) containing an extended multi-sentence explanation of how compact chat bubbles recalculate line breaks as the split view divider moves smoothly from six hundred down to four hundred eighty points without stalling the main thread or measuring off-screen history rows until the resize gesture completes."
-            }
-            return group.message(Int32(id), incoming: id % 3 != 0, text: text)
-        }
-
-        let rows = try messages.map { message -> ChatCompactTextItem in
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
-            _ = item.makeSize(initialWidth)
-            return item
-        }
-        let initialHeights = rows.map(\.height)
-        model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+        let model = host.model, view = try XCTUnwrap(host.list.loomView)
         view.updateNow()
 
-        let anchorIndex = 48
-        let anchor = model.list[anchorIndex]
+        let anchorIndex = 48, anchor = model.list[anchorIndex]
         model.scroll(to: .center(id: anchor.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
         view.updateNow()
 
@@ -244,31 +265,21 @@ extension ChatHistoryMediaModeTests {
         view.viewWillStartLiveResize()
         XCTAssertTrue(model.isLiveResizing)
 
-        var maxRenderPassDelta = 0
-
         for step in 1 ... 120 {
-            let width = initialWidth - CGFloat(step)
-            let passesBefore = view.renderPasses
+            let width = initialWidth - CGFloat(step), passesBefore = view.renderPasses
             view.setFrameSize(NSSize(width: width, height: height))
-            maxRenderPassDelta = max(maxRenderPassDelta, view.renderPasses - passesBefore)
+            XCTAssertLessThanOrEqual(view.renderPasses - passesBefore, 1, "resize step \(step)")
 
             if step == 60 {
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
                 XCTAssertTrue(host.hasPendingDrawnResizeRefresh)
-                for index in 120 ..< count {
-                    XCTAssertEqual(model.list[index].oldWidth, initialWidth)
-                }
+                for index in 120 ..< count { XCTAssertEqual(model.list[index].oldWidth, initialWidth) }
                 let midVisible = model.visibleRows()
                 XCTAssertGreaterThan(midVisible.length, 0)
-                for index in midVisible.min ..< midVisible.max {
-                    XCTAssertEqual(model.list[index].oldWidth, width)
-                }
+                for index in midVisible.min ..< midVisible.max { XCTAssertEqual(model.list[index].oldWidth, width) }
                 XCTAssertEqual(model.clipBounds.maxY - model.rectOf(item: anchor).maxY, initialAnchorY, accuracy: 2.0)
-                XCTAssertLessThanOrEqual(maxRenderPassDelta, 1)
             }
         }
-
-        XCTAssertLessThanOrEqual(maxRenderPassDelta, 1)
 
         view.viewDidEndLiveResize()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
@@ -279,12 +290,8 @@ extension ChatHistoryMediaModeTests {
         var changedHeights = 0
         for (index, item) in model.list.enumerated() {
             XCTAssertEqual(item.oldWidth, finalWidth)
-            let fresh = try XCTUnwrap(ChatCompactTextItem(NSSize(width: finalWidth, height: height), entry: bubbleTestEntry(messages[index], isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
-            _ = fresh.makeSize(finalWidth)
-            XCTAssertEqual(item.height, fresh.height, accuracy: 0.01)
-            if abs(item.height - initialHeights[index]) > 0.5 {
-                changedHeights += 1
-            }
+            XCTAssertEqual(item.height, try row(count - index, finalWidth).height, accuracy: 0.01)
+            if abs(item.height - initialHeights[index]) > 0.5 { changedHeights += 1 }
         }
         XCTAssertGreaterThan(changedHeights, 40)
         XCTAssertEqual(model.clipBounds.maxY - model.rectOf(item: anchor).maxY, initialAnchorY, accuracy: 2.0)

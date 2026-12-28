@@ -9,3 +9,8 @@ test "the live account controls the Premium offer" {
     set(premium: true)
     expect(!element("premium").exists)
 }
+
+test "the Premium offer on the page of bots speaks of bots" {
+    set(premium: false, premiumLimit: 80)
+    expect(element("premium").text == "Subscribe to **[Telegram Premium]()** to unlock up to **80** similar bots")
+}

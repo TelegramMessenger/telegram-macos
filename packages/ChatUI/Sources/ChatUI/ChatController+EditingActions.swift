@@ -11,8 +11,6 @@ import TelegramMedia
 import TelegramUtils
 
 extension ChatController {
-    var refusedEditPlace: SubmittedEdit.Place { .init(account: context.peerId, location: chatLocation, mode: mode) }
-
     func followRefusedEdits(_ page: LoomScreenController) {
         guard mode != .preview else { return }
         RefusedEdits.shared.restore(context.peerId, from: context.account.postbox)
@@ -21,7 +19,7 @@ extension ChatController {
         show(combineLatest(queue: .mainQueue(), isFree, RefusedEdits.shared.changes, editIsClosed)) { chat, update in
             let state = chat.chatInteraction.presentation
             guard update.0, chat.nextTransaction.with({ $0 == nil }), !chat.chatInteraction.isPreparingForwardSend, chat.chatInteraction.hiddenChatsFloor == nil, chat.chatInteraction.richTextDraft == nil, state.recordingState == nil, state.selectionState == nil,
-                  let message = RefusedEdits.shared.next(in: chat.refusedEditPlace, over: state.interfaceState) else { return }
+                  let message = RefusedEdits.shared.next(in: chat.chatInteraction.editPlace, over: state.interfaceState) else { return }
             chat.chatInteraction.beginEditingMessage(message)
         }
     }
@@ -63,10 +61,7 @@ extension ChatController {
                 return message.withUpdatedText(queued.caption)
             }
             guard self?.mode != .preview else { return }
-            if message != nil {
-                self?.textSendFlight?.finishAll()
-            }
-
+            if message != nil { self?.textSendFlight?.finishAll() }
             if #available(macOS 12, *), let self = self, let message = message, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
                 showRichTextEditor(chatInteraction: self.chatInteraction, editing: message)
                 return
@@ -97,9 +92,7 @@ extension ChatController {
                 self?.chatInteraction.focusInputField()
                 if let message, !message.text.isEmpty, self?.mode.customChatContents?.kind.isAIAssistant == true {
                     DispatchQueue.main.async { [weak self] in
-                        guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState, editState.message.id == message.id, editState.inputState.inputText.isEmpty else {
-                            return
-                        }
+                        guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState, editState.message.id == message.id, editState.inputState.inputText.isEmpty else { return }
                         self.chatInteraction.update({ $0.updatedInterfaceState({ $0.withEditMessage(message) }) })
                     }
                 }
@@ -110,21 +103,15 @@ extension ChatController {
                 return
             }
             
-            if let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, let _ = message,
-               editState.inputState.inputText != editState.message.text {
-                LoomAppUI.ask(L.chat.editCancelText, ok: L.alert.discard, for: window) { answer in
-                    guard answer.ok else { return }
-                    process()
-                }
-            } else {
-                process()
+            guard let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, message != nil,
+                  editState.hasUnsavedChanges else { return process() }
+            LoomAppUI.ask(L.chat.editCancelText, ok: L.alert.discard, for: window) { answer in
+                if answer.ok { process() }
             }
         }
 
         chatInteraction.appendTask = { [weak self] message in
-            guard let self else {
-                return
-            }
+            guard let self else { return }
             if !context.isPremium {
                 LoomAppUI.toast(L.chat.serviceTodoCompletePremium, for: context.window, callback: { _ in
                     context.showPremium(.todo, features: true)
@@ -136,8 +123,7 @@ extension ChatController {
 
         chatInteraction.editEditingMessagePhoto = { [weak self] media in
             guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState else { return }
-            let messageId = editState.message.id
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
+            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: editState.message.id.peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
             let replacement = self.chatInteraction.beginMediaReplacement(entry: .photoEditor, mode: .media, context: analyticsContext)
@@ -160,16 +146,12 @@ extension ChatController {
                     })
                     disposables.add(analyticsContext.preservingPresentation(editResult |> deliverOnMainQueue).start(next: { [weak self] (new, data) in
                         guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                        self.chatInteraction.update({$0.updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedEditedData(data)})})})
-                        if new != url {
-                            self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: new.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                                guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                                self.chatInteraction.applyMediaReplacement(media, request: replacement)
-                            }))
-                        } else {
-                            self.chatInteraction.applyMediaReplacement(media, request: replacement)
+                        guard new != url else {
+                            return self.chatInteraction.applyMediaReplacement(media, request: replacement, editedData: data)
                         }
-                        
+                        self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: new.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
+                            self?.chatInteraction.applyMediaReplacement(media, request: replacement, editedData: data)
+                        }))
                     }))
                 }))
             } else {

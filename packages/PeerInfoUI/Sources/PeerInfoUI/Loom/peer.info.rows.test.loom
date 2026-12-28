@@ -844,6 +844,15 @@ test "provider details wrap and action values keep their trailing space" {
     expect(element("value:b").frame.x + element("value:b").frame.width <= element("next:b").frame.x)
 }
 
+test "The badge of a personal channel clears the date and its placeholder" {
+    set(data: ["width": 280, "icon": "", "rows": [
+        ["id": "c", "kind": "personalChannel", "height": 98, "name": "WWWWWWWWWWWWWWWWWWWW", "status": ["peerId": "42", "width": 20, "height": 20], "timestamp": "12:00"],
+        ["id": "p", "kind": "personalChannel", "height": 98, "name": "WWWWWWWWWWWWWWWWWWWW", "isLoading": true]
+    ]])
+    expect(element("status:c").frame.x + 20 < element("date:c").frame.x)
+    expect(element("title:p").frame.x + element("title:p").frame.width < element("loadingDate:p").frame.x)
+}
+
 test "Raw profile labels reserve room for a date, subscriber count, community arrow and map" {
     set(data: ["width": 260, "icon": "", "fill": "card", "rows": [
         ["id": "c", "index": 0, "kind": "personalChannel", "height": 98,

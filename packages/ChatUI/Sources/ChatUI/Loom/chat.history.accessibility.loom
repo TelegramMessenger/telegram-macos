@@ -81,7 +81,7 @@ func kindParts(k) = k.type == "text" ? [k.text]
 func captionPart(a) = filled(a.caption) && !isText(a.kind.type) && a.kind.type != "poll" && a.kind.type != "contact"
     ? l10n("VoiceOver.Chat.Caption", a.caption) : nil
 
-func body(a) = join(filter(kindParts(a.kind) + [captionPart(a)], part => part != nil), ". ")
+func body(a) = replace(join(filter(kindParts(a.kind) + [captionPart(a)], part => part != nil), ". "), "￼", l10n("TextView.Transform.Spoiler"))
 
 func dateLine(a) = a.fullDate != nil ? fullDateText(a.fullDate)
     : a.untilOnline ? l10n("Chat.Date.ScheduledUntilOnline")

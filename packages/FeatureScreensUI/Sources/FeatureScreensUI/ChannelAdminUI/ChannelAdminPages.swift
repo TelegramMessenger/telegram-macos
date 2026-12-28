@@ -112,7 +112,7 @@ final class ChannelAdminsPage: LoomAppDataHost, LoomBoundLibrary {
             })
         case .channelAdminsRemove(_, let event, let id):
             guard let admin = Int64(id).map(PeerId.init) else { return }
-            if peerId.namespace == Namespaces.Peer.CloudGroup { removals.set(peers.removeGroupAdmin(peerId: peerId, adminId: admin).start(), forKey: admin) } else {
+            if peerId.namespace == Namespaces.Peer.CloudGroup { removals.set(context.sayIfRefused(peers.removeGroupAdmin(peerId: peerId, adminId: admin)), forKey: admin) } else {
                 let request = context.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: peerId, memberId: admin, adminRights: nil, rank: nil, guardBotId: nil)
                 removals.set((request |> deliverOnMainQueue).start(error: { if !event.isEmpty { call.send(event, [.string($0.code)]) } }), forKey: admin)
             }
@@ -138,6 +138,11 @@ final class ChannelAdminsPage: LoomAppDataHost, LoomBoundLibrary {
         if let participant { native["initialParticipant"] = participant }
         LoomScreens.present("channel.admin", context: context, native: native)
     }
+}
+
+func mergedAdminRights(_ current: ChannelParticipantAdminInfo?, edited: TelegramChatAdminRightsFlags, chosen: TelegramChatAdminRightsFlags) -> TelegramChatAdminRights? {
+    let merged = (current?.rights.rights ?? []).subtracting(edited).union(chosen.intersection(edited))
+    return merged.isEmpty && current == nil ? nil : TelegramChatAdminRights(rights: merged)
 }
 
 final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
@@ -191,8 +196,7 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
                 request = peers.fetchChannelParticipant(peerId: chat(id), participantId: adminId) |> castError(String.self) |> mapToSignal { current in
                     guard let current else { return .fail("notMember") }
                     let chosen = rights(names).rights, edited = chosen.symmetricDifference(seen).intersection(AdminRight.allFlags)
-                    let merged = (current.adminInfo?.rights.rights ?? []).subtracting(edited).union(chosen.intersection(edited))
-                    return save(merged.isEmpty && current.adminInfo == nil ? nil : TelegramChatAdminRights(rights: merged), rank == participant.rank ? current.rank : rank)
+                    return save(mergedAdminRights(current.adminInfo, edited: edited, chosen: chosen), rank == participant.rank ? current.rank : rank)
                 }
             }
             edit.set((request |> deliverOnMainQueue).start(next: changed, error: { finish(event, $0) }, completed: { finish(event) }))
@@ -202,7 +206,7 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
                 finish(event, "failed")
             }))
         case .channelAdminJoinRequests(let id, _, let event, let on):
-            _ = (peers.toggleChannelJoinRequest(peerId: chat(id), enabled: true, guardBotId: on ? adminId : nil) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) })
+            _ = (peers.toggleChannelJoinRequest(peerId: chat(id), enabled: true, guardBotId: on ? adminId : nil, clearGuardBot: !on) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) })
         case .channelAdminAddGroupAdmin(let id, _, let event):
             edit.set((peers.addGroupAdmin(peerId: chat(id), adminId: adminId) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) }))
         case .channelAdminRemoveGroupAdmin(let id, _, let event):

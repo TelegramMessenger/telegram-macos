@@ -18,6 +18,7 @@ state rows = []
 state kind = ""
 state highlightOnly = false
 state selected = ""
+state currentMatch = ""
 state escapedText = nil
 state highlighted = ""
 state pendingTop = false
@@ -251,9 +252,14 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable) {
                     }
                 }
                 if hasExplicitIndex {
-                    if canSelect(row) { nextSelected = row.id }
+                    if appendingSearchResults && currentMatch == row.id && selected != "" {
+                        nextSelected = selected
+                    } else {
+                        if canSelect(row) { nextSelected = row.id }
+                        nextCenter = row.id
+                    }
                     nextHighlighted = ""
-                    if !appendingSearchResults || row.id != selected { nextCenter = row.id }
+                    currentMatch = row.id
                 }
                 if newKind == "emoji" && nextSelected != "" { nextCell = initialEmojiCell(row) }
             }
@@ -313,12 +319,13 @@ func activateSuggestion(row) {
 
 on navKey(name, inputText) {
     forgetKey()
+    let chosen = selected == "" && kind == "mentions" && (name == "return" || name == "tab") ? highlighted : selected
     if name == "down" || name == "up" {
         if count(rows) > 0 {
             let step = name == "down" ? 1 : -1
             let edge = name == "down" ? "top" : "bottom"
             let first = step > 0 ? 0 : count(rows) - 1
-            if highlightOnly {
+            if highlightOnly && !(kind == "searchMessages" && selected != "") {
                 let previous = highlighted
                 let start = previous == "" ? first : nextIndex(previous, step)
                 let candidate = nextHighlight(step, start)
@@ -389,23 +396,23 @@ on navKey(name, inputText) {
         } else {
             ui.pass()
         }
-    } else if selected == "" {
+    } else if chosen == "" {
         ui.pass()
     } else if outdated && (name == "return" || name == "tab") {
         returned = name
         unanswered = after(1) { emit("unanswered") }
     } else if name == "return" {
         if kind == "emoji" {
-            let i = rowIndex(selected)
+            let i = rowIndex(chosen)
             if i >= 0 && cell >= 0 && cell <= lastCell(i) { ui.chooseSuggestion(rows[i].cells[cell].action, false, "") } else { ui.pass() }
         } else if kind == "stickers" && cell >= 0 {
-            ui.chooseSuggestion(selected + ":" + "\(cell)", false, "")
+            ui.chooseSuggestion(chosen + ":" + "\(cell)", false, "")
         } else {
-            let i = rowIndex(selected)
+            let i = rowIndex(chosen)
             if i >= 0 { activateSuggestion(rows[i]) }
         }
     } else if name == "tab" {
-        let i = rowIndex(selected)
+        let i = rowIndex(chosen)
         if kind == "emoji" {
             if i >= 0 {
                 let clues = rows[i].cells
@@ -413,7 +420,7 @@ on navKey(name, inputText) {
                 if clue != nil { ui.chooseSuggestion(clue.action, true, "") }
             }
         } else if i >= 0 && rows[i].kind != "message" && rows[i].kind != "quickHashtag" {
-            ui.chooseSuggestion(selected, true, completionText(rows[i]))
+            ui.chooseSuggestion(chosen, true, completionText(rows[i]))
         }
     } else if name == "escape" {
         selected = ""

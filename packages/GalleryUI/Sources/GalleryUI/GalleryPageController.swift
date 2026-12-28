@@ -123,6 +123,7 @@ final class GMagnifyView: HostedPage {
         set {
             view.contentSize = newValue
             if view.frame.origin != .zero { view.frame = fillFrame(self) }
+            viewDidLayout()
         }
     }
 
@@ -206,7 +207,7 @@ public final class GalleryPageController: PageStripSource {
     private var navigationInstalled = false
     private var hasInited = false
     fileprivate let interactions: GalleryInteractions
-    private var isClosing = false
+    private(set) var isClosing = false
     private var afterTransaction: (() -> Void)? = nil
     private var currentPage: GMagnifyView?
     private var morph: LoomEmbeddedScreen?
@@ -373,9 +374,7 @@ public final class GalleryPageController: PageStripSource {
         return enqueueTransitions()
     }
 
-    public var isFullScreen: Bool {
-        (selectedItem as? MGalleryVideoItem)?.isFullscreen == true
-    }
+    public var isFullScreen: Bool { (selectedItem as? MGalleryVideoItem)?.isFullscreen == true }
 
     public func toggleFullScreen() { selectedItem?.toggleFullScreen() }
 
@@ -466,12 +465,7 @@ public final class GalleryPageController: PageStripSource {
         guard let item = selectedItem else { return }
         item.disableAnimations = true
         _ = (item.rotate.get() |> take(1)).start(next: { [weak item] orientation in
-            switch orientation {
-            case nil: item?.rotate.set(.right)
-            case .right?: item?.rotate.set(.down)
-            case .down?: item?.rotate.set(.left)
-            default: item?.rotate.set(nil)
-            }
+            item?.rotate.set(orientation == nil ? .right : orientation == .right ? .down : orientation == .down ? .left : nil)
         })
     }
 
@@ -557,8 +551,8 @@ public final class GalleryPageController: PageStripSource {
                 panel.show(photo: caption)
             }
             view.addSubview(panel.view)
-            _ = panel.view.handle("controlsChanged", [controlsDocument?.runtime.value(of: "captionBar") ?? .null])
-            if case let .record(inset)? = panel.view.runtime.value(of: "inset") {
+            _ = panel.view.handle("controlsChanged", [controlsDocument?.value(of: "captionBar") ?? .null])
+            if case let .record(inset)? = panel.view.value(of: "inset") {
                 panel.inset = CGSize(width: inset.dimension("x"), height: inset.dimension("y"))
             }
             panel.view.setFrameSize(GalleryCaptionScroll.panelSize(content: panel.contentSize, inset: panel.inset))

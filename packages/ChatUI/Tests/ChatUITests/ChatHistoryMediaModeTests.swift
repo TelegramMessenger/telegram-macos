@@ -398,7 +398,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var globalLocationId: ChatLocation? { nil }
     lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
     let captureExclusionManager = CaptureExclusionManager()
-    var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }
+    var autoplayMedia = AutoplayMediaPreferences.defaultSettings
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { .single([]) }
     var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
     var isInGlobalSearch = false
@@ -411,7 +411,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var debug: Bool { false }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
     var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] { [] }
-    var temporaryPassword: String? { nil }
     var premiumIsBlocked: Bool { false }
     var contentConfig = ContentSettingsConfiguration.default
     lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
@@ -451,8 +450,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     }
     func addRecentlyUsedPeer(peerId: PeerId) {}
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
-    func setTemporaryPwd(_ password: String) {}
-    func resetTemporaryPwd() {}
     func isLite(_ key: LiteModeKey) -> Bool { false }
     func beginNewAuth(testingEnvironment: Bool) {}
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}

@@ -102,28 +102,33 @@ public protocol PlatformVideoComposition: AnyObject {
 }
 
 public protocol PlatformVideoCompositionBuilder: AnyObject {
-    func insertVideo(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo?
-    func insertVideo(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo?
-    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32?
-    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32?
-    func insertAllAudio(from url: URL, range: PlatformMediaRange?, at destination: Double) -> [Int32]
-    func insertAllAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double) -> [Int32]
+    func insertVideo(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo?
+    func insertAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32?
+    func insertAllAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double) -> [Int32]
     func applyPictureFilter(renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture)
     func applyCustomCompositor(renderSize: CGSize, frameDuration: (value: Int64, timescale: Int32), instructions: [(range: PlatformMediaRange, trackIDs: [Int32], render: (Double, (Int32) -> PlatformPicture?) -> PlatformPicture?)])
     func build() -> PlatformVideoComposition
 }
 
 public extension PlatformVideoCompositionBuilder {
-    func insertVideo(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> PlatformMediaTrackInfo? {
-        insertVideo(from: url, range: range, at: destination, intoTrack: trackID, preserveTransform: false)
+    func insertVideo(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool = false) -> PlatformMediaTrackInfo? {
+        insertVideo(from: .url(url), range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform)
     }
 
-    func insertVideo(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> PlatformMediaTrackInfo? {
-        insertVideo(from: composition, range: range, at: destination, intoTrack: trackID, preserveTransform: false)
+    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
+        insertAudio(from: .url(url), range: range, at: destination, intoTrack: trackID)
     }
 
-    func applyPictureFilter(renderer: PlatformPictureRenderer? = nil, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) {
-        applyPictureFilter(renderSize: nil, frameDuration: nil, renderer: renderer, render)
+    func insertVideo(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool = false) -> PlatformMediaTrackInfo? {
+        insertVideo(from: .composition(composition), range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform)
+    }
+
+    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
+        insertAudio(from: .composition(composition), range: range, at: destination, intoTrack: trackID)
+    }
+
+    func insertAllAudio(from url: URL, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
+        insertAllAudio(from: .url(url), range: range, at: destination)
     }
 }
 
@@ -137,6 +142,7 @@ public struct PlatformMovieFrame {
 }
 
 public protocol PlatformMediaEditing: AnyObject {
+    func makeCompositionPlayer() -> PlatformMediaPlayer?
     func trimmedVideo(url: URL, start: Double, end: Double, includeAudio: Bool) -> PlatformVideoComposition?
     func makeSampleReader(for composition: PlatformVideoComposition, audioChannels: Int) -> PlatformMediaSampleReader?
     func passthrough(_ composition: PlatformVideoComposition, to url: URL, completion: @escaping (URL?) -> Void) -> PlatformCancellable

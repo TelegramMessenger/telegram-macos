@@ -1,3 +1,4 @@
+import ChatListRules
 import LoomUI; import Foundation; import LoomCore; import InputDataUI
 import PlatformServices
 
@@ -211,62 +212,13 @@ final class ChatListFolderDropSurface {
         }
         let frames = targets.map { presentationHost.convert($0.1.targetFrame, from: scrollView) }
         let parts = targets.map { entry in entry.2.map { presentationHost.convert($0.targetFrame, from: scrollView) } }
-        let contentFrames = parts.map { $0.reduce(NSRect.null) { $0.union($1) } }
-        let viewport = presentationHost.bounds.insetBy(dx: 2, dy: 2)
-        var scales: [CGFloat] = []
-        var growth: [CGFloat] = []
-        for index in frames.indices {
-            let rect = frames[index]
-            let length = horizontal ? rect.width : rect.height
-            let distance = horizontal ? point.x - rect.midX : point.y - rect.midY
-            var scale = chatListFolderDropMagnification(distance: distance, length: length, horizontal: horizontal)
-            let contentRect = contentFrames[index]
-            if let primaryRect = parts[index].first, !contentRect.isEmpty {
-                if horizontal {
-                    scale = chatListFolderDropFittedScale(scale, content: contentRect, bounds: rect.insetBy(dx: 2, dy: 2))
-                    scale = max(1, min(scale, (contentRect.maxY - viewport.minY) / max(1, contentRect.height)))
-                } else {
-                    scale = max(1, min(scale, (primaryRect.maxX - viewport.minX) / max(1, primaryRect.width)))
-                }
-                growth.append((horizontal ? contentRect.width : primaryRect.height) * (scale - 1))
-            } else {
-                scale = 1
-                growth.append(0)
-            }
-            scales.append(scale)
-        }
         let hoveredIndex = targets.firstIndex { $0.1 === hovered }
-        func fits(_ strength: CGFloat) -> Bool {
-            guard let index = hoveredIndex, let primary = parts[index].first, viewport.contains(contentFrames[index]) else { return true }
-            let growth = growth.map { $0 * strength }
-            let offsets = chatListFolderDropOffsets(frames: frames, growth: growth, position: horizontal ? point.x : point.y, horizontal: horizontal, contents: contentFrames)
-            let content = contentFrames[index]
-            let originalMin = horizontal ? content.minX : content.minY
-            let originalMax = horizontal ? content.maxX : content.maxY
-            let extra = horizontal ? 0 : max(0, primary.minY - content.minY) * (scales[index] - 1) * strength
-            let lower = horizontal ? viewport.minX : viewport.minY
-            let upper = horizontal ? viewport.maxX : viewport.maxY
-            return originalMin + offsets[index] - growth[index] / 2 - extra >= lower && originalMax + offsets[index] + growth[index] / 2 <= upper
-        }
-        if !fits(1) {
-            var lower: CGFloat = 0
-            var upper: CGFloat = 1
-            for _ in 0..<10 {
-                let middle = (lower + upper) / 2
-                if fits(middle) { lower = middle } else { upper = middle }
+        if let landing = chatListFolderDropLanding(frames: frames, parts: parts, bounds: presentationHost.bounds, point: point, horizontal: horizontal, hovered: hoveredIndex) {
+            updateFeedback(sourceFrames: parts) { index in
+                (landing.scales[index], landing.offsets[index], landing.backdrops[index])
             }
-            for index in growth.indices {
-                growth[index] *= lower
-                scales[index] = 1 + (scales[index] - 1) * lower
-            }
-        }
-        let offsets = chatListFolderDropOffsets(frames: frames, growth: growth, position: horizontal ? point.x : point.y, horizontal: horizontal, contents: contentFrames)
-        let displayFrames = parts.enumerated().map { index, frames in
-            chatListFolderDropContentFrames(frames, scale: scales[index], offset: offsets[index], horizontal: horizontal).filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }
-        }
-        updateFeedback(sourceFrames: parts) { index in
-            let backdrop = chatListFolderDropBackdropFrame(content: displayFrames[index], bounds: viewport, neighbors: displayFrames.enumerated().compactMap { $0.offset == index ? nil : $0.element }, horizontal: horizontal)
-            return (scales[index], offsets[index], backdrop)
+        } else {
+            updateFeedback(sourceFrames: parts) { _ in (1, 0, .zero) }
         }
         if let highlight {
             if let original = feedback.values.first(where: { $0.isSelection }) {

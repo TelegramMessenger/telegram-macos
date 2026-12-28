@@ -10,8 +10,7 @@ import PlatformServices
 import XCTest
 
 final class CodeHighlightWindowsProcessTests: XCTestCase {
-    private static let grammars = (0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-        .appendingPathComponent("submodules/libprisma/libprisma/grammars.dat")
+    private static let grammars = bundledGrammarsURL()
     private static let programs = Result { try IsolatedHelperFolder.make([IsolatedHelper.codeHighlight.name: IsolatedHelper.codeHighlight.name], files: [grammars]) }
 
     override class func tearDown() {

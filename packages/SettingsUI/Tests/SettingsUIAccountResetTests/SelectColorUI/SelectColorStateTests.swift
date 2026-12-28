@@ -71,4 +71,26 @@ final class SelectColorStateTests: XCTestCase {
         XCTAssertNil(both.unownedStatusGift(by: me))
         XCTAssertNil(both.unownedNameGift(by: me))
     }
+
+    private func user(name: PeerNameColor, icon: Int64, profile: PeerNameColor, profileIcon: Int64) -> EnginePeer {
+        .user(TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: .preset(name), backgroundEmojiId: icon, profileColor: profile, profileBackgroundEmojiId: profileIcon, subscriberCount: nil, verificationIconFileId: nil))
+    }
+
+    func testApplyLaysOnlyWhatWasChosenHereOverWhatIsThereNow() {
+        var page = state()
+        page.peer = user(name: .red, icon: 7, profile: .red, profileIcon: 1)
+        (page.selected_profile, page.backgroundEmojiId_profile) = (SelectColorState.profileColor(of: page.peer), 1)
+        let now = user(name: .orange, icon: 8, profile: .violet, profileIcon: 2)
+
+        XCTAssertEqual(page.nameColor(over: now).color, .preset(.orange))
+        XCTAssertEqual(page.nameColor(over: now).emojiId, 8)
+        XCTAssertEqual(page.profileColor(over: now).color, .violet)
+        XCTAssertEqual(page.profileColor(over: now).emojiId, 2)
+
+        (page.selected, page.backgroundEmojiId_profile) = (.preset(.green), nil)
+        XCTAssertEqual(page.nameColor(over: now).color, .preset(.green))
+        XCTAssertEqual(page.nameColor(over: now).emojiId, 8)
+        XCTAssertEqual(page.profileColor(over: now).color, .violet)
+        XCTAssertNil(page.profileColor(over: now).emojiId)
+    }
 }

@@ -59,7 +59,14 @@ func ratio(a, W, H) = a == "original" ? H / W : (crop.ratios[a] ?? 0)
 func points(c, W, H) = c == nil ? rect(0, 0, W, H) : rect(c.x * W, c.y * H, c.w * W, c.h * H)
 func normalized(r, W, H) = W <= 0 || H <= 0 || (r.x == 0 && r.y == 0 && r.w == W && r.h == H) ? nil : rect(r.x / W, r.y / H, r.w / W, r.h / H)
 func minimumWidth(k) = k > 0 ? max(40, 40 / k) : 40
-func clamped(r, k, W, H) = rect(min(max(0, min(r.x, r.x + r.w)), W - abs(r.w)), min(max(0, min(r.y, r.y + r.h)), H - abs(r.h)), max(min(abs(r.w), W), minimumWidth(k)), max(min(abs(r.h), H), 40))
+func minimumHeight(c, k) = k > 0 && (c == "t" || c == "b") ? max(40, 40 * k) : 40
+func clamped(r, c, k, W, H) {
+    let fitW = k > 0 ? min(W, H / k) : W
+    let fitH = k > 0 ? min(H, W * k) : H
+    let w = min(W, max(abs(r.w), min(minimumWidth(k), fitW)))
+    let h = min(H, max(abs(r.h), min(minimumHeight(c, k), fitH)))
+    return rect(min(max(0, min(r.x, r.x + r.w)), W - w), min(max(0, min(r.y, r.y + r.h)), H - h), w, h)
+}
 func lockedTo(r, c, w, h) = c == "tl" || c == "tr"
     ? rect(r.x, r.y + (r.h - h), w, h)
     : (c == "l" ? rect(r.x + (r.w - w), r.y + (r.h - h) / 2, w, h)
@@ -71,7 +78,7 @@ func lockedTo(r, c, w, h) = c == "tl" || c == "tr"
 func lockedVertical(r, c, k, W) = lockedTo(r, c, r.h / k > W ? W : r.h / k, r.h / k > W ? W * k : r.h)
 func lockedHorizontal(r, c, k, H) = lockedTo(r, c, r.w * k > H ? H / k : r.w, r.w * k > H ? H : r.w * k)
 func locked(r, c, k, W, H) = k > 0 ? (c == "t" || c == "b" ? lockedVertical(r, c, k, W) : lockedHorizontal(r, c, k, H)) : r
-func step(r, c, k, W, H) = locked(clamped(r, k, W, H), c, k, W, H)
+func step(r, c, k, W, H) = locked(clamped(r, c, k, W, H), c, k, W, H)
 func settleFrom(r, next, c, k, W, H, n) = next == r || n <= 0 ? next : settleFrom(next, step(next, c, k, W, H), c, k, W, H, n - 1)
 func settle(r, c, k, W, H) = settleFrom(r, step(r, c, k, W, H), c, k, W, H, 12)
 func current(W, H) = box != nil && box.W == W && box.H == H ? box.r : settle(points(selectedCrop(), W, H), "", ratio(aspect, W, H), W, H)
@@ -113,7 +120,7 @@ on cropDrag(dx, dy, ended, x, y) {
         }
         if drag.mode != "none" {
             let k = ratio(aspect, s.width, s.height)
-            commitCrop(settle(clamped(dragged(drag, r, x + dx, y + dy, s.width, s.height), k, s.width, s.height), drag.mode == "move" ? "" : drag.mode, k, s.width, s.height), s.width, s.height)
+            commitCrop(settle(clamped(dragged(drag, r, x + dx, y + dy, s.width, s.height), drag.mode, k, s.width, s.height), drag.mode == "move" ? "" : drag.mode, k, s.width, s.height), s.width, s.height)
         }
     }
 }
@@ -123,7 +130,7 @@ on cropDoubleTap(x, y) {
     let r = current(s.width, s.height)
     if inside(x, y, r.x, r.y, r.w, r.h) {
         let k = ratio(aspect, s.width, s.height)
-        commitCrop(settle(clamped(rect(0, 0, s.width, s.height), k, s.width, s.height), crop.corner(ceil(x), ceil(y), highlighted(r, s.width, s.height)), k, s.width, s.height), s.width, s.height)
+        commitCrop(settle(clamped(rect(0, 0, s.width, s.height), "", k, s.width, s.height), crop.corner(ceil(x), ceil(y), highlighted(r, s.width, s.height)), k, s.width, s.height), s.width, s.height)
     }
 }
 

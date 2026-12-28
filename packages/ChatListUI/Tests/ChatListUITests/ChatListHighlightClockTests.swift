@@ -28,7 +28,7 @@ final class ChatListHighlightClockTests: XCTestCase {
         let highlight = ChatListFolderDropHighlight(overlay: overlay)
         let first = CGRect(x: 0, y: 20, width: 80, height: 60)
         let far = CGRect(x: 0, y: 660, width: 80, height: 60)
-        func band() -> Value? { overlay.runtime.value(of: "band") }
+        func band() -> Value? { overlay.view.value(of: "band") }
         func frame() -> CGRect { ChatListSlots(band() ?? .null).rect("frame") }
         highlight.seed(first, filterId: 1)
         XCTAssertEqual(frame(), first)
@@ -43,10 +43,10 @@ final class ChatListHighlightClockTests: XCTestCase {
         highlight.move(to: far, filterId: 2, neutral: false)
         XCTAssertLessThanOrEqual(highlight.remaining, remaining)
         highlight.move(to: CGRect(x: 0, y: 300, width: 80, height: 60), filterId: 3, neutral: true)
-        XCTAssertEqual(overlay.runtime.value(of: "tone"), [.int(0), .int(1)])
+        XCTAssertEqual(overlay.view.value(of: "tone"), [.int(0), .int(1)])
         highlight.move(to: first, filterId: 1, neutral: false, settling: true)
         XCTAssertEqual(frame(), first)
-        XCTAssertEqual(overlay.runtime.value(of: "tone"), [.int(1), .int(0)])
+        XCTAssertEqual(overlay.view.value(of: "tone"), [.int(1), .int(0)])
         highlight.remove()
         XCTAssertEqual(band(), .null)
     }

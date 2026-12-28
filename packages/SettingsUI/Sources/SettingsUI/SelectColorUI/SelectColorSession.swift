@@ -138,6 +138,22 @@ struct SelectColorState: Equatable {
         ]
     }
 
+    static func profileColor(of peer: EnginePeer) -> PeerColor? {
+        if case let .starGift(_, _, _, _, _, innerColor, _, _, _) = peer.emojiStatus?.content { return .preset(.other(innerColor)) }
+        return peer.profileColor.flatMap { .preset($0) }
+    }
+
+    func nameColor(over now: EnginePeer) -> (color: PeerColor, emojiId: Int64?) {
+        let chosen = selected ?? peer.nameColor
+        return ((chosen != peer.nameColor ? chosen : now.nameColor) ?? .preset(.blue),
+                backgroundEmojiId != peer.backgroundEmojiId ? backgroundEmojiId : now.backgroundEmojiId)
+    }
+
+    func profileColor(over now: EnginePeer) -> (color: PeerNameColor?, emojiId: Int64?) {
+        (selected_profile != Self.profileColor(of: peer) ? selected_profile?.nameColor : now.profileColor,
+         backgroundEmojiId_profile != peer.profileBackgroundEmojiId ? backgroundEmojiId_profile : now.profileBackgroundEmojiId)
+    }
+
     mutating func select(_ next: LoomRecord, from gifts: [StarGift.UniqueGift]) {
         func text(_ field: String) -> String { next[field]?.text ?? "" }
         selected_Gift = SelectColorSelection.gift(text("nameGift"), current: selected_Gift, available: gifts, id: \.id)
@@ -329,7 +345,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             if name.hasPrefix("selectColorPattern:") { return self.context.map(SelectColorProfileBgHost.init) }
             if name.hasPrefix("selectColorStatus:") { return self.makeProfileStatusLayer(name) }
             if name.hasPrefix("selectColorIcon:") { return self.makeIconLayer(name) }
-            return self.purchaseLayer(element) ?? giftLayers(element)
+            return self.purchaseLayers(for: name)?(element) ?? giftLayers(element)
         }
         screen.images = makeSelectColorImages(session: self, fallback: SelectColorPurchaseImages(session: self, fallback: giftCards.images))
         if opensPages { return }
@@ -383,11 +399,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             self.mutateState { current in
                 current.peer = peer
                 current.emojiStatus = peer.emojiStatus
-                if case let .starGift(_, _, _, _, _, innerColor, _, _, _) = peer.emojiStatus?.content {
-                    current.selected_profile = .preset(.other(innerColor))
-                } else {
-                    current.selected_profile = peer.profileColor.flatMap { .preset($0) }
-                }
+                current.selected_profile = SelectColorState.profileColor(of: peer)
                 current.selected = peer.nameColor
                 current.backgroundEmojiId_profile = peer.profileBackgroundEmojiId
                 current.backgroundEmojiId = peer.backgroundEmojiId
@@ -865,9 +877,9 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         call.reply(.bool(true))
     }
 
-    fileprivate func purchaseLayer(_ element: Element) -> LoomHostedLayer? {
-        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let sticker = fields["sticker"]?.text, !sticker.isEmpty, element.style.image == sticker else { return nil }
-        return header.layers?(element)
+    private func purchaseLayers(for name: String) -> LoomHostedLayerFactory? {
+        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let sticker = fields["sticker"]?.text, !sticker.isEmpty, name == sticker else { return nil }
+        return header.layers
     }
 
     fileprivate func purchaseImageSource(for name: String) -> LoomImageSource? {
@@ -928,11 +940,8 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             return call.reply(.string("gift"))
         }
 
-        let nameColor = state.selected ?? state.peer.nameColor ?? .preset(.blue)
-        let backgroundEmojiId = state.backgroundEmojiId
+        let nameState = state
         let profileState = profile?.state ?? state
-        let profileColor = profileState.selected_profile
-        let profileBackgroundEmojiId = profileState.backgroundEmojiId_profile
         let emojiStatus = profileState.emojiStatus
         let emojiStatusGift = profileState.emojiStatusGift
         let wallpaper = state.wallpaper
@@ -941,22 +950,24 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let actualEmojiPack = state.actualEmojiPack
 
         guard source.key == "account" ? (profile != nil || context.isPremium) : state.status != nil else { return call.reply(.string("none")) }
-        var signals: [Signal<Never, SelectColorSaveError>]
-        if case .account = source {
-            signals = SelectColorStatusUpdate.accountUpdateSignals(
-                context: context, peer: profileState.peer, nameColor: nameColor, backgroundEmojiId: backgroundEmojiId,
-                profileColor: profileColor?.nameColor, profileBackgroundEmojiId: profileBackgroundEmojiId,
-                emojiStatus: emojiStatus, emojiStatusGift: emojiStatusGift
-            )
-            if profile != nil { signals.reverse() }
-        } else {
-            signals = [
-                context.engine.peers.updatePeerNameColorAndEmoji(peerId: peerId, nameColor: nameColor.nameColor ?? .blue, backgroundEmojiId: backgroundEmojiId, profileColor: profileColor?.nameColor, profileBackgroundEmojiId: profileBackgroundEmojiId) |> ignoreValues |> mapError { _ in .generic },
-            ]
-            if emojiPack != actualEmojiPack {
-                signals.append(context.engine.peers.updateGroupSpecificEmojiset(peerId: peerId, info: emojiPack) |> ignoreValues |> mapError { _ in .generic })
+        let engine = context.engine, peerId = peerId, isAccount = source.key == "account"
+        let colors = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            |> castError(SelectColorSaveError.self)
+            |> mapToSignal { now -> Signal<Never, SelectColorSaveError> in
+                guard let now else { return .fail(.generic) }
+                let name = nameState.nameColor(over: now), profile = profileState.profileColor(over: now)
+                if isAccount {
+                    return engine.accountData.updateNameColorAndEmoji(nameColor: name.color.getUpdate(name.emojiId), profileColor: profile.color, profileBackgroundEmojiId: profile.emojiId)
+                        |> ignoreValues |> mapError { _ in .generic }
+                }
+                return engine.peers.updatePeerNameColorAndEmoji(peerId: peerId, nameColor: name.color.nameColor ?? .blue, backgroundEmojiId: name.emojiId, profileColor: profile.color, profileBackgroundEmojiId: profile.emojiId)
+                    |> ignoreValues |> mapError { _ in .generic }
             }
-            signals.append(SelectColorStatusUpdate.request(context: context, peer: state.peer, status: emojiStatus, gift: emojiStatusGift))
+        var signals = [colors, SelectColorStatusUpdate.request(context: context, peer: isAccount ? profileState.peer : nameState.peer, status: emojiStatus, gift: emojiStatusGift)]
+        if isAccount {
+            if profile != nil { signals.reverse() }
+        } else if emojiPack != actualEmojiPack {
+            signals.append(engine.peers.updateGroupSpecificEmojiset(peerId: peerId, info: emojiPack) |> ignoreValues |> mapError { _ in .generic })
         }
 
         if profile == nil && wallpaper != actualWallpaper {
@@ -964,7 +975,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
                 let rep = TelegramMediaImageRepresentation(dimensions: file.file.dimensions ?? .init(CGSize(width: 1024, height: 1024)), resource: file.file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
                 context.account.pendingPeerMediaUploadManager.add(peerId: peerId, content: .wallpaper(wallpaper: .image([rep], file.settings), forBoth: false))
             } else {
-                signals.append(context.engine.themes.setChatWallpaper(peerId: peerId, wallpaper: wallpaper, forBoth: false) |> mapError { _ in .generic })
+                signals.append(context.engine.changeChatWallpaper(peerId: peerId, wallpaper: wallpaper, forBoth: false) |> mapError { _ in .generic })
             }
         }
 
@@ -1006,7 +1017,7 @@ private func makeSelectColorImages(session: SelectColorSession, fallback: LoomIm
     }
 }
 
-private final class SelectColorProfileBgHost: LoomHostedArtwork {
+private final class SelectColorProfileBgHost: LoomSlotArtwork {
     private let context: any AccountContextProtocol
     private var pattern: PeerInfoSpawnEmojiPattern?
 
@@ -1015,8 +1026,8 @@ private final class SelectColorProfileBgHost: LoomHostedArtwork {
         super.init(playsMedia: false)
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
-        let parts = element.style.image.split(separator: ":").map(String.init)
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
+        let parts = slot.image.split(separator: ":").map(String.init)
         if parts.count == 6, let x = Double(parts[4]), let y = Double(parts[5]),
            let color = loomTheme.colorOrNil(ColorRef(string: parts[3])), let emojiId = Int64(parts[2]) {
             let pattern = self.pattern ?? {
@@ -1032,7 +1043,7 @@ private final class SelectColorProfileBgHost: LoomHostedArtwork {
     }
 }
 
-private final class SelectColorPreviewControl: LoomHostedControl {
+private final class SelectColorPreviewControl: LoomSlotView {
     private weak var session: SelectColorSession?
     private var rowView: HostedRowView?
     private var directPreview: (any HostedRowPreviewMount)?
@@ -1045,10 +1056,10 @@ private final class SelectColorPreviewControl: LoomHostedControl {
         super.init(LoomHostView())
     }
 
-    override func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {
-        let width = element.frame.width
-        guard width > 0, let item = session?.previewItem(width: width, sample: element.style.embedState) else { return }
-        let key = element.style.image
+    override func updateSlot(_ slot: any LoomMediaSlot, theme loomTheme: LoomTheme, animated: Bool) {
+        let width = slot.frame.width
+        guard width > 0, let item = session?.previewItem(width: width, sample: slot.embedState) else { return }
+        let key = slot.image
         let rowFrame = CGRect(x: 0, y: 0, width: width, height: item.height)
         if directPreview != nil || rowView != nil, boundItem === item, lastKey == key, lastWidth == width {
             directPreview?.place(in: rowFrame)

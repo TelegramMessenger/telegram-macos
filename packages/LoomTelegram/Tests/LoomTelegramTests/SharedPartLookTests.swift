@@ -8,7 +8,7 @@ final class SharedPartLookTests: TelegramLoomTestCase {
     private func layout(_ source: String, state: [String: Value] = [:]) throws -> LoomRuntime {
         let runtime = LoomRuntime(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), initialState: state)
         _ = runtime.flush()
-        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 400, height: 400))
+        FixedMeasurer().layout(runtime, in: CGSize(width: 400, height: 400))
         return runtime
     }
 

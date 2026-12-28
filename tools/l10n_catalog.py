@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import codecs
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 
 ENGLISH_CATALOG = Path("Telegram-Mac/en.lproj/Localizable.strings")
-TRIVIA = re.compile(r"(?:\s+|//[^\n]*|/\*[\s\S]*?\*/)*")
+TRIVIA = re.compile(r"(?:\s+|//[^\r\n]*|/\*[\s\S]*?\*/)*")
+LINE_BREAK = re.compile(r"\r\n|\r|\n")
 QUOTED = re.compile(r'"(?:[^"\\]|\\[\s\S])*"')
 ESCAPE = re.compile(r"\\(?:U[\da-fA-F]{4}|[0-7]{1,3}|[\s\S])")
+BARE_KEY = re.compile(r"[A-Za-z0-9_$/:.\-]+")
 PLACEHOLDER = re.compile(r"%%|%(?:(\d+)\$)?([@df])|%[0-9.$+*#-]*[A-Za-z@]")
 ANNOTATION = re.compile(r"\bl10n-(params|accessor):[ \t]*([^\n*]+)")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -65,8 +68,8 @@ class CatalogError(ValueError):
     pass
 
 
-def quoted_entry(source, start):
-    key = QUOTED.match(source, start)
+def quoted_entry(source, start, bare_keys=False):
+    key = QUOTED.match(source, start) or (BARE_KEY.match(source, start) if bare_keys else None)
     if not key:
         return None
     equals = TRIVIA.match(source, key.end()).end()
@@ -81,9 +84,15 @@ def quoted_entry(source, start):
     return key[0], value[0], semicolon + 1
 
 
-def read_catalog(path):
+def read_catalog(path, bare_keys=False):
     try:
-        source = path.read_text(encoding="utf-16")
+        if bare_keys:
+            raw_bytes = path.read_bytes()
+            if not raw_bytes.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+                raise CatalogError(f"{path}:1: expected a UTF-16 localization catalog with a BOM")
+            source = raw_bytes.decode("utf-16")
+        else:
+            source = path.read_text(encoding="utf-16")
     except UnicodeError as error:
         raise CatalogError(f"{path}:1: expected a UTF-16 localization catalog with a BOM") from error
     result = {}
@@ -91,23 +100,23 @@ def read_catalog(path):
     line = 1
     while offset < len(source):
         trivia = TRIVIA.match(source, offset)
-        line += trivia.group().count("\n")
+        line += len(LINE_BREAK.findall(trivia.group()))
         offset = trivia.end()
         if offset == len(source):
             break
-        entry = quoted_entry(source, offset)
+        entry = quoted_entry(source, offset, bare_keys)
         if entry is None:
             raise CatalogError(f"{path}:{line}: expected a quoted localization key and value")
         raw_key, raw_value, end = entry
         try:
-            key, value = (decode_string(group[1:-1]) for group in (raw_key, raw_value))
+            key, value = (decode_string(group[1:-1] if group.startswith('"') else group) for group in (raw_key, raw_value))
         except UnicodeDecodeError as error:
             raise CatalogError(f"{path}:{line}: unpaired UTF-16 surrogate in localization entry") from error
         annotations = dict((name, value.strip()) for name, value in ANNOTATION.findall(trivia.group()))
         if key in result:
             raise CatalogError(f"{path}:{line}: duplicate localization key {key!r} already defined on line {result[key].line}")
         result[key] = RawEntry(key, value, line, annotations)
-        line += source.count("\n", offset, end)
+        line += len(LINE_BREAK.findall(source, offset, end))
         offset = end
     return result
 
@@ -180,7 +189,7 @@ def typed_name(raw):
     prefix, dot, suffix = key.partition(".")
     namespace, member = (swift_name(prefix), swift_name(suffix)) if dot else ("unscoped", swift_name(prefix))
     member = raw.annotations.get("accessor", member)
-    if not IDENTIFIER.fullmatch(namespace) or not IDENTIFIER.fullmatch(member):
+    if not IDENTIFIER.fullmatch(namespace) or not IDENTIFIER.fullmatch(member) or member == "_":
         raise CatalogError(f"invalid Swift accessor name for {raw.key!r}")
     return f"{escaped(namespace)}.{escaped(member)}"
 

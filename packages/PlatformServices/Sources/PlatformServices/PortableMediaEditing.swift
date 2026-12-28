@@ -23,17 +23,14 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     private let pictures: PlatformPictures
     private let samples: PlatformMediaSampleMaker
     private let openMovie: PlatformMovieOpener
+    private let makeSurface: (() -> PlatformVideoSurface)?
 
-    public init(decoder: PlatformMediaDecoding, pictures: PlatformPictures, samples: PlatformMediaSampleMaker, openMovie: @escaping PlatformMovieOpener) {
-        (self.decoder, self.pictures, self.samples, self.openMovie) = (decoder, pictures, samples, openMovie)
+    public init(decoder: PlatformMediaDecoding, pictures: PlatformPictures, samples: PlatformMediaSampleMaker, openMovie: @escaping PlatformMovieOpener,
+                makeSurface: (() -> PlatformVideoSurface)? = nil) {
+        (self.decoder, self.pictures, self.samples, self.openMovie, self.makeSurface) = (decoder, pictures, samples, openMovie, makeSurface)
     }
 
-    private func resolve(_ source: PlatformMediaSource) -> PortableMediaComposition? {
-        switch source {
-        case let .url(url): return PortableMediaComposition(url: url, decoder: decoder)
-        case let .composition(composition): return composition as? PortableMediaComposition
-        }
-    }
+    public func makeCompositionPlayer() -> PlatformMediaPlayer? { makeSurface.map { PortableMediaPlayer(surface: $0(), decoder: decoder, pictures: pictures) } }
 
     public func inspect(url: URL) -> PlatformMediaInfo? {
         guard let contents = decoder.contents(of: url), contents.picture != nil || !contents.sounds.isEmpty else { return nil }
@@ -68,7 +65,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     public func makeCompositionBuilder() -> PlatformVideoCompositionBuilder { PortableMediaCompositionBuilder(decoder: decoder) }
 
     public func makePictureComposition(of source: PlatformMediaSource, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> PlatformVideoComposition {
-        (resolve(source) ?? PortableMediaComposition()).with(.filter(size: renderSize, step: frameDuration, renderer: renderer, render: render))
+        (PortableMediaComposition.resolve(source, decoder: decoder) ?? PortableMediaComposition()).with(.filter(size: renderSize, step: frameDuration, renderer: renderer, render: render))
     }
 
     public func makeSampleReader(for composition: PlatformVideoComposition, audioChannels: Int) -> PlatformMediaSampleReader? {
@@ -79,7 +76,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     }
 
     public func frame(of source: PlatformMediaSource, at seconds: Double, maximumSize: CGSize, tolerance: Double) -> PlatformImage? {
-        guard seconds.isFinite, let composition = resolve(source), let pictures = MediaPictures(composition, decoder, pictures) else { return nil }
+        guard seconds.isFinite, let composition = PortableMediaComposition.resolve(source, decoder: decoder), let pictures = MediaPictures(composition, decoder, pictures) else { return nil }
         let last = composition.length - MediaTicks(value: 1)
         let time = max(.zero, tolerance == .infinity ? min(last, MediaTicks(edit: seconds)) : MediaTicks(edit: seconds))
         return Self.still(pictures, at: time, maximumSize)
@@ -95,7 +92,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
 
     public func generateThumbnails(of source: PlatformMediaSource, size: CGSize, times: [Double], reply: @escaping (_ index: Int, _ time: Double, _ image: PlatformImage?) -> Void) -> PlatformCancellable {
         let cancellation = MediaCancellation()
-        guard !times.isEmpty, let composition = resolve(source) else { return PlatformBlockObservation {} }
+        guard !times.isEmpty, let composition = PortableMediaComposition.resolve(source, decoder: decoder) else { return PlatformBlockObservation {} }
         let (decoder, output) = (decoder, pictures)
         DispatchQueue(label: "PlatformServices.media.thumbnails", qos: .userInitiated).async {
             let pictures = MediaPictures(composition, decoder, output)
@@ -120,12 +117,14 @@ public final class PortableMediaEditing: PlatformMediaEditing {
         }
     }
 
+    private func refused(_ completion: (Bool) -> Void) -> PlatformCancellable {
+        completion(false)
+        return PlatformBlockObservation {}
+    }
+
     private func export(to url: URL, completion: @escaping (Bool) -> Void, _ body: @escaping (MediaMovieExport) -> Bool) -> PlatformCancellable {
         let cancellation = MediaCancellation()
-        guard url.isFileURL, !FileManager.default.fileExists(atPath: url.path) else {
-            completion(false)
-            return PlatformBlockObservation {}
-        }
+        guard url.isFileURL, !FileManager.default.fileExists(atPath: url.path) else { return refused(completion) }
         let job = MediaMovieExport(url, open: openMovie) { cancellation.isCancelled }
         DispatchQueue(label: "PlatformServices.media.export", qos: .userInitiated).async {
             let finished = !cancellation.isCancelled && body(job)
@@ -144,10 +143,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     }
 
     public func transcode(_ composition: PlatformVideoComposition, to url: URL, videoBitRate: Int, audio: PlatformAACEncoderConfiguration, completion: @escaping (Bool) -> Void) -> PlatformCancellable {
-        guard let composition = composition as? PortableMediaComposition, videoBitRate > 0, audio.outputSampleRate > 0, audio.bitRate > 0 else {
-            completion(false)
-            return PlatformBlockObservation {}
-        }
+        guard let composition = composition as? PortableMediaComposition, videoBitRate > 0, audio.outputSampleRate > 0, audio.bitRate > 0 else { return refused(completion) }
         let settings = MediaMovieSettings(videoBitRate: videoBitRate, sound: (audio.outputSampleRate, audio.outputChannels, audio.bitRate))
         return export(composition, to: url, range: nil, settings: settings, completion: completion)
     }
@@ -157,19 +153,13 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     }
 
     public func export(_ source: PlatformMediaSource, to url: URL, fileType: PlatformMediaExportFileType, timeRange: PlatformMediaRange?, optimizeForNetwork: Bool, completion: @escaping (Bool) -> Void) -> PlatformCancellable {
-        guard let composition = resolve(source) else {
-            completion(false)
-            return PlatformBlockObservation {}
-        }
+        guard let composition = PortableMediaComposition.resolve(source, decoder: decoder) else { return refused(completion) }
         return export(composition, to: url, range: timeRange, settings: MediaMovieSettings(), completion: completion)
     }
 
     public func writeStillVideo(image: PlatformImage, size: CGSize, duration: Double, fps: Int32, to url: URL, completion: @escaping (Bool) -> Void) -> PlatformCancellable {
         let width = Int(exactly: size.width.rounded()) ?? 0, height = Int(exactly: size.height.rounded()) ?? 0
-        guard duration.isFinite, duration > 0, duration <= 3600, fps > 0, let frame = image.resized(width: width, height: height).flatMap({ PlatformVideoFrame($0) }) else {
-            completion(false)
-            return PlatformBlockObservation {}
-        }
+        guard duration.isFinite, duration > 0, duration <= 3600, fps > 0, let frame = image.resized(width: width, height: height).flatMap({ PlatformVideoFrame($0) }) else { return refused(completion) }
         return export(to: url, completion: completion) { job in
             job.run(size: (width, height), count: max(1, Int((duration * Double(fps)).rounded(.up))), bitRate: nil,
                     frame: { index in PlatformVideoTime(ticks: Int64(index), timescale: fps).map { (frame, $0) } },

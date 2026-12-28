@@ -29,12 +29,6 @@ final class LocalizedStringTableTests: XCTestCase {
         XCTAssertNil(other["Last_other"])
     }
 
-    private func englishCatalog() throws -> [String: String] {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Telegram-Mac/en.lproj/Localizable.strings").standardizedFileURL
-        let data = try Data(contentsOf: url)
-        return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String])
-    }
-
     func testCatalogBuilderTemporaryStorage() {
         let keys = (10000..<24000).map { "Settings.Notifications.Key\($0)" }
         let bytesPerEntry = MemoryLayout<String>.stride + MemoryLayout<UInt32>.stride + keys[0].utf8.count

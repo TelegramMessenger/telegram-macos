@@ -78,12 +78,8 @@ public class SVideoView: LoomHostView {
         didSet {
             guard let status, status != oldValue else { return }
             videoPlayback?.setStatus(status)
-            if status.status != oldValue?.status, !mouseDownIncontrols {
-                switch status.status {
-                case .playing, .paused: hideScrubblerPreviewIfNeeded(live: true)
-                default: break
-                }
-            }
+            guard status.status != oldValue?.status, !mouseDownIncontrols else { return }
+            if status.status == .playing || status.status == .paused { hideScrubblerPreviewIfNeeded(live: true) }
         }
     }
 
@@ -101,7 +97,7 @@ public class SVideoView: LoomHostView {
         switch event.kind {
         case .mouseDown:
             controlsMouseTracking = false
-            guard event.hostWindow === window, let library = videoPlayback, !library.isPipMode, let loomView = library.loomView, containsControls(at: event.locationInWindow) else { return false }
+            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, let library = videoPlayback, !library.isPipMode, let loomView = library.loomView, containsControls(at: event.locationInWindow) else { return false }
             controlsMouseTracking = true
             loomView.deliver(event)
             return true

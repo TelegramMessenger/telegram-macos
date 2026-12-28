@@ -37,16 +37,14 @@ enum ChatTodoActions {
             return
         }
 
-        
-        
         let completed = todo.completions.map { $0.id }
         let isCompleted = completed.contains(option.id)
         
-        if todo.completions.count + 1 == todo.items.count, !isCompleted {
+        if !isCompleted, todo.items.allSatisfy({ $0.id == option.id || completed.contains($0.id) }) {
             PlayConfetti(for: chatInteraction.interactionContext.window)
         }
         
-        _ = context.engine.messages.requestUpdateTodoMessageItems(messageId: message.id, completedIds: !isCompleted ? [option.id] : [], incompletedIds: isCompleted ? [option.id] : []).start()
+        context.sayIfRefused(context.engine.messages.requestUpdateTodoMessageItems(messageId: message.id, completedIds: !isCompleted ? [option.id] : [], incompletedIds: isCompleted ? [option.id] : []))
 
     }
 }

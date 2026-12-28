@@ -7,6 +7,7 @@ import ChatUI
 import DataUsageUI
 import EntertainmentUI
 import GroupCallScreenUI
+import InstantPageRendering
 import InstantPageUI
 import FeatureNavigation
 import FeatureScreensUI
@@ -40,6 +41,7 @@ public enum AppHooks {
     public static func installChat() {
         ChatUIHooks.install()
         ChatUIHooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
+            if AttachmentComposer.add(urls, toWindowOf: chatInteraction) { return journey?.discard() ?? () }
             let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
                 native: ["urls": urls, "interaction": chatInteraction, "caption": caption as Any, "analyticsContext": origin])
             guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }
@@ -74,6 +76,7 @@ public enum AppHooks {
     public static func installTexts() {
         uiLocalizationFunc = { _NSLocalizedString($0) }
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
+        FormulaText.install()
     }
 
     public static func install(account: @escaping () -> (any AppAccountContext)?) {

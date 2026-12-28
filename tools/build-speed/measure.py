@@ -110,7 +110,7 @@ def build(folder, output, extra, package):
 
 def count_swiftpm(text: str) -> dict[str, object]:
     steps = re.findall(
-        r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?[ \t]*\r?$",
+        r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: ([^\r\n]+?\.swift))?[ \t]*\r?$",
         text,
         re.MULTILINE,
     )
@@ -156,7 +156,10 @@ def count_xcode(text):
     per_target = {}
     for _, target in dict.fromkeys(compiled):
         per_target[target] = per_target.get(target, 0) + 1
-    steps, _, summary = text.partition("Build Timing Summary")
+    if match := re.search(r"^[ \t]*Build Timing Summary[ \t]*\r?$", text, re.M):
+        steps, summary = text[:match.start()], text[match.end():]
+    else:
+        steps, summary = text, ""
     timing = re.findall(r"^(\w[\w ]*?) \((\d+) tasks?\) \| ([\d.]+) seconds", summary, re.M)
     links = re.findall(r"^Ld ((?:\\.|[^\s\\])+)", steps, re.M)
     return {

@@ -7,6 +7,7 @@ meta analytics = "gifts.transfer.recipient"
 meta ready = "recipients"
 requires account
 
+import searchField from "telegram:searchfield"
 import app
 import contacts
 import peers
@@ -33,6 +34,7 @@ on appear() {
 }
 state now = 0 from time.now(1000, unlockPending())
 state query = ""
+state mark = nil
 state search = ["query": "", "complete": false, "peers": []] from peers.searchPublic(usernames.searched(query))
 state confirming = false
 
@@ -80,9 +82,11 @@ func recipientSections(contacts, frequent) {
     ])
 }
 
+func foundPeers() = search.query == usernames.searched(query) ? filter(search.peers, p => eligible(p)) : []
+
 on open(id) {
     let available = query == "" ? (first(recipients.contacts, p => p.id == id) ?? first(recipients.frequent, p => p.id == id)) :
-        (search.query == usernames.searched(query) ? first(search.peers, p => p.id == id && eligible(p)) : nil)
+        first(foundPeers(), p => p.id == id)
     if !confirming && available != nil {
         confirming = true
         ui.publish(id)
@@ -91,13 +95,7 @@ on open(id) {
 on recipientUnavailable() { confirming = false }
 on reappear() { confirming = false }
 on transferAccepted() { ui.done() }
-on key(name) {
-    if name == "escape" && query != "" {
-        query = ""
-    } else {
-        ui.pass()
-    }
-}
+
 on closeButton() { ui.done() }
 
 on blockchain() {
@@ -111,16 +109,32 @@ on blockchain() {
     }
 }
 
+on key(name, modifiers, repeated) {
+    let hit = searchField.pressResult(name, modifiers, repeated, focusedField == "search" && trim(query) != "" ? map(foundPeers(), "id") : [], mark, query)
+    if name == "escape" && query != "" {
+        query = ""
+    } else if hit == nil {
+        ui.pass()
+    } else if hit.open != nil {
+        emit("open", hit.open)
+    } else if hit.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal("search." + mark.id, hit.edge)
+    }
+}
+
 component Recipients(items, prefix) {
     Card {
         List(spacing: 0) {
             for peer, i in items key peer.id {
                 if i > 0 { RowSeparator(inset: 40) }
-                PeerRow(id: prefix + peer.id, avatar: peer.avatar, title: peer.title,
-                        status: peer.presence ?? (peer.address == "" ? "" : "@" + peer.address),
-                        statusColor: peer.accent ? "accent" : "secondary", badge: peer.mark.badge, mark: peer.mark.mark,
-                        markWidth: peer.mark.markWidth, leftMark: peer.mark.leftMark, trust: peer.mark.trust, height: 44, photo: 30)
-                    .onTap { emit("open", peer.id) }
+                Surface(role: prefix == "search." && searchField.marksResult(mark, query, peer.id) ? "selection" : "plain") {
+                    PeerRow(id: prefix + peer.id, avatar: peer.avatar, title: peer.title,
+                            status: peer.presence ?? (peer.address == "" ? "" : "@" + peer.address),
+                            statusColor: peer.accent ? "accent" : "secondary", badge: peer.mark.badge, mark: peer.mark.mark,
+                            markWidth: peer.mark.markWidth, leftMark: peer.mark.leftMark, trust: peer.mark.trust, height: 44, photo: 30)
+                        .onTap { emit("open", peer.id) }
+                }
             }
         }
     }
@@ -147,7 +161,7 @@ FillScreen(bottom: 20) {
                 Recipients(items: section.peers, prefix: section.prefix)
             }
         } else if search.query == usernames.searched(query) {
-            let matches = filter(search.peers, p => eligible(p))
+            let matches = foundPeers()
             if count(matches) > 0 {
                 SectionGap().frame(height: 12)
                 Recipients(items: map(matches, p => transferPeer(p, false, false)), prefix: "search.")

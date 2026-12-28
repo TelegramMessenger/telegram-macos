@@ -13,7 +13,7 @@ import TelegramTheme
 import TelegramUtils
 import PlatformServices; import FoundationUtils; import Colors
 
-final class QuickPreviewImageLayer: LoomHostedArtwork {
+final class QuickPreviewImageLayer: LoomSlotArtwork {
     private let image = LoomImageLoad()
     private var load: (LoomImageLoad, CGSize, CGFloat) -> Void
     private var renderedSize: CGSize?
@@ -33,7 +33,7 @@ final class QuickPreviewImageLayer: LoomHostedArtwork {
         image.didDisplay = { [weak host = host] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != renderedSize || scale != renderedScale else { return }
         renderedSize = size
         renderedScale = scale
@@ -41,7 +41,7 @@ final class QuickPreviewImageLayer: LoomHostedArtwork {
     }
 }
 
-final class QuickPreviewVideoLayer: LoomHostedArtwork {
+final class QuickPreviewVideoLayer: LoomSlotArtwork {
     private let surface = MediaPlayerSurface()
     private let player: MediaPlayer
 
@@ -53,7 +53,7 @@ final class QuickPreviewVideoLayer: LoomHostedArtwork {
         player.play()
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         surface.bounds = CGRect(origin: .zero, size: size)
     }
 }
@@ -297,7 +297,7 @@ public enum QuickPreviewPlayback {
     }
 }
 
-final class QuickPreviewAnimationLayer: LoomHostedArtwork {
+final class QuickPreviewAnimationLayer: LoomSlotArtwork {
     typealias Load = (CGSize, Int, PlatformColor) -> Signal<LottieAnimation?, NoError>
 
     private let subscription = MetaDisposable()
@@ -319,7 +319,7 @@ final class QuickPreviewAnimationLayer: LoomHostedArtwork {
         size = .zero
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let scale = scale.animationScale
         let tint = PlatformColor(theme.color(nil, default: "text"))
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale || tint != self.textColor else { return }

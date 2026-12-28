@@ -381,13 +381,19 @@
  
 --- a/tgcalls/tgcalls/v2/InstanceV2CompatImpl.cpp
 +++ b/tgcalls/tgcalls/v2/InstanceV2CompatImpl.cpp
-@@ -1,4 +1,4 @@
+@@ -1,8 +1,10 @@
 -#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
 +#if __has_include("CallsRemoteAudio.hpp")
  #include "CallsRemoteAudio.hpp"
  #endif
  #include "v2/InstanceV2CompatImpl.h"
-@@ -460,7 +460,7 @@
+ 
++#include "absl/cleanup/cleanup.h"
++
+ #include "LogSinkImpl.h"
+ #include "VideoCaptureInterfaceImpl.h"
+ #include "VideoCapturerInterface.h"
+@@ -461,7 +463,7 @@
  
          peerConnectionFactoryDependencies.audio_encoder_factory = webrtc::CreateAudioEncoderFactory<webrtc::AudioEncoderOpus>();
          peerConnectionFactoryDependencies.audio_decoder_factory = webrtc::CreateAudioDecoderFactory<webrtc::AudioDecoderOpus>();
@@ -396,6 +402,17 @@
          const bool sandboxAudio = calls::audio::enabled();
          peerConnectionFactoryDependencies.audio_decoder_factory = calls::audio::wrapFactory(peerConnectionFactoryDependencies.audio_decoder_factory, sandboxAudio);
          if (sandboxAudio) peerConnectionFactoryDependencies.audio_mixer = calls::audio::makeMixer();
+@@ -1016,6 +1018,10 @@
+             if (!strong) {
+                 return;
+             }
++            const absl::Cleanup release = [&strong] {
++                const auto media = strong->_threads->getMediaThread();
++                media->PostTask([strong = std::move(strong)] {});
++            };
+             if (strong->_isStopped.load()) {
+                 return;
+             }
 --- a/tgcalls/tgcalls/v2/InstanceV2Impl.cpp
 +++ b/tgcalls/tgcalls/v2/InstanceV2Impl.cpp
 @@ -1,4 +1,4 @@
@@ -415,13 +432,19 @@
          if (sandboxAudio) peerConnectionFactoryDependencies.audio_mixer = calls::audio::makeMixer();
 --- a/tgcalls/tgcalls/v2/InstanceV2ReferenceImpl.cpp
 +++ b/tgcalls/tgcalls/v2/InstanceV2ReferenceImpl.cpp
-@@ -1,4 +1,4 @@
+@@ -1,8 +1,10 @@
 -#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
 +#if __has_include("CallsRemoteAudio.hpp")
  #include "CallsRemoteAudio.hpp"
  #endif
  #include "v2/InstanceV2ReferenceImpl.h"
-@@ -564,7 +564,7 @@
+ 
++#include "absl/cleanup/cleanup.h"
++
+ #include "LogSinkImpl.h"
+ #include "VideoCaptureInterfaceImpl.h"
+ #include "VideoCapturerInterface.h"
+@@ -565,7 +567,7 @@
          peerConnectionFactoryDependencies.audio_encoder_factory = CreateP2PAudioEncoderFactory(_dred, _opusDnnWeights);
          peerConnectionFactoryDependencies.audio_decoder_factory =
              CreateGroupAudioDecoderFactory(_dred ? _opusDnnWeights : nullptr, false);
@@ -430,3 +453,14 @@
          const bool sandboxAudio = calls::audio::enabled();
          peerConnectionFactoryDependencies.audio_decoder_factory = calls::audio::wrapFactory(peerConnectionFactoryDependencies.audio_decoder_factory, sandboxAudio, _dred ? _opusDnnWeights : nullptr);
          if (sandboxAudio) peerConnectionFactoryDependencies.audio_mixer = calls::audio::makeMixer();
+@@ -1226,6 +1228,10 @@
+             if (!strong) {
+                 return;
+             }
++            const absl::Cleanup release = [&strong] {
++                const auto media = strong->_threads->getMediaThread();
++                media->PostTask([strong = std::move(strong)] {});
++            };
+             if (strong->_isStopped.load()) {
+                 return;
+             }

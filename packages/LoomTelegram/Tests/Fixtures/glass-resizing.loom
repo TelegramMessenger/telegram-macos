@@ -1,0 +1,9 @@
+state width = 200
+state height = 80
+state x = 0
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        ZStack {}.frame(width: 40, height: 40).glass(radius: 16).margin(leading: x).animation(duration: 0, curve: "easeOut").id("left")
+        ZStack {}.frame(width: 40, height: 40).glass(radius: 16).margin(leading: width - 52).animation(duration: 0, curve: "easeOut").id("right")
+    }.frame(width: width, height: height).glassGroup(spacing: 5).id("group")
+}

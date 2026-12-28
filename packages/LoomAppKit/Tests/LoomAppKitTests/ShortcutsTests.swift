@@ -183,7 +183,7 @@ final class ShortcutsTests: XCTestCase {
     }
 
     func testWindowResolvesAtEventTime() throws {
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         let registry = self.registry()
         window.shortcuts = registry
@@ -210,7 +210,7 @@ final class ShortcutsTests: XCTestCase {
     }
 
     func testModifiersMatchExactly() throws {
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         window.shortcuts = registry()
         let owner = NSObject()
@@ -224,7 +224,7 @@ final class ShortcutsTests: XCTestCase {
     }
 
     func testPriorityAcrossCommandAndKeyHandlers() throws {
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         window.shortcuts = registry()
         let owner = NSObject()
@@ -238,7 +238,7 @@ final class ShortcutsTests: XCTestCase {
     }
 
     func testPerformByIdAndRemoval() throws {
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         window.shortcuts = registry()
         let owner = NSObject()
@@ -339,7 +339,7 @@ final class ShortcutsTests: XCTestCase {
         registry.install(store: Shortcuts.Store(load: { nil }, save: { _ in }))
 
         _ = NSApplication.shared
-        let window = FocusedKeyWindow(contentRect: NSRect(x: -19000, y: 0, width: 320, height: 120), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = KeyWindow(contentRect: NSRect(x: -19000, y: 0, width: 320, height: 120), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.alphaValue = 0
         window.orderBack(nil)
@@ -405,21 +405,6 @@ final class ShortcutsTests: XCTestCase {
         try press("cmd+O")
         XCTAssertEqual(runs, ["markdown_bold", "attach"])
     }
-
-    private func makeWindow() -> Window {
-        _ = NSApplication.shared
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 200, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        return window
-    }
-
-    private func key(_ key: KeyboardKey, in window: Window, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key.rawValue))
-    }
-}
-
-private final class FocusedKeyWindow: Window {
-    override var isKeyWindow: Bool { true }
 }
 
 private struct CatalogFile {

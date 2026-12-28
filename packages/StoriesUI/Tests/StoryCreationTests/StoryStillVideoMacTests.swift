@@ -5,15 +5,10 @@ import XCTest
 @testable import StoryCreation
 
 final class StoryStillVideoMacTests: XCTestCase {
-    private func makeTestImage(top: PlatformColor, bottom: PlatformColor, size: CGSize) throws -> PlatformImage {
-        let gradient = Platform.current.pictures.linearGradient((top, bottom), from: CGPoint(x: 0, y: size.height), to: CGPoint(x: size.width, y: 0))
-        return try XCTUnwrap(Platform.current.pictures.renderer(managesColor: true).image(gradient, in: CGRect(origin: .zero, size: size)))
-    }
-
     func testStillVideoWriteInspectFrameAndThumbnails() throws {
         let editing = try XCTUnwrap(Platform.current.mediaEditing)
         let size = CGSize(width: 128, height: 128)
-        let image = try makeTestImage(
+        let image = try storyTestGradient(
             top: PlatformColor(red: 0.2, green: 0.6, blue: 0.95, alpha: 1),
             bottom: PlatformColor(red: 0.1, green: 0.2, blue: 0.4, alpha: 1),
             size: size

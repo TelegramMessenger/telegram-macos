@@ -44,9 +44,7 @@ final class RasterSpaceTests: XCTestCase {
     }
 
     private func all(_ view: LoomView, _ match: (Element) -> Bool) -> [Element] {
-        var found: [Element] = []
-        view.runtime.root.forEachDescendant { if match($0) { found.append($0) } }
-        return found
+        view.elements(where: match)
     }
 
     func testTextIsRasterisedInTheWindowColourSpace() throws {
@@ -71,15 +69,15 @@ final class RasterSpaceTests: XCTestCase {
 
     func testChromaticRowIconsAreDeepAndOtherIconsAreUntouched() throws {
         let view = try makeView("Screen { Card { Row(id: \"a\") { RowIcon(name: \"icon.orange\"); RowIcon(name: \"icon.grey\"); Image(\"icon.orange\") } }; HStack { Image(\"icon.orange\") } }", space: .displayP3)
-        let images = all(view) { $0.kind == .image }.compactMap { $0.renderObject as? ImageLayer }
+        let images = all(view) { $0.kind == .image }.compactMap { view.attachmentLayer(for: $0) }
         XCTAssertEqual(images.count, 4)
-        for plain in images[2...] {
+        for plain in images.dropFirst(2) {
             let image = plain.contents.map { $0 as! CGImage }
             XCTAssertEqual(image?.bitsPerComponent, 8)
             XCTAssertEqual(image?.colorSpace?.name, CGColorSpace.sRGB)
         }
-        let orange = images[0].contents.map { $0 as! CGImage }
-        let grey = images[1].contents.map { $0 as! CGImage }
+        let orange = try XCTUnwrap(images.first).contents.map { $0 as! CGImage }
+        let grey = try XCTUnwrap(images.dropFirst().first).contents.map { $0 as! CGImage }
         XCTAssertEqual(orange?.bitsPerComponent, 16)
         XCTAssertEqual(orange?.colorSpace?.name, CGColorSpace.displayP3)
         XCTAssertEqual(grey?.bitsPerComponent, 8)
@@ -110,8 +108,7 @@ final class RasterSpaceTests: XCTestCase {
         """)
         let row = try XCTUnwrap(all(view) { $0.style.mask == LoomRasterSpace.group }.first)
         XCTAssertTrue((row.renderObject as? LoomLayer)?.mask is LoomGroupMask)
-        view.runtime.set("icon", .string("icon.grey"))
-        view.updateNow()
+        view.setAndUpdate("icon", .string("icon.grey"))
         let layer = try XCTUnwrap(row.renderObject as? LoomLayer)
         XCTAssertNil(layer.mask)
         XCTAssertNil(layer.backgroundColor)
@@ -123,16 +120,17 @@ final class RasterSpaceTests: XCTestCase {
         let view = try makeView("""
         Screen { VStack { Text("Reset").color(.red); Text("Plain").color(.text); Text("See [the link](https://t.me)").markdown() } }
         """)
-        let texts = all(view) { $0.kind == .text }.compactMap { $0.renderObject as? TextLayer }
+        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
         XCTAssertEqual(texts.count, 3)
-        let live = texts[0].sublayers?.compactMap { $0 as? LiveTextLayer } ?? []
+        let colored = try XCTUnwrap(texts.first), plain = try XCTUnwrap(texts.dropFirst().first), link = try XCTUnwrap(texts.dropFirst(2).first)
+        let live = colored.sublayers?.compactMap { $0 as? LiveTextLayer } ?? []
         XCTAssertEqual(live.count, 1)
-        XCTAssertNil(texts[0].contents)
+        XCTAssertNil(colored.contents)
         XCTAssertEqual(live.first?.contentsFormat, CALayer().contentsFormat)
-        XCTAssertNotNil(texts[1].contents)
-        XCTAssertTrue(texts[1].sublayers?.contains { $0 is LiveTextLayer } != true)
-        XCTAssertNotNil(texts[2].contents)
-        XCTAssertTrue(texts[2].sublayers?.contains { $0 is LiveTextLayer } != true)
+        XCTAssertNotNil(plain.contents)
+        XCTAssertTrue(plain.sublayers?.contains { $0 is LiveTextLayer } != true)
+        XCTAssertNotNil(link.contents)
+        XCTAssertTrue(link.sublayers?.contains { $0 is LiveTextLayer } != true)
     }
 
     func testLiveTextReturnsToTheCacheWhenItsColourTurnsGrey() throws {
@@ -142,8 +140,7 @@ final class RasterSpaceTests: XCTestCase {
         """)
         let text = try XCTUnwrap(all(view) { $0.kind == .text }.first)
         XCTAssertTrue((text.renderObject as? TextLayer)?.sublayers?.contains { $0 is LiveTextLayer } == true)
-        view.runtime.set("red", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("red", .bool(false))
         let layer = try XCTUnwrap(text.renderObject as? TextLayer)
         XCTAssertTrue(layer.sublayers?.contains { $0 is LiveTextLayer } != true)
         XCTAssertNotNil(layer.contents)
@@ -186,14 +183,15 @@ final class RasterSpaceTests: XCTestCase {
             Text(spans: [["text": "x", "emoji": "1"], ["text": " 100", "color": "#d2720bff"]])
         } }
         """)
-        let texts = all(view) { $0.kind == .text }.compactMap { $0.renderObject as? TextLayer }
+        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
         XCTAssertEqual(texts.count, 2)
-        XCTAssertEqual(texts[0].sublayers?.filter { $0 is LiveTextLayer }.count, 1)
-        XCTAssertNil(texts[0].contents)
-        XCTAssertEqual(texts[0].sublayers?.filter { !($0 is LiveTextLayer) }.count, 1)
-        XCTAssertTrue(texts[1].sublayers?.contains { $0 is LiveTextLayer } != true)
-        XCTAssertNotNil(texts[1].contents)
-        let live = try XCTUnwrap(texts[0].sublayers?.first { $0 is LiveTextLayer })
+        let colored = try XCTUnwrap(texts.first), plain = try XCTUnwrap(texts.dropFirst().first)
+        XCTAssertEqual(colored.sublayers?.filter { $0 is LiveTextLayer }.count, 1)
+        XCTAssertNil(colored.contents)
+        XCTAssertEqual(colored.sublayers?.filter { !($0 is LiveTextLayer) }.count, 1)
+        XCTAssertTrue(plain.sublayers?.contains { $0 is LiveTextLayer } != true)
+        XCTAssertNotNil(plain.contents)
+        let live = try XCTUnwrap(colored.sublayers?.first { $0 is LiveTextLayer })
         let w = Int(live.bounds.width * 2), h = Int(live.bounds.height * 2)
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.scaleBy(x: 2, y: 2)
@@ -211,9 +209,10 @@ final class RasterSpaceTests: XCTestCase {
             Text(" 100").color("#d2720bff")
         } }
         """, space: .sRGB)
-        let texts = all(view) { $0.kind == .text }.compactMap { $0.renderObject as? TextLayer }
-        XCTAssertEqual(texts[0].sublayers?.filter { $0 is LiveTextLayer }.count, 1)
-        XCTAssertTrue(texts[1].sublayers?.contains { $0 is LiveTextLayer } != true)
+        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
+        let colored = try XCTUnwrap(texts.first), plain = try XCTUnwrap(texts.dropFirst().first)
+        XCTAssertEqual(colored.sublayers?.filter { $0 is LiveTextLayer }.count, 1)
+        XCTAssertTrue(plain.sublayers?.contains { $0 is LiveTextLayer } != true)
     }
     func testLiveTextStoreCoversOnlyItsTextWithTheSamePixels() throws {
         let view = try makeView("""
@@ -226,7 +225,7 @@ final class RasterSpaceTests: XCTestCase {
         """)
         view.renderer.scale = 2
         view.forceFullRender()
-        let texts = all(view) { $0.kind == .text }.compactMap { $0.renderObject as? TextLayer }
+        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
         XCTAssertEqual(texts.count, 4)
         let before = snapshot(view)
         let o = TextLayer.outset
