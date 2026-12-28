@@ -49,12 +49,11 @@ package = Package(
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
-    ] + macPackages,
+    ] + (portableOnly ? [.package(name: "PlatformIsolation", path: "../PlatformIsolation")] : []) + macPackages,
     targets: layoutTargets + [
         .target(
             name: "InputTextView",

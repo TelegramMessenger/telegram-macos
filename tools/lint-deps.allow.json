@@ -392,6 +392,7 @@
   "IsolatedServiceChecks -> PlatformServices": "The checks drive a backend through IsolatedTransport",
   "IsolatedProcess -> PlatformServices": "The process backend and its helper implement IsolatedBackend and IsolatedHelperHost on Linux, Windows and Android",
   "IsolatedProcessTests -> IsolatedFixtureHelper": "The tests start this helper program from the build folder",
+  "PlatformStandIns -> PlatformServices": "Stand-ins of the platform for the tests of other packages; from here they link the dynamic library once",
   "IsolatedXPC -> PlatformServices": "The XPC backend implements IsolatedBackend; helpers link it without AppKit",
   "PlatformIsolation -> small package": "The sandboxed process backends for Linux, Windows and Android and the checks every backend shares; PlatformServices is a dynamic library, so its own package cannot build a helper program that links it",
   "HotKey -> small package": "Key names in plain Swift without dependencies, so they build and are tested on Linux; GroupCallScreenUI, which uses them, still needs AppKit",
