@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 
 final class StageTestEvent: StandInInputEvent {
     let pointer: PlatformStagePointer?

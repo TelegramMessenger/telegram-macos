@@ -1,6 +1,6 @@
 import XCTest
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 import BoundedMemory
 import WidgetRenderCore
 import IOSurface

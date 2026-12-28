@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "IsolatedServiceChecks", targets: ["IsolatedServiceChecks", "IsolatedServiceProbes"]),
         .library(name: "IsolatedProcess", targets: ["IsolatedProcess"]),
+        .library(name: "PlatformStandIns", targets: ["PlatformStandIns"]),
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -29,6 +30,7 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+        .target(name: "PlatformStandIns", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/PlatformStandIns"),
         .executableTarget(name: "IsolatedFixtureHelper", dependencies: ["IsolatedProcess", "IsolatedServiceChecks"]),
         .testTarget(
             name: "IsolatedProcessTests",

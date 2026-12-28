@@ -44,7 +44,6 @@ let chatExportUITests: Target = .testTarget(
     name: "ChatExportUITests",
     dependencies: [
         "ChatExportUI",
-        .product(name: "PlatformTestSupport", package: "PlatformServices"),
         .product(name: "SharedCore", package: "SharedCore"),
         .product(name: "LoomCore", package: "Loom"),
     ],

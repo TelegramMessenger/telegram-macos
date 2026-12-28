@@ -15,7 +15,7 @@ if portableOnly {
 package = Package(
     name: "FoundationUtils",
     products: [.library(name: "AppUpdates", targets: ["AppUpdates"]), .library(name: "FastBlur", targets: ["FastBlur"]), .library(name: "FoundationUtils", targets: ["FoundationUtils"])],
-    dependencies: [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
+    dependencies: [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
     targets: [
         .target(name: "AppUpdates", dependencies: ["FoundationUtils", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformWindows", package: "PlatformServices", condition: .when(platforms: [.windows]))]),
         .target(name: "FastBlur"),
@@ -25,7 +25,7 @@ package = Package(
             exclude: engine.isEmpty ? ["FileDownloadSignal.swift", "ResourcesQueue.swift"] : []),
         .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformWindows", package: "PlatformServices", condition: .when(platforms: [.windows]))]),
         .executableTarget(name: "AppUpdatesProbe", dependencies: ["AppUpdates"]),
-        .testTarget(name: "AppUpdatesTests", dependencies: ["AppUpdates", "AppUpdatesProbe", "FoundationUtils", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices")]),
+        .testTarget(name: "AppUpdatesTests", dependencies: ["AppUpdates", "AppUpdatesProbe", "FoundationUtils", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformStandIns", package: "PlatformIsolation")]),
         .testTarget(name: "FastBlurTests", dependencies: ["FastBlur"]),
     ]
 )

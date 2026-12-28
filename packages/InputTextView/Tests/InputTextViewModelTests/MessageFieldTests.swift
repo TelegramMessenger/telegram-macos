@@ -11,7 +11,7 @@ import LoomSpelling
 import Localization
 import LoomUI
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 import SharedCore
 import TelegramTheme
 import UITestSupport

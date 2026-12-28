@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 import LoomCore
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 import SwiftSignalKit
 import TelegramCore
 import XCTest

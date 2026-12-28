@@ -1,7 +1,7 @@
 import Foundation
 import LoomUI
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 @testable import LoomPlugins
 
 final class PluginMemoryWindow: PlatformAuxiliaryWindow, LoomHostWindow {

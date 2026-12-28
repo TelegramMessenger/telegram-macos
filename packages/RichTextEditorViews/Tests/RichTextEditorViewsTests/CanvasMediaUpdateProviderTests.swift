@@ -19,6 +19,14 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         layout(canvas)
     }
 
+    private func refill(_ existing: TestHostView?, _ ids: [String], _ spoilers: [Bool], _ size: CGSize) -> Slider {
+        let view = (existing as? Slider) ?? Slider(frame: .zero)
+        view.mediaIDs = ids
+        view.spoilers = spoilers
+        view.frame.size = size
+        return view
+    }
+
     func test_updateProviderRebindsSameViewAcrossEditsAndUndoRedo() throws {
         let canvas = DocumentCanvasSession()
         var updates = 0
@@ -26,11 +34,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         canvas.mediaBlockViewWillRemove = { _ in removals += 1 }
         canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, existing in
             updates += 1
-            let view = (existing as? Slider) ?? Slider(frame: .zero)
-            view.mediaIDs = ids
-            view.spoilers = spoilers
-            view.frame.size = CGSize(width: width, height: 150)
-            return view
+            return self.refill(existing, ids, spoilers, CGSize(width: width, height: 150))
         }
         seed(canvas)
         let hosted = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"])
@@ -63,11 +67,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         var updates = 0
         canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, existing in
             updates += 1
-            let view = (existing as? Slider) ?? Slider(frame: .zero)
-            view.mediaIDs = ids
-            view.spoilers = spoilers
-            view.frame.size = CGSize(width: width, height: 160)
-            return view
+            return self.refill(existing, ids, spoilers, CGSize(width: width, height: 160))
         }
         seed(canvas)
         let slider = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"]?.view as? Slider)

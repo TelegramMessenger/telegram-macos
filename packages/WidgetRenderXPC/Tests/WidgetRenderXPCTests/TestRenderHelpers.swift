@@ -88,21 +88,39 @@ func spinMain(until condition: () -> Bool, timeout: TimeInterval = 20, step: Tim
     return condition()
 }
 
-func drainMainGap(_ seconds: TimeInterval, until condition: (() -> Bool)? = nil) -> CFTimeInterval {
-    var worst: CFTimeInterval = 0
-    var last = CACurrentMediaTime()
-    let timer = Timer(timeInterval: 0.001, repeats: true) { _ in
-        let now = CACurrentMediaTime()
-        worst = max(worst, now - last)
-        last = now
+final class MainWatch {
+    private var timer: Timer?
+    private var last = CACurrentMediaTime()
+    private(set) var worst: CFTimeInterval = 0
+
+    func start() {
+        last = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 0.001, repeats: true) { [weak self] _ in
+            guard let self = self else {
+                return
+            }
+            let now = CACurrentMediaTime()
+            self.worst = max(self.worst, now - self.last)
+            self.last = now
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
-    RunLoop.main.add(timer, forMode: .common)
+
+    func stop() {
+        timer?.invalidate()
+    }
+}
+
+func drainMainGap(_ seconds: TimeInterval, until condition: (() -> Bool)? = nil) -> CFTimeInterval {
+    let watch = MainWatch()
+    watch.start()
     let end = Date().addingTimeInterval(seconds)
     while Date() < end && !(condition?() ?? false) {
         RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
     }
-    timer.invalidate()
-    return worst
+    watch.stop()
+    return watch.worst
 }
 
 extension PlatformServices.PlatformImage {

@@ -6,7 +6,7 @@ import FoundationNetworking
 #endif
 @testable import FoundationUtils
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 import XCTest
 
 private final class UpdateServer: URLProtocol {

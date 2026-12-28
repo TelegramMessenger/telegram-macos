@@ -3,7 +3,6 @@ import Foundation
 import LottiePlayer
 import MediaPlayerAudio
 import PlatformServices
-import PlatformTestSupport
 import Postbox
 import SwiftSignalKit
 import TelegramCore

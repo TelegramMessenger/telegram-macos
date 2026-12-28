@@ -1,10 +1,11 @@
 import Foundation
 import PlatformServices
-import PlatformTestSupport
 import XCTest
 #if MEDIA_CONTROLS_ONLY
+import PlatformTestSupport
 @testable import MediaPlaybackControls
 #else
+import AccountTestSupport
 import MediaPlayerCore
 @testable import TelegramMedia
 #endif

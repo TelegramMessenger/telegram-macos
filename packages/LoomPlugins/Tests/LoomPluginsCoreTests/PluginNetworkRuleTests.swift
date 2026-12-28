@@ -5,7 +5,7 @@ import FoundationNetworking
 import LoomAssetCore
 import LoomCore
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 import XCTest
 @testable import LoomPluginsCore
 

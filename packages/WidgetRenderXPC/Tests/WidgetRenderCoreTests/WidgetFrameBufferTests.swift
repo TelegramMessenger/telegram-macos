@@ -1,5 +1,5 @@
 import PlatformServices
-import PlatformTestSupport
+import PlatformStandIns
 import WidgetRenderContract
 @_spi(WidgetRenderServer) import WidgetRenderCore
 import XCTest
