@@ -18,6 +18,7 @@ import ui
 import "./entertainment.panel.shared.loom"
 
 state mode = "common"
+state isSelfChat = false
 state bottomInset = 0
 state menuPanel = true
 state width = 350
@@ -71,9 +72,8 @@ func isSaved(id) = any(saved.items, item => item.id == id)
 func gifMenu(id) = mode != "common" ? [] : [
     isSaved(id)
         ? ["id": "remove", "title": l10n("Message.Context.RemoveGif"), "icon": "menu_remove_gif"]
-        : ["id": "save", "title": l10n("Message.Context.SaveGif"), "icon": "menu_add_gif"],
-    sendSilentMenuItem()
-] + (restriction?.canSchedule == true ? [sendScheduleMenuItem()] : []) + [
+        : ["id": "save", "title": l10n("Message.Context.SaveGif"), "icon": "menu_add_gif"]
+] + pickerSendItems(isSelfChat, restriction?.canSchedule == true) + [
     ["id": "caption", "title": l10n("Gif.Keyboard.AddCaption"), "icon": "menu_bio"],
     ["id": "saveAs", "title": l10n("Chat.Context.SaveMedia"), "icon": "menu_save_as"]
 ]
