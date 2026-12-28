@@ -140,7 +140,7 @@ def english():
 
 def similar_for(en_mac, en_ios):
     cache = path('pull', 'similar.json')
-    signature = tl_plan.english_hash([sorted(en_mac), sorted(en_ios)])
+    signature = tl_plan.english_hash([en_mac, en_ios])
     cached = read_json(cache, {})
     if cached.get('signature') == signature:
         return cached['similar']

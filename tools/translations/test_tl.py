@@ -142,5 +142,33 @@ class TranslationJobTests(unittest.TestCase):
                 tl.main([command])
 
 
+class TranslationPlanningTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+
+    def test_fresh_export_wins_over_posted_value_and_missing_key_uses_posted(self):
+        def paths(code, platform):
+            return str(self.root / f'{code}-{platform}.strings')
+
+        (self.root / 'ru-macos.strings').write_text('"a" = "Новый";\n', encoding='utf-8')
+        (self.root / 'ru-ios.strings').write_text('', encoding='utf-8')
+        en_mac = {'a': 'Open', 'b': 'Close'}
+        language = tl.tl_plan.load_language(
+            paths, 'ru', {'name': 'Russian'}, en_mac, {}, {}, {}, '',
+            posted={'a': 'Старый', 'b': 'Закрыть'})
+        self.assertEqual(language.mac['a'], 'Новый')
+        self.assertEqual(language.mac['b'], 'Закрыть')
+
+    def test_similarity_cache_invalidates_when_english_values_change(self):
+        old_work = tl.WORK
+        tl.WORK = str(self.root)
+        self.addCleanup(setattr, tl, 'WORK', old_work)
+        ios = {'i': 'orange'}
+        self.assertEqual(tl.similar_for({'a': 'orange'}, ios), {'a': [['ios', 'i']]})
+        self.assertEqual(tl.similar_for({'a': 'blue'}, ios), {'a': []})
+
+
 if __name__ == '__main__':
     unittest.main()

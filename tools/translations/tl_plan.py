@@ -253,6 +253,6 @@ def load_language(paths, code, info, en_mac, en_ios, budgets, similar, rulings_t
     mac, _ = load_pack(paths(code, 'macos'), MAC_SUFFIX)
     for key, value in (posted or {}).items():
         if key in en_mac:
-            mac[key] = value
+            mac.setdefault(key, value)
     ios, _ = load_pack(paths(code, 'ios'), IOS_SUFFIX)
     return Language(code, info, en_mac, en_ios, mac, ios, budgets, similar, parse_rulings(rulings_text))
