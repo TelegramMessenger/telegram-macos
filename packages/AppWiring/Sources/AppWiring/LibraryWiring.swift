@@ -328,10 +328,8 @@ public enum AppLibrary {
         accountSource("account.personalChannels") { context, _, call, update in
             let avatars = LoomPeerRecords.avatars(call, context)
             let channels = combineLatest(
-                context.engine.peers.adminedPublicChannels(scope: .forPersonalProfile)
-                    |> timeout(2.0, queue: .mainQueue(), alternate: .single([])),
-                HiddenChatsContext.context(for: context.account).visibility
-                    |> timeout(2.0, queue: .mainQueue(), alternate: .single(.unfiltered))
+                .single([]) |> then(context.engine.peers.adminedPublicChannels(scope: .forPersonalProfile)),
+                .single(.unfiltered) |> then(HiddenChatsContext.context(for: context.account).visibility)
             )
                 |> map { peers, visibility in peers.filter { visibility.isVisible($0.peer.id) } }
                 |> mapToSignal { peers -> Signal<[(TelegramAdminedPublicChannel, PeerView)], NoError> in
