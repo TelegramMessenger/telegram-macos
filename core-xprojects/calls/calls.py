@@ -23,7 +23,15 @@ SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
 ENGINE = tuple(REPO / "packages" / name for name in ("TelegramCallsCore/Sources/CCallEngine", "TelegramCallsCore/Tests/CCallEngineTests", *(f"CallsMediaIsolation/{part}" for part in ("Sources/CCallMedia", "Sources/CCallParts", "audio", "channel", "include", "remote"))))
 WINDOWS_ONLY = {"calls_windows.py", "opus.py", "windows", "windows.cmake"}
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
-TOOLS = {"clang-18": "clang-18", "clang++-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
+LLVM_TOOLS = ("llvm-ar-18", "llvm-nm-18", "llvm-ranlib-18", "llvm-strip-18", "llvm-objcopy-18")
+TOOLS = {
+    "clang-18": "clang-18",
+    "clang++-18": "clang-18",
+    "ld.lld-18": "lld-18",
+    **dict.fromkeys(LLVM_TOOLS, "llvm-18"),
+    "ninja": "ninja-build",
+    **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")},
+}
 
 PINS = {
     "openssl": PROJECTS / "openssl/OpenSSLEncryption/build.sh",
@@ -31,7 +39,7 @@ PINS = {
     "ffmpeg": PROJECTS / "ffmpeg/ffmpeg/build.sh",
 }
 FFMPEG = ("opus", "vpx", "openh264", "dav1d", "ffmpeg")
-FFMPEG_TOOLS = {"clang-18", "clang++-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl"}
+FFMPEG_TOOLS = {"clang-18", "clang++-18", "ld.lld-18", *LLVM_TOOLS, "make", "meson", "nasm", "ninja", "perl"}
 PORTABLE_CODECS = {"alac_at": "alac", "gsm_ms_at": "gsm_ms", "aac_at": "aac"}
 DOWNLOADS = {"openssl": PROJECTS / "openssl", "opus": IOS / "third-party/opus"}
 TREES = {
@@ -198,12 +206,17 @@ def clean_environment(output, known):
     }
 
 
-def check(arch, names=tuple(RECIPES)):
-    missing = {package for tool, package in TOOLS.items() if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None}
-    if not native(arch) and shutil.which(f"qemu-{MACHINES[arch]}-static") is None:
-        missing.add("qemu-user-static")
+def check(arch: str, names: tuple[str, ...] = tuple(RECIPES)) -> None:
+    missing = {
+        tool: package
+        for tool, package in TOOLS.items()
+        if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None
+    }
+    emulator = f"qemu-{MACHINES[arch]}-static"
+    if not native(arch) and shutil.which(emulator) is None:
+        missing[emulator] = "qemu-user-static"
     if missing:
-        sys.exit(f"install {' '.join(sorted(missing))}")
+        sys.exit(f"missing programs: {', '.join(missing)}; install {' '.join(sorted(set(missing.values())))}")
     if not DOWNLOADS["opus"].is_dir():
         sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
     if "tde2e" not in names:

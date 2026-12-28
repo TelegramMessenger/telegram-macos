@@ -14,7 +14,8 @@ RUST = (1, 96, 1)
 NOTHING = (0, 0)
 SSH_FREE = "git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --"
 TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios"
-FFMPEG_TOOLS = ("clang-18", "clang++-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl")
+LLVM_TOOLS = ("llvm-ar-18", "llvm-nm-18", "llvm-ranlib-18", "llvm-strip-18", "llvm-objcopy-18")
+FFMPEG_TOOLS = ("clang-18", "clang++-18", "ld.lld-18", *LLVM_TOOLS, "make", "meson", "nasm", "ninja", "perl")
 CALL_TOOLS = (*FFMPEG_TOOLS, "cmake", "gperf", "pkg-config")
 APP_TOOLS = ("cc",)
 WINDOWS_CALL_TOOLS = ("cmake", "make", "meson", "ninja")
@@ -27,7 +28,7 @@ TOOL_PACKAGES = {
     "git": ("git", "git"),
     "gperf": ("gperf", "gperf"),
     "ld.lld-18": ("lld-18", "lld18"),
-    "llvm-ar-18": ("llvm-18", "llvm18"),
+    **dict.fromkeys(LLVM_TOOLS, ("llvm-18", "llvm18")),
     "make": ("make", "make"),
     "meson": ("meson", "meson"),
     "nasm": ("nasm", "nasm"),
