@@ -1349,9 +1349,14 @@ class CallPreflightTests(unittest.TestCase):
         file.write_bytes(b"engine")
 
     def headers(self):
-        file = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}/include/libavformat/avformat.h"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(b"avformat")
+        folder = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}"
+        headers = ("libavformat/avformat.h", "libavcodec/avcodec.h")
+        for header in headers:
+            file = folder / "include" / header
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        (folder / "HEADERS").write_text("\n".join(headers) + "\n", encoding="utf-8")
+        return folder
 
     def avutil(self, arch=None):
         file = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}/include/libavutil/avutil.h"
@@ -1423,13 +1428,21 @@ class CallPreflightTests(unittest.TestCase):
         self.assertEqual(self.checked, [([], []), ([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [self.jobs])
 
-    def test_on_linux_only_the_avformat_header_still_counts(self):
+    def test_on_linux_avutil_alone_does_not_count(self):
         self.library(build.architecture(), "libcall_engine.so")
         file = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}/include/libavutil/avutil.h"
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"avutil")
         self.assertEqual(self.start("Linux"), "the preflight stops the build")
         self.assertEqual(self.checked, [([], [build.FFMPEG])])
+
+    def test_on_linux_a_missing_recorded_header_keeps_ffmpeg_unbuilt(self):
+        self.library(build.architecture(), "libcall_engine.so")
+        folder = self.headers()
+        (folder / "include/libavcodec/avcodec.h").unlink()
+        self.assertEqual(self.start("Linux"), "the preflight stops the build")
+        self.assertEqual(self.checked, [([], [build.FFMPEG])])
+        self.assertEqual(self.began, [])
 
     def test_mac_records_the_environment_passed_to_the_build(self):
         def key(**environment):
@@ -1659,6 +1672,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.present.update(("rustup", "cc", "pkg-config"))
         self.write("core-xprojects/calls/build/arm64/lib/libcall_engine.so")
         self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
+        (self.root / "core-xprojects/ffmpeg/build/arm64/HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
         self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
         self.telegram_ios()
         message = self.start(system="Linux")
@@ -1672,6 +1686,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.present.update(("rustup", "cc", "pkg-config"))
         self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
         self.write("core-xprojects/ffmpeg/build/x64/include/libavformat/avformat.h")
+        (self.root / "core-xprojects/ffmpeg/build/x64/HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
         self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
         self.assertEqual(self.start(system="Linux"), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
