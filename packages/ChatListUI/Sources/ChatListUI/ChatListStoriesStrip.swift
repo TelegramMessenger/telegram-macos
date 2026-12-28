@@ -76,7 +76,7 @@ final class ChatListStoriesStrip {
         if view.frame.size != size { view.setFrameSize(size) }
         screen.handle("resize", [.double(Double(size.width)), .double(Double(size.height)), .double(Double(item.progress)), .bool(animated && changed)])
         if changed {
-            entries = StoryStripEntry.all(item.state, account: item.displayedAccountItem, showsAddStory: item.showsAddStory, accountTitle: title, title: { $0.compactDisplayTitle })
+            entries = StoryStripEntry.all(item.state, account: item.displayedAccountItem, showsAddStory: item.showsAddStory, accountTitle: title, title: { $0._asPeer().compactDisplayTitle })
             images.avatars.replacePeers(entries.map { $0.story.peer._asPeer() })
             screen.handle("show", [.list(entries.map(\.record)), .bool(item.state.hasMoreToken != nil)])
         }

@@ -301,7 +301,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             let broadcast: Bool
             if case let .channel(channel) = peer, case .broadcast = channel.info { broadcast = true } else { broadcast = false }
             let mode = self.commands.decide("chooseHashtag", .bool(peer != nil), .bool(broadcast),
-                                            .bool(peer?._asPeer().addressName?.isEmpty == false), .bool(isSuperTag))
+                                            .bool(peer?.addressName?.isEmpty == false), .bool(isSuperTag))
             self.makeHashtag(.init(mode: mode.asInt == -5 ? .hashtagPublicPosts : .hashtagThisChat, peer: peer, text: query), cached: cached)
             self.pane.searchView.change(state: .Focus, false)
         }

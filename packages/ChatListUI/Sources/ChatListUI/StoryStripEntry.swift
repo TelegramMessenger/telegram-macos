@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import Postbox
 import TelegramCore
 
 struct StoryStripEntry {
@@ -11,9 +10,9 @@ struct StoryStripEntry {
 
     var id: String { String(story.peer.id.toInt64()) }
 
-    static func all(_ stories: EngineStorySubscriptions, account: EngineStorySubscriptions.Item?, showsAddStory: Bool, accountTitle: String, title: (Peer) -> String) -> [StoryStripEntry] {
+    static func all(_ stories: EngineStorySubscriptions, account: EngineStorySubscriptions.Item?, showsAddStory: Bool, accountTitle: String, title: (EnginePeer) -> String) -> [StoryStripEntry] {
         let own = account.map { StoryStripEntry(story: $0, title: accountTitle, mine: true, opensComposer: showsAddStory && $0.storyCount == 0 && !$0.hasPending) }
-        return (own.map { [$0] } ?? []) + stories.items.filter { $0.storyCount > 0 }.map { StoryStripEntry(story: $0, title: title($0.peer._asPeer()), mine: false, opensComposer: false) }
+        return (own.map { [$0] } ?? []) + stories.items.filter { $0.storyCount > 0 }.map { StoryStripEntry(story: $0, title: title($0.peer), mine: false, opensComposer: false) }
     }
 
     var record: Value {
@@ -24,7 +23,7 @@ struct StoryStripEntry {
         ])
     }
 
-    func menu(account: PeerId) -> Value {
+    func menu(account: EnginePeer.Id) -> Value {
         let channel = story.peer._asPeer() as? TelegramChannel, user = story.peer._asPeer() as? TelegramUser
         var isBroadcast = false
         if case .broadcast? = channel?.info { isBroadcast = true }
