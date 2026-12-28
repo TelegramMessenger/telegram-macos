@@ -255,7 +255,7 @@ public final class ChatControllerView: ChatInputDelegate {
     }
 
     public var responder: LoomFocusTarget? {
-        return inputView.responder
+        (screenHost.view.runtime.value(of: "barSearch")?.isTruthy == true ? header.searchResponder : nil) ?? inputView.responder
     }
 
     func applyChatTheme() {

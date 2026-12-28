@@ -3,6 +3,7 @@ import chats
 import text
 import ui
 import "./chat.header.part.common.loom"
+import "./chat.header.part.layout.loom"
 import "./chat.monoforum.badge.loom"
 import "./chat.monoforum.order.loom"
 
@@ -27,6 +28,11 @@ func searchResultMotion(previous, text, width, animated, oldTotal, total) {
 
 func searchResultMetrics(label) = ["width": text.measure(label, 13, 0, 1)[0], "height": text.measure(label, 13, 0, 1)[1]]
 
+func headerHoldsSearch(m) = (headerTokens(m).searchInHeader ?? 0) == 1 && (m.headerBand ?? 0) > 0
+func searchBarLead() = 52
+func searchBarTrail() = 10
+func searchBarField(width) = max(0, width - searchBarLead() - searchBarTrail())
+
 func searchRowPlan(f) {
     let old = f.previous
     let shown = f.total > 0
@@ -34,10 +40,10 @@ func searchRowPlan(f) {
     let measured = shown ? (f.refresh || old.text != text ? searchResultMetrics(text) : old.metrics) : nil
     let reserved = !shown ? 0 : old.total == f.total && old.reserved > 0 ? old.reserved
         : ceil(searchResultMetrics(searchResultText(f.total, f.total)).width ?? 0)
-    let geometry = searchResultGeometry(f.width, f.buttons, reserved)
+    let geometry = f.bar == true ? ["field": searchBarField(f.width), "countWidth": reserved] : searchResultGeometry(f.width, f.buttons, reserved)
     let motion = searchResultMotion(old.motion, text, geometry.countWidth, f.animated, old.total ?? 0, f.total)
     return [
-        "field": geometry.field,
+        "field": geometry.field, "plate": f.bar != true,
         "counter": ["text": text, "width": geometry.countWidth, "textWidth": measured.width ?? 0, "textHeight": measured.height ?? 0,
             "shown": shown, "fadeIn": motion.fadeIn ?? false, "fadeText": motion.fadeText ?? false],
         "state": ["current": f.current, "total": f.total, "text": text, "metrics": measured, "reserved": reserved, "motion": motion]
@@ -124,14 +130,72 @@ component HeaderSearchRow(p, width, ns) {
                 }
             }
         }.margin(leading: 5)
-        if count(p.tokens) > 0 {
-            ZStack(alignment: .topLeading) {
-                for t in p.tokens key t.kind {
-                    HeaderSearchToken(t: searchRowToken(t, p.tokenEmoji ?? ""), scale: p.scale, ns: ns)
-                }
-            }.frame(width: p.searchWidth, height: 30).margin(leading: 5, top: 5).aboveNatives().id(ns + "tokens")
-        }
+        HeaderSearchTokens(p: p, ns: ns)
     }.frame(width: width, height: 40)
+}
+
+component HeaderSearchTokens(p, ns, x = 5, y = 5) {
+    if count(p.tokens) > 0 {
+        ZStack(alignment: .topLeading) {
+            for t in p.tokens key t.kind {
+                HeaderSearchToken(t: searchRowToken(t, p.tokenEmoji ?? ""), scale: p.scale, ns: ns)
+            }
+        }.frame(width: p.searchWidth, height: 30).margin(leading: x, top: y).aboveNatives().id(ns + "tokens")
+    }
+}
+
+component HeaderSearchPress(b, ns) {
+    ChatIconTarget() { content }.pressOpacity(1).opacity(b.enabled ? 1 : 0.4).disabled(!b.enabled).id(ns + b.id)
+        .accessibility(searchRowButtonLabel(b), role: "button")
+        .onTap {
+            if b.id == "prev" {
+                emit("previousSearchResult", ns)
+            } else if b.id == "next" {
+                emit("nextSearchResult", ns)
+            } else if b.id == "from" {
+                emit("searchFrom", ns)
+            } else if b.id == "calendar" {
+                emit("searchCalendar", ns)
+            } else if b.id == "cancel" {
+                emit("cancelSearch", ns)
+            }
+        }
+}
+
+component HeaderSearchField(p, width, height, ns) {
+    ZStack(alignment: .topLeading) {
+        for b in filter(p.trailing, b => b.id == "cancel") key b.id {
+            HeaderSearchPress(b: [...b, "enabled": true], ns: ns) {
+                HeaderGlyph(variant: .back, icon: partImage(ns, b.icon), width: b.w, height: b.h).flipsForRightToLeft()
+            }.frame(width: 40, height: 40).margin(leading: 7, top: (height - 40) / 2)
+        }
+        VStack(spacing: 0) {
+            EmbeddedScreenSlot(source: "search:field", id: ns + "field", height: 30)
+        }.frame(width: p.searchWidth, height: 30).margin(leading: searchBarLead(), top: (height - 30) / 2)
+        HeaderSearchTokens(p: p, ns: ns, x: searchBarLead(), y: (height - 30) / 2)
+    }.frame(width: width, height: height)
+}
+
+component HeaderSearchBar(p, width, height, ns) {
+    HStack(spacing: 0) {
+        for id in ["calendar", "from"] key id {
+            for b in filter(p.trailing, b => b.id == id) key b.id {
+                HeaderSearchPress(b: b, ns: ns) {
+                    HeaderGlyph(id: id == "from" ? "searchFrom" : "searchCalendar", icon: partImage(ns, b.icon), width: b.w, height: b.h)
+                }.frame(width: 40, height: 40)
+            }
+        }
+        if p.count.shown {
+            TintedLabel(text: p.count.text, font: 13, ink: "accent").lineLimit(1).margin(leading: 6).id(ns + "count")
+                .accessibility(p.count.text, role: "staticText")
+        }
+        Spacer()
+        for b in p.leading + filter(p.trailing, b => b.id == "next") key b.id {
+            HeaderSearchPress(b: b, ns: ns) {
+                HeaderGlyph(id: b.id == "prev" ? "searchOlder" : "searchNewer", icon: partImage(ns, b.icon), width: b.w, height: b.h)
+            }.frame(width: 40, height: 40)
+        }
+    }.padding(leading: 10, trailing: 4).frame(width: width, height: height)
 }
 
 func searchTagCenter(height, container) = round((container - height) / 2)

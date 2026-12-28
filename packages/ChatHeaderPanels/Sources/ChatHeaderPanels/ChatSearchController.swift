@@ -270,8 +270,7 @@ final class ChatSearchController {
         calendar.image = theme.icons[.chat_search_calendar]
         cancel.image = theme.icons[.chat_search_cancel]
         from.image = theme.icons[.chat_search_from]
-        let transparent = theme.colors.grayBackground.withAlphaComponent(0.5)
-        searchView.searchTheme = SearchTheme(transparent, theme.search.iconColor, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
+        searchView.searchTheme = SearchTheme(theme.colors.grayBackground.withAlphaComponent(0.5), theme.search.iconColor, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
         updateSearchState(refreshCounter: true)
     }
 
@@ -294,6 +293,7 @@ final class ChatSearchController {
 
     private func placeRow(animated: Bool, counts: Bool = false) {
         let plan = planRow(animated: counts)
+        _ = searchView.presentationView.handle("searchPlate", [plan?["plate"] ?? .null])
         searchView.field.setSize(NSMakeSize(CGFloat(plan?["field"]?.asDouble ?? 0), 30), animated: animated)
         pushRow(layout: plan)
     }

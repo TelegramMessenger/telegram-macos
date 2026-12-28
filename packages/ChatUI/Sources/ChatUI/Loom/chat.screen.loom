@@ -335,7 +335,7 @@ func stars() = star == nil ? [] : [starPanel(star, area)]
 func videos() = video == nil ? [] : [videoPanel(video, area)]
 
 func composerArea() = [0, composerDoc.top ?? 0, composerDoc.w, composerDoc.h - (composerDoc.top ?? 0)]
-func composerAreas() = composerOff || !composerDoc.on ? [] : [composerArea()] + map(filter(composerParts, p => p.y < composerDoc.top), p => [p.x, p.y, p.w, p.h])
+func composerAreas() = searchBelow() ? [[0, s.h - searchBand(), s.w, searchBand()]] : composerOff || !composerDoc.on ? [] : [composerArea()] + map(filter(composerParts, p => p.y < composerDoc.top), p => [p.x, p.y, p.w, p.h])
 func pointerAreas() = filter([headerArea] + (column ? [topics] : []) + composerAreas(), r => r[2] > 0 && r[3] > 0)
 
 func track() {
@@ -586,14 +586,20 @@ func panelsTop(g) = panelInset(g) == 0 && (g.stripMetrics.headerBand ?? 0) > 0 ?
 
 func panelsWidth(g) = g.w - (g.vertical ? topicColumnWidth(g) + panelInset(g) : 0) - 2 * panelInset(g)
 
+func searchSlot(panels) = headerHoldsSearch(stripMetrics) ? first(panels, p => p.kind == "search") : nil
+func searchBand() = composerBarHeight(stripMetrics)
+func searchBelow() = barSearch != nil && laidOut.recording != true
+
 func panelFacts(facts) {
+    let found = searchSlot(facts.panels ?? [])
     let g = [...facts, "vertical": column, "stripMetrics": stripMetrics]
-    let slots = map(filter(facts.panels ?? [], p => p.beside != true), p => [...p, "h": panelHeight(p, parts[p.key], panelsWidth(g), stripMetrics)])
+    let shown = filter(facts.panels ?? [], p => found == nil ? p.beside != true : p.kind != "search" || (p.tags ?? "") != "")
+    let slots = map(shown, p => [...p, "h": panelHeight(p, parts[p.key], panelsWidth(g), stripMetrics) - (found != nil && p.kind == "search" ? 35 : 0)])
     let main = first(slots, p => !contains(["monoforum", "groupcall", "translate", "botad", "botmanager"], p.kind))
     let shares = main.kind == "actions" && parts[main.key].kind == "share"
     let pin = first(facts.panels ?? [], p => p.beside == true) ?? (main.kind == "pinned" || shares ? main : first(slots, p => p.kind == "translate"))
     return [
-        ...facts, "chipsHeight": stripHeight(), "slots": slots, "pin": pin, "pinInline": pin != nil, "pinHeight": pin.h ?? 0, "headerHeight": sum(slots, p => p.h),
+        ...facts, "barSearch": found, "chipsHeight": stripHeight(), "slots": slots, "pin": pin, "pinInline": pin != nil, "pinHeight": pin.h ?? 0, "headerHeight": sum(slots, p => p.h),
         "search": main.kind == "search", "inlines": count(slots) == 1 && (contains(["pinned", "restarttopic"], main.kind) || (main.kind == "search" && (main.tags ?? "") == ""))
     ]
 }
@@ -603,7 +609,7 @@ func screenPlacement(g) {
     let pinned = panelInset(g) == 0 ? nil : g.pinned
     let panelsH = inline != nil ? 0 : g.headerHeight - (pinned == nil ? 0 : (g.pinHeight ?? 0))
     let inputH = composerFrameHeight(g.stripMetrics, g.inputHeight)
-    let occupied = composerBar(g.stripMetrics) ? inputH : g.inputHeight
+    let occupied = g.barSearch != nil && g.recording != true ? searchBand() : composerBar(g.stripMetrics) ? inputH : g.inputHeight
     let inputY = g.themeSelector ? g.h : g.h - occupied
     let barBottom = g.overflow + g.barHeight
     let panelsY = g.overflow + panelsTop(g)
@@ -611,10 +617,10 @@ func screenPlacement(g) {
     let listTop = barBottom + panelsH
     let topExtend = max(100, g.inset)
     let shadowWidth = max(g.w, g.shadowWidth)
-    let floating = floatingPlacement([...g, "inputHeight": inputH])
+    let floating = floatingPlacement([...g, "inputHeight": g.barSearch != nil ? occupied : inputH])
     let mono = g.vertical ? topicColumnWidth(g) + panelInset(g) : 0
     return [
-        "input": screenFrame(0, inputY, g.w, inputH),
+        "input": screenFrame(0, g.barSearch != nil && !g.themeSelector ? g.h - inputH : inputY, g.w, inputH),
         "wallpaper": screenFrame(g.shadowX, g.h - g.windowHeight, shadowWidth, g.windowHeight),
         "anchor": floating.anchor,
         "chrome": [
@@ -729,7 +735,8 @@ func panelsPlan(g, plan, d, c) {
     ]
 }
 
-func panelWidths(g, plan) = map(g.panels ?? [], p => plan.pinned != nil && p.key == g.pin.key ? plan.pinned[2] : p.beside == true ? 0 : plan.header[2])
+func panelWidths(g, plan) = map(g.panels ?? [], p => plan.pinned != nil && p.key == g.pin.key ? plan.pinned[2] : g.barSearch != nil && p.kind == "search" ? plan.bar[2]
+    : p.beside == true && g.barSearch == nil ? 0 : plan.header[2])
 func leavesStack(next) = next.inline.shown && next.inline.slot.key != inline.slot.key && stack.shown && headerContains(stack, next.inline.slot.key) && (stack.animated != false || stack.immediateSlot != nil)
 func leavesInline(next) = inline.shown && next.inline.slot.key != inline.slot.key && headerContains(next.stack, inline.slot.key) && inline.animated != false
 
@@ -754,6 +761,7 @@ on place(f, bar, move) {
 
 func placeScreen(facts, g, plan, next, d, c) {
     laidOut = facts
+    barSearch = facts.barSearch
     let shift = wallpaperTop(wall) - wallpaperTop(plan.wallpaper)
     if d > 0 && shift != 0 {
         slide = ["y": shift, "d": d, "c": slideCurve(c), "n": slide.n + 1]
@@ -1024,6 +1032,7 @@ func headerCurve(curve) = curve == "spring" ? "cubic-bezier(0.5, 1.1333333, 1, 1
 
 state pillAX = ["label": "", "value": "", "action": ""]
 state stackWidth = 0
+state barSearch = nil
 state stack = ["shown": false, "x": 0, "y": 0, "h": 0, "duration": 0, "curve": "easeOut", "exit": "", "border": 1, "slots": []]
 state inline = ["shown": false, "x": 0, "y": 0, "w": 0, "h": 0, "duration": 0, "curve": "easeOut", "exit": "", "fade": "", "slot": ["key": "", "kind": "", "tags": ""]]
 state back = ["icon": "", "w": 0, "h": 0]
@@ -1211,7 +1220,7 @@ on pinnedLayout(f) {
 }
 
 on searchRowPlan(f) {
-    emit("headerResult", searchRowPlan(f))
+    emit("headerResult", searchRowPlan([...f, "bar": headerHoldsSearch(stripMetrics)]))
 }
 
 on translateUpdate(key, translated, animated) {
@@ -1253,7 +1262,7 @@ func headerActionMetrics(action) {
         "countWidth": (action.n ?? 0) > 0 ? ceil(text.measure(str(action.n), font)[0]) : 0]
 }
 func headerSelectionBand() = (doc.band ?? 0) > 0 ? doc.band : stripMetrics.headerBand ?? 52
-func headerSelectionRegion() = headerSelecting() ? ["shown": true, "x": 0, "y": 0, "w": width, "h": headerSelectionBand()] : nil
+func headerSelectionRegion() = headerSelecting() || barSearch != nil ? ["shown": true, "x": 0, "y": 0, "w": width, "h": headerSelectionBand()] : nil
 
 func selectionTransition(selected) {
     let slide = selected ? "slideTop/0.15/easeOutCirc" : "slideBottom/0.15/easeOutCirc"
@@ -1294,6 +1303,18 @@ func headerSelectionTapped(name) {
     }
 }
 
+component HeaderBarContent() {
+    if barSearch != nil {
+        ZStack(alignment: .topLeading) {
+            if parts[barSearch.key] != nil {
+                HeaderSearchField(p: parts[barSearch.key], width: width, height: headerSelectionBand(), ns: barSearch.key + "|")
+            }
+        }.frame(width: width, height: headerSelectionBand()).id("glass.panels")
+    } else {
+        FlatBar()
+    }
+}
+
 component HeaderSelectionBar() {
     ZStack(alignment: .topLeading) {
         if headerSelecting() {
@@ -1306,7 +1327,7 @@ component HeaderSelectionBar() {
                 .transition(selection.report == true ? "" : selectionTransition(true)).id("bar.selectedActions")
         } else if doc.bar == true {
             ZStack(alignment: .topLeading) {
-                FlatBar()
+                HeaderBarContent()
             }.frame(width: width, height: headerSelectionBand())
                 .transition(selectionTransition(false)).id("bar.normalActions")
         }
@@ -1357,9 +1378,11 @@ component HeaderSlot(s, isInline = false) {
             } else if s.kind == "search" {
                 let w = slotWidth(isInline)
                 ZStack(alignment: .topLeading) {
-                    HeaderSearchRow(p: p, width: w, ns: ns)
+                    if barSearch == nil {
+                        HeaderSearchRow(p: p, width: w, ns: ns)
+                    }
                     if s.tags != "" && parts[s.tags] != nil {
-                        HeaderSearchTags(p: searchRowTags(parts[s.tags]), width: max(0, w - 24), ns: s.tags + "|").margin(leading: 12, top: 35)
+                        HeaderSearchTags(p: searchRowTags(parts[s.tags]), width: max(0, w - 24), ns: s.tags + "|").margin(leading: 12, top: barSearch == nil ? 35 : 0)
                     }
                 }.frame(width: w, height: isInline ? inline.h : s.h)
             }
@@ -1427,7 +1450,7 @@ component ChatHeader() {
         if doc.on {
             ScreenGlassGroup(width: width, height: doc.height) {
                 if doc.bar == true && !selectionInHeader(stripMetrics) {
-                    FlatBar()
+                    HeaderBarContent()
                 }
                 if doc.back.shown && doc.bar != true && !headerSelecting() {
                     ChatHeaderGlass(width: doc.back.w, height: doc.back.h, tint: barTint(), appearance: barAppearance()) {
@@ -3193,7 +3216,13 @@ func composerLock(lock, text, top, visible) = lock == nil || !visible
     : ["on": true, "x": text[0] ?? 0, "y": (text[1] ?? 0) + top, "w": text[2] ?? 0, "h": text[3] ?? 0,
         "boosts": lock.boosts, "allowed": lock.allowed ?? [], "color": lock.color ?? ""]
 
+func accessoryQuote(rows) {
+    let acc = first(rows, r => r.kind == "accessory").st.acc
+    return acc.content == nil || acc.content == "" || acc.menu.kind == "link" ? "" : acc.content.title + "\n" + acc.content.text
+}
+
 on composerSync(v) {
+    let quote = accessoryQuote(composerParts)
     overlays = composerOverlays(v, placements.field.frame)
     let placed = [...placements, ...overlays]
     let plans = composerRows(v, composerParts, placed, entrance != nil)
@@ -3206,6 +3235,9 @@ on composerSync(v) {
     let box = placementOffset(placed.field.frame, 0, v.top)
     composerDoc = composerCanvas(composerDoc, v)
     settled = seeded ? ["parts": rows, "glass": next] : nil
+    if barSearch != nil && accessoryQuote(rows) != "" && accessoryQuote(rows) != quote {
+        after(0.01) { emit("cancelSearch", barSearch.key + "|") }
+    }
     composerParts = seeded ? composerSeeds(plans, leaving) : rows
     glass = glassSeed == nil ? (seeded ? glass : next) : composerGlassGroup(v, glassSeed, placed)
     field = box == nil ? [...field, "on": true] : ["on": true, "x": box[0], "y": box[1], "w": box[2], "h": box[3]]
@@ -3598,9 +3630,17 @@ ZStack(alignment: .topLeading) {
         }
         for m in slice(slots.input, 0, 64) key m.id { Member(m: m) }
         ZStack(alignment: .topLeading) { ChatComposer() }
-            .hidden(composerOff)
+            .hidden(composerOff || searchBelow())
             .accessibility(role: covered() ? "none" : "")
             .id("screen.composer")
+        if searchBelow() && parts[barSearch.key] != nil {
+            ZStack(alignment: .topLeading) {
+                ComposerPanelStrip(width: s.w, height: searchBand(), top: 0, rule: composerRule(stripMetrics))
+                HitArea(width: s.w, height: searchBand())
+                HeaderSearchBar(p: parts[barSearch.key], width: s.w, height: searchBand(), ns: barSearch.key + "|")
+            }.frame(width: s.w, height: searchBand()).margin(top: s.h - searchBand())
+                .accessibility(role: covered() ? "none" : "").id("screen.search")
+        }
         for m in slice(slots.overlay, 0, 64) key m.id { Member(m: m).zIndex(2) }
     }
         .frame(width: max(0, s.w), height: max(0, s.h))
