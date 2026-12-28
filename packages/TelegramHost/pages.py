@@ -218,12 +218,13 @@ class Program:
         self.results, self.facts, self.folder = {}, {}, ""
 
     def run(self):
-        waiting = list(self.pages)
-        while waiting:
-            done = self.start(waiting[:PRESSES] if "click" in waiting[0] else waiting)
+        index = 0
+        while index < len(self.pages):
+            batch = self.pages[index:index + PRESSES] if "click" in self.pages[index] else self.pages[index:]
+            done = self.start(batch)
             if done == 0:
-                sys.exit(f"The program made no page progress before {waiting[0]['id']}.")
-            waiting = waiting[done:]
+                sys.exit(f"The program made no page progress before {self.pages[index]['id']}.")
+            index += done
         return self
 
     def start(self, pages):

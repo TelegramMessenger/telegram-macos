@@ -207,6 +207,11 @@ OtherHooks.run = run"""}
             with patch.object(program, "start", lambda part: started.append(len(part)) or len(part)):
                 program.run()
         self.assertEqual(started, [pages.PRESSES, 1, pages.PRESSES + 1])
+        seen = []
+        program = pages.Program("Telegram", "day", [{"id": f"p{i}", "click": []} for i in range(pages.PRESSES * 3 + 1)], 1)
+        with patch.object(program, "start", lambda part: seen.append(len(part)) or len(part)):
+            program.run()
+        self.assertEqual(seen, [pages.PRESSES, pages.PRESSES, pages.PRESSES, 1])
 
     def test_a_focused_field_and_page_effects(self):
         for effect in ("already focused", "asks its caller: open"):
