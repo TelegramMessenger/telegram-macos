@@ -160,7 +160,13 @@ def timed_cases():
 
 
 def run(program, lines, *words):
-    return subprocess.run([program, *words], input="".join(item + "\n" for item in lines), capture_output=True, text=True, check=True).stdout.split("\n")[:-1]
+    output = subprocess.run([program, *words], input="".join(item + "\n" for item in lines), capture_output=True, text=True, check=True).stdout
+    answers = output.splitlines()
+    if len(answers) != len(lines):
+        raise SystemExit(f"{program}: expected {len(lines)} answers, got {len(answers)}")
+    if output and not output.endswith("\n"):
+        raise SystemExit(f"{program}: unterminated last answer")
+    return answers
 
 
 swift = build_swift()
@@ -197,3 +203,5 @@ differences.sort(key=lambda item: len(item[0]))
 for a, x, y in differences[:12]:
     print(f"{a}\n  swift {x}\n  rust  {y}")
 print(f"{len(lines)} inputs, {len(differences)} differences")
+if differences:
+    raise SystemExit(1)
