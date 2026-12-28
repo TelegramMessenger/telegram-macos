@@ -57,6 +57,7 @@ if not archive.is_file():
 print(archive)
 ' "$APP/Cargo.toml")
         libraries=("${archive%.a}.functions.a")
+        mkdir -p "$output_dir"
         bash "$APP/../../core-xprojects/keep-c-functions.sh" "$archive" "${libraries[0]}" '^(loom|telegram)_'
         ;;
     *) build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$output_dir/loom_bridge.lib" ;;
