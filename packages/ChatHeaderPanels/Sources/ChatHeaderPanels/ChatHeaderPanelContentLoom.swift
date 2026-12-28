@@ -130,7 +130,6 @@ final class ChatPinnedLoomView: ChatMediaPanel {
         }
     }
 
-    override func initialRecord(_ state: ChatHeaderState) -> Value { stateRecord() }
     override func stateRecord() -> Value {
         if let key = replies.last?.slot, replyLook?.theme !== theme || replyLook?.language !== appCurrentLanguage { bindReply(key) }
         return content() ?? .record(["items": .list([])])
@@ -188,8 +187,6 @@ final class ChatPinnedLoomView: ChatMediaPanel {
 
 final class ChatTopicTabs: ChatMediaPanel {
     override class var screenId: String { "chat.header.monoforum" }
-    override func initialRecord(_ state: ChatHeaderState) -> Value { stateRecord() }
-
     override func stateRecord() -> Value {
         guard let data = headerState.monoforumHorizontal, let images = images as? ChatHeaderPanelContentImages else { return .record(["items": .list([])]) }
         document?.view.runtime.set("pinnedOrder", .null)
