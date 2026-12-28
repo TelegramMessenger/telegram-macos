@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -11,7 +10,7 @@ let progressiveRangeMap: [(Int, [Int])] = [
     (Int(Int32.max), [2, 3, 4])
 ]
 
-public func chatMessageFileInteractiveFetched(account: Account, fileReference: FileMediaReference) -> Signal<FetchResourceSourceType, NoError> {
+public func chatMessageFileInteractiveFetched(account: Account, fileReference: FileMediaReference) -> Signal<EngineFetchResourceSourceType, NoError> {
     return fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(fileReference.media.resource), statsCategory: .file, reportResultStatus: true) |> `catch` { _ in return .complete() }
 }
 
@@ -23,7 +22,7 @@ public func firstImageRepresentation(_ representation: [TelegramMediaImageRepres
     return representation.first
 }
 
-public func chatMessagePhotoStatus(account: Account, photo: TelegramMediaImage, approximateSynchronousValue: Bool = false, dimension: NSSize = NSMakeSize(1280, 1280)) -> Signal<MediaResourceStatus, NoError> {
+public func chatMessagePhotoStatus(account: Account, photo: TelegramMediaImage, approximateSynchronousValue: Bool = false, dimension: NSSize = NSMakeSize(1280, 1280)) -> Signal<EngineMediaResourceStatus, NoError> {
     if let largest = photo.representationForDisplayAtSize(PixelDimensions(dimension)) {
         if largest.resource is LocalFileReferenceMediaResource {
             return .single(.Local)
