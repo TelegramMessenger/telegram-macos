@@ -42,6 +42,7 @@ public extension AppAction {
     static var featureForumAction: AppAction<(PeerId, PeerView?, String), Disposable> { .init("feature.forumAction") }
     static var featureShowSavedToDownloads: AppAction<(PlatformWindow, String, () -> Void), Void> { .init("feature.showSavedToDownloads") }
     static var featureParticipantModerationMenuItems: AppAction<(TelegramChannel, Peer, ChannelParticipant?), [ContextMenuItem]> { .init("feature.participantModerationMenuItems") }
+    static var featureParticipantPromoteMenuItems: AppAction<(TelegramChannel, Peer), [ContextMenuItem]> { .init("feature.participantPromoteMenuItems") }
     static var featureMakeGroupCallAvatarMenuItem: AppAction<Peer, ContextMenuItem?> { .init("feature.makeGroupCallAvatarMenuItem") }
     static var featureFileSizeLimitExceed: AppAction<Int64, Bool> { .init("feature.fileSizeLimitExceed") }
     static var featureShowFileLimit: AppAction<Int64?, Void> { .init("feature.showFileLimit") }
