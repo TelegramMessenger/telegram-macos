@@ -104,6 +104,15 @@ impl Budget {
         !self.has(self.mode) || self.is_effect() && self.is_short || self.leaves_out
     }
 
+    pub fn has_room_aside(&self) -> bool {
+        if self.is_effect() {
+            !self.is_full()
+        } else {
+            let aside = &self.accounts[Mode::Aside as usize];
+            aside.used <= aside.most / 3 * 2
+        }
+    }
+
     pub fn leaves_out(&self) -> bool {
         self.leaves_out
     }

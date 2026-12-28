@@ -21,19 +21,36 @@ pub(super) struct Context<'a> {
     bounds: Option<Bounds>,
 }
 
+impl<'a> Context<'a> {
+    pub(super) fn moved_by(&self, matrix: &Affine) -> Self {
+        let mut user = self.user.clone();
+        user.matrix = user.matrix.followed_by(matrix);
+        user.context = user.context.as_deref().map(|context| Rc::new(context.moved_by(matrix)));
+        Self { user, bounds: self.bounds }
+    }
+}
+
 pub(super) struct Source<'a, 's> {
     pub paint: Paint,
     pub spot: &'s Spot<'a>,
     context: Option<&'s Context<'a>>,
+    bounds: Option<Bounds>,
 }
 
 impl Source<'_, '_> {
     pub fn bounds(&self, painter: &Painter) -> Option<Bounds> {
+        if let Some(bounds) = self.bounds {
+            return Some(bounds);
+        }
         self.context.map_or_else(|| painter.bounds_of_outline(), |context| context.bounds)
     }
 }
 
-pub(super) fn source<'a, 's>(mut paint: Paint, mut spot: &'s Spot<'a>) -> Option<Source<'a, 's>> {
+pub(super) fn source<'a, 's>(
+    mut paint: Paint,
+    mut spot: &'s Spot<'a>,
+    bounds: Option<Bounds>,
+) -> Option<Source<'a, 's>> {
     let mut owner = None;
     while let Some(context) = spot.context.as_deref() {
         paint = match paint.ink {
@@ -44,7 +61,7 @@ pub(super) fn source<'a, 's>(mut paint: Paint, mut spot: &'s Spot<'a>) -> Option
         spot = &context.user;
         owner = Some(context);
     }
-    Some(Source { paint, spot, context: owner })
+    Some(Source { paint, spot, context: owner, bounds: if owner.is_some() { None } else { bounds } })
 }
 
 pub(super) fn has_corners(kind: Kind) -> bool {
@@ -201,6 +218,10 @@ impl<'a> Painter<'a> {
     }
 
     fn draw_markers(&mut self, outline: &Lines, user: &Spot<'a>, bounds: Option<Bounds>) {
+        let has_room = |painter: &Self| !painter.fonts.has_reader() || painter.canvas.budget.has_room_aside();
+        if !has_room(self) {
+            return;
+        }
         let all = || {
             outline.paths.iter().rev().map(|path| Corners {
                 points: outline.points[path.points.clone()].as_chunks::<2>().0,
@@ -219,7 +240,7 @@ impl<'a> Painter<'a> {
             for corners in all() {
                 let end = first + corners.count();
                 for index in range.start.max(first)..range.end.min(end) {
-                    if !self.canvas.budget.allows(WORK_OF_A_MARKER) {
+                    if !has_room(self) || !self.canvas.budget.allows(WORK_OF_A_MARKER) {
                         return;
                     }
                     let (point, angle) = corners.corner(index - first);
