@@ -148,8 +148,11 @@ state curveChannel = 0
 
 on windowSize(width, height) {
     let available = min(790, max(360, height - 28))
-    let fitted = min(max(260, width - 24), max(388, (available - 88) * 9 / 16 + 20))
-    modalSize = [fitted, min(available, (fitted - 20) * 16 / 9 + 88)]
+    let inset = max(260, width - 24)
+    let portrait = max(388, (available - 88) * 9 / 16 + 20)
+    let wide = width >= 700
+    let fitted = wide ? min(1200, inset) : min(inset, portrait)
+    modalSize = wide ? [fitted, available] : [fitted, min(available, (fitted - 20) * 16 / 9 + 88)]
     emit("viewport", modalSize[0], modalSize[1])
 }
 

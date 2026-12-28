@@ -1,12 +1,24 @@
 test "window fitting keeps the camera preview within the available space" {
     handle("windowSize", args: [1200, 900])
+    expect(modalSize == [1176, 790])
+    handle("windowSize", args: [1400, 900])
+    expect(modalSize == [1200, 790])
+    handle("windowSize", args: [1280, 614])
+    expect(modalSize == [1200, 586])
+    handle("windowSize", args: [699, 900])
     expect(modalSize == [414.875, 790])
+    handle("windowSize", args: [700, 900])
+    expect(modalSize == [676, 790])
+    handle("windowSize", args: [701, 900])
+    expect(modalSize == [677, 790])
+    handle("windowSize", args: [700, 614])
+    expect(modalSize == [676, 586])
+    handle("windowSize", args: [701, 614])
+    expect(modalSize == [677, 586])
     handle("windowSize", args: [314, 900])
     expect(modalSize == [290, 568])
     handle("windowSize", args: [200, 300])
     expect(modalSize == [260, 360])
-    handle("windowSize", args: [1280, 614])
-    expect(modalSize == [388, 586])
 }
 
 test "a low window keeps every editor tool inside the tool bar" {
