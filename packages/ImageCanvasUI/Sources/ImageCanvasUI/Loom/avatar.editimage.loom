@@ -46,6 +46,7 @@ on canvasStatus(value) {
 
 state modalSize = nil
 state hoveredTool = ""
+state controlsSize = ["width": 0, "height": 40]
 state closing = false
 
 func dimensionMenuItems() = [
@@ -325,26 +326,29 @@ VStack(spacing: 0, alignment: .center) {
         .onTap { emit("backdropCancel") }
 
     ZStack {
-        ViewThatFits {
-            HStack(spacing: 10, alignment: .center) {
-                EditorCancel()
-                EditorTools()
-                EditorDone()
-            }
-            VStack(spacing: 8, alignment: .center) {
-                EditorTools()
+        if !data.elementsHidden {
+            ViewThatFits {
                 HStack(spacing: 10, alignment: .center) {
                     EditorCancel()
+                    EditorTools()
                     EditorDone()
                 }
+                VStack(spacing: 8, alignment: .center) {
+                    EditorTools()
+                    HStack(spacing: 10, alignment: .center) {
+                        EditorCancel()
+                        EditorDone()
+                    }
+                }
             }
+                .geometry($controlsSize)
+                .id("controls")
+                .accessibility(role: "groupWithChildren")
+                .onTap { }
         }
-            .hidden(data.elementsHidden)
-            .id("controls")
-            .accessibility(role: "groupWithChildren")
-            .onTap { }
     }
         .pixelCenter()
+        .frame(minHeight: data.elementsHidden ? controlsSize.height : 40)
         .fillWidth()
         .id("controls-backdrop")
         .accessibility(role: "groupWithChildren")
