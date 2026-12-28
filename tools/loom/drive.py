@@ -15,7 +15,8 @@ engine = root / "packages/Loom/tools/drive/drive.py"
 def telegram(args, temp):
     if not args.screen or not all(c.isalnum() or c in "._-" for c in args.screen):
         raise ValueError("expected a screen id")
-    files = sorted(root.glob(f"packages/*/Sources/*/Loom/{args.screen}.loom"))
+    files = list(root.glob(f"packages/*/Sources/Loom/{args.screen}.loom"))
+    files.extend(root.glob(f"packages/*/Sources/*/Loom/{args.screen}.loom"))
     if len(files) != 1:
         raise ValueError(f"cannot open {args.screen}, found {len(files)} matching documents")
     if not isinstance(args.language, str) or not args.language.replace("-", "").isalnum():
