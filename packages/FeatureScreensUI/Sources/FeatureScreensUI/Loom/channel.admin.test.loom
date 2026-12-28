@@ -95,9 +95,10 @@ test "changed admin rights count as unsaved until they are saved" {
     handle("input", args: ["rank", "chief"])
     expect(hasDraft())
     handle("primary")
-    expect(!hasDraft())
+    expect(updating && hasDraft())
+    expectCall("ui.done", count: 0)
     handle("saved", args: ["generic"])
-    expect(hasDraft())
+    expect(!updating && hasDraft() && rank == "chief")
     handle("input", args: ["rank", "boss"])
     expect(!hasDraft())
 }
