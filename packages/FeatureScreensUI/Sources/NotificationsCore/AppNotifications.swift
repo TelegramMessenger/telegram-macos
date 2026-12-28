@@ -49,6 +49,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
     }
 
     public func post(_ notification: PlatformNotificationRequest) {
+        DeliveredNotifications.posted.putNext(notification.userInfo)
         let notifications = Platform.current.notifications
         guard let sound = notification.soundName, sound != PlatformNotificationRequest.defaultSoundName, notifications.isSupported else {
             return notifications.post(notification, completion: nil)

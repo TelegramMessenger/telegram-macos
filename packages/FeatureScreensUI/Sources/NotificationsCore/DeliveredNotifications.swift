@@ -41,6 +41,7 @@ public enum NotificationOpening: Equatable {
 
 public enum DeliveredNotifications {
     static let queue = Queue(name: "org.telegram.notifies")
+    static let posted = ValuePipe<[String: Any]>()
     private static let lockCount = Atomic(value: 0)
     static var locks: Int { lockCount.with { $0 } }
 
@@ -76,6 +77,19 @@ public enum DeliveredNotifications {
         }
         subscriptions.add(reactions)
         subscriptions.add(account.stateManager.reactionNotifications.start(next: { $0.map(\.message.id).forEach(follow) }))
+        let topics = DisposableDict<String>()
+        subscriptions.add(topics)
+        subscriptions.add(posted.signal().start(next: { userInfo in
+            guard case let .message(accountId, messageId, _, _)? = NotificationOpening(userInfo), accountId == id else { return }
+            _ = (postbox.transaction { $0.getMessage(messageId)?.threadId } |> deliverOnMainQueue).start(next: { [weak topics] threadId in
+                guard let topics, let threadId else { return }
+                let key = PostboxViewKey.messageHistoryThreadInfo(peerId: messageId.peerId, threadId: threadId)
+                let read = postbox.combinedView(keys: [key])
+                    |> map { ($0.views[key] as? MessageHistoryThreadInfoView)?.info?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId }
+                    |> distinctUntilChanged
+                topics.set(read.start(next: { _ in clearRead(accountId: id, postbox: postbox) }), forKey: "\(messageId.peerId.toInt64()) \(threadId)")
+            })
+        }))
         queue.async { Platform.current.notifications.delivered { shown in
             let marked = shown.map(\.userInfo).filter { $0["accountId"] as? Int64 == id.int64 && $0["reaction"] != nil }
             marked.compactMap { getNotificationMessageId(userInfo: $0, for: "reply") }.forEach(follow)
