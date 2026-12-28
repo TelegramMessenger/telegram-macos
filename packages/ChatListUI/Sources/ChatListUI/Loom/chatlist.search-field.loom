@@ -68,12 +68,12 @@ ZStack(alignment: .topLeading) {
         }
     }
     if trailing.spinner {
-        ChatSearchFieldChrome(kind: "spinner", width: rect[2], height: rect[3], color: facts.spinnerColor ?? .text, x: rect[0], y: rect[1])
+        ChatSearchFieldChrome(kind: "spinner", width: rect[2], height: rect[3], color: facts.spinnerColor ?? .text, x: rect[0], y: rect[1]).cursor("pointingHand")
     } else if trailing.clear {
         ZStack(alignment: .topLeading) {
             SearchFieldClear(image: facts.clear ?? "", width: rect[2], height: rect[3], motion: motion)
         }.frame(width: rect[2], height: rect[3]).offset(x: rect[0], y: rect[1])
-            .accessibility(role: "none").hitThrough().id("search-clear")
+            .accessibility(role: "none").cursor("pointingHand").id("search-clear")
             .animation(duration: resizeMotion, curve: "easeOut").aboveNatives()
     }
-}.frame(width: width, height: height)
+}.frame(width: width, height: height).cursor("iBeam")
