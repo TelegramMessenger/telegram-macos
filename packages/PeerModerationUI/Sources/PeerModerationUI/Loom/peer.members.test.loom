@@ -58,10 +58,13 @@ test "the document orders members by join date, keeps contacts out of the other 
 
 test "contacts are left out of the other members, also with thousands of both" {
     set(data: [...data, "contacts": [["id": "1"], ["id": ""]], "recent": [["id": "3", "title": "Cat"], ["id": "1"], ["title": "No id"], ["id": ""], ["id": "3", "title": "Cat again"], ["id": "2"]]])
+    handle("change", args: ["data"])
     expect(otherRows() == [["id": "3", "title": "Cat"], ["title": "No id"], ["id": "3", "title": "Cat again"], ["id": "2"]])
     set(data: [...data, "contacts": [["title": "No id"]]])
+    handle("change", args: ["data"])
     expect(count(otherRows()) == 5)
     set(data: [...data, "contacts": jsonParse("[{\"id\":\"" + join(range(3000), "\"},{\"id\":\"") + "\"}]"), "recent": jsonParse("[{\"id\":\"" + join(range(1000, 4000), "\"},{\"id\":\"") + "\"}]")])
+    handle("change", args: ["data"])
     expect(count(otherRows()) == 1000 && otherRows()[999].id == "3999")
 }
 
@@ -69,14 +72,18 @@ test "the rows on screen follow the join dates and every change of the members" 
     expect(element("1").frame.y < element("10").frame.y && element("10").frame.y < element("30").frame.y)
     expect(element("30").frame.y < element("31").frame.y && element("31").frame.y < element("32").frame.y)
     set(data: [...data, "contacts": [data.contacts[1], ["id": "32", "title": "Regular", "role": "member", "invitedAt": 1700000050], data.contacts[0]], "recent": [data.recent[2], ["id": "41", "title": "New", "role": "member", "invitedAt": 1700000250], data.recent[1], data.recent[0]]])
+    handle("change", args: ["data"])
     expect(element("1").frame.y < element("32").frame.y && element("32").frame.y < element("10").frame.y && element("10").frame.y < element("30").frame.y)
     expect(element("30").frame.y < element("41").frame.y && element("41").frame.y < element("31").frame.y)
     set(data: [...data, "recent": [data.recent[2], ["id": "10", "title": "Self", "invitedAt": 1700000260], data.recent[1], data.recent[3]]])
+    handle("change", args: ["data"])
     expect(element("31").frame.y - element("41").frame.y == element("41").frame.y - element("30").frame.y)
     set(data: [...data, "contacts": []])
+    handle("change", args: ["data"])
     expect(!element("1").exists && element("30").frame.y < element("41").frame.y && element("41").frame.y < element("10").frame.y)
     expect(element("10").frame.y < element("31").frame.y)
     set(data: [...data, "contacts": [["id": "10", "title": "Self", "role": "member"]], "recent": [["id": "10", "title": "Self", "role": "member"]]])
+    handle("change", args: ["data"])
     expect(element("10").exists && !element("30").exists && !element("32").exists)
 }
 
@@ -103,17 +110,20 @@ test "Directory search merges contacts and recent peers without duplicates" {
 test "a short list can request the next page when more members arrive" {
     expectCall("peers.moreChannelMembers", args: ["100"], count: 1)
     set(data: [...data, "recent": data.recent + [["id": "41", "title": "More", "role": "member"]]])
+    handle("change", args: ["data"])
     expectCall("peers.moreChannelMembers", args: ["100"], count: 2)
 }
 
 test "a short list also requests the next page when a contact arrives" {
     set(data: [...data, "contacts": data.contacts + [["id": "42", "title": "Friend", "role": "member"]]])
+    handle("change", args: ["data"])
     expectCall("peers.moreChannelMembers", args: ["100"], count: 2)
 }
 
 test "a filtered list does not request more pages as members arrive" {
     set(query: "regular")
     set(data: [...data, "recent": data.recent + [["id": "41", "title": "More", "role": "member"]]])
+    handle("change", args: ["data"])
     expectCall("peers.moreChannelMembers", count: 2)
 }
 
