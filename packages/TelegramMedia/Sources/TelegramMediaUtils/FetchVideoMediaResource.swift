@@ -68,12 +68,9 @@ func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signa
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let source: ArchiveSource = .resource(resource)
-        let disposable = archiver.archive(source, startIfNeeded: true).start(next: { status in
+        return archiver.fetch(source).start(next: { status in
             switch status {
             case let .done(url):
-                if resource.path.contains("tg_temp_archive_") {
-                    try? FileManager.default.removeItem(atPath: resource.path)
-                }
                 subscriber.putNext(.moveLocalFile(path: url.path))
                 subscriber.putCompletion()
             case .fail:
@@ -83,9 +80,6 @@ func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signa
                 break
             }
         })
-        return ActionDisposable {
-            disposable.dispose()
-        }
     }
 }
 

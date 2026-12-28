@@ -23,7 +23,7 @@ final class ArchiverContextTests: XCTestCase {
 
     private func source(_ id: Int64) throws -> ArchiveSource {
         try Data([1, 2, 3]).write(to: root.appendingPathComponent("file"))
-        return .resource(LocalFileArchiveMediaResource(randomId: id, path: root.path))
+        return .resource(LocalFileArchiveMediaResource(randomId: id, path: root.path, isStagingDirectory: true))
     }
 
     private func finish(_ source: ArchiveSource) -> ArchiveStatus? {
@@ -68,7 +68,7 @@ final class ArchiverContextTests: XCTestCase {
     }
 
     func testAnArchiveOfNothingEndsWithAFailure() {
-        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: 1, path: root.path))
+        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: 1, path: root.path, isStagingDirectory: true))
         XCTAssertEqual(finish(source), .fail(.zipFail))
     }
 
@@ -129,7 +129,7 @@ final class ArchiverContextTests: XCTestCase {
         let chunk = Data((0 ..< 65536).map { _ in UInt8.random(in: 0 ... 255) })
         for index in 0 ..< 400 { try chunk.write(to: root.appendingPathComponent("file\(index)")) }
         let id = Int64.random(in: 1 ... Int64.max), context = self.context, cancelled = DispatchSemaphore(value: 0)
-        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: id, path: root.path))
+        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: id, path: root.path, isStagingDirectory: true))
         var asked = false
         let disposable = context.archive(source, startIfNeeded: true).start(next: { status in
             guard case let .progress(value) = status, value > 0, !asked else { return }
