@@ -5,6 +5,8 @@ import random
 import subprocess
 from pathlib import Path
 
+from comparison import replies
+
 parser = argparse.ArgumentParser()
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--cases", type=int, default=100000)
@@ -146,18 +148,14 @@ for name in ["AssistantAnswer.swift", "AssistantHistoryEdit.swift", "AssistantHi
     names.append(name)
 (out / "main.swift").write_text(DRIVER)
 subprocess.run([swift, "-O", "-module-cache-path", str(out / "modules"), *names, "main.swift", "-o", "swift-answers"], cwd=out, check=True)
-subprocess.run(["cargo", "build", "--release", "--example", "answers"], cwd=crate, check=True)
-target = Path(os.environ.get("CARGO_TARGET_DIR", crate.parent / "target"))
 rng = random.Random(args.seed)
 cases = [case(rng) for _ in range(args.cases)]
-data = "".join(line + "\n" for line in cases)
-expected, answered = [subprocess.run([str(program)], input=data.encode(), capture_output=True, check=True).stdout.decode().split("\n")[:-1]
-                      for program in (out / "swift-answers", target / "release/examples/answers")]
-assert len(expected) == len(answered) == len(cases), (len(expected), len(answered), len(cases))
+expected, answered = replies(cases, out / "swift-answers", "answers")
 differ = [(line, a, b) for line, a, b in zip(cases, expected, answered) if a != b]
 for line, a, b in differ[:3]:
     print(f"{line}\nSwift: {a}\nRust:  {b}")
-assert not differ, f"{len(differ)} differences"
+if differ:
+    raise SystemExit(f"{len(differ)} differences")
 count = lambda word: sum(a.count(word) for a in expected)
 print(f"{len(cases)} runs of calls, seed {args.seed}: no difference (answers {count('answer ')}, cards moved {count('move ')}, "
       f"stopped {count('stopped ')}, announced {count('announce')}, settled {count('settle ')})")
