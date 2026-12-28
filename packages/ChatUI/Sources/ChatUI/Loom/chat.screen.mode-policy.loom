@@ -60,6 +60,7 @@ func leaveChat(raw) = raw.recording ? ["blocked": true]
     : raw.historyCount == 0 ? emptyReplyPrompt(raw.contents) : nil
 
 func escapeAction(raw) = raw.textSelected && !raw.selecting && !raw.reporting ? "textSelection"
+    : raw.preview ? nil
     : raw.sidebar ? "sidebar"
     : raw.transcribing ? "transcription"
     : raw.themeEditing ? "theme"
