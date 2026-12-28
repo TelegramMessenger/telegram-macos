@@ -32,7 +32,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
-from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, swift_target, windows_resource
+from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, load, swift_target, windows_resource
 import requirements
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
@@ -201,7 +201,11 @@ def ffmpeg_ready():
         return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
     if SYSTEM == "Linux":
         folder = FFMPEG / architecture()
-        return (folder / "include/libavformat/avformat.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
+        return (
+            not (folder / stamp.UNFINISHED).is_file()
+            and (folder / "include/libavformat/avformat.h").is_file()
+            and load(CALLS).ffmpeg_headers_present(folder)
+        )
     return True
 
 
