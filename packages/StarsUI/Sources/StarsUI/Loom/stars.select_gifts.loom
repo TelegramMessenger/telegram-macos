@@ -120,6 +120,10 @@ on clearFilters() {
 
 on loadMore(id) { gifts.loadInventory() }
 
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
 on primary() {
     ui.done([selected, unselected])
 }

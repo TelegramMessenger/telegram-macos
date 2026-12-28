@@ -262,3 +262,21 @@ test "an own pack accepts new stickers until it holds 120" {
     handle("addSticker", args: ["create"])
     expectCall("stickers.editFile", count: 1)
 }
+
+test "Return adds the pack like its button does" {
+    set(packs: [["id": "7", "kind": "stickers", "title": "Cats", "installed": false, "files": [["id": "1"]]]])
+    key("pageDown")
+    expectCall("stickers.install", count: 0)
+    key("return")
+    expectCall("stickers.install", args: [["7"]], count: 1)
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "Return waits while the pack is being deleted" {
+    set(packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"]]]])
+    key("return")
+    expect(state("editing"))
+    handle("deletePackConfirmed")
+    key("return")
+    expect(state("editing"))
+}

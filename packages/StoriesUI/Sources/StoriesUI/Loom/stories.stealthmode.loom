@@ -35,6 +35,10 @@ on change(slot) {
     }
 }
 
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
 on primary() {
     if status != nil && !finished {
         if !isPremium() {

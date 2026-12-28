@@ -166,8 +166,12 @@ on editBadgeSample(name, sampledRevision, sample) {
     }
 }
 
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
 on primary() {
-    if premium == nil && count(packs) > 0 {
+    if premium == nil && !deleting && count(packs) > 0 {
         let pack = packs[0]
         if mode != "install" {
             ui.done(true)

@@ -89,3 +89,8 @@ test "reads the encoded interests, where a topic without an emoji has no emoji f
     set(interests: ["failed": true, "categories": []])
     expect(element("interestsFailed").exists)
 }
+
+test "Return presses Done" {
+    key("return")
+    expectCall("ui.done", args: [true], count: 1)
+}
