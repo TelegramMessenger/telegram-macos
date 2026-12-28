@@ -155,7 +155,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     private func refreshUsage() {
         usage.set(combineLatest(queue: .mainQueue(), context.engine.keepingUnsentFiles(context.engine.resources.collectStorageUsageStats()), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
             let wifi = [network.generic.wifi, network.image.wifi, network.video.wifi, network.audio.wifi, network.file.wifi]
-            let usage = (storage: storage.totalStats.categories.values.reduce(0) { $0 + $1.size }, network: wifi.reduce(0) { $0 + $1.incoming + $1.outgoing })
+            let usage = (storage: StorageUsageSnapshot.totalCount(storage.totalStats), network: wifi.reduce(0) { $0 + $1.incoming + $1.outgoing })
             Self.lastUsage[id] = usage
             return usage
         })
@@ -189,19 +189,17 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
         }.startStandalone()
     }
 
-    private static func int<T: BinaryInteger>(_ value: T?) -> Value { value.map { .int(Int($0)) } ?? .null }
-
     private var state: Signal<LoomAppDataUpdate, NoError> {
         let postbox = context.account.postbox
         content.set(.single(context.contentConfig) |> then(contentSettingsConfiguration(network: context.account.network)))
         let proxy = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? .defaultSettings }
         return combineLatest(queue: .mainQueue(), usage.get(), automaticDownloadSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox), proxy, content.get()) |> map { usage, settings, autoplay, proxy, content in
             func category(_ peers: AutomaticMediaDownloadCategoryPeers, size: Bool = true) -> Value {
-                ["privateChats": .bool(peers.privateChats), "groups": .bool(peers.groupChats), "channels": .bool(peers.channels), "fileSize": size ? Self.int(peers.fileSize) : .null]
+                ["privateChats": .bool(peers.privateChats), "groups": .bool(peers.groupChats), "channels": .bool(peers.channels), "fileSize": size ? .optionalInt(peers.fileSize) : .null]
             }
             let proxyKind = switch proxy.effectiveActiveServer?.connection { case .socks5: "socks5" case .mtp: "mtp" case .web: "web" case nil: "disabled" }
             return LoomAppDataUpdate([
-                "ready": true, "storage": Self.int(usage.storage), "network": Self.int(usage.network), "autoDownload": .bool(settings.automaticDownload),
+                "ready": true, "storage": .optionalInt(usage.storage), "network": .optionalInt(usage.network), "autoDownload": .bool(settings.automaticDownload),
                 "photo": category(settings.categories.photo, size: false), "video": category(settings.categories.video), "file": category(settings.categories.files),
                 "resetEnabled": .bool(settings != settings.withDefaultAutomaticDownload()), "folder": .string(settings.downloadFolder),
                 "autoplayGifs": .bool(autoplay.gifs), "autoplayVideos": .bool(autoplay.videos), "proxy": .string(proxyKind),
@@ -215,7 +213,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
         return combineLatest(automaticDownloadSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox)) |> map { settings, autoplay in
             let categories = settings.categories, peers = switch kind { case "video": categories.video case "file": categories.files default: categories.photo }
             return LoomAppDataUpdate(["ready": true, "privateChats": .bool(peers.privateChats), "groupChats": .bool(peers.groupChats), "channels": .bool(peers.channels),
-                                      "fileSize": Self.int(peers.fileSize), "preload": .bool(autoplay.preloadVideos)])
+                                      "fileSize": .optionalInt(peers.fileSize), "preload": .bool(autoplay.preloadVideos)])
         }
     }
 
