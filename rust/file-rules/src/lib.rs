@@ -119,7 +119,8 @@ pub fn usable<'a>(rules: Rules, extensions: &[&'a str]) -> Vec<&'a str> {
     };
     let mut small: Vec<Cow<'a, str>> = Vec::new();
     let mut large: Option<HashSet<Cow<'a, str>>> = None;
-    let mut kept = Vec::with_capacity(extensions.len().min(SMALL_EXTENSION_LIMIT));
+    let mut kept: Vec<&str> = Vec::with_capacity(extensions.len().min(SMALL_EXTENSION_LIMIT));
+    let compare_directly = rules == Rules::Linux && extensions.len() <= SMALL_EXTENSION_LIMIT;
     for &raw in extensions {
         let item = raw.trim_start_matches('.');
         if item.is_empty() || ends_with_a_dot(item) {
@@ -131,6 +132,12 @@ pub fn usable<'a>(rules: Rules, extensions: &[&'a str]) -> Vec<&'a str> {
             item.chars().any(is_unsafe)
         };
         if unsafe_char {
+            continue;
+        }
+        if compare_directly {
+            if !kept.iter().any(|existing| existing.eq_ignore_ascii_case(item)) {
+                kept.push(item);
+            }
             continue;
         }
         let key = folded(rules, item);

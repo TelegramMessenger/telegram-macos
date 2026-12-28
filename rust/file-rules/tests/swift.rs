@@ -72,3 +72,14 @@ fn edge_cases_for_fast_paths() {
     assert_eq!(filter(Rules::Linux, &["png", "jpg"]), Some(("*.png, *.jpg".into(), vec!["png", "jpg"])));
     assert_eq!(filter(Rules::Linux, &["", "."]), None);
 }
+
+#[test]
+fn short_linux_extension_lists_agree_with_the_large_list() {
+    use telegram_file_rules::{Rules, usable};
+    let mut extensions = vec![".JPG", "jpg", "..Png", "pNG", "Ж", "ж", "a/b", "bad.", "a b"];
+    let expected = ["JPG", "Png", "Ж", "ж"];
+    for size in [9, 16, 17, 40] {
+        extensions.resize(size, "Jpg");
+        assert_eq!(usable(Rules::Linux, &extensions), expected);
+    }
+}
