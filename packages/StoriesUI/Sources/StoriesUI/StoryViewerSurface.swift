@@ -1690,6 +1690,7 @@ public enum StoryViewerLoomLibrary {
         func deactivateMediaArea() { current?.hideMediaAreaViewer() }
         func showTooltipText(_ text: String, _ animation: String) { showTooltip(.tooltip(text, animation)) }
         func sendMessage(_ peerId: PeerId, _ id: Int32) {
+            guard !chatSession.holdsSending() else { return }
             handleSendText(input: interactions.presentation.input, peerId: peerId, id: id, source: .text, stars: interactions.presentation.messageStarPrice, inheritedContext: captureStoryReplyContext(peerId))
         }
 

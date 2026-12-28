@@ -73,7 +73,7 @@ public final class ChatDocumentPasteCoordinator {
             entry.ready = true
             self.drain()
         }
-        entry.disposable.set((signal |> deliverOnMainQueue).start(next: finish, completed: { finish(nil) }))
+        entry.disposable.set(interaction.readingAttachment(signal).start(next: finish, completed: { finish(nil) }))
     }
 
     public func dispose() {

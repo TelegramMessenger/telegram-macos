@@ -45,6 +45,7 @@ extension ChatHistoryMediaModeTests {
         paste("b")
         runMain { looked.with { $0 } == 2 }
         XCTAssertEqual(opened, [])
+        XCTAssertTrue(chat.holdsSending())
         answer.signal()
         runMain { opened.count == 2 }
         XCTAssertEqual(opened, ["slow a", "b"])
@@ -53,6 +54,7 @@ extension ChatHistoryMediaModeTests {
         for _ in 0 ..< 5 {
             paste("slow")
             XCTAssertTrue(chat.filePicks.cancel())
+            XCTAssertFalse(chat.holdsSending())
         }
         XCTAssertFalse(chat.filePicks.cancel())
         paste("c")
@@ -118,6 +120,37 @@ extension ChatHistoryMediaModeTests {
     }
 
     #if !canImport(AppKit)
+    func testPhotoPasteHoldsSendUntilThePictureArrives() throws {
+        let context = try sharedCardAccount(), window = UITestBootstrap.window(); context.playbackWindow = window
+        defer { context.playbackWindow = nil }
+        let interaction = ChatInteraction(chatLocation: .peer(PeerId(5)), context: context)
+        let board: PlatformPasteboard = MemoryPasteboard()
+        _ = board.declareTypes([.png])
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        XCTAssertTrue(board.setData(png, forType: .png))
+        let preview = expectation(description: "picture with the latest caption")
+        interaction.presentPreviewSender = { [weak interaction] urls, _, _, _ in
+            XCTAssertEqual(interaction?.presentation.effectiveInput.inputText, "caption!")
+            urls.forEach { try? FileManager.default.removeItem(at: $0) }
+            preview.fulfill()
+        }
+        interaction.updateInput(with: "caption")
+        XCTAssertFalse(InputPasteboardParser.proccess(pasteboard: board, chatInteraction: interaction, window: window))
+        XCTAssertTrue(interaction.holdsSending())
+        interaction.updateInput(with: "caption!")
+        XCTAssertTrue(interaction.holdsSending())
+        wait(for: [preview], timeout: 5)
+        XCTAssertFalse(interaction.holdsSending())
+        let pending = interaction.readingAttachment(Signal<URL, NoError>.never()).start()
+        XCTAssertTrue(interaction.holdsSending())
+        pending.dispose()
+        XCTAssertFalse(interaction.holdsSending())
+        let stale = interaction.readingAttachment(Signal<URL, NoError>.single(URL(fileURLWithPath: #filePath)))
+        interaction.invalidateDeferredSendActions()
+        _ = stale.start(next: { _ in XCTFail("a paste arrived after leaving the chat") })
+        XCTAssertFalse(interaction.holdsSending())
+    }
+
     func testAPastedPictureIsRefusedOnlyWhereItCannotGoInAnyWay() throws {
         let context = try sharedCardAccount(), window = UITestBootstrap.window(), provider = LoomAsk.presentProvider; context.playbackWindow = window
         setMimeTypesFileURL((0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }.appendingPathComponent("Resources/data/mime-types.txt")); applyMacEnglishStrings()

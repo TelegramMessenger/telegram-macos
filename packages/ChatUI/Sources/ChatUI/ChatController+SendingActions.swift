@@ -558,6 +558,7 @@ extension ChatController {
         chatInteraction.sendMessageWithAnalytics = { [weak self] silent, atDate, messageEffect, submission, part in
             guard let self else { submission?.discard(); return }
             let interaction = self.chatInteraction
+            if submission == nil, interaction.holdsSending() { return }
             let isFree = interaction.presentation.slowMode == nil && !interaction.isPreparingForwardSend && self.forwardsAfterText?.with { $0 == nil } != false
             let clearSent = isFree ? self.nextTransaction.swap(nil) : nil
             let messageEffect = clearSent != nil && messageEffect == interaction.presentation.messageEffect ? nil : messageEffect
@@ -1146,10 +1147,7 @@ extension ChatController {
         chatInteraction.presentPreviewSender = { [weak self] in self?.chatInteraction.presentPreviewSenderWithJourney?($0, $1, $2, $3, nil) }
 
         chatInteraction.presentPreviewSenderWithJourney = { [weak self] urls, asMedia, caption, analyticsContext, journey in
-            guard let self else {
-                journey?.discard()
-                return
-            }
+            guard let self else { journey?.discard(); return }
             let analyticsContext = self.chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
             journey?.restrict(to: analyticsContext)
             let analyticsPresentation = analyticsContext.beginPresentation()
@@ -1157,15 +1155,11 @@ extension ChatController {
             if self.chatInteraction.presentation.interfaceState.editState == nil, let slowMode = self.chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
                 journey?.fail(.slowMode)
                 self.genericView.inputView.showAttachmentTooltip(errorText)
-                if !slowMode.sendingIds.isEmpty {
-                    self.chatInteraction.focusMessageId(nil, .init(messageId: slowMode.sendingIds.last!, string: nil), .CenterEmpty)
-                }
+                if let last = slowMode.sendingIds.last { self.chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty) }
             } else if let contents = self.mode.customChatContents, contents.acceptsStagedFiles {
                 journey?.discard()
                 contents.stageFiles(urls)
-                if let caption, caption.length > 0 {
-                    self.chatInteraction.appendText(caption)
-                }
+                if let caption, caption.length > 0 { self.chatInteraction.appendText(caption) }
                 _ = self.context.window.makeFirstResponder(self.genericView.inputView.textView.responder)
             } else if let editState = self.chatInteraction.presentation.interfaceState.editState {
                 let analyticsContext = analyticsContext.restricting(peerId: editState.message.id.peerId)
@@ -1174,7 +1168,8 @@ extension ChatController {
                 journey?.discard()
                 guard urls.count == 1, editState.message.media.isEmpty || editState.canEditMedia else { return ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), in: context) }
                 let replacement = self.chatInteraction.beginMediaReplacement(entry: .attachment, mode: .media, context: analyticsContext)
-                self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: urls[0].path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
+                let media = Sender.generateMedia(for: MediaSenderContainer(path: urls[0].path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat)
+                self.run(.editedMedia, analyticsContext.preservingPresentation(self.chatInteraction.readingAttachment(media)).start(next: { [weak self] media, _ in
                     self?.chatInteraction.applyMediaReplacement(media, request: replacement)
                 }))
             } else {

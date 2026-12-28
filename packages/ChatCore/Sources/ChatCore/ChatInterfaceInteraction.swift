@@ -77,6 +77,7 @@ public final class ChatFilePicks {
 
     public static var patience = 2.0
     private var picks: [Pick] = []
+    fileprivate var isPending: Bool { !picks.isEmpty }
 
     public init() {}
 
@@ -99,10 +100,7 @@ public final class ChatFilePicks {
     public func cancel() -> Bool {
         let stopped = picks
         picks.removeAll()
-        for pick in stopped {
-            pick.work.dispose()
-            pick.cancelled()
-        }
+        stopped.forEach { $0.work.dispose(); $0.cancelled() }
         return !stopped.isEmpty
     }
 
@@ -115,10 +113,7 @@ public final class ChatFilePicks {
 
 public extension ChatInteraction {
     func pickFiles(_ urls: [URL], journey: AnalyticsMediaJourney? = nil, then: @escaping ([URL]) -> Void) {
-        guard !urls.isEmpty else {
-            journey?.fail(.emptySelection)
-            return
-        }
+        guard !urls.isEmpty else { journey?.fail(.emptySelection); return }
         filePicks.add(urls, for: context.window, cancelled: { journey?.discard() }) { [context] files in
             let read = files.compactMap { $0 }.filter { !$0.isEmpty }, refused = zip(urls, files).filter { $1?.isEmpty != false }.map { (url: $0, file: $1) }
             let large = read.filter { AppActions.perform(.featureFileSizeLimitExceed, context, $0.size) == false }
@@ -232,7 +227,7 @@ public final class ChatInteraction {
     private var mediaEditSessionId = UUID()
     private var mediaEditSubmissionId: UUID?
     private var deferredSendRevision = UUID()
-    private var documentPasteRevision = UUID()
+    private var attachmentReads = Atomic(value: 0)
     public let filePicks = ChatFilePicks()
     private let composerAnalyticsScopes = Atomic(value: ComposerAnalyticsScopeState())
     private let forwardSelection = ChatForwardSelection()
@@ -246,18 +241,26 @@ public final class ChatInteraction {
     }
 
     public func invalidateDeferredSendActions(includingDocumentPastes: Bool = true) {
-        if includingDocumentPastes { documentPasteRevision = UUID() }
+        if includingDocumentPastes { invalidateDocumentPastes() }
         deferredSendRevision = UUID()
         composerForwardPreparation.reset()
     }
 
     public func captureDocumentPasteAction() -> ChatDeferredSendAction {
-        let revision = documentPasteRevision
-        return ChatDeferredSendAction { [weak self] in self?.documentPasteRevision == revision }
+        ChatDeferredSendAction { [weak self, attachmentReads] in self?.attachmentReads === attachmentReads }
     }
 
-    public func invalidateDocumentPastes() {
-        documentPasteRevision = UUID()
+    public func invalidateDocumentPastes() { attachmentReads = Atomic(value: 0); filePicks.cancel() }
+
+    public func readingAttachment<T>(_ source: Signal<T, NoError>, journey: AnalyticsMediaJourney? = nil) -> Signal<T, NoError> {
+        let reads = attachmentReads
+        return deferred { [weak self] in
+            _ = reads.modify { $0 + 1 }
+            return source |> deliverOnMainQueue |> filter { [weak self] _ in
+                guard self?.attachmentReads === reads else { journey?.discard(); return false }
+                return true
+            } |> afterDisposed { _ = reads.modify { $0 - 1 } }
+        }
     }
 
     public func captureDeferredSendAction() -> ChatDeferredSendAction {
@@ -623,12 +626,9 @@ public final class ChatInteraction {
         submission?.restrict(to: origin)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let sendMessageWithAnalytics = sendMessageWithAnalytics {
-            sendMessageWithAnalytics(silent, schedule, effect, submission, part)
-        } else {
-            submission?.discard()
-            sendMessage(silent, schedule, effect)
-        }
+        if let sendMessageWithAnalytics { return sendMessageWithAnalytics(silent, schedule, effect, submission, part) }
+        submission?.discard()
+        sendMessage(silent, schedule, effect)
     }
     public var sendPlainText: (String) -> Void = {_ in}
     
@@ -648,24 +648,18 @@ public final class ChatInteraction {
         request?.restrict(to: origin)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let sendRecordingMediaWithAnalytics {
-            sendRecordingMediaWithAnalytics(media, origin, request, schedule)
-        } else {
-            request?.end()
-            sendMediaObserved(media, journey: nil, analyticsContext: origin)
-        }
+        if let sendRecordingMediaWithAnalytics { return sendRecordingMediaWithAnalytics(media, origin, request, schedule) }
+        request?.end()
+        sendMediaObserved(media, journey: nil, analyticsContext: origin)
     }
     public func sendMediaObserved(_ media: [MediaSenderContainer], journey: AnalyticsMediaJourney?, analyticsContext: AnalyticsContext? = nil) {
         let origin = captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         journey?.restrict(to: origin)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let sendMediaWithJourney = sendMediaWithJourney {
-            sendMediaWithJourney(media, journey, origin)
-        } else {
-            journey?.discard()
-            sendMedia(media)
-        }
+        if let sendMediaWithJourney { return sendMediaWithJourney(media, journey, origin) }
+        journey?.discard()
+        sendMedia(media)
     }
     public var sendCreatedStickerWithAnalytics: ((TelegramMediaFile, AnalyticsContext, AnalyticsStickerSendRequest?) -> Void)?
     public var sendAppFile:(TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?) -> Void = { _,_, _, _, _, _, _ in}
@@ -674,11 +668,8 @@ public final class ChatInteraction {
         let origin = captureAnalyticsContext(inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let sendAppFileWithContext {
-            sendAppFileWithContext(file, silent, query, scheduled, collectionId, caption, schedule, effect, origin)
-        } else {
-            sendAppFile(file, silent, query, scheduled, collectionId, caption, schedule)
-        }
+        if let sendAppFileWithContext { return sendAppFileWithContext(file, silent, query, scheduled, collectionId, caption, schedule, effect, origin) }
+        sendAppFile(file, silent, query, scheduled, collectionId, caption, schedule)
     }
     public var sendMedias:([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool) -> Void = {_,_,_,_,_,_,_,_, _ in}
     public var sendMediasWithAnalytics: (([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int, Set<Int>) -> Void)?
@@ -687,12 +678,9 @@ public final class ChatInteraction {
         submission?.restrict(to: origin)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let sendMediasWithAnalytics = sendMediasWithAnalytics {
-            sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part, spoilerIndices)
-        } else {
-            submission?.discard()
-            sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
-        }
+        if let sendMediasWithAnalytics { return sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part, spoilerIndices) }
+        submission?.discard()
+        sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
     }
     public var focusInputField:()->Void = {}
     public var openInfo:(PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = {_,_,_,_  in}
@@ -729,7 +717,7 @@ public final class ChatInteraction {
         let origin = captureAnalyticsContext(inherited: analyticsContext ?? captureAnalyticsContext())
         journey?.restrict(to: origin)
         pickFiles(urls, journey: journey) { [weak self] files in
-            guard let self else { return }
+            guard let self else { journey?.discard(); return }
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
             if files.isEmpty {
@@ -743,10 +731,8 @@ public final class ChatInteraction {
     }
     public func showPreviewSender(of made: Signal<[URL], NoError>, _ asMedia: Bool, _ caption: Updated_ChatTextInputState? = nil, analyticsContext: AnalyticsContext?, journey: AnalyticsMediaJourney?) {
         journey?.preparing()
-        let action = captureDeferredSendAction()
-        _ = (analyticsContext ?? Analytics.shared.unresolvedContext()).preservingPresentation(made |> deliverOnMainQueue).start(next: { [weak self] urls in
+        _ = (analyticsContext ?? Analytics.shared.unresolvedContext()).preservingPresentation(readingAttachment(made, journey: journey)).start(next: { [weak self] urls in
             guard !urls.isEmpty else { journey?.fail(.preparation); return }
-            guard action.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
             self?.showPreviewSender(urls, asMedia, caption, analyticsContext: analyticsContext, journey: journey)
         })
     }
@@ -1240,7 +1226,7 @@ public final class ChatInteraction {
     public func holdsSending() -> Bool {
         let now = ProcessInfo.processInfo.systemUptime, holds = now - editLeftAt < 1
         if holds { editLeftAt = now }
-        return holds
+        return holds || filePicks.isPending || attachmentReads.with { $0 > 0 }
     }
 
     public func invokeInitialAction(includeAuto: Bool = false, animated: Bool = true, action: ChatInitialAction? = nil) {
@@ -1692,7 +1678,6 @@ public final class ChatInteraction {
         cancelMessageWaits()
         composerUpdates.dispose()
         savesComposer = false
-        filePicks.cancel()
         invalidateDeferredSendActions()
         forwardSelection.reset()
         quickForwardAction.reset()
