@@ -322,10 +322,10 @@ public extension StoryContentContext {
 }
 
 public final class StorySubscriptionOrder {
-    private let runtime: LoomRuntime?
+    private let runtime: LoomRule?
 
     public init(document: Document?, fixedSubscriptionOrder: [EnginePeer.Id]) {
-        runtime = document.map { LoomRuntime(document: $0, trust: .app) }
+        runtime = document.map { LoomRule(document: $0, trust: .app) }
         runtime?.set("previousPeers", .list(fixedSubscriptionOrder.map { .string(String($0.toInt64())) }))
     }
 

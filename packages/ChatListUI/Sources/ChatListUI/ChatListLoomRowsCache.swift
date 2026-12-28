@@ -614,7 +614,7 @@ extension ChatListLoomRows {
             if old === new { continue }
             guard case let .chat(newItem, _, nil, newFilter, _, _, _, _, _, _, _, _) = new.entry else { return nil }
             if oldItem === newItem {
-                guard oldFilter.folderSharingId == newFilter.folderSharingId else { return nil }
+                guard oldFilter.folderId == newFilter.folderId else { return nil }
             } else {
                 guard offset > 0, old.entry.index == new.entry.index, identity(old) == identity(new) else { return nil }
             }

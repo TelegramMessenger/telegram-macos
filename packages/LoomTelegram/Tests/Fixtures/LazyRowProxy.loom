@@ -1,0 +1,9 @@
+state rows = []
+ScrollView {
+    List(spacing: 0) {
+        for row in rows key row.id {
+            if row.proxy { Rect().frame(width: 100, height: 30).id(row.id).accessibility("Review", role: "groupWithChildren", value: "Desktop") }
+            else { Rect().frame(width: 100, height: 30).id(row.id).accessibility(role: "none") }
+        }
+    }
+}.frame(width: 100, height: 100).id("scroll")

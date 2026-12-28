@@ -56,9 +56,7 @@ final class EditablePlaceholderLabel {
         }
         let origin = textFrame.origin
         inkOutset = shape == nil ? .zero : inset
-        if let shape, let metrics = shape.lines.first?.metrics, let first = shape.origins.first, let last = shape.origins.last {
-            line = (first.y - metrics.ascent.rounded(), last.y - first.y + metrics.ascent.rounded() + metrics.descent.rounded())
-        }
+        if let band = shape?.inkBand { line = band }
         view.performPresentationUpdate {
             view.frame = CGRect(origin: origin, size: shape?.size ?? .zero).insetBy(dx: -inkOutset.width, dy: -inkOutset.height)
             view.set("content", content)

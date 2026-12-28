@@ -62,8 +62,8 @@ final class EditImageCanvasBadgePlan {
         let reference: Value = [.double(referenceSize.width), .double(referenceSize.height)]
         let key = [.string(handler), reference] + arguments
         if let known = recent.with({ $0.first(where: { $0.key == key })?.plan }) { return known }
-        let runtime = LoomRuntime(document: document, libraries: .standard, trust: .app)
-        guard runtime.handle(handler, arguments + [reference]), case let .record(record) = runtime.value(of: "plan") else { preconditionFailure("Missing badge plan") }
+        let runtime = LoomRule(document: document, libraries: .standard, trust: .app)
+        guard case let .record(record)? = runtime.run(handler, arguments + [reference], reading: "plan") else { preconditionFailure("Missing badge plan") }
         let plan = EditImageCanvasBadgePlan(record)
         _ = recent.modify { Array($0.suffix(15)) + [(key, plan)] }
         return plan

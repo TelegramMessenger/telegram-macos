@@ -19,7 +19,7 @@ test "boost stats computes premium percentage, prepaid artwork and anonymous mon
         "boosterCount": 4, "loadingMore": false, "canLoadMore": false,
         "giftsAvailable": true, "link": "https://t.me/test?boost"
     ])
-    expect(element("overview").text == "Level 3 Premium Subscribers ~42 21.00% Active Boosts 15 Boosts to Level Up 10")
+    expect(element("overview").text == replace("Level 3 Premium Subscribers ~42 21.00% Active Boosts 15 Boosts to Level Up 10", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(element("prepaid.101").exists)
     expect(element("prepaid.103").exists)
     scroll(400)

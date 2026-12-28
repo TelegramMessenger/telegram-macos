@@ -113,4 +113,5 @@ protocol ChatDrawnAudioRow: ChatHistoryMessageRow {
 
 protocol ChatDrawnMediaGroup: ChatHistoryMessageRow {
     var visualCells: [ChatLoomVisualBubble.SourceCell] { get }
+    func message(at point: CGPoint) -> Message?
 }

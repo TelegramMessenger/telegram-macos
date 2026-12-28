@@ -41,19 +41,19 @@ public final class LoomSuggestionCache<Item: Equatable, Payload> {
 }
 
 public final class LoomSuggestionViewport {
-    private let runtime: LoomRuntime
+    private let runtime: LoomRule
     private var more: (() -> Void)?
     public var changed: (() -> Void)?
 
-    public init(document: Document) { runtime = LoomRuntime(document: document, trust: .app) }
+    public init(document: Document) { runtime = LoomRule(document: document, trust: .app) }
 
     public func prepare(offset: Value, overlap: Bool, continuation: Bool, more: (() -> Void)?) -> Bool {
         self.more = more
-        return runtime.handle("prepare", [offset, .bool(overlap), .bool(continuation)]) && runtime.value(of: "resetTop")?.isTruthy == true
+        return runtime.run("prepare", [offset, .bool(overlap), .bool(continuation)], reading: "resetTop")?.isTruthy == true
     }
 
     public func finish(offset: Value, heights: Value) {
-        if runtime.handle("finish", [offset, heights]), runtime.value(of: "notify")?.isTruthy == true { changed?() }
+        if runtime.run("finish", [offset, heights], reading: "notify")?.isTruthy == true { changed?() }
     }
 
     public func clear() {

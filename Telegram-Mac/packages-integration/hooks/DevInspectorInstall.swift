@@ -35,9 +35,7 @@ enum DevInspector {
 
     static func install() {
         DeveloperLoomTools.stopRecording = { LoomAgentScreens.tools?.clearRecordings() }
-        DeveloperLoomTools.inspector = {
-            (UserDefaults.standard.bool(forKey: enabledKey), UserDefaults.standard.bool(forKey: inputKey))
-        }
+        DeveloperLoomTools.inspector = { (UserDefaults.standard.bool(forKey: enabledKey), UserDefaults.standard.bool(forKey: inputKey)) }
         DeveloperLoomTools.setInspector = { enabled, input in
             UserDefaults.standard.set(enabled, forKey: enabledKey)
             UserDefaults.standard.set(enabled && input, forKey: inputKey)
@@ -138,16 +136,9 @@ enum DevInspector {
     }
 
     private static func describe(_ window: NSWindow) -> [String: Any] {
-        [
-            "id": window.windowNumber,
-            "title": window.title,
-            "class": NSStringFromClass(type(of: window)),
-            "frame": DevInspectorTree.frameArray(window.frame),
-            "content": DevInspectorTree.frameArray(window.contentView?.bounds ?? .zero),
-            "key": window.isKeyWindow,
-            "main": window.isMainWindow,
-            "scale": window.backingScaleFactor,
-        ]
+        ["id": window.windowNumber, "title": window.title, "class": NSStringFromClass(type(of: window)),
+         "frame": DevInspectorTree.frameArray(window.frame), "content": DevInspectorTree.frameArray(window.contentView?.bounds ?? .zero),
+         "key": window.isKeyWindow, "main": window.isMainWindow, "scale": window.backingScaleFactor]
     }
 
     private static func target(_ request: DevInspectorRequest) throws -> NSWindow {
@@ -179,14 +170,6 @@ enum DevInspector {
         return LoomScreenController.visible.first(where: { $0.screenId == id })?.loomView
     }
 
-    private static func screenIds() -> [ObjectIdentifier: String] {
-        var ids: [ObjectIdentifier: String] = [:]
-        for controller in LoomScreenController.visible {
-            if let view = controller.loomView, let id = controller.screenId { ids[ObjectIdentifier(view)] = id }
-        }
-        return ids
-    }
-
     private static func screens() -> [String: Any] {
         var out: [String: Any] = [:]
         if let context {
@@ -215,9 +198,21 @@ enum DevInspector {
         guard let content = window.contentView else { throw DevInspectorError.notFound("Window content") }
         let depth = min(max(request.int("depth") ?? 64, 0), 256)
         let limit = min(max(request.int("limit") ?? 2000, 1), 20000)
-        let ids = screenIds()
-        let screens = DevInspectorTree.loomViews(in: content).map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) }
+        let views = DevInspectorTree.loomViews(in: content)
+        let ids = LoomScreenController.visible.reduce(into: [ObjectIdentifier: String]()) { ids, controller in
+            if let view = controller.loomView, let id = controller.screenId { ids[ObjectIdentifier(view)] = id }
+        }
+        let screens = views.map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) }
         var out: [String: Any] = ["window": describe(window), "loom": screens]
+        if stressEnabled, let view = views.last(where: { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil }) {
+            out["offset"] = view.enclosingChatHistoryModel?.documentOffset.y
+            out["dark"] = view.theme.isDark
+            if case let .record(flights)? = view.value(of: "flights") {
+                out["flights"] = flights.reduce(into: [String: [Double]]()) { result, item in
+                    if case let .record(motion) = item.1 { result[item.0] = motion["ry"]?.asList?.compactMap(\.asFiniteDouble) }
+                }
+            }
+        }
         if request.bool("legacy") || screens.isEmpty { out["views"] = DevInspectorTree.legacy(content, depth: depth, limit: limit) }
         return out
     }
@@ -305,6 +300,9 @@ enum DevInspector {
             let peerId = try peer(String(rest[..<split]))
             let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
             context.openChat(.peer(peerId), focus: ChatFocusTarget(messageId: messageId))
+        } else if lower == "stress-photo", stressEnabled, let seed = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED"],
+                  let chat = ChatController.binding(context.bindings.rootNavigation().controller) {
+            chat.chatInteraction.showPreviewSender([URL(fileURLWithPath: seed).appendingPathComponent("photo.jpg")], true, nil)
         } else if lower == "select" {
             guard let chat = ChatController.binding(context.bindings.rootNavigation().controller) else { throw DevInspectorError("no_chat", "Open a chat before toggling message selection.") }
             chat.toggleSelection()
@@ -364,12 +362,17 @@ enum DevInspector {
     private static func click(_ request: DevInspectorRequest) throws {
         try refuseHidden()
         let window = try target(request)
-        let location = try point(request, in: window)
+        var location = try point(request, in: window)
         let right = request.string("button") == "right"
+        let gesture = request.string("gesture")
+        var events: [NSEvent.EventType] = right ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
+        if gesture == "drag" { events.insert(right ? .rightMouseDragged : .leftMouseDragged, at: 1) }
+        if gesture == "hover" { events = [.mouseMoved] }
         let count = min(max(request.int("count") ?? 1, 1), 3)
         let flags = modifiers(request.string("modifiers") ?? "")
         for click in 1 ... count {
-            for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
+            for type in events {
+                if type == .leftMouseDragged || type == .rightMouseDragged { location.x += 1 }
                 guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: click, pressure: 1) else { continue }
                 if LoomHeadless.enabled { window.sendEvent(event) } else { Platform.current.input.postEvent(event, atStart: false) }
             }
@@ -428,14 +431,11 @@ enum DevInspector {
         guard let event = NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)?.cgEvent?.copy(),
               let pixel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: 0, wheel3: 0) else { return nil }
         event.type = .scrollWheel
-        for field in [CGEventField.scrollWheelEventIsContinuous, .scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2] {
+        for field in [CGEventField.scrollWheelEventIsContinuous, .scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2] {
             event.setIntegerValueField(field, value: pixel.getIntegerValueField(field))
         }
         for field in [CGEventField.scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2] {
             event.setDoubleValueField(field, value: pixel.getDoubleValueField(field))
-        }
-        for field in [CGEventField.scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2] {
-            event.setIntegerValueField(field, value: pixel.getIntegerValueField(field))
         }
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)

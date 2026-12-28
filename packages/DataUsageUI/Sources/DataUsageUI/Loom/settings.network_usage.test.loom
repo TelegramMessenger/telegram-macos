@@ -1,3 +1,7 @@
+test "the share of a category takes the decimal mark of the region" {
+    expect(badge(["id": "photos", "count": 1, "size": "1 KB"], 8)[0].text == replace("12.50%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}
+
 test "each network category uses the particle of its storage category" {
     set(chartParticles: true)
     expect(pieItem(["id": "messages", "count": 1, "size": "1 B"], 1).particle == "icon.storageUsage.particle.other")

@@ -61,15 +61,15 @@ struct NewsPostFeedbackState: Equatable {
     }
 }
 
-final class NewsFeedInteractionDriver: LoomRuntimeDelegate {
-    private let runtime: LoomRuntime
+final class NewsFeedInteractionDriver {
+    private let runtime: LoomRule
     private weak var model: NewsFeedModel?
 
     init?(model: NewsFeedModel) {
         guard let document = NewsPostFeedbackState.document else { return nil }
         self.model = model
-        runtime = LoomRuntime(document: document, trust: .app)
-        runtime.delegate = self
+        runtime = LoomRule(document: document, trust: .app)
+        runtime.onEmit = { [weak self] in self?.receive($0, $1) }
     }
 
     func reveal(_ post: String, instant: Bool) {
@@ -93,7 +93,7 @@ final class NewsFeedInteractionDriver: LoomRuntimeDelegate {
                                             .list(selected.map { .int(Int($0)) })])
     }
 
-    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+    private func receive(_ name: String, _ args: [Value]) {
         guard let model else { return }
         switch name {
         case "applyFeedback":
@@ -114,6 +114,4 @@ final class NewsFeedInteractionDriver: LoomRuntimeDelegate {
             break
         }
     }
-
-    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 }

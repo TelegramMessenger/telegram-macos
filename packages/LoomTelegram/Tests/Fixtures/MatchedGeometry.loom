@@ -1,0 +1,5 @@
+state a = true
+VStack(spacing: 0, alignment: .leading) {
+    Button("go") { withAnimation(0.3) { a.toggle() } }.id("go")
+    if a { Rect().frame(width: 20, height: 20).matched("m").id("small") } else { Rect().frame(width: 80, height: 40).padding(leading: 100).matched("m").id("large") }
+}

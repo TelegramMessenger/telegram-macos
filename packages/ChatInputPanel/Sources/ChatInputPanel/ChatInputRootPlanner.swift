@@ -2,15 +2,14 @@ import Foundation
 import LoomCore
 import LoomUI
 
-final class ChatInputRootPlanner: LoomRuntimeDelegate {
+final class ChatInputRootPlanner {
     static let shared = ChatInputRootPlanner()
 
     private let language = ChatInputPlannerEnvironment()
-    private lazy var standalone: LoomRuntime? = {
+    private lazy var standalone: LoomRule? = {
         guard let document = ChatInputDocumentKinds.document("chat.screen") else { return nil }
-        let runtime = LoomRuntime(document: document, libraries: .standard, trust: .app)
-        runtime.environment = language
-        runtime.delegate = self
+        let runtime = LoomRule(document: document, environment: language, libraries: .standard, trust: .app)
+        runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         return runtime
     }()
     private var result: LoomRecord?
@@ -21,13 +20,8 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
         if name == "composerResult", case let .record(record)? = args.first { result = record }
     }
 
-    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { receive(name, args) }
-
-    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
-    func loomRuntimeWillScheduleActions(_: LoomRuntime) {}
-
     private struct CachedPlan {
-        weak var runtime: (any LoomStateSession)?
+        weak var runtime: AnyObject?
         let args: [Value]
         let fonts: Int?
         let output: LoomRecord
@@ -36,11 +30,12 @@ final class ChatInputRootPlanner: LoomRuntimeDelegate {
     private var geometry: [String: CachedPlan] = [:]
 
     func resolve(_ name: String, _ args: [Value], document: ChatInputDocumentHost?, theme: LoomTheme? = nil, cache: Bool = true) -> LoomRecord {
-        guard let runtime = document?.planningRuntime ?? standalone else { return LoomRecord() }
+        let hosted = document?.planningRuntime
+        guard let runtime = (hosted as AnyObject?) ?? standalone else { return LoomRecord() }
         if cache, let last = geometry[name], last.runtime === runtime, last.args == args, last.fonts == theme?.identity { return last.output }
         language.theme = theme
         result = nil
-        if !runtime.handle(name, args, directInput: false), runtime !== standalone { standalone?.handle(name, args) }
+        if hosted?.handle(name, args, directInput: false) != true { standalone?.handle(name, args) }
         guard let output = result else { return LoomRecord() }
         result = nil
         if cache { geometry[name] = CachedPlan(runtime: runtime, args: args, fonts: theme?.identity, output: output) }

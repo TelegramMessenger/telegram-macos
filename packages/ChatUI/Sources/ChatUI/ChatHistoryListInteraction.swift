@@ -89,11 +89,9 @@ extension ChatLoomHistoryList: LoomListHost {
     }
 
     func realizedRow(at local: CGPoint) -> (key: Int, rect: CGRect)? {
-        guard root.window != nil, root.bounds.contains(local) else { return nil }
-        for row in root.renderedRows(presentation: true) where row.rect.contains(local) {
-            if let key = row.key.asInt, positions[key] != nil { return (key, row.rect) }
-        }
-        return nil
+        guard root.window != nil, root.bounds.contains(local), let row = root.renderedRow(at: local, within: "history"),
+              let key = row.key.asInt, positions[key] != nil else { return nil }
+        return (key, row.rect)
     }
 
     struct DrawnContent {

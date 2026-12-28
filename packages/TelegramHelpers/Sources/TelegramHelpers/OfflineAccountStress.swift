@@ -7,8 +7,7 @@ import TelegramCore
 
 extension OfflineAccountSeed {
     public static func stressPlaying(_ id: MessageId) -> Bool {
-        guard let chat = StressChat.current else { return false }
-        return chat.peers.contains(id.peerId)
+        StressChat.current?.peers.contains(id.peerId) == true
     }
 
     public static func startStressVoice(_ id: MessageId) -> Bool {
@@ -118,8 +117,7 @@ extension OfflineAccountSeed {
         let authors = (0 ..< 12).map { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64($0) + 7_771_000)) }
         let epoch = Int32(Date().timeIntervalSince1970)
         let plan: Plan
-        let rate: Int
-        let count: Int
+        let rate, count: Int
 
         init(_ plan: Plan, count: Int, rate: Int) {
             self.plan = plan
@@ -403,9 +401,11 @@ extension OfflineAccountSeed {
             Self.ticker.set((accounts.states |> mapToSignal { [self] state -> Signal<Void, NoError> in
                 guard let account = state.primary, account.peerId == selfId else { return .complete() }
                 return Signal { [self] _ in
+                    let gate = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_GATE"]
                     var tick = 0
                     let pending = Atomic(value: false)
                     let timer = SwiftSignalKit.Timer(timeout: 1.0 / Double(rate), repeat: true, completion: { [self] in
+                        if let gate, !FileManager.default.fileExists(atPath: gate) { return }
                         guard !pending.swap(true) else { return }
                         tick += 1
                         let step = tick

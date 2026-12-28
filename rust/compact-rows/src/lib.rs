@@ -2,6 +2,7 @@
 
 mod card;
 mod stream;
+pub use stream::map_prefix;
 
 pub use card::{Card, CardKind, Measurement};
 pub use stream::{Range, Refusal, Reveal, Tracks, Window};

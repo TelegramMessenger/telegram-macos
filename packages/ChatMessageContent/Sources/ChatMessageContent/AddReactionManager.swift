@@ -197,8 +197,8 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
     }
 
-    fileprivate final class Cells: LoomRuntimeDelegate {
-        let session: any LoomStateSession
+    fileprivate final class Cells {
+        let session: LoomRule
         var styles: [Value] = []
         var values: [Int: ReactionInk] = [:]
         var pendingAppear: Set<Int> = []
@@ -243,9 +243,8 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                 "lite": .bool(isLite(.blur)),
                 "canAddLarge": .bool(false),
             ]
-            let runtime = LoomRuntime(document: ContextAddReactionsListView.stripDocument, initialState: ["items": .list(items), "compact": .bool(compact), "liteEmoji": .bool(context.isLite(.emoji))], trust: .app)
-            session = runtime
-            runtime.delegate = self
+            session = LoomRule(document: ContextAddReactionsListView.stripDocument, initialState: ["items": .list(items), "compact": .bool(compact), "liteEmoji": .bool(context.isLite(.emoji))], trust: .app)
+            session.onEmit = { [weak self] in self?.receive($0, $1) }
             session.handle("preparePlayers")
         }
 
@@ -317,10 +316,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             }
         }
 
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
-        func loomRuntimeWillScheduleActions(_: LoomRuntime) {}
-
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+        private func receive(_ name: String, _ args: [Value]) {
             if name == "players" {
                 styles = args.first?.asList ?? []
                 return
@@ -361,7 +357,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
 
     private static let panelDocument = document("chat.reactions.panel")
     private static let stripDocument = document("chat.reactions.strip")
-    private static let sizing = LoomRuntime(document: stripDocument, trust: .app)
+    private static let sizing = LoomRule(document: stripDocument, trust: .app)
     private let screen: LoomEmbeddedScreen?
     private let cells: Cells
     private let usesGlass: Bool
@@ -578,8 +574,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 
     public static func width(for count: Int, maxCount: Int = .max, allowToAll: Bool = true) -> CGFloat {
-        sizing.handle("widthFor", [.int(count), maxCount == .max ? .null : .int(maxCount), .bool(allowToAll)])
-        return sizing.value(of: "outputWidth")?.asDouble ?? 0
+        sizing.run("widthFor", [.int(count), maxCount == .max ? .null : .int(maxCount), .bool(allowToAll)], reading: "outputWidth")?.asDouble ?? 0
     }
 
     private static func rect(_ value: Value?) -> CGRect {

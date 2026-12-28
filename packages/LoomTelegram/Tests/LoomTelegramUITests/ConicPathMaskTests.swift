@@ -49,7 +49,7 @@ extension ConicPathMaskTests {
         let view = try makeView("""
         ZStack {
             Rect().frame(width: 40, height: 40).gradient(colors: ["#ff0000", "#0000ff"], stops: [0, 1]).id("axial")
-            Rect().frame(width: 40, height: 40).mask("circle").id("circle")
+            Rect().frame(width: 40, height: 40).background(.accent).mask("circle").id("circle")
         }
         """)
         let axial = try renderedGradient(view, "axial")
@@ -148,7 +148,7 @@ extension ConicPathMaskTests {
         let view = try makeView("""
         ZStack {
             Rect().frame(width: 100, height: 40).background("#ff0000").mask(path: "M10 10 L90 10", stroke: 2, cap: "round").keyframes(path: ["M10 10 L90 10", "M10 14 L90 6", "M10 10 L90 10"], lineWidth: [2, 4, 2], opacity: [0.2, 0.6, 0.2], duration: 1.35, repeat: true).id("ripple")
-            Rect().frame(width: 100, height: 40).mask(path: "M10 10 L90 10", stroke: 2).keyframes(path: ["M10 10 L90 10", "M10 10 L50 20 L90 10"], duration: 1).id("jump")
+            Rect().frame(width: 100, height: 40).background(.accent).mask(path: "M10 10 L90 10", stroke: 2).keyframes(path: ["M10 10 L90 10", "M10 10 L50 20 L90 10"], duration: 1).id("jump")
         }
         """)
         let m = try mask(view, "ripple")
@@ -160,7 +160,7 @@ extension ConicPathMaskTests {
         let width = try XCTUnwrap(m.animation(forKey: "loom.kf.lineWidth") as? CAKeyframeAnimation)
         XCTAssertEqual(width.keyPath, "lineWidth")
         XCTAssertEqual(width.values as? [NSNumber], [2, 4, 2])
-        XCTAssertNotNil(try XCTUnwrap(view.attachmentLayer(id: "ripple")).animation(forKey: "loom.kf.opacity"))
+        XCTAssertNotNil(try XCTUnwrap(paintLayers(view, "ripple").first { $0.animation(forKey: "opacity") != nil }).animation(forKey: "opacity"))
         let jump = try XCTUnwrap(try mask(view, "jump").animation(forKey: "loom.kf.path") as? CAKeyframeAnimation)
         XCTAssertEqual(jump.calculationMode, .discrete)
     }
@@ -169,7 +169,7 @@ extension ConicPathMaskTests {
         let view = try makeView("""
         state w = 2
         ZStack {
-            Rect().frame(width: 100, height: 40).mask(path: "M10 10 L90 10", stroke: w).keyframes(path: ["M10 10 L90 10", "M10 14 L90 6"], duration: 1, repeat: true).id("m")
+            Rect().frame(width: 100, height: 40).background(.accent).mask(path: "M10 10 L90 10", stroke: w).keyframes(path: ["M10 10 L90 10", "M10 14 L90 6"], duration: 1, repeat: true).id("m")
         }
         """)
         let before = try mask(view, "m")
@@ -204,7 +204,7 @@ extension ConicPathMaskTests {
     func testInactiveWindowsPauseEndlessMaskTracks() throws {
         let view = try makeView("""
         ZStack {
-            Rect().frame(width: 100, height: 40).mask(path: "M10 10 L90 10", stroke: 2).keyframes(path: ["M10 10 L90 10", "M10 14 L90 6"], duration: 1, repeat: true).id("m")
+            Rect().frame(width: 100, height: 40).background(.accent).mask(path: "M10 10 L90 10", stroke: 2).keyframes(path: ["M10 10 L90 10", "M10 14 L90 6"], duration: 1, repeat: true).id("m")
         }
         """, window: true)
         let m = try mask(view, "m")

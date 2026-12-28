@@ -10,6 +10,7 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaResources
+import TelegramMedia
 import LoomCore
 import LoomUI
 
@@ -19,7 +20,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
     private var topic: LoomAnimatedEmoji?
     private var topicId: Int64?
     private var topicFades = 0
-    private var ringShown: Bool?
+    private var ringShown: Bool?, videoPeer: Peer?
     private(set) var drawsAvatar = false
     private(set) var statusPeer: Peer?
     private var published: LoomRecord?
@@ -52,6 +53,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
 
     override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
         switch element.image {
+        case let name where name.hasPrefix("title:video:"): return videoPeer.map { LoomMediaPlayerLayer(context: chatInteraction.interactionContext, peer: $0) }
         case "title:left": return left
         case "title:right": return right
         case let name where name.hasPrefix("title:topic:"): return topic
@@ -318,9 +320,9 @@ extension ChatHeaderTitleLoomView {
     }
 
     private func avatarValue(_ input: ChatHeaderTitlePartsInput, parts: ChatHeaderTitlePartsImages) -> Value {
+        videoPeer = nil
         guard let source = input.avatar else {
-            drawsAvatar = false
-            ringShown = nil
+            (drawsAvatar, ringShown) = (false, nil)
             return ChatHeaderTitleParts.emptyAvatar
         }
         drawsAvatar = true
@@ -333,23 +335,21 @@ extension ChatHeaderTitleLoomView {
             fields["liveW"] = .double(Double(liveSize.width))
             fields["liveH"] = .double(Double(liveSize.height))
         }
-        if input.avatarHidden {
-            ringShown = nil
-            fields["mode"] = .string("none")
-            return .record(LoomRecord(fields))
-        }
+        fields["mode"] = .string(input.avatarHidden ? "none" : "drawn")
+        if input.avatarHidden { ringShown = nil; return .record(LoomRecord(fields)) }
         let story = input.story.flatMap { $0.items.isEmpty ? nil : $0 }
         let inset: CGFloat = story != nil ? 3 : 0
         let side = size - inset * 2
-        let image: String
         switch source {
         case let .peer(spec):
-            image = parts.avatar(spec)
+            fields["image"] = .string(parts.avatar(spec))
+            if spec.peer.hasVideo && !chatInteraction.interactionContext.isLite(.animations) {
+                videoPeer = spec.peer
+                fields["video"] = .string(String(spec.peer.id.toInt64()))
+            }
         case let .icon(kind):
-            image = ChatHeaderTitlePartsImages.icon(kind, side: size)
+            fields["image"] = .string(ChatHeaderTitlePartsImages.icon(kind, side: size))
         }
-        fields["mode"] = .string("drawn")
-        fields["image"] = .string(image)
         fields["side"] = .double(Double(side))
         fields["inset"] = .double(Double(inset))
         let appear = ringShown == false && story != nil

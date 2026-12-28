@@ -158,43 +158,42 @@ public struct ChatTextSpans {
             }
         }
         guard case let .embedded(media)? = emoji, !placed.isEmpty else { return (source, rest, syntax, []) }
-        placed.sort { $0.lower < $1.lower }
-        var kept: [(lower: Int, upper: Int, fileId: Int64)] = []
-        for item in placed where kept.last.map({ $0.upper <= item.lower }) ?? true { kept.append(item) }
-        let width = (clown as NSString).length
-        func mapped(_ position: Int) -> Int {
-            var shift = 0
-            for item in kept {
-                if position >= item.upper {
-                    shift += width - (item.upper - item.lower)
-                } else if position > item.lower {
-                    return item.upper + shift + width - (item.upper - item.lower)
-                } else {
-                    break
-                }
-            }
-            return position + shift
+        var mapped = [Int64](repeating: 0, count: 1 + placed.count * 3 + (rest.count + syntax.count) * 2)
+        if placed.count == 1 {
+            let item = placed[0], delta = 2 - (placed[0].upper - placed[0].lower)
+            func map(_ position: Int) -> Int64 { let p = min(max(0, position), length); return Int64(p <= item.lower ? p : p < item.upper ? item.lower + 2 : p + delta) }
+            mapped[0] = 1; mapped[2] = Int64(item.lower); mapped[3] = Int64(item.lower + 2)
+            for (index, entity) in rest.enumerated() { let start = 4 + index * 2; mapped[start] = map(entity.range.lowerBound); mapped[start + 1] = max(mapped[start], map(entity.range.upperBound)) }
+            for (index, span) in syntax.enumerated() { let start = 4 + (rest.count + index) * 2; mapped[start] = map(span.range.location); mapped[start + 1] = max(mapped[start], map(NSMaxRange(span.range))) }
+        } else {
+            var input = [Int64(placed.count)]
+            input.reserveCapacity(mapped.count - placed.count)
+            for item in placed { input.append(Int64(item.lower)); input.append(Int64(item.upper)) }
+            for item in rest { input.append(Int64(item.range.lowerBound)); input.append(Int64(item.range.upperBound)) }
+            for item in syntax { input.append(Int64(item.range.location)); input.append(Int64(NSMaxRange(item.range))) }
+            guard telegram_text_emoji_ranges(UInt64(length), input, input.count * 8, &mapped, mapped.count * 8) == TELEGRAM_RUST_DONE else { return nil }
         }
+        let width = (clown as NSString).length
         var string = ""
         var cursor = 0
         var emojis: [Emoji] = []
-        for item in kept {
+        for index in 0..<Int(mapped[0]) {
+            let item = placed[Int(mapped[1 + 3 * index])]
             string += text.substring(with: NSRange(location: cursor, length: item.lower - cursor))
             let file = media[MediaId(namespace: Namespaces.Media.CloudFile, id: item.fileId)] as? TelegramMediaFile
-            emojis.append(Emoji(range: NSRange(location: mapped(item.lower), length: width), fileId: item.fileId, file: file,
+            emojis.append(Emoji(range: NSRange(location: Int(mapped[2 + 3 * index]), length: width), fileId: item.fileId, file: file,
                                 text: text.substring(with: NSRange(location: item.lower, length: item.upper - item.lower))))
             string += clown
             cursor = item.upper
         }
         string += text.substring(with: NSRange(location: cursor, length: length - cursor))
-        let remapped = rest.map { entity -> MessageTextEntity in
-            let lower = mapped(min(max(0, entity.range.lowerBound), length))
-            let upper = max(lower, mapped(min(max(0, entity.range.upperBound), length)))
-            return MessageTextEntity(range: lower ..< upper, type: entity.type)
+        let offset = 1 + placed.count * 3
+        let remapped = rest.enumerated().map { index, entity in
+            let start = offset + index * 2
+            return MessageTextEntity(range: Int(mapped[start])..<Int(mapped[start + 1]), type: entity.type)
         }
-        let shifted = syntax.compactMap { item -> (range: NSRange, color: PlatformColor)? in
-            let lower = mapped(min(max(0, item.range.location), length))
-            let upper = mapped(min(max(0, NSMaxRange(item.range)), length))
+        let shifted = syntax.enumerated().compactMap { index, item -> (range: NSRange, color: PlatformColor)? in
+            let start = offset + (rest.count + index) * 2, lower = Int(mapped[start]), upper = Int(mapped[start + 1])
             return upper > lower ? (NSRange(location: lower, length: upper - lower), item.color) : nil
         }
         return (string, remapped, shifted, emojis)

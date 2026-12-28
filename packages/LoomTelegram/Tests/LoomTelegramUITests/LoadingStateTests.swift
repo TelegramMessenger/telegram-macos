@@ -17,8 +17,8 @@ final class LoadingStateTests: WindowTestCase {
         return r
     }
 
-    func spinnerLayer(_ view: LoomView) -> SpinnerLayer? {
-        elements(view, .spinner).first?.renderObject as? SpinnerLayer
+    func spinnerLayer(_ view: LoomView) -> CALayer? {
+        elements(view, .spinner).first.flatMap { view.attachmentLayer(for: $0) }
     }
 
     func alpha(_ image: CGImage, _ x: Int, _ y: Int) -> Int {
@@ -48,7 +48,7 @@ final class LoadingStateTests: WindowTestCase {
         XCTAssertEqual(layer.bounds.size, CGSize(width: 20, height: 20))
         let element = try XCTUnwrap(elements(view, .spinner).first)
         XCTAssertEqual(element.frame.height, 22)
-        XCTAssertEqual(layer.position.y, element.frame.minY + 10)
+        XCTAssertEqual(layer.frame.midY, element.frame.minY + 10)
         let spin = try XCTUnwrap(layer.animation(forKey: "spin") as? CAKeyframeAnimation)
         XCTAssertEqual(spin.keyPath, "contents")
         XCTAssertEqual(spin.values?.count, 12)
@@ -77,30 +77,27 @@ final class LoadingStateTests: WindowTestCase {
         VStack { if on { Spinner() } }
         """)
         let layer = try XCTUnwrap(spinnerLayer(view))
+        _ = mountTestView(view, windows: &windows)
+        view.pausesWhenInactive = true
+        XCTAssertEqual(layer.speed, 0)
         view.setAndUpdate("on", .bool(false))
+        XCTAssertEqual(layer.speed, 1)
+        XCTAssertFalse(view.inactivePausedLayers.contains(layer))
         XCTAssertNil(layer.superlayer)
         XCTAssertNil(layer.contents)
         XCTAssertNil(layer.animation(forKey: "spin"))
     }
 
     func testRowLoadingIsCentredAtTheTrailingInset() throws {
-        let view = try makeView("""
-        Screen {
-            Card {
-                Row(id: "a") { RowTitle(text: "Loading"); Spacer(); RowLoading() }
-                RowSeparator()
-                Row(id: "b", height: 48) { RowTitleDesc(title: "Title", desc: "Desc"); Spacer(); RowLoading() }
-            }
-        }
-        """)
+        let view = try makeView(uiFixture("loading-accessories"))
         let spinners = elements(view, .spinner)
         XCTAssertEqual(spinners.count, 2)
         let rows = elements(view, .hstack).filter { $0.style.minHeight != nil }
         XCTAssertEqual(rows.count, 2)
         for (spinner, row) in zip(spinners, rows) {
-            let layer = try XCTUnwrap(spinner.renderObject as? SpinnerLayer)
-            let frame = try XCTUnwrap(view.renderer.layerFrameInRoot(spinner))
-            let rowFrame = try XCTUnwrap(view.renderer.layerFrameInRoot(row))
+            let layer = try XCTUnwrap(view.attachmentLayer(for: spinner))
+            let frame = try XCTUnwrap(view.attachmentLayer(for: spinner).map { $0.convert($0.bounds, to: view.layer) })
+            let rowFrame = try XCTUnwrap(view.pageRect(id: row.style.id))
             XCTAssertEqual(layer.bounds.size, CGSize(width: 20, height: 20))
             XCTAssertEqual(frame.maxX, 400 - 20 - 14)
             XCTAssertEqual(frame.minY - rowFrame.minY, ((rowFrame.height - 20) / 2).rounded(.down))
@@ -140,7 +137,7 @@ final class LoadingStateTests: WindowTestCase {
     func testLoadingStateCentresA35ptSpinner() throws {
         let view = try makeView("FillScreen { LoadingState() }")
         let spinner = try XCTUnwrap(elements(view, .spinner).first)
-        let frame = try XCTUnwrap(view.renderer.layerFrameInRoot(spinner))
+        let frame = try XCTUnwrap(view.attachmentLayer(for: spinner).map { $0.convert($0.bounds, to: view.layer) })
         XCTAssertEqual(frame, CGRect(x: 183, y: 283, width: 35, height: 35))
         XCTAssertEqual(view.firstScroll()?.contentSize.height, 620)
         let whole = try makeView("FillScreen(bottom: 0) { LoadingState() }")
@@ -152,17 +149,17 @@ final class LoadingStateTests: WindowTestCase {
         state loading = false
         Screen { Card { Row(id: "en") { RowTitle(text: "English"); Spacer(); if loading { RowLoading() } else { RowCheck(on: true) } } } }
         """)
-        let check = try XCTUnwrap(elements(view, .image).first?.renderObject as? CALayer)
+        let check = try XCTUnwrap(elements(view, .image).first.flatMap { view.attachmentLayer(for: $0) })
         view.setAndUpdate("loading", .bool(true))
         XCTAssertNil(check.superlayer)
         XCTAssertNil(check.animation(forKey: "retire"))
-        let spinner = try XCTUnwrap(spinnerLayer(view))
+        let spinner = try XCTUnwrap(paintLayers(view, "en").first { $0.animation(forKey: "spin") != nil })
         XCTAssertNotNil(spinner.superlayer)
         XCTAssertNil(spinner.animation(forKey: "appear"))
         view.setAndUpdate("loading", .bool(false))
         XCTAssertNil(spinner.superlayer)
         XCTAssertNil(spinner.animation(forKey: "spin"))
-        XCTAssertNotNil((elements(view, .image).first?.renderObject as? CALayer)?.superlayer)
+        XCTAssertNotNil((elements(view, .image).first.flatMap { view.attachmentLayer(for: $0) })?.superlayer)
     }
 
     func testPickingAnotherCheckRowMovesTheCheckWithoutAFade() throws {
@@ -171,23 +168,24 @@ final class LoadingStateTests: WindowTestCase {
         Screen { Card { Row(id: "a") { RowTitle(text: "Default"); Spacer(); RowCheck(on: picked == "a") }; RowSeparator(); Row(id: "b") { RowTitle(text: "Note"); Spacer(); RowCheck(on: picked == "b") } } }
         """)
         view.structuralAnimation = 0.2
-        func checks() -> [Element] { elements(view, .image).filter { !$0.style.hidden } }
+        func checks() -> [Element] { elements(view, .image).filter { view.attachmentLayer(for: $0) != nil } }
         let old = try XCTUnwrap(checks().first)
-        let oldLayer = try XCTUnwrap(old.renderObject as? CALayer)
-        let oldFrame = try XCTUnwrap(view.renderer.layerFrameInRoot(old))
+        let oldLayer = try XCTUnwrap(view.attachmentLayer(for: old))
+        let oldFrame = try XCTUnwrap(view.attachmentLayer(for: old).map { $0.convert($0.bounds, to: view.layer) })
         let live = view.metrics.liveLayers
         view.setAndUpdate("picked", .string("b"))
         XCTAssertFalse(view.hasPendingUpdate)
-        XCTAssertNil(old.renderObject, "the old check goes in the same commit")
+        XCTAssertNil(view.attachmentLayer(for: old), "the old check goes in the same commit")
         XCTAssertNil(oldLayer.animation(forKey: "retire"))
         let now = try XCTUnwrap(checks().first)
         XCTAssertEqual(checks().count, 1)
+        XCTAssertEqual(view.elements(where: { $0.kind == .image && !$0.style.hidden }).count, 1)
         XCTAssertFalse(now === old)
-        let layer = try XCTUnwrap(now.renderObject as? CALayer)
+        let layer = try XCTUnwrap(view.attachmentLayer(for: now))
         XCTAssertNotNil(layer.superlayer)
         XCTAssertTrue(oldLayer.superlayer == nil || oldLayer === layer)
         XCTAssertNil(layer.animation(forKey: "appear"), "legacy sets nextView.isHidden without animating")
-        let frame = try XCTUnwrap(view.renderer.layerFrameInRoot(now))
+        let frame = try XCTUnwrap(view.attachmentLayer(for: now).map { $0.convert($0.bounds, to: view.layer) })
         XCTAssertEqual(frame.minX, oldFrame.minX)
         XCTAssertEqual(frame.size, oldFrame.size)
         XCTAssertEqual(frame.minY - oldFrame.minY, 41)
@@ -204,7 +202,7 @@ final class LoadingStateTests: WindowTestCase {
     func testLoadingRowCentresItsSpinner() throws {
         let view = try makeView("Screen { SectionGap(); Card { LoadingRow() } }")
         let spinner = try XCTUnwrap(elements(view, .spinner).first)
-        let frame = try XCTUnwrap(view.renderer.layerFrameInRoot(spinner))
+        let frame = try XCTUnwrap(view.attachmentLayer(for: spinner).map { $0.convert($0.bounds, to: view.layer) })
         XCTAssertEqual(frame, CGRect(x: 190, y: 20 + 11, width: 20, height: 20))
         XCTAssertEqual(view.firstScroll()?.layoutChildren.first?.layoutChildren[1].frame.height, 42)
     }

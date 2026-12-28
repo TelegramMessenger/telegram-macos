@@ -26,6 +26,10 @@ func gramAmount(nanotons, decimalSeparator, groupingSeparator, precision) {
 
 func decimalSeparator() = substring(formatUnits(15, 1), 1, 2)
 
+func decimal(value, digits) = replace(fixed(value, digits), ".", decimalSeparator())
+
+func percent(fraction, digits) = decimal(fraction * 100.0, digits) + "%"
+
 func ton(nanotons, digits) = formatUnits(nanotons, 9, digits)
 
 func stars(value, nanos) {

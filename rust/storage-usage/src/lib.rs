@@ -99,10 +99,11 @@ pub fn page(messages: &[Message], tab: Kind, show_chats: bool, cleared: bool) ->
             }
         }
     }
-    rows.sort_unstable_by(|&a, &b| {
-        let (a, b) = (&messages[a], &messages[b]);
-        b.bytes.cmp(&a.bytes).then_with(|| b.id.cmp(&a.id))
-    });
+    if let Some(ordered) = order_rows(rows.iter().copied(), |i| messages[i].bytes.unwrap(), |i| messages[i].id) {
+        rows = ordered.into_iter().map(|key| key as u32 as usize).collect();
+    } else {
+        rows.sort_by(|&a, &b| messages[b].bytes.cmp(&messages[a].bytes).then_with(|| messages[b].id.cmp(&messages[a].id)));
+    }
     let tabs = [Kind::Media, Kind::Files, Kind::Music, Kind::Voice]
         .into_iter()
         .filter(|&kind| present[kind as usize])
@@ -112,4 +113,75 @@ pub fn page(messages: &[Message], tab: Kind, show_chats: bool, cleared: bool) ->
         tabs,
         rows,
     }
+}
+
+
+fn order_rows(
+    indices: impl Iterator<Item = usize>,
+    bytes: impl Fn(usize) -> i64,
+    id: impl Fn(usize) -> MessageId,
+) -> Option<Vec<u128>> {
+    let mut keys: Vec<u128> = indices.map(|i| {
+        let index = u32::try_from(i).ok()?;
+        let key = (i64::MAX as u64).wrapping_sub(bytes(i) as u64);
+        Some((u128::from(key) << 32) | u128::from(index))
+    }).collect::<Option<_>>()?;
+    if keys.len() < 1024 {
+        keys.sort_unstable();
+    } else {
+        let first = keys[0] >> 32;
+        let diff = keys.iter().fold(0, |diff, key| diff | ((key >> 32) ^ first));
+        let mut scratch = vec![0; keys.len()];
+        for byte in 0..8 {
+            let shift = 32 + 8 * byte;
+            if (diff >> (8 * byte)) & 255 == 0 { continue; }
+            let mut offsets = [0usize; 256];
+            for key in &keys { offsets[((key >> shift) & 255) as usize] += 1; }
+            let mut offset = 0;
+            for count in &mut offsets { let next = offset + *count; *count = offset; offset = next; }
+            for &key in &keys {
+                let bucket = ((key >> shift) & 255) as usize;
+                scratch[offsets[bucket]] = key;
+                offsets[bucket] += 1;
+            }
+            std::mem::swap(&mut keys, &mut scratch);
+        }
+    }
+    let mut i = 0;
+    while i < keys.len() {
+        let start = i;
+        let key = keys[i] >> 32;
+        i += 1;
+        while i < keys.len() && keys[i] >> 32 == key { i += 1; }
+        if i - start > 1 {
+            keys[start..i].sort_unstable_by_key(|&key| {
+                let index = key as u32 as usize;
+                (std::cmp::Reverse(id(index)), index)
+            });
+        }
+    }
+    Some(keys)
+}
+
+pub fn row_order_wire(input: &[u8], output: &mut [u8]) -> bool {
+    if input.len() % 24 != 0 || output.len() != input.len() / 24 * 4 { return false; }
+    let count = input.len() / 24;
+    let read = |row: usize, column: usize| {
+        let start = row * 24 + column * 8;
+        u64::from_le_bytes(input[start..start + 8].try_into().unwrap())
+    };
+    const ID_MASK: u64 = (1 << 57) - 1;
+    const BIAS: i64 = 1 << 55;
+    if (0..count).any(|i| {
+        let peer = read(i, 2);
+        peer >> 57 > 7 || peer & ID_MASK == 0 || peer & ID_MASK > ((1 << 56) - 1 + BIAS as u64)
+    }) { return false; }
+    let Some(rows) = order_rows(0..count, |i| read(i, 0) as i64, |i| {
+        let msg = read(i, 1);
+        let peer = read(i, 2);
+        MessageId { namespace: (msg >> 32) as i32, id: msg as i32,
+            peer_namespace: (peer >> 57) as i32, peer_id: (peer & ID_MASK) as i64 - BIAS }
+    }) else { return false; };
+    for (out, i) in output.chunks_exact_mut(4).zip(rows) { out.copy_from_slice(&(i as u32).to_le_bytes()); }
+    true
 }

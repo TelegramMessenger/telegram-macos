@@ -1,0 +1,4 @@
+ZStack {
+    ZStack { Media("badge").frame(width: 20, height: 20).id("m") }.frame(width: 120, height: 40).glass(radius: 16, interactive: true).id("pill")
+    Media("other").frame(width: 20, height: 20).id("other")
+}

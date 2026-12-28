@@ -232,7 +232,7 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
                 })
             case "folder":
                 guard let filterId = ChatListRowMenu.argument(id)?.asInt,
-                      let folder = folderFilters.first(where: { $0.folderSharingId == filterId }) else { return }
+                      let folder = folderFilters.first(where: { $0.folderId == filterId }) else { return }
                 let isIncluded = searchPeerFolderContains(folder, peer: peer, state: snapshot.folders)
                 applySearchPeerFolderClickUpdate(context: context, filterId: Int32(clamping: filterId), isIncluded: isIncluded, stateSignal: freshFolderState)
             case "remove":
@@ -257,7 +257,7 @@ func updateChatListFolder(context: any AccountContextProtocol, filterId: @escapi
     let result = Atomic<SearchPeerFolderUpdate>(value: .unchanged)
     return context.engine.peers.updateChatListFiltersInteractively { filters in
         guard canUpdate(),
-              let index = filters.firstIndex(where: { $0.folderSharingId == filterId() }) else { return filters }
+              let index = filters.firstIndex(where: { $0.folderId == filterId() }) else { return filters }
         let change = update(filters[index])
         _ = result.swap(change)
         guard case let .updated(data) = change else { return filters }

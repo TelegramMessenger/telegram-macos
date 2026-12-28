@@ -1,0 +1,52 @@
+import Foundation
+import InputDataUI
+import LoomCore
+import Postbox
+import TelegramCore
+import TelegramUtils
+
+public enum ChatServicePresentation {
+    private static let document = LoomDocumentEvaluator(id: "chat.service.presentation", document: try? LoomScreenSource.bundled(id: "chat.service.presentation", bundle: .module).bundledDocument(),
+                                                        environment: { LoomStrings.shared }, libraries: .standard, trust: .app)
+
+    public static func resolve(_ handler: String, _ facts: [String: Value] = [:]) -> Value? {
+        document.value(handler, facts.isEmpty ? [] : [.record(facts)], slot: "output")
+    }
+
+    public static func text(_ handler: String, _ facts: [String: Value] = [:]) -> String? {
+        resolve(handler, facts)?.asString
+    }
+
+    public static func record(_ handler: String, _ facts: [String: Value]) -> LoomRecord? {
+        guard case let .record(record)? = resolve(handler, facts) else { return nil }
+        return record
+    }
+
+    public static func peers(_ ids: [PeerId], in message: Message) -> Value {
+        .list(ids.enumerated().map { index, id in
+            .record(["index": .int(index), "id": .string("\(id.toInt64())"), "available": .bool(message.peers[id] != nil)])
+        })
+    }
+
+    public static func members(_ action: TelegramMediaActionType, in message: Message, by author: String, byAccount: Bool, names: ([PeerId]) -> String) -> String? {
+        let common: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount), "channel": .bool(message.peers[message.id.peerId]?.isChannel == true)]
+        func change(_ ids: [PeerId], adding: Bool) -> String? {
+            record("memberChange", common.merging(["adding": .bool(adding), "authorId": message.author.map { .string("\($0.id.toInt64())") } ?? .null,
+                                                   "members": peers(ids, in: message), "names": .string(names(ids))]) { $1 })?["text"]?.asString
+        }
+        func notice(_ kind: String) -> String? { text("memberNotice", common.merging(["kind": .string(kind)]) { $1 }) }
+        switch action {
+        case let .addedMembers(ids): return change(ids, adding: true)
+        case let .removedMembers(ids): return change(ids, adding: false)
+        case .joinedByLink: return notice("joinedByLink")
+        case .joinedByRequest: return notice("joinedByRequest")
+        case .peerJoined: return notice("joinedTelegram")
+        case .joinedChannel: return text("joinedChannel")
+        case .joinedViaCommunity: return record("joinedViaCommunity", common)?["text"]?.asString
+        case let .groupCreated(title): return record("groupCreated", common.merging(["title": .string(title)]) { $1 })?["text"]?.asString
+        case let .groupCreatorChange(change):
+            return text("creatorChanged", common.merging(["pending": .bool(change.kind == .pending), "target": .string(names([change.targetPeerId]))]) { $1 })
+        default: return nil
+        }
+    }
+}

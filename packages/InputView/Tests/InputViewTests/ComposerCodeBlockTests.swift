@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import InputView
 @testable import ChatInputText
+@testable import TelegramHelpers
 
 final class ComposerCodeBlockTests: XCTestCase {
     private struct Entity: Equatable {
@@ -288,18 +289,26 @@ final class ComposerCodeBlockTests: XCTestCase {
         XCTAssertEqual(sent.attributes, [.pre(0 ..< 3, ""), .url(3 ..< 9, url)])
     }
 
-    func testDraftWithoutBackticksKeepsExplicitLiteralRanges() {
-        let text = "🙂 code link user pre **bold**"
-        let attributes: [ChatTextInputAttribute] = [.code(3 ..< 7), .url(8 ..< 12, "https://example.org"), .uid(13 ..< 17, 1), .pre(18 ..< 21, nil)]
-        let state = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: attributes)
-        XCTAssertEqual(state.literalRanges, state.attributes.map { NSRange(location: $0.range.lowerBound, length: $0.range.count) })
+    private func expanded(_ text: String, _ marks: [ChatTextInputAttribute] = []) -> String {
+        ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: marks).expandingEmojiShortcuts(handle: emojiShortcutsHandle).inputText
     }
 
-    func testLiteralRangesNormalizeComposerLineBreaksWithoutShiftingUnicodeRanges() {
-        let normalized = ChatTextInputState(inputText: "🙂\n`first`\n`second`.")
-        let draft = ChatTextInputState(inputText: "🙂\u{2028}`first`\u{fffc}`second`.")
-        XCTAssertEqual(normalized.literalRanges.count, 2)
-        XCTAssertEqual(draft.literalRanges, normalized.literalRanges)
+    func testEveryShortcutExpandsInTheDraftSentByTheComposer() {
+        let keys = emojiReplacements.keys.sorted()
+        XCTAssertFalse(keys.isEmpty)
+        XCTAssertEqual(expanded(keys.joined(separator: " ")), keys.compactMap { emojiReplacements[$0] }.joined(separator: " "))
+    }
+
+    func testShortcutsRespectExplicitAndTypedLiteralsAtUTF16Offsets() {
+        let prefix = String(repeating: "Meet Alice at noon. 👩‍💻 e\u{301} 東京 ", count: 80)
+        let text = prefix + "XD :) <3 :smile: :joy: hello"
+        let heart = (text as NSString).range(of: "<3").location
+        for mark in [ChatTextInputAttribute.code(heart ..< heart + 2), .url(heart ..< heart + 1, "link"), .uid(heart ..< heart + 2, 1), .pre(heart ..< heart + 2, nil)] {
+            XCTAssertEqual(expanded(text, [mark]), prefix + "😆 🙂 <3 😄 😂 hello")
+        }
+        XCTAssertEqual(expanded("👋 :smile: :joy: :P :smile: end", [.code(20 ..< 27), .code(12 ..< 13)]), "👋 😄 :joy: 😛 :smile: end")
+        XCTAssertEqual(expanded("🙂\u{2028}` :P `\u{fffc}```\n :joy: \n``` :)"), "🙂\n` :P `\u{fffc}```\n :joy: \n``` 🙂")
+        XCTAssertEqual(expanded(":)\u{00a0}:smile:\t<3\r\n:joy:\u{2028}XD\u{3000}:-)! 👩🏾‍🚀:) :D! :)b e\u{301} :P"), "🙂\u{00a0}😄\t❤️\r\n😂\n😆\u{3000}:-)! 👩🏾‍🚀:) :D! :)b e\u{301} 😛")
     }
 
     func testSendingLongPlainTextKeepsFormattingAndFindsEachTrailingDelimiter() {
@@ -363,18 +372,6 @@ final class ComposerCodeBlockTests: XCTestCase {
             XCTAssertEqual(Array(plain.inputText.utf16), Array(expected.inputText.utf16), sample.debugDescription)
             XCTAssertEqual(plain.attributes, expected.attributes)
         }
-    }
-
-    func testLiteralRangesCoverCodeLinksAndTypedCode() {
-        let text = "x 8) ```\ny = max(a, B)\n``` and `D:` :)"
-        let state = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.code(0 ..< 1), .url(2 ..< 4, "https://telegram.org")])
-        let nsText = text as NSString
-        let ranges = state.literalRanges.map { nsText.substring(with: $0) }
-        XCTAssertTrue(ranges.contains("x"))
-        XCTAssertTrue(ranges.contains("8)"))
-        XCTAssertTrue(ranges.contains("\ny = max(a, B)\n"))
-        XCTAssertTrue(ranges.contains("D:"))
-        XCTAssertFalse(ranges.contains { $0.contains(":)") })
     }
 
     func testFenceAroundPastedFormattingSendsACodeBlock() {

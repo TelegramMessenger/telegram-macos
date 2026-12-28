@@ -1,4 +1,6 @@
-func giftRarityPercent(permille) = permille == 0 ? "<0.1%" : fixed(permille / 10, permille % 10 == 0 ? 0 : 1) + "%"
+import amounts from "telegram:amounts"
+
+func giftRarityPercent(permille) = permille == 0 ? "<" + amounts.percent(0.001, 1) : amounts.percent(permille / 1000.0, permille % 10 == 0 ? 0 : 1)
 func giftRarityText(rarity) = rarity == nil ? nil
     : rarity == "rare" ? l10n("Gift.Unique.Rarity.Rare")
     : rarity == "epic" ? l10n("Gift.Unique.Rarity.Epic")

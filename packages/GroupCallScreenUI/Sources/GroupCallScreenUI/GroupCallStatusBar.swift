@@ -7,7 +7,7 @@ import PlatformServices
 import TelegramContext
 import TelegramTheme
 
-final class GroupCallStatusBar: LoomRuntimeDelegate {
+final class GroupCallStatusBar {
     private static let document: Document = {
         let source = LoomScreenSource.bundled(id: "calls.groupcall.statusbar", bundle: .module)
         guard let document = try? source.bundledDocument() else {
@@ -35,14 +35,14 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
     }()
 
     private let sharedContext: any SharedAccountContextProtocol
-    private let runtime: LoomRuntime
+    private let runtime: LoomRule
     private let pick: (String) -> Void
 
     init(sharedContext: any SharedAccountContextProtocol, pick: @escaping (String) -> Void) {
         self.sharedContext = sharedContext
         self.pick = pick
-        runtime = LoomRuntime(document: Self.document, environment: LoomStrings.shared, initialState: ["steady": .bool(PlatformTray.isUsed)], trust: .app)
-        runtime.delegate = self
+        runtime = LoomRule(document: Self.document, environment: LoomStrings.shared, initialState: ["steady": .bool(PlatformTray.isUsed)], trust: .app)
+        runtime.onEmit = { [weak self] in self?.receive($0, $1) }
     }
 
     func update(_ sharing: [Value]) { runtime.handle("updateSharing", sharing) }
@@ -53,9 +53,7 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
         sharedContext.callStatusBarMenuItems = nil
     }
 
-    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
-
-    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+    private func receive(_ name: String, _ args: [Value]) {
         switch name {
         case "statusMenu":
             setMenu(args.first?.asList ?? [])

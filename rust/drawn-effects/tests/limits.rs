@@ -1,6 +1,6 @@
 use telegram_drawn_effects::{
     Canvas, Caption, Dust, LARGEST_TEXTURE, LONGEST_CANVAS, LONGEST_SIDE, Picture, Rain, STATES, Track, draw_grains,
-    draw_track,
+    draw_track, draw_track_into,
 };
 
 fn noise(count: usize) -> Vec<u8> {
@@ -113,6 +113,22 @@ fn the_button_needs_every_state_and_a_canvas() {
     }
     let image = draw_track(&track(&states, canvas(longest, 1.0))).expect("a row");
     assert_eq!((image.width, image.height), (LONGEST_CANVAS, 1));
+}
+
+#[test]
+fn a_frame_fits_its_buffer_and_leaves_nothing_of_the_one_before() {
+    let mut states = vec![[0.0; 4]; STATES];
+    states[0] = [40.0, 1.0, 0.5, 0.0];
+    let button = track(&states, canvas(100.0, 80.0));
+    let (drops, capsule) = (rain().draw(100, 80, 5.0).expect("a frame"), draw_track(&button).expect("a button"));
+    for count in [0, 100 * 80 * 4 - 4, 100 * 80 * 4 + 4] {
+        let mut other = vec![7; count];
+        assert!(!rain().draw_into(100, 80, 5.0, &mut other) && !draw_track_into(&button, &mut other), "{count}");
+        assert!(other.iter().all(|level| *level == 7), "{count}");
+    }
+    let mut used = vec![7; 100 * 80 * 4];
+    assert!(rain().draw_into(100, 80, 5.0, &mut used) && used == drops.pixels);
+    assert!(draw_track_into(&button, &mut used) && used == capsule.pixels);
 }
 
 #[test]

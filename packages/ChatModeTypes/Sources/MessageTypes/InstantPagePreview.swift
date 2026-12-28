@@ -41,7 +41,7 @@ private struct PreviewEncoder {
              let .textAutoEmail(text), let .textAutoPhone(text), let .textAutoUrl(text),
              let .textBankCard(text), let .textTonAddress(text), let .textBotCommand(text),
              let .textCashtag(text), let .textHashtag(text), let .textMention(text),
-             let .textMentionName(text, _), let .textDate(text, _, _):
+             let .textMentionName(text, _), let .textDate(text, _, _), let .textCustom(text, _):
             encodeRich(text)
         case let .textSpoiler(text):
             out.append(3); encodeRich(text)

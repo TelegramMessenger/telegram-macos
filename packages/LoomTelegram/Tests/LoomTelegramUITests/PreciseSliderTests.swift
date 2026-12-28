@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
-@testable import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 import LoomTelegram
 
 final class PreciseSliderTests: WindowTestCase {
@@ -19,23 +19,24 @@ final class PreciseSliderTests: WindowTestCase {
     private func floorPixels(_ v: CGFloat, _ scale: CGFloat) -> CGFloat { floor(v * scale) / scale }
 
     func testLinearSliderLaysOutLikeLinearProgressControl() throws {
-        let view = try makeView("VStack { Slider(0.37, lineWidth: 3).frame(height: 20).fillWidth() }.padding(h: 20)")
+        let view = try makeView("VStack { Slider(0.37, lineWidth: 3).id(\"slider\").frame(height: 20).fillWidth() }.padding(h: 20)")
         for scale in [2.0, 1.0] as [CGFloat] {
-            view.renderer.scale = scale
+            view.setDeveloperRasterScale(scale)
             view.forceFullRender()
-            let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
-            let layer = try XCTUnwrap(slider.renderObject as? BarLayer)
-            XCTAssertEqual(layer.contentsScale, scale)
-            let w = layer.bounds.width
+            let slider = view.rect(of: try XCTUnwrap(view.element(id: "slider")))
+            let layer = try sliderPaint(view)
+            let ink = try XCTUnwrap(layer.track.sublayers?.last)
+            XCTAssertEqual(layer.knob.contentsScale, scale)
+            let w = slider.width
             XCTAssertEqual(w, 361)
             let fill = floorPixels(w * 0.37, scale)
-            XCTAssertEqual(layer.track.frame, CGRect(x: 0, y: floorPixels(8.5, scale), width: w, height: 3))
-            XCTAssertEqual(layer.fill.frame, CGRect(x: 0, y: 0, width: fill, height: 3))
-            XCTAssertTrue(layer.fill.superlayer === layer.track, "the track clips the fill, as LinearProgressControl's container View does")
+            XCTAssertEqual(layer.track.frame.offsetBy(dx: -slider.minX, dy: -slider.minY), CGRect(x: 0, y: floorPixels(8.5, scale), width: w, height: 3))
+            XCTAssertEqual(ink.frame.offsetBy(dx: -layer.track.bounds.minX, dy: -layer.track.bounds.minY), CGRect(x: 0, y: 0, width: fill, height: 3))
+            XCTAssertTrue(ink.superlayer === layer.track, "the track clips the fill, as LinearProgressControl's container View does")
             XCTAssertEqual(layer.track.cornerCurve, .continuous)
             XCTAssertEqual(layer.track.cornerRadius, 1.5)
-            XCTAssertEqual(layer.fill.cornerCurve, .continuous)
-            XCTAssertEqual(layer.knob.frame, CGRect(x: fill - 10, y: 0, width: 20, height: 20))
+            XCTAssertEqual(ink.cornerCurve, .continuous)
+            XCTAssertEqual(layer.knob.frame.offsetBy(dx: -slider.minX, dy: -slider.minY), CGRect(x: fill - 10, y: 0, width: 20, height: 20))
             XCTAssertNotNil(layer.knob.contents)
             XCTAssertEqual(layer.knob.shadowOpacity, 0)
             XCTAssertNil(layer.knob.backgroundColor)
@@ -44,25 +45,25 @@ final class PreciseSliderTests: WindowTestCase {
 
     func testKnobStaysInsideTheTrackAtTheEnds() throws {
         for (value, x) in [(0.0, 0.0), (0.01, 0.0), (1.0, 341.0)] as [(Double, CGFloat)] {
-            let view = try makeView("VStack { Slider(\(value), lineWidth: 3).frame(height: 20).fillWidth() }.padding(h: 20)")
-            let layer = try XCTUnwrap(element(view) { $0.kind == .slider }?.renderObject as? BarLayer)
-            XCTAssertEqual(layer.knob.frame.minX, x, "value \(value)")
+            let view = try makeView("VStack { Slider(\(value), lineWidth: 3).id(\"slider\").frame(height: 20).fillWidth() }.padding(h: 20)")
+            let layer = try sliderPaint(view)
+            XCTAssertEqual(layer.knob.frame.minX - view.rect(of: try firstElement(view, .slider)).minX, x, "value \(value)")
         }
     }
 
     func testDefaultSliderLooksAsBefore() throws {
-        let view = try makeView("state v = 0.5\nVStack { Slider(value: $v).fillWidth() }")
-        let layer = try XCTUnwrap(element(view) { $0.kind == .slider }?.renderObject as? BarLayer)
+        let view = try makeView("state v = 0.5\nVStack { Slider(value: $v).id(\"slider\").fillWidth() }")
+        let layer = try sliderPaint(view)
         XCTAssertEqual(layer.track.frame.height, 4)
         XCTAssertNil(layer.knob.contents)
         XCTAssertEqual(layer.knob.shadowOpacity, 0.25)
-        XCTAssertEqual(layer.knob.frame.width, layer.bounds.height)
+        XCTAssertEqual(layer.knob.frame.width, view.rect(of: try firstElement(view, .slider)).height)
     }
 
     func testPooledLinearLayerComesBackAsADefaultSlider() throws {
-        let view = try makeView("state linear = true\nstate v = 0.5\nVStack { if linear { Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth() } else { Slider(value: $v).fillWidth() } }")
+        let view = try makeView("state linear = true\nstate v = 0.5\nVStack { if linear { Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth() } else { Slider(value: $v).id(\"slider\").fillWidth() } }")
         view.setAndUpdate("linear", .bool(false))
-        let layer = try XCTUnwrap(element(view) { $0.kind == .slider }?.renderObject as? BarLayer)
+        let layer = try sliderPaint(view)
         XCTAssertNil(layer.knob.contents)
         XCTAssertEqual(layer.knob.shadowOpacity, 0.25)
         XCTAssertNotNil(layer.knob.backgroundColor)
@@ -95,18 +96,15 @@ final class PreciseSliderTests: WindowTestCase {
         XCTAssertEqual(view.value(of: "v")?.asDouble ?? 0, 0.25, accuracy: 0.01)
     }
 
-    private func row(_ args: String) throws -> (LoomView, [(String, [Value])]) {
-        try (makeView("Screen { Card { PreciseSliderRow(\(args)) } }"), [])
-    }
-
     func testRowHeightsFollowLegacy() throws {
         for (args, height) in [("value: 0.5, id: \"p\"", 40.0), ("value: 0.5, id: \"p\", markers: [\"1\", \"9\"]", 60.0), ("value: 0.5, id: \"p\", showValue: \"5\"", 60.0), ("value: 0.5, id: \"p\", showValue: \"5\", editable: true", 68.0)] as [(String, CGFloat)] {
-            let (view, _) = try row(args)
+            let view = try makeView("Screen { Card { PreciseSliderRow(\(args)) } }")
             let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
             var box: Element? = slider.parent
             while let b = box, b.kind != .zstack { box = b.parent }
-            XCTAssertEqual(box?.frame.height, height, args)
-            XCTAssertEqual(view.rect(of: slider).maxY - (box.map { view.rect(of: $0).minY } ?? 0), height == 40 ? 30 : height - 10, args)
+            let frame = view.rect(of: try XCTUnwrap(box))
+            XCTAssertEqual(frame.height, height, args)
+            XCTAssertEqual(view.rect(of: slider).maxY - frame.minY, height == 40 ? 30 : height - 10, args)
         }
     }
 

@@ -1,7 +1,5 @@
-import AppWiring
 import CodeHighlightXPC
 import DocumentXPC
-import FeatureNavigation
 import Foundation
 import ImageDecodeXPC
 import LockdownDialogs

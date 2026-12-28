@@ -7,6 +7,7 @@ import LoomUI
 import LoomSignalBridge
 import SwiftSignalKit
 import TelegramCore
+import Postbox; import TelegramContext
 import TelegramMediaImages
 import TelegramMediaResources
 import TelegramTheme
@@ -14,35 +15,35 @@ import TelegramUtils
 
 public final class LoomMediaPlayerLayer: LoomSlotLayer {
     private let surface = MediaPlayerSurface(hidesUntilReady: true)
-    public let player: MediaPlayer
-    public let resourceId: String
-    public let source: String
+    private let photos = MetaDisposable()
+    private var player: MediaPlayer?, playable = false
     public var nativeContent: LoomHostLayer { surface.layer }
     public var playsMedia: Bool { true }
-    private var playable = false
-    public var locked = false { didSet { if locked != oldValue { applyPlayback() } } }
-    private static let attached = NSMapTable<AnyObject, NSMutableDictionary>.weakToStrongObjects()
-    public static func attach(source: String, resourceId: String, makePlayer: () -> MediaPlayer, to owner: AnyObject, current: LoomHostedLayerFactory?, install: (@escaping LoomHostedLayerFactory) -> Void) {
-        let store: NSMutableDictionary
-        if let existing = attached.object(forKey: owner) {
-            store = existing
-        } else {
-            store = NSMutableDictionary()
-            attached.setObject(store, forKey: owner)
-            install { [weak store] element in (store?[element.style.image] as? LoomMediaPlayerLayer) ?? current?(element) }
-        }
-        if (store[source] as? LoomMediaPlayerLayer)?.resourceId != resourceId {
-            store[source] = LoomMediaPlayerLayer(resourceId: resourceId, source: source, player: makePlayer())
-        }
+
+    public static func avatarVideo(context: any AccountContextProtocol, peer: Peer) -> Signal<TelegramMediaImage.VideoRepresentation?, NoError> {
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalPhoto(id: peer.id), TelegramEngine.EngineData.Item.Peer.Photo(id: peer.id)) |> mapToSignal { personal, photo in
+            if let image = (personal.knownValue ?? nil) ?? (photo.knownValue ?? nil), let video = image.videoRepresentations.last { return .single(video) }
+            return peerPhotos(context: context, peerId: peer.id) |> map { $0.first?.image.videoRepresentations.last }
+        } |> distinctUntilChanged(isEqual: { $0?.resource.id == $1?.resource.id })
     }
-    public init(resourceId: String, source: String, player: MediaPlayer) {
-        (self.resourceId, self.source, self.player) = (resourceId, source, player)
-        player.attachPlayerSurface(surface)
+
+    public init(context: any AccountContextProtocol, peer: Peer, video: TelegramMediaImage.VideoRepresentation? = nil) {
+        let stream: Signal<TelegramMediaImage.VideoRepresentation?, NoError> = video.map { .single($0) } ?? Self.avatarVideo(context: context, peer: peer)
+        photos.set((stream |> deliverOnMainQueue).start(next: { [weak self, account = context.account] video in
+            guard let self else { return }
+            if let player = self.player { player.pause(); self.surface.detachPlayer(); self.player = nil }
+            guard let video else { return }
+            let reference: MediaResourceReference = PeerReference(peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource)
+            let player = MediaPlayer(postbox: account.postbox, userLocation: .peer(peer.id), userContentType: .avatar, reference: reference, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
+            player.actionAtEnd = .loop(nil)
+            if let time = video.startTimestamp { player.seek(timestamp: time) }
+            self.player = player; player.attachPlayerSurface(self.surface)
+            if self.playable { player.play() }
+        }))
     }
-    deinit { player.pause() }
+    deinit { photos.dispose(); player?.pause() }
     public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
-    public func setPlayable(_ playable: Bool) { self.playable = playable; applyPlayback() }
-    private func applyPlayback() { if playable && !locked { player.play() } else { player.pause() } }
+    public func setPlayable(_ playable: Bool) { self.playable = playable; if playable { player?.play() } else { player?.pause() } }
 }
 
 public final class GifPreviewPlaybackLayer: LoomSlotLayer {
@@ -74,9 +75,7 @@ public final class GifPreviewPlaybackLayer: LoomSlotLayer {
         layer.addSublayer(thumbnail.layer)
     }
 
-    deinit {
-        start?.cancel(); release?.cancel(); clock?.invalidate(); fetch.dispose(); movie?.display.layer.removeFromSuperlayer()
-    }
+    deinit { start?.cancel(); release?.cancel(); clock?.invalidate(); fetch.dispose(); movie?.display.layer.removeFromSuperlayer() }
 
     public func attached(to view: LoomHost?) {
         host = view as? PlatformHost

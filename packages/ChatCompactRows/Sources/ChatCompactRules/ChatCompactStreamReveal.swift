@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum ChatCompactStreamReveal {
     public struct Reveal: Equatable {
@@ -55,12 +56,10 @@ public enum ChatCompactStreamReveal {
         defer { lock.unlock() }
         guard var track = tracks[key] else { return nil }
         if track.text != text {
-            var prefix = 0
-            for (lhs, rhs) in zip(track.text.utf16, text.utf16) {
-                guard lhs == rhs else { break }
-                prefix += 1
-            }
-            let length = text.utf16.count
+            var input = Array(track.text.utf8), result = [Int64](repeating: 0, count: 2)
+            let oldLength = input.count; input.append(contentsOf: text.utf8)
+            guard telegram_compact_stream_prefix(UInt64(oldLength), input, input.count, &result, 16) == TELEGRAM_RUST_DONE else { return track.window }
+            let prefix = Int(result[0]), length = Int(result[1])
             let shown = min(prefix, track.window?.shown(at: now) ?? 0)
             let gap = length - shown
             track.window = gap > 0 ? Window(from: shown, to: length, start: now, duration: min(Double(gap) / speed, maxLag)) : nil

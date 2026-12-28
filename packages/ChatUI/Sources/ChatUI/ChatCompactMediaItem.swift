@@ -15,9 +15,8 @@ import HostedRows
 import Foundation; import FoundationUtils; import Colors
 import InputView
 
-class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow, ChatDrawnMediaGroup {
+class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRow, ChatDrawnMediaGroup {
     let media: Media
-    let parent: Message
     let messages: [Message]
     let captionMessage: Message?
     var widgetContent: ChatCompactWidgetContent? { nil }
@@ -28,7 +27,6 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
     private let captionState: ChatCompactCaption.State?
     var caption: ChatHostSelectableText? { captionState?.host }
     var captionLayout: ChatCompactCaption.Layout? { captionState?.layout }
-    private(set) var forwardHeader: ChatCompactForward.Header?
     private(set) var grid: ChatAlbumGrid?
 
     private final class TimecodeSink {
@@ -43,30 +41,17 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         var markupScale: CGFloat
     }
     private let invertsCaption: Bool
-    private var layoutWidth: CGFloat = 0
     private var measuredLayoutCache: MeasuredLayoutCache?
-    let date: ChatHostSelectableText
-    let listChrome: ChatCompactChrome.List?
-    private(set) var listHeader: ChatCompactChrome.List.Header?
     private let isRead: Bool
     private let visibilityTitle: String?
     private var visibilityBadge: ChatCompactVisibilityBadge.Layout?
-    let stateIcon: LoomPixelImage?
-    let readIcon: LoomPixelImage?
-    private(set) var geometry: ChatCompactMediaGeometry
-    var leading: Bool { geometry.leading ?? isIncoming }
     private(set) var markup: ChatCompactChrome.Markup?
-    let reactionsLayout: ChatReactionsLayout?
-    let comments: ChatCompactChrome.Comments?
     private let markupSource: ChatCompactChrome.MarkupSource?
     var commentsBorder: Bool { captionMessage != nil }
 
-    var lastMessage: Message? { messages.last }
-    var hasBubble: Bool { geometry.hasBubble }
-    let mediaChrome: ChatCompactChrome.Layout?
+    override var hasBubble: Bool { geometry.hasBubble }
     var chromeHeaderLeading: CGFloat { ChatCompactMediaGeometry.headerLeading(hasBubble: hasBubble) }
     override var isSelectable: Bool { super.isSelectable && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
-    override var height: CGFloat { geometry.height + bubbleGapDelta }
     static func invertsMedia(_ message: Message?) -> Bool {
         message?.attributes.contains(where: { $0 is InvertMediaMessageAttribute }) == true
     }
@@ -181,14 +166,12 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         let visibilityTitle = ChatCompactVisibilityBadge.title(parent, incoming: incoming)
         self.visibilityTitle = visibilityTitle
         let delivery = ChatCompactChrome.Delivery.state(messages, updating: entry.additionalData.updatingMedia != nil)
-        var list = bubbled ? nil : ChatCompactChrome.List(parent, itemType: type, interaction: interaction, presentation: presentation,
-                                                         entry: entry, incoming: incoming, read: read, delivery: delivery,
-                                                         group: messages)
-        guard bubbled || list?.attach(parent, entry: first, interaction: interaction, presentation: presentation) == true else { return nil }
-        listChrome = list
+        let list = bubbled ? nil : Self.makeListChrome(parent, entry: entry, first: first, group: messages, itemType: type,
+                                                       interaction: interaction, presentation: presentation, incoming: incoming,
+                                                       read: read, delivery: delivery)
+        guard bubbled || list != nil else { return nil }
         guard let comments = ChatCompactChrome.media(parent, entry: first, interaction: interaction, presentation: presentation,
                                                      chat: list?.chat ?? ChatCompactChrome.chat(parent, interaction: interaction)) else { return nil }
-        self.comments = comments
         let overlay = captionMessage == nil || Self.invertsMedia(captionMessage)
         guard let look = ChatHistoryStatus.look(.init(incoming: incoming, overlay: overlay, media: true), presentation: presentation) else { return nil }
         self.markupSource = ChatCompactChrome.markupSource(parent, entry: first, presentation: presentation, isIncoming: incoming).source
@@ -201,17 +184,16 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
             layout.forwardShare = ChatCompactForward.canShare(parent, incoming: incoming, interaction: interaction)
             layout.forwardHasTrailingInset = ChatCompactForward.hasTrailingInset(first)
             layout.botShare = layout.channel == nil && !layout.forwardShare && ChatCompactChrome.mediaShares(parent, interaction: interaction, isIncoming: incoming, single: messages.count == 1)
-            layout.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
+            layout.monoforumInset = Self.monoforumInset(entry, incoming: incoming)
             layout.markup = self.markupSource
             layout.marks = .init(messages, entry: entry, channel: layout.channel, interaction: interaction, look: look, overlay: overlay)
             chrome = layout
         }
         let processing = parent.pendingProcessingAttribute
-        let time = Date(timeIntervalSince1970: TimeInterval(processing?.approximateCompletionTime ?? parent.timestamp) - context.timeDifference)
-        self.mediaChrome = chrome
-        let dateText = processing == nil ? ChatCompactChrome.stampTime(parent, group: messages, interaction: interaction, date: time) : DateSelectorUtil.chatDateFormatter.string(from: time)
-        let string = ChatTextSpans(processing == nil ? dateText : L.chat.videoProccessingMessageTime(dateText), color: look.ink, font: look.font)
-
+        let processingText = processing.map {
+            let time = Date(timeIntervalSince1970: TimeInterval($0.approximateCompletionTime) - context.timeDifference)
+            return L.chat.videoProccessingMessageTime(DateSelectorUtil.chatDateFormatter.string(from: time))
+        }
         if parent.isScheduledMessage {
             self.isRead = false
         } else if let peer = coreMessageMainPeer(parent) as? TelegramUser, peer.botInfo != nil || peer.id == context.peerId, !peer.flags.contains(.isSupport) {
@@ -220,23 +202,16 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
             self.isRead = read
         }
         self.media = media
-        self.parent = parent
         self.messages = messages
         self.captionMessage = captionMessage
         let reply = list != nil ? list?.reply : ChatCompactReply(parent, entry: entry, interaction: interaction, presentation: presentation,
                                      incoming: incoming, bubbled: true, hasBubble: messages.count == 1 || captionMessage != nil)
-        guard let date = list?.date ?? ChatHostSelectableText(
-            string, width: .greatestFiniteMagnitude, alignment: .leading, mode: .singleLine, alwaysStaticItems: true
-        ) else { return nil }
-        self.date = date
+        guard let date = list?.date ?? Self.makeStampText(parent, group: messages, text: processingText, interaction: interaction, look: look) else { return nil }
         let stampMarks = ChatHistoryStatus.receipts(incoming: incoming, sending: delivery.sending, failed: delivery.failed,
                                                     log: interaction.isLogInteraction, read: self.isRead)
         let stateIcon = bubbled ? (stampMarks?.sent == true ? look.icon("stateIcon") : nil) : list?.state
         let readIcon = bubbled ? (stampMarks?.read == true ? look.icon("readIcon") : nil) : list?.read
-        self.stateIcon = stateIcon
-        self.readIcon = readIcon
         let failedSize = delivery.failed ? look.icon("failedIcon")?.backingSize : nil
-        let neighbors = ChatCompactChrome.neighbors(parent, interaction: interaction, itemType: type)
         let timecodeSink = TimecodeSink()
         let captionState = captionMessage.map {
             ChatCompactCaption.State(message: $0, entry: captionEntry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled,
@@ -247,21 +222,21 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         let overlaysReactions = bubbled && captionMessage == nil
         let reactions = ChatCompactReactions.layout(reactionsMessage, entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
                                                     isOutOfBounds: overlaysReactions)
-        self.reactionsLayout = reactions
         let prepared = Self.measure(width: size.width, messages: messages, caption: captionState, incoming: incoming, scale: presentation.scaleFactor,
                                     date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: delivery.sending,
                                     failed: failedSize, reply: reply, chrome: chrome, list: list, reactions: reactions, paidGroup: paidGroup, comments: comments,
                                     listMarkup: list == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,
                                     visibilityTitle: visibilityTitle, widget: widget)
         guard captionState == nil || prepared.caption != nil else { return nil }
-        geometry = prepared.geometry
         self.invertsCaption = captionState != nil && messages.contains(where: { Self.invertsMedia($0) })
         super.init(size, entry: entry, interaction: interaction, presentation: presentation,
-                   incoming: incoming, itemType: type, look: look, delivery: delivery, reply: reply, neighbors: neighbors)
+                   parent: parent, incoming: incoming, itemType: type, look: look, delivery: delivery, reply: reply,
+                   date: date, listChrome: list, mediaChrome: chrome, stateIcon: stateIcon, readIcon: readIcon,
+                   reactionsLayout: reactions, comments: comments, geometry: prepared.geometry, layoutWidth: 0)
         apply(prepared, width: size.width, widget: widget)
-        captionState?.interactions.connect(self, menu: { row, type in
-            row.captionMessage.map { chatMenuItems(for: $0, entry: row.entry, textLayout: (row.captionState?.menuText, type), chatInteraction: row.chatInteraction) } ?? .single([])
-        }, open: { $0.chatInteraction.processMessageLink($1, messageId: ($0.captionMessage ?? $0.parent).id) })
+        if let captionMessage {
+            connectCaption(captionState, message: captionMessage)
+        }
         timecodeSink.handler = { [weak self] timecode in
             guard let self, !self.cellParameters.isEmpty else { return }
             self.cellParameters[0].set_timeCodeInitializer(timecode)
@@ -352,7 +327,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
                     if canReuseMedia {
                         geometry = ChatCompactMediaGeometry(width: width, size: cache.mediaSize, incoming: isIncoming, hasBubble: hasBubble, blockWidth: block,
                                                             date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: sending,
-                                                            failed: isFailed ? statusLook.icon("failedIcon")?.backingSize : nil, caption: captionLayout, reply: compactReply,
+                                                            failed: failedIconSize, caption: captionLayout, reply: compactReply,
                                                             chrome: cache.chromeInsets, reactions: reactionsLayout?.size,
                                                             reactionsInside: captionState != nil, invert: invertsCaption,
                                                             comments: comments.map { CGSize(width: $0.width, height: ChatCompactChrome.Comments.height) },
@@ -369,7 +344,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
             let prepared = ChatCompactRowHelpers.prepareMedia {
                 Self.measure(width: width, messages: self.messages, caption: self.captionState, incoming: self.isIncoming, scale: self.presentation.scaleFactor,
                              date: self.date.layoutSize, state: self.stateIcon?.backingSize, read: self.readIcon?.backingSize,
-                             sending: self.sending, failed: self.isFailed ? self.statusLook.icon("failedIcon")?.backingSize : nil,
+                             sending: self.sending, failed: self.failedIconSize,
                              reply: self.compactReply, chrome: self.mediaChrome, list: self.listChrome, reactions: self.reactionsLayout, paidGroup: self.paidGroup, comments: self.comments,
                              listMarkup: self.listChrome == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,
                              visibilityTitle: self.visibilityTitle, widget: widget)
@@ -526,18 +501,10 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
                 automaticDownload.isDownloable(message, index: index)
             }
             parameters.isProtected = true
-            parameters.cancelOperation = { Self.cancelFetch($1, messageId: $0.id, context: context) }
+            parameters.cancelOperation = { Self.cancelMediaFetch($1, messageId: $0.id, context: context) }
             return parameters
         }
     }()
-
-    private static func cancelFetch(_ media: Media, messageId: MessageId, context: any AccountContextProtocol) {
-        if let file = media as? TelegramMediaFile {
-            messageMediaFileCancelInteractiveFetch(context: context, messageId: messageId, file: file)
-        } else if let image = media as? TelegramMediaImage {
-            chatMessagePhotoCancelInteractiveFetch(account: context.account, photo: image)
-        }
-    }
 
     func visualCell(_ index: Int) -> ChatLoomVisualBubble.SourceCell {
         let message = messages[index]
@@ -566,22 +533,9 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         let parameters = galleryParameters(message, media: media) { [weak self] _ in
             self?.openMedia(at: index)
         }
-        parameters.feedInteraction = chatInteraction
-        parameters.isProtected = message.containsSecretMedia || message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)
-        parameters.getUpdatingMediaProgress = { [weak self] _ in
-            if let updating = self?.entry.additionalData.updatingMedia, case .update = updating.media {
-                return .single(updating.progress)
-            }
-            return .single(nil)
-        }
-        parameters.cancelOperation = { [weak self] message, media in
-            guard let self else { return }
-            if self.entry.additionalData.updatingMedia != nil {
-                context.account.pendingUpdateMessageManager.cancel(messageId: message.id)
-            } else {
-                Self.cancelFetch(media, messageId: message.id, context: context)
-            }
-        }
+        Self.configureMediaParameters(parameters, interaction: chatInteraction,
+                                      isProtected: message.containsSecretMedia || message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData),
+                                      updatingMedia: entry.additionalData.updatingMedia, includeUpdating: true)
         let playbackTime = message.attributes.compactMap {
             ($0 as? DerivedDataMessageAttribute)?.data["mps"]?.get(MediaPlaybackStoredState.self)?.timestamp
         }.last
@@ -599,15 +553,6 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         let threadPeerId = messages.count == 1 ? location.peerId : location.threadMsgId?.peerId
         let type: GalleryAppearType = chatInteraction.mode.isThreadMode && threadPeerId == message.id.peerId ? .messages(messages) : message.containsSecretMedia ? .secret : .history
         chatInteraction.openGallery(message, type: type, from: chatHistory, interactions: cellParameters[index])
-    }
-
-    func toggleSelect() {
-        select(at: nil, selected: nil)
-    }
-
-    func select(at point: CGPoint?, selected: Bool?) {
-        let targets = point.flatMap(message(at:)).map { [$0] } ?? messages
-        chatInteraction.toggleSelection(of: targets, selected: selected)
     }
 
     func message(at point: CGPoint) -> Message? {
@@ -641,6 +586,8 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         let text = target.message.id == captionMessage?.id ? captionState?.menuText : nil
         return chatMenuItems(for: target.message, entry: entry, textLayout: (text, nil), chatInteraction: chatInteraction, useGroupIfNeeded: target.useGroupIfNeeded)
     }
+
+    override var height: CGFloat { geometry.height + bubbleGapDelta }
 
     override var spokenRow: ChatMessageAccessibility? {
         spokenMessage(parent, announceAuthor: listChrome?.showsAvatar == true, captioned: captionMessage,

@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -137,6 +138,22 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual([call.split(" --scratch-path")[0] for call in calls], [f"build --package-path {self.root / 'packages' / name}" for name in ["First", "Second"]])
         self.assertIn("2 of 2 packages build whole.", output)
         self.assertIn("- Camera: needs a camera", output)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows command paths")
+    def test_windows_prefix_preserves_backslashes(self):
+        nested = self.root / "nested"
+        nested.mkdir()
+        (nested / "runner.py").write_text(WIN_SWIFT, encoding="utf-8")
+        self.prefix = f'"{sys.executable}" nested\\runner.py'
+        previous = Path.cwd()
+        try:
+            os.chdir(self.root)
+            code, output = self.run_tool("First")
+        finally:
+            os.chdir(previous)
+        self.assertEqual(code, 0)
+        self.assertIn("1 of 1 packages build whole.", output)
+        self.assertIn("build --package-path", (nested / "calls").read_text(encoding="utf-8"))
 
     def test_packages_of_the_engine_are_built_only_with_it(self):
         self.record("First", engine=["Second"])

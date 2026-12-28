@@ -66,13 +66,13 @@ final class ChatListShell {
         return live ?? bundled
     }
 
-    private var built: (session: any LoomStateSession, generation: Int)?
+    private var built: (session: LoomRule, generation: Int)?
     private var isStale: Bool { built?.generation != Self.generation }
 
-    private var session: any LoomStateSession {
+    private var session: LoomRule {
         let document = Self.document
         if let built, built.generation == Self.generation { return built.session }
-        let session = LoomRuntime(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
+        let session = LoomRule(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
         built = (session, Self.generation)
         placement = Layout()
         viewportLayout = Layout()
@@ -86,7 +86,7 @@ final class ChatListShell {
     #else
     private static let document = bundled
     private let isStale = false
-    private lazy var session: any LoomStateSession = LoomRuntime(document: Self.document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
+    private lazy var session = LoomRule(document: Self.document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
     #endif
 
     private(set) lazy var panels = ChatListSlots(session.value(of: "panels"))
@@ -95,11 +95,10 @@ final class ChatListShell {
         var input: [CGFloat] = []
         var slots = ChatListSlots()
 
-        mutating func resolve(_ session: any LoomStateSession, _ handler: String, _ output: String, _ values: [CGFloat]) -> ChatListSlots {
+        mutating func resolve(_ session: LoomRule, _ handler: String, _ output: String, _ values: [CGFloat]) -> ChatListSlots {
             if input != values {
                 input = values
-                session.handle(handler, values.map { .double(Double($0)) })
-                slots = ChatListSlots(session.value(of: output))
+                slots = ChatListSlots(session.run(handler, values.map { .double(Double($0)) }, reading: output))
             }
             return slots
         }
@@ -137,8 +136,7 @@ final class ChatListShell {
     func decide(_ event: String, _ args: Value...) -> Value { decide(event, arguments: args) }
 
     func decide(_ event: String, arguments: [Value]) -> Value {
-        session.handle(event, arguments)
-        return session.value(of: "decision") ?? .null
+        session.run(event, arguments, reading: "decision") ?? .null
     }
 
     static let scopes: [Int32: ChatListSlots] = {
@@ -151,8 +149,7 @@ final class ChatListShell {
     }()
 
     func caption(_ kind: String, _ facts: LoomRecord = [:]) -> ChatListSlots {
-        session.handle("describe", [.string(kind), .record(facts)])
-        return ChatListSlots(session.value(of: "caption"))
+        ChatListSlots(session.run("describe", [.string(kind), .record(facts)], reading: "caption"))
     }
 
     private var listInput: Value?
@@ -170,8 +167,7 @@ final class ChatListShell {
     }
 
     func title(forum: String?) -> String {
-        session.handle("title", [forum.map(Value.string) ?? .null])
-        return session.value(of: "titleText")?.asString ?? ""
+        session.run("title", [forum.map(Value.string) ?? .null], reading: "titleText")?.asString ?? ""
     }
 
     func arrange(width: CGFloat, buttons: CGFloat, sidebar: CGFloat, header: CGFloat, stories: CGFloat = 0, scale: CGFloat) -> ChatListSlots {

@@ -56,6 +56,7 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/AudioDecodeHelperCore"),
         .target(

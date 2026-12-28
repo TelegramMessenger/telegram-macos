@@ -893,7 +893,7 @@ extension ChatInputTextView {
         guard let document = Self.editableMenuDocument else { return nil }
         let translateTitle = _NSLocalizedString("TextView.Transform.Translate")
         let selection = self.textView.selectedRange().length
-        let runtime = LoomRuntime(document: document, trust: .app)
+        let runtime = LoomRule(document: document, trust: .app)
         runtime.handle("configure", [
             .list(items.map { item in
                 .record(["action": item.action.map(Value.string) ?? .null, "title": .string(item.title),
@@ -978,8 +978,8 @@ extension ChatInputTextView {
         let enter = event.keyPress == 0x24 || event.keyPress == 0x4C
         let escape = event.keyPress == 53
         guard enter || escape, let runtime = Self.editableCommands else { return false }
-        runtime.handle("routeKey", [.bool(enter), .bool(escape), .bool(enter && self.textView.hasMarkedText()), .bool(event.modifiers.contains(.command))])
-        switch runtime.value(of: "route")?.asString {
+        let keys: [Value] = [.bool(enter), .bool(escape), .bool(enter && self.textView.hasMarkedText()), .bool(event.modifiers.contains(.command))]
+        switch runtime.run("routeKey", keys, reading: "route")?.asString {
         case "enter":
             guard !delegate.inputViewProcessEnter(event), !handleBulletListContinuation() else { return true }
             let quote = quoteToContinueOnNewLine()
@@ -1005,8 +1005,7 @@ extension ChatInputTextView {
         let text = self.textView.string as NSString
         guard before.location >= 0, before.location <= text.length else { return }
         let paragraph = text.paragraphRange(for: before)
-        guard runtime.handle("normalizeCaret", [.int(before.location), .int(after.location), .int(paragraph.location), .int(NSMaxRange(paragraph))]),
-              let target = runtime.value(of: "caret")?.asInt, target >= 0, target <= text.length else { return }
+        guard let target = runtime.run("normalizeCaret", [.int(before.location), .int(after.location), .int(paragraph.location), .int(NSMaxRange(paragraph))], reading: "caret")?.asInt, target >= 0, target <= text.length else { return }
         self.textView.setSelectedRange(NSRange(location: target, length: 0))
     }
 
@@ -1063,14 +1062,12 @@ extension ChatInputTextView {
 
         let range = NSRange(location: selection.location - 2, length: 2)
         let units: Value = [.int(Int(text.character(at: range.location))), .int(Int(text.character(at: range.location + 1)))]
-        guard runtime.handle("classify", [.string(insertedText), units, .bool(bullets), .bool(dashes)]),
-              case let .record(candidate)? = runtime.value(of: "candidate") else { return }
+        guard case let .record(candidate)? = runtime.run("classify", [.string(insertedText), units, .bool(bullets), .bool(dashes)], reading: "candidate") else { return }
 
         let needsLineStart = candidate["needsLineStart"]?.isTruthy == true
         let startsLine = needsLineStart && text.lineRange(for: NSRange(location: selection.location - 1, length: 0)).location == range.location
         let insideCode = (!needsLineStart || startsLine) && isInsideCode(textStorage, range: range)
-        guard runtime.handle("validate", [.bool(startsLine), .bool(insideCode)]),
-              case let .record(plan)? = runtime.value(of: "replacement"),
+        guard case let .record(plan)? = runtime.run("validate", [.bool(startsLine), .bool(insideCode)], reading: "replacement"),
               let replacement = plan["text"]?.asString else { return }
 
         let attributes = textStorage.attributes(at: range.location, effectiveRange: nil)

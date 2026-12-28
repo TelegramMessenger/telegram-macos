@@ -4,7 +4,6 @@ import ChatListUI
 import ChatUI
 import HiddenChats
 import InputDataUI
-import LockdownDialogs
 import LoomCore
 import Postbox
 import StarsUI
@@ -48,11 +47,6 @@ public extension LoomAppDataAccountHooks {
         }
         textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
         entityRecords = { entities, media in ChatTextRecords.records(entities, associatedMedia: media) }
-        confirmClearHistory = { [weak context] peerId, _, done in
-            guard let context else { return done(false) }
-            let window = context.window, clear = L.peerInfo.confirmClear
-            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { confirmLockdownDestructiveAction(for: window, title: clear, information: $0?._asPeer().compactDisplayTitle ?? "", action: clear, completion: done) })
-        }
         linkEntities = { text, entities in
             let length = text.length
             return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))).messageTextEntities())

@@ -36,7 +36,7 @@ state reduceMotion = false from motion.reduced()
 state accent = "#6DDCFF"
 state addressColor = "#005DDA"
 state edge = ["#000000", "#000000"]
-state surfaceClock = 0 from time.frame(60, nil, surfaceMoving(), true)
+state surfaceClock = 0
 state chipPhase = 0
 state chipRendered = nil
 state integralBox = ["width": 0, "height": 0]
@@ -458,6 +458,14 @@ on spinning(rotation, time) {
 }
 on tick(dt) {
     gem = gemTick(gem, gemFacts(), g3d.time(), dt)
+    if surfaceMoving() {
+        surfaceClock = gem.m.time
+        let phase = 0.12 * sin(surfaceClock * 0.45)
+        if chipRendered == nil || abs(phase - chipRendered) >= 0.003 {
+            chipRendered = phase
+            chipPhase = surfaceClock
+        }
+    }
     emit("spinning", gem.m.yaw, gem.m.time)
 }
 
@@ -465,13 +473,6 @@ on change(name) {
     if name == "swayClock" {
         sway = swayRoll(sway, spinRate, clamp((swayClock - swaySeen) / 1000, 0, 1 / 30.0))
         swaySeen = swayClock
-    }
-    if name == "surfaceClock" {
-        let phase = 0.12 * sin(surfaceClock / 1000 * 0.45)
-        if chipRendered == nil || abs(phase - chipRendered) >= 0.003 {
-            chipRendered = phase
-            chipPhase = surfaceClock / 1000
-        }
     }
     if name == "styleClock" && styleWave != nil {
         let progress = min(1, styleClock / 1000 / styleWave.duration)

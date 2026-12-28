@@ -27,7 +27,7 @@ public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
         (self.context, self.filter, self.updated, link) = (context, filter, updated, arguments.native("link"))
         avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let visibility = HiddenChatsContext.context(for: context.account).current
-        id = filter.folderSharingId
+        id = filter.folderId
         included = (filter.data?.includePeers.peers ?? []).filter { visibility.isVisible($0) }
         exposed = (link?.peerIds ?? []).filter { visibility.isVisible($0) }
     }

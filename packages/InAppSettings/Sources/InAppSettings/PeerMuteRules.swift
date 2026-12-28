@@ -36,11 +36,7 @@ public enum PeerMuteRules {
     }
 
     public static func state(_ state: PeerMuteState?) -> State {
-        switch state {
-        case .none, .default?: return .followDefault
-        case .unmuted?: return .on
-        case let .muted(until)?: return .mutedUntil(until)
-        }
+        self.state(state.map { EnginePeer.NotificationSettings.MuteState($0) })
     }
 
     public static func state(_ state: EnginePeer.NotificationSettings.MuteState?) -> State {

@@ -26,7 +26,7 @@ private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Dat
         "today": .int(now.dayIndex), "weekMinute": .int(now.weekMinute), "intervals": .list(intervals),
         "localOffset": .int(localOffset), "local": .bool(displayLocalTimezone), "revealed": .bool(revealed),
     ])
-    guard runtime.handle("schedule", [data]), case let .record(plan)? = runtime.value(of: "result") else { return [:] }
+    guard case let .record(plan)? = runtime.run("schedule", [data], reading: "result") else { return [:] }
     var clock: LoomRecord = [:]
     for minute in (plan["clockMinutes"]?.asList ?? []).compactMap(\.asInt) {
         let key = String(minute)
@@ -40,8 +40,7 @@ private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Dat
         return stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32(opening.timeIntervalSince1970) + Int32(shift),
                                                   relativeTo: Int32(date.timeIntervalSince1970))
     }
-    guard runtime.handle("presentation", [.record(plan), .record(clock), openingDate.map(Value.string) ?? .null]),
-          case let .record(presentation)? = runtime.value(of: "result") else { return [:] }
+    guard case let .record(presentation)? = runtime.run("presentation", [.record(plan), .record(clock), openingDate.map(Value.string) ?? .null], reading: "result") else { return [:] }
     return presentation
 }
 

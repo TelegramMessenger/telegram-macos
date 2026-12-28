@@ -85,7 +85,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     weak var screen: LoomScreenController?
     private weak var shortcutWindow: HandlerWindow?
     private static let caretDocument = try? LoomScreenSource.bundled(id: "chat.rich_editor.caret", bundle: .module).bundledDocument()
-    private lazy var caretRuntime = EditorSession.caretDocument.map { LoomRuntime(document: $0, trust: .app) }
+    private lazy var caretRuntime = EditorSession.caretDocument.map { LoomRule(document: $0, trust: .app) }
     let analyticsContext: AnalyticsContext
     let editor: RichTextEditorView = { _ = _richTextEditorLocalizationSetup; return RichTextEditorView() }()
     private let chat: ChatInteraction?
@@ -309,8 +309,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             "contentHeight": .double(Double(scroll.contentSize.height)),
             "clipTop": clipTop.map { .double(Double($0)) } ?? .null,
         ])
-        caretRuntime.handle("reveal", [geometry])
-        guard let target = caretRuntime.value(of: "target")?.asFiniteDouble else { return false }
+        guard let target = caretRuntime.run("reveal", [geometry], reading: "target")?.asFiniteDouble else { return false }
         view.scroll(scroll, toOffset: CGFloat(target), animated: false)
         return true
     }

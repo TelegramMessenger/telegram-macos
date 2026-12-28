@@ -1,4 +1,5 @@
 import XCTest
+import TelegramRust
 @testable import PlatformServices
 
 final class PlatformPNGTests: XCTestCase {
@@ -115,32 +116,27 @@ final class PlatformPNGTests: XCTestCase {
                 bytes += bytes[far ..< far + 140 + Int(random.next()) % 110]
             }
         }
-        let packed = Self.deflate(bytes, isRaw: true)
+        let packed = try XCTUnwrap(PlatformDeflate.compress(bytes, isRaw: true))
         XCTAssertLessThan(packed.count, bytes.count)
         var reader = Inflate(bytes: packed)
         XCTAssertEqual(try reader.read(), bytes)
     }
 
-    func testRawOutputIsTheSameWithoutTheHeaderAndTheChecksum() {
+    func testRawOutputIsTheSameWithoutTheHeaderAndTheChecksum() throws {
         for bytes in [[], [7], (0 ..< 200_000).map { UInt8($0 >> 9 & 255) }] as [[UInt8]] {
-            let packed = Self.deflate(bytes)
+            let packed = try XCTUnwrap(PlatformDeflate.compress(bytes))
             XCTAssertEqual(Array(packed.prefix(2)), [0x78, 0x01])
-            XCTAssertEqual(Self.deflate(bytes, isRaw: true), Array(packed[2 ..< packed.count - 4]))
+            XCTAssertEqual(PlatformDeflate.compress(bytes, isRaw: true), Array(packed[2 ..< packed.count - 4]))
         }
     }
 
-    private static func deflate(_ bytes: [UInt8], isRaw: Bool = false) -> [UInt8] {
-        var deflate = PlatformDeflate(isRaw: isRaw)
-        deflate.write(bytes)
-        deflate.finish()
-        return deflate.takeOutput()
-    }
-
-    func testCodeLengthsStayWithinTheLimit() {
+    func testCodeLengthsStayWithinTheLimit() throws {
         var frequencies = [1, 1]
         while frequencies.count < 40 { frequencies.append(frequencies[frequencies.count - 1] + frequencies[frequencies.count - 2]) }
         for (limit, count) in [(7, 19), (15, 40), (15, 2)] {
-            let lengths = PlatformDeflate.codeLengths(Array(frequencies.prefix(count)), limit: limit)
+            let counts = frequencies.prefix(count).map { UInt32($0).littleEndian }
+            let lengths = try XCTUnwrap(telegram_deflate_code_lengths(UInt64(limit), counts, counts.count * MemoryLayout<UInt32>.stride).bytes)
+            XCTAssertEqual(lengths.count, count)
             XCTAssertEqual(lengths.map { 1 << (limit - Int($0)) }.reduce(0, +), 1 << limit)
             XCTAssertTrue(lengths.allSatisfy { 1 ... limit ~= Int($0) })
             XCTAssertEqual(lengths, lengths.sorted(by: >))

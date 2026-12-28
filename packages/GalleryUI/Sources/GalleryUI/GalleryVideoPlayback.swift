@@ -131,7 +131,7 @@ final class GalleryVideoPlayback {
         case "togglePip":
             interactions?.togglePictureInPicture()
         case "closePip":
-            interactions?.closePictureInPicture()
+            closePipVideo()
         case "undoCaptions":
             enableCaptions(false)
         case "toggleCaptions":
@@ -314,7 +314,7 @@ final class GalleryVideoPlayback {
         arguments?.markAsSeen(message)
         let maxDuration = Double(message.adAttribute?.maxDisplayDuration ?? 30)
         adMaxTimer = SwiftSignalKit.Timer(timeout: maxDuration, repeat: false, completion: { [weak arguments] in
-            arguments?.maybeNext(message)
+            arguments?.removeAd(message, false, false)
         }, queue: .mainQueue())
         adMaxTimer?.start()
     }

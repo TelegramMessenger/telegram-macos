@@ -23,18 +23,18 @@ public final class LoomHostMotion {
 }
 
 public final class LoomMotionPlan {
-    private let runtime: LoomRuntime
+    private let runtime: LoomRule
     private let id: String
     private let tokens: [String]
 
     public init(_ id: String, bundle: Bundle, tokens: [String] = []) {
         guard let document = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument() else { preconditionFailure("Missing motion document \(id)") }
-        (self.id, self.tokens, self.runtime) = (id, tokens, LoomRuntime(document: document, libraries: .standard, trust: .app))
+        (self.id, self.tokens, self.runtime) = (id, tokens, LoomRule(document: document, libraries: .standard, trust: .app))
     }
 
     public func callAsFunction(_ event: String, _ arguments: Value...) -> LoomRecord {
         for token in tokens { runtime.set(token, LoomSkinHost.token(token, screen: id).map(Value.int) ?? .null) }
-        guard runtime.handle(event, arguments), case let .record(result)? = runtime.value(of: "result") else { return LoomRecord() }
+        guard case let .record(result)? = runtime.run(event, arguments, reading: "result") else { return LoomRecord() }
         return result
     }
 }

@@ -1,0 +1,7 @@
+Screen {
+    Card {
+        Row(id: "a") { RowTitle(text: "Loading"); Spacer(); RowLoading() }
+        RowSeparator()
+        Row(id: "b", height: 48) { RowTitleDesc(title: "Title", desc: "Desc"); Spacer(); RowLoading() }
+    }
+}

@@ -23,3 +23,20 @@ fn typing_checks_the_whole_draft_but_sending_keeps_its_limit() {
     assert_eq!(typing_in_code(&text, Some(text.len())), None);
     assert_eq!(typing_in_code(&text, Some(usize::MAX)), None);
 }
+
+#[test]
+fn shortcuts_end_at_the_whitespace_of_foundation() {
+    let table: telegram_draft_edits::Shortcuts = [(":smile:", "😄"), (":joy:", "😂")].into_iter().collect();
+    let expand = |text: &str| {
+        let mark =
+            [telegram_draft_edits::Mark { start: 0, end: 2, kind: telegram_draft_edits::Kind::Bold, payload: 0 }];
+        telegram_draft_edits::expand_shortcuts(text, &mark, 0..0, &table).text
+    };
+    for value in (0..=127).chain([0x85, 0xa0, 0x1680, 0x200b, 0x2028, 0x2029, 0x3000, 0x1f680]) {
+        let separator = char::from_u32(value).unwrap();
+        let input = format!("👩🏾\u{200d}🚀 :smile:{separator}:joy:");
+        let splits = matches!(value, 9..=13 | 32 | 0x85 | 0xa0 | 0x1680 | 0x200b | 0x2028 | 0x2029 | 0x3000);
+        let expected = if splits { format!("👩🏾\u{200d}🚀 😄{separator}😂") } else { input.clone() };
+        assert_eq!(expand(&input), expected, "{value:#x}");
+    }
+}

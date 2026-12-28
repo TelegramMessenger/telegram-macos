@@ -1,0 +1,2 @@
+state painted = true
+ZStack { ZStack {}.frame(width: 60, height: 40).glass(radius: 16).id("child") }.frame(width: 120, height: 80).glass(radius: 20, appearance: "chrome").background(painted ? "accent" : "clear").cornerRadius(topLeading: 7, bottomTrailing: 10).gradient(colors: painted ? [] : ["accent", "red"]).glassGroup(spacing: 5).id("group")

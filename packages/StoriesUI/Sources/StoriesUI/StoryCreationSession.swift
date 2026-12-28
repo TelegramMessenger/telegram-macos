@@ -726,8 +726,8 @@ private final class StoryCreationSession {
     private var blurGuideSize = CGSize(width: 1, height: 1)
     private var blurGuideTransform = CGAffineTransform.identity
     private lazy var gestures = (try? LoomScreenSource.bundled(id: "stories.creation.scroll", bundle: .module).bundledDocument()).map {
-        let runtime = LoomRuntime(document: $0, trust: .app)
-        runtime.delegate = self
+        let runtime = LoomRule(document: $0, trust: .app)
+        runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         return runtime
     }
     private weak var registeredWindow: HandlerWindow?
@@ -3619,15 +3619,12 @@ private final class StoryCreationSession {
     }
 }
 
-extension StoryCreationSession: LoomRuntimeDelegate {
+extension StoryCreationSession {
     private func decide(_ event: String, _ facts: LoomRecord) -> Value {
-        guard let gestures, gestures.handle(event, [.record(facts)]) else { return .null }
-        return gestures.value(of: "policyResult") ?? .null
+        gestures?.run(event, [.record(facts)], reading: "policyResult") ?? .null
     }
 
-    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
-
-    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+    private func receive(_ name: String, _ args: [Value]) {
         switch name {
         case "enhance":
             if let value = Double.loomArgument(args, 0) { swipeEnhance(value, first: Bool.loomArgument(args, 1) == true) }

@@ -1,7 +1,6 @@
 import AppWiring
 import InputDataUI
 import ChatListUI
-import FeatureNavigation
 import ImageDecodeXPC
 import Cocoa
 import LoomAssetHelper
@@ -19,7 +18,6 @@ import GalleryUI
 import GroupCallScreenUI
 import HTMLBubbles
 import WidgetEngineXPC
-import MediaRecorder
 import AssistantStudio
 #if !APP_STORE
 import SettingsUI

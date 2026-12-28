@@ -9,7 +9,6 @@ import AppAnalytics
 import WalletUI
 import WalletContext
 import TelegramContext
-import TelegramTheme
 import TelegramCoreBackend
 
 func installStarsUIHooks() {

@@ -1,0 +1,5 @@
+state on = false
+Screen {
+    Card { LinkRow(title: "Link", id: "link", value: "v"); RowSeparator(); SwitchRow(title: "Switch", on: on, id: "switch") }
+    Footer(text: "Footer")
+}

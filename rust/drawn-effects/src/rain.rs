@@ -289,20 +289,18 @@ impl Page {
         }
     }
 
-    fn light(&self) -> Vec<u8> {
-        let mut pixels = Vec::with_capacity(self.ink.len() * 4);
-        let (mut lights, mut line) = (vec![0.0; self.width], vec![[0; 4]; self.width]);
+    fn light(&self, pixels: &mut [u8]) {
+        let mut lights = vec![0.0; self.width];
         let mut runs = self.runs.iter().peekable();
-        for (row, ink) in self.ink.chunks_exact(self.width).enumerate() {
+        let lines = pixels.as_chunks_mut::<4>().0.chunks_exact_mut(self.width);
+        for (row, (ink, line)) in self.ink.chunks_exact(self.width).zip(lines).enumerate() {
             for run in iter::from_fn(|| runs.next_if(|run| run.first as usize == row)) {
                 lights[run.column as usize] = self.lights[run.tile as usize];
             }
             for ((pixel, ink), light) in line.iter_mut().zip(ink).zip(&lights) {
                 *pixel = lit(*ink, *light).to_le_bytes();
             }
-            pixels.extend_from_slice(line.as_flattened());
         }
-        pixels
     }
 }
 
@@ -314,6 +312,11 @@ fn lit(ink: u16, light: f32) -> u32 {
     let alpha = if alpha < 1.0 { alpha } else { 1.0 };
     let color = shade::level(ink * alpha * 255.0);
     color | (color << 8) | (color << 16) | (shade::level(alpha * alpha * 255.0) << 24)
+}
+
+fn bytes(width: usize, height: usize) -> Option<usize> {
+    let sides = 1..=LONGEST_SIDE;
+    (sides.contains(&width) && sides.contains(&height)).then(|| width * height * 4)
 }
 
 pub struct Rain {
@@ -328,15 +331,20 @@ impl Rain {
     }
 
     pub fn draw(&mut self, width: usize, height: usize, time: f32) -> Option<Image> {
-        let sides = 1..=LONGEST_SIDE;
-        if !sides.contains(&width) || !sides.contains(&height) || time.is_nan() || time.abs() >= 1e9 {
-            return None;
+        let mut pixels = vec![0; bytes(width, height)?];
+        self.draw_into(width, height, time, &mut pixels).then_some(Image { width, height, pixels })
+    }
+
+    pub fn draw_into(&mut self, width: usize, height: usize, time: f32, pixels: &mut [u8]) -> bool {
+        if time.is_nan() || time.abs() >= 1e9 || bytes(width, height) != Some(pixels.len()) {
+            return false;
         }
         if (self.page.width, self.page.height) != (width, height) {
             self.page = Page::new(width, height);
         }
         self.page.turn(&self.noise, time);
         self.page.write(&self.symbols);
-        Some(Image { width, height, pixels: self.page.light() })
+        self.page.light(pixels);
+        true
     }
 }

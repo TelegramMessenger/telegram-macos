@@ -39,7 +39,7 @@ private enum ChatWindowInputPresentation {
     }()
 
     private static let swipeWidthLog = document?.state.first(where: { $0.name == "maximumSwipeWidth" })?.initial.asFiniteDouble.map { log2($0) }
-    private static let swipeRuntime = document.map { LoomRuntime(document: $0, lazy: true, trust: .app) }
+    private static let swipeRuntime = document.map { LoomRule(document: $0, trust: .app) }
 
     static func swipeDelta(_ incoming: CGFloat, width: CGFloat) -> CGFloat? {
         guard let runtime = swipeRuntime, let swipeWidthLog else { return nil }
