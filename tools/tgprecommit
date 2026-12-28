@@ -586,7 +586,13 @@ def affected_tests(change):
 
 def _split_command(command):
     try:
-        return shlex.split(command, posix=not WINDOWS)
+        if WINDOWS:
+            lexer = shlex.shlex(command, posix=True)
+            lexer.whitespace_split = True
+            lexer.commenters = ""
+            lexer.escape = ""
+            return list(lexer)
+        return shlex.split(command)
     except ValueError:
         return command.split()
 
