@@ -1118,6 +1118,7 @@ dependencies = [
  "telegram-sticker-colors",
  "telegram-sticker-frames",
  "telegram-sticker-outline",
+ "telegram-storage-usage",
  "telegram-story-reveal",
  "telegram-studio-snapshot",
  "telegram-subject-cutout",
