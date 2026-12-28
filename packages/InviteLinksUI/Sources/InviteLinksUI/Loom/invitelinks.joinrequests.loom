@@ -150,7 +150,7 @@ FillScreen(bottom: 0) {
             if searchQuery() != "" && (matches?.query != query || !matches.loaded || awaitingPage) {
                 SettingsColumn { Card { LoadingRow() }.id("search-loading") }
             } else if searchQuery() != "" && count(requests) == 0 {
-                Label(text: l10n("RequestJoin.List.SearchEmpty", query), role: .secondary).textAlign(.center).padding(16).fillWidth().id("search-empty")
+                SearchEmpty(query: query).id("search-empty")
             } else if count(requests) > 0 {
                 SettingsColumn { ListCard(trailing: 0) {
                     List(spacing: 0) {
@@ -162,8 +162,7 @@ FillScreen(bottom: 0) {
             }
             Spacer().frame(height: 12)
         } else if data.loaded {
-            Label(text: l10n(data.broadcast ? "RequestJoin.List.Empty2.Channel" : "RequestJoin.List.Empty2.Group"), role: .secondary)
-                .textAlign(.center).padding(16).fillWidth().id("empty")
+            EmptyState(text: l10n(data.broadcast ? "RequestJoin.List.Empty2.Channel" : "RequestJoin.List.Empty2.Group")).id("empty")
         } else {
             ZStack {
                 BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading"))
