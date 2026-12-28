@@ -279,3 +279,18 @@ fn mono(taps: &[Taps; TOGETHER]) -> [[f32; 2]; TOGETHER] {
 
 mod movie;
 pub use movie::{Clip, MovieBlock};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shares_filter_table_only_for_matching_sample_rates() {
+        let first = Track::new(44100, 48000, 2, 2).unwrap();
+        let second = Track::new(44100, 48000, 1, 2).unwrap();
+        let other = Track::new(96000, 48000, 2, 2).unwrap();
+        assert!(Arc::ptr_eq(&first.weights, &second.weights));
+        assert!(!Arc::ptr_eq(&first.weights, &other.weights));
+        assert_ne!(first.weights.as_ref(), other.weights.as_ref());
+    }
+}
