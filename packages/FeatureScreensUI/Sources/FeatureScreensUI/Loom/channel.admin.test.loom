@@ -111,3 +111,11 @@ test "a new admin with the suggested rights isn't unsaved" {
     handle("right", args: ["changeInfo"])
     expect(hasDraft())
 }
+
+test "the tag of an admin whose rights can't be edited begins at the left, as the rights do" {
+    set(info: ["ready": true, "kind": "group", "creator": false, "canAddAdmins": false, "mask": ["changeInfo", "banUsers"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]],
+        participant: ["kind": "member", "admin": true, "rights": ["banUsers"], "editable": false], rank: "support", initialRank: "support", loaded: true)
+    expect(!element("rank").exists)
+    expect(element("rank-shown").frame.x <= element("changeInfo").frame.x)
+    expect(element("rank-shown").frame.width >= element("changeInfo").frame.width)
+}
