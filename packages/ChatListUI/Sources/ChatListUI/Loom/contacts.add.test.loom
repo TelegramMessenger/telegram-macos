@@ -82,14 +82,10 @@ test "fields accept edits after a failed import" {
     expect(firstName == "AdaAgain")
 }
 
-test "the desktop layout shows a person and a phone beside the fields" {
-    set(layout: 1)
-    expect(element("firstName").frame.x - element("nameIcon").frame.x == 73)
-    expect(element("phoneIcon").frame.x == element("nameIcon").frame.x)
+test "the current skin decides whether a person and a phone stand beside the fields" {
+    expect(element("nameIcon").exists == desktop())
+    expect(element("phoneIcon").exists == desktop())
+    expect(!desktop() || element("firstName").frame.x - element("nameIcon").frame.x == 73)
+    expect(!desktop() || element("phoneIcon").frame.x == element("nameIcon").frame.x)
     expect(element("lastName").frame.x == element("firstName").frame.x && element("phone").frame.x == element("firstName").frame.x)
-}
-
-test "the usual layout has bare fields" {
-    set(layout: 0)
-    expect(!element("nameIcon").exists && !element("phoneIcon").exists)
 }
