@@ -46,6 +46,29 @@ final class BusinessPageTests: XCTestCase {
         XCTAssertNil(connects(friend, now: third))
     }
 
+    func testDoneKeepsWhatAnotherDeviceChangedInHoursIntroAndPlace() {
+        func hours(_ zone: String, _ times: [Int]...) -> TelegramBusinessHours { .init(timezoneId: zone, weeklyTimeIntervals: times.map { .init(startMinute: $0[0], endMinute: $0[1]) }) }
+        func week(mine: TelegramBusinessHours?, seen: TelegramBusinessHours?, now: TelegramBusinessHours?) -> TelegramBusinessHours? { BusinessPage.merged(.init(mine: mine, seen: seen, now: now)) }
+        let seen = hours("Asia/Dubai", [540, 1080], [1980, 2520])
+        XCTAssertEqual(week(mine: hours("Asia/Dubai", [540, 1080], [1980, 2520], [8640, 10080]), seen: seen, now: hours("Europe/Paris", [600, 1080], [1980, 2520])),
+                       hours("Europe/Paris", [600, 1080], [1980, 2520], [8640, 10080]))
+        XCTAssertEqual(week(mine: hours("Asia/Dubai", [660, 1080], [1980, 2520]), seen: seen, now: hours("Asia/Dubai", [600, 1080], [2040, 2520])),
+                       hours("Asia/Dubai", [660, 1080], [2040, 2520]))
+        XCTAssertEqual(week(mine: hours("Asia/Dubai", [0, 2880], [2880, 3000]), seen: hours("Asia/Dubai", [0, 1439], [1440, 2880], [2880, 3000]), now: hours("Asia/Dubai", [2880, 3060])),
+                       hours("Asia/Dubai", [2880, 3060]))
+        XCTAssertNil(week(mine: nil, seen: seen, now: hours("Asia/Dubai", [600, 1080])))
+        XCTAssertNil(week(mine: seen, seen: seen, now: nil))
+
+        func place(_ address: String, _ latitude: Double) -> TelegramBusinessLocation { .init(address: address, coordinates: .init(latitude: latitude, longitude: 55)) }
+        XCTAssertEqual(BusinessPage.merged(.init(mine: place("Marina", 26), seen: place("Marina", 25), now: place("Marina Walk", 25))), place("Marina Walk", 26))
+        XCTAssertNil(BusinessPage.merged(.init(mine: nil, seen: place("Marina", 25), now: place("Marina Walk", 25))))
+
+        func intro(_ title: String, _ text: String) -> CachedTelegramBusinessIntro { .known(.init(title: title, text: text, stickerFile: nil)) }
+        XCTAssertEqual(BusinessPage.merged(.init(mine: intro("Hi", "Old"), seen: intro("Hello", "Old"), now: intro("Hello", "New"))), intro("Hi", "New"))
+        XCTAssertEqual(BusinessPage.merged(.init(mine: intro("Mine", ""), seen: .unknown, now: intro("Theirs", "Kept"))), intro("Mine", "Kept"))
+        XCTAssertEqual(BusinessPage.merged(.init(mine: intro("", ""), seen: intro("Hello", "Old"), now: intro("Hello", "Old"))), .known(nil))
+    }
+
     func testHoursAndPlaceAreHandedOver() {
         let schedule: LoomRecord = ["timezone": "Asia/Dubai", "intervals": [[60, 120], [1440, 1500]]]
         XCTAssertEqual(BusinessPage.hours(BusinessPage.hours(schedule)), .record(schedule.merging(["enabled": true])))
