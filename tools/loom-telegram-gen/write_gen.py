@@ -181,8 +181,8 @@ def write_declarations(bound):
         return "[" + ", ".join(f".init(rawValue: {json.dumps(p)})" for p in permissions) + "]"
 
     def fields(item):
-        slots = [f".init(label: {json.dumps(label)}, parameter: {item.index(name)})" for label, name in item.write.fields]
-        slots += [f".init(label: {json.dumps(label)}, value: {json.dumps(value)})" for label, value in item.write.extra.items()]
+        slots = [f".init(label: {json.dumps(label, ensure_ascii=False)}, parameter: {item.index(name)})" for label, name in item.write.fields]
+        slots += [f".init(label: {json.dumps(label, ensure_ascii=False)}, value: {json.dumps(value, ensure_ascii=False)})" for label, value in item.write.extra.items()]
         return "[" + ", ".join(slots) + "]"
 
     properties = [
@@ -214,7 +214,14 @@ def write_declarations(bound):
 
 
 def referenced(template, name):
-    return re.search(r"(?<![\w.])" + re.escape(name) + r"\b(?!\s*:)", template) is not None
+    pattern = re.compile(r"(?<![\w.])" + re.escape(name) + r"\b")
+    for match in pattern.finditer(template):
+        if re.match(r"\s*:", template[match.end():]):
+            prefix = template[:match.start()].rstrip()
+            if prefix.endswith(("(", ",")):
+                continue
+        return True
+    return False
 
 
 def bindings(item, template):

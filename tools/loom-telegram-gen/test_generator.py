@@ -217,5 +217,39 @@ class GeneratorEncodingTests(unittest.TestCase):
             self.assertEqual((root / "docs/loom/engine/telegram-api.md").read_text(encoding="utf-8"), introduction)
 
 
+class WriteEmissionTests(unittest.TestCase):
+    def test_ternary_branch_keeps_argument_binding(self):
+        from write_gen import bindings, referenced
+        self.assertTrue(referenced('send(enabled ? name : "")', "name"))
+        self.assertFalse(referenced('send(name: other)', "name"))
+        self.assertTrue(referenced('send(name: name)', "name"))
+        self.assertTrue(referenced('send(enabled ? name : fallback)', "name"))
+
+        params = generate.parse_parameters("enabled:bool name:string") if hasattr(generate, "parse_parameters") else None
+        if params is None:
+            from write_gen import parse_parameters
+            params = parse_parameters("enabled:bool name:string")
+        from types import SimpleNamespace
+        item = SimpleNamespace(parameters=params)
+        emitted = "\n".join(bindings(item, 'send(enabled ? name : "")'))
+        self.assertIn("arguments.string(1)", emitted)
+
+    def test_unicode_preview_fields_emit_swift_literals(self):
+        from types import SimpleNamespace
+        from write_gen import write_declarations
+        write = SimpleNamespace(
+            case="sample", name="sample", permission="edit", accepted="",
+            fields=(("Имя", "name"),), extra={"Статус": "Готово ✅"},
+            is_undoable=False, destructive=False, hand=False,
+            admin=None, own=None, text=None, target=None, preview="sample",
+            title="Заголовок", full_summary="Описание", example="Пример",
+        )
+        item = SimpleNamespace(write=write, parameters=[], index=lambda _: 0)
+        text = write_declarations([item])
+        self.assertIn('.init(label: "Имя", parameter: 0)', text)
+        self.assertIn('.init(label: "Статус", value: "Готово ✅")', text)
+        self.assertNotIn(r"\u0418", text)
+
+
 if __name__ == "__main__":
     unittest.main()
