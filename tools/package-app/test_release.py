@@ -168,6 +168,36 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"finished feed")
         self.assertEqual(target.stat().st_mode & 0o777, 0o640)
 
+    def test_executable_format_must_match_the_platform(self):
+        for name, program in (
+            ("wrong.zip", linux_program(62)),
+            ("wrong.tar.gz", windows_program(0x8664)),
+        ):
+            with self.subTest(name=name):
+                package = self.package(name, program)
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, "no program for Linux or Windows"):
+                        self.run_script(package)
+                    signer.assert_not_called()
+                self.assertFalse((self.folder / "versions.xml").exists())
+
+    def test_feed_output_cannot_replace_a_package(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        original = package.read_bytes()
+        outputs = [package]
+        if sys.platform != "win32":
+            link = self.folder / "feed-link.xml"
+            link.symlink_to(package)
+            outputs.append(link)
+        for output in outputs:
+            with self.subTest(output=output.name):
+                arguments = ["release.py", str(package), "--key", "key", "--address", "https://example.org/files", "--output", str(output)]
+                with patch.object(sys, "argv", arguments), patch("builtins.print"), patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, "must not replace a package"):
+                        release.main()
+                    signer.assert_not_called()
+                self.assertEqual(package.read_bytes(), original)
+
     def test_packages_that_do_not_belong_together_are_refused(self):
         first = self.package("first.zip", windows_program(0x8664))
         cases = [
