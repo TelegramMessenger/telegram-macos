@@ -4,7 +4,7 @@ import Foundation
 import InputDataUI
 import LoomCore; import LoomUI
 import SwiftSignalKit
-import Postbox
+import TelegramEngineBackend
 import TelegramCore
 import TelegramContext
 import LottiePlayer
@@ -71,13 +71,13 @@ private func qrStudioExportFrame(_ image: LoomPixelImage, side: Int, tint: Platf
     return tint.map { qrStudioTinted(result, color: $0) } ?? result
 }
 
-private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSide: Int, tint: PlatformColor?, firstFrameOnly: Bool) -> QrStudioExportSticker? {
+private func qrStudioExportFrames(file: TelegramMediaFile, resource: EngineMediaResource.ResourceData, pixelSide: Int, tint: PlatformColor?, firstFrameOnly: Bool) -> QrStudioExportSticker? {
     assert(!Thread.isMainThread)
     let type: LottieAnimationType
     let data: Data
     var renderSize = CGSize(width: CGFloat(pixelSide), height: CGFloat(pixelSide))
     if file.mimeType == "video/webm" {
-        guard let value = path.data(using: .utf8) else { return nil }
+        guard let value = resource.storagePath.data(using: .utf8) else { return nil }
         type = .webm
         data = value
         if let dimensions = file.dimensions, dimensions.width > 0, dimensions.height > 0 {
@@ -85,12 +85,12 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
             renderSize = CGSize(width: max(1.0, (CGFloat(dimensions.width) * scale).rounded()), height: max(1.0, (CGFloat(dimensions.height) * scale).rounded()))
         }
     } else if file.mimeType != "image/webp", file.mimeType.hasPrefix("image/") {
-        guard let bytes = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(bytes), let image = remoteImageSourceCreateImageAtIndex(source, 0, nil), let frame = qrStudioExportFrame(image, side: pixelSide, tint: tint) else {
+        guard let bytes = resource.read(), let source = remoteImageSourceCreateWithData(bytes), let image = remoteImageSourceCreateImageAtIndex(source, 0, nil), let frame = qrStudioExportFrame(image, side: pixelSide, tint: tint) else {
             return nil
         }
         return QrStudioExportSticker(frames: [frame], period: 0.0)
     } else {
-        guard let value = MediaBoxContent.read(path: path) else { return nil }
+        guard let value = resource.read() else { return nil }
         type = file.mimeType == "image/webp" ? .webp : .lottie
         data = value
     }
@@ -127,26 +127,12 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
     return frames.isEmpty ? nil : QrStudioExportSticker(frames: frames, period: frames.count > 1 ? period : 0.0)
 }
 
-private func qrStudioStickerResourcePath(_ engine: TelegramEngine, _ file: TelegramMediaFile) -> Signal<String?, NoError> {
-    let box = engine.account.postbox.mediaBox
-    let reference = FileMediaReference.standalone(media: file).resourceReference(file.resource)
-    return Signal { subscriber in
-        let work = DisposableSet()
-        work.add(fetchedMediaResource(mediaBox: box, userLocation: .other, userContentType: .sticker, reference: reference).start())
-        work.add((box.resourceData(file.resource) |> filter(\.complete) |> take(1)).start(next: {
-            subscriber.putNext($0.storagePath)
-            subscriber.putCompletion()
-        }))
-        return work
-    }
-}
-
 func qrStudioDecodeExportSticker(context: any AccountContextProtocol, file: TelegramMediaFile, pixelSide: Int, tint: PlatformColor?, firstFrameOnly: Bool) -> Signal<QrStudioExportSticker?, NoError> {
     guard pixelSide > 0 else { return .single(nil) }
     let paint: PlatformColor? = tint ?? (file.isCustomTemplateEmoji ? .white : nil)
     let queue = firstFrameOnly ? qrStudioPreviewDecodeQueue : qrStudioExportDecodeQueue
-    return qrStudioStickerResourcePath(context.engine, file)
+    return LoomShareArtwork.stickerData(context.engine, file)
         |> timeout(10.0, queue: queue, alternate: .single(nil))
         |> deliverOn(queue)
-        |> map { $0.flatMap { qrStudioExportFrames(file: file, path: $0, pixelSide: pixelSide, tint: paint, firstFrameOnly: firstFrameOnly) } }
+        |> map { $0.flatMap { qrStudioExportFrames(file: file, resource: $0, pixelSide: pixelSide, tint: paint, firstFrameOnly: firstFrameOnly) } }
 }
