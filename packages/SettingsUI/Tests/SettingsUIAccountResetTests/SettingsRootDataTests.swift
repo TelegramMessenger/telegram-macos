@@ -14,6 +14,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import XCTest
 @testable import SettingsUI
@@ -128,6 +129,26 @@ final class SettingsRootDataTests: XCTestCase {
         XCTAssertEqual(shown.first, themeThumbnailPalette(theme.colors))
     }
 
+    func testDoneSendsOnlyTheTitleAndLinkChangedInTheThemeEditor() throws {
+        let context = try openContext(), backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [],
+                                     immediateThumbnailData: nil, mimeType: "application/x-tgtheme-macos", size: 1, attributes: [], alternativeRepresentations: [])
+        let cloud = TelegramTheme(id: 1, accessHash: 2, slug: "nightsea", emoticon: nil, title: "Night Sea", file: file, settings: nil, isCreator: true, isDefault: false, installCount: nil)
+        let editor = LoomScreenArguments(account: context, native: ["theme": cloud, "initial": theme])
+        let page = try XCTUnwrap(AppearanceThemeDraft(editor))
+        func done(_ title: String, _ slug: String) throws {
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.updateTheme, [.string(title), .string(slug)])), LoomCall(trust: .app) { _, _ in }, backend))
+        }
+        var updates: [Data] { server.sent.filter { $0.starts(with: [0xcc, 0x0c, 0xf4, 0x2b]) } }
+
+        try done("Night Sea", "nightsea")
+        try done("Night Sea", "nightsky")
+        wait { !updates.isEmpty }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        XCTAssertEqual(updates.map { $0[4] }, [1], "one update, with the link alone")
+        XCTAssertNil(updates.first?.range(of: Data("Night Sea".utf8)))
+    }
+
     private func wait(line: UInt = #line, _ condition: () -> Bool) {
         let deadline = Date(timeIntervalSinceNow: 10)
         while !condition() {
@@ -190,9 +211,11 @@ private final class SilentServer: OfflineServer {
         }
     }
     private var waiting: [NetworkEngineRequest] = []
+    private(set) var sent: [Data] = []
 
     override func add(_ request: NetworkEngineRequest) -> Disposable {
         DispatchQueue.main.async { [self] in
+            sent.append(request.payload)
             if let days { answer(request, days) } else { waiting.append(request) }
         }
         return EmptyDisposable
