@@ -33,7 +33,7 @@ public struct LoomStoryCaptionFold {
 
     public func moreRecord(_ text: Value) -> Value {
         guard let more else { return .null }
-        return .record(["text": text, "w": .double(Double(more.shape.size.width)), "h": .double(Double(more.shape.size.height))])
+        return .record(["text": text, "w": .double(Double(more.shape.size.width)), "h": .double(Double(more.shape.size.height)), "rtl": .bool(shape.lines.last?.isRightToLeft == true)])
     }
 }
 
