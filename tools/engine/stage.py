@@ -10,7 +10,7 @@ from pathlib import Path
 
 import files
 from files import extended, read, write
-from generated import generated_sources, source_stamp
+from generated import generated_sources, prepared_flat_inputs, source_stamp
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -194,16 +194,24 @@ def generated_api(cache, *, jobs=None):
 
 def copy_generated(base, cache, *, jobs=None):
     prepared = {
-        "Sources/FlatSerialization": (SUB / "TelegramCore/FlatSerialization/Sources", "FlatSerialization"),
         "Sources/LeanSyncCoreC": (SUB / "TelegramCore/SyncCore/SwiftPMGenerated", "SyncCore"),
         "Sources/TelegramCore/State/Core/SwiftPMGenerated": (SUB / "TelegramCore/Sources/State/Core/SwiftPMGenerated", "TelegramCore"),
         "Sources/Postbox/SwiftPMGenerated": (SUB / "Postbox/Sources/SwiftPMGenerated", "Postbox"),
     }
     if all(source.is_dir() and any(source.iterdir()) for source, _ in prepared.values()):
         chosen = {target: source for target, (source, _) in prepared.items()}
+        flat = SUB / "TelegramCore/FlatSerialization"
+        stamp = REPO / ".build/flat-serialization.stamp"
+        flatc = REPO / "scripts/flatc"
+        sources = flat / "Sources"
+        if not (stamp.is_file() and flatc.is_file() and
+                stamp.read_bytes() == source_stamp(prepared_flat_inputs(flat / "Models", flatc), sources).encode()):
+            sources = generated_sources(IOS, cache, jobs=jobs, flat_only=True) / "FlatSerialization"
     else:
         generated = generated_sources(IOS, cache, jobs=jobs)
         chosen = {target: generated / name for target, (_, name) in prepared.items()}
+        sources = generated / "FlatSerialization"
+    chosen["Sources/FlatSerialization"] = sources
     for target, source in chosen.items():
         shutil.rmtree(base / target, ignore_errors=True)
         copy(source, base / target)
