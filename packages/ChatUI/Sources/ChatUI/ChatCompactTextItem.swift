@@ -1672,9 +1672,11 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard let message, chatInteraction.presentation.selectionState == nil else { return nil }
+        let actions = spoilerActions + drawnActions([(webpageLayout?.action_text, "webpage:action"), (showMoreText?.text.value.string, "richtext:showMore")],
+                                                    markup: markup, comments: chrome.comments) { [weak self] in self?.activate($0) ?? false }
         guard ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId),
-              chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return spoilerActions }
-        return spoilerActions + [PlatformAccessibilityAction(L.voiceOver.messageContextReply, perform: { [weak self] in
+              chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return actions }
+        return actions + [PlatformAccessibilityAction(L.voiceOver.messageContextReply, perform: { [weak self] in
             self?.replyAction() ?? false
         })]
     }

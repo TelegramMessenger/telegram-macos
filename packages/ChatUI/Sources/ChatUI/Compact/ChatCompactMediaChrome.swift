@@ -85,10 +85,23 @@ extension ChatHistoryMessageRow {
     }
 }
 
+extension ChatHistoryMessageRow {
+    func drawnActions(_ buttons: [(String?, String)] = [], markup: ChatCompactChrome.Markup?, comments: ChatCompactChrome.Comments?, press: @escaping (String) -> Bool) -> [PlatformAccessibilityAction] {
+        guard chatInteraction.mode != .preview, chatInteraction.presentation.selectionState == nil else { return [] }
+        let keys = (markup?.rows ?? []).enumerated().flatMap { row, buttons in buttons.enumerated().map { (Optional($0.element.source.button.title.fixed), "markup:\(row):\($0.offset)") } }
+        let actions = (buttons + keys).compactMap { title, anchor in title.map { PlatformAccessibilityAction($0) { press(anchor) } } }
+        return actions + (comments.map { comments in [PlatformAccessibilityAction(comments.text) { [weak chatInteraction] in
+            guard let chatInteraction else { return false }
+            ChatCompactChrome.openComments(comments, interaction: chatInteraction)
+            return true
+        }] } ?? [])
+    }
+}
+
 extension ChatCompactMediaChromeRow where Self: HostedRowItem {
     func menuAndReplyActions(checkPrivateReply: Bool = true) -> [PlatformAccessibilityAction]? {
         guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = spoilerActions + [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
+        var actions = spoilerActions + drawnActions(markup: markup, comments: comments) { [weak self] in self?.activate($0) ?? false } + [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
             guard let self else { return false }
             if let view { return view.accessibilityPerformShowMenu() }
             guard let list = (chatHistory?.surface as? ChatLoomHistoryListHost)?.list,
