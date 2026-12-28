@@ -188,10 +188,16 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
     problems = [f"not checked out: {', '.join(missing)}. No SSH key is needed with: {SSH_FREE} {' '.join(missing)}"] if missing else []
-    if (not engine_staged or calls_needed or ffmpeg_needed) and not (root / "submodules/telegram-ios/submodules").is_dir():
+    ios = root / "submodules/telegram-ios"
+    engine = ios / "third-party/mtproto-engine"
+    missing_toolchain = system in ("Linux", "Windows") and not (engine / "rust-toolchain.toml").is_file()
+    if (not engine_staged or calls_needed or ffmpeg_needed or missing_toolchain) and not (ios / "submodules").is_dir():
         problems.append(f"not checked out: submodules/telegram-ios. Its pinned commit is not public, take: {TELEGRAM_IOS}")
-    nested = {"third-party/mtproto-engine": not engine_staged, "third-party/td/td": calls_needed}
-    absent = [name for name, wanted in nested.items() if wanted and not (root / "submodules/telegram-ios" / name / ("Cargo.toml" if name.endswith("engine") else "CMakeLists.txt")).is_file()]
+    absent = []
+    if missing_toolchain or (not engine_staged and not (engine / "Cargo.toml").is_file()):
+        absent.append("third-party/mtproto-engine")
+    if calls_needed and not (ios / "third-party/td/td/CMakeLists.txt").is_file():
+        absent.append("third-party/td/td")
     if absent:
         problems.append(f"not checked out in telegram-ios: {', '.join(absent)}: git -C submodules/telegram-ios submodule update --init -- {' '.join(absent)}")
     if system == "Windows":
