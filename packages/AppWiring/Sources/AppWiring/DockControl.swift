@@ -1,6 +1,5 @@
 import InAppSettings
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 
 public extension TelegramApplicationIcons.Icon {

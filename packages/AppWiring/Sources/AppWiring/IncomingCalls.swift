@@ -1,7 +1,6 @@
 import CallsUI
 import Foundation
 import HiddenChats
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
