@@ -223,13 +223,19 @@ def decode(samples, folder, plan):
         def feed():
             with proc.stdin:
                 for sample in samples:
-                    proc.stdin.write((folder / sample[8]["image"]).read_bytes())
+                    name = sample[8]["image"]
+                    data = (folder / name).read_bytes()
+                    if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                        raise ValueError(f"Incomplete JPEG frame: {name}")
+                    proc.stdin.write(data)
         with ThreadPoolExecutor(max_workers=1) as pool:
             writer = pool.submit(feed)
             try:
                 for sample in samples:
                     pixels = proc.stdout.read(WIDTH * HEIGHT)
                     if len(pixels) != WIDTH * HEIGHT:
+                        if writer.done():
+                            writer.result()
                         raise ValueError("ffmpeg did not decode every captured frame")
                     meta = sample[8]
                     rows = {row[0]: Row(row[0], plan[(row[0] - 1) % len(plan)]["kind"], row[1], row[2],

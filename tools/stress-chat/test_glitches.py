@@ -302,6 +302,17 @@ class ReplayTests(unittest.TestCase):
             glitches.analyze(folder, trace(True))
             self.assertEqual(first, report.read_bytes())
 
+            photo = frames / "black.jpg"
+            intact = photo.read_bytes()
+            for truncated in (intact[:-2], intact[:len(intact) // 2]):
+                with self.subTest(length=len(truncated)):
+                    photo.write_bytes(truncated)
+                    with self.assertRaises(ValueError):
+                        glitches.analyze(folder, trace(True))
+                    self.assertEqual(report.read_bytes(), first)
+                    self.assertEqual((evidence / "during.jpg").read_bytes(), intact)
+            photo.write_bytes(intact)
+
             resized = trace(False)
             _, samples = resized["groups"][0]
             samples[0][8]["bounds"] = [0, 0, w, h, w + 8, h]
@@ -326,7 +337,7 @@ class DecodeTests(unittest.TestCase):
             decoders[0].kill()
 
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "frame.jpg").write_bytes(bytes(glitches.WIDTH * glitches.HEIGHT))
+            (Path(folder) / "frame.jpg").write_bytes(b"\xff\xd8" + bytes(glitches.WIDTH * glitches.HEIGHT - 4) + b"\xff\xd9")
             sample = [0, 0, 0, 0, [], [], 0, 1, {"image": "frame.jpg", "rows": []}]  # no "bounds"
             watchdog = threading.Timer(10, stop_hung_decoder)
             watchdog.start()
