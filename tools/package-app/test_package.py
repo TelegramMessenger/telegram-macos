@@ -334,6 +334,21 @@ class LicenceTests(unittest.TestCase):
                 patch("shutil.which", return_value="dpkg"), patch("subprocess.run", dpkg):
             package.library_licences(self.output, found, own)
 
+    def test_pacman_resolves_legacy_names_and_requires_the_spdx_exception(self):
+        common = self.root / "spdx"
+        exception = common / "exceptions/Linux-syscall-note.txt"
+        exception.parent.mkdir(parents=True)
+        gpl = common / "GPL-2.0-or-later.txt"
+        lgpl = common / "LGPL-3.0-or-later.txt"
+        for path in (gpl, lgpl, exception):
+            path.touch()
+        self.assertEqual(package.pacman_spdx_files("GPL2", common), [gpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL3", common), [lgpl])
+        self.assertEqual(package.pacman_spdx_files("GPL-2.0-or-later WITH Linux-syscall-note", common), [gpl, exception])
+        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown", "GPL2 OR LGPL3"):
+            with self.subTest(identifier=invalid):
+                self.assertEqual(package.pacman_spdx_files(invalid, common), [])
+
     def test_every_packed_library_gets_its_licence(self):
         swift = self.root / "toolchain/usr/lib/swift/linux/libswiftCore.so"
         self.add({"libthing.so.1": "/usr/lib/libthing.so.1", "libswiftCore.so": str(swift), "libwindow.so": "/build/libwindow.so"}, {"libwindow.so": ["LICENSE-window.txt"]})
