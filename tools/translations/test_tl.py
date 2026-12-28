@@ -198,5 +198,52 @@ class SubmissionBatchTests(unittest.TestCase):
         self.assertEqual(sum(len(batch) for batch in result), len(entries))
 
 
+class TranslationResultTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        self.old_work = tl.WORK
+        tl.WORK = str(self.root)
+        self.addCleanup(setattr, tl, 'WORK', self.old_work)
+
+    def write(self, relative, value):
+        target = self.root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
+
+    def test_rejected_value_is_requeued_and_corrected_value_is_merged(self):
+        source = tl.tl_plan.english_hash('Open')
+        self.write('lang/ru/items.json', {
+            'items': [{'k': 'a', 'en': 'Open', 'rejected': {'value': 'Откр.'}}],
+            'pluralForms': ['other'],
+        })
+        self.write('out/ru/a.json', {'hashes': {'a': source}, 'translations': {'a': 'Откр.'}})
+        self.assertEqual(tl.translated_keys('ru', {'a': source}, {'a': 'Откр.'}), set())
+        self.assertNotIn('a', tl.merged('ru')[0])
+        self.write('out/ru/b.json', {'hashes': {'a': source}, 'translations': {'a': 'Открыть'}})
+        self.assertEqual(tl.translated_keys('ru', {'a': source}, {'a': 'Откр.'}), {'a'})
+        self.assertEqual(tl.merged('ru')[0]['a']['value'], 'Открыть')
+
+    def test_translated_keys_and_merge_decode_each_result_once(self):
+        source = tl.tl_plan.english_hash('Open')
+        self.write('lang/ru/items.json', {'items': [{'k': 'a', 'en': 'Open'}], 'pluralForms': ['other']})
+        self.write('out/ru/a.json', {'hashes': {'a': source}, 'translations': {'a': 'Открыть'}})
+        read_json = tl.read_json
+        reads = []
+
+        def record(file_path, default=None):
+            if str(file_path).endswith('out/ru/a.json'):
+                reads.append(file_path)
+            return read_json(file_path, default)
+
+        with unittest.mock.patch.object(tl, 'read_json', side_effect=record):
+            self.assertEqual(tl.translated_keys('ru', {'a': source}), {'a'})
+            self.assertEqual(len(reads), 1)
+            reads.clear()
+            self.assertEqual(tl.merged('ru')[0]['a']['value'], 'Открыть')
+            self.assertEqual(len(reads), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
