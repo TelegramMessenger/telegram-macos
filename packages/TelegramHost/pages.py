@@ -42,6 +42,7 @@ STARTUP = 90
 PRESSES = 60
 SURROUNDINGS = {"motion", "theme", "time"}
 MAC = re.compile(r"\b(?:Macs?|macOS|Dock|Finder|Safari|Keychain|Touch ID|App ?Store|System Settings)\b|iCloud|macos\.telegram")
+LINK = re.compile(r"\b[A-Za-z][\w+.-]*://\S*")
 
 
 def documents():
@@ -206,7 +207,15 @@ def clean(line):
     line = re.sub(r"0x[0-9a-fA-F]+", "0x…", line)
     if "/" not in line and "\\" not in line:
         return line[:300]
-    return re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)|[\w./\\-]+(?!:)", lambda match: match[1] or match[0], line)[:300]
+    links = []
+
+    def keep(match):
+        links.append(match[0])
+        return f"\0{len(links) - 1}\0"
+
+    line = LINK.sub(keep, line)
+    line = re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)|[\w./\\-]+(?!:)", lambda match: match[1] or match[0], line)
+    return re.sub(r"\0(\d+)\0", lambda match: links[int(match[1])], line)[:300]
 
 
 class PageLog:
