@@ -89,7 +89,6 @@ public class GroupCallRoom: LoomPageBackend {
         case .roomToggleSpeaker: toggleSpeaker()
         case let .roomRaiseHand(raised): raised ? session.raiseHand() : session.lowerHand()
         case .roomStartVoiceChat: session.startScheduled()
-        case let .roomToggleReminder(subscribe): session.toggleScheduledSubscription(subscribe)
         case .roomStopRecording: session.setShouldBeRecording(false, title: nil, videoOrientation: nil)
         case let .roomInvitePeer(id): peer(id).map { _ = session.invitePeer($0) }
         case let .roomMutePeer(id, muted): peer(id).map { _ = session.updateMuteState(peerId: $0, isMuted: muted) }
@@ -110,6 +109,7 @@ public class GroupCallRoom: LoomPageBackend {
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        if case let .roomToggleReminder(subscribe) = write.fields { call.complete(session.toggleScheduledSubscription(subscribe)); return true }
         guard case let .roomRemoveParticipant(id) = write.fields else { return false }
         guard let chat = session.peerId, let member = peer(id) else { call.fail("peer"); return true }
         call.complete(chat.namespace == Namespaces.Peer.CloudChannel ? ban(chat, member) : session.engine.peers.removePeerMember(peerId: chat, memberId: member))
