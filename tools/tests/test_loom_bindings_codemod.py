@@ -33,6 +33,25 @@ class LoomBindingsCodemodTests(unittest.TestCase):
             "if args.count >= 1, ready { run() }",
         )
 
+    def test_write_types_edits_only_the_matching_library_and_kind(self):
+        raw = (
+            '[{"name":"other","functions":[{"name":"f","parameters":["a"]}]},'
+            '{"summary":{"name":"x","functions":[]},"functions":['
+            '{"name":"f","kind":"action","parameters":["a"]},'
+            '{"name":"x.f","doc":{"parameters":[]},"parameters" : ["a]"]},'
+            '{"name":"g","parameters":["b"],"parameterTypes":["bool"]}'
+            '],"name":"x"}]'
+        )
+        handle = mock_open()
+        with patch.dict(
+            mod.write_types.__globals__,
+            CATALOG=SimpleNamespace(read_text=lambda **kw: raw),
+            open=handle,
+        ):
+            mod.write_types({("x.f", "pure"): ["string"], ("x.g", "pure"): ["int"]})
+        expected = raw.replace('["a]"]', '["a]"],"parameterTypes":["string"]')
+        handle().write.assert_called_once_with(expected)
+
     def test_write_types_defaults_missing_kind_to_pure(self):
         self.assertEqual(
             self._write('{"name":"f","parameters":["a"]}'),
