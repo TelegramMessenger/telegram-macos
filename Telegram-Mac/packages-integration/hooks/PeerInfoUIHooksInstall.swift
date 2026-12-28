@@ -5,7 +5,6 @@ import Foundation
 import PlatformServices
 import WalletUI
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramCoreBackend
 import SwiftSignalKit
@@ -39,7 +38,7 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
     private var viewportHeight: CGFloat?
     private var widget: HTMLInteractiveBubble?
 
-    init(_ initialSize: CGSize, stableId: AnyHashable, context: any AccountContextProtocol, peer: TelegramUser, widget: BotProfileWidget, openPeer: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) {
+    init(_ initialSize: CGSize, stableId: AnyHashable, context: any AccountContextProtocol, peer: TelegramUser, widget: BotProfileWidget, openPeer: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void) {
         self.context = context
         self.peer = peer
         self.linkHandler = BotProfileWidgetLinkHandler(context: context, peer: peer, openPeer: openPeer)
@@ -147,7 +146,7 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
         }
     }
 
-    private func perform(request: WidgetRequest, botId: PeerId, complete: @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) {
+    private func perform(request: WidgetRequest, botId: EnginePeer.Id, complete: @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) {
         guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, !request.wallet || Self.isWalletAvailable(context) else {
             complete(.failure(.notAllowed))
             return

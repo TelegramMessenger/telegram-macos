@@ -3,7 +3,6 @@ import Foundation
 import LoomCore
 import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import Strings
 import NewsUI

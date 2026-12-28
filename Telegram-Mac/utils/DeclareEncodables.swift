@@ -1,8 +1,8 @@
-import Postbox
 import AIAssistantUI
+import TelegramCore
 
 private var telegramUIDeclaredEncodables: Void = {
-    declareEncodable(AIAssistantMediaResource.self, f: { AIAssistantMediaResource(decoder: $0) })
+    engineDeclareEncodable(AIAssistantMediaResource.self, f: { AIAssistantMediaResource(decoder: $0) })
 }()
 
 func telegramUIDeclareEncodables() {

@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
 import BuildConfig
@@ -49,7 +48,7 @@ final class SharedAccountContext: SharedAccountContextBase {
     #if !SHARE
     private var activeAccountsInfoValue:(primary: AccountRecordId?, accounts: [AccountWithInfo])?
 
-    private var accountPhotos: [PeerId : CGImage] = [:]
+    private var accountPhotos: [EnginePeer.Id : CGImage] = [:]
 
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
     private lazy var menuBarItem = PlatformStatusItemMenu { [weak self] in self?.statusBarMenu() }
@@ -68,7 +67,7 @@ final class SharedAccountContext: SharedAccountContextBase {
     }
     #endif
 
-    init(accountManager: AccountManager<TelegramAccountManagerTypes>, networkArguments: NetworkInitializationArguments, rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters, displayUpgradeProgress: @escaping (Float) -> Void) {
+    init(accountManager: AccountManager<TelegramAccountManagerTypes>, networkArguments: NetworkInitializationArguments, rootPath: String, encryptionParameters: EngineValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters, displayUpgradeProgress: @escaping (Float) -> Void) {
         self.appEncryptionValue = appEncryption
         super.init(accountManager: accountManager)
         #if !SHARE
@@ -109,14 +108,14 @@ final class SharedAccountContext: SharedAccountContextBase {
         connectSpeech()
         #endif
 
-        let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [PeerId : CGImage]), NoError> in
-            let photos:[Signal<(PeerId, CGImage?), NoError>] = accounts.map { info in
+        let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [EnginePeer.Id : CGImage]), NoError> in
+            let photos:[Signal<(EnginePeer.Id, CGImage?), NoError>] = accounts.map { info in
                 return peerAvatarImage(account: info.account, photo: .peer(info.peer, info.peer.smallProfileImage, info.peer.namePeerColor, peerDisplayLetters(info.peer), nil, nil), displayDimensions: CGSize(width: 32, height: 32)) |> map {
                     (info.account.peerId, $0.0)
                 }
             }
             return combineLatest(photos) |> map { photos in
-                var images: [PeerId: CGImage] = [:]
+                var images: [EnginePeer.Id: CGImage] = [:]
                 for (peerId, image) in photos {
                     if let image { images[peerId] = image }
                 }

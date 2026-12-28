@@ -2,7 +2,6 @@ import ApiCredentials
 import Foundation
 import PlatformServices
 import FeatureScreensUI
-import Postbox
 import SwiftSignalKit
 import Colors; import ImageDecodeXPC
 import LoomUI

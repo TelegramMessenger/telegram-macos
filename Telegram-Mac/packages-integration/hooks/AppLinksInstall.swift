@@ -4,7 +4,6 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import SettingsUI
 import SwiftSignalKit
 import TelegramContext
