@@ -1,4 +1,3 @@
-import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -8,7 +7,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramTheme
 import TelegramUtils
 
 extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
@@ -43,8 +41,8 @@ extension AccountContextProtocol {
 
 extension LoomAppDataAccountHooks {
     public mutating func setPages(present: @escaping ([Peer], LoomCall) -> Void, openPeer: @escaping (PeerId, LoomCall) -> Void, openMessage: @escaping (MessageId, LoomCall) -> Void,
-                                  openURL: @escaping (String, LoomCall) -> Void, share: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
-        (self.present, self.openPeer, self.openMessage, self.openURL, self.share, self.block) = (present, openPeer, openMessage, openURL, share, block)
+                                  openURL: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
+        (self.present, self.openPeer, self.openMessage, self.openURL, self.block) = (present, openPeer, openMessage, openURL, block)
     }
 
     public init(context: any AccountContextProtocol & LoomBackendContext, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
@@ -60,6 +58,12 @@ extension LoomAppDataAccountHooks {
         secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
         pending = { [weak context] signal, call in (call.hostWindow ?? context?.hostWindow).map { pendingToast(signal, for: $0, shouldPresent: { !call.isCancelled }) } ?? signal }
         openPrivacyLimited = { [weak context] in context?.openPrivacyLimited($0, $1) }
+        share = { [weak context] url, call in
+            guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
+            LoomScreens.present(modal, for: call.hostWindow ?? context.hostWindow)
+        }
+        members = { [weak context] in context?.peerChannelMemberCategoriesContextsManager.members($0, $1, $2) ?? .complete() }
+        restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }
             LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)], native: ["check": { check($0) |> mapError { switch $0 { case .wrong: "wrong" case .generic: "" case let .custom(m): m } } } as (String) -> Signal<Never, String>], window: call.hostWindow ?? context.hostWindow)

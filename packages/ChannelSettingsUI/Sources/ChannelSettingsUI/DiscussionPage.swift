@@ -1,14 +1,29 @@
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramUtils
 
 final class DiscussionPage: LoomBoundLibrary, LoomPageBackend {
-    init?(_: LoomScreenArguments) {}
+    private let context: any AccountContextProtocol
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
+    }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard context.account === backend.engine.account, case let .previewEmojiPack(inputId, remove) = action.fields else { return false }
+        guard let id = Int64(inputId), let entry = backend.emojiPackInfo(id) else { return true }
+        context.showStickerPacks([.emoji(.id(id: entry.info.id.id, accessHash: entry.info.accessHash))], mode: remove ? .groupRemove : .groupSet) {
+            call.send("previewApplied", [entry.value, .bool(remove)])
+        }
+        return true
+    }
 
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         let engine = backend.engine, visibility = backend.hooks.visibility, updates: AppDataSignal

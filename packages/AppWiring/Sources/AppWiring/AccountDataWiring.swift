@@ -6,7 +6,6 @@ import HiddenChats
 import InputDataUI
 import LockdownDialogs
 import LoomCore
-import LoomUI
 import Postbox
 import StarsUI
 import SwiftSignalKit
@@ -37,10 +36,7 @@ public extension LoomAppDataAccountHooks {
         connectSettingsPages(context)
         setPages(present: { [weak context] peers, call in context.flatMap { LoomPeerRecords.avatars(call, $0) }?.update(peers) }, openPeer: { [weak context] peerId, call in
             if let context { pushProfile(context, peerId, from: call.ownerScreen, origin: call.ownerScreen?.analyticsContext) }
-        }, openMessage: { [weak context] id, _ in context?.openChat(.peer(id.peerId), focus: .init(messageId: id)) }, openURL: { [weak context] in context?.openLink($0, window: AppCall.originWindow($1)) }, share: { [weak context] url, call in
-            guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
-            LoomScreens.present(modal, for: AppCall.originWindow(call) ?? context.window)
-        }, block: { [weak context] peerId, blocks, _ in if let context { setBlocked(peerId, blocks, context) } })
+        }, openMessage: { [weak context] id, _ in context?.openChat(.peer(id.peerId), focus: .init(messageId: id)) }, openURL: { [weak context] in context?.openLink($0, window: AppCall.originWindow($1)) }, block: { [weak context] peerId, blocks, _ in if let context { setBlocked(peerId, blocks, context) } })
         discovery = (recent: { [weak context] in context?.visibleRecentlyPeerUsed ?? [] }, avatars: { [weak context] accounts, call in
             guard let context, let avatars = LoomPeerRecords.avatars(call, context) else { return }
             for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
@@ -57,14 +53,10 @@ public extension LoomAppDataAccountHooks {
             let window = context.window, clear = L.peerInfo.confirmClear
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { confirmLockdownDestructiveAction(for: window, title: clear, information: $0?._asPeer().compactDisplayTitle ?? "", action: clear, completion: done) })
         }
-        previewEmojiPack = { [weak context] ref, remove, confirm in
-            context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
-        }
         linkEntities = { text, entities in
             let length = text.length
             return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))).messageTextEntities())
         }
-        members = { [weak context] in context?.peerChannelMemberCategoriesContextsManager.members($0, $1, $2) ?? .complete() }
         analytics = { [weak context] call in
             guard let context else { return { nil } }
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
@@ -78,7 +70,6 @@ public extension LoomAppDataAccountHooks {
             guard call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: account).isPrivate else { return }
             HiddenChatsEntry.shared.deleteCurrentSpace?(account)
         }
-        restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         presentImages = { images, call in
             guard let screen = call.ownerScreen else { return }
             let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })
