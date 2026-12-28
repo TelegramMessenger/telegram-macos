@@ -16,3 +16,8 @@ test "without requests the buttons for all requests go" {
     expect(element("empty").exists)
     expect(state("button").collapsed == true)
 }
+
+test "loading shows the shared row, not a word" {
+    scenario("loading")
+    expect(element("loading").exists && element("loading").text == "")
+}
