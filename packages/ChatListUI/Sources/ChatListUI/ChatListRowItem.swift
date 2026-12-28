@@ -880,7 +880,7 @@ public class ChatListRowItem: ChatListRow {
     }
 
     public static func toggleTopic(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64, isClosed: Bool) {
-        _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !isClosed).start()
+        context.changeTopic(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !isClosed))
     }
     
     private var analyticsMenuScreen: AnalyticsScreen {
@@ -998,7 +998,7 @@ public class ChatListRowItem: ChatListRow {
                 case "preview":
                     ChatListRowItem.previewTopic(peerId: channel.id, threadId: threadId, context: context)
                 case "generalHidden":
-                    _ = context.engine.peers.setForumChannelTopicHidden(id: channel.id, threadId: threadId, isHidden: !data.isHidden).start()
+                    context.changeTopic(context.engine.peers.setForumChannelTopicHidden(id: channel.id, threadId: threadId, isHidden: !data.isHidden))
                 case "closeTopic":
                     ChatListRowItem.toggleTopic(context: context, peerId: channel.id, threadId: threadId, isClosed: isClosedTopic)
                 case let action:

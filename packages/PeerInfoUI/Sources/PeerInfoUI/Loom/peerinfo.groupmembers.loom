@@ -87,9 +87,8 @@ component MemberRow(row) {
     let style = memberStyles[enabled ? 0 : 1]
     let rank = data.highlightAdmins ? rankText(row.role, row.rank) : ""
     let trust = peerStatus.trust(row)
-    let hasAccess = row.botAccess || (data.highlightAdmins && row.role != "member")
     let seen = lastSeen(row)
-    let status = row.botAccess == nil ? "Peer.Status.recently" : (hasAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
+    let status = memberStatusKey(row, data)
     let secondary = data.secondary
     HStack(spacing: 0) {
         if data.editing {

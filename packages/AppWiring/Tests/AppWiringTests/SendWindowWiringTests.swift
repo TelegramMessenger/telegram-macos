@@ -17,6 +17,7 @@ import TelegramTheme
 import XCTest
 
 final class SendWindowWiringTests: WiringTestCase {
+    private var sentMedia = 0
     private func start() throws -> WiredAccount {
         AppHooks.install { nil }
         installEntertainment()
@@ -26,9 +27,11 @@ final class SendWindowWiringTests: WiringTestCase {
     private func open(_ chat: ChatInteraction, _ native: [String: Any]) throws -> LoomScreenModal {
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         AppData.install(libraries, backend: AppData.backend { nil })
+        chat.sendMedias = { [weak self] media, _, _, _, _, _, _, _, _ in self?.sentMedia += media.count }
         let modal = try XCTUnwrap(LoomScreens.modal("media.preview_sender", context: chat.context, state: ["asMedia": false], native: native.merging(["interaction": chat]) { $1 }))
         modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
         LoomScreens.present(modal, for: window)
+        if native["urls"] != nil { waitUntil("the window has its file") { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session["mediaCount"] == .int(1) } else { false } } }
         return modal
     }
 
@@ -113,7 +116,6 @@ final class SendWindowWiringTests: WiringTestCase {
         }
         let modal = try open(chat, ["urls": [note]])
         func count() -> Value? { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session["mediaCount"] } else { nil } }
-        waitUntil("the window has its file") { count() == .int(1) }
         let view = try XCTUnwrap(modal.screen.loomView)
         waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
         view.handle("dropped", [.list([.string(large.path), .string(gone.path), .string(second.path)])])
@@ -125,49 +127,36 @@ final class SendWindowWiringTests: WiringTestCase {
     func testTheSendWindowKeepsTheFilesTheChatNoLongerTakes() throws {
         let context = try start(), note = try folder().appendingPathComponent("note.txt"), id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
         let chat = ChatInteraction(chatLocation: .peer(id), context: context)
-        var sent = 0
-        chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent += media.count }
         try Data([1]).write(to: note)
         let modal = try open(chat, ["urls": [note]])
-        waitUntil("the window has its file") { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session["mediaCount"] == .int(1) } else { false } }
         for (membership, answers) in [(TelegramGroupMembership.Removed, [0, 1]), (.Member, [1, 1])] {
             chat.update { $0.updatingHeader { $0.peer = TelegramGroup(id: id, title: "Group", photo: [], participantCount: 3, role: .member, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) } }
             modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
-            waitUntil("the window answers a \(membership)") { [sent, self.toasts.count] == answers }
+            waitUntil("the window answers a \(membership)") { [self.sentMedia, self.toasts.count] == answers }
         }
     }
 
     func testTheSendWindowStaysWhenItsFileWasDeleted() throws {
         let context = try start(), note = try folder().appendingPathComponent("note.txt")
-        let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-        var sent = 0
-        chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent += media.count }
         try Data([1]).write(to: note)
-        let modal = try open(chat, ["urls": [note]])
-        waitUntil("the window has its file") { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session["mediaCount"] == .int(1) } else { false } }
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
+        let modal = try open(ChatInteraction(chatLocation: .peer(context.peerId), context: context), ["urls": [note]])
         var shown = ""
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in shown = "\(spec)" }
         try FileManager.default.removeItem(at: note)
         modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
         waitUntil("the window names the file") { shown.contains("note.txt") }
-        XCTAssertEqual(sent, 0)
+        XCTAssertEqual(sentMedia, 0)
     }
 
     func testTheSendWindowSendsAVideoThatIsStillRendering() throws {
         let context = try start(), video = try folder().appendingPathComponent("clip.mp4")
-        let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-        var sent = 0
-        chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent += media.count }
         try Data([1]).write(to: video)
         PendingVideoRenders.shared.add(path: video.path, info: PendingVideoRenderInfo(duration: 1, dimensions: CGSize(width: 16, height: 16), hasAudio: false, frame: { nil }), rendering: .never())
         defer { PendingVideoRenders.shared.cancel(path: video.path) }
-        let modal = try open(chat, ["urls": [video]])
-        waitUntil("the window has its video") { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session["mediaCount"] == .int(1) } else { false } }
+        let modal = try open(ChatInteraction(chatLocation: .peer(context.peerId), context: context), ["urls": [video]])
         try FileManager.default.removeItem(at: video)
         modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
-        waitUntil("the video is handed on") { sent == 1 }
+        waitUntil("the video is handed on") { self.sentMedia == 1 }
     }
 
     func testThePhotoEditorIsConnectedAndHasItsStickers() throws {

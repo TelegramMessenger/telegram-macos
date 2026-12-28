@@ -32,6 +32,7 @@ state savedMessages = false
 state liteAnimations = false
 state activeBids = ["items": []] from gifts.activeBids()
 state openingAuction = false
+state reviewing = false
 state selected = ""
 state marked = nil
 state highlighted = ""
@@ -131,13 +132,21 @@ on dismissNotice(row) {
 on closeBirthday(avatars) { account.dismissNotice(avatars == 0 ? "setupBirthday" : "todayBirthdays") }
 on bannerClose(id) { emit("dismissBanner", id) }
 on reviewLogin(row, accept) {
-    if row.reviewId != nil {
-        session.review(row.reviewId, accept)
-        if accept {
-            ui.toast(l10n("NewSessionReview.Accept.Text"), l10n("NewSessionReview.Accept.Title"), ["tap": "openSessions"])
-        } else {
-            ui.modal("passkeys.suspiciousrevoke", ["device": row.device, "location": row.location], "")
+    if row.reviewId != nil && !reviewing {
+        reviewing = true
+        try {
+            await session.review(row.reviewId, accept)
+            if accept {
+                ui.toast(l10n("NewSessionReview.Accept.Text"), l10n("NewSessionReview.Accept.Title"), ["tap": "openSessions"])
+            } else {
+                ui.modal("passkeys.suspiciousrevoke", ["device": row.device, "location": row.location], "")
+            }
+        } catch err {
+            if err == "freshReset" {
+                ui.confirm("openSessions", l10n("NewSessionReview.Item.Title"), l10n("RecentSessions.Error.FreshReset"), l10n("Telegram.RecentSessionsController"))
+            } else if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
+        reviewing = false
     }
 }
 on openSessions() { ui.open("settings.sessions") }
@@ -1143,9 +1152,9 @@ component ChatListSession(row) {
                 SessionCaption(label: sessionCard.title, id: row.id + "-title").margin(leading: sessionCard.title.x, top: 10)
                 SessionCaption(label: sessionCard.info, id: row.id + "-info").margin(leading: sessionCard.info.x, top: 14 + sessionCard.title.height)
                 SessionButton(label: sessionCard.accept, id: row.id + "-accept")
-                    .margin(leading: sessionCard.accept.x, top: sessionCard.buttonsY).onTap { emit("reviewLogin", row, true) }
+                    .margin(leading: sessionCard.accept.x, top: sessionCard.buttonsY).disabled(reviewing).onTap { emit("reviewLogin", row, true) }
                 SessionButton(label: sessionCard.revoke, id: row.id + "-revoke")
-                    .margin(leading: sessionCard.revoke.x, top: sessionCard.buttonsY).onTap { emit("reviewLogin", row, false) }
+                    .margin(leading: sessionCard.revoke.x, top: sessionCard.buttonsY).disabled(reviewing).onTap { emit("reviewLogin", row, false) }
             }.frame(width: sessionCard.cardWidth, height: sessionCard.height - 10).clip().hardEdges()
                 .margin(leading: 5, top: 5).id(row.id + "-card")
         }.frame(height: sessionCard.height).fillWidth().id(row.id)
@@ -1161,8 +1170,8 @@ component ChatListSessionFallback(row) {
             Label(text: l10n("NewSessionReview.Item.Title"), role: .listMedium).textAlign(.center).fillWidth().padding(h: 10).margin(top: 10)
             Label(text: l10n("NewSessionReview.Item.Text", row.device, row.location), role: .text, tone: .secondary).textAlign(.center).fillWidth().padding(h: 10).margin(top: 4)
             HStack(spacing: 0) {
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.ItsMe"), size: 13, weight: "medium", color: "accent", scale: 0.95).onTap { emit("reviewLogin", row, true) } }.justify(.center).pixelCenter("floor").fillWidth()
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.IsntMe"), size: 13, weight: "medium", color: "red", scale: 0.95).onTap { emit("reviewLogin", row, false) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: l10n("NewSession.ItsMe"), size: 13, weight: "medium", color: "accent", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, true) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: l10n("NewSession.IsntMe"), size: 13, weight: "medium", color: "red", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, false) } }.justify(.center).pixelCenter("floor").fillWidth()
             }.fillWidth().margin(top: 10)
             Spacer()
         }.margin(leading: 5, top: 5, trailing: 5, bottom: 5).fillWidth().fillHeight()

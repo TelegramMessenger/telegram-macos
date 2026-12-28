@@ -1312,6 +1312,16 @@ test "Profile media directory rows dispatch distinct grid modes" {
     expectCall("ui.publish", args: [["openMediaDirectory", "peerinfo-row:42", 11]], count: 1)
 }
 
+test "A bot that is an admin has access to messages in the members under a profile" {
+    set(rows: [], memberKey: "members", memberFacts: ["highlightAdmins": true, "rows": [
+        ["id": "4", "role": "admin", "title": "Bot", "botAccess": false],
+        ["id": "5", "role": "member", "title": "Other", "botAccess": false]
+    ]])
+    handle("change", args: ["memberFacts"])
+    expect(contains(element("sidebarMember:4").text, "has access to messages"))
+    expect(contains(element("sidebarMember:5").text, "has no access to messages"))
+}
+
 test "Sidebar members follow the directory and open a profile without shifting ordinary profiles" {
     set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 70]])
     expect(!element("sidebarMembersHeader").exists)
@@ -1330,6 +1340,15 @@ test "Sidebar members follow the directory and open a profile without shifting o
     expectCall("ui.publish", args: [["sidebarMember", "members"]])
     tap("sidebarMember:4")
     expectCall("ui.publish", args: [["sidebarMember", "4", "profile"]])
+}
+
+test "A member under a profile keeps the mark of a third-party verification" {
+    set(rows: [], memberKey: "members", memberFacts: ["highlightAdmins": true, "rows": [
+        ["id": "4", "role": "admin", "title": "Bot", "botAccess": false, "verificationIcon": true],
+        ["id": "5", "role": "member", "title": "Other", "botAccess": false]
+    ]])
+    handle("change", args: ["memberFacts"])
+    expect(element("sidebarVerification:4").frame.width == 16 && !element("sidebarVerification:5").exists)
 }
 
 test "Joined group presents mute leave and overflow at the profile layer width" {

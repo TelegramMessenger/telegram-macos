@@ -7,6 +7,7 @@ import LoomCompiler
 import InputView
 import LoomCore
 import LoomUI
+import Localization
 import Postbox
 import TelegramCore
 import TelegramTheme
@@ -269,8 +270,11 @@ extension ChatHistoryMediaModeTests {
             let deadline = makeQuiz(voted: false, isQuiz: false, deadlineTimeout: 3600)
             let dDrawn = try XCTUnwrap(try pollRow(poll: deadline, in: context).item.drawnBubble(width: 460, textOffset: 0, backingScale: 2))
             XCTAssertEqual(try XCTUnwrap(dDrawn.extras.rich.first { $0.custom == ChatLoomDrawnPoll.timeKind }).frame.height, ChatLoomDrawnPoll.resultsInHeight)
-            XCTAssertTrue(ChatLoomDrawnPoll.resultsIn(until: 1_000_010, now: 1_000_000).live)
-            XCTAssertFalse(ChatLoomDrawnPoll.resultsIn(until: 1_000_000, now: 1_000_005).live)
+            XCTAssertTrue(ChatLoomDrawnPoll.resultsIn(until: 1_000_010, now: 1_000_000, hidden: true).live)
+            XCTAssertFalse(ChatLoomDrawnPoll.resultsIn(until: 1_000_000, now: 1_000_005, hidden: true).live)
+            for (hidden, key) in [(false, "ChatPoll.EndsIn"), (true, "ChatPoll.ResultsIn")] {
+                XCTAssertEqual(ChatLoomDrawnPoll.resultsIn(until: 1_000_010, now: 1_000_000, hidden: hidden).text, translate(key: key, ["00:10"]))
+            }
 
             let owner = NSObject()
             var invalidations = 0

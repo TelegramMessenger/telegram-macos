@@ -1548,7 +1548,6 @@ final class LoomAppDataTests: XCTestCase {
         }
 
         let invalid: [(LoomAppDataAction, [Value])] = [
-            (.reviewSession, ["0", true]), (.reviewSession, ["bad", false]), (.reviewSession, ["42", "no"]),
             (.dismissNotice, ["other"]), (.renameDevice, [.string(String(repeating: "🙂", count: 17))]),
             (.setArchiveField, ["unknown", true]), (.setArchiveField, ["keepArchivedFolders", "true"]), (.setDefaultTimer, [-1]),
             (.installSets, [["1", "bad"]]), (.moveSticker, ["moved", "1", "7", -1]),
@@ -1708,7 +1707,7 @@ final class LoomAppDataTests: XCTestCase {
              ["42", ["allowed": [["builtin": "👍"], ["custom": 99]], "maxReactionCount": 5, "starsAllowed": true]]),
             (.createForumTopic, ["100", "General", ""], ["100", "General", .null]), (.createForumTopic, ["100", "Design", "77", 0x6FB9F0], ["100", "Design", "77", 0x6FB9F0]),
             (.editForumTopic, ["100", "5", "Design", "77", .null], ["100", "5", "Design", "77", .null]),
-            (.editForumTopic, ["100", "1", .null, "", true], ["100", "1", .null, .null, true]),
+            (.editForumTopic, ["100", "1", .null, "", true], ["100", "1", .null, "", true]), (.editForumTopic, ["100", "5", "Design", .null, .null], ["100", "5", "Design", .null, .null]),
             (.setVisibility, ["100", ["address": "fresh", "forwarding": true, "joinToSend": "members", "approve": false]],
              ["100", ["address": "fresh", "forwarding": true, "joinToSend": "members", "approve": false]]),
             (.setVisibility, ["100", ["address": .null, "forwarding": .null]], ["100", [:]]),
@@ -1726,7 +1725,7 @@ final class LoomAppDataTests: XCTestCase {
 
         let invalid: [(LoomAppDataWrite, [Value])] = [
             (.unblock, ["bad"]), (.removeWebSession, ["0"]), (.verifyAge, ["bot"]), (.removeAllWebSessions, [1]),
-            (.terminateSession, ["0"]), (.setSessionTTL, [.int(Int.max)]),
+            (.terminateSession, ["0"]), (.reviewSession, ["0", true]), (.reviewSession, ["bad", false]), (.reviewSession, ["42", "no"]), (.setSessionTTL, [.int(Int.max)]),
             (.setAcceptance, ["42", "secret", "no"]), (.setAcceptance, ["42", "any", true]),
             (.applyTimer, [.int(Int.max)]), (.installSet, [""]), (.exportMessageLink, [true, 1]), (.bidStatus, [0]),
             (.sendGift, [false, false, 0, "", []]), (.sendGift, [false, false, 11, "", []]), (.sendGift, [false, false, 1, "", [], "substitute"]),

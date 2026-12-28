@@ -19,7 +19,7 @@ test "a topic needs more than spaces and loses those around its name" {
 test "a renamed topic loses the spaces around its name" {
     set(purpose: "edit", originalName: "Old", name: " News ")
     handle("done")
-    expectCall("peers.editForumTopic", args: [peer, threadId, "News", general ? "" : emojiId(), nil], count: 1)
+    expectCall("peers.editForumTopic", args: [peer, threadId, "News", nil, nil], count: 1)
 }
 
 test "a new topic is created with the letter colour it shows" {
@@ -139,7 +139,7 @@ test "a second rename stays on the page and Done saves it only once" {
     handle("appear")
     type("name", "News")
     handle("done")
-    expectCall("peers.editForumTopic", args: ["1", "7", "DesignNews", "88", nil])
+    expectCall("peers.editForumTopic", args: ["1", "7", "DesignNews", nil, nil])
     type("name", "Events")
     handle("done")
     expectCall("peers.editForumTopic", count: 1)
@@ -149,7 +149,7 @@ test "a second rename stays on the page and Done saves it only once" {
     expectCall("navigate.back", count: 0)
     expect(name == "DesignNewsEvents" && canSave && !bar.loading)
     handle("done")
-    expectCall("peers.editForumTopic", args: ["1", "7", "DesignNewsEvents", "88", nil])
+    expectCall("peers.editForumTopic", args: ["1", "7", "DesignNewsEvents", nil, nil])
     advance(500)
     expectCall("navigate.back", count: 1)
 }
@@ -165,7 +165,7 @@ test "returning to the old icon after Done is another edit" {
     expectCall("navigate.back", count: 0)
     expect(hasDraft() && canSave && bar.enabled)
     handle("done")
-    expectCall("peers.editForumTopic", args: ["1", "7", "Design", "88", nil])
+    expectCall("peers.editForumTopic", args: ["1", "7", nil, "88", nil])
     advance(500)
     expectCall("navigate.back", count: 1)
 }
@@ -176,13 +176,13 @@ test "showing General again while hiding it saves just the new visibility" {
     handle("appear")
     handle("toggle", args: ["hidden"])
     handle("done")
-    expectCall("peers.editForumTopic", args: ["1", "1", nil, "", true])
+    expectCall("peers.editForumTopic", args: ["1", "1", nil, nil, true])
     handle("toggle", args: ["hidden"])
     advance(500)
     expectCall("navigate.back", count: 0)
     expect(!hidden && hasDraft() && canSave)
     handle("done")
-    expectCall("peers.editForumTopic", args: ["1", "1", nil, "", false])
+    expectCall("peers.editForumTopic", args: ["1", "1", nil, nil, false])
     advance(500)
     expectCall("navigate.back", count: 1)
 }
@@ -227,7 +227,7 @@ test "a new topic locks its name and icon until refusal and opens only once" {
     type("name", "Now")
     handle("done")
     expectCall("peers.createForumTopic", count: 2)
-    expectCall("peers.editForumTopic", args: ["1", "9", "DesignNewsNow", "88", nil])
+    expectCall("peers.editForumTopic", args: ["1", "9", "DesignNewsNow", nil, nil])
 }
 
 test "a rename finishing during Back cannot pop the next page" {
@@ -249,4 +249,15 @@ test "a rename finishing during Back cannot pop the next page" {
     handle("done")
     advance(500)
     expectCall("navigate.back", count: 1)
+}
+
+test "Done sends only the name or the icon that was changed" {
+    set(threadId: "7", name: "Design", originalIcon: "88")
+    handle("appear")
+    handle("pick", args: [["kind": "letter", "fileId": "", "color": 3, "title": "Design"]])
+    handle("done")
+    expectCall("peers.editForumTopic", args: [peer, "7", nil, "", nil], count: 1)
+    type("name", "News")
+    handle("done")
+    expectCall("peers.editForumTopic", args: [peer, "7", "DesignNews", nil, nil], count: 1)
 }

@@ -195,14 +195,16 @@ public struct PrivacyRuleEdit {
 }
 
 public struct PrivacyFeeExceptions {
-    private let initial: [PeerId: SelectivePrivacyPeer]
-    public var peers: [PeerId: SelectivePrivacyPeer]
-    public var changed: Bool { peers != initial }
-    public var settings: SelectivePrivacySettings? { changed ? .enableContacts(enableFor: peers, disableFor: [:], enableForPremium: false, enableForBots: false) : nil }
+    private let opened: PrivacyRule
+    private var rule: PrivacyRule
+    public var peers: [PeerId: SelectivePrivacyPeer] { get { rule.allowed } set { rule.allowed = newValue } }
+    public var changed: Bool { peers != opened.allowed }
 
-    public init(_ original: SelectivePrivacySettings) {
-        if case let .enableContacts(peers, _, _, _) = original { initial = peers } else { initial = [:] }
-        peers = initial
+    public init(_ original: SelectivePrivacySettings) { (opened, rule) = (PrivacyRule(original), PrivacyRule(original)) }
+
+    public func settings(over now: SelectivePrivacySettings) -> SelectivePrivacySettings? {
+        let current = PrivacyRule(now), laid = rule.laid(over: current, since: opened)
+        return laid.allowed == current.allowed ? nil : laid.settings(.contacts)
     }
 }
 

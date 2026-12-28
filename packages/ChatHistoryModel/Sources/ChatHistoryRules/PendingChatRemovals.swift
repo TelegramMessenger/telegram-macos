@@ -13,7 +13,7 @@ public struct PendingChatRemovalToast: Equatable {
 }
 
 public final class PendingChatRemovals {
-    private typealias Pending = (peerId: PeerId, commit: () -> Signal<Never, NoError>)
+    private typealias Pending = (peerId: PeerId, clear: (() -> Signal<Void, NoError>)?, commit: () -> Signal<Never, NoError>)
 
     public static let timeout: Double = 5.0
     private static var instances: [AccountRecordId: PendingChatRemovals] = [:]
@@ -35,10 +35,10 @@ public final class PendingChatRemovals {
     public var hiddenPeerIds: Signal<Set<PeerId>, NoError> { hiddenValue.get() }
     public var toast: Signal<PendingChatRemovalToast?, NoError> { toastValue.get() }
 
-    public func schedule(peerId: PeerId, text: String, commit: @escaping () -> Signal<Never, NoError>) {
+    public func schedule(peerId: PeerId, text: String, clear: (() -> Signal<Void, NoError>)? = nil, commit: @escaping () -> Signal<Never, NoError>) {
         guard !hidden.contains(peerId) else { return }
         commitPending()
-        pending = (peerId, commit)
+        pending = (peerId, clear, commit)
         hidden.insert(peerId)
         toastValue.set(PendingChatRemovalToast(peerId: peerId, text: text, deadline: PlatformClock.now + Self.timeout, duration: Self.timeout))
         timer = SwiftSignalKit.Timer(timeout: Self.timeout, repeat: false, completion: { [weak self] in self?.commitPending() }, queue: .mainQueue())
@@ -58,8 +58,14 @@ public final class PendingChatRemovals {
         if let pending = takePending() { hidden.remove(pending.peerId) }
     }
 
+    public func clearBeforeSending(to peerId: PeerId) {
+        guard pending?.peerId == peerId, let clear = pending?.clear else { return }
+        undo()
+        _ = clear().start()
+    }
+
     private func commitPending() {
-        guard let (peerId, commit) = takePending() else { return }
+        guard let (peerId, _, commit) = takePending() else { return }
         _ = (commit() |> deliverOnMainQueue).start(completed: { [weak self] in self?.hidden.remove(peerId) })
     }
 }

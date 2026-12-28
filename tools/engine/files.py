@@ -157,7 +157,7 @@ def lines(data):
 
 def sections(patch):
     found = {}
-    for section in re.split(rb"(?m)^(?=--- a/[^\n]*\n\+\+\+ b/)", unix_newlines(patch)):
+    for section in re.split(rb"(?m)^(?=--- a/[^\n]*\n\+\+\+ b/[^\n]+\n@@ )", unix_newlines(patch)):
         if section:
             header = re.match(rb"--- a/([^\n]+)\n\+\+\+ b/\1\n(?=@@ )", section)
             if header is None:

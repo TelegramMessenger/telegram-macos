@@ -458,6 +458,23 @@ test "a new login can be confirmed or revoked only with a review id" {
     expectCall("session.review", count: 2)
 }
 
+test "a login that could not be ended is not called prevented" {
+    scenario("freshReset")
+    set(viewportWidth: 205, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "rest": [], "pinned": []])
+    tap("login-revoke")
+    expectCall("session.review", args: ["-42", false], count: 1)
+    expectCall("ui.modal", count: 0)
+    expectCall("ui.confirm", args: ["openSessions", "Someone just got access to your messages!", "For security reasons, you can't terminate older sessions from a device that you've just connected. Please use an earlier connection or wait for a few hours.", "Active Sessions"])
+    expect(!reviewing)
+}
+
+test "a review that fails in another way says so" {
+    scenario("reviewFails")
+    handle("reviewLogin", args: [["reviewId": "-42"], true])
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."])
+}
+
 test "the system notice is snoozed only with the third button" {
     scenario("keepDeprecated")
     handle("openDeprecated")
