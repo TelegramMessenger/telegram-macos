@@ -200,16 +200,22 @@ final class LockdownSettingsTests: XCTestCase {
         func contacts(_ always: [EnginePeer.Id: SelectivePrivacyPeer] = [:], never: [EnginePeer.Id: SelectivePrivacyPeer] = [:]) -> Rule { .enableContacts(enableFor: always, disableFor: never, enableForPremium: false, enableForBots: false) }
         let withoutBob = Rule.enableEveryone(disableFor: listed), price = GlobalPrivacySettings.NonContactChatsPrivacy.paidMessages(StarsAmount(value: 200, nanos: 0))
         let open = privacy(withoutBob, everyone, .everybody), limited = privacy(contacts(never: listed), contacts(), .requirePremium)
-        let first = LockdownPreviousPrivacy(open, earlier: nil), reopened = privacy(withoutBob, contacts(), .requirePremium)
+        let first = LockdownPreviousPrivacy(open, earlier: nil, limitsMessages: true), reopened = privacy(withoutBob, contacts(), .requirePremium)
         XCTAssertEqual(first.applied(true, to: open), limited)
-        XCTAssertEqual(LockdownPreviousPrivacy(reopened, earlier: first).applied(true, to: reopened), limited)
+        XCTAssertEqual(LockdownPreviousPrivacy(reopened, earlier: first, limitsMessages: true).applied(true, to: reopened), limited)
         for (now, restored) in [(limited, open), (privacy(nobody, contacts(listed), price), privacy(nobody, contacts(listed), price)), (privacy(nobody, contacts(), .everybody), privacy(nobody, everyone, .everybody))] {
-            XCTAssertEqual(LockdownPreviousPrivacy(reopened, earlier: first).applied(false, to: now), restored)
+            XCTAssertEqual(LockdownPreviousPrivacy(reopened, earlier: first, limitsMessages: true).applied(false, to: now), restored)
         }
         for messages in [.requirePremium, price] as [GlobalPrivacySettings.NonContactChatsPrivacy] {
-            let before = privacy(everyone, contacts(), messages), previous = LockdownPreviousPrivacy(before, earlier: nil), after = privacy(contacts(), contacts(), messages)
+            let before = privacy(everyone, contacts(), messages), previous = LockdownPreviousPrivacy(before, earlier: nil, limitsMessages: true), after = privacy(contacts(), contacts(), messages)
             XCTAssertEqual(previous.applied(true, to: before), after)
             XCTAssertEqual(previous.applied(false, to: after), before)
         }
+        let withoutPremium = LockdownPreviousPrivacy(open, earlier: first, limitsMessages: false)
+        XCTAssertEqual(withoutPremium.applied(true, to: open), privacy(contacts(never: listed), contacts(), .everybody))
+        for messages in [.everybody, .requirePremium] as [GlobalPrivacySettings.NonContactChatsPrivacy] {
+            XCTAssertEqual(withoutPremium.applied(false, to: privacy(contacts(never: listed), contacts(), messages)), privacy(withoutBob, everyone, messages))
+        }
+        XCTAssertEqual(LockdownPreviousPrivacy(limited, earlier: first, limitsMessages: false).applied(false, to: limited), open)
     }
 }

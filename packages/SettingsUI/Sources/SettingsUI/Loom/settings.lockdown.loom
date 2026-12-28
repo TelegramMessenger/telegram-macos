@@ -15,7 +15,9 @@ func selectedRuleIndex(category) {
     return index >= 0 ? index : max(0, findIndex(category.supported, rule => rule == category.defaultRule))
 }
 
-func contactsOnly() = privacy != nil && !privacy.voiceCallsEveryone && !privacy.groupInvitationsEveryone && !privacy.nonContactChatsEverybody
+func contactsOnly() = privacy != nil && !privacy.voiceCallsEveryone && !privacy.groupInvitationsEveryone && (!privacy.nonContactChatsEverybody || messagesNeedPremium())
+func messagesNeedPremium() = privacy.nonContactChatsNeedPremium ?? false
+func contactsText() = l10n(messagesNeedPremium() ? "Lockdown.SettingsController.ContactsTextWithoutPremium" : "Lockdown.SettingsController.ContactsText")
 
 func disablePrompt() = ["title": l10n("Lockdown.SettingsController.DisableTitle"), "text": l10n("Lockdown.Intro.DisableInfo"), "ok": l10n("Lockdown.SettingsController.DisableOk")]
 
@@ -45,7 +47,7 @@ on toggle(id) {
 SettingsPage(sections: [
     ["footer": l10n("Lockdown.Settings.Footer"), "rows": [["kind": "switch", "id": "enabled", "title": l10n("Lockdown.SettingsController.IntroTitle"), "on": lockdown.enabled, "controlled": true]]],
     ["id": "rules", "hidden": !lockdown.enabled, "header": l10n("Lockdown.Settings.Rules"), "footer": l10n("Lockdown.Settings.RulesFooter")],
-    ["hidden": !lockdown.enabled, "footer": l10n("Lockdown.SettingsController.ContactsText"), "rows": [
+    ["hidden": !lockdown.enabled, "footer": contactsText(), "rows": [
         ["kind": "switch", "id": "contactsOnly", "hidden": privacy == nil, "title": l10n("Lockdown.SettingsController.ContactsTitle"), "on": shownContactsOnly ?? contactsOnly(), "pending": busy],
         ["kind": "action", "id": "contactsOnly", "hidden": privacy != nil, "title": l10n("Lockdown.SettingsController.ContactsTitle"), "enabled": false, "loading": true]
     ]]
