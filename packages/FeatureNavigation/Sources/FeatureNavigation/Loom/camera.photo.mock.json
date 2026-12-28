@@ -2,6 +2,7 @@
   "height": 340,
   "scenarios": {
     "ready": {"state": {"camera": "ready", "canTake": true, "canSwitch": true}},
+    "narrow": {"width": 380, "state": {"camera": "ready", "canTake": true, "canSwitch": true}},
     "none": {"state": {"camera": "unavailable"}},
     "denied": {"state": {"camera": "accessDenied"}}
   }
