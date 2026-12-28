@@ -37,6 +37,12 @@ test "a whole number pasted into the number field is split too" {
     type("phoneNumber", "+7 999 000-00-00")
     expect(state("code") == "+7" && state("number") == "9990000000")
     expect(state("country").id == "RU")
+
+    set(number: "", shownNumber: "")
+    type("phoneNumber", " +49 151 12345678")
+    expect(state("country").id == "DE")
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+4915112345678"])
 }
 
 test "a code and a number typed with the digits of another keyboard are read" {
