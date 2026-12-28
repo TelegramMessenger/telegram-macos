@@ -15,6 +15,7 @@ meta analytics = "gifts.marketplace.picker"
 requires account
 
 import ui
+import searchField from "telegram:searchfield"
 import account
 import amounts from "telegram:amounts"
 import names from "telegram:names"
@@ -35,6 +36,7 @@ state decimalSeparator = "."
 state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state gramRate = nil from account.config("ton_usd_rate")
 state query = ""
+state mark = nil
 state byPrice = false
 state initial = []
 state started = false
@@ -122,11 +124,19 @@ on reset() {
     useUnchecked = initialAll
     unchecked = []
 }
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "escape" && query != "" {
         query = ""
     } else {
-        ui.pass()
+        let hit = searchField.pressResult(name, modifiers, repeated, focusedField == "search" ? map(visible(), "id") : [], mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            emit("toggle", hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
     }
 }
 on sortPrice() { byPrice = !byPrice }
@@ -191,7 +201,7 @@ component PickerBody() {
             let lastIndex = count(rows) - 1
             ContentCard(variant: .list) {
                 List(spacing: 0) {
-                    for item, i in rows key item.id { PickerRow(item: item, last: i == lastIndex) }
+                    for item, i in rows key item.id { Surface(role: searchField.marksResult(mark, query, item.id) ? "selection" : "plain") { PickerRow(item: item, last: i == lastIndex) }.id(item.id) }
                 }
             }.margin(h: 14)
         } else {

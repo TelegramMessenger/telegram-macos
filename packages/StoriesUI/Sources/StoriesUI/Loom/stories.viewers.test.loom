@@ -57,3 +57,13 @@ test "escape clears the viewer search before the window closes" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "Down and Return open a found viewer from the search field" {
+    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 20, "reacted": 0]], query: "an",
+        page: ["total": 2, "loaded": 2, "rows": [["id": "v1", "peerId": "1", "kind": "view", "name": "Ann", "timestamp": 100], ["id": "v2", "peerId": "2", "kind": "view", "name": "Anton", "timestamp": 100]]])
+    focus("search")
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["return", [], false])
+    expectCall("ui.done", args: ["2"], count: 1)
+}
