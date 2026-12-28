@@ -680,6 +680,9 @@ def main():
                 and (SYSTEM != "Linux" or speech_library(build=False))):
             print(f"Nothing changed since the last build\n{program}")
             return
+    if SYSTEM == "Linux" and not options.unchecked:
+        if linker := requirements.swift_linker_problem():
+            sys.exit(f"Telegram can't be built here yet:\n- {linker}\n--unchecked builds without this check")
     last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)
