@@ -11,6 +11,7 @@ meta buttonState = "button"
 meta buttonShadow = true
 meta background = "clear"
 meta modalBackground = "card"
+meta modalListBackground = "card"
 meta ready = "data"
 meta analytics = "app.language_suggestion"
 
