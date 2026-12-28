@@ -12,6 +12,7 @@ import XCTest
 final class TestWindowPresenter: LoomWindowPresenter {
     var presentations = 0
     private var shown: [LoomPresentedWindow] = []
+    var hasKeyWindow: Bool { shown.contains { $0.isVisible && $0.isKeyWindow } }
     func present(_ window: LoomPresentedWindow) {
         presentations += 1
         if window.canBecomeKey { for other in shown where other !== window { other.isKeyWindow = false } }
@@ -20,6 +21,11 @@ final class TestWindowPresenter: LoomWindowPresenter {
     func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
     func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
     func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+    func becameKey(_ window: LoomViewWindow) {
+        guard let window = window as? LoomPresentedWindow, window.canBecomeKey else { return }
+        for other in shown where other !== window { other.isKeyWindow = false }
+        window.isKeyWindow = true
+    }
 }
 
 final class PortableDesktopWindowTests: XCTestCase {
@@ -64,6 +70,20 @@ final class PortableDesktopWindowTests: XCTestCase {
         NotificationCenter.default.post(name: application.notification(.didBecomeActive), object: nil)
         XCTAssertTrue(window.isKeyWindow)
         XCTAssertEqual(keys, [true, false, true])
+    }
+
+    func testAWindowDoesNotRestoreOverAnotherWindowThatBecameKeyWhileTheProgramWasInactive() {
+        let presenter = TestWindowPresenter(), main = PortableWindow(size: CGSize(width: 400, height: 300)), detached = PortableWindow(size: CGSize(width: 300, height: 200))
+        LoomPresentedWindow.presenter = presenter
+        defer { LoomPresentedWindow.presenter = nil }
+        main.makeKeyAndOrderFront(nil)
+        detached.makeKeyAndOrderFront(nil)
+        let application = Platform.current.application
+        NotificationCenter.default.post(name: application.notification(.didResignActive), object: nil)
+        presenter.becameKey(main)
+        NotificationCenter.default.post(name: application.notification(.didBecomeActive), object: nil)
+        XCTAssertTrue(main.isKeyWindow)
+        XCTAssertFalse(detached.isKeyWindow)
     }
 
     func testAWindowThatWasNotKeyStaysSoWhenTheProgramComesBack() {
