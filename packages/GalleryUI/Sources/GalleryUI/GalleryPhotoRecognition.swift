@@ -21,6 +21,8 @@ extension GalleryRecognition {
         self.init(environment: environment, postbox: item.context.account.postbox, photo: item.image.get() |> map { ($0.image, $0.recognitionCacheId(for: mediaId)) },
                   magnify: item.magnify.get(), isVisible: item.appearValue, loaded: item.path.get() |> map { _ in },
                   allowsTranslation: { galleryTranslationAvailability(for: $0, context: item.context).isAllowed },
-                  translate: { item.context.engine.messages.translate(text: $0, toLang: $1, entities: $2) })
+                  translate: { item.context.engine.messages.translate(text: $0, toLang: $1, entities: $2) |> deliverOnMainQueue |> `catch` { error in
+                      LoomAppUI.toast(error == .limitExceeded ? L.login.floodWait : L.unscoped.unknownError, for: item.context.window)
+                      return .fail(error) } })
     }
 }

@@ -12,12 +12,12 @@ public struct ChatTranslationEnvironment {
     let language: Signal<String, NoError>
     let currentLanguage: () -> String
     let isAvailable: () -> Bool
-    let summaryFailed: (SummarizeError) -> Void
+    let requestFailed: (_ limited: Bool) -> Void
 
     public init(engine: TelegramEngine, accountManager: AccountManager<TelegramAccountManagerTypes>, language: Signal<String, NoError>, currentLanguage: @escaping () -> String,
-                isAvailable: @escaping () -> Bool, summaryFailed: @escaping (SummarizeError) -> Void) {
+                isAvailable: @escaping () -> Bool, requestFailed: @escaping (_ limited: Bool) -> Void) {
         (self.engine, self.accountManager, self.language, self.currentLanguage) = (engine, accountManager, language, currentLanguage)
-        (self.isAvailable, self.summaryFailed) = (isAvailable, summaryFailed)
+        (self.isAvailable, self.requestFailed) = (isAvailable, requestFailed)
     }
 }
 
@@ -363,6 +363,7 @@ public final class ChatLiveTranslateContext {
     private let summarizeCompletedPipe = ValuePipe<MessageId>()
     private var pendingSummarizeScrollMessageId: MessageId?
     private var holder: [MessageId: ChatTranslationSource] = [:]
+    private var refusalSaid = false
 
     public var state: Signal<State, NoError> { statePromise.get() |> map(\.published) |> distinctUntilChanged }
     public var summarizeCompleted: Signal<MessageId, NoError> { summarizeCompletedPipe.signal() }
@@ -452,6 +453,7 @@ public final class ChatLiveTranslateContext {
                     current.queued = []
                     current.queuedTranscriptions = []
                     self?.holder.removeAll()
+                    self?.refusalSaid = false
                 }
             }
         }))
@@ -496,12 +498,24 @@ public final class ChatLiveTranslateContext {
         }
         runRequest(
             environment.engine.messages.translateMessages(messageIds: msgIds, fromLang: nil, toLang: targetLang, enableLocalIfPossible: false, tone: state.tone),
-            error: { [weak self] _ in
+            error: { [weak self] error in
+                var nothingTranslated = false
                 self?.updateState { current in
                     for id in msgIds { current.result.removeValue(forKey: .Key(id: id, toLang: targetLang)) }
+                    nothingTranslated = current.result.isEmpty && !current.autotranslate
                 }
+                self?.sayRefused(error)
+                if nothingTranslated { self?.updateTranslationState { $0.isEnabled = false } }
             }
         )
+    }
+
+    private func sayRefused(_ error: TranslationError) {
+        prepareQueue.justDispatch { [weak self] in
+            guard let self, !self.refusalSaid else { return }
+            self.refusalSaid = true
+            DispatchQueue.main.async { [environment = self.environment] in environment.requestFailed(error == .limitExceeded) }
+        }
     }
 
     private func activateTranscriptionTranslation(for messageId: MessageId, text: String, state: State) {
@@ -514,8 +528,9 @@ public final class ChatLiveTranslateContext {
                     current.transcriptionResult[key] = (result?.0).map { .complete(toLang: targetLang, text: $0) }
                 }
             },
-            error: { [weak self] _ in
+            error: { [weak self] error in
                 self?.updateState { $0.transcriptionResult.removeValue(forKey: key) }
+                self?.sayRefused(error)
             }
         )
         updateState { current in
@@ -533,7 +548,7 @@ public final class ChatLiveTranslateContext {
             error: { [weak self] error in
                 self?.updateState { $0.summarizeResult.removeValue(forKey: key) }
                 if self?.pendingSummarizeScrollMessageId == messageId { self?.pendingSummarizeScrollMessageId = nil }
-                DispatchQueue.main.async { environment.summaryFailed(error) }
+                DispatchQueue.main.async { environment.requestFailed(error == .limitExceeded) }
             },
             completed: { [weak self] in
                 self?.updateState { $0.summarizeResult[key] = .complete(toLang: toLang) }

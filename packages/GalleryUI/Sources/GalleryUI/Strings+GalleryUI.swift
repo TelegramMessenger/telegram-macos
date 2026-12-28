@@ -31,6 +31,10 @@ enum L {
         static var blockedRiskyFiles: String { Localization.translate(key: "Lockdown.Blocked.RiskyFiles", hash: 0x95b93012f211fcdf) }
     }
 
+    enum login {
+        static var floodWait: String { Localization.translate(key: "Login.FloodWait", hash: 0xc8e5542949e8898c) }
+    }
+
     enum quickLook {
         static var preview: String { Localization.translate(key: "QuickLook.Preview", hash: 0x0c996ba415d06607) }
         static func previewDisguisedArchiveInfo(_ p1: String) -> String { Localization.translate(key: "QuickLook.Preview.DisguisedArchiveInfo", hash: 0xa2e7de763d23ecd9, [p1]) }
