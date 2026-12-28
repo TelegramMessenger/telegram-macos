@@ -72,3 +72,21 @@ fn style_and_emoji_words_need_both_character_boundaries() {
     assert_eq!(fonts.file(None, &["Text"], Style { bold: true, italic: true }), Some(2));
     assert_eq!(fonts.typeface(None, &[], &[], |_| true).unwrap().primary, 6);
 }
+
+#[test]
+fn the_first_standard_match_wins_within_the_first_available_family() {
+    let faces = [
+        face(&["A"], &["Thin"]),
+        face(&["A"], &["Regular"]),
+        face(&["A"], &["SemiBold"]),
+        face(&["B"], &["Bold"]),
+        face(&["A"], &["Bold"]),
+        face(&["A"], &["Bold"]),
+    ];
+    let bold = Style { bold: true, italic: false };
+    let choose = |count| Catalog::new(&faces[..count]).unwrap().file(Some("A"), &["B"], bold);
+    assert_eq!(choose(1), Some(0));
+    assert_eq!(choose(2), Some(1));
+    assert_eq!(choose(4), Some(2));
+    assert_eq!(choose(6), Some(4));
+}
