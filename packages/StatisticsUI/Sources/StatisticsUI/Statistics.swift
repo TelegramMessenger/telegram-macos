@@ -302,18 +302,16 @@ extension StatisticsPage {
         }
         let signal = combineLatest(queue: .mainQueue(), content, forwards) |> map { content, forwards -> LoomAppDataUpdate in
             guard let (views, totalShares, chartRows) = content else { return LoomAppDataUpdate(loading) }
-            var ids = Set<String>()
-            let rows = forwards.forwards.map(Self.forwardRecord).filter { ids.insert($0.id).inserted }
-            return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "privateShares": .int(Self.privateShares(total: totalShares, publicShares: Int(forwards.count))),
+            let rows = forwards.forwards.map(Self.forwardRecord)
+            return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "totalShares": .int(totalShares),
                 "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),
                 "charts": .list(chartRows), "forwards": .list(rows.map(\.value)),
             ]), native: rows.compactMap(\.peer))
         }
         return signal |> afterDisposed { withExtendedLifetime((load, forwardsContext)) {} }
     }
-    static func privateShares(total: Int, publicShares: Int) -> Int { max(0, total - publicShares) }
 
-    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward) -> (id: String, peer: Peer?, value: Value) {
+    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward) -> (peer: Peer?, value: Value) {
         let id: String, peer: Peer?, timestamp: Int32, views, shares: Int, reactions: Int, kind: String
         var live = false
         switch forward {
@@ -328,9 +326,9 @@ extension StatisticsPage {
             (shares, reactions, kind) = (story.views?.forwardCount ?? 0, story.views?.reactedCount ?? 0, "story")
             live = story.isLiveStream
         }
-        return (id, peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
-                                   "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),
-                                   "avatar": .string(peer?.id.avatarName ?? ""), "kind": .string(kind), "live": .bool(live),
-                                   "views": .int(views), "shares": .int(shares), "reactions": .int(reactions)]))
+        return (peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
+                               "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),
+                               "avatar": .string(peer?.id.avatarName ?? ""), "kind": .string(kind), "live": .bool(live),
+                               "views": .int(views), "shares": .int(shares), "reactions": .int(reactions)]))
     }
 }
