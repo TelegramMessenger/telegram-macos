@@ -101,7 +101,7 @@ test "an address owner requires TON unless the platform restricts trading to Sta
 
 test "the initial price follows the selected currency and returning keeps an edited price" {
     set(sale: ["tonOnly": true, "prices": [["currency": "stars", "amount": 300], ["currency": "ton", "amount": 2500000000]]])
-    set(initialized: false)
+    set(opened: nil)
     set(amountText: "")
     handle("appear")
     expect(currency == "ton")
@@ -140,4 +140,25 @@ test "a price in Stars with a fraction is not listed or converted, and a grouped
     handle("input", args: ["amount", formatUnits(1255, 0)])
     handle("primary")
     expectCall("gifts.listForSale", args: [1255, "stars"], count: 1)
+}
+
+test "selling compares the edited price and currency with the opening listing" {
+    set(sale: ["tonOnly": false, "prices": [["currency": "stars", "amount": 500]]])
+    handle("appear")
+    expect(amountText == "500")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("input", args: ["amount", "600"])
+    expectCall("ui.unsaved", args: [true])
+    handle("appear")
+    expect(hasDraft())
+    set(submitted: true)
+    expect(!hasDraft())
+    set(submitted: false)
+    expect(hasDraft())
+    handle("input", args: ["amount", "500"])
+    expect(!hasDraft())
+    handle("toggle", args: ["onlyTon"])
+    expect(hasDraft())
+    handle("toggle", args: ["onlyTon"])
+    expect(!hasDraft())
 }
