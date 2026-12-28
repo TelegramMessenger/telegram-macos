@@ -43,7 +43,7 @@ func effectItems(m) = history(m) ? [[...entry(l10n("Modal.Remove"), "menu_clear_
 func canDictate(m) = m.live && m.transcriber && !m.recording
 
 func dictationItems(m, base) = !canDictate(m) ? []
-    : (count(base) > 0 ? [["separator": true]] : []) + [[...entry(l10n("Chat.Input.Dictation.Start"), "menu_voice", "dictate"), "key": "⌘R"], shortcutItem(m.shortcut)]
+    : (count(base) > 0 ? [["separator": true]] : []) + [[...entry(l10n("Chat.Input.Dictation.Start"), "menu_voice", "dictate"), "key": "⌘R"]] + shortcutItems(m.shortcut)
 
 export func sendMenu(m) {
     let base = m.effect ? effectItems(m) : m.send ? sendItems(m) : []

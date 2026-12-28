@@ -93,3 +93,8 @@ test "accent folding on names stops above one thousand rows" {
     expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Résumé.pdf"]], "name", "resume")) == 0)
     expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Resume.pdf"]], "name", "resume")) == 1)
 }
+
+test "a phone has no key hints and a computer names its keys" {
+    expect(touchOnly() == (keyLabel("Search (⌘K)") == "Search"))
+    expect(keyHint("⌘R") == (touchOnly() ? "" : keyLabel("⌘R")))
+}

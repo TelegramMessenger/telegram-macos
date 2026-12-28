@@ -75,3 +75,16 @@ test "start with the computer and the close button are on the page of a computer
 test "the Mac shows neither" {
     expect(!element("autostart").exists && !element("closeAction").exists)
 }
+
+test "a phone names no keys and turns Send with Enter on and off" {
+    set(touch: true, sending: "enter")
+    expect(element("shortcuts").exists)
+    expect(!contains(element("shortcuts").text, "?"))
+    expect(!element("sendEnter").exists)
+    expect(!element("sendCmdEnter").exists)
+    tap("sendEnterSwitch")
+    expectCall("settings.set", args: ["input.send_with", "cmd_enter"], count: 1)
+    set(sending: "cmd_enter")
+    tap("sendEnterSwitch")
+    expectCall("settings.set", args: ["input.send_with", "enter"], count: 1)
+}
