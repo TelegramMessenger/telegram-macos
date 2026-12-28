@@ -19,10 +19,9 @@ import TelegramScreenBackend
 import TelegramUtils
 import XCTest
 
-private final class CallStage: LoomWindowPresenter {
+private final class CallStage: ShownWindows {
     let loading = ValuePromise(false), context: StartContext
     var opened: [LoomPresentedWindow] = []
-    private(set) var shown: [LoomPresentedWindow] = []
     private(set) weak var raised: LoomPresentedWindow?
     private let calls: IncomingCalls
 
@@ -36,18 +35,16 @@ private final class CallStage: LoomWindowPresenter {
         installCalls()
         calls = IncomingCalls(shared) { [loading] _ in loading.get() }
         self.context = context
+        super.init()
         LoomPresentedWindow.presenter = self
     }
 
-    func present(_ window: LoomPresentedWindow) {
+    override func present(_ window: LoomPresentedWindow) {
         if !opened.contains(where: { $0 === window }) { opened.append(window) }
-        if !shown.contains(where: { $0 === window }) { shown.append(window) }
+        super.present(window)
     }
 
-    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-    func activate(_ window: LoomPresentedWindow) { raised = window }
-    func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-    func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+    override func activate(_ window: LoomPresentedWindow) { raised = window }
 }
 
 private final class SharedPhone: PlatformCaptureInput {

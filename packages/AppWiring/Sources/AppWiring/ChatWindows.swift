@@ -116,7 +116,12 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
             guard let chat = self?.windows[key], !chat.context.sharedContext.lockState.isLocked else { self?.close(key); return true }
-            chat.navigation.replacing(under: LoomModals.controllers(in: chat.context.window)) { self?.close(key) }
+            let boxes = LoomModals.controllers(in: chat.context.window)
+            if let top = boxes.last, boxes.contains(where: { ($0 as? LoomScreenModal)?.screen.meta["holdsInput"]?.isTruthy == true }) {
+                top.close()
+                if top.modal?.isClosing == false { return true }
+            }
+            chat.navigation.replacing(under: boxes) { self?.close(key) }
             return true
         }
         window.set(shortcut: "global_search", with: chat.navigation) { event in
