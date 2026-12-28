@@ -295,15 +295,15 @@ def analyze(folder, trace):
             total += 1
             frame.gesture = name
             detector.add(frame)
-        for hit in detector.findings:
-            item = folder / f"{len(findings) + 1:04}-{hit['gesture']}-{hit['id']}"
-            item.mkdir(exist_ok=True)
-            for label, image in zip(("before", "during", "after"), hit["images"]):
-                shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
-            hit["folder"] = item.name
-            (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
-            findings.append(hit)
+        findings.extend(detector.findings)
         detector.findings.clear()
+    for index, hit in enumerate(findings, 1):
+        item = folder / f"{index:04}-{hit['gesture']}-{hit['id']}"
+        item.mkdir(exist_ok=True)
+        for label, image in zip(("before", "during", "after"), hit["images"]):
+            shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
+        hit["folder"] = item.name
+        (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
     report = {"frames": total, "source": trace["source"], "findings": findings,
               "gestures": {name: len(items) for name, items in trace["groups"]}}
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
