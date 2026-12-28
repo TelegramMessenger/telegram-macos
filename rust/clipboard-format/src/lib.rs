@@ -258,7 +258,11 @@ pub fn text(data: &[u8], format: &str) -> Option<String> {
     match charset(format, data) {
         Some(Charset::Latin1) => {
             let end = data.iter().rposition(|&byte| byte != 0).map_or(0, |place| place + 1);
-            Some(data[..end].iter().map(|&byte| char::from(byte)).collect())
+            let data = &data[..end];
+            if data.is_ascii() {
+                return String::from_utf8(data.to_vec()).ok();
+            }
+            Some(data.iter().map(|&byte| char::from(byte)).collect())
         }
         Some(charset) => {
             if !data.len().is_multiple_of(2) {
