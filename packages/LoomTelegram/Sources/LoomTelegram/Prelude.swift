@@ -48,7 +48,10 @@ public enum LoomPrelude {
     }
 
     public static func assemble(_ core: String, families folder: URL?) -> String {
-        let core = LoomTelegramResources.normalized(core)
+        // Expand host-side placeholders before parsing the prelude bundle. The live
+        // checkout path parses this string during assembly, so delaying expansion
+        // leaves {{barFadeColors}} and {{barFadeStops}} as invalid identifiers.
+        let core = expand(LoomTelegramResources.normalized(core))
         guard LoomPreludeBundle(core) == nil, let folder else { return core }
         let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "loom" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
