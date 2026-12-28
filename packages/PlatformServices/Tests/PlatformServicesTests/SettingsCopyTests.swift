@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 #if canImport(Glibc)
 import Glibc
@@ -8,17 +9,10 @@ import WinSDK
 #endif
 
 final class SettingsCopyTests: XCTestCase {
-    private var root = URL(fileURLWithPath: "/")
+    private lazy var root = temporaryFolder().resolvingSymlinksInPath()
     private var file: URL { root.appendingPathComponent("telegram.plist") }
     private var folder: URL { root.appendingPathComponent("telegram.saved") }
     private var saved: URL { folder.appendingPathComponent("settings.plist") }
-
-    override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
 
     private func values(_ url: URL) -> [String: Int]? {
         (try? Data(contentsOf: url)).flatMap { try? PropertyListSerialization.propertyList(from: $0, options: [], format: nil) } as? [String: Int]

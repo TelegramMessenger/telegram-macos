@@ -1,6 +1,7 @@
 #if os(Linux)
 import Foundation
 @testable import PlatformLinux
+import PlatformTestSupport
 import XCTest
 
 final class SecurityKeyDevicesTests: XCTestCase {
@@ -10,15 +11,10 @@ final class SecurityKeyDevicesTests: XCTestCase {
     private let keyboard: [UInt8] = [
         0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x05, 0x07, 0x19, 0xe0, 0x29, 0xe7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0x95, 0x01, 0x75, 0x08, 0x81, 0x01, 0xc0,
     ]
-    private var folder: URL!
+    private lazy var folder = temporaryFolder()
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("dev"), withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: folder)
     }
 
     private var devices: SecurityKeyDevices { SecurityKeyDevices(system: folder.appendingPathComponent("class"), devices: folder.appendingPathComponent("dev")) }

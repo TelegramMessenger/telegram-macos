@@ -7,15 +7,16 @@ public struct PlatformFilePreview {
     public let sourceFrame: () -> CGRect
     public let sourceImage: () -> PlatformImage?
     public let closed: () -> Void
+    private let opens: Bool
     private let refused: (() -> Void)?
 
     public init(file: URL, original: URL? = nil, title: String, sourceFrame: @escaping () -> CGRect = { CGRect() }, sourceImage: @escaping () -> PlatformImage? = { nil },
-                closed: @escaping () -> Void = {}, refused: (() -> Void)? = nil) {
+                closed: @escaping () -> Void = {}, refused: (() -> Void)? = nil, opens: Bool = false) {
         (self.file, self.original, self.title) = (file, original ?? file, title)
-        (self.sourceFrame, self.sourceImage, self.closed, self.refused) = (sourceFrame, sourceImage, closed, refused)
+        (self.sourceFrame, self.sourceImage, self.closed, self.refused, self.opens) = (sourceFrame, sourceImage, closed, refused, opens)
     }
 
-    public func showInFolder(_ workspace: PlatformWorkspace) { refused?() ?? workspace.activateFileViewerSelecting([original]) }
+    public func showInFolder(_ workspace: PlatformWorkspace) { refused?() ?? (opens && (try? FileManager.default.attributesOfItem(atPath: original.path))?[.type] as? FileAttributeType == .typeRegular && workspace.openDocument(original) ? () : workspace.activateFileViewerSelecting([original])) }
 }
 
 public protocol PlatformFilePreviews: AnyObject {

@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 #if canImport(Glibc)
 import Glibc
@@ -154,9 +155,7 @@ extension SavedDefaultsTests {
     }
 
     private func withoutFileOfFoundation(_ names: [String], _ body: (_ copy: SettingsCopy, _ start: () throws -> SavedDefaults) throws -> Void) throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         func forget() { names.forEach { UserDefaults.standard.removeObject(forKey: key + $0) } }
         defer { forget() }
         let copy = SettingsCopy(of: folder.appendingPathComponent("telegram.plist"))
@@ -454,9 +453,7 @@ extension SavedDefaultsTests {
     }
 
     func testAChangeRightBeforeTheExitIsSaved() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         let child = Process()
         child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
         child.arguments = ["PlatformServicesTests.SavedDefaultsTests/testTheChildThatExitsAtOnce"]

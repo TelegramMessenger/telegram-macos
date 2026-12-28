@@ -1,5 +1,6 @@
 import PlatformServices
 import PlatformWindows
+import PlatformTestSupport
 import XCTest
 #if os(Windows)
 import WinSDK
@@ -27,13 +28,8 @@ final class WindowsSecretsTests: XCTestCase {
     }
 
     private let protection = FakeProtection()
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("WindowsSecretsTests-\(UUID().uuidString)")
+    private lazy var folder = temporaryFolder("WindowsSecretsTests-")
     private lazy var secrets = WindowsSecrets(folder: folder, protection: protection)
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: folder)
-        super.tearDown()
-    }
 
     private func files() throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)

@@ -2,6 +2,7 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxThemeFilesTests: XCTestCase {
@@ -17,9 +18,7 @@ final class LinuxThemeFilesTests: XCTestCase {
         }
     }
 
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("theme-\(UUID().uuidString)")
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+    private lazy var root = temporaryFolder("theme-")
 
     private func write(_ text: String, to path: String) throws {
         let file = root.appendingPathComponent(path)

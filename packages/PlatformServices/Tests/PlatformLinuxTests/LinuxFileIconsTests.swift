@@ -1,13 +1,13 @@
 import Foundation
 import PlatformServices
 @testable import PlatformLinux
+import PlatformTestSupport
 import XCTest
 
 final class LinuxFileIconsTests: XCTestCase {
     #if !os(Windows)
     func testMIMEQueriesUseSharedGlobs() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = temporaryFolder()
         let home = root.appendingPathComponent("home")
         let fallback = root.appendingPathComponent("fallback")
         try FileManager.default.createDirectory(at: home.appendingPathComponent("mime"), withIntermediateDirectories: true)
@@ -48,9 +48,7 @@ final class LinuxFileIconsTests: XCTestCase {
     }
 
     func testDatabaseFilesAreRegularAndBounded() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let root = temporaryFolder()
         let file = root.appendingPathComponent("file"), link = root.appendingPathComponent("link")
         try Data([1, 2, 3]).write(to: file)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
@@ -77,8 +75,7 @@ final class LinuxFileIconsTests: XCTestCase {
 
     #if !os(Windows)
     func testMissingThemeTypeUsesSharedMimeNamesAndExtensions() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = temporaryFolder()
         for (folder, rules) in [
             ("own", "0:text/old:__NOGLOBS__\n50:text/old:*.new\n50:text/own:*.abc"),
             ("system", """
@@ -197,8 +194,7 @@ final class LinuxFileIconsTests: XCTestCase {
     }
 
     func testCanonicalIconOrderAcrossDataDirectories() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = temporaryFolder()
         func write(_ path: String, _ value: String) throws {
             let file = root.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -225,8 +221,7 @@ final class LinuxFileIconsTests: XCTestCase {
     }
 
     func testMediaKeepsItsOwnGenericIconAheadOfItsParentTypes() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = temporaryFolder()
         let mime = root.appendingPathComponent("mime")
         try FileManager.default.createDirectory(at: mime, withIntermediateDirectories: true)
         let parents = "audio/ogg application/ogg\nimage/svg+xml application/xml\napplication/vnd.android.package-archive application/java-archive\n"

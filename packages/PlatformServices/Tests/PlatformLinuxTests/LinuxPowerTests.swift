@@ -1,5 +1,6 @@
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxPowerTests: XCTestCase {
@@ -142,10 +143,9 @@ final class LinuxPowerTests: XCTestCase {
     }
 
     func testMissingUPowerUsesTheSystemBatteryAndPollsForChanges() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = temporaryFolder()
         let supply = root.appendingPathComponent("BAT0")
         try FileManager.default.createDirectory(at: supply, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
         func setCapacity(_ capacity: Int) throws {
             let reading = "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_CAPACITY=\(capacity)\n"
             try Data(reading.utf8).write(to: supply.appendingPathComponent("uevent"))
@@ -326,9 +326,7 @@ final class LinuxPowerTests: XCTestCase {
 
     func testUnreadableOrUntypedSiblingDoesNotHideAReadableBattery() throws {
         let files = FileManager.default
-        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try files.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? files.removeItem(at: root) }
+        let root = temporaryFolder()
         func supply(_ name: String, _ content: String?) throws {
             let directory = root.appendingPathComponent(name)
             try files.createDirectory(at: directory, withIntermediateDirectories: true)
