@@ -54,8 +54,12 @@ class WriteParameter:
 
 def parse_parameters(spec):
     parameters = []
+    seen = set()
     for token in spec.split():
         name, _, rest = token.partition(":")
+        if name in seen:
+            raise ValueError(f"duplicate write parameter {name}")
+        seen.add(name)
         kind, _, default = rest.partition("=")
         nullable = kind.endswith("?")
         kind = kind.rstrip("?")
@@ -315,7 +319,7 @@ def write_inventory(bound):
     for item in bound:
         write = item.write
         params = ", ".join(p.name + ("?" if p.omittable else "") for p in item.parameters)
-        permissions = " or ".join(f"`{p}`" for p in [write.permission, *write.accepted.split()])
+        permissions = write.permission_note or " or ".join(f"`{p}`" for p in [write.permission, *write.accepted.split()])
         checks = []
         if write.admin:
             checks.append(f"admin: {write.admin}")
