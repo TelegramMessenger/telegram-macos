@@ -1,3 +1,5 @@
+"""Compare with the last Swift-only neural motion sources. Requires a12b576316 in local Git history."""
+
 import math
 import os
 import struct
@@ -9,15 +11,19 @@ import time
 from pathlib import Path
 
 CRATE = Path(__file__).resolve().parent
-ROOT = CRATE.parents[1]
-SWIFT_SRC = ROOT / "packages/NeuralActivityViews/Sources/NeuralActivityMotion"
+SWIFT_SRC = (
+    "a12b576316b31f77e4b8670e3c0385fdd161de5f:"
+    "packages/NeuralActivityViews/Sources/NeuralActivityMotion/"
+)
 OUT = Path(tempfile.mkdtemp())
 TARGET = Path(os.environ.get("CARGO_TARGET_DIR", OUT / "target"))
 EXE = ".exe" if os.name == "nt" else ""
 SWIFT_BIN = OUT / ("swift_driver" + EXE)
 RUST_BIN = TARGET / "release/examples" / ("compare" + EXE)
 
-SWIFT_MAIN = r'''import CoreGraphics
+SWIFT_MAIN = r'''#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 final class IO {
@@ -518,7 +524,11 @@ def cmp_raster(seed, frame, place, sr, rr):
 
 def build_both():
     (OUT / "main.swift").write_text(SWIFT_MAIN, encoding="utf-8")
-    files = [SWIFT_SRC / (name + ".swift") for name in ("NeuralVector", "ChatNeuralCloud", "NeuralMosaic", "ChatNeuralRaster")]
+    files = []
+    for name in ("NeuralVector.swift", "ChatNeuralCloud.swift", "NeuralMosaic.swift", "ChatNeuralRaster.swift"):
+        path = OUT / name
+        path.write_bytes(subprocess.check_output(["git", "show", SWIFT_SRC + name], cwd=CRATE))
+        files.append(path)
     subprocess.run(["swiftc", "-O", *files, OUT / "main.swift", "-o", SWIFT_BIN], check=True)
     env = dict(os.environ, CARGO_TARGET_DIR=str(TARGET))
     env.setdefault("RUSTFLAGS", "-C overflow-checks=on")
