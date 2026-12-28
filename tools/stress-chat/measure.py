@@ -179,6 +179,14 @@ def compare_phase(previous, current, action):
     return "faster" if current["p95_ms"] < previous["p95_ms"] else "slower"
 
 
+def report_path(output, baseline):
+    candidates = [output] if output else [launcher.CACHE / "measure.json", launcher.CACHE / "comparison.json"]
+    for path in candidates:
+        if not baseline or not path.exists() or not path.samefile(baseline):
+            return path
+    raise ValueError("Choose a separate file for --output")
+
+
 def measure(args):
     app = launcher.application(args.app, sampling=True) if launcher.MAC else None
     if app is None or "gpui" in app.name.lower():
@@ -188,11 +196,7 @@ def measure(args):
               "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(app), "runs": {}}
     if args.compare and any(report[k] != old.get(k) for k in ("count", "only", "without", "channel", "hard", "night")):
         raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
-    output = args.output or launcher.CACHE / "measure.json"
-    if args.compare and output.resolve() == args.compare.resolve():
-        if args.output:
-            raise ValueError("Choose a separate file for --output")
-        output = output.with_name("comparison.json")
+    output = report_path(args.output, args.compare)
     output.parent.mkdir(parents=True, exist_ok=True)
     rates = [100] if args.hard else [args.rate] if args.rate is not None else [0, 10, 100]
     actions = ("rest", "up", "down")

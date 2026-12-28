@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,6 +51,21 @@ class MeasurementTests(unittest.TestCase):
             measure.summarize([group])
         with self.assertRaisesRegex(ValueError, "Window size changed"):
             measure.summarize([self.window_group(), self.window_group(height=450)])
+
+    def test_output_cannot_overwrite_the_baseline_through_another_name(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(measure.launcher, "CACHE", Path(folder)):
+            baseline = Path(folder) / "old.json"
+            baseline.write_text("{}")
+            default = Path(folder) / "measure.json"
+            fallback = Path(folder) / "comparison.json"
+            self.assertEqual(measure.report_path(None, baseline), default)
+            os.link(baseline, default)
+            with self.assertRaisesRegex(ValueError, "separate file"):
+                measure.report_path(default, baseline)
+            self.assertEqual(measure.report_path(None, baseline), fallback)
+            os.link(baseline, fallback)
+            with self.assertRaisesRegex(ValueError, "separate file"):
+                measure.report_path(None, baseline)
 
     def test_compare_rejects_interrupted_report_before_launch(self):
         history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
