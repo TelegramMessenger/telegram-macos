@@ -14,6 +14,7 @@ pub struct Parked {
 impl Parked {
     pub fn add(&mut self, scroll: Scroll, rows: &Rows, document_offset: f64, top_inset: f64) {
         if self.count == 0
+            && scroll.keeps_position()
             && holds(Scroll::Keep, document_offset + top_inset)
             && rows.is_placed()
             && let Some((index, screen_top)) = top_row(rows, document_offset, top_inset)
