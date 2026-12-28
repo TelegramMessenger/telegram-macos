@@ -1281,6 +1281,13 @@ test "Sharing applies direct changes and asks before disabling on early prompts"
     expectCall("navigate.premium", args: ["noforwards", true])
 }
 
+test "A long username of a bot leaves its label visible" {
+    set(rows: [["id": 1, "media": "row", "height": 42, "x": 0, "edit": ["key": "b/", "width": 280, "cards": [["id": 1, "rows": [
+        ["id": "a", "kind": "action", "editor": "botUsername", "height": 42, "enabled": true, "name": "Username", "role": ["detail": "@WWWWWWWWWWWWWWWWWWWWWWWWWWWWbot"]]
+    ]]]]]])
+    expect(element("b/action-title:a").frame.x + element("b/action-title:a").frame.width < element("b/action-value:a").frame.x)
+}
+
 test "Edit icons use the row accent and reserve space for disclosure" {
     expect(editLeadingIcon(["editor": "suggestPhoto", "nameInk": "#123456"]).image == "theme:Icon_PhotoCameraSuggest:#123456")
     expect(editLeadingIcon(["editor": "inviteLinks"]).image == "theme:Icon_Profile_Links")
