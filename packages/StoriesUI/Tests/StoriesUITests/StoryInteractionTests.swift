@@ -126,10 +126,16 @@ final class StoryInteractionTests: XCTestCase {
         XCTAssertTrue(oneShot())
         XCTAssertFalse(oneShot())
 
+        interaction.update { $0.lock = true; $0.messageStarPrice = 50 }
+        interaction.update { $0.canViewStats = true }
+        XCTAssertEqual(interaction.presentation.messageStarPrice, 50)
+
         interaction.update(animated: false) { current in
             current.focusedStoryId = StoryId(peerId: peerId, id: 2)
         }
         XCTAssertFalse(validity())
+        XCTAssertFalse(interaction.presentation.lock)
+        XCTAssertNil(interaction.presentation.messageStarPrice)
 
         interaction.update(animated: false) { current in
             current.lock = true

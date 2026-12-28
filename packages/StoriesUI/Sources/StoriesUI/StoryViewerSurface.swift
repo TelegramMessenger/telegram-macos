@@ -180,7 +180,7 @@ final class StoryInteraction {
         let oldScope = StoryReplyScope(peer: oldValue.entryId, story: oldValue.focusedStoryId, closed: oldValue.closed, live: oldValue.mediaCall != nil, call: oldValue.mediaCall?.call?.internalId)
         let newScope = StoryReplyScope(peer: updated.entryId, story: updated.focusedStoryId, closed: updated.closed, live: updated.mediaCall != nil, call: updated.mediaCall?.call?.internalId)
         let cancelled = oldScope != newScope ? updated.inputRecording : nil
-        if cancelled != nil { updated.inputRecording = nil }
+        if oldScope != newScope { (updated.inputRecording, updated.lock, updated.messageStarPrice) = (nil, false, nil) }
         presentation = updated
         if updated.closed, !oldValue.closed { Self.keptReplies[account] = updated.inputs.filter { !$0.value.inputText.isEmpty } }
         replyActions.update(from: oldScope, to: newScope)
@@ -2136,8 +2136,8 @@ public enum StoryViewerLoomLibrary {
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
                 interactions?.update { $0.lock = true }
-                enqueue(origin) { [weak self] in
-                    interactions?.update { $0.lock = false }
+                enqueue(origin) { [weak self, isCurrent = interactions?.captureReplyValidity()] in
+                    if isCurrent?() == true { interactions?.update { $0.lock = false } }
                     self?.showTooltip(tooltip)
                 }
             }, onOpenConfirmation: onOpenConfirmation, onCancelConfirmation: onCancelConfirmation, onEnd: onEnd)
@@ -2216,9 +2216,9 @@ public enum StoryViewerLoomLibrary {
                     let acceptedCount = ids.compactMap { $0 }.count
                     return acceptedCount == expectedCount ? .accepted : (acceptedCount == 0 ? .rejected : .partiallyAccepted)
                 })
-            })).start(completed: { [weak self, weak interactions = self.interactions] in
+            })).start(completed: { [weak self, weak interactions = self.interactions, isCurrent = self.interactions.captureReplyValidity()] in
                 resultGroup?.end()
-                interactions?.update { $0.lock = false }
+                if isCurrent() { interactions?.update { $0.lock = false } }
                 self?.showTooltip(.media(medias))
             })
         }
