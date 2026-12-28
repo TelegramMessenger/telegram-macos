@@ -39,10 +39,7 @@ public final class UpdateInstallation {
         return new
     }
 
-    private func write<T: Encodable>(_ value: T, _ url: URL) throws {
-        let new = try stageWrite(value, url)
-        guard Platform.current.regularFiles.moveFile(new.path, replacing: url.path) else { throw UpdateFailure.notWritable }
-    }
+    private func write<T: Encodable>(_ value: T, _ url: URL) throws { try commit(try stageWrite(value, url), replacing: url) }
 
     private func save(_ file: URL) throws {
         let handle = try (try? FileHandle(forUpdating: file)) ?? FileHandle(forReadingFrom: file)
@@ -100,8 +97,8 @@ public final class UpdateInstallation {
         return (stage, temporary)
     }
 
-    func commit(_ temporary: URL) throws {
-        guard Platform.current.regularFiles.moveFile(temporary.path, replacing: preparedFile.path) else { throw UpdateFailure.notWritable }
+    func commit(_ temporary: URL, replacing url: URL? = nil) throws {
+        guard Platform.current.regularFiles.moveFile(temporary.path, replacing: (url ?? preparedFile).path) else { throw UpdateFailure.notWritable }
     }
 
     func cleanUnpacked(keeping stage: String) {
@@ -169,9 +166,12 @@ public final class UpdateInstallation {
             Thread.sleep(forTimeInterval: 0.05)
         }
         guard let build = prepared?.build else { throw UpdateFailure.unexpectedContents }
-        do { try replace() } catch {
+        func restart() throws {
             lock = nil
             _ = try start(arguments)
+        }
+        do { try replace() } catch {
+            try restart()
             throw error
         }
         lock = nil
@@ -186,17 +186,12 @@ public final class UpdateInstallation {
             process.waitUntilExit()
         }
         guard claim() else { throw UpdateFailure.stillRunning }
-        guard !hasStarted(build) else {
-            lock = nil
-            _ = try start(arguments)
-            return
-        }
+        if hasStarted(build) { return try restart() }
         if let journal { restore(journal) }
-        lock = nil
         try? write(refusals.merging([build: Date()]) { $1 }, refusedFile)
-        _ = try start(arguments)
+        try restart()
         throw UpdateFailure.notReplaced
     }
 
-    private func hasStarted(_ build: String) -> Bool { (try? Data(contentsOf: startedFile)) == Data(build.utf8) }
+    func hasStarted(_ build: String) -> Bool { (try? Data(contentsOf: startedFile)) == Data(build.utf8) || PlatformFiles.kind(journalFile) == .missing }
 }

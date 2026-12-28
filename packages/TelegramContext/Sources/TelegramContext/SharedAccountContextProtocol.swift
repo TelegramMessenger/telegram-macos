@@ -33,6 +33,7 @@ public protocol SharedAccountContextProtocol: AnyObject {
     func beginNewAuth(testingEnvironment: Bool)
     func openAccount(id: AccountRecordId)
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?)
+    @discardableResult func inMainWindow(of context: any AccountContextProtocol, _ action: @escaping (any AccountContextProtocol) -> Void) -> Disposable
     var systemProxy: SystemProxyFollower? { get }
     var hasActiveCall: Bool { get }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get set }
@@ -49,5 +50,16 @@ public extension SharedAccountContextProtocol {
     var isPasscodeLocked: Signal<Bool, NoError> { lockStates |> map(\.isPasscodeLocked) |> distinctUntilChanged }
     func openAccount(id: AccountRecordId) { switchToAccount(id: id, action: nil) }
     var systemProxy: SystemProxyFollower? { nil }
+    @discardableResult func inMainWindow(of context: any AccountContextProtocol, _ action: @escaping (any AccountContextProtocol) -> Void) -> Disposable {
+        action(context)
+        return EmptyDisposable
+    }
+}
+
+public extension AccountContextProtocol {
+    /// For what outlives a change of account (the music bar, the media viewer): a chat's own window stays; else the main window, back on this account.
+    func whereShown(_ action: @escaping (any AccountContextProtocol) -> Void) {
+        if isExternal { action(self) } else { sharedContext.inMainWindow(of: self, action) }
+    }
 }
 #endif

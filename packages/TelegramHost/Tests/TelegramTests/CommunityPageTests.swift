@@ -18,11 +18,10 @@ import TelegramUtils
 import ThemeTestSupport
 import XCTest
 
-final class CommunityPageTests: AccountPageTestCase {
-    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
-    private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
-    private static let topics = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_302))
-    private static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, problem = "the account is not open"
+class CommunityAccountTestCase: AccountPageTestCase {
+    fileprivate static var folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
+    fileprivate static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, problem = "the account is not open"
+    fileprivate static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
 
     override class func setUp() {
         StartTheme.install()
@@ -45,7 +44,12 @@ final class CommunityPageTests: AccountPageTestCase {
         account?.dispose()
         (context, libraries, pages, account) = (nil, nil, nil, nil)
         try? FileManager.default.removeItem(at: folder)
+        folder = folder.deletingLastPathComponent().appendingPathComponent("telegram-" + UUID().uuidString)
     }
+}
+
+final class CommunityPageTests: CommunityAccountTestCase {
+    private static let topics = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_302))
 
     private func key(_ id: PeerId) -> Value { .string(String(id.toInt64())) }
 
@@ -161,42 +165,15 @@ final class CommunityPageTests: AccountPageTestCase {
     }
 }
 
-final class CommunityMutedChatTests: AccountPageTestCase {
-    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
-    private static let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
-    private static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, problem = "the account is not open"
-
-    override class func setUp() {
-        StartTheme.install()
-        LoomPictureBackends.current = LoomPictureBackends.current ?? BlankInkBackend()
-        TelegramPeerAvatars.install()
-        installChatListActions()
-        do {
-            let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window), main = LoomScreenHost(frame: .zero)
-            (context, libraries, account) = try openOfflineAccount(in: folder, window: window) { environment in InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment }) }
-            self.pages = pages
-            context?.bindings = AccountContextBindings(rootNavigation: { pages }, mainController: { main })
-        } catch {
-            problem = "\(error)"
-        }
-    }
-
-    override class func tearDown() {
-        LoomModals.closeAll(in: window)
-        context?.cleanup()
-        account?.dispose()
-        (context, libraries, pages, account) = (nil, nil, nil, nil)
-        try? FileManager.default.removeItem(at: folder)
-    }
-
+final class CommunityMutedChatTests: CommunityAccountTestCase {
     func testAMutedChatOfACommunityIsShownMutedByTheListAndThePage() throws {
         let context = try XCTUnwrap(Self.context, Self.problem), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_300))
         let community = TelegramCommunity(id: id, accessHash: nil, title: "Lab town", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-        let links = CachedCommunityData(about: nil, photo: nil, linkedPeers: [.init(peerId: Self.chat, visible: true, canViewHistory: true)], adminsCount: nil, pendingRequests: nil, peerStatusSettings: nil)
-        _ = value(context.account.postbox.transaction { [post = message(901, in: Self.chat, thread: nil, "hello", at: 1)] transaction in
+        let links = CachedCommunityData(about: nil, photo: nil, linkedPeers: [.init(peerId: Self.friend, visible: true, canViewHistory: true)], adminsCount: nil, pendingRequests: nil, peerStatusSettings: nil)
+        _ = value(context.account.postbox.transaction { [post = message(901, in: Self.friend, thread: nil, "hello", at: 1)] transaction in
             transaction.updatePeersInternal([community]) { $1 }
             transaction.updatePeerCachedData(peerIds: [id]) { _, _ in links }
-            transaction.updateCurrentPeerNotificationSettings([Self.chat: TelegramPeerNotificationSettings(muteState: .muted(until: Int32.max), messageSound: .default, displayPreviews: .default, storySettings: .default)])
+            transaction.updateCurrentPeerNotificationSettings([Self.friend: TelegramPeerNotificationSettings(muteState: .muted(until: Int32.max), messageSound: .default, displayPreviews: .default, storySettings: .default)])
             _ = transaction.addMessages([post], location: .UpperHistoryBlock)
         })
         for (screen, field) in [("chatlist.community", "badgeMuted"), ("chatlist.community", "muted"), ("community.view", "muted")] {

@@ -835,6 +835,18 @@ final class Host {
         page = {"end": "refused", "log": pages.PageLog()}
         self.assertEqual(pages.reason(page, header, source, Code()), "no: its library refuses the sample account")
 
+    def test_group_profile_settings_use_the_same_group_as_their_caller(self):
+        reactions = pages.request({"id": "peerinfo.reactions", "requires": ["account", "peer"]}, 'state peer = ""')
+        self.assertEqual(reactions["peer"], pages.GROUP)
+        self.assertEqual(reactions["state"]["peer"], str(pages.GROUP))
+        self.assertEqual(reactions["state"]["peerId"], pages.GROUP)
+        self.assertNotIn("group", reactions["state"])
+        history = pages.request({"id": "peerinfo.prehistory", "requires": ["account", "peerId"]}, "state group = false")
+        self.assertEqual(history["state"]["peerId"], pages.GROUP)
+        self.assertIs(history["state"]["group"], True)
+        self.assertEqual(pages.request({"id": "channel.reactions"}, "")["state"]["peerId"], pages.CHANNEL)
+        self.assertEqual(pages.request({"id": "peerinfo.media"}, "")["state"]["peerId"], pages.USER)
+
     def test_invitation_management_uses_the_group_without_an_admin_filter(self):
         header = {"id": "invite.links", "requires": ["account", "peerId"]}
         state = pages.request(header, 'state adminId = ""')["state"]

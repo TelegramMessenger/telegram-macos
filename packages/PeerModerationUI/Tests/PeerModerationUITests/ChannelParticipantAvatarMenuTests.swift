@@ -38,4 +38,26 @@ final class ChannelParticipantAvatarMenuTests: ParticipantModerationTestCase {
             XCTAssertEqual(calls, sameContext ? 2 : 0)
         }
     }
+
+    func testPromoteIsOfferedOnlyForARoleTheAccountMayEdit() {
+        let admins = channel(rights: [.canAddAdmins])
+        let cases: [(ChannelParticipant, Bool)] = [
+            (participant(), true),
+            (participant(admin: true, promotedByAccount: true), true),
+            (participant(admin: true), false),
+            (.creator(id: peer().id, adminInfo: nil, rank: nil), false)
+        ]
+        for (target, offered) in cases {
+            let pipe = ValuePipe<(TelegramChannel?, ChannelParticipant?)>()
+            let menu = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal(), promoting: true)
+            var calls = 0
+            let items = menu.promoteItems(channel: admins, promote: { calls += 1 })
+            XCTAssertEqual(items.map(\.isEnabled), [false])
+            pipe.putNext((admins, target))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            items.forEach { $0.handler?() }
+            XCTAssertEqual(items.map(\.isEnabled), [offered])
+            XCTAssertEqual(calls, offered ? 1 : 0)
+        }
+    }
 }

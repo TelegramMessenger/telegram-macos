@@ -8,7 +8,7 @@ let isPortable = Context.environment["LOOM_PORTABLE"] == "1"
 let isPortable = true
 #endif
 
-let library = Context.packageDirectory + "/../../rust/app/build"
+let library = Context.environment["LOOM_RUST_LIBRARY"] ?? Context.packageDirectory + "/../../rust/app/build"
 let isInsideWindowLibrary = isPortable && !(Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty && Context.environment["TELEGRAM_RUST_STANDALONE"] != "1"
 let link: [LinkerSetting] = [
     .unsafeFlags(["-L", library]),

@@ -255,12 +255,8 @@ def swift_program(folder):
     start = partition.index("package func newsPartitionIndex")
     partition = partition[start:partition.index("\n}\n", start) + 3]
     sources = []
-    for name in ["NewsListRows", "NewsListAnchors"]:
+    for name in ["NewsListRows", "NewsListAnchors", "NewsFeedUpdate"]:
         sources.append(NEWS / f"{name}.swift")
-    updates = (NEWS / "NewsFeedUpdate.swift").read_text()
-    types = Path(folder) / "NewsFeedUpdate.swift"
-    types.write_text(updates[:updates.index("package func newsFeedScroll(")])
-    sources.append(types)
     extra = Path(folder) / "Partition.swift"
     extra.write_text(STUB + partition)
     main = Path(folder) / "main.swift"

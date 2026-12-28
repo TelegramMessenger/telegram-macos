@@ -7,10 +7,8 @@ import TelegramTheme
 @testable import ChatListUI
 import InputDataUI
 
-final class ChatListSearchFieldTests: XCTestCase {
+final class ChatListSearchFieldTests: ChatListTestCase {
     private lazy var field = ChatListSearchField(frame: CGRect(x: 10, y: 0, width: 280, height: 30))
-
-    override func setUp() { super.setUp(); TestTheme.scaledOnce }
 
     func testTheHeaderSlotIsTheLoomDrawnFieldAroundTheNativeEditor() {
         XCTAssertTrue(field.searchView is LoomView)

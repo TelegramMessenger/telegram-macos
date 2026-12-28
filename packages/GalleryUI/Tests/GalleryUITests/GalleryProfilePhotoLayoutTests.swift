@@ -178,8 +178,9 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
 
     private func makePage(_ id: String, state: [String: Value] = [:]) throws -> LoomLayerHost {
         let document = try LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument()
-        return LoomLayerHost(document: document, environment: DefaultEnvironment(strings: ["Gallery.PublicPhoto": publicPhotoTitle]),
-            initialState: state, trust: .app)
+        let title = publicPhotoTitle
+        let context = LoomUIContext(theme: .light, localize: { $0 == "Gallery.PublicPhoto" ? title : $0 })
+        return LoomLayerHost(document: document, context: context, initialState: state, trust: .app)
     }
 
     private func frame(_ id: String, in page: LoomLayerHost, hostedBy view: LoomPlatformView, relativeTo pager: LoomPlatformView) throws -> CGRect {

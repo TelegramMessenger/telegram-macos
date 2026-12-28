@@ -134,6 +134,12 @@ fn has_underscore(text: &str, platform: &impl Platform) -> bool {
 }
 
 fn context_request(text: &str) -> Option<Found> {
+    let address = text.strip_prefix('@')?;
+    let count = address.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
+    let space = 1 + count;
+    if count > 0 && text.as_bytes().get(space) == Some(&b' ') && cluster_end(text, space) == space + 1 {
+        return Some(Found { kinds: CONTEXT_REQUEST, range: 1..space, query: Some(space + 1..text.len()) });
+    }
     let start = cluster_end(text, 0);
     if &text[..start] != "@" {
         return None;
@@ -175,6 +181,9 @@ fn command(text: &str, cursor: usize, platform: &impl Platform) -> Option<Range<
     let start = cluster_end(text, 0);
     if &text[..start] != "/" || text[cursor..].chars().next().is_some_and(|next| !next.is_whitespace()) {
         return None;
+    }
+    if text.as_bytes()[start..cursor].iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_') {
+        return Some(start..cursor);
     }
     let mut index = start;
     while index < cursor {

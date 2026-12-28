@@ -112,7 +112,7 @@ public struct LoomCaptionSectionLayout {
         }
         self.emojis = emojis
 
-        let spoilers = section.presentation.spoilersVisible ? [] : surface.concealed(content, shape: shape)
+        let spoilers = section.presentation.spoilersVisible ? [] : surface.spoilers
 
         text = LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins, size: hosted.size, lineHeight: hosted.lineHeight,
                                   string: content.shaped.string, paletteIdentity: 0, supported: true, links: hits, fills: hosted.fills,

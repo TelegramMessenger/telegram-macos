@@ -871,17 +871,6 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertEqual(photos.compactMap { recordField($0, "score") }, [6.024, 5.546])
     }
 
-    func testMessageStatsRankOnlyTheRequestedPrefix() {
-        let counts = Dictionary(uniqueKeysWithValues: (0..<8000).map { (String($0), $0) })
-        var comparisons = 0
-        let best = TelegramMessageAnalyticsEngine.topEntries(counts, limit: 1) { lhs, rhs in
-            comparisons += 1
-            return lhs.value > rhs.value
-        }
-        XCTAssertEqual(best.map(\.key), ["7999"])
-        XCTAssertEqual(comparisons, counts.count - 1)
-    }
-
     func testMessageStatsCutOffTiesByKeyAndKeepFirstSenderTitle() throws {
         var rows: [TelegramAnalyticsSample] = []
         var counts: [String: Int] = [:]

@@ -47,6 +47,23 @@ fn split(width: usize, layout: &[&[(i64, i64, i64)]], at: (usize, usize)) -> Vec
 }
 
 #[test]
+fn appending_a_row_starts_below_even_a_clipped_span() {
+    let cell = Cell { id: 1, blocks: [2].into(), style: (), is_header: true, colspan: 2, rowspan: 9 };
+    let row = Row { id: 0, height: None, cells: vec![cell] };
+    let mut table = Table { columns: vec![5.0; 2], rows: vec![row.clone()] };
+    let mut editor = Numbers(10);
+    table.insert_row(&mut editor, i64::MAX);
+    assert_eq!(table.rows[0], row);
+    assert_eq!(table.rows[1].id, 15);
+    assert_eq!(table.rows[1].cells.iter().map(|c| c.id).collect::<Vec<_>>(), [11, 13]);
+    assert!(!table.rows[1].is_header());
+    let mut empty = Table { columns: vec![], rows: vec![] };
+    empty.insert_row(&mut editor, -1);
+    assert_eq!(empty.rows[0].id, 16);
+    assert!(empty.rows[0].cells.is_empty());
+}
+
+#[test]
 fn split_from_inside_with_a_row_span_on_the_left() {
     let first = [(1, 1, 2), (2, 2, 2), (3, 2, 1)];
     let second = [(4, 1, 1), (5, 1, 1)];
@@ -81,4 +98,15 @@ fn remove_rows_keeps_headers_and_moves_spanning_cells() {
     table.remove_rows(0, 0);
     assert_eq!(table.rows[0].cells[0].id, 0);
     assert_eq!(table.rows[0].cells[0].rowspan, 1);
+}
+
+#[test]
+fn cells_in_uses_anchor_slots_even_when_ids_are_equal() {
+    use telegram_table_editing::{Rect, TableMap};
+    let cell = Cell { id: 7, blocks: [2].into(), style: (), is_header: false, colspan: 2, rowspan: 1 };
+    let row = Row { id: 0, height: None, cells: vec![cell.clone(), cell] };
+    let table = Table { columns: vec![4.0; 5], rows: vec![row.clone(), row] };
+    let cells = TableMap::new(&table).cells_in(Rect { top: -1, bottom: 1, left: 1, right: 9 });
+    let slots: Vec<_> = cells.iter().map(|a| (a.row, a.column)).collect();
+    assert_eq!(slots, [(0, 0), (0, 2), (1, 0), (1, 2)]);
 }

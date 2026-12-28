@@ -9,14 +9,7 @@ import InputDataUI
 import LoomCompiler
 @testable import ChatListUI
 
-final class ChatListPluginComposeMenuTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TestTheme.scaledOnce
-    }
-
-    private func field(_ value: Value, _ key: String) -> Value? { if case let .record(r) = value { return r[key] }; return nil }
-
+final class ChatListPluginComposeMenuTests: ChatListTestCase {
     private func composeMenu(plugins: [ChatListPluginMenuGroup]) -> [ContextMenuItem] {
         var items = [
             ContextMenuItem("New Story", handler: {}, itemImage: MenuAnimation.menu_stories.rawValue),

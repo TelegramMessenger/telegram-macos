@@ -230,6 +230,17 @@ fn tone<const N: usize>(curve: &Flagged<Curve>, src: &[[u8; 16]; N], dst: &mut [
     }
 }
 
+pub fn story_histograms(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if output.len() != 4 * 48 * 2 {
+        return false;
+    }
+    let Some(bins) = telegram_picture_filters::story_image_histograms(input) else { return false };
+    for (part, count) in output.as_chunks_mut::<2>().0.iter_mut().zip(bins.as_flattened()) {
+        *part = count.to_ne_bytes();
+    }
+    true
+}
+
 pub fn averaged(key: u64, input: &[u8], output: &mut [u8]) -> bool {
     if (key >> 63) != 0 {
         return false;
@@ -748,6 +759,18 @@ mod tests {
 
     fn f64_bytes(values: &[f64]) -> Vec<u8> {
         values.iter().flat_map(|v| v.to_ne_bytes()).collect()
+    }
+
+    #[test]
+    fn story_channels_use_native_counts() {
+        let mut out = [0; 384];
+        let pixels = [255, 0, 0, 255].repeat(4096);
+        assert!(story_histograms(0, &pixels, &mut out));
+        for i in [10, 95, 96, 144] {
+            assert_eq!(out[2 * i..2 * i + 2], 4096u16.to_ne_bytes());
+        }
+        assert!(!story_histograms(0, &pixels, &mut out[1..]));
+        assert!(!story_histograms(0, &pixels[1..], &mut out));
     }
 
     #[test]

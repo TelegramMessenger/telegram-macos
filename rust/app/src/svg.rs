@@ -43,6 +43,26 @@ fn put_f64(out: &mut Vec<u8>, value: f64) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
+pub fn tint(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let Some(tint) = telegram_svg::color::parse_tint(input) else { return false };
+    write_floats(tint, output)
+}
+
+pub fn transform(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let matrix = telegram_svg::color::Matrix::parse(input);
+    write_floats([matrix.a, matrix.b, matrix.c, matrix.d, matrix.x, matrix.y], output)
+}
+
+fn write_floats<const N: usize>(values: [f32; N], output: &mut [u8]) -> bool {
+    if output.len() != N * 4 {
+        return false;
+    }
+    for (part, value) in output.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+        *part = value.to_ne_bytes();
+    }
+    true
+}
+
 pub fn preflight(flags: u64, input: &[u8], _output: &mut [u8]) -> bool {
     if input.len() > MOST_INPUT_BYTES {
         return false;
@@ -251,6 +271,19 @@ mod tests {
 
     fn is_done(answer: LoomBridgeAnswer) -> bool {
         format!("{answer:?}").ends_with("state: 0 }")
+    }
+
+    #[test]
+    fn tint_and_transform_keep_component_order() {
+        let mut color = [0; 16];
+        assert!(tint(0, b"red", &mut color));
+        assert_eq!(color, [0.0f32, 0.0, 1.0, 1.0].map(f32::to_ne_bytes).as_flattened());
+        assert!(!tint(0, b"red", &mut color[1..]));
+        assert!(!tint(0, b"#xxff00", &mut color));
+        let mut matrix = [0; 24];
+        assert!(transform(0, b"translate(4,5) scale(2,3)", &mut matrix));
+        assert_eq!(matrix, [2.0f32, 0.0, 0.0, 3.0, 4.0, 5.0].map(f32::to_ne_bytes).as_flattened());
+        assert!(!transform(0, b"", &mut matrix[1..]));
     }
 
     #[test]

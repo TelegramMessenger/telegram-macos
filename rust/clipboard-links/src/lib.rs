@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::borrow::Cow;
 use telegram_characters::{canonical, cluster_end, extends_the_last};
 use telegram_host_names::to_ascii;
 
@@ -195,7 +196,10 @@ fn file_path_url(path: &str, is_directory: bool) -> String {
     url
 }
 
-fn percent_decoded(text: &str) -> Option<String> {
+fn percent_decoded(text: &str) -> Option<Cow<'_, str>> {
+    if !text.contains('%') {
+        return Some(Cow::Borrowed(text));
+    }
     let mut bytes = text.bytes();
     let mut decoded = Vec::with_capacity(text.len());
     let digit = |byte: u8| char::from(byte).to_digit(16);
@@ -214,7 +218,7 @@ fn percent_decoded(text: &str) -> Option<String> {
             _ => return None,
         }
     }
-    Some(out)
+    Some(Cow::Owned(out))
 }
 
 fn has(text: &str, part: &str) -> bool {
@@ -235,11 +239,11 @@ fn after<'a>(text: &'a str, prefix: &str, count: usize) -> Option<&'a str> {
 }
 
 pub fn file_url(uri: &str, is_directory: bool) -> Option<String> {
+    after(uri, "file:/", 6)?;
     let lower = uri.to_lowercase();
     if has(&lower, "%2f") || has(uri, "?") || has(uri, "#") {
         return None;
     }
-    after(uri, "file:/", 6)?;
     let location = after(uri, "file:", 5)?;
     let rest = after(location, "//", 2).unwrap_or(location);
     let mut slash = 0;
@@ -314,8 +318,12 @@ pub fn contents(links: &Links) -> Vec<(&'static str, Vec<u8>)> {
         result.push(("x-special/gnome-copied-files", files.into_bytes()));
     }
     if let Some(url) = links.web.first() {
-        let line = format!("{url}\n");
-        result.push((MOZILLA, line.encode_utf16().flat_map(u16::to_le_bytes).collect()));
+        let mut line = Vec::with_capacity((url.len() + 1) * 2);
+        for unit in url.encode_utf16() {
+            line.extend_from_slice(&unit.to_le_bytes());
+        }
+        line.extend_from_slice(b"\n\0");
+        result.push((MOZILLA, line));
     }
     result
 }

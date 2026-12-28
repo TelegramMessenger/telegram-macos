@@ -70,18 +70,24 @@ BEGIN
 END
 """
 LAUNCHER = """#!/bin/sh
-here=$(dirname "$(readlink -f "$0")")
+launcher=$(readlink -f "$0") || exit 1
+here=${launcher%/*}
 [ -x "$here/add-to-menu" ] && "$here/add-to-menu" --moved >/dev/null 2>&1
 for folder in /lib /usr/lib /lib64 /usr/lib64 @MULTIARCH@; do
     [ -e "$folder/libasound.so.2" ] && exec "$here/@PROGRAM@" "$@"
 done
-LD_LIBRARY_PATH="$here/lib/sound" exec "$here/@PROGRAM@" "$@"
+if [ -z "${ALSA_CONFIG_PATH:-}" ] && [ -z "${ALSA_CONFIG_DIR:-}" ] &&
+   [ ! -r /usr/share/alsa/alsa.conf ] && [ -r "$here/lib/sound/alsa/alsa.conf" ]; then
+    export ALSA_CONFIG_DIR="$here/lib/sound/alsa"
+fi
+LD_LIBRARY_PATH='$ORIGIN/lib/sound' exec "$here/@PROGRAM@" "$@"
 """
 MENU = r"""#!/bin/sh
 set -e
 script=$(readlink -f "$0")
 here=${script%/*}
 if [ "$(printf '%s' "$here" | LC_ALL=C tr -cd '\001-\010\012-\037\177' | wc -c)" -ne 0 ]; then
+    [ "${1-}" != --remove ] || exit 0
     echo 'The folder name contains an unsupported control character' >&2; exit 1
 fi
 icon=$(printf '%s' "$here" | sed 's/\\/\\\\/g; s/\t/\\t/g')
@@ -124,10 +130,64 @@ forget_links() {
         b remove
     ' "$links"
 }
+move_autostart() {
+    [ -f "$autostart" ] && [ ! -L "$autostart" ] && runnable "$here/Telegram.bin" && runnable "$here/Telegram" || return 0
+    case $listed in /*/Telegram) ;; *) return 0 ;; esac
+    case $listed:$here in *=*) return 0 ;; esac
+    [ -z "$(printf '%s' "$listed$here" | LC_ALL=C tr -cd '\001-\037\177')" ] || return 0
+    old_argument=$(printf '%s' "$listed" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
+    old_prefix=
+    new_prefix=
+    case $listed in *%*) old_prefix='env ' ;; esac
+    case $here in *%*) new_prefix='env ' ;; esac
+    old_exec=$(printf 'Exec=%s"%s"' "$old_prefix" "$old_argument")
+    new_exec=$(printf 'Exec=%s"%s/Telegram"' "$new_prefix" "$argument")
+    autostart_text=$(
+        section=
+        found_exec=
+        found_try=
+        while IFS= read -r line || [ -n "$line" ]; do
+            key=${line%"$cr"}
+            ending=${line#"$key"}
+            case $key in '['*) section=$key ;; esac
+            if [ "$section" = '[Desktop Entry]' ]; then
+                case $key in
+                    Hidden=true|X-GNOME-Autostart-enabled=false) exit 1 ;;
+                    Exec=*)
+                        [ -z "$found_exec" ] && [ "$key" = "$old_exec" ] || exit 1
+                        found_exec=yes
+                        key=$new_exec ;;
+                    TryExec=*)
+                        [ -z "$found_try" ] && [ "$key" = "TryExec=$old_try" ] || exit 1
+                        found_try=yes
+                        key=TryExec=$icon/Telegram ;;
+                esac
+            fi
+            printf '%s%s\n' "$key" "$ending"
+        done < "$autostart"
+        [ "$found_exec:$found_try" = yes:yes ]
+    ) || return 0
+    temporary=$(mktemp "$autostart.XXXXXX")
+    if ! printf '%s\n' "$autostart_text" > "$temporary" || ! mv -f "$temporary" "$autostart"; then
+        rm -f "$temporary"
+        return 1
+    fi
+}
 case ${1-} in
-    --remove) forget @ENTRY@; for id in @OWN@; do forget "$id"; done; [ "$(sed -n 's/^TryExec=//p' "$autostart" 2>/dev/null)" != "$icon/Telegram" ] || rm -f "$autostart"; exit 0 ;;
+    --remove)
+        forget @ENTRY@
+        for id in @OWN@; do forget "$id"; done
+        autostart_try=$(LC_ALL=C awk '
+            { sub(/\r$/, "") }
+            /^\[/ { desktop = ($0 == "[Desktop Entry]"); groups += desktop }
+            desktop && sub(/^TryExec[[:blank:]]*=[[:blank:]]*/, "") { value = $0; keys++ }
+            END { if (groups == 1 && keys == 1) print value }
+        ' "$autostart" 2>/dev/null) || exit 0
+        [ "$autostart_try" != "$icon/Telegram" ] || rm -f "$autostart"
+        exit 0 ;;
     --moved)
-        listed=$(printf '%b' "$(started_by @ENTRY@)")
+        old_try=$(started_by @ENTRY@)
+        listed=$(printf '%b' "$old_try")
         [ -n "$listed" ] || exit 0
         if runnable "$listed"; then
             # Узнаём только такую же оболочку пакета и сохраняем чужие программы.
@@ -152,6 +212,7 @@ case ${1-} in
                 printf '%s%s\n' "$key" "$ending"
             done < "$entry"
         )
+        move_autostart
         printf '%s\n' "$updated" > "$entry"
         echo "Added $entry"
         exit 0 ;;
@@ -165,7 +226,8 @@ OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.d
 AUTOSTART_ENTRY = "org.telegram.Autostart"
 FILES = "package-files"
 UNINSTALL = r"""#!/bin/sh
-here=$(dirname "$(readlink -f "$0")")
+script=$(readlink -f "$0") || exit 1
+here=${script%/*}
 case $#${1-} in
     0 | 1--remove-data) ;;
     *) echo 'Usage: uninstall [--remove-data]' >&2; exit 2 ;;
@@ -349,7 +411,7 @@ def check_package(output, programs):
         for folder in library_folders(path) if path.is_file() else ():
             if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
-    environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
+    environment = {name: value for name, value in os.environ.items() if name not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
     for program in programs:
         for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
             name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
@@ -626,6 +688,27 @@ def collect_libraries(output, programs, own):
     folders = f"/lib/{multiarch} /usr/lib/{multiarch}" if multiarch else ""
     launcher.write_text(LAUNCHER.replace("@PROGRAM@", programs[0]).replace("@MULTIARCH@", folders))
     launcher.chmod(0o755)
+    return shipped
+
+
+def collect_alsa_data(output):
+    source = Path("/usr/share/alsa")
+    target = output / "lib/sound/alsa"
+    files = [source / "alsa.conf"]
+    for directory in ("cards", "pcm"):
+        entries = sorted((source / directory).glob("*.conf"))
+        if not entries:
+            sys.exit(f"bundled ALSA needs its configuration files in {source / directory}")
+        files.extend(entries)
+    shipped = {}
+    for file in files:
+        if not file.is_file() or not file.resolve().is_relative_to(source.resolve()):
+            sys.exit(f"bundled ALSA needs a configuration file in {source}: {file}")
+        relative = file.relative_to(source)
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(file, destination)
+        shipped[f"alsa/{relative.as_posix()}"] = str(file)
     return shipped
 
 
@@ -965,6 +1048,7 @@ class App:
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
         self.licenses = description["licenses"]
+        self.ffmpeg_licenses = description.get("ffmpegLicenses", {})
         self.library_licences = description.get("libraries")
         self.rust_crates = description.get("rustCrates", [])
         self.smoke = description["smoke"]
@@ -1076,6 +1160,12 @@ class App:
             shutil.copytree(self.tree / self.resources, output / self.resources)
         for name, source in self.licenses.items():
             (output / name).write_bytes(licence_text(self.tree, source))
+        if self.ffmpeg_licenses:
+            build = load(self.script)
+            cache = build.FFMPEG / build.architecture()
+            licences = load(build.CALLS).ffmpeg_licences(cache, self.ffmpeg_licenses.values())
+            for name, codec in self.ffmpeg_licenses.items():
+                (output / name).write_bytes(licences[codec])
         for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
             for bundle in products.glob(pattern):
                 if not (output / bundle.name).exists():
@@ -1205,6 +1295,8 @@ def main():
         if SYSTEM == "Linux":
             programs = [packed(program) for program in app.programs]
             found = collect_libraries(folder, programs, app.libraries())
+            if "libasound.so.2" in found:
+                found.update(collect_alsa_data(folder))
             if app.library_licences is not None:
                 try:
                     library_licences(folder, found, app.library_licences)

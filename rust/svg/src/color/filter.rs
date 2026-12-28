@@ -64,7 +64,7 @@ struct Layer {
 
 enum Filter {
     Empty,
-    Layer(Layer),
+    Layer(Box<Layer>),
 }
 
 struct Plan {
@@ -73,13 +73,17 @@ struct Plan {
 }
 
 impl<'a> Painter<'a> {
-    pub(super) fn paint_filter(&mut self, part: &Part<'a>) {
+    #[inline(never)]
+    pub(super) fn paint_filter(&mut self, part: &mut Part<'a>) {
         let Some(span) = part.spot.look.own.filter else {
             return;
         };
         self.kept.paints_aside = true;
         let text = self.tree.text(span);
         for small in [false, true] {
+            if !self.canvas.budget.has_effects() {
+                break;
+            }
             let mut started = false;
             let done = self.attempt(|painter| {
                 if !painter.canvas.budget.allows(text.len() / 4) {
@@ -89,6 +93,9 @@ impl<'a> Painter<'a> {
                 let Filter::Layer(layer) = painter.filter_layer(&specs, &part.spot, small)? else {
                     return Some(());
                 };
+                if painter.canvas.is_probe {
+                    return painter.probe_filter_source(part, layer.area, layer.source, layer.window);
+                }
                 let mut film = painter.filter_source(part, layer.area, layer.source, layer.window)?;
                 for steps in layer.recipes {
                     if steps.is_empty() {
@@ -105,9 +112,14 @@ impl<'a> Painter<'a> {
                 break;
             }
         }
-        self.canvas.budget.leave_out();
+        if self.leaves_out_filters {
+            self.canvas.budget.leave_out();
+        } else {
+            self.paint_all(part);
+        }
     }
 
+    #[inline(never)]
     fn filter_layer(&mut self, specs: &[Spec], spot: &Spot<'a>, small: bool) -> Option<Filter> {
         let mut local = spot.clone();
         local.matrix = Affine::IDENTITY;
@@ -189,7 +201,7 @@ impl<'a> Painter<'a> {
             let source = scaled(scale, [0, 1].map(|i| origin[i] - zero[i]));
             let window = back.followed_by(&scaled([1.0; 2], zero.map(|side| -side)));
             let recipes = recipes.into_iter().map(|plan| plan.steps).collect();
-            return Some(Filter::Layer(Layer { area, source, window, device, recipes }));
+            return Some(Filter::Layer(Box::new(Layer { area, source, window, device, recipes })));
         }
         None
     }

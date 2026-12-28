@@ -126,7 +126,7 @@ impl Viewport {
                 scores.push((row.key, self.distance(row)));
             }
         }
-        ordered(scores)
+        prefetch_keys(scores)
     }
 }
 

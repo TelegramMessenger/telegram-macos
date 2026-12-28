@@ -9,7 +9,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let creationPackages = ["InputView", "SharedCore", "TelegramTheme", "TelegramUtils"]
+let creationPackages = ["InputView", "SharedCore", "TelegramRust", "TelegramTheme", "TelegramUtils"]
 let rules: [Target] = [
     .target(name: "StoryViewerPolicy"),
     .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
@@ -76,6 +76,6 @@ let package = Package(
     name: "StoriesUI",
     platforms: portableOnly ? nil : [.macOS(.v10_13)],
     products: whole ? [.library(name: "StoriesUI", targets: ["StoriesUI"])] : [],
-    dependencies: shared + (whole ? systemPackages + (["LoomTelegram", "InputView", "TelegramCoreBackend"] + screenPackages).map { .package(name: $0, path: "../" + $0) } : []),
+    dependencies: shared + (whole ? systemPackages + (["LoomTelegram", "InputView", "TelegramCoreBackend", "TelegramRust"] + screenPackages).map { .package(name: $0, path: "../" + $0) } : []),
     targets: rules + (whole ? creation + screens : [])
 )

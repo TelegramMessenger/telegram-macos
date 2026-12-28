@@ -51,12 +51,19 @@ public enum ContextReaction: Equatable {
     }
 }
 
+public extension Array where Element: Equatable {
+    func laid(over now: [Element], since opened: [Element]) -> [Element] {
+        let kept = now.filter { contains($0) || !opened.contains($0) }
+        return kept + filter { !opened.contains($0) && !kept.contains($0) }
+    }
+}
+
 public extension PeerReactionSettings {
     func laid(over now: PeerReactionSettings, since opened: PeerReactionSettings) -> PeerReactionSettings {
         var allowed = allowedReactions == opened.allowedReactions ? now.allowedReactions : allowedReactions
         if case let .limited(own) = allowed, case let .limited(old) = opened.allowedReactions, case let .limited(current) = now.allowedReactions, old != current {
-            let kept = current.filter { own.contains($0) || !old.contains($0) }, added = own.filter { !old.contains($0) && !kept.contains($0) }
-            allowed = kept.isEmpty && added.isEmpty ? .empty : .limited(kept + added)
+            let laid = own.laid(over: current, since: old)
+            allowed = laid.isEmpty ? .empty : .limited(laid)
         }
         return PeerReactionSettings(allowedReactions: allowed, maxReactionCount: maxReactionCount.map { $0 == opened.maxReactionCount ? now.maxReactionCount ?? $0 : $0 },
                                     starsAllowed: starsAllowed.map { $0 == opened.starsAllowed ? now.starsAllowed ?? $0 : $0 })

@@ -13,10 +13,8 @@ enum LoomUpdateArchive {
     static let sourcesPrefix = "sources/"
     static let skinsPrefix = "skins/"
 
-    static func isAllowedName(_ name: String) -> Bool { LoomUpdateFormat.checkName(3, name) }
     static func skinName(_ id: String) -> String { skinsPrefix + id + ".tgskin" }
     static func skinSignatureName(_ id: String) -> String { skinsPrefix + id + ".tgskin.sig" }
-    static func isAllowedSourceName(_ name: String) -> Bool { LoomUpdateFormat.checkName(4, name) }
 
     static func files(_ data: Data, only: Set<String>? = nil, kind: Kind = .update) throws -> [String: Data] {
         var input = [UInt8]()

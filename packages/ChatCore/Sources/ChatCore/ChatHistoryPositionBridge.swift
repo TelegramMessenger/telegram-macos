@@ -677,14 +677,13 @@ public final class ChatHistoryPositionBridge {
 
     private func displayedHold(_ snapshot: Snapshot, _ decision: Decision) -> ChatHistoryRowPosition? {
         guard tracking == nil, decision.mode.kind == .pinned, decision.mode.navigating == nil, decision.mode.tracking == nil,
+              glide == nil || decision.pinFollow != nil,
               abs(snapshot.presentedOffsetPx - snapshot.modelOffsetPx) > engine.lines.epsilonPx,
               let top = snapshot.top, let item = item(top.key) else { return nil }
         return (item, CGFloat(engine.lines.scale.points(top.screenYPx - top.pointPx)))
     }
 
-    func holdsDisplayed(_ decision: Decision) -> Bool {
-        displayed?.sequence == decision.sequence
-    }
+    func holdsDisplayed(_ decision: Decision) -> Bool { displayed?.sequence == decision.sequence }
 
     public func hold(for decision: Decision) -> ChatHistoryRowPosition? {
         if decision.mode.tracking == .trackpad,

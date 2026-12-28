@@ -493,20 +493,6 @@ final class ChatExportHtmlWriter {
         ExportHTMLAssets.escapePlain(string, convertNewlines: convertNewlines)
     }
 
-    static func escapeAttribute(_ string: String) -> String {
-        ExportHTMLAssets.escapeRust(string, marks: 3)
-    }
-
-    static func escapeJavaScriptString(_ string: String) -> String {
-        ExportHTMLAssets.escapeRust(string, marks: 5)
-    }
-
-    static func safeHref(_ url: String) -> String? {
-        let utf8 = Array(url.utf8)
-        guard let bytes = telegram_export_text_chat(8, utf8, utf8.count).bytes, bytes.first == 1 else { return nil }
-        return url
-    }
-
     private func write(_ bytes: [UInt8]) throws {
         guard let handle else { throw CocoaError(.fileWriteUnknown) }
         try ExportFiles.writeBytes(bytes, to: handle)

@@ -17,7 +17,7 @@ extension ChatController {
         guard !reuse(chat) else { return }
         func show<C: AccountContextProtocol>(_ context: C) { ChatController<C>.navigate(chat, in: context) }
         let owner: any AccountContextProtocol = (AppActions.perform(.featureExternalContext, context, chat.location.peerId) ?? nil) ?? context
-        if owner !== context, LoomModals.controllers(in: owner.window).contains(where: { $0.modal?.isClosing == false }) { return owner.window.makeKeyAndOrderFront(nil) }
+        if owner !== context, LoomModals.holds(owner.window) { return owner.window.makeKeyAndOrderFront(nil) }
         show(owner)
     }
 
@@ -43,12 +43,12 @@ extension ChatController {
     static func openComments(_ post: MessageId, while canPresent: (() -> Bool)?, in context: Context) {
         let page = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(post), preload: false) |> take(1) |> deliverOnMainQueue
         |> mapToSignal { threadPage($0, origin: post, in: context) |> deliverOnMainQueue }
-        _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).start(next: { page in
+        _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).saying(.post, in: context.window, while: canPresent).start(next: { page in
             guard canPresent?() != false else { return }
             binding(page)?.applyHiddenChatsCommentsFloor()
             let navigation = context.bindings.rootNavigation()
             if let canPresent { navigation.push(page, true, while: canPresent) } else { navigation.push(page) }
-        }, error: { _ in })
+        })
     }
 
     static func threadPage(_ thread: ThreadInfo, origin: MessageId, focus: ChatFocusTarget? = nil, in context: Context) -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> {

@@ -47,7 +47,7 @@ public struct LoomCaptionBody {
         }
         let origins = placements.map(\.origin)
         let lineFills = content.runs.contains { $0.strikethrough || $0.underline } ? Self.ruleFills(content, shape: shape, origins: origins, style: style, ruler: ruler) : []
-        let spoilerRects = content.spoilers.isEmpty ? [] : Self.spoilerRects(content.spoilers, shape: shape, ruler: ruler)
+        let spoilerRects = shape.covers(content.spoilers)
         let spoilerColor = spoilerRects.isEmpty ? nil : style.spoilerColor
         let rasterBounds = CGRect(origin: .zero, size: shape.size).insetBy(dx: -Self.rasterOutset.width, dy: -Self.rasterOutset.height)
         let spoilerMask = spoilerRects.isEmpty ? nil : CGRect(origin: .zero, size: rasterBounds.size)
@@ -96,21 +96,6 @@ public struct LoomCaptionBody {
             }
             draw()
             context.restoreGState()
-        }
-    }
-
-    private static func spoilerRects(_ ranges: [NSRange], shape: TextSystem.AttributedParagraphShape, ruler: LoomCaptionRuler) -> [(range: NSRange, rect: CGRect)] {
-        shape.lines.flatMap { line in
-            let x = line.frame.minX + (line.flush == 1 ? shape.size.width - line.frame.width : 0)
-            let y = line.frame.minY - line.frame.height + 2
-            let height = line.frame.height + ceil(ruler.tail(line.line))
-            return ranges.compactMap { span -> (range: NSRange, rect: CGRect)? in
-                let range = NSIntersectionRange(span, line.range)
-                guard range.length > 0 else { return nil }
-                let start = ruler.offset(line.line, range.location)
-                let end = ruler.offset(line.line, NSMaxRange(range))
-                return (range, CGRect(x: x + min(start, end), y: y, width: abs(end - start), height: height))
-            }
         }
     }
 

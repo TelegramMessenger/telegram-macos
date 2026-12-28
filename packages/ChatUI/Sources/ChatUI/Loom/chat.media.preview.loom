@@ -13,7 +13,7 @@ on resolveEditorResize(kind, map, spoiler) {
     editorCanResize = kind == "visual" && !map && !spoiler
 }
 
-func fileSubtitle(m) = sizes.text(m.size)
+func fileSubtitle(m) = m.size < 0 ? "" : sizes.text(m.size)
 
 func musicTitle(m) = m.trackTitle ?? m.name ?? ""
 

@@ -1,8 +1,3 @@
-import Foundation
-import XCTest
-import LoomCore
-import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors; import FoundationUtils
-import Postbox
 import TelegramCore
 @testable import ChatUI
 

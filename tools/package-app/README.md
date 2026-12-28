@@ -43,6 +43,7 @@ A `package.json` in `--tree` names what goes in:
 | `rust` | The `Cargo.toml` whose `rust-version` the toolchain on Windows has to reach |
 | `resources` | The folder with the screens. The app compiles them with `--compile <folder>` |
 | `licenses` | Files to add: the name in the package and the source, which may hold `*`. `file#marker` takes the first comment after the marker of a source file |
+| `ffmpegLicenses` | Licence files to add from the selected FFmpeg build cache. Each package filename maps to a codec name. The build saves the licences and their build stamp beside the libraries |
 | `libraries` | Linux. With this key each library that goes into `lib` needs a licence, or the packaging stops: the files of `licenses` named here for the app's own libraries, the Debian copyright file or the installed Arch package notices for a system library, and the toolchain's licence for Swift's. They are copied to `licenses/` |
 | `rustCrates` | With `libraries`: the Cargo folders whose crates are linked into the app, `engine:` for one of the staged engine. An entry can set `cwd`, an optional `manifest`, and an optional `cwdEnv` variable that overrides `cwd` before appending `subdir`. Relative `cwd` and `cwdEnv` paths start at the app's package folder. The licence files of those crates go to `licenses/rust` with the list `CRATES.txt` |
 | `prebuilt` | Libraries that come along when their variable names a folder, and under `linux` the ones and the programs only Linux has |

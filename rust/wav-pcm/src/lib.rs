@@ -109,6 +109,22 @@ fn convert_planes<const N: usize>(
     frames: usize,
     convert: impl Fn([u8; N]) -> f32,
 ) {
+    let samples = pcm.as_chunks::<N>().0;
+    let values = output.as_chunks_mut::<4>().0;
+    if channels == 1 {
+        for (&sample, value) in samples.iter().zip(values) {
+            *value = convert(sample).to_le_bytes();
+        }
+        return;
+    }
+    if channels == 2 {
+        let (left, right) = values.split_at_mut(frames);
+        for (&[a, b], (l, r)) in samples.as_chunks::<2>().0.iter().zip(left.iter_mut().zip(right)) {
+            *l = convert(a).to_le_bytes();
+            *r = convert(b).to_le_bytes();
+        }
+        return;
+    }
     for (channel, plane) in output.chunks_exact_mut(frames * 4).enumerate() {
         let start = channel * N;
         for (frame, sample) in pcm

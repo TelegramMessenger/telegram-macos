@@ -43,6 +43,11 @@ fn short_lines_stay_and_long_parts_have_at_most_48_steps() {
         dense_points(&[[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]),
         [[0.0, 0.0], [0.875, 0.0], [1.5, 0.0], [2.0, 0.0]]
     );
+    let curve = dense_points(&[[0.0, 0.0], [10.0, 10.0], [20.0, 0.0]]);
+    assert!(curve.len() > 4);
+    assert_eq!(curve.first(), Some(&[0.0, 0.0]));
+    assert_eq!(curve.last(), Some(&[20.0, 0.0]));
+    assert!(curve.iter().any(|point| point[1] > 4.0));
     let long = dense_points(&[[0.0, 0.0], [500.0, 0.0], [1000.0, 0.0]]);
     assert_eq!(long.len(), 50);
 }

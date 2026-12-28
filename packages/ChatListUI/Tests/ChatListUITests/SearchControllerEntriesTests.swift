@@ -5,12 +5,7 @@ import LoomUI
 import XCTest
 @testable import ChatListUI
 
-final class SearchControllerEntriesTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TestTheme.scaledOnce
-    }
-
+final class SearchControllerEntriesTests: ChatListTestCase {
     func testSearchResultsBindTheirRowContentToTheScreen() {
         XCTAssertTrue((ChatListSearchLoomResults.self as Any.Type) is LoomScreenLibrary.Type)
     }
@@ -24,7 +19,9 @@ final class SearchControllerEntriesTests: XCTestCase {
         view.runtime.handle("setResults", [.list(rows)])
         view.updateNow()
         func loading(_ id: String) -> Bool? {
-            view.element(id: id).map { $0.children.count == 2 && $0.children.first?.style.opacity == 0 }
+            guard view.element(id: id) != nil else { return nil }
+            let groups = view.elements(in: id, where: { $0.kind == .zstack && ($0.style.opacity == 0 || $0.style.keyframes != nil) })
+            return groups.count == 2 && groups.first?.style.opacity == 0 && groups.last?.style.keyframes != nil
         }
         XCTAssertEqual([loading("ring-local.10"), loading("ring-local.11")], [false, false])
         ChatListSearchLoomResults.updateStoryLoading(true, key: "local.10", valid: { true }, in: view)

@@ -1,14 +1,32 @@
 import gzip
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 
+CONTENT = json.loads(Path(__file__).with_name("content.json").read_text(encoding="utf-8"))
 RECIPES = json.loads(Path(__file__).with_name("history.json").read_text(encoding="utf-8"))
 KINDS = sorted({row["kind"] for row in RECIPES})
+
+
+def text_entities(row):
+    text = row.get("text")
+    if not text or row["kind"] in ("polls", "todo"):
+        return []
+
+    def offset(index):
+        return len(text[:index].encode("utf-16-le")) // 2
+
+    entities = [dict(entity, start=offset(match.start()), end=offset(match.end()))
+                for part, entity in CONTENT["entities"].items()
+                for match in re.finditer(re.escape(part), text)]
+    if row["kind"] in CONTENT["blocks"]:
+        entities.append(dict(CONTENT["blocks"][row["kind"]], start=0, end=offset(len(text))))
+    return sorted(entities, key=lambda entity: entity["start"])
 
 
 def history(count, only=(), without=(), hard=False):
@@ -43,9 +61,12 @@ def history(count, only=(), without=(), hard=False):
                 if width > 1:
                     entry.update(album=album)
                 if hard:
-                    entry.update(spoiler=tile == 1, text="🪐 Orbit • T² ∝ a³")
+                    entry.update(spoiler=tile == 1, text=CONTENT["text"]["caption"])
                 if tile:
                     entry.pop("text", None)
+            entities = text_entities(entry)
+            if entities:
+                entry["entities"] = entities
             rows.append(entry)
         index += 1
     return rows
@@ -109,5 +130,5 @@ def prepare(folder, rows):
     media(folder)
     sizes = {item.name: item.stat().st_size for item in folder.iterdir() if item.is_file()}
     with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as file:
-        json.dump({"rows": rows, "sizes": sizes}, file)
+        json.dump({"rows": rows, "sizes": sizes, "content": CONTENT}, file)
     os.replace(file.name, folder / "stress.json")

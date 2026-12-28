@@ -66,17 +66,17 @@ final class ComposerHostingTests: XCTestCase {
 
     #if os(macOS)
     func testPasteIsOfferedForAClipboardThatHoldsOnlyAnImage() {
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        pasteboard.clearContents()
-        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        let previous = Platform.current, native = NSPasteboard.withUniqueName(), pasteboard = MemoryPasteboard()
+        defer { native.releaseGlobally(); Platform.install(previous) }
         let input = ChatInputTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 80))
-        let host = StateEchoingInputHost()
-        input.delegate = host
-        input.loomEditor.editor.pasteboard = pasteboard
+        let host = StateEchoingInputHost(); input.delegate = host
+        input.loomEditor.editor.pasteboard = native
+        Platform.install(Platform.headless(pasteboard: pasteboard))
         let paste = NSMenuItem(title: "", action: #selector(NSText.paste(_:)), keyEquivalent: "")
-
         withExtendedLifetime(host) {
+            XCTAssertFalse(input.loomEditor.view.validateUserInterfaceItem(paste))
+            XCTAssertTrue(pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png))
+            XCTAssertEqual(pasteboard.types, [.png])
             XCTAssertTrue(input.loomEditor.view.validateUserInterfaceItem(paste))
             input.loomEditor.isEditable = false
             XCTAssertFalse(input.loomEditor.view.validateUserInterfaceItem(paste))

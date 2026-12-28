@@ -88,10 +88,10 @@ func edit(_ manager: UndoManager, _ body: () -> Void) {
 }
 
 @available(macOS 12, *)
-func withUndo(_ v: DocumentCanvasSession, _ body: () -> Void) -> UndoManager {
+func withUndo(_ v: DocumentCanvasSession, byEvent: Bool = true, _ body: () -> Void) -> UndoManager {
     let u = undoManager(v)
     edit(u, body)
-    u.groupsByEvent = true
+    u.groupsByEvent = byEvent
     return u
 }
 

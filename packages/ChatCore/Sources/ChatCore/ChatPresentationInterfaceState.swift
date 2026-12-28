@@ -967,7 +967,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public func withToggledSelectedMessage(_ messageId: MessageId) -> ChatPresentationInterfaceState {
         var selectedIds = selectionState?.selectedIds ?? []
         let anchor = HistoryPointer.toggleSelection(messageId, in: &selectedIds, anchor: selectionState?.lastSelectedId, event: Platform.current.input.currentEvent)
-        return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: anchor) }
+        return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: anchor ?? (selectedIds.count == 1 ? selectedIds.first : nil)) }
     }
     
     public func withSelectedMessages(_ ids: [MessageId]) -> ChatPresentationInterfaceState {

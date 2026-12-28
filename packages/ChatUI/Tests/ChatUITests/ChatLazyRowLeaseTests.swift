@@ -19,7 +19,7 @@ import LoomCompiler
 extension ChatLoomTextBubbleTests {
     func testIdleEvictionDocumentReplacementAndPublishedRowStaging() throws {
         let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
-        let candidate = bubble(text("A realized row"), mask: try image()), document = try drawnDocument()
+        let candidate = bubble(text("A realized row"), mask: try image()), document = try ChatLiveRowsScene.document()
         var theme = LoomTheme.light; theme.images = { [weak images = scope.images] in images?.image($0) }
         let key = 35
         var lifetimes: [LoomLazyRowLifetime] = []
@@ -30,11 +30,11 @@ extension ChatLoomTextBubbleTests {
         view.lazyRefill = 0
         #endif
         publish((1 ... 120).map { ($0, 1) }, in: view)
-        let lazy = try XCTUnwrap(view.runtime.lazyForEaches.first)
         XCTAssertNil(scope.token(for: key))
-        XCTAssertNotNil(view.runtime.realize(lazy, row: key - 1))
+        XCTAssertTrue(view.reveal(id: "m\(key)", animated: false, flash: false))
+        XCTAssertNotNil(view.element(id: "m\(key)"))
         let old = try XCTUnwrap(scope.registration(for: key)), oldToken = try XCTUnwrap(scope.token(for: key))
-        view.updateNow()
+        XCTAssertTrue(view.reveal(id: "m1", animated: false, flash: false)); view.updateNow()
         let deadline = Date().addingTimeInterval(2)
         while scope.token(for: key) != nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertTrue(scope.token(for: key) == nil && old.registrations.allSatisfy { scope.registry.entry($0.id) == nil })

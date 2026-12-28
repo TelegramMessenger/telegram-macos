@@ -64,6 +64,17 @@ class CallsTests(unittest.TestCase):
         self.assertIn("choose an output folder without spaces", result.stderr)
         self.assertFalse(output.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "the Linux codec builder")
+    def test_ffmpeg_output_with_hash_is_refused_before_building(self):
+        output = self.folder / "codec#cache"
+        for flags in ([], ["--ffmpeg"]):
+            with self.subTest(flags=flags):
+                result = subprocess.run([sys.executable, "-B", str(Path(calls.__file__)), str(output), *flags],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("without '#'", result.stderr)
+                self.assertFalse(output.exists())
+
     def test_both_call_builders_refuse_invalid_jobs_before_creating_output(self):
         for script, flags in (("calls.py", []), ("calls.py", ["--ffmpeg"]), ("calls_windows.py", [])):
             for jobs in ("0", "-1", "1.5"):
@@ -114,10 +125,10 @@ class CallsTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "a shell script")
     def test_ffmpeg_finds_the_codecs_that_were_built(self):
         def answer(*question):
-            return subprocess.run([calls.HERE / "pkg-config", *question], env={"CALLS_OUTPUT": "/out", "CALLS_CXX_LIBRARIES": "-lstdc++"}, check=True, capture_output=True, text=True).stdout.strip()
-        self.assertEqual(answer("--cflags", "dav1d >= 0.5.0"), "-I/out/build/dav1d/include")
-        self.assertEqual(answer("--libs", "vpx >= 1.4.0"), "-L/out/lib -lvpx -lm")
-        self.assertEqual(answer("--libs", "openh264"), "-L/out/lib -lopenh264 -lstdc++ -lm")
+            return subprocess.run([calls.HERE / "pkg-config", *question], env={"CALLS_CXX_LIBRARIES": "-lstdc++"}, check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(answer("--cflags", "dav1d >= 0.5.0"), "-I../../build/dav1d/include")
+        self.assertEqual(answer("--libs", "vpx >= 1.4.0"), "-L../../lib -lvpx -lm")
+        self.assertEqual(answer("--libs", "openh264"), "-L../../lib -lopenh264 -lstdc++ -lm")
         self.assertEqual(answer("--cflags", "zlib"), "")
 
     def test_tde2e_preserves_an_apostrophe_in_the_output_path(self):

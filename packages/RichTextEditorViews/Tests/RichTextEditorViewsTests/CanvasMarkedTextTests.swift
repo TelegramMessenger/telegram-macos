@@ -230,8 +230,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
 
     func testUndoRedoDoesNotRestoreIntermediateAccents() {
         let view = canvas("prefix ")
-        let manager = undoManager(view)
-        edit(manager) { mark("˜", in: view) }
+        let manager = withUndo(view, byEvent: false) { mark("˜", in: view) }
         mark("n", in: view)
         commit("ñ", in: view, gives: "prefix ñ")
         manager.undo()
@@ -243,8 +242,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
 
     func testUndoDuringCompositionClearsMarkedState() {
         let view = canvas()
-        let manager = undoManager(view)
-        edit(manager) { mark("¨", in: view) }
+        let manager = withUndo(view, byEvent: false) { mark("¨", in: view) }
         manager.undo()
         assertSettled(view, "")
         edit(manager) { view.view.insertText("a", replacementRange: unspecifiedRange) }
@@ -253,8 +251,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
 
     func testUndoCompositionRestoresDirectionOfReplacedSelection() {
         let (view, start) = selected("abcdef", from: 5, to: 1)
-        let manager = undoManager(view)
-        edit(manager) { mark("n", in: view) }
+        let manager = withUndo(view, byEvent: false) { mark("n", in: view) }
         mark("ni", in: view)
         commit("你", in: view, gives: "a你f")
         manager.undo()
@@ -275,8 +272,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
             if reversedSelection {
                 view.selectedGlobalRange = (end, start + 4)
             }
-            let manager = undoManager(view)
-            edit(manager) { view.view.insertText("the", replacementRange: NSRange(location: start, length: 3)) }
+            let manager = withUndo(view, byEvent: false) { view.view.insertText("the", replacementRange: NSRange(location: start, length: 3)) }
             XCTAssertEqual(text(view), "the word")
             XCTAssertEqual(view.view.selectedRange(), NSRange(location: start + 3, length: 0))
             manager.undo()
@@ -292,8 +288,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
     func testUndoMarkedReplacementRestoresCaretOutsideReplacement() {
         let view = canvas("a word")
         let end = view.head
-        let manager = undoManager(view)
-        edit(manager) { mark("a", in: view, replacement: NSRange(location: view.firstRenderableGlobal(), length: 1)) }
+        let manager = withUndo(view, byEvent: false) { mark("a", in: view, replacement: NSRange(location: view.firstRenderableGlobal(), length: 1)) }
         commit("á", in: view, gives: "á word")
         manager.undo()
         XCTAssertEqual(text(view), "a word")

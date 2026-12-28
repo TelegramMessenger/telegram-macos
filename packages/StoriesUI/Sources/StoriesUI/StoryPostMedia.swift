@@ -47,7 +47,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     private let request = MetaDisposable(), posting = MetaDisposable()
     private var emojiPopover: (any StoryEmojiPopoverHost)?, images: (any LoomPeerAvatarSource)?
     private lazy var blocked = BlockedPeersContext(account: context.account, subject: .stories)
-    private var hiddenFrom: Set<PeerId> = []
+    private var hiddenFrom: Set<PeerId> = [], newerAudience: EngineStoryPrivacy?
     private static let closeFriendsStored = Promise<Void>(())
     private var storedFriends: Signal<[EnginePeer], NoError> { context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.CloseFriends()) }
 
@@ -163,7 +163,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         let engine = context.engine, values: Signal<Value, NoError>
         switch request.fields {
         case .postPreferences:
-            let rule: Value = mode == "settings" ? story?.storyItem.privacy.map { ["base": .string(StoryAudiences.key($0.base)), "peers": idList($0.additionallyIncludePeers)] } ?? .null : .null
+            let rule: Value = mode == "settings" ? story?.storyItem.privacy.map(StoryAudiences.rule) ?? .null : .null
             values = StoryAudiences.saved(engine) |> take(1) |> map { ["preferences": $0?.record ?? .null, "storyAudience": rule] }
         case .postingAccount: values = account()
         case let .audienceNames(audiences):
@@ -279,7 +279,17 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         switch reason {
         case let .settings(story):
             guard story.peerId == nil || story.peerId == own else { return .single(["error"]) }
-            return engine.messages.editStoryPrivacy(id: story.storyItem.id, privacy: audience) |> map { _ -> [Value] in } |> then(.single(["ok"])) |> `catch` { _ in .single(["failed"]) }
+            let id = story.storyItem.id, opened = newerAudience ?? story.storyItem.privacy
+            if let opened, audience.matches(opened) { return .single(["same"]) }
+            return engine.messages.getStory(peerId: own, id: id) |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] story -> Signal<[Value], NoError> in
+                guard let now = story?.privacy else { return .single(["failed"]) }
+                guard let laid = audience.laid(over: now, since: opened ?? now) else {
+                    self?.newerAudience = now
+                    return .single(["changed", StoryAudiences.rule(now)])
+                }
+                if laid.matches(now) { return .single(["ok"]) }
+                return engine.messages.editStoryPrivacy(id: id, privacy: laid) |> map { _ -> [Value] in } |> then(.single(["ok"])) |> `catch` { _ in .single(["failed"]) }
+            }
         case .share, .upload:
             guard let media = repostMedia() else { return .single(["error"]) }
             let context = self.context, item = story?.storyItem, music = item?.music?._asMedia() as? TelegramMediaFile
@@ -377,6 +387,17 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
 private func idList(_ ids: [PeerId]) -> Value { .list(ids.map { .string(String($0.toInt64())) }) }
 private func peerIds(_ values: [Value]) -> [PeerId] { values.compactMap { Int64($0.text).map(PeerId.init) } }
 
+extension EngineStoryPrivacy {
+    func matches(_ other: Self) -> Bool { base == other.base && Set(additionallyIncludePeers) == Set(other.additionallyIncludePeers) }
+
+    func laid(over now: Self, since opened: Self) -> Self? {
+        if matches(opened) || matches(now) { return now }
+        if now.matches(opened) { return self }
+        guard base == opened.base, base == now.base else { return nil }
+        return .init(base: base, additionallyIncludePeers: additionallyIncludePeers.laid(over: now.additionallyIncludePeers, since: opened.additionallyIncludePeers))
+    }
+}
+
 struct StoryAudiences: Codable {
     private struct Saved: Codable { let privacy: Data? }
     private static let storageKey: EngineDataBuffer = {
@@ -398,6 +419,7 @@ struct StoryAudiences: Codable {
     }
 
     static func key(_ base: EngineStoryPrivacy.Base) -> String { base == .closeFriends ? "friends" : base == .nobody ? "selected" : "\(base)" }
+    static func rule(_ privacy: EngineStoryPrivacy) -> Value { ["base": .string(key(privacy.base)), "peers": idList(privacy.additionallyIncludePeers)] }
 
     init(_ fields: LoomRecord) {
         let audiences = fields["audiences"]

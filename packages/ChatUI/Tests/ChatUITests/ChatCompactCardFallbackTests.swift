@@ -1,14 +1,5 @@
-import Foundation
 import ChatCore
-import InlineStickerLayer
-import InputView
-import Postbox
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
-import PlatformServices
-import Colors
-import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {

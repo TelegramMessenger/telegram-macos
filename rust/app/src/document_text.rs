@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use std::collections::{HashMap, HashSet};
-use telegram_document_text::{Address, Span, encoded, html, markdown};
+use telegram_document_text::{Address, Span, encoded, html, inline, markdown};
 
 fn put_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
     out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
@@ -227,6 +227,57 @@ pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+pub fn inline_markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
+    use inline::Kind;
+    bytes(|| {
+        if flags > 7 || input.len() > 2_097_152 {
+            return None;
+        }
+        let text = std::str::from_utf8(input).ok()?;
+        let parsed = inline::scan(text, flags & 1 != 0, flags & 2 != 0, |s| Some(s.into()))?;
+        let unchanged = parsed.text == text;
+        let body = if unchanged { &[][..] } else { parsed.text.as_bytes() };
+        let mut out = Vec::with_capacity(9 + body.len() + parsed.entities.len() * 9 + parsed.strings.len());
+        let page = flags & 4 != 0 && inline::wants_page(text);
+        out.push(u8::from(page) | (u8::from(unchanged) << 1));
+        put_slice(&mut out, body)?;
+        put_u32(&mut out, parsed.entities.len())?;
+        for entity in parsed.entities {
+            out.extend_from_slice(&entity.range.start.to_le_bytes());
+            out.extend_from_slice(&entity.range.end.to_le_bytes());
+            let (tag, extra) = match entity.kind {
+                Kind::Bold => (0, None),
+                Kind::Italic => (1, None),
+                Kind::Code => (2, None),
+                Kind::Strikethrough => (3, None),
+                Kind::Spoiler => (4, None),
+                Kind::BlockQuote => (5, None),
+                Kind::Pre(None) => (6, None),
+                Kind::Pre(Some(language)) => (7, Some(language)),
+                Kind::TextUrl(target) => (8, Some(target)),
+            };
+            out.push(tag);
+            if let Some(span) = extra {
+                put_slice(&mut out, &parsed.strings.as_bytes()[span.range()])?;
+            }
+        }
+        Some(out)
+    })
+}
+
+pub fn inline_check(mode: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let (Ok(text), [result]) = (std::str::from_utf8(input), output) else {
+        return false;
+    };
+    *result = u8::from(match mode {
+        0 => inline::wants_page(text),
+        1 => inline::inline_formula(text),
+        2 => inline::has_formula(text),
+        _ => return false,
+    });
+    true
+}
+
 pub fn prepare(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let prepared = markdown::prepare(input)?;
@@ -273,6 +324,32 @@ mod tests {
         }
         let id: u64 = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
         Some(find::<Vec<u8>>(id)?.as_ref().clone())
+    }
+
+    #[test]
+    fn inline_ranges_are_utf16_and_destinations_are_left_to_the_host() {
+        let input = "😀[a](tg://chat?id=7)\n  ``".as_bytes();
+        let raw = answer_bytes(inline_markdown(7, input)).unwrap();
+        let mut rest = &raw[..];
+        assert_eq!(read_u8(&mut rest), Some(0));
+        assert_eq!(read_slice(&mut rest), Some("😀a\n  ".as_bytes()));
+        assert_eq!(read_u32(&mut rest), Some(1));
+        assert_eq!(read_u32(&mut rest), Some(2));
+        assert_eq!(read_u32(&mut rest), Some(3));
+        assert_eq!(read_u8(&mut rest), Some(8));
+        assert_eq!(read_slice(&mut rest), Some(&b"tg://chat?id=7"[..]));
+        assert!(rest.is_empty());
+        assert_eq!(answer_bytes(inline_markdown(6, b"# A")).unwrap()[0], 1);
+        assert_eq!(answer_bytes(inline_markdown(2, b"# A")).unwrap()[0], 0);
+        assert!(answer_bytes(inline_markdown(8, b"")).is_none());
+        assert!(answer_bytes(inline_markdown(0, &[0xff])).is_none());
+        assert!(answer_bytes(inline_markdown(0, &vec![0; 2_097_153])).is_none());
+        let mut out = [0];
+        assert!(inline_check(1, b"$x^2$", &mut out));
+        assert_eq!(out, [1]);
+        assert!(!inline_check(3, b"", &mut out));
+        assert!(!inline_check(0, b"", &mut []));
+        assert!(!inline_check(0, &[0xff], &mut out));
     }
 
     #[test]

@@ -280,7 +280,7 @@ fn ending(rules: Rules, name: &str, extensions: &[&str]) -> Option<usize> {
     if extensions.is_empty() {
         return None;
     }
-    if extensions.iter().all(|ext| ext.is_ascii()) {
+    if rules == Rules::Linux || extensions.iter().all(|ext| ext.is_ascii()) {
         let max_len = extensions.iter().map(|ext| ext.len() + 1).max().unwrap_or(0);
         let bytes = name.as_bytes();
         let tail_start = bytes.len().saturating_sub(max_len);

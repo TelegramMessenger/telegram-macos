@@ -10,7 +10,6 @@ import TelegramTheme
 import TelegramUtils
 import InputDataUI
 import LottiePlayer
-import TelegramMediaImages
 import TelegramMedia
 
 import LoomCore
@@ -1101,7 +1100,7 @@ final class ChatListLoomBody {
         return offset <= bottom - row.frame.height + 0.5
     }
 
-    private func previewItem(for name: String) -> LoomMediaImages.Item? {
+    private func previewItem(for name: String) -> ChatListLoomRows.PreviewItem? {
         ChatListLoomRows.previewMediaItem(for: name, context: context) { row in
             guard let entry = entries[row], case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry else { return nil }
             return item.messages.map { $0._asMessage() }

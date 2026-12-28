@@ -7,3 +7,4 @@ func businessMessage(title) = question(title, l10n("Chat.Confirm.ActionUndonable
 func emojiPack() = question(nil, l10n("CustomEmoji.Remove.Confirm"), l10n("InstalledStickers.Remove.Delete"))
 func inviteLink(isCall, isChannel) = question(l10n("Channel.RevokeLink.Confirm.Header"), l10n(isCall ? "Chat.Confirm.ActionUndonable" : isChannel ? "Channel.RevokeLink.Confirm.Text.Channel" : "Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"))
 func session() = question(nil, l10n("RecentSessions.Confirm.Revoke"), l10n("SessionPreview.TerminateSession"))
+func proxy(endpoint) = businessMessage(endpoint)

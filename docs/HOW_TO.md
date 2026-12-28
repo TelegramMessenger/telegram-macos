@@ -244,6 +244,10 @@ The command line (`tools/tgdocs/tgdocs <command>`) gives the same answers; the s
 
 ## Profile scrolling or a slow screen
 
+| Workload | Command from the repository root |
+|---|---|
+| [Offline chat with live albums, reactions and counters](stress-chat.md) | `tools/stress-chat/stress-chat open --hard` |
+
 1. Measure in Release builds, never Debug, on an isolated run (`TG_ISOLATED_PROFILE=<name>`).
 2. Record a Time Profiler trace (`xcrun xctrace record --template 'Time Profiler' --output <scratchpad>/x.trace --attach <pid>`) and inspect what runs under `CA::Transaction::commit()`.
 3. Read [engine/optimization-backlog.md](loom/engine/optimization-backlog.md) before trying an idea: rejected ones (Metal rendering, flattened rows) are listed with numbers.

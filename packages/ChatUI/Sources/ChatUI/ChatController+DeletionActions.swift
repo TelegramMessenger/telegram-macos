@@ -26,8 +26,14 @@ extension ChatController {
 
                 
                 if let customChatContents {
-                    customChatContents.deleteMessages(ids: messageIds)
-                    strongSelf.chatInteraction.update({$0.withoutSelectionState()})
+                    LoomAppUI.ask(L.chat.confirmDeleteMessages1(messageIds.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, destructive: true, for: context.window) { [weak strongSelf] answer in
+                        guard answer.ok, let strongSelf else { return }
+                        if let editState = strongSelf.chatInteraction.presentation.interfaceState.editState, messageIds.contains(editState.message.id) {
+                            strongSelf.chatInteraction.cancelEditing(true)
+                        }
+                        customChatContents.deleteMessages(ids: messageIds)
+                        strongSelf.chatInteraction.update({$0.withoutSelectionState()})
+                    }
                     return
                 }
                 
@@ -52,20 +58,8 @@ extension ChatController {
                         if messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: strongSelf.chatLocation, mode: mode) }) {
                             let deletion = MessageDeletion(messages, context: context)
                             if !deletion.members.isEmpty {
-                                if let channel = peer as? TelegramChannel {
-                                    let input = GroupMessageSelection(account: context, channel: channel, messages: messages, allPeers: Set(deletion.members), analyticsContext: deliveredOrigin)
-                                    if let modal = LoomScreens.controller(
-                                        "chat.delete_group_messages",
-                                        context: context,
-                                        native: ["input": input],
-                                        onResult: { [weak strongSelf] _ in
-                                            strongSelf?.chatInteraction.update({ $0.withoutSelectionState() })
-                                        }
-                                    ) as? LoomScreenModal {
-                                        modal.screen.analyticsContext = input.analyticsOrigin
-                                        modal.analyticsContext = input.analyticsOrigin
-                                        LoomScreens.present(modal, for: context.window, source: morphRegion.map { .region($0) } ?? .automatic)
-                                    }
+                                _ = GroupMessageSelection.present(messages, context: context, for: context.window, analyticsContext: deliveredOrigin, source: morphRegion.map { .region($0) } ?? .automatic) { [weak strongSelf] in
+                                    strongSelf?.chatInteraction.update({ $0.withoutSelectionState() })
                                 }
                             } else {
                                 confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .baseline, for: context.window, type: deletion.type) { [weak strongSelf] type in

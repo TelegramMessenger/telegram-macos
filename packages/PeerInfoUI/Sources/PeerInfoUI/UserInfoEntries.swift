@@ -47,6 +47,7 @@ struct UserInfoState: PeerInfoState {
     var suggestingPhotoState: PeerInfoUpdatingPhotoState?
     var businessHoursRevealed = false
     var businessHoursDisplayMyTimezone = true
+    var businessHoursMinute = 0
     var agentState: AgentSettingsContext.State?
     var isAgent = false
     var showsBotInfo = LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .allow
@@ -1151,7 +1152,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
         case "hours":
             return cached?.businessHours.map { hours in
                 let (revealed, local) = (state.businessHoursRevealed, state.businessHoursDisplayMyTimezone)
-                return .init([hours, revealed, local]) {
+                return .init([hours, revealed, local, state.businessHoursMinute]) {
                     PeerInfoHoursRowItem($1, stableId: $0.stableId.hashValue, revealed: revealed, businessHours: hours, displayLocalTimezone: local, viewType: $0.viewType, open: { arguments.openHours() }, toggleDisplayZoneTime: arguments.toggleDisplayZoneTime)
                 }
             }

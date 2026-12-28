@@ -4,13 +4,12 @@ import LoomUI
 import XCTest
 @testable import ChatListUI
 
-final class MainConnectionPillTests: XCTestCase {
+final class MainConnectionPillTests: ChatListTestCase {
     private final class Account: TestAccountContext, LoomUIContextProviding {
         let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     }
 
     func testTheConnectionPillAsksForItsPlaceBeforeItIsDrawnAndPausesWhileAnotherWindowHasFocus() throws {
-        TestTheme.scaledOnce
         let overlay = try XCTUnwrap(MainShellOverlay(context: Account(), id: "main.connecting", hitTarget: "connecting"))
         let view = try XCTUnwrap(overlay.view.subviews.compactMap { $0 as? LoomView }.first)
         XCTAssertTrue(view.pausesWhenInactive)
@@ -22,7 +21,6 @@ final class MainConnectionPillTests: XCTestCase {
     }
 
     func testTheProgressStaysMountedWhileTheConnectionChanges() throws {
-        TestTheme.scaledOnce
         let frame = CGRect(x: 0, y: 0, width: 340, height: 80)
         let chrome = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: "main.connecting", bundle: Bundle.module), environment: Account().loomUI, account: nil, frame: frame))
         let view = chrome.view, window = TestWindow.hosting(view)

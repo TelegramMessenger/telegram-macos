@@ -90,6 +90,23 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         XCTAssertEqual(paras(v).map { $0.runs.map(\.text).joined() }, ["one", "two", "three"])
     }
 
+    func test_cutAndPasteInsideCodeKeepsLinesAndTabs() {
+        let text = "if ready:\n\tprint(42)\nprint(17)", code = Block.code(CodeBlock(id: BlockID("c"), runs: [TextRun(text: "")]))
+        let quote = Block.blockQuote(BlockQuote(id: BlockID("q"), children: [code]))
+        for block in [code, quote, .pullQuote(PullQuote(id: BlockID("pq"), runs: []))] {
+            let v = canvas([block]), pb = FakePasteboard(), start = v.boxes[0].leafRegions().last!.globalStart
+            v.pasteboard = pb
+            v.setCaret(global: start)
+            pb.string = text.replacingOccurrences(of: "\n", with: "\r\n")
+            v.pasteFromPasteboard()
+            XCTAssertEqual(v.text(inGlobalRange: start, v.head), text)
+            v.selectedGlobalRange = (start, v.head)
+            v.cut()
+            v.pasteFromPasteboard()
+            XCTAssertEqual(v.text(inGlobalRange: start, v.head), text)
+        }
+    }
+
     func test_copyWholeDocument_extractsBlocksWithStyles() {
         let v = canvas([
             .paragraph(ParagraphBlock(id: BlockID("p1"), style: .heading1, runs: [TextRun(text: "Title")])),

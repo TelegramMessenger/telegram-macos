@@ -30,6 +30,7 @@ public enum LinuxServices {
     }
 
     private static var installed: PlatformServicing?
+    private static var clock: LinuxClockFormat?
 
     public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
         Platform.headless(
@@ -73,6 +74,7 @@ public enum LinuxServices {
         Platform.installSystemProxy(options.systemProxy ?? LinuxSystemProxy(bus: nil))
         Platform.installCodeSigning(options.codeSigning)
         installed = Platform.current
+        clock = LinuxClockFormat(ProcessInfo.processInfo.environment, home: NSHomeDirectory())
         return true
     }
 }

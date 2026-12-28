@@ -12,6 +12,15 @@ pub struct Limits {
     pub bytes: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stats {
+    pub work: usize,
+    pub aside: usize,
+    pub effects: usize,
+    pub has_room_aside: bool,
+    pub has_effects: bool,
+}
+
 impl Limits {
     pub const PICTURE: Self = Self { work: 1 << 24, bytes: 1 << 28 };
 }
@@ -102,6 +111,41 @@ impl Budget {
 
     pub fn is_full(&self) -> bool {
         !self.has(self.mode) || self.is_effect() && self.is_short || self.leaves_out
+    }
+
+    pub fn has_room_aside(&self) -> bool {
+        if self.is_effect() {
+            !self.is_full()
+        } else {
+            let aside = &self.accounts[Mode::Aside as usize];
+            aside.used <= aside.most / 3 * 2
+        }
+    }
+
+    pub fn has_effects(&self) -> bool {
+        self.has(Mode::Effect)
+    }
+
+    pub fn left(&self) -> u128 {
+        if self.is_full() {
+            return 0;
+        }
+        let account = &self.accounts[self.mode as usize];
+        account.most.saturating_sub(account.used)
+    }
+
+    pub fn free_bytes(&self) -> usize {
+        self.free().get()
+    }
+
+    pub fn stats(&self) -> Stats {
+        Stats {
+            work: self.accounts[Mode::Plain as usize].used.min(usize::MAX as u128) as usize,
+            aside: self.accounts[Mode::Aside as usize].used.min(usize::MAX as u128) as usize,
+            effects: self.accounts[Mode::Effect as usize].used.min(usize::MAX as u128) as usize,
+            has_room_aside: self.has_room_aside(),
+            has_effects: self.has_effects(),
+        }
     }
 
     pub fn leaves_out(&self) -> bool {

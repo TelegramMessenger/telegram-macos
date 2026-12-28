@@ -1,19 +1,8 @@
 import ChatPollRules
-import Foundation
-import ChatHistoryModel
-import ChatModeTypes
 @testable import InputDataUI
 import LoomCompiler
-import InputView
-import LoomCore
-import LoomUI
 import Localization
-import Postbox
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
-import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
-import XCTest
 @testable import ChatUI
 
 final class ChatCompactPollSolutionTests: XCTestCase {
@@ -364,6 +353,26 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(list.rowStateKeys.contains("\(key)"))
             ChatLoomDrawnRichTextRefresh.invalidate(farthest)
             XCTAssertTrue(list.pendingInvalidations.contains(key))
+        }
+    }
+
+    func testAChecklistRowIsReadWithItsTasks() throws {
+        applyMacEnglishStrings()
+        defer { applyMacEnglishStrings([:]) }
+        try cardContext { _, peer, interaction in
+            let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1), .init(text: "Pack Bob", entities: [.init(range: 5 ..< 8, type: .Spoiler)], id: 2)],
+                                         completions: [.init(id: 1, date: 1_800_000_000, completedBy: peer.id)])
+            let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [todo])), interaction: interaction, presentation: theme))
+            for part in ["Trip", "1 of 2 completed", "Book, Done. Pack Spoiler, Not done"] { XCTAssertTrue(item.accessibilityValue?.contains(part) == true, item.accessibilityValue ?? "no value") }
+            XCTAssertEqual(item.accessibilityCustomActions?.map(\.name), ["Uncheck: Book", "Check: Pack Spoiler"])
+            let closed = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 7), publicity: .anonymous, kind: .quiz(multipleAnswers: false), text: "Tea?", textEntities: [],
+                                           options: [TelegramMediaPollOption(text: "Yes", entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil)], correctAnswers: nil,
+                                           results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: true, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+            for media in [closed, TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: todo.items, completions: [])] as [Media] {
+                let row = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [media])), interaction: interaction, presentation: theme))
+                XCTAssertNil(row.accessibilityCustomActions)
+                XCTAssertEqual(row.accessibilityLabel?.contains("Anonymous Quiz"), media is TelegramMediaPoll)
+            }
         }
     }
 }

@@ -71,7 +71,7 @@ func directoryGiftTile(g) {
     return [...card, "directory": true, "ribbon": ribbon, "avatar": g.senderAvatar ?? card.avatar]
 }
 func stripHeight() = giftDirectory() ? 38 : 40
-func perRow(w) = w == 0 ? 3 : (max(380, w) >= 411 ? 3 : 2)
+func perRow(w) = giftDirectory() || w == 0 || max(380, w) >= 411 ? 3 : 2
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 func filtersGifts() = data.filter != nil && any(keys(data.filter), kind => data.filter[kind] != true)
 func findGift(key) = first(data.gifts, g => g.key == key)

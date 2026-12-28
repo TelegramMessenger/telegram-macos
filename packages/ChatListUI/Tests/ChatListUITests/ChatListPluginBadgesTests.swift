@@ -6,12 +6,7 @@ import LoomUI
 import XCTest
 @testable import ChatListUI
 
-final class ChatListPluginBadgesTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TestTheme.scaledOnce
-    }
-
+final class ChatListPluginBadgesTests: ChatListTestCase {
     func testBadgesMountAtDrawnRowFramesAndRecycleOnScroll() throws {
         let list = try KeyboardList(selected: 1, height: 280)
         let view = list.view, scroll = list.scroll

@@ -106,9 +106,15 @@ class Folder(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "linux" and SYMBOLIZER and all(map(shutil.which, ("cc", "objcopy", "strip"))), "needs Linux, a C compiler and llvm-symbolizer")
 class LinuxCrashTests(Folder):
     def test_a_crash_of_a_stripped_program_is_read_with_the_kept_symbols(self):
+        self.check_linux_stack()
+
+    def test_a_fixed_address_executable_uses_the_same_report_offsets(self):
+        self.check_linux_stack("-no-pie")
+
+    def check_linux_stack(self, *flags):
         source, built, shipped, symbols = self.root / "crash.c", self.root / "Program", self.root / "Program.bin", self.root / "symbols"
         source.write_text(CRASH)
-        subprocess.run(["cc", "-g", "-O1", "-fno-optimize-sibling-calls", "-Wl,--build-id=sha1", str(source), "-o", str(built), "-ldl"], check=True)
+        subprocess.run(["cc", *flags, "-g", "-O1", "-fno-optimize-sibling-calls", "-Wl,--build-id=sha1", str(source), "-o", str(built), "-ldl"], check=True)
         shutil.copy2(built, shipped)
         with patch.object(package, "SYSTEM", "Linux"):
             package.keep_symbols(built, shipped, symbols)

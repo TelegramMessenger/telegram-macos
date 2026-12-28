@@ -4,10 +4,9 @@ import Postbox
 import TelegramCore
 @testable import ChatListUI
 
-final class PeersListStateTests: XCTestCase {
+final class PeersListStateTests: ChatListTestCase {
     override func setUp() {
         super.setUp()
-        TestTheme.scaledOnce
         applyMacEnglishStrings()
     }
 

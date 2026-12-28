@@ -44,7 +44,7 @@ func memberStatus(r) = dates.userPresence(r.presence, now, data.timeDifference ?
 func barState() = moderationBarState(editing, false, false)
 func showHideMembers() = data.canAddMembers == true && data.isChannel != true && data.membersHidden != nil && (data.memberCount ?? 1) >= (data.hiddenMembersMinSize ?? 1)
 func canEditTag(r) = data.isChannel != true && (data.canManageRanks == true || (r.id == data.accountId && data.canEditOwnRank == true))
-func isRemovable(r) = r.id != data.accountId && r.role != "owner" && (r.role == "admin" ? (data.isCreator == true || r.promotedBy == data.accountId) : data.canBanMembers == true)
+func isRemovable(r) = r.removable == true
 func isRemoving(r) = contains(removing, r.id) || (data.removingId != nil && r.id == data.removingId)
 func menuItems(r) = (canEditTag(r) ? [["title": l10n("Channel.Member.EditTag"), "id": ["peer": r.id, "action": "editTag"], "icon": "menu_tag_rename"]] : [])
     + [["title": l10n("Chat.Context.Peer.OpenInfo"), "id": ["peer": r.id, "action": "openInfo"], "icon": "menu_open_profile"]]

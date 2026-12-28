@@ -97,6 +97,9 @@ on pick(color) {
     colors = replacedColor(colors, index, hexComponents(color))
     await tint()
 }
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
 on primary() {
     ui.publish("save")
     await time.sleep(100)

@@ -123,6 +123,7 @@ HEADERS = {
     **{name: f"ffmpeg/{name}" for name in ("libavcodec", "libavformat", "libavutil", "libswresample")},
 }
 FFMPEG_HEADER_LIST = "HEADERS"
+FFMPEG_LICENCES = {"ffmpeg": "ffmpeg/COPYING.LGPLv2.1", "opus": "opus/COPYING", "vpx": "vpx/LICENSE", "openh264": "openh264/LICENSE", "dav1d": "dav1d/COPYING"}
 STUB = re.compile(r"(\w[\w ]*?[ *]+)(pw_\w+|X\w+)\((.*)\);")
 
 
@@ -215,7 +216,7 @@ def clean_environment(output, known):
     return kept | {
         "LC_ALL": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "315532800", "GIT_CEILING_DIRECTORIES": str(output),
         "CC": known["c"], "CXX": known["cxx"], "LDFLAGS": "-fuse-ld=lld-18", "AR": "llvm-ar-18", "NM": "llvm-nm-18", "RANLIB": "llvm-ranlib-18",
-        "CALLS_OUTPUT": str(output), "CALLS_CXX_LIBRARIES": "-lstdc++",
+        "CALLS_CXX_LIBRARIES": "-lstdc++",
     }
 
 
@@ -309,6 +310,36 @@ def ffmpeg_headers_present(output: Path) -> bool:
     return bool(recorded) and set(recorded).issubset(ffmpeg_header_paths(output / "include"))
 
 
+def publish_ffmpeg_licences(output: Path, *built: str) -> None:
+    directory = output / "licenses"
+    for path in FFMPEG_LICENCES.values():
+        source = output / "build" / path
+        if not source.is_file():
+            sys.exit(f"Cannot save FFmpeg licences: {source} is missing")
+        target = directory / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    stamp.finish(directory, *built)
+
+
+def ffmpeg_licences(output: Path, codecs) -> dict[str, bytes]:
+    directory = output / "licenses"
+    try:
+        if (output / stamp.UNFINISHED).exists():
+            sys.exit(f"Cannot read FFmpeg licences: the cache at {output} is unfinished")
+        built = stamp.saved(output)
+        if not built:
+            sys.exit(f"Cannot identify the FFmpeg cache at {output}: missing or empty {stamp.NAME}; rebuild FFmpeg")
+        if directory.exists():
+            if stamp.saved(directory) != built:
+                sys.exit(f"FFmpeg licence stamp does not match the library cache at {output}; rebuild FFmpeg")
+        else:
+            directory = output / "build"
+        return {codec: (directory / FFMPEG_LICENCES[codec]).read_bytes() for codec in codecs}
+    except (OSError, UnicodeError, KeyError) as error:
+        sys.exit(f"Cannot read the licences for the FFmpeg cache at {output}: {error}; rebuild FFmpeg")
+
+
 def build_calls(output, known, environment):
     folder = output / "build/calls"
     run("cmake", *shlex.split(known["toolchain"]), "-S", HERE, "-B", folder, f"-DCALLS_OUTPUT={output}", env=environment)
@@ -364,6 +395,8 @@ def main():
     complete = libraries_present(output) and (not options.ffmpeg or ffmpeg_headers_present(output))
     if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
+    if "#" in str(output):
+        sys.exit("choose an output folder without '#', FFmpeg's Makefiles treat it as a comment")
     if options.ffmpeg and " " in str(output):
         sys.exit("choose an output folder without spaces, the FFmpeg codec builds can't hold them")
     check(options.arch, names)
@@ -381,6 +414,8 @@ def main():
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
     publish_headers(output, standalone=options.ffmpeg)
+    if options.ffmpeg:
+        publish_ffmpeg_licences(output, *built)
     if not options.ffmpeg:
         prepare(output / "sources", environment)
         build_calls(output, known, environment)

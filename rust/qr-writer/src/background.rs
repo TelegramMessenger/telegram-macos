@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 use std::thread;
 
+#[inline]
 fn weights(t: f64) -> [f64; 3] {
     let t = t.clamp(0., 1.) * 2.;
     let u = if t >= 1. { t - 1. } else { t };
@@ -13,9 +14,8 @@ fn weights(t: f64) -> [f64; 3] {
     if t >= 1. { [-b * 0.5, a - d, b * 0.5 + c + d] } else { [a - b - d * 0.5, b + c, d * 0.5] }
 }
 
-fn surface<const N: usize>(values: &[[f64; N]; 9], s: f64, t: f64) -> [f64; N] {
-    let u = weights(s);
-    let v = weights(t);
+#[inline]
+fn surface<const N: usize>(values: &[[f64; N]; 9], u: [f64; 3], v: [f64; 3]) -> [f64; N] {
     std::array::from_fn(|i| {
         let row = |r: usize| values[r][i] * u[0] + values[r + 1][i] * u[1] + values[r + 2][i] * u[2];
         row(0) * v[0] + row(3) * v[1] + row(6) * v[2]
@@ -25,7 +25,8 @@ fn surface<const N: usize>(values: &[[f64; N]; 9], s: f64, t: f64) -> [f64; N] {
 fn inverse(points: &[[f64; 2]; 9], x: f64, y: f64) -> [f64; 2] {
     let (mut s, mut t) = (x, y);
     for _ in 0..8 {
-        let [px, py] = surface(points, s, t);
+        let (u, v) = (weights(s), weights(t));
+        let [px, py] = surface(points, u, v);
         let (ex, ey) = (px - x, py - y);
         if ex.abs() < 1e-5 && ey.abs() < 1e-5 {
             break;
@@ -34,12 +35,12 @@ fn inverse(points: &[[f64; 2]; 9], x: f64, y: f64) -> [f64; 2] {
         let s1 = (s + 1e-4).min(1.);
         let t0 = (t - 1e-4).max(0.);
         let t1 = (t + 1e-4).min(1.);
-        let p = surface(points, s1, t);
-        let q = surface(points, s0, t);
+        let p = surface(points, weights(s1), v);
+        let q = surface(points, weights(s0), v);
         let dsx = (p[0] - q[0]) / (s1 - s0);
         let dsy = (p[1] - q[1]) / (s1 - s0);
-        let p = surface(points, s, t1);
-        let q = surface(points, s, t0);
+        let p = surface(points, u, weights(t1));
+        let q = surface(points, u, weights(t0));
         let dtx = (p[0] - q[0]) / (t1 - t0);
         let dty = (p[1] - q[1]) / (t1 - t0);
         let det = dsx * dty - dtx * dsy;
@@ -87,8 +88,18 @@ pub fn mesh_background(colors: &[[f64; 3]; 9], points: &[[f64; 2]; 9], height: u
     }
     let rows = (17 * height).div_ceil(WIDTH).clamp(17, 48);
     let mut grid = vec![[0.; 2]; rows * 17];
-    for (i, st) in grid.iter_mut().enumerate() {
-        *st = inverse(points, (i % 17) as f64 / 16., (i / 17) as f64 / (rows - 1) as f64);
+    let mut used = [false; 48];
+    for y in 0..height {
+        let (j, _) = axis(y, height, rows);
+        used[j] = true;
+        used[j + 1] = true;
+    }
+    for (j, row) in grid.as_chunks_mut::<17>().0.iter_mut().enumerate() {
+        if used[j] {
+            for (i, st) in row.iter_mut().enumerate() {
+                *st = inverse(points, i as f64 / 16., j as f64 / (rows - 1) as f64);
+            }
+        }
     }
     let columns: [_; WIDTH] = std::array::from_fn(|i| axis(i, WIDTH, 17));
     let margin = |n| (0..n).take_while(|&i| axis(i, n, 17) == (0, 0.)).count().saturating_sub(1);
@@ -108,7 +119,7 @@ pub fn mesh_background(colors: &[[f64; 3]; 9], points: &[[f64; 2]; 9], height: u
                     let top = row(j);
                     top + (row(j + 1) - top) * fy
                 };
-                pixels[x] = bgra(surface(colors, sample(0), sample(1)));
+                pixels[x] = bgra(surface(colors, weights(sample(0)), weights(sample(1))));
             }
             let (a, b) = (pixels[left], pixels[WIDTH - left - 1]);
             pixels[..left].fill(a);

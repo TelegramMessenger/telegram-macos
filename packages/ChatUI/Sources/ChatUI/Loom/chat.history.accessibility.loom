@@ -24,7 +24,7 @@ func kindNames(type, anonymous) = [
         : ["VoiceOver.Chat.PollFrom", "VoiceOver.Chat.Poll", "VoiceOver.Chat.YourPoll"]
 ][type]
 
-func isText(type) = type == "text" || type == "linkPreview"
+func isText(type) = type == "text" || type == "linkPreview" || type == "location"
 
 func mediaKindLabel(a) {
     let names = kindNames(a.kind.type, a.kind.anonymous == true)
@@ -32,7 +32,15 @@ func mediaKindLabel(a) {
         : a.announceAuthor && filled(a.author) ? l10n(names[0], a.author) : l10n(names[1])
 }
 
-func kindLabel(a) = isText(a.kind.type)
+func checklistName(k) = l10n(k.group ? "Chat.Message.Todo.Title.Group" : "Chat.Message.Todo.Title.Single")
+
+func quizName(k) = l10n(k.anonymous ? "Chat.Poll.Type.AnonymousQuiz" : "Chat.Poll.Type.Quiz")
+
+func namedLabel(a, name) = join(filter(a.incoming ? [name, a.author] : [l10n("VoiceOver.Chat.YourMessage"), name], part => filled(part)), ", ")
+
+func kindLabel(a) = a.kind.type == "checklist" ? namedLabel(a, checklistName(a.kind))
+    : a.kind.quiz == true ? namedLabel(a, quizName(a.kind))
+    : isText(a.kind.type)
     ? (!a.incoming ? l10n("VoiceOver.Chat.YourMessage") : filled(a.author) ? a.author : l10n("VoiceOver.Chat.Message"))
     : mediaKindLabel(a)
 
@@ -64,6 +72,14 @@ func pollParts(k) = [
     k.closed ? l10n("VoiceOver.Chat.PollFinalResults") : nil
 ]
 
+func taskText(task) = task.text + ", " + l10n(task.done ? "VoiceOver.Chat.TaskDone" : "VoiceOver.Chat.TaskNotDone")
+
+func checklistParts(k) = [
+    l10n("VoiceOver.Chat.Title", k.title),
+    l10n("Chat.Message.Todo.Total", "\(count(filter(k.tasks, task => task.done)))", "\(count(k.tasks))"),
+    join(map(k.tasks, task => taskText(task)), ". ")
+]
+
 func previewText(k) = l10n("VoiceOver.Chat.PagePreview")
     + (filled(k.title) ? ". " + l10n("VoiceOver.Chat.Title", k.title) : "")
     + (filled(k.description) ? ". " + k.description : "")
@@ -75,6 +91,8 @@ func kindParts(k) = k.type == "text" ? [k.text]
     : k.type == "sticker" || k.type == "animatedSticker" ? [filled(k.emoji) ? k.emoji : nil]
     : k.type == "contact" ? [filled(k.name) ? k.name : nil, phoneLine(k.phones ?? []), filled(k.organization) ? l10n("VoiceOver.Chat.ContactOrganization", k.organization) : nil]
     : k.type == "poll" ? pollParts(k)
+    : k.type == "checklist" ? checklistParts(k)
+    : k.type == "location" ? [l10n("VoiceOver.Common.Location"), filled(k.title) ? k.title : nil, filled(k.address) ? k.address : nil]
     : k.type == "linkPreview" ? [filled(k.text) ? k.text : nil, previewText(k)]
     : []
 

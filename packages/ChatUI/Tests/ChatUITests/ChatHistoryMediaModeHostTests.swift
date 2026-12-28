@@ -24,13 +24,11 @@ extension ChatHistoryMediaModeTests {
         let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
         let articleMedia = InstantPageMedia(index: 7, media: webpage, webpage: webpage, url: nil, caption: nil, credit: nil)
         let size = NSSize(width: 320, height: 180)
-        let pager = try XCTUnwrap(ArticleSlides.make(frame: CGRect(origin: .zero, size: size)))
-        let slider = try XCTUnwrap(ArticleSlides.of(pager))
+        let pager = try XCTUnwrap(ArticleSlides.make(frame: CGRect(origin: .zero, size: size))), slider = try XCTUnwrap(ArticleSlides.of(pager))
         let installed = ChatMessageContentHooks.makeMediaView
         var created: [ChatLoomMediaView] = []
         let makeMediaView: (CGRect) -> (any ChatMediaHostView)? = { frame in
-            guard let media = ChatLoomMediaView(frame: frame) else { return nil }
-            created.append(media); return media
+            ChatLoomMediaView(frame: frame).map { created.append($0); return $0 }
         }
         ChatMessageContentHooks.makeMediaView = makeMediaView
         defer { slider.clean(); ChatMessageContentHooks.makeMediaView = installed }
@@ -38,11 +36,13 @@ extension ChatHistoryMediaModeTests {
         func configure() {
             slider.configure(medias: [articleMedia], context: context, config: { media, _, _, _ in (parent, ChatMediaLayoutParameters(presentation: .Empty, media: media, automaticDownload: false)) }, size: size)
         }
-        func mountedMedia() -> LoomPlatformView? {
-            var mounted: LoomPlatformView?
-            pager.runtime.root.forEachDescendant { if $0.style.image == "articleSlide:7" { mounted = pager.nativeView(for: $0) } }
-            return mounted
+        let makeSlide = try XCTUnwrap(pager.media)
+        var slide: Element?
+        pager.media = { element, send in
+            if element.style.image == "articleSlide:7" { slide = element }
+            return makeSlide(element, send)
         }
+        func mountedMedia() -> LoomPlatformView? { slide.flatMap { pager.nativeView(for: $0) } }
         configure()
         let media = try XCTUnwrap(created.first)
         XCTAssertTrue(mountedMedia() === media.view && media.view.frame.size == size && pager.currentMediaIndex == 7)

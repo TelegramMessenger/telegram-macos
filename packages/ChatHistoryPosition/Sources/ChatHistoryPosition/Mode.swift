@@ -1,7 +1,5 @@
 public struct PinTarget: Hashable, Codable {
     public var revealedTrailingPx: Px
-
-    public static let tucked = PinTarget(revealedTrailingPx: 0)
 }
 
 public enum ModeKind: UInt8, Hashable, Codable {

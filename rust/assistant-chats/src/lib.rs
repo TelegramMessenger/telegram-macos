@@ -71,15 +71,15 @@ impl<'a, Project: Clone + Eq + Hash> ChatList<'a, Project> {
         Self { chats, current }
     }
 
-    fn unused(&self) -> Vec<&'a Chat<Project>> {
-        let is_unused = |chat: &&Chat<Project>| chat.is_disposable && chat.unread == 0 && chat.is_blank;
+    fn unused(&self, include: impl Fn(&Chat<Project>) -> bool) -> Vec<&'a Chat<Project>> {
+        let is_unused = |chat: &&Chat<Project>| chat.is_disposable && chat.unread == 0 && chat.is_blank && include(chat);
         let mut unused: Vec<_> = self.chats.iter().filter(is_unused).collect();
         unused.sort_by_key(|chat| Reverse(chat.updated));
         unused
     }
 
     pub fn fresh(&self, project: Option<Project>, place: Option<Place>, shared: bool) -> Vec<Edit<Project>> {
-        let empty = self.unused();
+        let empty = self.unused(|_| true);
         let is_free = |chat: &Chat<Project>| !chat.places.is_shown(chat.id, place);
         let can_be_shared = |chat: &Chat<Project>| chat.is_empty && !chat.places.editor;
         let reused = empty
@@ -96,8 +96,7 @@ impl<'a, Project: Clone + Eq + Hash> ChatList<'a, Project> {
     }
 
     pub fn spare(&self) -> Vec<Edit<Project>> {
-        let mut empty = self.unused();
-        empty.retain(|chat| chat.id != self.current && !chat.places.is_shown(chat.id, None));
+        let mut empty = self.unused(|chat| chat.id != self.current && !chat.places.is_shown(chat.id, None));
         if empty.is_empty() {
             return Vec::new();
         }

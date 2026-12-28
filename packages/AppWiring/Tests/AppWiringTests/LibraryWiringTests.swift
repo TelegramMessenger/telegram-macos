@@ -43,6 +43,25 @@ final class LibraryWiringTests: WiringTestCase {
         XCTAssertEqual(names.filter(after.contains), [])
     }
 
+    func testAPersonalChannelIsSavedOnlyWhenTheServerShowsIt() throws {
+        let server = PendingPageServer("ersonalChannel", "getFullUser", "getConnectedBots"), context = try account(server: server), news = Value.peerKey(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)))
+        for (picked, isShown, isSaved) in [(news, true, true), (news, false, false), ("", false, true), ("", true, false)] {
+            var answer: Bool?
+            XCTAssertNil(libraries.invokeAsync("account.setPersonalChannel", [picked], try call(from: context, token: .init { if case .success = $0 { answer = true } else { answer = false } })))
+            waitUntil("The channel is sent") { server.requestCount == 1 }
+            if isSaved { try server.reply { $0.appendInt32(-1720552011) } } else { server.refuse("CHANNEL_INVALID") }
+            waitUntil("The profile is read again") { server.requestCount == 2 }
+            XCTAssertNil(answer)
+            let channel: [UInt32] = isShown ? [2, 0, 1] : [], vector: [UInt32] = [0x1cb5c415, 0]
+            let profile = [0x3b6d152e, 0x12c774ad, 0, isShown ? 1 << 6 : 0, 1, 0, 0x2441c84b, 0, 0x99622c0c, 0, 0] + channel + vector + vector
+            for request in server.pending.swap([]) {
+                _ = server.pending.swap([request])
+                if request.shortMetadata.description.contains("Bots") { server.refuse("") } else { try server.reply { data in profile.forEach { data.appendInt32(Int32(bitPattern: $0)) } } }
+            }
+            waitUntil("The page hears what the server shows") { answer == isSaved }
+        }
+    }
+
     func testPagesOpenTheirScreens() throws {
         watch("settings.passcode_settings", "storage.usage", "quick.switcher")
         let context = try account()

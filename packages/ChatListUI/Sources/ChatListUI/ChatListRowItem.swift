@@ -4,14 +4,12 @@ import Foundation; import PlatformServices
 import FoundationUtils
 import Postbox
 import TelegramCore
-import Foundation
 import SwiftSignalKit
 import InAppSettings
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMedia
-import TelegramMediaImages
 
 import InputDataUI
 import LockdownDialogs
@@ -399,41 +397,29 @@ public class ChatListRowItem: ChatListRow {
         makeSize(initialSize.width)
     }
 
-
-
     public enum Mode {
         case chat
         case savedMessages(Int64)
         case topic(Int64, MessageHistoryThreadData)
 
         public var savedMessages: Bool {
-            switch self {
-            case .savedMessages:
-                return true
-            default:
-                return false
-            }
+            if case .savedMessages = self { return true }
+            return false
         }
 
         public var threadId: Int64? {
             switch self {
-            case let .topic(threadId, _):
-                return threadId
-            case let .savedMessages(threadId):
-                return threadId
-            default:
-                return nil
+            case let .topic(id, _), let .savedMessages(id): return id
+            case .chat: return nil
             }
         }
+
         public var threadData: MessageHistoryThreadData? {
-            switch self {
-            case let .topic(_, data):
-                return data
-            default:
-                return nil
-            }
+            if case let .topic(_, data) = self { return data }
+            return nil
         }
     }
+
     public enum TitleMode {
         case normal
         case forumInfo
@@ -612,16 +598,12 @@ public class ChatListRowItem: ChatListRow {
                 if draft == nil, !isSecret {
                     let size = ChatListLoomRows.previewMediaSize
                     let count = chatListPreviewMedia(messages, context: context, size: size, limit: ChatListLoomRows.previewMediaLimit).count
-                    if count > 0 {
-                        textLeftCutout = CGFloat(count) * size.width + CGFloat(count - 1) * 2 + 5
-                    }
+                    if count > 0 { textLeftCutout = CGFloat(count) * (size.width + 2) + 3 }
                 }
             }
         }
 
-        if let _ = messages.first(where: { $0.storyAttribute != nil }) {
-            textLeftCutout += 20
-        }
+        if messages.contains(where: { $0.storyAttribute != nil }) { textLeftCutout += 20 }
 
         if forumTopicItems.isEmpty {
             let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, album: messages, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false), message: message, draft: draft)
@@ -632,9 +614,8 @@ public class ChatListRowItem: ChatListRow {
         }
     }
 
-    public let margin:CGFloat = 9
-    
-    
+    public let margin: CGFloat = 9
+
     public var isPinned: Bool {
         switch pinnedType {
         case .some, .last: return true
@@ -649,42 +630,18 @@ public class ChatListRowItem: ChatListRow {
         return false
     }
 
-    public var titleWidth:CGFloat {
-        let dateSize = searchCaptions?.dateWidth ?? 0
-        
-        let peer = self.renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? self.peer
-        
-        var offset: CGFloat = 0
-        if let peer = peer, peer.id != context.peerId, let controlSize = PremiumStatusControl.controlSize(peer, false, left: false) {
-            offset += controlSize.width + 4
-        }
-        if let peer = peer, peer.id != context.peerId, let controlSize = PremiumStatusControl.controlSize(peer, false, left: true) {
-            offset += controlSize.width + 4
-        }
-        if isMuted {
-            offset += theme.icons[.dialogMuteImage].backingSize.width + 4
-        }
-        if isSecret {
-            offset += 10
-        }
-        
-        if let monoforumCaption {
-            offset += monoforumCaption.size.width + 10
-        }
-        
-        offset += (leftInset - 20)
-        
-        if appearMode == .short {
-            offset += 20
-        }
-
-        if isClosedTopic {
-            offset += 10
-        }
-        offset += 5
-        return max(200, width) - margin * 3 - dateSize - (isOutMessage ? isRead ? 20 : 12 : 0) - offset
+    public var titleWidth: CGFloat {
+        let peer = renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? self.peer
+        var offset = peer.map { ChatListLoomRows.statusReserve($0, accountPeerId: context.peerId) } ?? 0
+        if isMuted { offset += theme.icons[.dialogMuteImage].backingSize.width + 4 }
+        if isSecret { offset += 10 }
+        if let monoforumCaption { offset += monoforumCaption.size.width + 10 }
+        offset += leftInset - 20
+        if appearMode == .short { offset += 20 }
+        if isClosedTopic { offset += 10 }
+        return max(200, width) - margin * 3 - (searchCaptions?.dateWidth ?? 0) - (isOutMessage ? isRead ? 20 : 12 : 0) - (offset + 5)
     }
-    
+
     private static func measuredBadgeWidth(_ text: String) -> CGFloat {
         let size = LoomCoreTextBackend.LabelLayout(.init(text, font: .medium(.small)), truncation: .middle).size
         return max(size.width + 8, size.height + 7)
@@ -703,27 +660,13 @@ public class ChatListRowItem: ChatListRow {
         return max(200, width) - margin * 3 - trailingSlotsWidth - captions
     }
 
-    public var leftInset:CGFloat {
-        switch mode {
-        case .chat, .savedMessages:
-            return 50 + (10 * 2.0)
-        case .topic:
-            if titleMode == .forumInfo {
-                return 50 + (10 * 2.0)
-            } else {
-                if appearMode == .short {
-                    return 35
-                } else {
-                    return 30 + (10 * 2.0)
-                }
-            }
-        }
+    public var leftInset: CGFloat {
+        guard case .topic = mode, titleMode != .forumInfo else { return 70 }
+        return appearMode == .short ? 35 : 50
     }
-    
-    public var shouldHideContent: Bool {
-        return hideContent || usesCompactLayout
-    }
-    
+
+    public var shouldHideContent: Bool { hideContent || usesCompactLayout }
+
     public override func makeSize(_ width: CGFloat) {
         super.makeSize(width)
         if let title = searchCaptions?.title {
@@ -1167,7 +1110,7 @@ public class ChatListRowItem: ChatListRow {
 
     public static func previewTopic(peerId: PeerId, threadId: Int64, context: any AccountContextProtocol) {
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1) |> deliverOnMainQueue).start(next: { result in
+        _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1)).saying(.topic, in: context.window).start(next: { result in
             showPreview(context: context, chatLocation: .thread(result.message), holder: result.contextHolder)
         })
     }

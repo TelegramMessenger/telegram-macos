@@ -28,6 +28,9 @@ pub struct Layout {
 }
 
 pub fn removed(current: &[u64], leading: &[u64], trailing: &[u64]) -> Vec<u64> {
+    if leading.len() + trailing.len() <= 8 {
+        return current.iter().copied().filter(|id| !leading.contains(id) && !trailing.contains(id)).collect();
+    }
     let wanted: BTreeSet<_> = leading.iter().chain(trailing).collect();
     current.iter().copied().filter(|id| !wanted.contains(id)).collect()
 }

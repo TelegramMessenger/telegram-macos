@@ -465,7 +465,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         }
         let size = CGSize(width: item.frame.width, height: max(item.frame.height, item.lines.last.map { $0.frame.maxY } ?? 0))
         let label = item.label
-        appendText(origins: origins, size: size, lineHeight: item.lines[0].frame.height, label: label,
+        appendText(origins: origins, size: size, lineHeight: item.lines[0].frame.maxY, label: label,
                    fills: fills, links: links, emojis: emojis, spoilers: spoilers, excludedRects: excludedRects,
                    isSelectable: isSelectable, at: origin) {
             label.hostLayout(lines: lines, origins: $0.origins, size: $0.size, lineHeight: $0.lineHeight, paletteIdentity: 0, fills: $0.fills,

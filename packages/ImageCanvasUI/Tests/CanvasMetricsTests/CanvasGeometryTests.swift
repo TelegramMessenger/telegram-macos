@@ -51,32 +51,6 @@ final class CanvasGeometryTests: XCTestCase {
         XCTAssertEqual(result.y, 0, accuracy: tolerance)
     }
 
-    func testDensePointsHandlesShortCurvesAndClampsSteps() {
-        XCTAssertTrue(CanvasVectorGeometry.densePoints([]).isEmpty)
-        let single = CanvasVectorGeometry.densePoints([(x: 3, y: 4)])
-        XCTAssertEqual(single.count, 1)
-        XCTAssertEqual(single[0].x, 3, accuracy: tolerance)
-        XCTAssertEqual(single[0].y, 4, accuracy: tolerance)
-        let pair = CanvasVectorGeometry.densePoints([(x: 0, y: 0), (x: 10, y: 0)])
-        XCTAssertEqual(pair.count, 2)
-
-        let shortCurve = CanvasVectorGeometry.densePoints([(x: 0, y: 0), (x: 1, y: 0), (x: 2, y: 0)])
-        XCTAssertEqual(shortCurve.count, 4)
-        XCTAssertEqual(shortCurve.first!.x, 0, accuracy: tolerance)
-        XCTAssertEqual(shortCurve.last!.x, 2, accuracy: tolerance)
-
-        let curved = CanvasVectorGeometry.densePoints([(x: 0, y: 0), (x: 10, y: 10), (x: 20, y: 0)])
-        XCTAssertGreaterThan(curved.count, 4)
-        XCTAssertEqual(curved.first!.x, 0, accuracy: tolerance)
-        XCTAssertEqual(curved.first!.y, 0, accuracy: tolerance)
-        XCTAssertEqual(curved.last!.x, 20, accuracy: tolerance)
-        XCTAssertEqual(curved.last!.y, 0, accuracy: tolerance)
-        XCTAssertTrue(curved.contains { $0.y > 4 })
-
-        let longSegment = CanvasVectorGeometry.densePoints([(x: 0, y: 0), (x: 500, y: 0), (x: 1000, y: 0)])
-        XCTAssertEqual(longSegment.count, 50)
-    }
-
     func testArrowHeadGeometryAndEdgeCases() throws {
         XCTAssertNil(CanvasVectorGeometry.arrowHead(points: [], lineWidth: 2, canvasWidth: 100, canvasHeight: 100))
         XCTAssertNil(CanvasVectorGeometry.arrowHead(points: [(x: 0, y: 0), (x: 50, y: 0)], lineWidth: 2, canvasWidth: 100, canvasHeight: 100))

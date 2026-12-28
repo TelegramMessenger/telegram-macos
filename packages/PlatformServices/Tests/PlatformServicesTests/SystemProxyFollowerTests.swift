@@ -76,13 +76,14 @@ final class SystemProxyFollowerTests: XCTestCase {
         SystemProxyFollower(service: service, network: network, url: url, settings: settings, queue: queue) { [clock] in clock.schedule($0, $1) }
     }
 
-    private func observe(at address: UInt8? = 1, isConnected: Bool = true) {
+    private func observe(at address: UInt8? = 1, isConnected: Bool = true, answered: SystemProxyResolution? = nil) {
         queue.sync { network.report(address, isConnected: isConnected) }
         observation = follower.observe { [unowned self] status in
             dispatchPrecondition(condition: .onQueue(queue))
             heard.append(status)
         }
         settle()
+        if let answered { reply(0, answered) }
     }
 
     private func settle() { for _ in 0 ..< 3 { queue.sync {} } }
@@ -93,6 +94,18 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     private func reply(_ question: Int, _ answer: SystemProxyResolution) { on { service.reply(question, answer) } }
+
+    private func report(_ addresses: UInt8...) { addresses.forEach { address in on { network.report(address) } } }
+
+    private func stopObserving() {
+        observation?.cancel()
+        settle()
+    }
+
+    private func setEnabled(_ switches: Bool...) {
+        switches.forEach(follower.setEnabled)
+        settle()
+    }
 
     private var routes: [SystemProxyRoute] { heard.map(\.route) }
 
@@ -116,24 +129,20 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testAPlainAnswerMeansADirectConnection() {
-        observe()
-        reply(0, .direct)
+        observe(answered: .direct)
         XCTAssertEqual(routes, [.waiting, .direct])
         XCTAssertEqual(clock.delays, [])
     }
 
     func testAnUnusableProxyThatWasNeverUsedLeavesTheConnectionAsItWas() {
-        observe()
-        reply(0, .unavailable)
+        observe(answered: .unavailable)
         XCTAssertEqual(heard.last, SystemProxyStatus(isEnabled: true, answer: .unavailable, route: .direct))
         XCTAssertEqual(clock.delays, [5])
     }
 
     func testTheProxyInUseStaysUntilTheSystemNamesAnotherOrNone() {
-        observe()
-        reply(0, .socks5(office))
-        on { network.report(1) }
-        on { network.report(2) }
+        observe(answered: .socks5(office))
+        report(1, 2)
         XCTAssertEqual(service.asked.count, 2)
         reply(1, .unavailable)
         XCTAssertEqual(heard.last, SystemProxyStatus(isEnabled: true, answer: .unavailable, route: .socks5(office)))
@@ -158,12 +167,10 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testTheKindOfTheProxyInUseIsRemembered() {
-        observe()
-        reply(0, .http(office))
+        observe(answered: .http(office))
         on { network.report(2) }
         reply(1, .unavailable)
-        observation?.cancel()
-        settle()
+        stopObserving()
         observe(at: 2)
         reply(2, .unavailable)
         XCTAssertEqual(routes, [.waiting] + Array(repeating: .http(office), count: 4))
@@ -172,8 +179,7 @@ final class SystemProxyFollowerTests: XCTestCase {
         on { network.report(4) }
         reply(4, .http(office))
         XCTAssertEqual(routes.suffix(2), [.socks5(office), .http(office)], "the same address speaks another protocol")
-        for isEnabled in [false, true] { follower.setEnabled(isEnabled) }
-        settle()
+        setEnabled(false, true)
         reply(5, .unavailable)
         XCTAssertEqual(routes.suffix(3), [.direct, .waiting, .direct], "a proxy from before the switch is forgotten")
     }
@@ -187,20 +193,17 @@ final class SystemProxyFollowerTests: XCTestCase {
         }
         reply(9, .direct)
         XCTAssertEqual(clock.delays, [])
-        on { network.report(1) }
-        on { network.report(2) }
+        report(1, 2)
         reply(10, .unavailable)
         XCTAssertEqual(clock.delays, [5])
     }
 
     func testAnotherNetworkReplacesTheNextRetry() {
-        observe()
-        reply(0, .unavailable)
+        observe(answered: .unavailable)
         on { fire(5) }
         reply(1, .unavailable)
         XCTAssertEqual(clock.delays, [10])
-        on { network.report(1) }
-        on { network.report(2) }
+        report(1, 2)
         XCTAssertEqual(clock.delays, [])
         XCTAssertEqual(service.asked.count, 3)
         reply(2, .unavailable)
@@ -208,8 +211,7 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testANetworkThatComesBackIsAskedAgainAndALostOneIsNot() {
-        observe()
-        reply(0, .direct)
+        observe(answered: .direct)
         on { network.report(1) }
         on { network.report(nil, isConnected: false) }
         XCTAssertEqual(service.asked.count, 1)
@@ -274,16 +276,14 @@ final class SystemProxyFollowerTests: XCTestCase {
 
     func testAnOldAnswerNeverReplacesANewerOne() {
         observe()
-        on { network.report(1) }
-        on { network.report(2) }
+        report(1, 2)
         XCTAssertEqual(service.asked.count, 2)
         reply(0, .direct)
         XCTAssertEqual(routes, [.waiting])
         reply(1, .socks5(office))
         XCTAssertEqual(routes, [.waiting, .socks5(office)])
 
-        on { network.report(3) }
-        on { network.report(4) }
+        report(3, 4)
         reply(3, .socks5(other))
         reply(2, .direct)
         XCTAssertEqual(routes, [.waiting, .socks5(office), .socks5(other)])
@@ -317,8 +317,7 @@ final class SystemProxyFollowerTests: XCTestCase {
     func testQuestionsThatHangAskNothingMoreAfterTheLastObserver() {
         observe()
         for address in 1 ... 5 as ClosedRange<UInt8> { on { network.report(address) } }
-        observation?.cancel()
-        settle()
+        stopObserving()
         for question in 0 ..< 3 { reply(question, .direct) }
         on { network.report(6) }
         XCTAssertEqual(service.asked.count, 3)
@@ -326,8 +325,7 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testAProxyTurnedOnOrOffInTheSystemIsAskedAboutOnceItsSettingsRest() {
-        observe()
-        reply(0, .direct)
+        observe(answered: .direct)
         let started = clock.started
         on { service.change() }
         on { service.change() }
@@ -345,8 +343,7 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testChangedSettingsReplaceTheNextRetryAndStartThePausesAgain() {
-        observe()
-        reply(0, .unavailable)
+        observe(answered: .unavailable)
         on { fire(5) }
         reply(1, .unavailable)
         XCTAssertEqual(clock.delays, [10])
@@ -358,8 +355,7 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testChangedSettingsWithoutANetworkWaitForIt() {
-        observe()
-        reply(0, .direct)
+        observe(answered: .direct)
         on { service.change() }
         on { network.report(nil, isConnected: false) }
         XCTAssertEqual(clock.delays, [])
@@ -370,8 +366,7 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testAnotherNetworkAsksForTheChangedSettingsToo() {
-        observe()
-        reply(0, .direct)
+        observe(answered: .direct)
         on { service.change() }
         on { network.report(2) }
         XCTAssertEqual(clock.delays, [])
@@ -385,28 +380,23 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertTrue(service.isFollowed)
         reply(0, .direct)
         on { service.change() }
-        follower.setEnabled(false)
-        settle()
+        setEnabled(false)
         XCTAssertFalse(service.isFollowed)
         on { service.change() }
         XCTAssertEqual(clock.delays, [])
-        follower.setEnabled(true)
-        settle()
+        setEnabled(true)
         XCTAssertTrue(service.isFollowed)
-        observation?.cancel()
-        settle()
+        stopObserving()
         XCTAssertFalse(service.isFollowed)
         on { service.change() }
         XCTAssertEqual(clock.delays, [])
     }
 
     func testTheSwitchAsksOnlyWhenItChangesAndSomeoneNeedsTheAnswer() {
-        for isEnabled in [false, true] { follower.setEnabled(isEnabled) }
-        settle()
+        setEnabled(false, true)
         XCTAssertTrue(service.asked.isEmpty)
         observe()
-        follower.setEnabled(true)
-        settle()
+        setEnabled(true)
         XCTAssertEqual(service.asked.count, 1)
         XCTAssertEqual(routes, [.waiting])
     }
@@ -418,27 +408,22 @@ final class SystemProxyFollowerTests: XCTestCase {
             switches.append(isEnabled)
         }
         settle()
-        for isEnabled in [true, false, false, true] { follower.setEnabled(isEnabled) }
-        settle()
+        setEnabled(true, false, false, true)
         XCTAssertEqual(switches, [true, false, true])
         XCTAssertTrue(service.asked.isEmpty)
         XCTAssertFalse(network.isFollowed || service.isFollowed)
-        observe()
-        reply(0, .socks5(office))
+        observe(answered: .socks5(office))
         XCTAssertEqual(switches, [true, false, true], "an answer of the system doesn't touch the switch")
         watching.cancel()
-        follower.setEnabled(false)
-        settle()
+        setEnabled(false)
         XCTAssertEqual(switches, [true, false, true])
         XCTAssertEqual(routes, [.waiting, .socks5(office), .direct])
     }
 
     func testTheSwitchIsOnByDefaultAndSaved() {
         XCTAssertTrue(SystemProxyFollower.isEnabled(in: settings))
-        observe()
-        reply(0, .socks5(office))
-        follower.setEnabled(false)
-        settle()
+        observe(answered: .socks5(office))
+        setEnabled(false)
         XCTAssertEqual(heard.last, SystemProxyStatus(isEnabled: false, answer: nil, route: .direct))
         XCTAssertFalse(network.isFollowed)
 
@@ -448,24 +433,20 @@ final class SystemProxyFollowerTests: XCTestCase {
         observe()
         XCTAssertEqual(heard, [SystemProxyStatus(isEnabled: false, answer: nil, route: .direct)])
         XCTAssertEqual(service.asked.count, 1)
-        follower.setEnabled(true)
-        settle()
+        setEnabled(true)
         XCTAssertEqual(heard.last, SystemProxyStatus(isEnabled: true, answer: nil, route: .waiting))
         XCTAssertEqual(service.asked.count, 2)
     }
 
     func testAnAnswerAfterTheSwitchIsOffChangesNothing() {
         observe()
-        follower.setEnabled(false)
-        settle()
+        setEnabled(false)
         reply(0, .socks5(office))
         XCTAssertEqual(routes, [.waiting, .direct])
         XCTAssertEqual(clock.delays, [])
-        follower.setEnabled(true)
-        settle()
+        setEnabled(true)
         reply(1, .socks5(office))
-        for isEnabled in [false, true] { follower.setEnabled(isEnabled) }
-        settle()
+        setEnabled(false, true)
         reply(2, .unavailable)
         XCTAssertEqual(routes, [.waiting, .direct, .waiting, .socks5(office), .direct, .waiting, .direct], "a proxy from before the switch is forgotten")
     }
@@ -479,18 +460,15 @@ final class SystemProxyFollowerTests: XCTestCase {
         second?.cancel()
         settle()
         XCTAssertTrue(network.isFollowed)
-        observation?.cancel()
-        settle()
+        stopObserving()
         XCTAssertFalse(network.isFollowed)
         XCTAssertEqual(clock.delays, [])
         second = nil
     }
 
     func testAReturningObserverStartsFromTheProxyThatWasInUse() {
-        observe()
-        reply(0, .socks5(office))
-        observation?.cancel()
-        settle()
+        observe(answered: .socks5(office))
+        stopObserving()
         observe()
         XCTAssertEqual(routes, [.waiting, .socks5(office), .socks5(office)])
         XCTAssertEqual(service.asked.count, 2)
@@ -500,10 +478,8 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testAReturningObserverWaitsAgainAfterADirectAnswer() {
-        observe()
-        reply(0, .direct)
-        observation?.cancel()
-        settle()
+        observe(answered: .direct)
+        stopObserving()
         observe()
         XCTAssertEqual(routes, [.waiting, .direct, .waiting])
     }
@@ -515,8 +491,7 @@ final class SystemProxyFollowerTests: XCTestCase {
         on { fire(5) }
         reply(1, .unavailable)
         on { network.report(nil, isConnected: false) }
-        observation?.cancel()
-        settle()
+        stopObserving()
         observe(at: 2)
         XCTAssertEqual(service.asked.count, 3)
         reply(2, .unavailable)
@@ -527,8 +502,7 @@ final class SystemProxyFollowerTests: XCTestCase {
         var limits = SystemProxyFollower.Limits()
         limits.retries = [0.02]
         follower = SystemProxyFollower(service: service, network: network, url: url, settings: settings, limits: limits, queue: queue)
-        observe()
-        reply(0, .unavailable)
+        observe(answered: .unavailable)
         for _ in 0 ..< 200 where queue.sync(execute: { service.asked.count }) < 2 { Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertEqual(queue.sync { service.asked.count }, 2)
     }

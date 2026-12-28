@@ -208,7 +208,7 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
         case .channelAdminJoinRequests(let id, _, let event, let on):
             _ = (peers.toggleChannelJoinRequest(peerId: chat(id), enabled: true, guardBotId: on ? adminId : nil, clearGuardBot: !on) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) })
         case .channelAdminAddGroupAdmin(let id, _, let event):
-            edit.set((peers.addGroupAdmin(peerId: chat(id), adminId: adminId) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) }))
+            edit.set((peers.addGroupAdmin(peerId: chat(id), adminId: adminId) |> deliverOnMainQueue).start(error: { finish(event, $0.code) }, completed: { finish(event) }))
         case .channelAdminRemoveGroupAdmin(let id, _, let event):
             edit.set((peers.removeGroupAdmin(peerId: chat(id), adminId: adminId) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { changed(nil); finish(event) }))
         case .channelAdminUpgrade(let id, _, let event, let names, let rank, let guardBot):
@@ -245,7 +245,7 @@ final class BotAdminPage: LoomBoundLibrary, LoomPageBackend {
         guard case let .addBotAdmin(inputId, inputBot, isAdmin, inputRights, rank) = write.fields else { return false }
         guard let chatId = backend.peerId(inputId), let botId = backend.peerId(inputBot) else { call.fail(["ok": false, "memberError": "generic"]); return true }
         let peers = backend.engine.peers, manager = context.peerChannelMemberCategoriesContextsManager, flags = AdminRight.flags(named: inputRights.map(\.text))
-        enum AddError: Error { case group, member(AddChannelMemberError), convert(ConvertGroupToSupergroupError), rights(UpdateChannelAdminRightsError, PeerId?) }
+        enum AddError: Error { case member(AddChannelMemberError), convert(ConvertGroupToSupergroupError), rights(UpdateChannelAdminRightsError, PeerId?) }
         let request: Signal<PeerId, AddError>
         if isAdmin {
             let promote: (PeerId, PeerId?) -> Signal<PeerId, AddError> = { target, upgraded in
@@ -258,7 +258,7 @@ final class BotAdminPage: LoomBoundLibrary, LoomPageBackend {
                 request = promote(chatId, nil)
             }
         } else if chatId.namespace == Namespaces.Peer.CloudGroup {
-            request = peers.addGroupMember(peerId: chatId, memberId: botId) |> mapError { _ in AddError.group } |> map { chatId }
+            request = peers.addGroupMember(peerId: chatId, memberId: botId) |> mapError { AddError.member($0.channelError) } |> map { chatId }
         } else {
             request = manager.addMembers(peerId: chatId, memberIds: [botId]) |> map { _ in chatId } |> mapError(AddError.member)
         }
@@ -273,7 +273,7 @@ final class BotAdminPage: LoomBoundLibrary, LoomPageBackend {
                 if let upgraded { fields["peerId"] = .string(String(upgraded.toInt64())) }
                 call.fail(.record(fields))
             case let .member(error): call.fail(["ok": false, "memberError": .string(error.code)])
-            case .group, .convert(.generic): call.fail(["ok": false, "memberError": "generic"])
+            case .convert(.generic): call.fail(["ok": false, "memberError": "generic"])
             }
         }).dispose)
         return true

@@ -5,9 +5,8 @@ import LoomUI
 import XCTest
 @testable import ChatListUI
 
-final class MainConnectionPillMacTests: XCTestCase {
+final class MainConnectionPillMacTests: ChatListTestCase {
     func testSpinnerAnimatesInsideThePillWheneverItIsShown() throws {
-        TestTheme.scaledOnce
         let environment = LoomUIEnvironment {
             LoomUIContext(theme: .light, localize: { $0 })
         }
@@ -25,8 +24,8 @@ final class MainConnectionPillMacTests: XCTestCase {
         view.updateNow()
         let pill = try XCTUnwrap(view.element(id: "connecting"))
         let progress = try XCTUnwrap(view.element(id: "progress", within: pill))
-        let layer = try XCTUnwrap(progress.renderObject as? CALayer)
-        let indicator = try XCTUnwrap(layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+        func arc(_ layer: CALayer) -> CAShapeLayer? { (layer as? CAShapeLayer) ?? layer.sublayers?.lazy.compactMap(arc).first }
+        let indicator = try XCTUnwrap(arc(try XCTUnwrap(view.attachmentLayer(for: progress))))
         let rotation = try XCTUnwrap(indicator.animation(forKey: "progressRotation"))
         let pulse = try XCTUnwrap(indicator.animation(forKey: "progressIndefinite"))
 
@@ -41,8 +40,7 @@ final class MainConnectionPillMacTests: XCTestCase {
         view.publish("status", .record(["state": .string("connecting")]))
         view.updateNow()
         let shownAgain = try XCTUnwrap(view.element(id: "progress"))
-        let shownLayer = try XCTUnwrap(shownAgain.renderObject as? CALayer)
-        let shownIndicator = try XCTUnwrap(shownLayer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+        let shownIndicator = try XCTUnwrap(arc(try XCTUnwrap(view.attachmentLayer(for: shownAgain))))
         XCTAssertNotNil(shownIndicator.animation(forKey: "progressRotation"))
         XCTAssertNotNil(shownIndicator.animation(forKey: "progressIndefinite"))
     }

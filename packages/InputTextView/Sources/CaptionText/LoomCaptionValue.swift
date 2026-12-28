@@ -2,14 +2,14 @@ import Foundation
 import LoomCore
 import LoomUI
 
-extension LoomCaptionSurface {
-    func concealed(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape) -> [(range: NSRange, rect: CGRect)] {
-        let ranges = shape.lines.flatMap { line in content.spoilers.compactMap { $0.intersection(line.range) } }
-        return zip(ranges, spoilerRects).map { (range: $0.0, rect: $0.1) }
+extension TextSystem.AttributedParagraphShape {
+    func covers(_ ranges: [NSRange]) -> [(range: NSRange, rect: CGRect)] {
+        ranges.flatMap { range in coverRects(for: range).map { (NSIntersectionRange(range, lines[$0.line].range), $0.rect) } }
     }
+}
 
-    public func value(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape,
-                      emojiId: (Any) -> String?) -> (layout: LoomHostTextLayout?, codeHeaders: [(frame: CGRect, text: String)]) {
+extension LoomCaptionSurface {
+    public func value(_ content: LoomCaptionContent, emojiId: (Any) -> String?) -> (layout: LoomHostTextLayout?, codeHeaders: [(frame: CGRect, text: String)]) {
         guard let hosted else { return (nil, []) }
         let size = hosted.size
         let bounds = CGRect(origin: .zero, size: size)
@@ -19,7 +19,7 @@ extension LoomCaptionSurface {
             guard !frame.isEmpty else { return nil }
             return (frame, content.codeText(from: header.firstLine))
         }
-        let spoilers = concealed(content, shape: shape).filter { !$0.rect.isEmpty }
+        let spoilers = spoilers.filter { !$0.rect.isEmpty }
         let layout = LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins,
             size: size, lineHeight: hosted.lineHeight, string: content.shaped.string, paletteIdentity: 0, supported: true,
             links: hosted.links, fills: hosted.fills,

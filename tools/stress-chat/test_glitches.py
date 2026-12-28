@@ -1,0 +1,212 @@
+import unittest
+
+from glitches import Detector, Frame, Row
+
+
+def sample(i, fault="", moving=False):
+    shift = i * 4 if moving else 0
+    rows = {}
+    for n in (1, 2, 3):
+        y = n * 65 + shift
+        patch = bytes([25, 230, 87, 120] * 16)
+        if n == 2:
+            if fault == "row jump":
+                y += 17
+            if fault == "blank picture":
+                patch = bytes([248] * 64)
+            if fault == "black picture":
+                patch = bytes(64)
+            if fault == "flash":
+                patch = bytes([195, 18, 227, 212] * 16)
+        rows[n] = Row(n, "videos", y, 60, patch)
+    pins = {"photo:2": (2, 174 + shift, 130 + shift), "date:1": (1, 70 + shift, 65 + shift)}
+    if fault in ("avatar drift", "date drift"):
+        pins["photo:2" if fault == "avatar drift" else "date:1"] = (2, 114, 130)
+    return Frame(i / 120, f"{i}.jpg", rows, pins, 400)
+
+
+class DetectorTests(unittest.TestCase):
+    def findings(self, frames):
+        detector = Detector()
+        for frame in frames:
+            detector.add(frame)
+        return detector.findings
+
+    def test_quiet_and_smooth(self):
+        for moving in (True, False):
+            self.assertEqual(self.findings([sample(i, moving=moving) for i in range(25)]), [])
+
+    def test_sticky_positions(self):
+        frames = [sample(i) for i in range(4)]
+        for i, frame in enumerate(frames):
+            frame.pins["date:1"] = (0, 77, -500 + i * 30)
+            frame.pins["photo:2"] = (2, min(355, 328 + i * 30), 290 + i * 30)
+        self.assertEqual(self.findings(frames), [])
+
+    def test_model_lag_when_pixels_follow_the_avatar(self):
+        from glitches import WIDTH, HEIGHT
+        for bubble_follows in (False, True):
+            frames = [sample(i) for i in range(3)]
+            for i, frame in enumerate(frames):
+                dy = 10 if i == 1 else 0
+                frame.bounds = [0, 0, WIDTH, HEIGHT, WIDTH, HEIGHT]
+                frame.rows[2].x, frame.rows[2].width = 60, 240
+                frame.pins["photo:2"] = (2, 174 + dy, 130)
+                y = 130 + (dy if bubble_follows else 0)
+                frame.pixels = bytes(240 if y <= j // WIDTH < y + 60 else 16 for j in range(WIDTH * HEIGHT))
+            self.assertEqual(any(hit["fault"] == "avatar drift" for hit in self.findings(frames)), not bubble_follows)
+
+    def test_text_growth_displaces_following_rows(self):
+        for jump in (0, 13):
+            frames = [sample(i) for i in range(3)]
+            for i, frame in enumerate(frames):
+                frame.rows[0] = Row(0, "text", 0, 60, frame.rows[1].patch)
+                if i > 0:
+                    frame.rows[2].height += 16
+                    frame.rows[3].y += 16 + jump
+            hits = self.findings(frames)
+            self.assertEqual([item["id"] for item in hits if item["fault"] == "row jump"], [3] if jump else [])
+
+    def test_independent_faults(self):
+        for fault in ("row jump", "blank picture", "black picture", "flash", "avatar drift", "date drift"):
+            with self.subTest(fault=fault):
+                hits = self.findings([sample(0), sample(1, fault), sample(2)])
+                hit = next(hit for hit in hits if hit["fault"] == fault)
+                self.assertEqual(hit["id"], 2)
+                self.assertEqual(hit["images"], ["0.jpg", "1.jpg", "2.jpg"])
+
+    def test_one_blank_tile_in_a_healthy_album(self):
+        frames = [sample(i) for i in range(3)]
+        for i, frame in enumerate(frames):
+            frame.tiles[(12, 0)] = Row(12, "albums", 50, 50, bytes(64) if i == 1 else frame.rows[1].patch)
+        hit, = self.findings(frames)
+        self.assertEqual((hit["id"], hit["fault"]), (12, "black picture"))
+
+    def test_tile_blank_from_first_sighting(self):
+        frames = [sample(i) for i in range(80)]
+        for frame in frames:
+            frame.tiles[(15, 0)] = Row(15, "photos", 45, 60, bytes([255] * 80))
+        hit, = self.findings(frames)
+        self.assertEqual((hit["id"], hit["fault"]), (15, "blank picture"))
+
+    def test_entire_history_disappears(self):
+        frames = [sample(i) for i in range(5)]
+        for frame in frames[1:]:
+            frame.rows.clear()
+        hit, = self.findings(frames)
+        self.assertEqual(hit["fault"], "blank history")
+        self.assertEqual(hit["images"], ["0.jpg", "1.jpg", "2.jpg"])
+
+    def test_row_missing_for_one_frame(self):
+        frames = [sample(i) for i in range(3)]
+        del frames[1].rows[2]
+        hit, = self.findings(frames)
+        self.assertEqual((hit["id"], hit["fault"]), (2, "blank row"))
+
+    def test_unpaced_captures_are_not_display_timing(self):
+        frames = [sample(i * 120) for i in range(4)]
+        for frame in frames:
+            frame.paced = False
+        self.assertEqual(self.findings(frames), [])
+
+    def test_reversal_and_lateness(self):
+        frames = [sample(i, moving=True) for i in (0, 1, 4, 2, 5)]
+        for i, frame in enumerate(frames):
+            frame.time = i / 120
+        self.assertIn("reverse", [hit["fault"] for hit in self.findings(frames)])
+        self.assertIn("late frame", [hit["fault"] for hit in self.findings([sample(0), sample(6), sample(7)])])
+
+    def test_restart_and_freeze(self):
+        for fault in ("animation stopped", "animation restarted"):
+            frames = [sample(i) for i in range(85)]
+            for i, frame in enumerate(frames):
+                step = min(i, 12) if fault == "animation stopped" else (i if i < 16 else i - 16)
+                frame.rows[2].patch = bytes([step * 10 % 250, 255, 5, 170] * 16)
+            self.assertIn(fault, [hit["fault"] for hit in self.findings(frames)])
+
+    def test_missing_row(self):
+        for fault in ("blank", "black"):
+            frames = [sample(0), sample(1, fault + " picture"), sample(2)]
+            for frame in frames:
+                frame.rows[2].kind = "text"
+            self.assertIn(fault + " row", [hit["fault"] for hit in self.findings(frames)])
+
+
+class ReplayTests(unittest.TestCase):
+    def test_incomplete_capture_is_rejected_before_decoding(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import glitches
+
+        def group(name, count=3, rows=True):
+            meta = dict(image="frame.jpg", rows=[[1]] if rows else [], bounds=[0, 0, 384, 288, 384, 288])
+            return name, [[i / 120] + [0] * 7 + [meta] for i in range(count)]
+
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            (folder / "frames").mkdir()
+            (folder / "frames" / "frame.jpg").touch()
+            drag = group("drag")
+            for groups, error in [
+                ([], "No gestures"),
+                ([group("drag", 2)], "Missing captured frames during drag"),
+                ([group("drag", rows=False), drag], "The history did not open before drag"),
+                ([drag, group("idle", 1)], "Missing captured frames during idle"),
+                ([drag, group("resize")], "Window width did not change during resize"),
+            ]:
+                with self.subTest(error=error), patch.object(glitches, "decode", side_effect=AssertionError("decoded incomplete capture")):
+                    with self.assertRaisesRegex(ValueError, error):
+                        glitches.analyze(folder, dict(groups=groups, plan=[], source="injected"))
+            self.assertFalse((folder / "report.json").exists())
+
+    def test_replay(self):
+        import json
+        import shutil
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        import glitches
+
+        if not shutil.which("ffmpeg"):
+            self.skipTest("This test encodes an injected frame with ffmpeg")
+        w, h = glitches.WIDTH, glitches.HEIGHT
+        size = [0, 0, w, h, w, h]
+        checker = bytes(32 + 196 * ((i // 12 + i // w // 12) % 2) for i in range(w * h))
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            frames = folder / "frames"
+            frames.mkdir()
+            for name, pixels in (("normal", checker), ("black", bytes(w * h))):
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-filter_threads", "1", "-f", "rawvideo", "-s", f"{w}x{h}",
+                                "-pix_fmt", "gray", "-i", "pipe:0", "-frames:v", "1", "-threads", "1", str(frames / (name + ".jpg"))],
+                               input=pixels, check=True)
+
+            def trace(inject):
+                group = []
+                for i in range(8):
+                    image = "black.jpg" if inject and i == 4 else "normal.jpg"
+                    row = [1, 10, 160, 20, 10, 210, 120, False]
+                    group.append([i / 120, 0, 0, 0, [], [], 0, 1, dict(rows=[row], image=image, bounds=size)])
+                return dict(source="injected", plan=[dict(kind="photos")], groups=[("drag", group)])
+
+            glitches.analyze(folder, trace(False))
+            report = folder / "report.json"
+            self.assertEqual(json.loads(report.read_text())["findings"], [])
+            glitches.analyze(folder, trace(True))
+            first = report.read_bytes()
+            hit = json.loads(first)["findings"][0]
+            self.assertEqual(hit["fault"], "black picture")
+            evidence = folder / hit["folder"]
+            self.assertEqual((evidence / "during.jpg").read_bytes(), (frames / "black.jpg").read_bytes())
+            for label in ("before", "after"):
+                self.assertEqual((evidence / (label + ".jpg")).read_bytes(), (frames / "normal.jpg").read_bytes())
+            glitches.analyze(folder, trace(True))
+            self.assertEqual(first, report.read_bytes())
+
+            resized = trace(False)
+            _, samples = resized["groups"][0]
+            samples[0][8]["bounds"] = [0, 0, w, h, w + 8, h]
+            resized["groups"] = [("resize", samples)]
+            glitches.analyze(folder, resized)
+            self.assertEqual(json.loads(report.read_text())["gestures"], {"resize": 8})

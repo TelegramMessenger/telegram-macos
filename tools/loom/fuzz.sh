@@ -6,9 +6,8 @@ SECONDS_PER_TARGET="${1:-600}"
 OUT="${2:-${TMPDIR:-/tmp}/loom-fuzz}"
 SEED="${3:-$(date +%s)}"
 if [[ -z "${LOOMC:-}" ]]; then
-  sh "$ROOT/tools/loom/require-engine.sh" "$ROOT"
-  swift build --package-path "$ROOT/packages/LoomTelegramCLI" -c release --product loomc-telegram >/dev/null
-  LOOMC="$(swift build --package-path "$ROOT/packages/LoomTelegramCLI" -c release --show-bin-path)/loomc-telegram"
+  LOOMC="$ROOT/tools/loom/loom"
+  "$LOOMC" fuzz-input json 7 0 1 >/dev/null
 fi
 cd "$ROOT"
 mkdir -p "$OUT"

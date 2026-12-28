@@ -75,8 +75,13 @@ impl<Id: Clone + PartialEq, Block: Clone, Style: Clone + Default> Table<Id, Bloc
     where
         E: Editor<Id = Id, Block = Block, Style = Style>,
     {
-        let map = TableMap::new(self);
         let at = index.clamp(0, self.rows.len() as i64) as usize;
+        if at == self.rows.len() {
+            let cells = self.columns.iter().map(|_| empty_cell(editor, false)).collect();
+            self.rows.push(Row { id: editor.new_id(), height: None, cells });
+            return;
+        }
+        let map = TableMap::new(self);
         for anchor in map.anchors() {
             if anchor.row < at
                 && at < anchor.row + anchor.rowspan

@@ -30,20 +30,6 @@ public final class HistoryChangeSession<ID: Hashable> {
     }
 }
 
-public enum HistoryChangeClassifier {
-    @inlinable
-    public static func classify<ID: Hashable>(previous: [HistoryChangeRow<ID>], next: [HistoryChangeRow<ID>],
-                                              viewport: HistoryChangeViewport<ID>) -> HistoryChanges<ID> {
-        var input: [UInt64] = []
-        var output = [UInt64](repeating: 0, count: 128)
-        var idToCode: [ID: UInt64] = [:]
-        var extraIds: [ID] = []
-        var prevCodes: [UInt64] = []
-        return ChangesCodec.classify(sessionId: 0, previous: previous, next: next, viewport: viewport,
-                                     input: &input, output: &output, idToCode: &idToCode, extraIds: &extraIds, prevCodes: &prevCodes)
-    }
-}
-
 @usableFromInline
 enum ChangesCodec {
     @inlinable

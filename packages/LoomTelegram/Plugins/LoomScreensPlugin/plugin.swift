@@ -31,7 +31,7 @@ struct LoomScreensPlugin: BuildToolPlugin {
                 }
             }
             commands.append(.buildCommand(displayName: "Compiling \(icons ? "icons" : "Loom screens") of \(target.name)", executable: tool,
-                                          arguments: arguments, environment: ProcessInfo.processInfo.environment.filter { $0.key == "LOOM_SWIFT_COMPILER" },
+                                          arguments: arguments,
                                           inputFiles: inputs, outputFiles: [output]))
         }
         return commands

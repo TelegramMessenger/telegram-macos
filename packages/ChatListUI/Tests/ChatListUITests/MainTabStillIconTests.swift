@@ -33,13 +33,12 @@ private final class AnyAnimation: LocalBundleRemoteSource {
     func availableData(name: String, ext: String) -> Signal<Data, NoError> { .complete() }
 }
 
-final class MainTabStillIconTests: XCTestCase {
+final class MainTabStillIconTests: ChatListTestCase {
     private var view: LoomView?
     private var element: Element?
 
     override func setUp() {
         super.setUp()
-        TestTheme.scaledOnce
         makeLottieRenderer = { _, _, _ in nil }
     }
 

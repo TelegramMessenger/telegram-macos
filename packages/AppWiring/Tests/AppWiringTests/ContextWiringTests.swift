@@ -1,5 +1,7 @@
 import AppWiring
 import ChatListUI
+import ChatModeTypes
+import ChatUI
 @testable import ChatExportUI
 import Foundation
 import HiddenChats
@@ -108,6 +110,29 @@ final class ContextWiringTests: WiringTestCase {
         let unknown = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(404_404))
         ChatListRowItem.toggleTopic(context: context, peerId: unknown, threadId: 5, isClosed: false)
         wait(for: [said], timeout: 5)
+    }
+
+    func testCommentsOrATopicThatAreGoneAreSaidWhereverTheyAreOpened() throws {
+        ChatLoomScreens.register()
+        let context = try account(), provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        var said: [String] = []
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
+        let unknown = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(404_404)), post = MessageId(peerId: unknown, namespace: Namespaces.Message.Cloud, id: 5)
+        let places: [(String, () -> Void)] = [
+            ("Chat.Discussion.MessageDeleted", { AppActions.perform(.chatOpenComments, context, (post, nil)) }),
+            ("Chat.Discussion.MessageDeleted", { NotificationNavigation.perform(.thread(post, post, nil, necessary: true), in: context) }),
+            ("ChatSend.Failure.TopicDeleted", { _ = ForumUI.openTopic(5, peerId: unknown, context: context) }),
+            ("ChatSend.Failure.TopicDeleted", { ChatListRowItem.previewTopic(peerId: unknown, threadId: 5, context: context) }),
+        ]
+        for (index, place) in places.enumerated() {
+            place.1()
+            waitUntil("Place \(index) says it") { said.count == index + 1 }
+            XCTAssertTrue(said.last?.contains(translate(key: place.0, [])) == true, "place \(index)")
+        }
+        AppActions.perform(.chatOpenComments, context, (post, { false }))
+        settle()
+        XCTAssertEqual(said.count, places.count)
     }
 }
 

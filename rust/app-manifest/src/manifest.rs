@@ -48,6 +48,12 @@ fn control(c: char) -> bool {
 }
 
 pub fn valid_title(title: &str) -> bool {
+    if title.is_ascii() {
+        return !title.is_empty()
+            && title.len() <= MAX_TITLE_CHARACTERS
+            && trimmed(title) == title
+            && !title.bytes().any(|byte| byte.is_ascii_control());
+    }
     !title.is_empty()
         && trimmed(title) == title
         && characters(title).nth(MAX_TITLE_CHARACTERS).is_none()

@@ -52,18 +52,27 @@ pub fn queued<'a>(records: &'a [Record<'_>]) -> Vec<(&'a Record<'a>, &'a Deliver
     rows
 }
 
-pub fn next_native_offer(records: &[Record<'_>], mut after: Key) -> Option<(i32, Key)> {
-    for (r, d) in queued(records) {
-        if let Some(turn) = d.native.and_then(|n| n.turn) {
-            after = turn;
-            continue;
-        }
-        if d.file || d.plan || characters(r.text).next() == Some("/") || (d.attempted && d.native.is_none()) {
-            return None;
-        }
-        return Some((r.id, d.native.map_or(after, |n| n.after)));
+pub fn next_native_offer(records: &[Record<'_>], after: Key) -> Option<(i32, Key)> {
+    let rows = records.iter().enumerate().filter_map(|(index, record)| {
+        let delivery = record.delivery.as_ref()?;
+        Some(((delivery.order, record.id, index), record, delivery))
+    });
+    let (key, r, d) = rows
+        .clone()
+        .filter(|(_, _, d)| d.native.and_then(|n| n.turn).is_none())
+        .min_by_key(|row| row.0)?;
+    if d.file || d.plan || characters(r.text).next() == Some("/") || (d.attempted && d.native.is_none()) {
+        return None;
     }
-    None
+    let previous = match d.native {
+        Some(native) => native.after,
+        None => rows
+            .filter(|row| row.0 < key)
+            .filter_map(|(key, _, d)| Some((key, d.native?.turn?)))
+            .max_by_key(|row| row.0)
+            .map_or(after, |(_, turn)| turn),
+    };
+    Some((r.id, previous))
 }
 
 #[derive(Debug, PartialEq, Eq)]

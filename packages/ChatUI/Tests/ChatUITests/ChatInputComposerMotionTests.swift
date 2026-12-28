@@ -4,26 +4,28 @@ import InputTextView
 import LoomCore
 import LoomUI
 import PlatformServices
+import TelegramTheme
 import XCTest
 @testable import ChatUI
 @testable import ChatInputPanel
 
+func composerEnvironment() -> LoomUIEnvironment {
+    var look = LoomTheme.light
+    look.images = TelegramLoomImages.resolver(theme, host: .init()); look.imageScale = System.backingScale
+    return LoomUIEnvironment { LoomUIContext(theme: look, localize: { $0 }) }
+}
+
 final class ComposerMotionScene {
     let document: ChatInputDocumentHost
-    let sendPrefix: String
-    let buttonsPrefix: String
     private(set) var taps = 0
     private let root = LoomPlatformView(frame: NSRect(x: 0, y: 0, width: 600, height: 52))
-    private let parts: [ChatInputPartScreen]
+    let send = ChatInputPartScreen(kind: "sendcluster", state: [:], images: nil), buttons = ChatInputPartScreen(kind: "fieldbuttons", state: [:], images: nil)
 
     init() throws {
         UITestBootstrap.install()
-        document = try ChatInputDocumentHost.inScene(LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, size: root.bounds.size, frame: root.bounds)
+        document = try ChatInputDocumentHost.inScene(composerEnvironment(), size: root.bounds.size, frame: root.bounds)
         root.addSubview(document.view)
-        let send = ChatInputPartScreen(kind: "sendcluster", state: [:], images: nil), buttons = ChatInputPartScreen(kind: "fieldbuttons", state: [:], images: nil)
-        send.attach(to: document, role: "send")
-        buttons.attach(to: document, role: "fieldbuttons")
-        (sendPrefix, buttonsPrefix, parts) = (send.prefix, buttons.prefix, [send, buttons])
+        send.attach(to: document, role: "send"); buttons.attach(to: document, role: "fieldbuttons")
         send.onEvent = { [weak self] event, _ in if event == "partTap" { self?.taps += 1 } }
         document.planningRuntime.set("fieldButtons", ["w": 476, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [], "width": 0])
         update(inField: false, animated: false)
@@ -45,24 +47,17 @@ final class ComposerMotionScene {
         }
     }
 
-    func isDrawn(_ id: String) -> Bool {
-        guard var element = document.view.element(id: id) else { return false }
-        while !element.style.hidden {
-            guard let parent = element.parent else { return true }
-            element = parent
-        }
-        return false
-    }
+    var fieldDrawn: Bool { document.view.pageRect(id: send.prefix + "field", skipHidden: true)?.isEmpty == false }
 
     func assertVoiceInteractive() {
-        XCTAssertNil(document.view.element(id: sendPrefix + "send.tap"))
-        guard let voice = document.view.element(id: sendPrefix + "voice.tap") else { return XCTFail() }
-        let frame = document.view.absoluteFrame(voice)
+        XCTAssertNil(document.view.element(id: send.prefix + "send.tap"))
+        guard let voice = document.view.element(id: send.prefix + "voice.tap") else { return XCTFail() }
+        let frame = document.view.rect(of: voice)
         XCTAssertTrue(document.view.deepestElement(at: CGPoint(x: frame.midX, y: frame.midY)) { $0.style.onTap != nil || $0.style.onMenu != nil } === voice)
     }
 
     func tapSend() throws {
-        let tap = try XCTUnwrap(document.view.element(id: sendPrefix + "send.tap"))
+        let tap = try XCTUnwrap(document.view.element(id: send.prefix + "send.tap"))
         XCTAssertEqual(tap.style.accessibilityRole, "button")
         document.view.runtime.perform(action: try XCTUnwrap(tap.style.onTap), on: tap)
     }
@@ -71,12 +66,12 @@ final class ComposerMotionScene {
 final class ChatInputComposerMotionTests: XCTestCase {
     func testErasingTheTextBringsTheVoiceButtonBackAndRetypingSendsOnce() throws {
         let scene = try ComposerMotionScene()
-        XCTAssertFalse(scene.isDrawn(scene.sendPrefix + "field"))
+        XCTAssertFalse(scene.fieldDrawn)
         scene.assertVoiceInteractive()
         scene.update(inField: true, animated: true)
-        XCTAssertTrue(scene.isDrawn(scene.sendPrefix + "field"))
+        XCTAssertTrue(scene.fieldDrawn)
         scene.update(inField: false, animated: true); scene.assertVoiceInteractive()
-        XCTAssertEqual(scene.document.view.element(id: scene.sendPrefix + "send")?.style.hidden, false)
+        XCTAssertEqual(scene.document.view.element(id: scene.send.prefix + "send")?.style.hidden, false)
         scene.update(inField: true, animated: true)
         XCTAssertEqual(scene.taps, 0)
         try scene.tapSend()

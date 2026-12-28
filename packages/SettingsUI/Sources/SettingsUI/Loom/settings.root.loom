@@ -78,13 +78,24 @@ let sections = [
     "settings.folders": "filters", "settings.appupdate": "update"
 ]
 
+let subpages = [
+    "appearance": ["settings.autonight", "settings.accent_color", "settings.newtheme", "settings.selectcolor", "appearance.edittheme"],
+    "data": ["settings.auto_download", "settings.network_usage", "settings.transcription", "storage.usage", "storage.exceptions"],
+    "notifications": ["settings.notificationcategory", "settings.notificationsound", "settings.reactionnotifications", "notification.exceptions"],
+    "privacy": ["settings.blocked", "settings.autoremove", "settings.lockdown", "settings.privacy.selective", "settings.privacy.exceptions", "settings.privacy.messages", "settings.privacy.passkeys", "settings.passcode_settings", "settings.passcode", "settings.twostep", "settings.twostep.entry", "settings.twostep.reset"],
+    "proxy": ["proxy.edit"],
+    "sessions": ["sessions.session", "sessions.websites"],
+    "stickers": ["stickers.archived", "stickers.featured", "stickers.customEmoji"]
+]
+
 let directSections = ["general", "notifications", "data", "sessions", "appearance", "language", "stickers"]
 
 func directScreen(id) = contains(directSections, id) ? find(keys(sections), screen => sections[screen] == id) : nil
 
 func accountProfileRow() = accountInfoLayout == 1 ? "myAccount" : "stories"
+func parentSection() = first(keys(subpages), section => contains(subpages[section], destination.screen)) ?? ""
 func selectedSection() = destination.ownProfile ? accountProfileRow() : destination.businessChat ? "business"
-    : (sections[destination.screen] ?? (startsWith(destination.screen, "business.") ? "business" : ""))
+    : (sections[destination.screen] ?? (startsWith(destination.screen, "business.") ? "business" : parentSection()))
 
 
 func statusImage(peer, big) {

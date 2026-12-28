@@ -1,12 +1,4 @@
-import Foundation
-import InlineStickerLayer
-import XCTest
-import LoomCore
-import LoomUI
-import Postbox
 import TelegramCore
-import TelegramTheme
-import Colors
 @testable import ChatUI
 import LoomCompiler
 

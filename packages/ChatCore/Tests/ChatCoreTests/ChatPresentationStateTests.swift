@@ -82,7 +82,7 @@ final class ChatPresentationStateTests: XCTestCase {
         let state = initial(.preview).updatedHistory(count: 10, keyboard: nil).updatingHeader { $0.canPinMessage = true }
         XCTAssertEqual(state.state, .block("")); XCTAssertNil(state.withUpdatedSelectedMessage(first).selectionState)
         let selected = state.withSelectedMessages([first, first, second])
-        XCTAssertEqual(selected.state, .selecting); XCTAssertEqual(selected.selectionState?.selectedIds, [first, second])
+        XCTAssertEqual(selected.state, .selecting); XCTAssertEqual(selected.selectionState, .init(selectedIds: [first, second], lastSelectedId: first))
         XCTAssertEqual(selected.withRemovedSelectedMessage(first).selectionState?.selectedIds, [second])
         XCTAssertEqual(selected.withToggledSelectedMessage(second).selectionState?.selectedIds, [first])
         XCTAssertEqual(selected.withoutSelectionState(), state); XCTAssertEqual(selected.historyCount, 10); XCTAssertTrue(selected.canPinMessage); XCTAssertNil(state.selectionState)

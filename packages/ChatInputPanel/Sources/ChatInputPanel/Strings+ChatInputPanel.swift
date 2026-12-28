@@ -10,10 +10,7 @@ enum L {
         static var inputDictationStart: String { Localization.translate(key: "Chat.Input.Dictation.Start", hash: 0xc8767caf6fe68df9) }
         static func inputStateContainersAddedToChatsConfirmation(_ p1: String) -> String { Localization.translate(key: "Chat.InputStateContainers.AddedToChatsConfirmation", hash: 0x03743cbd984c381c, [p1]) }
         static func inputStateContainersAddedToNewsConfirmation(_ p1: String) -> String { Localization.translate(key: "Chat.InputStateContainers.AddedToNewsConfirmation", hash: 0x1cb74e19a1cdba97, [p1]) }
-        static func inputStateContainersRemovedFromChatsConfirmation(_ p1: String) -> String { Localization.translate(key: "Chat.InputStateContainers.RemovedFromChatsConfirmation", hash: 0x0155fcdee5c63da2, [p1]) }
         static func inputStateContainersRemovedFromNewsConfirmation(_ p1: String) -> String { Localization.translate(key: "Chat.InputStateContainers.RemovedFromNewsConfirmation", hash: 0xf6fa786931fd9015, [p1]) }
-        static var sendJoinRequestInfo: String { Localization.translate(key: "Chat.SendJoinRequest.Info", hash: 0xbe135cb1ad6ff0c0) }
-        static var sendJoinRequestTitle: String { Localization.translate(key: "Chat.SendJoinRequest.Title", hash: 0x3e8ddea15bbaa7dc) }
     }
 
     enum chatInput {

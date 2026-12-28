@@ -16,6 +16,7 @@ meta buttonEnabled = "canConfirm"
 meta buttonState = "buttonState"
 meta returnKey = "returnPressed"
 meta ready = "ready"
+meta holdsInput = true
 
 import amounts from "telegram:amounts"
 import "./feature.shared.loom"
@@ -62,6 +63,8 @@ state searchBlur = nil
 state tokenText = ""
 state folderId = 0
 state destinations = []
+state listTop = 0
+state returnTop = 0
 state tokens = []
 state pickedIds = [:]
 state failedTokenIds = []
@@ -183,7 +186,8 @@ on cancelPending() {
 on pushDest(kind, peerId, title, monoforum) {
     emit("cancelPending")
     paneMotion = "forward"
-    destinations.append(["kind": kind, "peerId": peerId, "title": title, "monoforum": monoforum])
+    destinations.append(["kind": kind, "peerId": peerId, "title": title, "monoforum": monoforum, "top": listTop, "search": searchText, "tokenSearch": tokenText])
+    returnTop = 0
     share.navigated(kind)
     emit("clearSearch")
 }
@@ -192,9 +196,14 @@ on popDest() {
     if count(destinations) > 0 {
         emit("cancelPending")
         paneMotion = "back"
+        let left = last(destinations)
         destinations = slice(destinations, 0, count(destinations) - 1)
         share.navigated("back")
-        emit("clearSearch")
+        highlighted = ""
+        searchText = left.search
+        tokenText = left.tokenSearch
+        returnTop = left.top
+        applySearchQuery(tokenText != "" ? tokenText : searchText)
     }
 }
 
@@ -640,7 +649,7 @@ Surface(role: .card) { VStack(spacing: 0) {
 
     ZStack(alignment: .topLeading) {
         for pane in [paneKey()] key pane {
-            ScrollView {
+            ScrollView(offset: $listTop) {
                 if items.ready && count(listRows()) == 0 {
                     VStack(spacing: 8) {
                         Spacer()
@@ -654,6 +663,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                     }
                 }
             }.fillWidth().fillHeight().transition(paneTransition()).id("listScroll").onChange(of: query) { scroll.to("listScroll", "top", false) }
+                .onAppear { if returnTop > 0 && paneScope() == destinationScope() { scroll.toOffset("listScroll", returnTop, false); returnTop = 0 } }
         }
     }.fillWidth().grow().clip().id("listPane")
 

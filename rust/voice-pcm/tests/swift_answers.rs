@@ -2,6 +2,24 @@
 use telegram_voice_pcm::*;
 
 #[test]
+fn equal_rate_byte_packets_share_the_pending_sample() {
+    use telegram_voice_pcm::{LinearResampler, pcm16_bytes, pcm16_samples};
+    for rate in [-1, 0, 1, 16_000, 48_000, i64::from(i32::MAX) + 1] {
+        let mut actual = LinearResampler::new(rate, rate);
+        let mut reference = LinearResampler::new(rate, rate);
+        for n in 0..40 {
+            let bytes: Vec<_> = (0..n).map(|x| (x * 137 + n) as u8).collect();
+            let expected = reference.resample(&pcm16_samples(&bytes));
+            if n % 5 == 0 {
+                assert_eq!(actual.resample(&pcm16_samples(&bytes)), expected);
+            } else {
+                assert_eq!(actual.resample_bytes(&bytes), pcm16_bytes(&expected));
+            }
+        }
+    }
+}
+
+#[test]
 fn upsampler_draws_lines_between_neighbours_across_calls() {
     let mut up = Upsampler::new(16_000).unwrap();
     assert_eq!(up.resample(&pcm16_bytes(&[0, 30])), pcm16_bytes(&[0, 10, 20]));
@@ -11,6 +29,22 @@ fn upsampler_draws_lines_between_neighbours_across_calls() {
     let mut half = Upsampler::new(24_000).unwrap();
     assert_eq!(half.resample(&pcm16_bytes(&[-3, 0])), pcm16_bytes(&[-3, -1]));
     assert!(Upsampler::new(44_100).is_none());
+}
+
+#[test]
+fn keeping_the_full_waveform_still_resets_the_partial_peak() {
+    use telegram_voice_pcm::WaveformMeter;
+    let mut meter = WaveformMeter {
+        samples: vec![4, 3, 2, 1], peak: 12, peak_count: 7, mic_level_peak: 20, mic_level_peak_count: 8,
+    };
+    meter.trim(-0.2, 1.2);
+    assert_eq!(meter.samples, [4, 3, 2, 1]);
+    assert_eq!((meter.peak, meter.peak_count), (0, 0));
+    assert_eq!((meter.mic_level_peak, meter.mic_level_peak_count), (20, 8));
+    meter.trim(0.25, 0.75);
+    assert_eq!(meter.samples, [3, 2]);
+    meter.trim(1.0, 0.0);
+    assert!(meter.samples.is_empty());
 }
 
 #[test]
@@ -60,6 +94,27 @@ fn aligned_samples_keep_the_same_delay_at_every_packet_boundary() {
             got.extend(converter.resample(&[]));
             got.extend(converter.resample(&source[split..]));
             assert_eq!(got, expected, "{step} {split}");
+        }
+    }
+}
+
+#[test]
+fn waveform_peaks_follow_floor_boundaries() {
+    use telegram_voice_pcm::{display_waveform, pcm16_samples};
+    let data: Vec<i16> = (0..131).map(|i| (i * 7891) as i16).collect();
+    for n in 1..=data.len() {
+        for count in 1..=n + 2 {
+            let bins = count.min(n);
+            let peaks: Vec<_> = (0..bins).map(|i| {
+                data[i * n / bins..(i + 1) * n / bins].iter().copied().fold(0, i16::max)
+            }).collect();
+            let result = display_waveform(&data[..n], count as i64);
+            if peaks.iter().all(|&p| p == 0) {
+                assert!(result.is_none());
+            } else {
+                let (bytes, limit) = result.unwrap();
+                assert_eq!(pcm16_samples(&bytes), peaks.iter().map(|p| (*p).min(limit as i16)).collect::<Vec<_>>());
+            }
         }
     }
 }

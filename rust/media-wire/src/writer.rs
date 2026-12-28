@@ -24,6 +24,9 @@ impl Command<'_> {
         let large = match self {
             Command::Supply { bytes, .. } => bytes.map_or(0, <[u8]>::len),
             Command::Write { bytes, .. } => bytes.len(),
+            Command::Read { released, .. }
+            | Command::Seek { released, .. }
+            | Command::Release { frames: released, .. } => std::mem::size_of_val(released.as_slice()),
             _ => 0,
         };
         let mut out = Vec::with_capacity(large.saturating_add(64));

@@ -1,5 +1,3 @@
-import TelegramRust
-
 public struct FocusRect: Hashable, Codable {
     public var minPx: Px
     public var maxPx: Px
@@ -29,62 +27,5 @@ public enum Placement: Hashable, Codable {
         case .top(let k, _), .bottom(let k, _), .center(let k), .rect(let k, _), .minimalVisible(let k), .keep(let k):
             return k
         }
-    }
-}
-
-enum EdgeClamp: UInt8, Hashable {
-    case newest
-    case oldest
-}
-
-struct PlacementFrame: Hashable {
-    var lines: Lines
-    var offsetPx: Px
-    var bottomSlackPx: Px
-    var pin: PinTarget
-    var scanLimit: Int
-}
-
-struct PlacementResult: Hashable {
-    var offsetPx: Px
-    var landing: Anchor?
-    var clamp: EdgeClamp?
-}
-
-extension RowGeometry {
-    func scrollRange(in frame: PlacementFrame) -> ClosedRange<Px> {
-        var input: [UInt64] = [15]
-        PositionCodec.appendPlacementFrame(frame, to: &input)
-        var out: [UInt64] = [0, 0]
-        _ = telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 16)
-        return Int64(bitPattern: out[0])...Int64(bitPattern: out[1])
-    }
-
-    func pinOffset(in frame: PlacementFrame) -> Px {
-        var input: [UInt64] = [16]
-        PositionCodec.appendPlacementFrame(frame, to: &input)
-        var out: [UInt64] = [0]
-        _ = telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 8)
-        return Int64(bitPattern: out[0])
-    }
-
-    func solve(_ anchor: Anchor, lines: Lines) -> Px? {
-        var input: [UInt64] = [17]
-        PositionCodec.appendAnchor(anchor, to: &input)
-        PositionCodec.appendLines(lines, to: &input)
-        var out: [UInt64] = [0, 0]
-        guard telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 16) == TELEGRAM_RUST_DONE, out[0] != 0 else { return nil }
-        return Int64(bitPattern: out[1])
-    }
-
-    func place(_ placement: Placement, in frame: PlacementFrame) -> PlacementResult? {
-        var input: [UInt64] = [19]
-        PositionCodec.appendPlacement(placement, to: &input)
-        PositionCodec.appendPlacementFrame(frame, to: &input)
-        var out: [UInt64] = [0, 0, 0, 0, 0, 0, 0, 0]
-        guard telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 64) == TELEGRAM_RUST_DONE, out[0] != 0 else { return nil }
-        let landing = out[2] != 0 ? PositionCodec.decodeAnchor(out, at: 3) : nil
-        let clamp: EdgeClamp? = switch out[7] { case 1: .newest; case 2: .oldest; default: nil }
-        return PlacementResult(offsetPx: Int64(bitPattern: out[1]), landing: landing, clamp: clamp)
     }
 }

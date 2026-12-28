@@ -181,14 +181,6 @@ final class WindowsFilePanelsTests: XCTestCase {
     }
 }
 
-func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> String = { _ in "chosen" }) -> String {
-    switch result {
-    case let .chosen(chosen): return value(chosen)
-    case .cancelled: return "cancelled"
-    case .failed: return "failed"
-    }
-}
-
 final class FakeWindow: WindowsParentWindow {
     let windowHandle: UInt64
     private let closes = Listeners<() -> Void>()
