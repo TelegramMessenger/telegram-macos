@@ -176,11 +176,8 @@ public final class LoomPopoverHandle {
         Self.swallowPress = LoomView.input.monitor(Set(kinds.values.joined())) { next in
             let same = own.contains(next.eventKind)
             let drag = [.primaryDragged, .secondaryDragged, .otherDragged].contains(next.eventKind)
-            let up = [.primaryUp, .secondaryUp, .otherUp].contains(next.eventKind)
-            let swallows = same && (drag || up)
-            let ends = same && !drag
-            if ends { Self.swallowPress = nil }
-            return swallows
+            if same && !drag { Self.swallowPress = nil }
+            return same && (drag || [.primaryUp, .secondaryUp, .otherUp].contains(next.eventKind))
         }
     }
 
@@ -201,7 +198,7 @@ public final class LoomPopoverHandle {
 
     public func close(animated: Bool = true, givingBack: Bool = true) {
         guard let controller else { return }
-        let holds = givingBack && window?.hasFocus(in: controller.view) == true
+        let holds = givingBack && window.map { $0.hasFocus(in: controller.view) || $0.contentHost.map($0.hasFocus) != true } == true
         self.controller = nil
         let fade = animated && isShown && !Platform.current.accessibility.reduceMotion
         isShown = false

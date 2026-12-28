@@ -29,12 +29,15 @@ final class LoomFocusStateTests: XCTestCase {
     func testAClosedPanelGivesTheKeyboardBackToTheFieldThatHadIt() throws {
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { LoomPopovers.closeAll(in: window); window.close() }
-        let loom = try XCTUnwrap(screen(fields, in: window).loomView), panel = try screen(fields)
+        let loom = try XCTUnwrap(screen(fields, in: window).loomView)
         XCTAssertTrue(loom.focusField(id: "second"))
-        let field = window.focusTarget, popover = try XCTUnwrap(LoomPopovers.show(panel, in: loom, element: "first", isStatic: true))
-        XCTAssertTrue(try XCTUnwrap(panel.loomView).focusField(id: "first"))
-        popover.close(animated: false)
-        XCTAssertTrue(window.focusTarget === field)
+        let field = window.focusTarget
+        for dropped in [false, true] {
+            let panel = try screen(fields), popover = try XCTUnwrap(LoomPopovers.show(panel, in: loom, element: "first", isStatic: true))
+            XCTAssertTrue(try XCTUnwrap(panel.loomView).focusField(id: "first") && (!dropped || window.makeFirstResponder(nil)))
+            popover.close(animated: false)
+            XCTAssertTrue(window.focusTarget === field, "focus dropped in the panel: \(dropped)")
+        }
     }
 
     func testAClickBesideTheFieldsKeepsTheKeyboardInTheLastField() throws {
