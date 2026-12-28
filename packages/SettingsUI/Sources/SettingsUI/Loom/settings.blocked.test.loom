@@ -19,6 +19,18 @@ test "the minus button of a blocked user is found by its row and named for them"
     expectCall("blockedPeers.unblock", count: 1)
 }
 
+test "clearing the blocked list leaves edit mode" {
+    scenario("editing")
+    set(data: ["ids": [], "loading": false, "canLoadMore": false, "total": 0, "peers": []])
+    handle("change", args: ["data"])
+    expect(!editing)
+    expect(bar[0].hidden && bar[0].title == "Navigation.Edit")
+    set(data: ["ids": ["7"], "loading": false, "canLoadMore": false, "total": 1, "peers": [["id": "7", "title": "Ann"]]])
+    handle("change", args: ["data"])
+    expect(!editing && !bar[0].hidden && bar[0].title == "Navigation.Edit")
+    expect(!element("remove:7").exists)
+}
+
 test "failure restores the row" {
     scenario("failure")
     handle("remove", args: ["42"])
