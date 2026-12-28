@@ -567,7 +567,7 @@ public enum AppLibrary {
         }
         accountAction("navigate.support") { context, _, _ in
             _ = pendingToast(context.engine.peers.supportPeerId() |> take(1), for: context.window).start(next: { peerId in
-                if let peerId { context.pushChat(peerId) }
+                if let peerId { context.pushChat(peerId) } else { LoomAppUI.info(L.unscoped.unknownError, for: context.window) }
             })
         }
         accountAction("navigate.editSavedTag") { context, args, call in

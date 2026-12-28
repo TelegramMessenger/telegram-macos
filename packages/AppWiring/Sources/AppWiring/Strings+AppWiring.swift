@@ -181,6 +181,7 @@ enum L {
 
     enum recentSessions {
         static var confirmTerminateOthers: String { Localization.translate(key: "RecentSessions.Confirm.TerminateOthers", hash: 0xced748b0d394fdf9) }
+        static var errorFreshReset: String { Localization.translate(key: "RecentSessions.Error.FreshReset", hash: 0x14e13baab8212a7d) }
     }
 
     enum requestJoin {
