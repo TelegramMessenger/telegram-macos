@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import TelegramEngineBackend
 import XCTest
@@ -20,20 +19,20 @@ final class CommunityMemberCountsTests: XCTestCase {
         XCTAssertEqual(requests.next(community, peers: known([channel(1, .left), channel(2, .left)])), [id(1)])
     }
 
-    private func id(_ value: Int64) -> PeerId {
-        PeerId(namespace: value == 6 ? Namespaces.Peer.CloudGroup : Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(value))
+    private func id(_ value: Int64) -> EnginePeer.Id {
+        EnginePeer.Id(namespace: value == 6 ? Namespaces.Peer.CloudGroup : Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(value))
     }
 
-    private func channel(_ value: Int64, _ status: TelegramChannelParticipationStatus, address: String? = nil) -> Peer {
-        PickerPeers.channel(value, "Group", group: true, membership: status, username: address)
+    private func channel(_ value: Int64, _ status: TelegramChannelParticipationStatus, address: String? = nil) -> EnginePeer {
+        .channel(PickerPeers.channel(value, "Group", group: true, membership: status, username: address))
     }
 
-    private func group(_ value: Int64) -> Peer {
-        PickerPeers.group(value, "Group")
+    private func group(_ value: Int64) -> EnginePeer {
+        .legacyGroup(PickerPeers.group(value, "Group"))
     }
 
-    private func known(_ peers: [Peer]) -> [PeerId: EnginePeer] {
-        Dictionary(uniqueKeysWithValues: peers.map { ($0.id, EnginePeer($0)) })
+    private func known(_ peers: [EnginePeer]) -> [EnginePeer.Id: EnginePeer] {
+        Dictionary(uniqueKeysWithValues: peers.map { ($0.id, $0) })
     }
 
     private func data(_ links: [(Int64, Bool)]) -> CachedCommunityData {
