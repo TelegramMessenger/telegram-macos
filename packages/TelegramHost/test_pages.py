@@ -836,7 +836,7 @@ class PageSelectionTests(unittest.TestCase):
 
     def test_only_keeps_all_valid_requests(self):
         for click in (False, True):
-            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"]):
+            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"], ["chat.screen", "chat.screen"]):
                 with self.subTest(click=click, ids=ids):
                     status, visited, errors = self.survey(ids, click)
                     self.assertEqual(status, 0)

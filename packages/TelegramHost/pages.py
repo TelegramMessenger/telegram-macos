@@ -547,10 +547,11 @@ def main():
     program = (options.program or default_program()).resolve()
     pages = registry(program.parent)
     if options.only:
-        unknown = sorted(set(options.only) - pages.keys())
+        selected = set(options.only)
+        unknown = sorted(selected - pages.keys())
         if unknown:
             parser.error(f"unknown page: {', '.join(unknown)}")
-        pages = {name: page for name, page in pages.items() if name in options.only}
+        pages = {name: page for name, page in pages.items() if name in selected}
     if not pages:
         sys.exit("There are no pages beside the program")
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
