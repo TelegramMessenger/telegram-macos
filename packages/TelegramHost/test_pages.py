@@ -953,6 +953,11 @@ final class Host {
         self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")
         self.assertEqual(pages.clean("/tmp/" + "a" * 32000 + "/B.swift failed"), "B.swift failed")
 
+    def test_a_link_in_the_log_keeps_its_scheme_and_its_slashes(self):
+        self.assertEqual(pages.clean("retry https://api.telegram.org/bot1/getMe failed"), "retry https://api.telegram.org/bot1/getMe failed")
+        self.assertEqual(pages.clean("open file:///tmp/x/y.plist failed"), "open file:///tmp/x/y.plist failed")
+        self.assertEqual(pages.clean("at https://example.com and /tmp/a/b.swift"), "at https://example.com and b.swift")
+
     def test_only_the_diagnostics_used_by_the_reports_are_kept(self):
         warnings = [f"warning {n:04}" for n in reversed(range(1000))]
         events = ["page-opens sample", "page-press", "libEGL error", "write failed", *warnings, "z error",
