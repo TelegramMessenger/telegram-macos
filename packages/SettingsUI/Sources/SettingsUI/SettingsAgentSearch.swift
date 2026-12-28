@@ -31,7 +31,13 @@ public enum SettingsAgentSearch {
         let item = data.catalog[position]
         guard item.id.index == id else { return call.reply() }
         context.engine.addRecentSettingsSearchItem(item.id)
-        if let load = item.load { return call.complete(load(context), value: { $0 }) }
+        if let load = item.load {
+            call.waiveTimeout()
+            let request = (load(context) |> deliverOnMainQueue).start(next: { call.reply($0) }, completed: { call.reply() })
+            call.onCancel { request.dispose() }
+            data.searchRequest.set(ActionDisposable { request.dispose(); call.reply() })
+            return
+        }
         item.open(context, context.bindings.rootNavigation()) { presentSettingsSearchController($0, context: context) }
         call.reply()
     }
@@ -64,7 +70,11 @@ public enum SettingsAgentSearch {
                 guard let item = items.first(where: { $0.id.index == id }), opensScreen(item.id) else {
                     return false
                 }
-                item.open(context, context.bindings.rootNavigation()) { presentSettingsSearchController($0, context: context) }
+                if let load = item.load {
+                    _ = load(context).start()
+                } else {
+                    item.open(context, context.bindings.rootNavigation()) { presentSettingsSearchController($0, context: context) }
+                }
                 return true
             }
     }
