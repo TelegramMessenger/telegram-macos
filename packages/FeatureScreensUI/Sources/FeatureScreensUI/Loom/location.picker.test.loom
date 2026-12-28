@@ -512,3 +512,20 @@ test "the drawn pin and the sampled coordinate stay at the center of the visible
     set(mode: "expanded")
     expect(element("map").frame.height == 50 && pinBase() + pinShift() + 68 == 25)
 }
+
+test "Down and Return choose a found place, and not one of an older search" {
+    set(mode: "expanded", venues: ["loading": false, "query": "cafe", "items": []],
+        venueRows: [["id": "a", "message": "mapLocation", "title": "A", "color": "#008df2"], ["id": "b", "message": "mapLocation", "title": "B", "color": "#008df2"]])
+    focus("search")
+    set(query: "tea")
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["return", [], false])
+    expectCall("locationPicker.confirm", count: 0)
+    set(query: "cafe")
+    expect(count(resultIds()) == 2)
+    handle("key", args: ["down", [], false])
+    expect(mark.id == "a")
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["return", [], false])
+    expectCall("locationPicker.confirm", args: ["confirmed", "b"], count: 1)
+}
