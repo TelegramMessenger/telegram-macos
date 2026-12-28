@@ -1084,7 +1084,6 @@ private final class StoryCreationSession {
         update(buildState())
         return { [weak self] in
             self?.subscriber = nil
-            self?.cleanup()
         }
     }
 
