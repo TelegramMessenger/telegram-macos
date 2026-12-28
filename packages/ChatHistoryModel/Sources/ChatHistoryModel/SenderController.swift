@@ -88,18 +88,15 @@ public enum Sender {
         let emojiText = input.inputText.fixed
         var input = preparedText(input)
         var mediaReference: AnyMediaReference? = nil
-        
-        
         if context.appConfiguration.diceEmojis?.contains(input.inputText) == true, peerId.namespace != Namespaces.Peer.SecretChat {
             mediaReference = AnyMediaReference.standalone(media: TelegramMediaDice(emoji: input.inputText, value: nil))
             input = ChatTextInputState(inputText: "")
         }
-        
-        if let media = mediaPreview, !disablePreview {
-            mediaReference = AnyMediaReference.standalone(media: media)
-        }
+        if let media = mediaPreview, !disablePreview { mediaReference = AnyMediaReference.standalone(media: media) }
 
-        let mapped = outgoingParts(input).compactMap { subState -> EnqueueMessage? in
+        let parts = outgoingParts(input), linked = parts.firstIndex { $0.messageTextEntities([.Url]).contains { if case .TextUrl = $0.type { true } else { $0.type == .Url } } } ?? 0
+        let mapped = parts.enumerated().compactMap { index, subState -> EnqueueMessage? in
+            let mediaReference = index == linked ? mediaReference : nil
             guard !subState.inputText.isEmpty || mediaReference != nil else { return nil }
             var attributes: [MessageAttribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, effect: messageEffect, suggestPost: suggestPost, paidStars: sendPaidMessageStars)
             if disablePreview {
@@ -110,21 +107,14 @@ public enum Sender {
         }
 
         func observe(_ signal: Signal<[MessageId?], NoError>) -> Signal<[MessageId?], NoError> {
-            guard let observedResult else { return signal }
-            let expectedCount = mapped.count
-            return signal |> map { ids in
-                observedResult(expectedCount, ids)
-                return ids
-            }
+            signal |> beforeNext { observedResult?(mapped.count, $0) }
         }
 
         if let customChatContents {
             return observe(customChatContents.enqueueMessages(messages: mapped))
         }
         guard !mapped.isEmpty else {
-            DispatchQueue.main.async {
-                emptyHandler?()
-            }
+            DispatchQueue.main.async { emptyHandler?() }
             return .complete()
         }
 
