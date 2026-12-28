@@ -156,7 +156,7 @@ extension StoryChromeView {
             captionText.unregister(id)
             return .list([])
         }
-        return .list([LoomHostText.span(id: id, generation: captionText.register(id, layout.withPaletteIdentity(view.theme.identity)), text: text)])
+        return .list([LoomHostText.span(id: id, generation: captionText.register(id, layout.withFixedColors()), text: text)])
     }
 
     private func applyCaptionContentFilter() {
