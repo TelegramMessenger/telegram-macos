@@ -24,6 +24,15 @@ func setPlayingRate(_ rate: Double, for controller: APController) {
     controller.baseRate = effectivePlayingRate(for: controller)
 }
 
+extension APController {
+    func openCurrentMessage() {
+        guard case let .song(message)? = currentSong?.entry else { return }
+        context.whereShown {
+            $0.openChat(.peer(message.id.peerId), focus: .init(messageId: message.id), reuse: .focus(.center(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: 0)))
+        }
+    }
+}
+
 struct AudioPlaybackFacts: LoomEncodableRecord { let track: AudioTrackFacts, timeline: AudioTimelineFacts, animated: Bool }
 
 struct AudioTrackFacts: Encodable {
