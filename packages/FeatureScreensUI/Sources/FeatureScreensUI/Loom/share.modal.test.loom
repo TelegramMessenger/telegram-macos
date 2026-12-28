@@ -362,14 +362,29 @@ test "formatting a supplied comment asks before closing until the formatting is 
     expectCall("ui.done", args: [false], count: 1)
 }
 
+test "a reply opens one chat without offering Select or a comment" {
+    set(multipleSelection: false, mutableSelection: false)
+    menu("peer:400")
+    expectCall("ui.menu", count: 0)
+    handle("rowMenu", args: ["peer:400"])
+    expect(!multipleSelection && count(tokens) == 0)
+    expect(!element("comment").exists && !element("sendButton").exists)
+    tap("peer:300")
+    expectCall("share.selectRecipient", args: ["recipientDone", "300", "", "", [], "rowAction"], count: 1)
+}
+
 test "a forward sends to the chat that is tapped, and Select starts a choice of several with a comment" {
     set(isForward: true, multipleSelection: false)
     expect(!element("heading").exists || element("peer:400").frame.height == 56)
     tap("peer:400")
     expectCall("share.selectRecipient", count: 1)
     set(submitting: false)
+    menu("peer:400")
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Select", "id": "peer:400", "icon": "menu_select_messages"]]], count: 1)
     handle("rowMenu", args: ["peer:400"])
     expect(multipleSelection && count(tokens) == 1 && tokens[0].id == "400")
+    tap("peer:300")
+    expect(count(tokens) == 2 && tokens[1].id == "300")
     expect(element("comment").exists && element("sendButton").exists)
 }
 

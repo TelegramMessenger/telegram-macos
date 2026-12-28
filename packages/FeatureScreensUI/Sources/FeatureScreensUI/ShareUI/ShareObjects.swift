@@ -455,6 +455,7 @@ public final class ReplyForwardMessageObject: ShareObject {
 
     public override var messagesCount: Int { 1 }
     public override var multipleSelection: Bool { false }
+    public override var mutableSelection: Bool { false }
     public override func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? { peer.id == context.peerId ? nil : presence?.status }
     public override func possibilityPerformTo(_ peer: Peer) -> Bool { peer.id.namespace != Namespaces.Peer.SecretChat && !excludePeerIds.contains(peer.id) && peer.canSendAnyMessage() }
 
@@ -463,8 +464,7 @@ public final class ReplyForwardMessageObject: ShareObject {
         return openReply(to: peerId, threadId: threadId, origin: nil) |> ignoreValues |> castError(String.self)
     }
     func openReply(to peerId: PeerId, threadId: Int64?, origin: AnalyticsContext?) -> Signal<Bool, NoError> {
-        let context = self.context, subject = self.subject
-        return context.engine.storedPeer(peerId) |> deliverOnMainQueue |> mapToSignal { peer in
+        return context.engine.storedPeer(peerId) |> deliverOnMainQueue |> mapToSignal { [context, subject] peer in
             guard let peer else { return .single(false) }
             if threadId == nil, let chat = chatSession(context.bindings.rootNavigation().controller)?.chatInteraction, chat.chatLocation == .peer(peerId) {
                 chat.update { $0.withoutSelectionState().updatedInterfaceState { $0.withUpdatedReplyMessageId(subject) } }

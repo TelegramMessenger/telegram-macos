@@ -131,7 +131,7 @@ final class ShareBehaviorTests: XCTestCase {
         let msg = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: broadcast.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: broadcast, text: "hi", attributes: [], media: [], peers: SimpleDictionary([broadcast.id: broadcast]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let msgObj = ShareMessageObject(context, msg), replyObj = ReplyForwardMessageObject(context, message: msg, subject: EngineMessageReplySubject(messageId: msg.id, quote: nil, innerSubject: nil))
         XCTAssertTrue(msgObj.link == "https://t.me/news/42" && msgObj.hasLink && msgObj.messagesCount == 1 && shareAIContent(msgObj) == .messages([msg.id]))
-        XCTAssertTrue(!replyObj.multipleSelection && replyObj.messagesCount == 1 && !replyObj.possibilityPerformTo(sc) && replyObj.possibilityPerformTo(u))
+        XCTAssertTrue(!replyObj.multipleSelection && !replyObj.mutableSelection && replyObj.messagesCount == 1 && !replyObj.possibilityPerformTo(sc) && replyObj.possibilityPerformTo(u))
     }
 
     func testChatsAreOfferedByWhatTheyAccept() {
