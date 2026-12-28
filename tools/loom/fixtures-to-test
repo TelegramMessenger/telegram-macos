@@ -175,7 +175,7 @@ def render(cases, prefix, per_test, tolerance):
 
 
 def generated_block(prefix):
-    return re.compile(r'test "' + re.escape(prefix) + r' fixtures \d+" \{\n(?:    .*\n)*\}(?:\n\n?|\Z)')
+    return re.compile(r'^test "' + re.escape(prefix) + r' fixtures \d+" \{\n(?:    .*\n)*\}(?:\n\n?|\Z)', re.MULTILINE)
 
 
 def write(path, text, prefix):
@@ -246,6 +246,8 @@ def main():
             raise FixtureError("--per-test must be at least 1")
         if options.tolerance is not None and not options.tolerance >= 0:
             raise FixtureError("--tolerance must be a non-negative number")
+        if options.check and not options.out:
+            raise FixtureError("--check requires --out")
         cases, skipped = read_cases(options.inputs)
         if not cases:
             raise FixtureError("no cases: each case is a JSON line {\"fn\": \"name\", \"args\": [...], \"result\": ...}")
