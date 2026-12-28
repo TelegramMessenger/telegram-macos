@@ -1,4 +1,7 @@
+import ChatCore
 import ChatHistoryModel
+import InputDataUI
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -25,5 +28,25 @@ final class SenderWiringTests: WiringTestCase {
         }
         XCTAssertEqual(authors(sendingAs: sender), [sender, sender, sender])
         XCTAssertEqual(authors(sendingAs: nil), [context.peerId, context.peerId, context.peerId])
+    }
+
+    func testAMessageToAChatThatIsBeingDeletedStays() throws {
+        let context = try account(), friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(13)), present = LoomAsk.presentProvider
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(.record(LoomRecord(["button": .string("ok")]))) }
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([wiringUser(context.peerId, "Me"), wiringUser(friend, "Ada")]) { $1 } }.start()
+        var removed: Set<PeerId> = [], ids: [MessageId?] = [], kept: [Bool] = []
+        let watching = PendingChatRemovals.get(context).hiddenPeerIds.start(next: { removed = $0 })
+        defer { (LoomAsk.presentProvider, _) = (present, watching.dispose()) }
+        func send(_ text: String, count: Int) {
+            _ = (Sender.enqueue(input: .init(inputText: text), context: context, peerId: friend, replyId: nil, threadId: nil) |> deliverOnMainQueue).start(next: { ids += $0 })
+            waitUntil("The message is queued") { ids.count == count }
+        }
+        send("before", count: 1)
+        _ = removeChatInteractively(context: context, peerId: friend).start()
+        waitUntil("The deletion waits") { removed == [friend] }
+        send("after", count: 2)
+        XCTAssertTrue(removed.isEmpty)
+        _ = (context.account.postbox.transaction { transaction in ids.map { $0.flatMap(transaction.getMessage) != nil } } |> deliverOnMainQueue).start(next: { kept = $0 })
+        waitUntil("Only the new message stays") { kept == [false, true] }
     }
 }

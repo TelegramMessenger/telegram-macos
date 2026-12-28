@@ -159,10 +159,10 @@ public enum Sender {
 
     public static func enqueue(messages: [EnqueueMessage], context: any AccountContextProtocol, peerId: PeerId, customChatContents: ChatCustomContentsProtocol? = nil) -> Signal<[MessageId?], NoError> {
         if let customChatContents { return customChatContents.enqueueMessages(messages: messages) }
-        return context.account.postbox.transaction { transaction in
-            let sendAs = (transaction.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.sendAsPeerId
-            return messages.map { message in message.withUpdatedAttributes { $0 + (sendAs.map { [SendAsMessageAttribute(peerId: $0)] } ?? []) } }
-        } |> mapToSignal { enqueueMessages(account: context.account, peerId: peerId, messages: $0) }
+        return Signal<Void, NoError>.single(()) |> deliverOnMainQueue |> mapToSignal {
+            PendingChatRemovals.get(context).clearBeforeSending(to: peerId)
+            return context.account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.sendAsPeerId.map { [SendAsMessageAttribute(peerId: $0)] } ?? [] }
+        } |> mapToSignal { sendAs in enqueueMessages(account: context.account, peerId: peerId, messages: messages.map { $0.withUpdatedAttributes { $0 + sendAs } }) }
     }
     
     public struct PreparedImage {
@@ -368,22 +368,12 @@ public enum Sender {
     }
     
     public static func forwardMessages(messageIds:[MessageId], context: any AccountContextProtocol, peerId:PeerId, threadId: Int64?, hideNames: Bool = false, hideCaptions: Bool = false, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, sendPaidMessageStars: StarsAmount? = nil) -> Signal<[MessageId?], NoError> {
-        
-        var fwdMessages:[EnqueueMessage] = []
-        
-        let sorted = messageIds.sorted(by: >)
-        
         var attributes = deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, paidStars: sendPaidMessageStars)
         if hideNames || hideCaptions {
             attributes.append(ForwardOptionsMessageAttribute(hideNames: hideNames || hideCaptions, hideCaptions: hideCaptions))
         }
-        
-        let threadId: Int64? = threadId
-
-        for msgId in sorted {
-            fwdMessages.append(EnqueueMessage.forward(source: msgId, threadId: threadId, grouping: messageIds.count > 1 ? .auto : .none, attributes: attributes, correlationId: nil))
-        }
-        return enqueue(messages: fwdMessages.reversed(), context: context, peerId: peerId)
+        let messages = messageIds.sorted().map { EnqueueMessage.forward(source: $0, threadId: threadId, grouping: messageIds.count > 1 ? .auto : .none, attributes: attributes, correlationId: nil) }
+        return enqueue(messages: messages, context: context, peerId: peerId)
     }
     
     public static func shareContact(context: any AccountContextProtocol, peerId:PeerId, media:Media, replyId: EngineMessageReplySubject?, threadId: Int64?, sendPaidMessageStars: StarsAmount? = nil) -> Signal<[MessageId?], NoError>  {
@@ -392,35 +382,16 @@ public enum Sender {
     }
     
     public static func enqueue(media:[MediaSenderContainer], context: any AccountContextProtocol, peerId:PeerId, replyId: EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, query: String? = nil, isSpoiler: Bool = false, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, leadingText: Bool = false, sendPaidMessageStars: StarsAmount? = nil) ->Signal<[MessageId?], NoError> {
-        var senders:[Signal<[MessageId?], NoError>] = []
-        
-        
-       
-        
-        for path in media {
-            
+        let senders = media.map { path in
             var attributes = deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, effect: messageEffect, paidStars: sendPaidMessageStars)
-            
-            if isSpoiler {
-                attributes.append(MediaSpoilerMessageAttribute())
-            }
-            
-            if leadingText {
-                attributes.append(InvertMediaMessageAttribute())
-            }
-
-            
-            if path.isOneTime {
-                attributes.append(AutoremoveTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: 0))
-            }
-            
-            
-            senders.append(generateMedia(for: path, account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> mapToSignal { media, caption -> Signal< [MessageId?], NoError> in
-                let message = EnqueueMessage.message(text: caption, attributes:attributes, inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: replyStoryId, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+            if isSpoiler { attributes.append(MediaSpoilerMessageAttribute()) }
+            if leadingText { attributes.append(InvertMediaMessageAttribute()) }
+            if path.isOneTime { attributes.append(AutoremoveTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: 0)) }
+            return generateMedia(for: path, account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> mapToSignal { [attributes] media, caption -> Signal<[MessageId?], NoError> in
+                let message = EnqueueMessage.message(text: caption, attributes: attributes, inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: replyStoryId, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
                 return enqueue(messages: [message], context: context, peerId: peerId, customChatContents: customChatContents)
-            })
+            }
         }
-        
         return combineLatest(senders) |> deliverOnMainQueue |> map { $0.flatMap { $0 } } |> take(1)
     }
 

@@ -117,10 +117,10 @@ private func removeConfirmedChat(context: any AccountContextProtocol, peer: Peer
 
 private func scheduleChatRemoval(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, deleteGloballyIfPossible: Bool, blockBot: Bool = false) {
     let text = pendingChatRemovalText(peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
-    PendingChatRemovals.get(context).schedule(peerId: peerId, text: text, commit: {
-        if blockBot {
-            _ = context.setBlocked(peerId).start()
-        }
+    PendingChatRemovals.get(context).schedule(peerId: peerId, text: text, clear: peerId.namespace != Namespaces.Peer.CloudUser ? nil : {
+        context.engine.messages.clearHistoryInteractively(peerId: peerId, threadId: nil, type: deleteGloballyIfPossible ? .forEveryone : .forLocalPeer)
+    }, commit: {
+        if blockBot { _ = context.setBlocked(peerId).start() }
         return context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: false, deleteGloballyIfPossible: deleteGloballyIfPossible) |> ignoreValues
     })
 }
