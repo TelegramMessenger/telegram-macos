@@ -92,7 +92,7 @@ final class PictureFilterTests: XCTestCase {
             for sigma in sigmas {
                 let blur = try XCTUnwrap(PictureGaussian(width: width, height: height, sigma: sigma, cost: 1) { _, _ in true })
                 let expected = blur.plainApply(pixel: pixel)
-                let result = blur.apply(pixel: pixel)
+                let result = blur.applyRows { y, line in for x in line.indices { line[x] = pixel(x, y) } }
                 XCTAssertEqual(result.count, expected.count)
                 for i in result.indices where !same(result[i], expected[i]) {
                     XCTFail("Gaussian mismatch \(width)x\(height) sigma \(sigma) at \(i): \(result[i]) != \(expected[i])")

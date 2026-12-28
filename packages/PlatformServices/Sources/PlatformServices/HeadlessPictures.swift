@@ -277,6 +277,7 @@ private func sampleGrid(_ x: CGFloat, _ y: CGFloat, width: Int, height: Int, pix
 
 private final class Picture: PlatformPicture {
     typealias Curves = (image: PlatformImage, inSRGB: Bool, apply: (Float) -> Float)
+    typealias Untouched = (image: PlatformImage, shown: CGRect, origin: CGPoint)
     let extent: CGRect
     private static let maximumNodes = 128
     private static let maximumSide = 16_384
@@ -287,20 +288,23 @@ private final class Picture: PlatformPicture {
     private let image: PlatformImage?
     private let curves: Curves?
     private let encoded: Picture?
+    private let untouched: Untouched?
     let rawDirect: ((PictureSpace) -> [UInt8]?)?
     let direct: ((PictureSpace) -> [UInt8]?)?
 
-    init(_ extent: CGRect, cost: Int = 1, image: PlatformImage? = nil, curves: Curves? = nil, encoded: Picture? = nil, rawDirect: ((PictureSpace) -> [UInt8]?)? = nil, direct: ((PictureSpace) -> [UInt8]?)? = nil, prepare: @escaping (PictureSpace) -> Source?) {
+    init(_ extent: CGRect, cost: Int = 1, image: PlatformImage? = nil, curves: Curves? = nil, encoded: Picture? = nil, untouched: Untouched? = nil, rawDirect: ((PictureSpace) -> [UInt8]?)? = nil, direct: ((PictureSpace) -> [UInt8]?)? = nil, prepare: @escaping (PictureSpace) -> Source?) {
         self.extent = extent
         (self.image, self.curves, self.encoded) = (image, curves, encoded)
         self.cost = min(cost, Self.maximumNodes + 1)
+        self.untouched = cost <= Self.maximumNodes ? untouched : nil
         self.rawDirect = cost <= Self.maximumNodes ? rawDirect : nil
         self.direct = cost <= Self.maximumNodes ? (direct ?? rawDirect) : nil
         self.prepare = cost <= Self.maximumNodes ? prepare : { _ in nil }
     }
 
     convenience init(_ image: PlatformImage) {
-        self.init(NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height)), image: image, curves: (image, false, { $0 }), rawDirect: { space in
+        let extent = NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height))
+        self.init(extent, image: image, curves: (image, false, { $0 }), untouched: (image, extent, .zero), rawDirect: { space in
             guard !space.linear, let bitmap = PictureBitmap(image, space: space), bitmap.conversion == .unchanged else { return nil }
             return bitmap.data
         }) { space in
@@ -351,7 +355,8 @@ private final class Picture: PlatformPicture {
         }
         let isShift = transform.m11 == 1 && transform.m12 == 0 && transform.m21 == 0 && transform.m22 == 1
         let isAligned = isShift && inverse.tX == inverse.tX.rounded() && inverse.tY == inverse.tY.rounded()
-        return Picture(bounds, cost: cost + 1, encoded: isShift ? encoded?.transformed(by: transform) as? Picture : nil, rawDirect: isAligned ? rawDirect : nil, direct: isAligned ? direct : nil) { [extent, cost, image, prepare] space in
+        let moved = isAligned && max(abs(transform.tX), abs(transform.tY)) < 1e9 ? untouched.map { Untouched($0.image, $0.shown.offsetBy(dx: transform.tX, dy: transform.tY), CGPoint(x: $0.origin.x + transform.tX, y: $0.origin.y + transform.tY)) } : nil
+        return Picture(bounds, cost: cost + 1, encoded: isShift ? encoded?.transformed(by: transform) as? Picture : nil, untouched: moved, rawDirect: isAligned ? rawDirect : nil, direct: isAligned ? direct : nil) { [extent, cost, image, prepare] space in
             guard let source = prepare(space).map({ Self.reduced($0, extent, by: transform, cost: cost, image: image, space: space) }) else { return nil }
             let sample = source.sample, row = source.row
             let (m11, m12, m21, m22, tX, tY) = (inverse.m11, inverse.m12, inverse.m21, inverse.m22, inverse.tX, inverse.tY)
@@ -386,7 +391,7 @@ private final class Picture: PlatformPicture {
 
     func cropped(to rect: CGRect) -> PlatformPicture {
         let bounds = extent.clipped(to: rect)
-        return Picture(bounds, cost: cost + 1, encoded: encoded?.cropped(to: rect) as? Picture, direct: NSEqualRects(bounds, extent) ? direct : nil) { [prepare] space in
+        return Picture(bounds, cost: cost + 1, encoded: encoded?.cropped(to: rect) as? Picture, untouched: untouched.map { ($0.image, $0.shown.clipped(to: rect), $0.origin) }, direct: NSEqualRects(bounds, extent) ? direct : nil) { [prepare] space in
             guard let source = prepare(space) else { return nil }
             return Source(row: { first, y, line in
                 let covered = { (i: Int) in bounds.covers(CGPoint(x: first + CGFloat(i) + 0.5, y: y)) }
@@ -402,10 +407,10 @@ private final class Picture: PlatformPicture {
         }
     }
 
-    private func combine(_ other: PlatformPicture, _ blend: @escaping (Ink, Ink) -> Ink) -> Picture {
+    private func combine(_ other: PlatformPicture, untouched: Untouched? = nil, _ blend: @escaping (Ink, Ink) -> Ink) -> Picture {
         let bounds = extent.combined(with: other.extent)
         guard let base = other as? Picture else { return Self.unavailable(bounds) }
-        return Picture(bounds, cost: cost + base.cost + 1) { [prepare] space in
+        return Picture(bounds, cost: cost + base.cost + 1, untouched: untouched) { [prepare] space in
             guard let a = prepare(space), let b = base.prepare(space) else { return nil }
             return Source(row: { first, y, line in
                 var other = [Ink](repeating: .zero, count: line.count)
@@ -417,7 +422,7 @@ private final class Picture: PlatformPicture {
     }
 
     func composited(over base: PlatformPicture) -> PlatformPicture {
-        combine(base) { a, b in a + b * (1 - a.w) }
+        combine(base, untouched: untouched) { a, b in a + b * (1 - a.w) }
     }
 
     private func mapped(inSRGB: Bool = false, _ transform: @escaping (Ink, Bool) -> Ink) -> Picture {
@@ -590,6 +595,15 @@ private final class Picture: PlatformPicture {
         return Enhancement(correction)
     }
 
+    private func copied(_ rect: CGRect, _ output: PlatformColorSpace) -> PlatformPixels? {
+        guard let (image, shown, origin) = untouched, NSEqualRects(shown.clipped(to: rect), rect), let pixels = image.pixels, pixels.colorSpace == output,
+              pixels.premultipliedRGBA.count == image.width * image.height * 4, pixels.isOpaque else { return nil }
+        let bytes = pixels.premultipliedRGBA, stride = image.width * 4, length = Int(rect.width) * 4, height = Int(rect.height)
+        let start = bytes.startIndex + (image.height - Int(NSMaxY(rect) - origin.y)) * stride + Int(NSMinX(rect) - origin.x) * 4
+        let rows = Swift.stride(from: start, to: start + height * stride, by: stride)
+        return height * length == bytes.count ? pixels : PlatformPixels(premultipliedRGBA: rows.reduce(into: Data(capacity: height * length)) { $0 += bytes[$1 ..< $1 + length] }, colorSpace: output)
+    }
+
     func render(in rect: CGRect, space: PictureSpace) -> PlatformImage? {
         guard rect.size.width > 0, rect.size.height > 0, !rect.isUnbounded,
               rect.origin.x.isFinite, rect.origin.y.isFinite, NSMaxX(rect).isFinite, NSMaxY(rect).isFinite else { return nil }
@@ -597,6 +611,7 @@ private final class Picture: PlatformPicture {
         guard let width = Int(exactly: bounds.size.width), let height = Int(exactly: bounds.size.height),
               (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
               width * height <= Self.maximumPixels, width * height <= Self.maximumSamples / cost else { return nil }
+        if let pixels = copied(bounds, space.output) { return PlatformImage(width: width, height: height, pixels: pixels) }
         if !space.linear, cost <= Self.maximumNodes, NSEqualRects(bounds, extent), let bytes = direct?(space), bytes.count == width * height * 4 {
             return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: space.output))
         }

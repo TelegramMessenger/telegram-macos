@@ -130,7 +130,7 @@ final class PortablePictureBlurTests: XCTestCase {
         })
         XCTAssertEqual(kernel.step, 2)
         func stripe(_ i: Int) -> Float { Float(ramp[min(length - 1, max(0, i))]) }
-        let grid = kernel.apply { x, y in SIMD4(stripe(x), stripe(y), 0, 255) }
+        let grid = kernel.applyRows { y, line in for x in line.indices { line[x] = SIMD4(stripe(x), stripe(y), 0, 255) } }
         for i in ramp.indices {
             let center = i / 2 + kernel.border
             let neighbor = center + (i.isMultiple(of: 2) ? -1 : 1)
