@@ -75,3 +75,27 @@ test "removing Simplified Chinese keeps Traditional Chinese selected" {
     expectCall("language.doNotTranslate", args: ["zh-Hans"], count: 1)
     expectCall("language.doNotTranslate", args: ["zh-Hant"], count: 0)
 }
+
+test "return in the language search applies the first language that is shown" {
+    set(packs: packSections(data))
+    focus("search")
+    handle("key", args: ["return"])
+    type("search", "zz-no-match")
+    handle("key", args: ["return"])
+    expectCall("language.apply", count: 0)
+    expectCall("ui.pass", count: 2)
+    set(query: "")
+    type("search", "deut")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["de"], count: 1)
+}
+
+test "return in the language search prefers a saved language and leaves other rows alone" {
+    set(packs: ["saved": [["code": "custom", "title": "German of mine", "localized": "Mein Deutsch"]], "official": [["code": "de", "title": "German", "localized": "Deutsch"]]], query: "german")
+    handle("key", args: ["return"])
+    expectCall("language.apply", count: 0)
+    expectCall("ui.pass", count: 1)
+    focus("search")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["custom"], count: 1)
+}

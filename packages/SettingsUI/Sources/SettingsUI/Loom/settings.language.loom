@@ -24,6 +24,11 @@ state applied = nil
 state removing = ""
 
 func matches(pack, typed) = names.fits(pack.title + "\n" + pack.localized, typed)
+func found(list) {
+    let typed = names.typed(query)
+    return filter(list, pack => matches(pack, typed))
+}
+func firstFound() = trim(query) == "" ? nil : first(found(packs.saved) + found(packs.official))
 func findTranslationLanguage(code) {
     let exact = find(data.translationLanguages, language => contains(language.codes, code))
     let prefix = first(split(code, "-"))
@@ -99,6 +104,8 @@ on key(name) {
     if name == "escape" && searchResponding {
         query = ""
         ui.unfocus()
+    } else if name == "return" && searchResponding && firstFound() != nil {
+        emit("apply", firstFound().code)
     } else {
         ui.pass()
     }
@@ -181,11 +188,10 @@ component PackRow(pack, current, loading, layout, saved = false) {
 FillScreen {
     let layout = languagePackLayout == 1 ? ["nativeFirst": true, "height": 56, "extraInset": 9, "skip": 2, "separators": false] : nil
     let current = currentPack()
-    let typed = names.typed(query)
     let ready = count(data.official) > 0 || count(data.saved) > 0
-    let official = filter(packs.official, pack => matches(pack, typed))
+    let official = found(packs.official)
     let saved = packs.saved
-    let matchingSaved = filter(saved, pack => matches(pack, typed))
+    let matchingSaved = found(saved)
     let ignoreTitle = join(map(ignoredKeys, key => l10n(key)), ", ")
     SettingsColumn {
         if data.rightToLeftLanguage {
