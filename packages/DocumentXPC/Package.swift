@@ -3,7 +3,7 @@ import PackageDescription
 import Foundation
 
 let mac: TargetDependencyCondition = .when(platforms: [.macOS])
-let onAndroid = ProcessInfo.processInfo.environment["LOOM_ANDROID_HOST"]?.isEmpty == false
+let onAndroid = (ProcessInfo.processInfo.environment["LOOM_ANDROID_HOST"] ?? "") != ""
 
 let package = Package(
     name: "DocumentXPC",
@@ -54,6 +54,7 @@ let package = Package(
 )
 
 #if os(Linux) || os(Windows)
+let includeDocumentIcons = true
 let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionService"]
 let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
@@ -101,6 +102,7 @@ package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: [
 package.targets.last?.dependencies.append("DocumentWindowsPDFNative")
 #endif
 #else
+let includeDocumentIcons = onAndroid
 #if os(macOS)
 let portableOnly = !onAndroid && ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1" && (ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 #else
@@ -113,8 +115,7 @@ if portableOnly {
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }
 #endif
-
-if onAndroid || package.targets.contains(where: { $0.name == "DocumentPortableServer" }) {
+if includeDocumentIcons {
     package.dependencies.append(.package(name: "Loom", path: "../Loom"))
     package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "LoomWireBytes", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")]))
     package.products.append(.library(name: "DocumentIcons", targets: ["DocumentIcons"]))
