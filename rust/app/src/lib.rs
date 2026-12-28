@@ -89,6 +89,7 @@ mod text_runs;
 mod tiff;
 mod video_thumbnail;
 mod video_trim;
+mod h264_units;
 mod heif_canvas;
 mod language_model;
 
