@@ -12,7 +12,6 @@ import InviteLinksUI
 import LoomUI
 import PeerInfoUI
 import PeerMediaUI
-import PeerModerationUI
 import PlatformServices
 import Postbox
 import StarsUI
