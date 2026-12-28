@@ -3,7 +3,6 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import InlineStickerLayer
 import SwiftSignalKit
 import TelegramContext
@@ -63,7 +62,7 @@ final class RecommendationPage: LoomBoundLibrary {
                 defer { presentation.end() }
                 Analytics.shared.send(AnalyticsEvents.peerInfoRecommendationSelect(kind: kind, selection: .premium), scope: origin.scope)
                 context.showPremium(.recommended_channels, analyticsContext: origin)
-            } else if let target = PeerId(loomArgument: value) {
+            } else if let target = EnginePeer.Id(loomArgument: value) {
                 let selected = Analytics.shared.captureContext(engine: context.engine, peerId: target, inherited: origin)
                 let presentation = selected.beginPresentation()
                 defer { presentation.end() }

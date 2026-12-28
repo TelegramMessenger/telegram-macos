@@ -2,23 +2,22 @@ import TelegramMedia
 import LoomCore
 import TelegramCore
 import TelegramContext
-import Postbox
 import SwiftSignalKit
 
 struct ProfileMusicTrack: Equatable {
     let file: TelegramMediaFile, playing: Bool
 }
 
-func profileMusicPlayer(_ controller: APController?, peerId: PeerId, _ context: any AccountContextProtocol) -> APProfileSavedController? {
+func profileMusicPlayer(_ controller: APController?, peerId: EnginePeer.Id, _ context: any AccountContextProtocol) -> APProfileSavedController? {
     guard let controller = controller as? APProfileSavedController, controller.peer.id == peerId, controller.account.id == context.account.id else { return nil }
     return controller
 }
 
-func profileMusicPlayers(_ context: any AccountContextProtocol, _ peerId: PeerId) -> Signal<APProfileSavedController?, NoError> {
+func profileMusicPlayers(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id) -> Signal<APProfileSavedController?, NoError> {
     (APController.shared(context)?.inlineAudioController ?? .single(nil)) |> deliverOnMainQueue |> map { [weak context] controller in context.flatMap { profileMusicPlayer(controller, peerId: peerId, $0) } }
 }
 
-private func profileMusicTrack(_ context: any AccountContextProtocol, _ peerId: PeerId) -> Signal<ProfileMusicTrack?, NoError> {
+private func profileMusicTrack(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id) -> Signal<ProfileMusicTrack?, NoError> {
     profileMusicPlayers(context, peerId) |> mapToSignal { controller -> Signal<ProfileMusicTrack?, NoError> in
         guard let controller else { return .single(nil) }
         return controller.playbackPlayer |> deliverOnMainQueue |> mapToSignal { [weak controller] player -> Signal<ProfileMusicTrack?, NoError> in
@@ -30,7 +29,7 @@ private func profileMusicTrack(_ context: any AccountContextProtocol, _ peerId: 
 
 final class PeerInfoProfileMusic {
     private let playbackDisposable = MetaDisposable()
-    private var playbackPeerId: PeerId?
+    private var playbackPeerId: EnginePeer.Id?
     private weak var playbackContext: (any AccountContextProtocol)?
     private(set) var track: ProfileMusicTrack?
     var changed: (() -> Void)?
@@ -39,7 +38,7 @@ final class PeerInfoProfileMusic {
         playbackDisposable.dispose()
     }
 
-    func bindPlayback(_ context: any AccountContextProtocol, peerId: PeerId) {
+    func bindPlayback(_ context: any AccountContextProtocol, peerId: EnginePeer.Id) {
         guard playbackPeerId != peerId || playbackContext !== context else { return }
         playbackPeerId = peerId
         playbackContext = context

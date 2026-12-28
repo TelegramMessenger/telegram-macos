@@ -2,9 +2,9 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 
 final class GroupsInCommonPage: LoomBoundLibrary {
     private let standalone: Bool
@@ -19,7 +19,7 @@ final class GroupsInCommonPage: LoomBoundLibrary {
     func attach(_ screen: LoomScreenController) {
         _ = screen.hostObject("page") { PeerInfoRequests() }
         screen.onPublish = { [weak screen] value in
-            guard let screen, let context = screen.account as? any AccountContextProtocol, let id = PeerId(loomArgument: value) else { return }
+            guard let screen, let context = screen.account as? any AccountContextProtocol, let id = EnginePeer.Id(loomArgument: value) else { return }
             let chatOrigin = Analytics.shared.captureContext(engine: context.engine, peerId: id, inherited: screen.analyticsContext)
             let presentation = chatOrigin.beginPresentation()
             defer { presentation.end() }

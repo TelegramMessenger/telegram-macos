@@ -5,7 +5,6 @@ import PlatformServices
 import LoomUI
 import TelegramCore
 import TelegramLinks
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import ChatModeTypes
@@ -94,10 +93,10 @@ public enum PeerInfoBotProfileWidgetAction {
 public final class BotProfileWidgetLinkHandler {
     private let context: any AccountContextProtocol
     private let peer: TelegramUser
-    private let openPeer: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
+    private let openPeer: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void
     private var isLinkPromptShown = false
 
-    public init(context: any AccountContextProtocol, peer: TelegramUser, openPeer: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) {
+    public init(context: any AccountContextProtocol, peer: TelegramUser, openPeer: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void) {
         self.context = context
         self.peer = peer
         self.openPeer = openPeer
@@ -124,7 +123,7 @@ public final class BotProfileWidgetLinkHandler {
             }
         case let .openTelegramLink(url):
             if let rawId = telegramPeerIdLink(url) {
-                let peerId = PeerId(rawId)
+                let peerId = EnginePeer.Id(rawId)
                 confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
                     if confirmed { self?.openPeer(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }
                 }

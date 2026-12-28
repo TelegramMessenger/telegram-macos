@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -13,7 +12,7 @@ final class PeerInfoManagedEditingTests: XCTestCase {
         let edit = LoomScreenHost(), navigation = LoomNavigationHost(LoomScreenHost(), nil)
         edit.readyOnce()
         navigation.push(edit, false)
-        let group = testGroupArgs(context: ScreenTestContext(), peerId: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), navigation: navigation)
+        let group = testGroupArgs(context: ScreenTestContext(), peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), navigation: navigation)
         for leave in [{ (navigation.controller as? LoomScreenController)?.finish(.null) ?? () }, { navigation.back() }] {
             group.preHistorySetup()
             weak var page = navigation.controller
@@ -24,7 +23,7 @@ final class PeerInfoManagedEditingTests: XCTestCase {
     }
 
     func testGroupAndChannelEditsPublishTheSameStateAndAnalytics() {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
         for arguments: PeerInfoManagedArguments<EntryTestContext> in [testGroupArgs(peerId: peer), testChannelArgs(peerId: peer)] { checkEditing(arguments) }
     }
 
