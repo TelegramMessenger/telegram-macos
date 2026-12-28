@@ -135,4 +135,12 @@ final class ChatListLoomSelectionTests: XCTestCase {
             XCTAssertNotEqual(first, second)
         }
     }
+
+    func testChatRowsWaitForOpenBeforeHighlighting() {
+        let size = CGSize(width: 320, height: 60), user = ChatListLoomBench.sampleUsers(1)[0]
+        let chat = ChatListRowItem(size, context: SearchCaptionTestContext(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))), stableId: .chatId(.chatList(user.id), user.id, 0), mode: .chat, messages: [], renderedPeer: EngineRenderedPeer(peer: EnginePeer(user)))
+        XCTAssertFalse(ChatListSession<SearchCaptionTestContext>.selectsBeforeOpen(chat))
+        XCTAssertTrue(ChatListSession<SearchCaptionTestContext>.selectsBeforeOpen(ChatListRow(size, stableId: UIChatListEntryId.auction)))
+        XCTAssertFalse(ChatListSession<SearchCaptionTestContext>.selectsBeforeOpen(ChatListRow(size, stableId: UIChatListEntryId.grace)))
+    }
 }

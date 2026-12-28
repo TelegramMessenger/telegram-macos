@@ -46,7 +46,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             return
         }
 
-        if selectsAnotherFolder { loomRows?.cancelSelection() }
+        if selectsAnotherFolder { pendingMove = nil; loomRows?.cancelSelection() }
         let changedPage = selectsAnotherFolder && folderPager?.activate(data.filter) == true
         if selectsAnotherFolder, let loomRows {
             _ = activeLoomPreparation.swap((data.filter.folderId, loomRows.preparation))
@@ -381,17 +381,33 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         return loomRows?.has(id) ?? false
     }
 
+    private var pendingMove: (key: String, until: TimeInterval)?
+
     public override func listChangeSelection(_ id: UIChatListEntryId?) {
         loomRows?.selectNavigationEntry(id)
+        if id == nil || pendingMove?.key == loomRows?.selectedKey { pendingMove = nil }
+    }
+
+    static func selectsBeforeOpen(_ item: ChatListRow) -> Bool {
+        item is HTMLDemoChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction)
+    }
+
+    private func prepareLoomSelection(_ key: String, item: ChatListRow, in loomRows: ChatListLoomBody, moveUntil: TimeInterval? = nil) {
+        guard !context.bindings.rootNavigation().asksWhenReplaced else { return }
+        pendingMove = nil
+        if Self.selectsBeforeOpen(item) {
+            loomRows.select(key)
+        } else if item is ChatListRowItem {
+            pendingMove = moveUntil.map { (key, $0) }
+            loomRows.cancelSelection()
+        }
     }
 
     private func openLoomRow(_ key: String) {
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem),
               selectionWillChange(item: item, byClick: true) else { return }
         let isNew = loomRows.selectedKey != key
-        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction), !context.bindings.rootNavigation().asksWhenReplaced {
-            loomRows.select(key)
-        }
+        prepareLoomSelection(key, item: item, in: loomRows)
         selectionDidChange(row: -1, item: item, isNew: isNew)
     }
 
@@ -400,15 +416,16 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             return false
         }
         let rows = loomRows.order.filter { loomRows.isChatRow($0) }
+        let now = PlatformClock.now
         let selection = ChatListKeyboardSelection.move(
-            rows: rows, selected: loomRows.selectedKey, direction: direction, wraps: wraps,
+            rows: rows, selected: pendingMove.flatMap { $0.until > now ? $0.key : nil } ?? loomRows.selectedKey, direction: direction, wraps: wraps,
             in: loomRows.screen.loomView, topInset: pane.navigationHeight
         ) { key -> (item: ChatListRow, isNew: Bool)? in
             guard let item = loomRows.item(for: key, makeItem: makeLoomItem), selectionWillChange(item: item, byClick: false) else {
                 return nil
             }
             let isNew = loomRows.selectedKey != key
-            if !context.bindings.rootNavigation().asksWhenReplaced { loomRows.select(key) }
+            prepareLoomSelection(key, item: item, in: loomRows, moveUntil: now + 1)
             return (item, isNew)
         }
         if let selection {
