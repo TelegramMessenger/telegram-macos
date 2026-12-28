@@ -404,7 +404,7 @@ def place_helpers(output, ready):
     for names in HELPERS.values():
         for name in names:
             place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
-    shutil.copy2(GRAMMARS, output / GRAMMARS.name)
+    place_program(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
 
@@ -533,6 +533,8 @@ def main():
     parser.add_argument("--only-app", action="store_true", help="on Linux and Windows, take the helper programs of the last build and stop if their sources have changed")
     parser.add_argument("--test", action="store_true", help="also run the tests")
     options = parser.parse_args()
+    if options.jobs < 1:
+        parser.error("--jobs must be positive")
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     if SYSTEM == "Darwin" and options.services and not (options.services / XPC_SERVICES).is_dir():

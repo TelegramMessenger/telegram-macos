@@ -266,14 +266,7 @@ public extension LoomPresentable {
         let lifetime = existing ?? context.beginPresentation()
         let previous = onDeinit
         onDeinit = {
-            if let finish {
-                context.withPresentation {
-                    previous?()
-                    finish()
-                }
-            } else {
-                previous?()
-            }
+            if let finish { context.withPresentation { previous?(); finish() } } else { previous?() }
             lifetime.end()
         }
     }
@@ -285,33 +278,21 @@ public typealias ModalMorphRegion = LoomDocumentModal.Region
 
 struct ModalFooterState: Equatable {
     var title: String
-    var subtitle: String?
-    var enabled = true
-    var hidden = false
-    var loading = false
-    var destructive = false
-    var image: LoomPixelImage?
-    var badge = ""
+    var subtitle: String?, image: LoomPixelImage?
+    var enabled = true, extraEnabled = true
+    var hidden = false, loading = false, destructive = false, shadow = false, cancelDestructive = false
+    var badge = "", extraImage = ""
     var imageInset: CGFloat = 6
-    var shadow = false
-    var cancelDestructive = false
-    var extraImage = ""
-    var extraEnabled = true
     var accent, accentText: PlatformColor?
 }
 
 public class ModalInteractions {
-    let accept: (() -> Void)?
-    let cancel: (() -> Void)?
-    let drawBorder: Bool
+    let accept, cancel: (() -> Void)?
+    let drawBorder, alignCancelLeft, singleButton: Bool
     public fileprivate(set) var height: CGFloat
-    let alignCancelLeft: Bool
     public let extraAction: (() -> Void)?
-    let singleButton: Bool
     let inset: CGFloat
-    public var contentFlowsBehind = true
-    public var shadowAsContentMask = true
-    public var showsShadow = true
+    public var contentFlowsBehind = true, shadowAsContentMask = true, showsShadow = true
     public var glassButtons = false
     var filledCancel = false
     fileprivate var customTheme: () -> ModalTheme
@@ -480,13 +461,8 @@ public extension ModalPresentable {
     var modalTraits: LoomDocumentModal.Traits {
         let interactions = (modal?.hostState as? ModalChromeRecord)?.interactions
         var traits = LoomDocumentModal.Traits()
-        traits.handlesEvents = handleEvents
-        traits.handlesAllEvents = handleAllEvents
-        traits.redirectsMouse = redirectMouseAfterClosing
-        traits.closable = closable
-        traits.fullScreen = isFullScreen
-        traits.contentBelow = contentBelowBackground
-        traits.dynamicSize = dynamicSize
+        (traits.handlesEvents, traits.handlesAllEvents, traits.redirectsMouse) = (handleEvents, handleAllEvents, redirectMouseAfterClosing)
+        (traits.closable, traits.fullScreen, traits.contentBelow, traits.dynamicSize) = (closable, isFullScreen, contentBelowBackground, dynamicSize)
         traits.placed = chromePlacement != nil
         traits.visualEffect = isVisualEffectBackground
         traits.accepts = interactions?.accept != nil
@@ -544,8 +520,8 @@ public extension LoomNavigationHost {
     func asksBeforeReplacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], then replace: @escaping () -> Void) -> Bool {
         (stack.dropFirst(count) + boxes.flatMap { ($0 as? LoomNavigationHost)?.stack ?? ($0 as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? [] }).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
     }
-    func replacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], _ replace: @escaping () -> Void) {
-        if !asksBeforeReplacing(keeping: count, under: boxes, then: replace) { replace() }
+    func replacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], dropping: Bool = false, _ replace: @escaping () -> Void) {
+        if !asksBeforeReplacing(keeping: count, under: boxes, then: { [weak self] in if dropping { self?.to(index: count - 1) }; replace() }) { replace() }
     }
 }
 
@@ -584,9 +560,7 @@ extension LoomNavigationHost: ModalPresentable {
     public func modalDidDisappear() { viewDidDisappear(true); stack.reversed().forEach { $0.didRemovedFromStack() } }
     public func modalMeasure(_ size: NSSize) { if dynamicSize { modal?.resize(to: size, animated: false) } }
     public func modalFirstResponder() -> LoomFocusTarget? { controller.firstResponder() }
-    public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
-        updateFrame(frame, curve: duration.map { LoomCurve(kind: .timing(curve), duration: $0, delay: 0) })
-    }
+    public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) { updateFrame(frame, curve: duration.map { LoomCurve(kind: .timing(curve), duration: $0, delay: 0) }) }
 }
 
 extension LoomDocumentModal {

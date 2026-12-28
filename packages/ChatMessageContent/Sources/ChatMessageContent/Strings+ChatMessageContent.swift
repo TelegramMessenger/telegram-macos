@@ -27,6 +27,7 @@ enum L {
     }
 
     enum notification {
+        static func starsGiftAssigned(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.Assigned", hash: 0xddaea0121bbb41c4, [p1]) }
         static func starsGiftBoughtForYouself(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.BoughtForYouself", hash: 0x295a14190a3991fa, [p1]) }
     }
 
