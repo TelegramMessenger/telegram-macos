@@ -80,9 +80,11 @@ func recipientSections(contacts, frequent) {
     ])
 }
 
+func foundPeers() = search.query == usernames.searched(query) ? filter(search.peers, p => eligible(p)) : []
+
 on open(id) {
     let available = query == "" ? (first(recipients.contacts, p => p.id == id) ?? first(recipients.frequent, p => p.id == id)) :
-        (search.query == usernames.searched(query) ? first(search.peers, p => p.id == id && eligible(p)) : nil)
+        first(foundPeers(), p => p.id == id)
     if !confirming && available != nil {
         confirming = true
         ui.publish(id)
@@ -94,6 +96,8 @@ on transferAccepted() { ui.done() }
 on key(name) {
     if name == "escape" && query != "" {
         query = ""
+    } else if name == "return" && focusedField == "search" && trim(query) != "" && count(foundPeers()) > 0 {
+        emit("open", foundPeers()[0].id)
     } else {
         ui.pass()
     }
@@ -147,7 +151,7 @@ FillScreen(bottom: 20) {
                 Recipients(items: section.peers, prefix: section.prefix)
             }
         } else if search.query == usernames.searched(query) {
-            let matches = filter(search.peers, p => eligible(p))
+            let matches = foundPeers()
             if count(matches) > 0 {
                 SectionGap().frame(height: 12)
                 Recipients(items: map(matches, p => transferPeer(p, false, false)), prefix: "search.")

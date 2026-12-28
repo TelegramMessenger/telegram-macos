@@ -65,3 +65,29 @@ test "escape clears the recipient search before the window closes" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "return in the recipient search asks about the first person who can get the gift" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": [["id": "9", "title": "Ivan", "kind": "user"]]])
+    focus("search")
+    handle("key", args: ["return"])
+    type("search", "ada")
+    set(search: ["query": "ad", "complete": true, "peers": [["id": "2", "title": "Adam", "avatar": "", "kind": "user"]]])
+    handle("key", args: ["return"])
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.pass", count: 2)
+    set(search: ["query": "ada", "complete": true, "peers": [
+        ["id": "1", "title": "Ada Bot", "avatar": "", "kind": "bot"],
+        ["id": "3", "title": "Ada", "avatar": "", "kind": "user"],
+        ["id": "4", "title": "Adamant", "avatar": "", "kind": "channel"]
+    ]])
+    handle("key", args: ["return"])
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: ["3"], count: 1)
+}
+
+test "return outside the recipient search asks nothing" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []], query: "ada", search: ["query": "ada", "complete": true, "peers": [["id": "3", "title": "Ada", "avatar": "", "kind": "user"]]])
+    handle("key", args: ["return"])
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.pass", count: 1)
+}
