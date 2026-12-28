@@ -39,6 +39,8 @@ Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core a
 
 `scripts/prepare-flat-serialization.py` records the models, generators and Swift outputs in `.build/flat-serialization.stamp`. Both preparation and staging check their contents before reuse. With the three Lean groups already prepared, a missing or outdated stamp sends only FlatSerialization through the engine cache. On Apple silicon Macs the repository's `scripts/flatc` also works if the requested version is missing from `PATH`.
 
+`scripts/prepare-lean-sync-core.py` records the inputs and all three Lean output groups in `.build/lean-sync-core-generation/state.json`. Staging checks the recorded Lean version, package sources, build driver, runtime exports, preparation script and every generated C, header and Swift file before reusing the groups together. A match needs no Lean installation. Missing, unreadable or stale state sends all three groups through the engine cache. On macOS, if Lean is missing from `PATH`, the generator can also use the pinned toolchain in `~/Library/Caches/TelegramBuild/Lean`.
+
 ## Passcode
 
 `PasscodeCore` and `PasscodeAccountManager` are staged too. A passcode sealed by the Mac app opens here when the credential and the device secret are there. New passcodes are derived with Argon2id (64 MiB, 8 passes, 1 lane) instead of PBKDF2, so the Mac app doesn't open those.
