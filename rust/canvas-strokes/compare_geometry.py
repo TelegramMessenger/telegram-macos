@@ -117,7 +117,13 @@ def main():
         swift = Path(temp) / "swift"
         main_file = Path(temp) / "main.swift"
         main_file.write_text(DRIVER)
-        subprocess.run(["swiftc", "-O", str(SOURCE), str(main_file), "-o", str(swift)], check=True)
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("public struct CanvasTransform")
+        dense = source.index("public static func densePoints(", start)
+        end = source.index("\n    }\n", dense) + len("\n    }\n")
+        geometry = Path(temp) / SOURCE.name
+        geometry.write_text("import Foundation\n" + source[start:end] + "}\n", encoding="utf-8")
+        subprocess.run(["swiftc", "-O", str(geometry), str(main_file), "-o", str(swift)], check=True)
         if args.bench:
             for name, program in (("Swift", swift), ("Rust", args.rust)):
                 print(name, "microseconds")
