@@ -85,6 +85,18 @@ class RenderTests(unittest.TestCase):
             converter.write(path, after, "statusText")
             self.assertEqual(path.read_text(encoding="utf-8"), after)
 
+    def test_rewrite_keeps_commented_fixture_header(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "demo.test.loom"
+            manual = 'test "keep" {\n    // test "f fixtures 1" {\n    expect(true)\n}\n'
+            path.write_text(manual, encoding="utf-8")
+            generated, _ = converter.render(self.cases(1, function="f"), "f", 50, None)
+            converter.write(path, generated, "f")
+            converter.write(path, generated, "f")
+            result = path.read_text(encoding="utf-8")
+            self.assertTrue(result.startswith(manual + "\n"))
+            self.assertEqual(result.count('test "f fixtures 1" {'), 2)
+
     def test_rewriting_replaces_generated_blocks_and_keeps_other_tests(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "s.test.loom")
@@ -101,6 +113,11 @@ class RenderTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
+    def test_check_without_output_rejects_stale_tests(self):
+        result = self.run_script("--check", "demo", "--loom", "false", stdin='{"fn":"f","result":999}\n')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--out", result.stderr)
+
     def test_check_requires_matching_tests_and_a_successful_runner(self):
         def check():
             return converter.check("demo", "f", {"expect(f())": ["case"]}, "loom")
