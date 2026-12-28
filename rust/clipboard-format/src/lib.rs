@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-use std::fmt::Write;
 use telegram_characters::{canonical, cluster_end};
 
 pub const STRING: &str = "public.utf8-plain-text";
@@ -181,7 +180,10 @@ fn private_format(kind: &str) -> String {
         if byte.is_ascii_alphanumeric() || b"-._".contains(&byte) {
             name.push(char::from(byte));
         } else {
-            let _ = write!(name, "%{byte:02X}");
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            name.push('%');
+            name.push(char::from(HEX[usize::from(byte >> 4)]));
+            name.push(char::from(HEX[usize::from(byte & 15)]));
         }
     }
     name
