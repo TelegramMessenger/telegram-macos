@@ -38,9 +38,7 @@ final class CodeColoursTests: XCTestCase {
     }
 
     func testWithoutItsGrammarsTheHelperGivesNoColours() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("colours-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try newFolder()
         try FileManager.default.copyItem(at: programs.appendingPathComponent(helper.name), to: folder.appendingPathComponent(helper.name))
         XCTAssertNil(colours(of: "let value = 42", from: folder))
     }

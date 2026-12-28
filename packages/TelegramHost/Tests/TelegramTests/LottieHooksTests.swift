@@ -264,10 +264,7 @@ final class LottieHooksTests: XCTestCase {
 
     func testADrawerThatIsMissingGivesNothingAndAFoundOneIsUsedAtTheNextTry() throws {
         let data = try tgs("menu_apps")
-        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("no-drawer-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: empty) }
-        use(empty)
+        use(try newFolder())
         var made: LottieRendererBridge?
         let started = Date()
         off { made = makeLottieRenderer?(data, nil, nil) }

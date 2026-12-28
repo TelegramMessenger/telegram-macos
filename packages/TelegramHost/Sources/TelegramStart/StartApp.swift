@@ -123,7 +123,8 @@ final class StartApp {
             DatabaseUpgradeOverlay.update(progress, upgrading: running, in: window)
         }
         let termination = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.saveBeforeExit() }
-        subscriptions.add(ActionDisposable { termination.cancel() })
+        AppQuit.asking = { [weak self] quit in self.map { $0.leave($0.openWindows, then: quit) } ?? quit() }
+        subscriptions.add(ActionDisposable { termination.cancel(); AppQuit.asking = { $0() } })
         shared.observeSettings(); shared.followSkin()
         subscriptions.add(language.follow(shared.accountManager))
     }
@@ -261,6 +262,17 @@ final class StartApp {
         signIn = request.flatMap { SignIn($0, accounts: shared.openAccounts, window: window, frame: window.root.bounds, switchToAccount: { [shared] in shared.switchToAccount(id: $0, action: nil) }) }
         if let signIn { LoomScreens.present(signIn.modal, for: window, style: .sheet.animated(false), replacesSameClass: true, ordersFront: true) }
         openArrivals()
+    }
+
+    private var openWindows: ArraySlice<(HandlerWindow, LoomNavigationHost)> {
+        shared.lock.state.isLocked ? [] : [(window, pages)] + chats.contexts.map { ($0.window, $0.bindings.rootNavigation()) }
+    }
+
+    private func leave(_ windows: ArraySlice<(HandlerWindow, LoomNavigationHost)>, then quit: @escaping () -> Void) {
+        guard let (window, pages) = windows.first else { return quit() }
+        guard pages.asksBeforeClosing(window, then: { [weak self] in self?.leave(windows.dropFirst(), then: quit) }) else { return leave(windows.dropFirst(), then: quit) }
+        window.deminiaturize(nil)
+        window.makeKeyAndOrderFront(nil)
     }
 
     private func saveBeforeExit() {

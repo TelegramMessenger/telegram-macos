@@ -9,11 +9,8 @@ final class DesktopSearchTests: XCTestCase {
         #if !os(Linux)
         throw XCTSkip("the search of the Linux desktop")
         #endif
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-search-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folder = try newFolder()
     }
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
 
     private func which(_ name: String) -> String? {
         ProcessInfo.processInfo.environment["PATH"]?.split(separator: ":").map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }

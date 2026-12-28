@@ -4,18 +4,16 @@ import PlatformServices
 import XCTest
 
 final class DataRemovalTests: XCTestCase {
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("data-removal-" + UUID().uuidString), keyring = DatabaseKeyTests.Keyring()
+    private var folder: URL!, keyring = DatabaseKeyTests.Keyring()
     private var warnings: [String] = []
 
     override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folder = try newFolder()
         try keyring.add(Data([1]), service: DatabaseKey.service, account: "another folder")
         _ = try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("account-1/postbox"), withIntermediateDirectories: true)
         for name in ["telegram.folder", "account-1/postbox/db", "wallet.secrets"] { try Data("x".utf8).write(to: folder.appendingPathComponent(name)) }
     }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     private func remove() throws { try DataRemoval.remove(folder, secrets: keyring) { warnings.append($0) } }
 

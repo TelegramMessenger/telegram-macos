@@ -31,15 +31,14 @@ class ShownWindows: LoomWindowPresenter {
 
 final class StartChatWindowsTests: XCTestCase {
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
-    private static var started: TelegramStart?
+    private static var started: (TelegramStart, Logger)?
 
     func testAChatOpensInAWindowOfItsOwnWhereTheHostShowsMoreThanOne() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try newFolder()
         _ = try LoomHostProgram([], size: TelegramStart.size)
         addTeardownBlock { LoomPresentedWindow.presenter = nil }
         let start = try TelegramStart(folder: folder, size: TelegramStart.size, warn: { _ in })
-        Self.started = start
+        Self.started = (start, .shared)
         start.start(sample: folder.path)
         let app = try XCTUnwrap(start.app)
         XCTAssertTrue(wait { app.context != nil }, "the account is not open")
@@ -73,6 +72,20 @@ final class StartChatWindowsTests: XCTestCase {
         StartLibraries.connectInterface(libraries, window: start.window); window.contentView?.addSubview(asking.view)
         libraries.callAction("ui.confirm", [.string("yes"), .string("Title"), .string("Text")], LoomCall(origin: try XCTUnwrap(asking.loomView), trust: .app) { _, _ in })
         XCTAssertEqual(LoomModals.controllers(in: window).count, 1, "a question opens in the window that asks it"); LoomModals.closeAll(in: window)
+
+        let ask = LoomAsk.presentProvider, unsaved = try ["one", "two"].map { try LoomScreenController(.binary(LoomCompiler.compile("Text(\"\($0)\")").encoded()), environment: main.loomUI) }
+        var quits = 0, questions: [(PlatformWindow, (Value) -> Void)] = []
+        LoomAsk.presentProvider = { window, _, _, _, _, _, _, reply in questions.append((window, reply)) }
+        for (page, pages) in zip(unsaved, [try XCTUnwrap(app.main?.pages), pages]) { pages.push(page, false); page.hasUnsavedInput = true }
+        AppQuit.asking { quits += 1 }
+        for (window, page) in zip([start.window, window], unsaved) {
+            XCTAssertTrue(quits == 0 && questions.last?.0 === window, "every window with something unsaved asks")
+            questions.last?.1(["button": "ok"])
+            page.hasUnsavedInput = false
+        }
+        AppQuit.asking { quits += 1 }
+        XCTAssertTrue(quits == 2 && questions.count == 2, "nothing is unsaved")
+        LoomAsk.presentProvider = ask
 
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
 

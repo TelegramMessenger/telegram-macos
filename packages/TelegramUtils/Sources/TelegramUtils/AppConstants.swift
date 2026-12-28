@@ -14,12 +14,17 @@ public let itunesAppLink = "https://apps.apple.com/us/app/telegram/id747648890"
 public var GOLD: PlatformColor { theme.contentFilter.apply(theme.colors.isDark ? PlatformColor(0xF5C555) : PlatformColor(0xD2720B)) }
 public let clown_space: String = "\(clown)\(TINY_SPACE)"
 
+public enum AppQuit {
+    public static var asking: (@escaping () -> Void) -> Void = { $0() }
+    public static func quit() { asking { Platform.current.application.terminate() } }
+}
+
 public func restartApp() {
-    do {
-        try Platform.current.application.relaunchAfterExit()
-        Platform.current.application.terminate()
-    } catch {
-        NSLog("Failed to restart: \(error)")
+    AppQuit.asking {
+        do {
+            try Platform.current.application.relaunchAfterExit()
+            Platform.current.application.terminate()
+        } catch { NSLog("Failed to restart: \(error)") }
     }
 }
 
