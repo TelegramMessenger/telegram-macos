@@ -1167,7 +1167,7 @@ public class ChatListRowItem: ChatListRow {
 
     public static func previewTopic(peerId: PeerId, threadId: Int64, context: any AccountContextProtocol) {
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1) |> deliverOnMainQueue).start(next: { result in
+        _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1)).saying(.topic, in: context.window).start(next: { result in
             showPreview(context: context, chatLocation: .thread(result.message), holder: result.contextHolder)
         })
     }

@@ -43,12 +43,12 @@ extension ChatController {
     static func openComments(_ post: MessageId, while canPresent: (() -> Bool)?, in context: Context) {
         let page = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(post), preload: false) |> take(1) |> deliverOnMainQueue
         |> mapToSignal { threadPage($0, origin: post, in: context) |> deliverOnMainQueue }
-        _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).start(next: { page in
+        _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).saying(.post, in: context.window, while: canPresent).start(next: { page in
             guard canPresent?() != false else { return }
             binding(page)?.applyHiddenChatsCommentsFloor()
             let navigation = context.bindings.rootNavigation()
             if let canPresent { navigation.push(page, true, while: canPresent) } else { navigation.push(page) }
-        }, error: { _ in })
+        })
     }
 
     static func threadPage(_ thread: ThreadInfo, origin: MessageId, focus: ChatFocusTarget? = nil, in context: Context) -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> {
