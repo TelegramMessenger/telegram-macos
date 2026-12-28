@@ -33,19 +33,13 @@ enum GroupCallIdentity {
 
     static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
         let name = LoomPeerRecord.name(peer)
-        let title: Value = switch peer {
-        case let filter as TelegramFilterCategory: filter.displayTitle.map(Value.string) ?? .null
-        case let repost as TelegramStoryRepostPeerObject: .string(repost.displayTitle ?? "")
-        default: name?["title"] ?? .null
-        }
         return .record([
-            "id": .string(String(peer.id.toInt64())), "title": title, "user": name?["user"] ?? .null,
+            "id": .string(String(peer.id.toInt64())), "title": name?["title"] ?? .null, "user": name?["user"] ?? .null,
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "isChannel": .bool(peer.isChannel), "isGroup": .bool(peer.isGroup), "isSupergroup": .bool(peer.isSupergroup),
             "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
             "isScam": .bool(peer.isScam), "isFake": .bool(peer.isFake), "isVerified": .bool(peer.isVerified),
             "verificationIcon": peer.verificationIconFileId.map { .int(Int($0)) } ?? .null,
-            "isStoryRepost": .bool(peer is TelegramStoryRepostPeerObject),
         ])
     }
 }

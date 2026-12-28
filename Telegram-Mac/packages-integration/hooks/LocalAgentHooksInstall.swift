@@ -169,7 +169,7 @@ func installLocalAgentHooks() {
     AppActions.register(.localAgentSendFile) { enqueueAgentFile($0, $1.0, $1.1, $1.2, $1.3, $1.4, $1.5, nil, []) |> map { !$0.compactMap { $0 }.isEmpty } }
     AppActions.register(.aiAssistantForwardFile) { enqueueAgentFile($0, $1.0, $1.1, $1.2, $1.3, $1.4, $1.5, $1.6, $1.7) }
     AppActions.register(.localAgentCall) { context, input in
-        _ = (phoneCall(context: context, peerId: input.0, isVideo: input.1) |> deliverOnMainQueue).startStandalone(next: { applyUIPCallResult(context, $0) })
+        _ = (phoneCall(context: context, peerId: input.0, isVideo: input.1) |> deliverOnMainQueue).startStandalone(next: { applyUIPCallResult($0) })
     }
     AppActions.register(.localAgentForumTopics) { context, peerId in
         let viewSignal: Signal<ChatListViewUpdate, NoError> = chatListViewForLocation(chatListLocation: .forum(peerId: peerId), location: .Initial(100, nil), filter: nil, account: context.account)
