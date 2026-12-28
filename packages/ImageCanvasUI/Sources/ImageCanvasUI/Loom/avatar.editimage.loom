@@ -258,6 +258,38 @@ component ToolButton(kind, label, selected, help) {
         .accessibility(label, role: "button", value: selected, help: help)
 }
 
+component EditorCancel() {
+    CanvasGlassPill(title: l10n("Modal.Cancel"), kind: "light", padH: 24)
+        .id("cancel")
+        .accessibility(l10n("Modal.Cancel"), role: "button")
+        .onTap { emit("cancel") }
+}
+
+component EditorDone() {
+    CanvasGlassPill(title: doneTitle(), kind: "accept", padH: 24)
+        .id("done")
+        .accessibility(doneTitle(), role: "button")
+        .onTap { emit("done") }
+}
+
+component EditorTools() {
+    CanvasGlassBar {
+        ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: keyLabel("⌘R"))
+            .onTap { emit("rotate") }
+        ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
+            .onTap { emit("flip") }
+        ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: keyLabel("⌘D"))
+            .onTap { emit("draw") }
+        ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: hasDimensions(), help: "")
+            .onTap { emit("tapDimensions") }
+        if canCutOut() {
+            ToolButton(kind: "cutout", label: l10n("EditImage.Controls.CutOutObject"), selected: false, help: l10n("EditImage.Controls.CutOutObject"))
+                .onTap { emit("cutout") }
+        }
+    }
+        .id("crop-tools")
+}
+
 VStack(spacing: 0, alignment: .center) {
     ZStack {
         EmbeddedScreenSlot(source: "editImage.canvas", id: "canvas")
@@ -293,42 +325,26 @@ VStack(spacing: 0, alignment: .center) {
         .onTap { emit("backdropCancel") }
 
     ZStack {
-        if !data.elementsHidden {
+        ViewThatFits {
             HStack(spacing: 10, alignment: .center) {
-                CanvasGlassPill(title: l10n("Modal.Cancel"), kind: "light", padH: 24)
-                    .id("cancel")
-                    .accessibility(l10n("Modal.Cancel"), role: "button")
-                    .onTap { emit("cancel") }
-
-                CanvasGlassBar {
-                    ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: keyLabel("⌘R"))
-                        .onTap { emit("rotate") }
-                    ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
-                        .onTap { emit("flip") }
-                    ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: keyLabel("⌘D"))
-                        .onTap { emit("draw") }
-                    ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: hasDimensions(), help: "")
-                        .onTap { emit("tapDimensions") }
-                    if canCutOut() {
-                        ToolButton(kind: "cutout", label: l10n("EditImage.Controls.CutOutObject"), selected: false, help: l10n("EditImage.Controls.CutOutObject"))
-                            .onTap { emit("cutout") }
-                    }
-                }
-                    .id("crop-tools")
-
-                CanvasGlassPill(title: doneTitle(), kind: "accept", padH: 24)
-                    .id("done")
-                    .accessibility(doneTitle(), role: "button")
-                    .onTap { emit("done") }
+                EditorCancel()
+                EditorTools()
+                EditorDone()
             }
-                .frame(height: 40)
-                .id("controls")
-                .accessibility(role: "groupWithChildren")
-                .onTap { }
+            VStack(spacing: 8, alignment: .center) {
+                EditorTools()
+                HStack(spacing: 10, alignment: .center) {
+                    EditorCancel()
+                    EditorDone()
+                }
+            }
         }
+            .hidden(data.elementsHidden)
+            .id("controls")
+            .accessibility(role: "groupWithChildren")
+            .onTap { }
     }
         .pixelCenter()
-        .frame(height: 40)
         .fillWidth()
         .id("controls-backdrop")
         .accessibility(role: "groupWithChildren")
