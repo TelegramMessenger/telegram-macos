@@ -1,0 +1,15 @@
+component ChatThemeSelectorActions(apply = false, reset = false) {
+    HStack(spacing: 10) {
+        if apply {
+            GlassTextButton(title: l10n("Chat.ChatTheme.ApplyTheme"))
+                .accessibility(l10n("Chat.ChatTheme.ApplyTheme"), role: "button").onTap { emit("apply") }.id("apply")
+        } else {
+            if reset {
+                GlassTextButton(title: l10n("Chat.ChatTheme.ResetToDefault"), ink: "red")
+                    .accessibility(l10n("Chat.ChatTheme.ResetToDefault"), role: "button").onTap { emit("removeWallpaper") }.id("removeWallpaper")
+            }
+            GlassTextButton(title: l10n("PeerInfo.ChatBackground"))
+                .accessibility(l10n("PeerInfo.ChatBackground"), role: "button").onTap { emit("wallpaper") }.id("wallpaper")
+        }
+    }.justify(.center).fillWidth().frame(height: 34).margin(bottom: 8)
+}
