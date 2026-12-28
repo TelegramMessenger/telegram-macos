@@ -799,7 +799,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
         switch entryId {
         case let .chatId(.chatList(peerId), _, _):
-            let wasCurrentPage = navigationController?.controller === page
+            let top = navigationController?.controller
+            let wasCurrentPage = top === page
+            let replacingEmpty = top.map(FeatureNavigationHooks.isEmptyChatController) == true
             if openAsTopics {
                 ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics, navigationStyle: selectionStyle)
             } else if mode.isSavedMessages {
@@ -813,7 +815,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                     context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: addition, animated: animated, style: animated ? .push : ViewControllerStyle.none, instant: instantSelection)
                 }
             }
-            if !wasCurrentPage {
+            if !wasCurrentPage, !replacingEmpty {
                 navigationController?.back(animated: !instantSelection)
             }
         case let .chatId(.forum(threadId), peerId, _):
