@@ -92,6 +92,6 @@ InfoColumn(bottom: 20, blocks: [
                 }
             }
         }
-        if info != nil { Header(text: info) }
+        if info != nil { Footer(text: info) }
     }
 }
