@@ -25,7 +25,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
         show(.recordingVoice)
         let recording = try XCTUnwrap(view.element(id: "chatlist-activity:chat-1"))
         XCTAssertFalse(recording.keyframed.contains { $0 === bar })
-        XCTAssertFalse(recording.keyframed.isEmpty)
+        XCTAssertEqual(recording.keyframed.count, 3)
         show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
     }
 
