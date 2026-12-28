@@ -252,6 +252,8 @@ def decode(samples, folder, plan):
                                          patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
                     yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta,
                                 pixels, tuple(meta["bounds"]), offset=meta.get("offset"))
+                if proc.stdout.read(1):
+                    raise ValueError("ffmpeg decoded more frames than the trace contains")
                 writer.result()
             except BaseException:
                 # The writer can block on a pipe that nobody drains, and the pool would wait for it.

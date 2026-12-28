@@ -323,6 +323,14 @@ class ReplayTests(unittest.TestCase):
 
 class DecodeTests(unittest.TestCase):
     def test_error_between_frames_is_raised_and_the_decoder_stops(self):
+        self.check_decoder_stops({"image": "frame.jpg", "rows": []}, 1, KeyError, "bounds")
+
+    def test_excess_output_is_rejected_while_the_writer_is_still_feeding_frames(self):
+        size = [glitches.WIDTH, glitches.HEIGHT]
+        meta = {"image": "frame.jpg", "rows": [], "bounds": [0, 0, *size, *size]}
+        self.check_decoder_stops(meta, 2, ValueError, "more frames")
+
+    def check_decoder_stops(self, meta, copies, error, message):
         start = subprocess.Popen
         decoders, hung = [], []
 
@@ -337,12 +345,13 @@ class DecodeTests(unittest.TestCase):
             decoders[0].kill()
 
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "frame.jpg").write_bytes(b"\xff\xd8" + bytes(glitches.WIDTH * glitches.HEIGHT - 4) + b"\xff\xd9")
-            sample = [0, 0, 0, 0, [], [], 0, 1, {"image": "frame.jpg", "rows": []}]  # no "bounds"
+            frame = b"\xff\xd8" + bytes(glitches.WIDTH * glitches.HEIGHT - 4) + b"\xff\xd9"
+            (Path(folder) / "frame.jpg").write_bytes(frame * copies)
+            sample = [0, 0, 0, 0, [], [], 0, 1, meta]
             watchdog = threading.Timer(10, stop_hung_decoder)
             watchdog.start()
             try:
-                with patch.object(glitches.subprocess, "Popen", side_effect=echo), self.assertRaises(KeyError):
+                with patch.object(glitches.subprocess, "Popen", side_effect=echo), self.assertRaisesRegex(error, message):
                     list(glitches.decode([sample] * 40, Path(folder), []))
             finally:
                 watchdog.cancel()
