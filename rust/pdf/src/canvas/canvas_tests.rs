@@ -150,7 +150,7 @@ fn opaque_picture_rows_match_individual_samples() {
     let pixels: Vec<_> = (0..7 * 3 * 3).map(|i| (i * 139) as u8).collect();
     let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
     let Some(Object::Dictionary(dict)) = Lexer::new(b"<</W 7/H 3/CS/RGB>>", true).next() else { panic!() };
-    let plate = Plate::read(Bytes::new(&pixels), &dict, &Dict::default(), &mut file, false).unwrap();
+    let plate = Plate::read(Bytes::new(&pixels), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
     for smooth in [false, true] {
         let picture = plate.picture(1, 1, None, None, smooth, &mut file.budget).unwrap();
         for a in [-0.2, 1.0 / 7.0, 0.03] {
@@ -198,7 +198,7 @@ fn large_pictures_stop_after_the_same_row_as_single_samples() {
     let pixels: Vec<_> = (0..width * height * 3).map(|i| ((i * 139) >> 3) as u8).collect();
     let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
     let Some(Object::Dictionary(dict)) = Lexer::new(b"<</W 301/H 700/CS/RGB>>", true).next() else { panic!() };
-    let plate = Plate::read(Bytes::new(&pixels), &dict, &Dict::default(), &mut file, false).unwrap();
+    let plate = Plate::read(Bytes::new(&pixels), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
     let picture = plate.picture(1, 1, None, None, true, &mut file.budget).unwrap();
     let brush = PictureBrush::new(&picture, Matrix([1. / 290., 0., 0., -1. / 690., 0.01, 1.]));
     let shape = polygon([[4., 3.], [294., 3.], [294., 693.], [4., 693.]]);
@@ -230,7 +230,7 @@ fn a_picture_takes_no_rows_from_the_picture_before() {
     let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
     let Some(Object::Dictionary(dict)) = Lexer::new(b"<</W 2/H 1/CS/RGB>>", true).next() else { panic!() };
     let mut draw = |canvas: &mut Canvas, pixels: &'static [u8; 6], right: f64| {
-        let plate = Plate::read(Bytes::new(pixels), &dict, &Dict::default(), &mut file, false).unwrap();
+        let plate = Plate::read(Bytes::new(pixels), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
         let picture = plate.picture(1, 1, None, None, true, &mut file.budget).unwrap();
         let brush = PictureBrush::new(&picture, Matrix([1. / right, 0., 0., -1. / 9., 0., 1.]));
         let shape = polygon([[0.5, 0.5], [right, 0.5], [right, 8.5], [0.5, 8.5]]);

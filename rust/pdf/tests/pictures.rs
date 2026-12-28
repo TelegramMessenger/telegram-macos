@@ -27,7 +27,7 @@ fn dict(header: &'static [u8]) -> Dict<'static> {
 }
 
 fn plate(file: &mut File<'static>, header: &'static [u8], data: &'static [u8]) -> Option<Plate<'static>> {
-    Plate::read(Bytes::new(data), &dict(header), &Dict::default(), file, false)
+    Plate::read(Bytes::new(data), &dict(header), &Dict::default(), file, false, [1.; 2])
 }
 
 #[test]

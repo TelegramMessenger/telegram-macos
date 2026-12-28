@@ -8,4 +8,5 @@ publish = false
 [dependencies]
 path-raster = { path = "../path-raster" }
 telegram-characters = { path = "../characters" }
+telegram-jpeg-2000 = { path = "../jpeg-2000" }
 telegram-picture-compression = { path = "../picture-compression" }
