@@ -41,7 +41,7 @@ class LinuxRequirementsTests(unittest.TestCase):
 
 class CheckoutTests(unittest.TestCase):
     paths = ("packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift",
-             "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml",
+             "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat",
              "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls",
              "submodules/telegram-ios/submodules/.keep", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt")
 
