@@ -186,6 +186,24 @@ test "compact voice and video omit the slider and restore it on return to music"
     expect(element("progress").exists && geometry.thickness == 6)
 }
 
+test "a muted track with no previous level still unmutes" {
+    set(compact: false, lastVolume: nil)
+    handle("size", args: [624, 0])
+    set(player: ["track": ["title": "Track", "volume": 0]])
+    handle("playerUpdated")
+    tap("volume")
+    expectCall("audioPlayer.setVolume", args: [1])
+}
+
+test "a new bar restores the level saved before closing a muted track" {
+    set(compact: false, lastVolume: nil, savedVolume: 0.25)
+    handle("size", args: [624, 0])
+    set(player: ["track": ["title": "Track", "volume": 0]])
+    handle("playerUpdated")
+    tap("volume")
+    expectCall("audioPlayer.setVolume", args: [0.25])
+}
+
 test "the full-size player restores the previous volume after muting" {
     set(compact: false)
     handle("size", args: [624, 0])

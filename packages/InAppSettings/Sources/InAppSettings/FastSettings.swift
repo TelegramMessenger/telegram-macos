@@ -86,6 +86,7 @@ public class FastSettings {
 
 
     private static let kVolumeRate = "kVolumeRate"
+    private static let kUnmutedAudioVolume = "kUnmutedAudioVolume"
     private static let kStoryVolumeRate = "kStoryVolumeRate"
 
     private static let kLeftColumnWidth = "kLeftColumnWidth"
@@ -251,22 +252,24 @@ public class FastSettings {
     
     public static func setPlayingVideoRate(_ rate: Double) { UserDefaults.settings.set(rate, forKey: kPlayingVideoRate) }
     
-    private static func volume(_ key: String) -> Float {
-        guard UserDefaults.settings.object(forKey: key) != nil else { return 0.8 }
-        return min(max(UserDefaults.settings.float(forKey: key), 0), 1)
+    private static func volume(_ key: String, fallback: Float = 0.8, allowMute: Bool = false) -> Float {
+        let rate = (UserDefaults.settings.object(forKey: key) as? NSNumber)?.floatValue ?? fallback
+        return rate > 0 ? min(rate, 1) : (allowMute ? 0 : fallback)
     }
 
-    public static var volumeRate: Float { volume(kVolumeRate) }
-    public static var volumeStoryRate: Float {
-        let rate = volume(kStoryVolumeRate)
-        return rate > 0 ? rate : 0.8
+    public static var volumeRate: Float { volume(kVolumeRate, allowMute: true) }
+    public static var volumeStoryRate: Float { volume(kStoryVolumeRate) }
+    public static var unmutedAudioVolume: Float { volume(kUnmutedAudioVolume, fallback: 1) }
+
+    @discardableResult public static func setVolumeRate(_ rate: Float, fromAudio: Bool = false) -> Float {
+        if fromAudio, rate == 0, volumeRate > 0 { UserDefaults.settings.set(volumeRate, forKey: kUnmutedAudioVolume) }
+        UserDefaults.settings.set(rate, forKey: kVolumeRate)
+        return min(max(rate, 0), 1)
     }
 
     public static func setStoryVolumeRate(_ rate: Float) {
         if rate > 0 { UserDefaults.settings.set(rate, forKey: kStoryVolumeRate) }
     }
-    
-    public static func setVolumeRate(_ rate: Float) { UserDefaults.settings.set(rate, forKey: kVolumeRate) }
     
     public static var isMinimisize: Bool {
         get { UserDefaults.settings.bool(forKey: kIsMinimisizeType) }

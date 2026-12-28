@@ -28,7 +28,8 @@ state bar = [:]
 state geometry = ["width": 0, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]
 state artistFade = ["text": "", "revision": 0]
 state transportHover = false
-state lastVolume = 1
+state savedVolume = 1
+state lastVolume = nil
 state previousRates = [:]
 state rateHeld = false
 state rateConsumed = false
@@ -175,7 +176,7 @@ on control(command, value) {
     if command == "close" { audioPlayer.close() }
     if command == "repeat" && repeats { audioPlayer.cycleRepeat(value == true) }
     if command == "setOrder" && repeats { audioPlayer.setOrder(value) }
-    if command == "volume" { emit("control", "setVolume", (bar.volume ?? 1) > 0 ? 0 : value ?? lastVolume) }
+    if command == "volume" { emit("control", "setVolume", (bar.volume ?? 1) > 0 ? 0 : value ?? lastVolume ?? savedVolume) }
     if command == "setVolume" {
         audioPlayer.setVolume(clamp(value, 0, 1))
         if panel == "volume" { audioPlayer.sync("volume", value) }
