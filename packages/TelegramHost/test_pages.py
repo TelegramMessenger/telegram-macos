@@ -997,5 +997,30 @@ class ProgramLookupTests(unittest.TestCase):
         self.assertIn("| `a` | no: needs `peer` from its caller |", report)
 
 
+    def test_natives_reuses_parsed_host_arguments_across_pages(self):
+        code = pages.Code.__new__(pages.Code)
+        code.bindings = {"settings": "TelegramSettings.SettingsHost"}
+        code.linked = {
+            "SettingsHost.swift": """
+final class SettingsHost {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let token = arguments.native("token"),
+              let channel = arguments.peer("channelId"),
+              let topic = arguments.state["userId"]?.asInt else { return nil }
+    }
+}
+"""
+        }
+
+        first = code.natives({"libraries": ["settings"]}, "")
+        second = code.natives({"requires": ["channelId"]}, 'meta host = "TelegramSettings.SettingsHost"')
+        code.__dict__["host_sources"] = []
+        third = code.natives({"libraries": ["settings"]}, "state userId = 1")
+
+        self.assertEqual(first, ["channelId", "token", "userId"])
+        self.assertEqual(second, ["token", "userId"])
+        self.assertEqual(third, ["channelId", "token"])
+
+
 if __name__ == "__main__":
     unittest.main()
