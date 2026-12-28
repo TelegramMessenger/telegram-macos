@@ -270,7 +270,7 @@ mod tests {
     use super::*;
 
     fn is_done(answer: LoomBridgeAnswer) -> bool {
-        format!("{answer:?}").ends_with("state: 0 }")
+        answer.state == 0
     }
 
     #[test]

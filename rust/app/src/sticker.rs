@@ -68,7 +68,7 @@ mod tests {
     fn id(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
         let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok();
-        id.filter(|_| text.ends_with("state: 0 }"))
+        id.filter(|_| answer.state == 0)
     }
 
     fn config(flags: u64, limit: u64, fitz: i64, rgb: [f64; 3]) -> Vec<u8> {
