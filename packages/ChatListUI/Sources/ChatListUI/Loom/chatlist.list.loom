@@ -797,9 +797,11 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
 
 func lit(id, selected, highlighted) = id != "" && (id == selected || id == highlighted || id == dropping || id == revealing)
 
-func bidNotice() = auctionNotice(activeBids.items, activeBids.timestamp, max(41, viewportWidth))
+func cardSpan() = fold > 0 ? foldedSpan(viewportWidth, fold) : viewportWidth
+func bidNotice() = auctionNotice(activeBids.items, activeBids.timestamp, max(41, cardSpan()))
 
-func bannerViewport() = viewportWidth > 0 ? viewportWidth : (rows.width ?? 320)
+func bannerViewport() = viewportWidth > 0 ? cardSpan() : (rows.width ?? 320)
+func leavesWithFold(row) = contains(["birthday", "graceBanner", "session"], row.kind) || row.kind == "banner" && !contains(["hidden", "frozen"], row.data.kind ?? "")
 
 func precedingHeight(r) {
     let fallback = r.height ?? 70
@@ -809,9 +811,9 @@ func precedingHeight(r) {
         : r.kind == "activeBids" ? (count(activeBids.items) > 0 ? bidNotice().height : 0)
         : r.kind == "archive" ? archiveRowHeight(r)
         : r.kind == "session" ? (sessionLayoutFor(r).height ?? fallback)
-        : viewportWidth > 40 && r.kind == "deprecated" ? deprecatedLayout(viewportWidth).height
-        : viewportWidth > 40 && r.kind == "graceBanner" ? graceLayout(viewportWidth).height
-        : viewportWidth > 40 && r.updateCount != nil ? folderLayout(r.updateCount, viewportWidth).height
+        : viewportWidth > 40 && r.kind == "deprecated" ? deprecatedLayout(cardSpan()).height
+        : viewportWidth > 40 && r.kind == "graceBanner" ? graceLayout(cardSpan()).height
+        : viewportWidth > 40 && r.updateCount != nil ? folderLayout(r.updateCount, cardSpan()).height
         : fallback
 }
 
@@ -843,15 +845,20 @@ component AnyRow(row, selected, highlighted, next = "", fill = -1) {
     }
     else if row.kind == "empty" { ChatListEmpty(row: row, height: stateRowHeight(row)) }
     else if row.kind == "loading" { ChatListLoading(row: row, height: stateRowHeight(row)) }
-    else if row.kind == "birthday" { ChatListBirthdayBanner(row: row, layout: birthdayLayout(row, bannerViewport())) }
-    else if row.kind == "graceBanner" { ChatListGraceBanner(row: row) }
+    else if leavesWithFold(row) {
+        ZStack(alignment: .topLeading) {
+            if row.kind == "birthday" { ChatListBirthdayBanner(row: row, layout: birthdayLayout(row, bannerViewport())) }
+            else if row.kind == "graceBanner" { ChatListGraceBanner(row: row) }
+            else if row.kind == "session" { ChatListSession(row: row) }
+            else { ChatListTextActionCard(row: row, layout: bannerLayout(row.data, bannerViewport())) }
+        }.frame(height: narrowness() > 0 ? precedingHeight(row) * (1 - narrowness()) : nil).fillWidth().clip().opacity(1 - narrowness())
+    }
     else if row.kind == "banner" { ChatListTextActionCard(row: row, layout: bannerLayout(row.data, bannerViewport())) }
     else if row.kind == "deprecated" { ChatListDeprecatedNotice(row: row) }
     else if row.kind == "activeBids" && count(activeBids.items) > 0 {
         ChatListNotice(row: noticePresentation([...bidNotice(), "id": row.id]))
     }
     else if row.kind == "notice" { ChatListNotice(row: noticePresentation(row)) }
-    else if row.kind == "session" { ChatListSession(row: row) }
     else if row.kind == "archive" { ArchiveRow(row: narrowForm ? minimisedRow(row) : row, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill) }
     else if row.kind == "space" { HStack(spacing: 0) { Spacer() }.frame(height: spaceHeight).fillWidth().id(row.id).accessibility(role: "none") }
     else if row.kind == "pending" { HStack(spacing: 0) { Spacer() }.frame(height: row.height).fillWidth().id(row.id).accessibility(role: "none") }
@@ -954,7 +961,7 @@ component ChatBannerClose(id, event, arg = nil, clip = false) {
 }
 
 component ChatListGraceBanner(row) {
-    let graceBanner = viewportWidth > 40 ? graceLayout(viewportWidth) : nil
+    let graceBanner = viewportWidth > 40 ? graceLayout(cardSpan()) : nil
     let title = l10n("ChatList.GracePeriod.Title")
     let info = l10n("ChatList.GracePeriod.Info")
     ZStack(alignment: .topLeading) {
@@ -1030,7 +1037,7 @@ component ChatListBirthdayBanner(row, layout) {
 }
 
 component ChatListDeprecatedNotice(row) {
-    let deprecatedNotice = deprecatedLayout(max(41, viewportWidth))
+    let deprecatedNotice = deprecatedLayout(max(41, cardSpan()))
     RowBackdrop(fill: "card", press: "disabledTrack", variant: .notice) {
         ChatBannerLabels(layout: deprecatedNotice, spacing: 6).padding(leading: 10, top: 10).fillWidth()
         ZStack(alignment: .trailing) {
@@ -1054,7 +1061,7 @@ func noticePresentation(row) {
 }
 
 component ChatListNotice(row) {
-    let folderUpdateTitle = row.updateCount != nil && viewportWidth > 40 ? folderLayout(row.updateCount, viewportWidth).title : nil
+    let folderUpdateTitle = row.updateCount != nil && viewportWidth > 40 ? folderLayout(row.updateCount, cardSpan()).title : nil
     RowBackdrop(fill: "card", press: row.tapRow ? "disabledTrack" : "", variant: .notice) {
         if row.auctionStatusY != nil { ChatListNoticeTrailing(row) }
         if row.folderUpdate && folderUpdateTitle != nil {
@@ -1159,7 +1166,7 @@ func sessionLayout(labels, width, scale) {
 func sessionLayoutFor(row) {
     let labels = ["title": l10n("NewSessionReview.Item.Title"), "info": l10n("NewSessionReview.Item.Text", row.device, row.location),
                             "accept": l10n("NewSession.ItsMe"), "revoke": l10n("NewSession.IsntMe")]
-    return viewportWidth > 40 ? sessionLayout(labels, viewportWidth, smoothText ? 1 : 2) : nil
+    return viewportWidth > 40 ? sessionLayout(labels, cardSpan(), smoothText ? 1 : 2) : nil
 }
 
 component ChatListSession(row) {
@@ -1306,7 +1313,7 @@ func archiveBarHeight(row) = tokens.chatArchiveBarHeight ?? row.height ?? 35
 func archiveRowHeight(row) = row.collapsed && !narrowForm ? archiveBarHeight(row) * (1 - fold) + (tokens.chatRowHeight ?? 70) * fold : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
 
 func headRowHeight(row) = row.kind == "archive" ? archiveRowHeight(row)
-    : row.folderUpdate || contains(["space", "empty", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) ? nil : row.height
+    : row.folderUpdate || contains(["space", "empty", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) || row.kind == "session" && narrowness() > 0 ? nil : row.height
 
 component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fade, folded = false) {
     let plate = highlighted || menuHighlighted(row) ? rowPlateFill(false, highlighted) : "card"
