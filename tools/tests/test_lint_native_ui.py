@@ -659,6 +659,14 @@ class RepositoryTests(unittest.TestCase):
         entries = lint.load_allowlist(str(TOOLS.parent))
         self.assertTrue(entries)
 
+    def test_function_parameter_shadows_display_image_alias(self):
+        source = "let draw = generateDisplayImage\nfunc f(draw: () -> Void) { draw() }\n"
+        self.assertEqual(list(lint.display_image_calls(source)), [])
+
+    def test_parenthesized_display_image_alias_is_tracked(self):
+        source = "let draw = (generateDisplayImage)\ndraw(size, body)\n"
+        self.assertEqual(list(lint.display_image_calls(source)), [(2, "draw")])
+
 
 if __name__ == "__main__":
     unittest.main()
