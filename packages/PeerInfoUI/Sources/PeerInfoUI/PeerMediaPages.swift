@@ -811,7 +811,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             if id.asString == "select" { self?.startSelection() }
         }
         guard !items.isEmpty else { return }
-        screen.showMenu(items)
+        screen.loomView?.showMenu(items)
     }
 
     private var myStoriesController: PeerMediaMyStoriesPage? {
