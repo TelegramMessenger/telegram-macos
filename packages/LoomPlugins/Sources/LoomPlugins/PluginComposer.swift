@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
-import PlatformServices
+import PlatformServices; import TelegramRust
 
 public struct LoomPluginComposerPeer: Equatable {
     public let title: String
@@ -528,18 +528,18 @@ enum LoomPluginComposerContrast {
         let dark = LoomPluginComposerColors(text: gray(0.968), placeholder: gray(0.735), accent: gray(1), backdrop: false)
         let light = LoomPluginComposerColors(text: gray(0.0886), placeholder: gray(0.4556), accent: gray(0), backdrop: false)
         let backed = LoomPluginComposerColors(text: light.text, placeholder: light.placeholder, accent: light.accent, backdrop: true)
-        guard !samples.isEmpty else { return backed }
-        let primary = samples.map(luminance).reduce(0, +) / CGFloat(samples.count) < 0.18 ? dark : light
-        var candidates: [LoomPluginComposerColors] = []
-        if let text = slot.text {
-            candidates.append(.init(text: text, placeholder: slot.placeholder ?? primary.placeholder,
-                                    accent: slot.accent ?? primary.accent, backdrop: false))
+        var input = [UInt8](); input.reserveCapacity(75 + samples.count * 24)
+        func append(_ color: RGB?) {
+            [Double(color?.red ?? 0), Double(color?.green ?? 0), Double(color?.blue ?? 0)].withUnsafeBytes { input.append(contentsOf: $0) }
         }
-        candidates.append(contentsOf: [primary, primary == dark ? light : dark])
-        return candidates.first {
-            worstRatio($0.text, against: samples) >= textRatio &&
-            worstRatio($0.placeholder, against: samples) >= markRatio &&
-            worstRatio($0.accent, against: samples) >= markRatio
-        } ?? backed
+        for color in [slot.text, slot.placeholder, slot.accent] {
+            let value = color.flatMap(rgb); input.append(color == nil ? 0 : (value == nil ? 2 : 1)); append(value)
+        }
+        for sample in samples { append(sample) }
+        var result: UInt8 = 0
+        guard telegram_plugin_composer_choice(0, input, input.count, &result, 1) == TELEGRAM_RUST_DONE else { return backed }
+        if result == 1 { return dark }; if result == 2 { return light }
+        guard result == 3 || result == 4, let text = slot.text else { return backed }
+        let primary = result == 3 ? dark : light; return .init(text: text, placeholder: slot.placeholder ?? primary.placeholder, accent: slot.accent ?? primary.accent, backdrop: false)
     }
 }

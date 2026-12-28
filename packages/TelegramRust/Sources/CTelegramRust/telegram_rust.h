@@ -554,6 +554,7 @@ TELEGRAM_RUST_ANSWER(telegram_notification_store_step);
 TELEGRAM_RUST_ANSWER(telegram_language_codes);
 TELEGRAM_RUST_ANSWER(telegram_sticker_key_paths);
 TelegramRustAnswer telegram_language_sentences(uint64_t id, const char *_Nonnull input, size_t count);
+uint32_t telegram_plugin_composer_choice(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_language_hypotheses(uint64_t id, const char *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
 #endif

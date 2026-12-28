@@ -1093,6 +1093,7 @@ dependencies = [
  "telegram-picture-compression",
  "telegram-picture-filters",
  "telegram-pixel-buffer",
+ "telegram-plugin-composer",
  "telegram-plain-pictures",
  "telegram-png-pixels",
  "telegram-png-writer",

@@ -85,7 +85,7 @@ let package = Package(
             .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LoomStore", package: "LoomStore"),
-            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
+            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "TelegramRust", package: "TelegramRust")
         ] + [portableOnly ? .product(name: "Colors", package: "Strings") : .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(name: "LoomPluginPublishing", dependencies: [
             "LoomPlugins",
