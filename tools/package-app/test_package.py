@@ -149,6 +149,26 @@ class LinuxLibraryTests(unittest.TestCase):
         self.assertFalse(package.system_library("/usr/lib/libc.so.6"))
         self.assertFalse(package.system_library("libswiftCore.so"))
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_package_dependency_check_ignores_preloaded_libraries(self):
+        with tempfile.TemporaryDirectory(prefix="telegram-preload-", dir="/tmp") as scratch:
+            root = Path(scratch)
+            output = root / "packed"
+            output.mkdir()
+            library = root / "libpackaging-preload.so"
+            program = output / "program"
+            subprocess.run(["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", library],
+                           input="int packaging_probe(void) { return 0; }\n", text=True, check=True)
+            subprocess.run(["cc", "-x", "c", "-", "-o", program],
+                           input="int main(void) { return 0; }\n", text=True, check=True)
+            environment = os.environ | {"LD_PRELOAD": str(library)}
+            dependencies = subprocess.check_output(["ldd", program], env=environment, text=True)
+            self.assertIn(str(library), dependencies)
+            command = "import sys; from pathlib import Path; import package; package.check_package(Path(sys.argv[1]), ['program'])"
+            checked = subprocess.run([sys.executable, "-B", "-c", command, output],
+                                     cwd=Path(package.__file__).parent, env=environment, capture_output=True, text=True)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def test_launcher_uses_only_the_main_programs_multiarch_directories(self):
         for interpreter, folders in (
             ("/lib64/ld-linux-x86-64.so.2", ["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu"]),
