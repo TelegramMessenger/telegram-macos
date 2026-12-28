@@ -18,7 +18,7 @@ public final class AppEncryptionParameters {
     private static let creationBackoff: TimeInterval = 60
     private static let defaultEnvelopeKeyLimit = 8
     private static let guardPrefix = ".tempkeyEncrypted.guard-"
-    private static let existingProfilePrefixes = ["account-", ".tempkeyEncrypted.writing-", ".tempkeyEncrypted.v2.writing-", guardPrefix]
+    private static let existingProfilePrefixes = ["account-", ".tempkeyEncrypted.writing-", guardPrefix]
 
     private static var transactionResolver: (() -> String?)?
     private static var deviceKeyProvider: ((String, Bool) -> DatabaseDeviceKey)?
@@ -423,7 +423,7 @@ private extension AppEncryptionParameters {
             configureCredentials(Self.defaultKey())
             let state = resolvePending()
             guard state == .none || state == .resolved, !Files.exists(envelopeURL), !Files.exists(legacyURL), !Files.exists(plainURL),
-                  let entries = Files.entries(root), !entries.contains(where: { entry in Self.existingProfilePrefixes.contains { entry.hasPrefix($0) } }) else { return }
+                  let entries = Files.entries(root), !entries.contains(where: { entry in Self.existingProfilePrefixes.contains { entry.hasPrefix($0) } }), !entries.contains(where: { $0.hasPrefix("account") }) || !entries.contains(where: { $0.hasPrefix(".tempkeyEncrypted.v2.writing-") }) else { return }
             let plain = DatabaseKeyCrypto.random(DatabaseKeyEnvelope.plainLength)
             guard let sealed = seal(plain, passcode: Self.defaultKey(), flags: []) else { return }
             envelopeKeys[sealed.envelope.bytes] = sealed.key
