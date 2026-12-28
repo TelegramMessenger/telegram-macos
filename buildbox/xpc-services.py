@@ -78,7 +78,8 @@ def check_services(application, project):
         require_entitlements(expected, service)
         run("/usr/bin/codesign", "--verify", "--strict", "--all-architectures", str(service))
         info = plistlib.loads((service / "Contents/Info.plist").read_bytes())
-        if info.get("CFBundlePackageType") != "XPC!" or info.get("XPCService", {}).get("ServiceType") != "Application":
+        xpc = info.get("XPCService") if isinstance(info, dict) else None
+        if not isinstance(info, dict) or info.get("CFBundlePackageType") != "XPC!" or not isinstance(xpc, dict) or xpc.get("ServiceType") != "Application":
             raise ValueError(f"{service} is not an Application XPC service")
         executable = service / "Contents/MacOS" / info["CFBundleExecutable"]
         arches = run("/usr/bin/lipo", "-archs", str(executable)).decode().split()
@@ -115,7 +116,8 @@ def main():
             sign_services(args.application, args.project, signing)
         check_services(args.application, args.project)
     except subprocess.CalledProcessError as exc:
-        parser.exit(1, exc.stderr.decode(errors="replace") + "\n")
+        detail = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, (bytes, bytearray)) else (exc.stderr or str(exc))
+        parser.exit(1, detail + "\n")
     except (OSError, ValueError, KeyError, plistlib.InvalidFileException) as exc:
         parser.exit(1, f"XPC signature verification failed: {exc}\n")
 
