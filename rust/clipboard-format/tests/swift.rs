@@ -29,3 +29,13 @@ fn long_names_and_texts() {
         Some(2_000_000)
     );
 }
+
+#[test]
+fn private_names_decode_the_original_suffix() {
+    use telegram_clipboard_format::pasteboard_type;
+    let read = |s: &str| pasteboard_type(&format!("application/x-telegram-pasteboard.{s}"));
+    assert_eq!(read("text%20%D1%8F").as_deref(), Some("text я"));
+    assert_eq!(read("e\u{301}").as_deref(), Some("e\u{301}"));
+    assert_eq!(read("%2"), None);
+    assert_eq!(read("\u{301}x"), None);
+}
