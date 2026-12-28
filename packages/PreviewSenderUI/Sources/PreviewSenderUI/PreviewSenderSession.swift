@@ -2228,6 +2228,7 @@ private final class PreviewSenderSession {
         (snapshot.canCancelRender, snapshot.pendingRenderSend) = (renderWait.cancel != nil, renderWait.holdsSend)
         snapshot.captionLength = textView.string().trimmed.length
         snapshot.hasChanges = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0) || _urls.contains { editedVideos[$0] != nil || mediaState.editedData[$0] != nil }
+            || attachments.gathered && _urls.count > 1
         (snapshot.composerHeight, snapshot.hasEmojiPicker, snapshot.peerTitle) = (Double(composerHeight), emoji != nil, peer?.displayTitle ?? "")
         snapshot.paidMessageStarsPerItem = Int(chat.presentation.sendPaidMessageStars?.value ?? 0)
         if snapshot.paidMessageStarsPerItem > 0 && textView.interactions.presentation.length > 4096 {

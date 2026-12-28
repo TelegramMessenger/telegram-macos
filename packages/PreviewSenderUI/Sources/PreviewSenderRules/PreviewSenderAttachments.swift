@@ -28,7 +28,13 @@ public struct PreviewSenderAttachments {
         return urls != list
     }
 
-    public mutating func add(_ list: [URL]) -> Bool { set(urls + list) }
+    public private(set) var gathered = false
+
+    public mutating func add(_ list: [URL]) -> Bool {
+        let added = set(urls + list)
+        gathered = gathered || added
+        return added
+    }
 
     public mutating func remove(_ url: URL) -> Bool { set(urls.filter { $0 != url }) }
 
