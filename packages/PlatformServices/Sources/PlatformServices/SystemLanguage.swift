@@ -74,11 +74,11 @@ public struct SystemLanguage: Equatable {
         phoneRegion = Self.tag(phone).flatMap(Self.region)
     }
 
-    public init(environment: [String: String]) {
+    public init(environment: [String: String], hours: String = "") {
         func value(_ category: String) -> String { ["LC_ALL", category, "LANG"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? "" }
         let messages = value("LC_MESSAGES")
         let wanted = Self.tag(messages) == nil ? [] : (environment["LANGUAGE"] ?? "").split(separator: ":").map(String.init)
-        self.init(preferred: wanted + [messages], formats: value("LC_TIME"), phone: ["LC_ALL", "LC_TELEPHONE"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? "")
+        self.init(preferred: wanted + [messages], formats: value("LC_TIME"), hours: hours, phone: ["LC_ALL", "LC_TELEPHONE"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? "")
     }
 
     public static func string(from date: Date, dateStyle: DateFormatter.Style, timeStyle: DateFormatter.Style = .none, locale: Locale = formats) -> String {
