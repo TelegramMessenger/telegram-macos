@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import generate
+import write_gen
 from classification import classify
 from generate import declarations, endpoint, host, manifest, model_projections
 from surface import api
@@ -249,6 +250,25 @@ class WriteEmissionTests(unittest.TestCase):
         self.assertIn('.init(label: "Имя", parameter: 0)', text)
         self.assertIn('.init(label: "Статус", value: "Готово ✅")', text)
         self.assertNotIn(r"\u0418", text)
+
+    def test_message_id_example_uses_parameter_kind(self):
+        endpoint = next(generate.endpoint(b) for b in generate.views() if b.name == "messages.get")
+        self.assertEqual(endpoint.parameters[0].kind, "messageId")
+        self.assertEqual(
+            generate.example_for(endpoint),
+            'state data = nil from telegram.messages.get(id: "message:2:42:0:7")',
+        )
+
+    def test_undo_inventory_uses_original_write_permission(self):
+        undo = next(item for item in write_gen.WRITES if item.case == "undo")
+        bound = write_gen.BoundWrite(undo, write_gen.parse_parameters(undo.parameters), {})
+        table = write_gen.write_inventory([bound])
+        self.assertIn(undo.permission_note, table)
+        self.assertNotIn("| `telegram.write.undo` | `undoToken` | `messages.write` |", table)
+
+    def test_duplicate_write_parameter_names_fail_generation(self):
+        with self.assertRaisesRegex(ValueError, "duplicate write parameter name"):
+            write_gen.parse_parameters("name:string name:string")
 
 
 if __name__ == "__main__":
