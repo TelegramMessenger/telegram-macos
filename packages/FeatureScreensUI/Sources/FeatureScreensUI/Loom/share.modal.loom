@@ -284,7 +284,10 @@ func selectPeerRow(row, forceMultiple, activation) {
     } else if row.premiumRequired {
         emit("premiumRequired", row)
     } else if forceMultiple || (multipleSelection && row.selectable) {
-        if forceMultiple { multipleSelection = true }
+        if forceMultiple && !multipleSelection {
+            multipleSelection = true
+            highlighted = ""
+        }
         emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret")
     } else if !forceMultiple && !submitting {
         submitting = true
