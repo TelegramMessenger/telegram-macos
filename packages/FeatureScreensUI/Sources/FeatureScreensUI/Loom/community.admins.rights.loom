@@ -23,7 +23,7 @@ state phase = "idle"
 state unsaved = false from ui.unsaved(hasDraft())
 
 func rights() = edits ?? editor.rights
-func hasDraft() = phase == "idle" && rights() != editor.rights
+func hasDraft() = phase != "closed" && rights() != editor.rights
 func canEdit() = editor != nil && editor.role != "creator" && phase == "idle"
 func canDismiss() = canEdit() && editor.role == "admin"
 
