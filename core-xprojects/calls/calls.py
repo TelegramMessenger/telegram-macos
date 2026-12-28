@@ -227,7 +227,8 @@ def check(arch: str, names: tuple[str, ...] = tuple(RECIPES)) -> None:
     missing = {
         tool: package
         for tool, package in TOOLS.items()
-        if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None
+        if ("tde2e" in names or tool in FFMPEG_TOOLS)
+        and (tool != "nasm" or arch == "x64") and shutil.which(tool) is None
     }
     emulator = f"qemu-{MACHINES[arch]}-static"
     if "tde2e" in names and not native(arch) and shutil.which(emulator) is None:

@@ -312,6 +312,8 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg, *, needs_patch=Fa
     check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
     if system == "Linux":
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
+        if platform.machine().lower() in ("arm64", "aarch64"):
+            tools.pop("nasm", None)
         if needs_patch:
             tools["patch"] = None
         libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})
