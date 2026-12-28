@@ -5,10 +5,7 @@ import WidgetSandboxNova
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 
-final class WidgetRenderPacingTests: XCTestCase {
-    private var rig: WidgetHelperRig!
-    private var service: WidgetRenderService!
-    private var window: NSWindow!
+final class WidgetRenderPacingTests: RemoteWidgetTestCase {
 
     private let still = """
     <!DOCTYPE html><html><head><meta charset="utf-8"><style>
@@ -27,26 +24,6 @@ final class WidgetRenderPacingTests: XCTestCase {
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     </style></head><body><div id="spin"></div></body></html>
     """
-
-    override class func setUp() {
-        super.setUp()
-        QuickJSBackend.useNovaEverywhere()
-    }
-
-    override func setUpWithError() throws {
-        service = WidgetRenderService()
-        service.requiresSandbox = false
-        rig = WidgetHelperRig(service)
-        RemoteWidgetRenderer.channels = rig.channels
-        window = makeTestWindow()
-    }
-
-    override func tearDownWithError() throws {
-        window.orderOut(nil)
-        window.close()
-        RemoteWidgetRenderer.channels = nil
-        rig = nil
-    }
 
     private func makeHost(_ html: String, height: CGFloat = 300) throws -> (WidgetHost, RemoteWidgetRenderer) {
         try makeRemoteHost(html, in: window, height: height)
