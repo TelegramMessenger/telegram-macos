@@ -4,7 +4,7 @@ import PlatformTestSupport
 import XCTest
 
 final class PlatformCameraSessionTests: XCTestCase {
-    private final class Permissions: PlatformCapturePermissions {
+    final class Permissions: PlatformCapturePermissions {
         var replies: [(Bool) -> Void] = []
         func status(of device: PlatformCaptureDevice) -> PlatformPermissionStatus { .undetermined }
         func request(_ device: PlatformCaptureDevice, completion: @escaping (Bool) -> Void) {

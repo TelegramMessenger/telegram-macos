@@ -2,13 +2,9 @@ import Foundation
 import PlatformServices
 import XCTest
 
-final class PlatformShareEntryTests: XCTestCase {
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("share-entry-" + UUID().uuidString)
+final class PlatformShareEntryTests: FolderTestCase {
     private var entry: URL { root.appendingPathComponent("entry") }
     private var marker: URL { root.appendingPathComponent("written") }
-
-    override func setUpWithError() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false) }
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
 
     private func write(for program: URL) -> Bool {
         PlatformShareEntry.write(to: entry.path, for: program.path, marker: marker.path, encoding: .utf8) { Data("\(program.lastPathComponent) --share".utf8) }

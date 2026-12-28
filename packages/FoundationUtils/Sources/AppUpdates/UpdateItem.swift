@@ -63,18 +63,9 @@ public struct UpdateItem: Equatable {
     }
 }
 
-struct UpdateFeedReader {
-    let items: [UpdateItem]
-
-    init?(_ feed: Data) {
-        let answer = telegram_update_feed_read(0, feed.isEmpty ? [0] : Array(feed), feed.count)
-        guard let bytes = answer.bytes, let items = UpdateItem.feedRecords(bytes) else { return nil }
-        self.items = items
-    }
-}
-
 extension UpdateItem {
-    static func feedRecords(_ bytes: [UInt8]) -> [UpdateItem]? {
+    static func feed(_ feed: Data) -> [UpdateItem]? {
+        guard let bytes = telegram_update_feed_read(0, feed.isEmpty ? [0] : Array(feed), feed.count).bytes else { return nil }
         var cursor = 0
         func count(minimumBytes: Int = 1) -> Int? {
             guard bytes.count - cursor >= 4 else { return nil }

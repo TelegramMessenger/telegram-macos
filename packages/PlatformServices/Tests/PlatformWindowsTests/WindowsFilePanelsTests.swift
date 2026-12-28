@@ -189,7 +189,7 @@ func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> S
     }
 }
 
-private final class FakeWindow: WindowsParentWindow {
+final class FakeWindow: WindowsParentWindow {
     let windowHandle: UInt64
     private let closes = Listeners<() -> Void>()
     init(windowHandle: UInt64) { self.windowHandle = windowHandle }
