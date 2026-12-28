@@ -17,11 +17,15 @@ final class StartUpdates {
     private static let interval: TimeInterval = 20 * 60
     static var installation: UpdateInstallation { UpdateInstallation(folder: Bundle.main.bundleURL, program: program) }
 
-    private let state: ValuePromise<LoomAppUpdate>
+    private let state: ValuePromise<LoomAppUpdate>, recoveryState = ValuePromise<CrashRecoveryUpdateState>(.checking, ignoreRepeated: true)
     private let source: AppUpdater.Source?, build: String?, installation = StartUpdates.installation, install: () -> Void
     private var updater: AppUpdater?, timer: Foundation.Timer?
     private var ready: LoomAppUpdate?, readyBuild: String?, isInstalling = false
     var states: Signal<LoomAppUpdate, NoError> { state.get() }
+    var recovery: CrashRecoveryUpdate {
+        guard let updater else { return .website }
+        return .updater(CrashRecoveryUpdater(state: recoveryState.get(), check: updater.check) { [self] in perform(.installUpdate) })
+    }
 
     init(_ information: [String: Any] = Bundle.main.infoDictionary ?? [:], install: @escaping () -> Void) {
         (source, build, self.install) = (Self.source(information), information["CFBundleVersion"] as? String, install)
@@ -44,14 +48,15 @@ final class StartUpdates {
         guard installation.claim() else { return }
         _ = installation.recover()
         updater = AppUpdater(source, installation: installation) { [weak self] in
-            if case let .ready(item) = $0 { self?.show(Self.shown($0), build: item.build) } else { self?.show(Self.shown($0)) }
+            guard let self, !isInstalling else { return }
+            if case let .ready(item) = $0 { show(Self.shown($0), build: item.build) } else { show(Self.shown($0)) }
+            recoveryState.set(Self.recovery($0))
         }
         timer = Foundation.Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in self?.updater?.check() }
         updater?.check()
     }
 
     func show(_ update: LoomAppUpdate, build: String? = nil) {
-        guard !isInstalling else { return }
         (ready, readyBuild) = update.status == "ready" ? (update, build) : (nil, nil)
         state.set(update)
     }
@@ -70,6 +75,17 @@ final class StartUpdates {
         }
     }
 
+    static func recovery(_ state: AppUpdater.State) -> CrashRecoveryUpdateState {
+        switch state {
+        case .checking: return .checking
+        case .upToDate: return .upToDate
+        case let .downloading(item, received): return .downloading(version: item.version, current: Int(received), total: Int(item.length))
+        case let .preparing(item): return .preparing(version: item.version)
+        case let .ready(item): return .readyToInstall(version: item.version)
+        case .failed: return .failed
+        }
+    }
+
     func perform(_ action: LoomAppDataAction, accounts: Signal<[Postbox], NoError> = .single([])) {
         switch action {
         case .downloadUpdate where source == nil: execute(inapp: .external(link: websiteURL.absoluteString, false))
@@ -78,6 +94,7 @@ final class StartUpdates {
             guard let ready, !isInstalling, updater?.beginInstall(readyBuild) != false else { return }
             isInstalling = true
             state.set(LoomAppUpdate(status: "installing"))
+            recoveryState.set(.installing)
             installAppUpdate(version: ready.version, notes: ready.text, withNotes: action == .installUpdateWithNotes, accounts: accounts, install: install)
         default: break
         }
