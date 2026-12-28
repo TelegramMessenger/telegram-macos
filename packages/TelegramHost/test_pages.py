@@ -896,10 +896,20 @@ final class Host {
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
 
+    def test_failed_invitation_has_a_channel_and_a_recipient(self):
+        header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}
+        state = pages.request(header, 'state peerId = ""\nstate ids = []')["state"]
+        self.assertEqual(state["peerId"], pages.CHANNEL)
+        self.assertEqual(state["ids"], [pages.USER])
+
     def test_other_invite_pages_and_admin_inputs_keep_their_samples(self):
-        self.assertEqual(pages.request({"id": "invite.privacyLimited"}, "")["state"]["peerId"], pages.USER)
+        preview = pages.request({"id": "invite.joinPreview"}, "")["state"]
+        self.assertEqual(preview["peerId"], pages.USER)
+        self.assertNotIn("ids", preview)
         header = {"id": "channel.admin", "requires": ["account", "peerId", "adminId"]}
-        self.assertEqual(pages.request(header, "")["state"]["adminId"], pages.USER)
+        admin = pages.request(header, "")["state"]
+        self.assertEqual(admin["adminId"], pages.USER)
+        self.assertNotIn("ids", admin)
 
     def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
         sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")
