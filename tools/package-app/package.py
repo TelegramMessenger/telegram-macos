@@ -352,7 +352,7 @@ def check_package(output, programs):
         for folder in library_folders(path) if path.is_file() else ():
             if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
-    environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
+    environment = {name: value for name, value in os.environ.items() if name not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
     for program in programs:
         for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
             name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
