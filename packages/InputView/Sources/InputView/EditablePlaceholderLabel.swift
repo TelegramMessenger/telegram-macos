@@ -1,6 +1,9 @@
 import Foundation
 import LoomCore
 import LoomUI
+#if canImport(PlatformTextMac)
+import PlatformTextMac
+#endif
 
 final class EditablePlaceholderLabel {
     let view: LoomView

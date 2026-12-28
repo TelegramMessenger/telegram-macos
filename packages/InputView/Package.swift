@@ -39,7 +39,7 @@ package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
@@ -51,7 +51,7 @@ package = Package(
             name: "InputView",
             dependencies: [
                 "ChatInputText",
-            ] + loom + [sharedCore],
+            ] + loom + [sharedCore, .product(name: "PlatformTextMac", package: "PlatformMac")],
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
