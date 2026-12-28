@@ -62,7 +62,7 @@ extension ChatInteraction {
         return { [weak self] path in
             guard let self else { return }
             confirmChatPaidMessages(self, count: 1, analyticsContext: captureAnalyticsContext(), invoke: { [weak self] in
-                self?.sendMedia([MediaSenderContainer(path: path, isFile: false)])
+                self?.sendMedia([MediaSenderContainer(path: path, isFile: true)])
             })
         }
     }
