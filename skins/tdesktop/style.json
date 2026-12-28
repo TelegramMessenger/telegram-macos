@@ -168,7 +168,7 @@
     "bubbleMaxWidth": 430,
     "avatarColumn": 40,
     "historyWideWidth": 880,
-    "historyColumn": 542,
+    "historyColumn": 0,
     "bubbleGap": 2,
     "bubbleGroupGap": 8,
     "avatarSize": 33,
