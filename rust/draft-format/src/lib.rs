@@ -134,7 +134,7 @@ pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: 
             units.len()
         }
         _ if text.is_ascii() => text.len(),
-        _ => text.encode_utf16().count(),
+        _ => text.chars().count() + text.bytes().filter(|&byte| byte >= 0xf0).count(),
     };
     let mut marks = normalize(marks, len, Priority::Input, |a, b| a == b);
     let target = match &command {

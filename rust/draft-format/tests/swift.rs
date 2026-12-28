@@ -49,3 +49,14 @@ fn same_as_swift() {
         );
     }
 }
+
+#[test]
+fn style_ranges_end_at_the_utf16_length_of_the_draft() {
+    for sample in ["a", "я", "漢字", "e\u{301}", "😀\u{10ffff}", "👩‍💻 test я"] {
+        let text = sample.repeat(17);
+        let len = text.encode_utf16().count() as isize;
+        let result = format(&text, &[], -1..isize::MAX, Command::Toggle(Kind::Bold));
+        assert_eq!(result.marks, [Mark { kind: Kind::Bold, start: 0, end: len, payload: 0 }]);
+        assert_eq!(result.text, text);
+    }
+}
