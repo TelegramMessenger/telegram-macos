@@ -140,6 +140,9 @@ impl Layout {
             if area > most {
                 (best, most) = (Some(at), area);
             }
+            if overlap == window {
+                break;
+            }
         }
         best
     }

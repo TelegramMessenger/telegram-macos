@@ -3,6 +3,23 @@ mod support;
 use telegram_display_layout::{Layout, MOST_MONITORS, Monitor, Rect};
 
 #[test]
+fn whole_and_partial_windows_keep_the_largest_intersection() {
+    use telegram_display_layout::{Layout, Monitor, Rect};
+    let monitor = |left: i32, id, scale| Monitor {
+        identifier: id,
+        bounds: Rect { left, top: 0, right: left + 100, bottom: 100 },
+        work_area: None, scale, refresh_rate: 60.0, is_primary: left == 0,
+    };
+    let layout = Layout::new(&[monitor(0, "A", 1.0), monitor(120, "B", 2.0)]).unwrap();
+    let screen = |left, right| layout.screen_of(Rect { left, top: 0, right, bottom: 50 });
+    assert_eq!(screen(0, 100), Some(0));
+    assert_eq!(screen(100, 120), None);
+    assert_eq!(screen(120, 200), Some(1));
+    assert_eq!(screen(75, 145), Some(0));
+    assert_eq!(screen(75, 146), Some(1));
+}
+
+#[test]
 fn the_answers_of_swift_are_repeated_to_the_bit() {
     for (number, line) in include_str!("swift.txt").lines().enumerate() {
         let (case, expected) = line.split_once('\t').expect("a case and its answer");
