@@ -157,15 +157,23 @@ func saveRows(data) {
         : [["title": l10n("Gallery.Context.SaveVideo"), "icon": "menu_save_as", "items": downloads, "picks": false]])
 }
 
+func albumItemTitle(item) = item.photo ? l10n("Gallery.Context.Share.ThisPhoto")
+    : (item.video ? l10n("Gallery.Context.Share.ThisVideo")
+        : (item.graphic ? l10n("Gallery.Context.Share.ThisPhoto") : l10n("Gallery.Context.Share.ThisFile")))
+
+func albumTitle(members) {
+    let length = count(members)
+    return all(members, item => item.photo) ? l10n("Gallery.Context.Share.AllPhotos_other", length)
+        : (all(members, item => item.video) ? l10n("Gallery.Context.Share.AllVideos_other", length)
+            : (all(members, item => item.graphic) ? l10n("Gallery.Context.Share.AllPhotos_other", length)
+                : l10n("Gallery.Context.Share.AllItems_other", length)))
+}
+
 func deleteRows(facts) {
     let row = deleteRow("deleteMessage")
-    let thisTitle = facts.thisIsPhoto ? l10n("Gallery.Context.Share.ThisPhoto") : l10n("Gallery.Context.Share.ThisVideo")
-    let allTitle = facts.allPhotos ? l10n("Gallery.Context.Share.AllPhotos_other", facts.count)
-        : (facts.allFiles ? l10n("Gallery.Context.Share.AllVideos_other", facts.count)
-            : l10n("Gallery.Context.Share.AllItems_other", facts.count))
-    return facts == nil ? [] : (facts.count < 2 ? [row] : [[...row, "items": [
-        actionRow("deleteMessage", thisTitle, "menu_select_messages"),
-        actionRow("deleteAlbum", allTitle, "menu_select_multiple")
+    return facts == nil ? [] : (count(facts.members) < 2 ? [row] : [[...row, "items": [
+        actionRow("deleteMessage", albumItemTitle(facts.current), "menu_select_messages"),
+        actionRow("deleteAlbum", albumTitle(facts.members), "menu_select_multiple")
     ]]])
 }
 
@@ -242,17 +250,9 @@ on prepareContextMenu(actions) {
 }
 
 on prepareShareMenu(data) {
-    let currentTitle = data.current.photo ? l10n("Gallery.Context.Share.ThisPhoto")
-        : (data.current.video ? l10n("Gallery.Context.Share.ThisVideo")
-            : (data.current.graphic ? l10n("Gallery.Context.Share.ThisPhoto") : l10n("Gallery.Context.Share.ThisFile")))
-    let length = count(data.members)
-    let albumTitle = all(data.members, item => item.photo) ? l10n("Gallery.Context.Share.AllPhotos_other", length)
-        : (all(data.members, item => item.video) ? l10n("Gallery.Context.Share.AllVideos_other", length)
-            : (all(data.members, item => item.graphic) ? l10n("Gallery.Context.Share.AllPhotos_other", length)
-                : l10n("Gallery.Context.Share.AllItems_other", length)))
     ui.menu("controlsMenuPick", [
-        actionRow("shareItem", currentTitle, "menu_share"),
-        actionRow("shareAlbum", albumTitle, "menu_share")
+        actionRow("shareItem", albumItemTitle(data.current), "menu_share"),
+        actionRow("shareAlbum", albumTitle(data.members), "menu_share")
     ])
 }
 

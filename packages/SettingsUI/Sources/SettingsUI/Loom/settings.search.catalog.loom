@@ -54,7 +54,7 @@ func categoryEntries(category, first, title) {
     ], ["kind": "category", "category": category])
 }
 
-func notificationEntries() {
+func notificationEntries(accountCount) {
     let section = "AccountSettings.Notifications"
     let device = [section, "NotificationSettings.ThisDevice.Header"]
     let badge = [section, "NotificationSettings.BadgeHeader"]
@@ -73,8 +73,8 @@ func notificationEntries() {
             entry("notifications", 2, "NotificationSettings.ThisDevice.ShowMessageText", "Notifications.MessageNotificationsPreview", device, spot(screen, "messagePreviews")),
             entry("notifications", 19, "NotificationSettings.IncludeChannels", "Notifications.BadgeIncludeMutedChannels", badge, spot(screen, "includeChannels")),
             entry("notifications", 20, "NotificationSettings.CountUnreadMessages", "Notifications.BadgeCountUnreadMessages", badge, spot(screen, "unreadCountCategory")),
-            entry("notifications", 21, "NotificationSettings.ContactJoined", "Notifications.ContactJoined", [section], spot(screen, "joinedNotifications")),
-            entry("notifications", 23, "NotificationSettings.AllAccounts", nil, [section], spot(screen, "allAccounts")),
+            entry("notifications", 21, "NotificationSettings.ContactJoined", "Notifications.ContactJoined", [section], spot(screen, "joinedNotifications"))
+        ] + (accountCount > 1 ? [entry("notifications", 23, "NotificationSettings.AllAccounts", nil, [section], spot(screen, "allAccounts"))] : []) + [
             entry("notifications", 24, "NotificationSettings.ThisDevice.DefaultSound", nil, device, spot(screen, "tone")),
             entry("notifications", 22, "NotificationSettings.ResetAll", "Notifications.ResetAllNotifications", [section], spot(screen, "reset"))
         ]
@@ -159,7 +159,7 @@ func languageEntries(languages) =
         "alternate": [["text": language.title]], "breadcrumbs": texts(["AccountSettings.Language"]), "route": ["kind": "language", "code": language.code]
     ])
 
-func settingsEntries(facts) = profileEntries(facts.canAddAccount) + stickerEntries() + notificationEntries() + privacyEntries() + dataEntries()
+func settingsEntries(facts) = profileEntries(facts.canAddAccount) + stickerEntries() + notificationEntries(facts.accountCount) + privacyEntries() + dataEntries()
     + proxyEntries(facts.proxyKinds) + appearanceEntries() + generalEntries() + languageEntries(facts.languages) + [
         entry("support", 0, "AccountSettings.AskQuestion", "Support", [], ["kind": "support"]),
         entry("faq", 0, "AccountSettings.FAQ", "FAQ", [], ["kind": "faq"])
