@@ -87,6 +87,38 @@ def check_version(tool, pattern, least, install, problems, hints):
         hints.append(f"{tool} is {'.'.join(found.groups())}, the build is made for {wanted} or newer: {install}")
 
 
+def swift_linker_problem():
+    swift = shutil.which("swift")
+    if swift is None:
+        return None
+    try:
+        # SwiftPM can choose a different linker search path than a standalone swiftc.
+        with tempfile.TemporaryDirectory(prefix="telegram-lld-") as directory:
+            probe = Path(directory)
+            (probe / "Package.swift").write_text(
+                '// swift-tools-version: 6.0\nimport PackageDescription\n'
+                'let package = Package(name: "Probe", targets: [.executableTarget(name: "Probe", path: ".")])\n',
+                encoding="utf-8",
+            )
+            (probe / "main.swift").write_text("", encoding="utf-8")
+            command = [swift, "build", "--package-path", probe, "--manifest-cache", "none",
+                       "--cache-path", probe / ".cache", "--config-path", probe / ".config",
+                       "--security-path", probe / ".security", "--jobs", "1",
+                       "--configuration", "release", "-Xswiftc", "-use-ld=lld"]
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    except OSError as error:
+        return f"Swift linker check could not run: {error}"
+    if result.returncode:
+        lines = (result.stdout + result.stderr).splitlines()
+        linker = next((line.split("clang: error:", 1)[1].strip()
+                       for line in lines if "clang: error:" in line and "-fuse-ld=lld" in line), None)
+        if linker:
+            return f"Swift could not link with -use-ld=lld ({linker}): make ld.lld available to the Swift toolchain"
+        detail = next((line for line in reversed(lines) if "error:" in line), f"exit status {result.returncode}")
+        return f"Swift linker check failed: {detail}"
+    return None
+
+
 def distribution():
     try:
         return platform.freedesktop_os_release()
