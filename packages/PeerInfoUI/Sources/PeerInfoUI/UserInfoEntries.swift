@@ -638,7 +638,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let premiumRequired = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peerId))
         let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<PeerId?, CreateSecretChatError> in
             if !context.isPremium && premiumRequired {
-                return .single(nil)
+                return .fail(.premiumRequired(EnginePeer(peer)))
             }
             let confirm = LoomAppUI.confirmed(L.peerInfo.confirmStartSecretChat(peer.displayTitle), title: L.peerInfo.confirmSecretChatHeader, ok: L.peerInfo.confirmSecretChatOK, for: context.window) |> castError(CreateSecretChatError.self)
             return confirm |> filter { $0 } |> mapToSignal { _ in
