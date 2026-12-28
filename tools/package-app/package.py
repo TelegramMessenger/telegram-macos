@@ -449,13 +449,15 @@ def system_licences(paths):
 
 def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
     aliases = {"GPL2": "GPL-2.0-or-later", "LGPL3": "LGPL-3.0-or-later"}
-    match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", identifier)
-    if not match:
-        return []
-    licence, exception = match.groups()
-    files = [common / f"{aliases.get(licence, licence)}.txt"]
-    if exception:
-        files.append(common / "exceptions" / f"{exception}.txt")
+    files = []
+    for option in identifier.split(" OR "):
+        match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", option)
+        if not match:
+            return []
+        licence, exception = match.groups()
+        files.append(common / f"{aliases.get(licence, licence)}.txt")
+        if exception:
+            files.append(common / "exceptions" / f"{exception}.txt")
     return files if all(file.is_file() for file in files) else []
 
 

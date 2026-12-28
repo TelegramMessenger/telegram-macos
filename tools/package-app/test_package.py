@@ -346,8 +346,25 @@ class LicenceTests(unittest.TestCase):
         self.assertEqual(package.pacman_spdx_files("GPL2", common), [gpl])
         self.assertEqual(package.pacman_spdx_files("LGPL3", common), [lgpl])
         self.assertEqual(package.pacman_spdx_files("GPL-2.0-or-later WITH Linux-syscall-note", common), [gpl, exception])
-        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown", "GPL2 OR LGPL3"):
+        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown", "GPL2 AND LGPL3"):
             with self.subTest(identifier=invalid):
+                self.assertEqual(package.pacman_spdx_files(invalid, common), [])
+
+    def test_pacman_requires_every_text_of_spdx_alternatives(self):
+        common = self.root / "spdx"
+        exception = common / "exceptions/Linux-syscall-note.txt"
+        exception.parent.mkdir(parents=True)
+        lgpl = common / "LGPL-2.1-only.txt"
+        mpl = common / "MPL-1.1.txt"
+        gpl = common / "GPL-2.0-or-later.txt"
+        for path in (lgpl, mpl, gpl, exception):
+            path.touch()
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only OR MPL-1.1", common), [lgpl, mpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only OR GPL-2.0-or-later WITH Linux-syscall-note", common),
+                         [lgpl, gpl, exception])
+        for invalid in ("LGPL-2.1-only OR Missing", "LGPL-2.1-only OR ", "LGPL-2.1-only OR ../MPL-1.1",
+                        "LGPL-2.1-only OR (MPL-1.1 AND MPL-2.0)"):
+            with self.subTest(expression=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
 
     def test_telegram_supplies_the_libcom_err_notice(self):
