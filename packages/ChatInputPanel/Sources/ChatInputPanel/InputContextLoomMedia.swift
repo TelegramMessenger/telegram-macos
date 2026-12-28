@@ -1,4 +1,5 @@
 import ChatCore; import FeatureNavigation
+import InAppSettings
 import InputDataUI
 import InputView
 import LoomTelegramAPI
@@ -178,7 +179,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         guard let chatInteraction, let wrapper = inlineAudio(key) else { return }
         let context = chatInteraction.context
         if APController.current(context)?.playOrPause(wrapper) == true { return }
-        let controller = APSingleResourceController(context: context, wrapper: wrapper, streamable: false)
+        let controller = APSingleResourceController(context: context, wrapper: wrapper, streamable: false, volume: FastSettings.volumeRate)
         chatInteraction.inlineAudioPlayer(controller)
         controller.start()
     }
