@@ -91,7 +91,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     private let chat: ChatInteraction?
     private let editing: Message?
     private let priorInput: ChatTextInputState?
-    private var pastedBlocks: [RichTextOutgoingBlock]?
+    private var openedBlocks: [RichTextOutgoingBlock]?
     var isEditing: Bool { editing != nil }
     var isSecretChat: Bool { chat?.peerId.namespace == Namespaces.Peer.SecretChat }
 
@@ -103,8 +103,6 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     private let autosaveDisposable = MetaDisposable()
 
     private var initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: Media])?
-    private var didSeedInitial = false
-    private var didPositionInitialCaret = false
     private var didFocusInitial = false
     private var lastAutosavedPage: InstantPage?
     private var isConfirmingSend = false
@@ -228,10 +226,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                 LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window)
             }
         }
-        editor.canvas.onCodeHeaderClicked = { [weak editor, weak context] in
-            guard let editor, let context else { return }
-            RichTextEditorCoordinator.presentCodeLanguagePrompt(editor, context: context)
-        }
+        editor.canvas.onCodeHeaderClicked = toolbarPrompt(context, RichTextEditorCoordinator.presentCodeLanguagePrompt)
         editor.document = Document(blocks: [])
 
         applyTheme()
@@ -369,8 +364,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.media = { [weak editor] element, _ in
-            let name = element.style.image
-            guard let editor, name == RichTextEditorCanvasControl.source || RichTextEditorCanvasControl.clipTop(name) != nil else { return nil }
+            guard let editor, RichTextEditorCanvasControl.clipTop(element.style.image) != nil else { return nil }
             return RichTextEditorCanvasControl(editor: editor)
         }
     }
@@ -390,12 +384,12 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             case "return": self.handleReturnKey(onSelected: selected)
             case "close":
                 if !self.handleCloseComposition() {
-                    screen.handle("closeRequested", [.bool(self.pastedBlocks.map { $0 == self.editor.canvas.outgoingBlocks() } ?? false)])
+                    screen.handle("closeRequested", [.bool((self.isEditing || self.priorInput?.inputText.isEmpty == false) && self.openedBlocks == self.editor.canvas.outgoingBlocks())])
                 }
             case "discard", "cancel": self.cancel(discard: command == "discard")
             case "sendMenu": self.showSendMenu(elementId: "send", in: view, onSelected: selected)
             case "delete": self.deleteMessage()
-            case "link": self.openLink()
+            case "link": if let context = self.context { RichTextEditorCoordinator.presentLinkPrompt(self.editor, context: context) }
             case "emoji": self.openEmoji(elementId: "emoji", in: view)
             case "ai": self.openAI()
             case "format", "list", "quote", "table", "attach": self.showToolbarMenu(kind: command.text, in: view)
@@ -405,16 +399,14 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     }
 
     func handleAppear() {
-        if !didSeedInitial, let initialDraft {
-            didSeedInitial = true
+        if let initialDraft {
             for (id, m) in initialDraft.media { mediaFileCache.media[id] = m }
             editor.setOutgoingBlocks(initialDraft.blocks)
             self.initialDraft = nil
             publishStatus()
         }
-        if !didPositionInitialCaret {
-            if priorInput?.inputText.isEmpty == false { pastedBlocks = editor.canvas.outgoingBlocks() }
-            didPositionInitialCaret = true
+        if openedBlocks == nil {
+            openedBlocks = editor.canvas.outgoingBlocks()
             editor.canvas.moveCaretToEnd()
         }
         if !didFocusInitial, editor.view.window != nil {
@@ -536,11 +528,6 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                 }
             }
         }
-    }
-
-    func openLink() {
-        guard let context else { return }
-        RichTextEditorCoordinator.presentLinkPrompt(editor, context: context)
     }
 
     func openEmoji(elementId: String, in view: LoomView) {
@@ -744,45 +731,32 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         let mediaDisposable = self.mediaDisposable
         let mediaInteraction = self.mediaInteraction
         let analyticsContext = self.analyticsContext
+        func picker(_ present: @escaping (RichTextEditorView, any AccountContextProtocol, MediaFileCache, MetaDisposable, AnalyticsContext) -> Void) -> () -> Void {
+            toolbarPrompt(context) { present($0, $1, mediaCache, mediaDisposable, analyticsContext) }
+        }
         return RichTextEditorCoordinator.attachMenuItems(editor, premium: context.isPremium, actions: [
-            "photoOrVideo": toolbarPrompt(context) { editor, context in
-                RichTextEditorCoordinator.presentImagePicker(editor, context: context, cache: mediaCache, disposable: mediaDisposable, analyticsContext: analyticsContext)
-            },
-            "file": toolbarPrompt(context) { editor, context in
-                RichTextEditorCoordinator.presentFilePicker(editor, context: context, cache: mediaCache, disposable: mediaDisposable, analyticsContext: analyticsContext)
-            },
+            "photoOrVideo": picker(RichTextEditorCoordinator.presentImagePicker),
+            "file": picker(RichTextEditorCoordinator.presentFilePicker),
             "location": toolbarPrompt(context) { editor, context in
                 RichTextEditorCoordinator.presentLocationPicker(editor, context: context, cache: mediaCache, interaction: mediaInteraction, analyticsContext: analyticsContext)
             },
-            "music": toolbarPrompt(context) { editor, context in
-                RichTextEditorCoordinator.presentAudioPicker(editor, context: context, cache: mediaCache, disposable: mediaDisposable, analyticsContext: analyticsContext)
-            }
+            "music": picker(RichTextEditorCoordinator.presentAudioPicker)
         ])
     }
 
     private func showContextMenu(_ items: [ContextMenuItem], elementId: String, in view: LoomView) {
         guard !items.isEmpty, let window = view.hostWindow else { return }
         let rect = view.element(id: elementId).map { view.rect(of: $0) } ?? NSRect(x: 0, y: 0, width: 30, height: 30)
-        let event: PlatformInputEvent
-        if let current = Platform.current.input.currentEvent, current.hostWindow === window,
-           [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains(current.kind) {
-            event = current
-        } else {
-            let point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
-            guard let synthetic = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) else { return }
-            event = synthetic
-        }
+        guard let event = Platform.current.input.pressEvent(in: window, at: view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)) else { return }
         LoomMenuHost.present(items, event: event, for: view, presentation: presentation.colors)
     }
 }
 
 @available(macOS 12, *)
 final class RichTextEditorCanvasControl: LoomHostedControl {
-    static let source = "richTextEditor.canvas"
     static func clipTop(_ name: String) -> CGFloat? {
-        guard name.hasPrefix(source + ":") else { return nil }
-        guard let value = Double(name.dropFirst(source.count + 1)), value.isFinite else { return 62 }
-        return CGFloat(value)
+        let source = "richTextEditor.canvas:"
+        return name.hasPrefix(source) ? Double(name.dropFirst(source.count)).map { CGFloat($0) } : nil
     }
     private let editor: RichTextEditorView
     private var legacyClipTop: CGFloat?
@@ -831,18 +805,11 @@ private enum RichMediaControls {
     static func make(context: MediaControlsContext, presentation: PresentationTheme, images: LoomClosureImageSource,
                      onEvent: @escaping (String, [Value]) -> Void) -> LoomView? {
         guard let document else { return nil }
-        let kind: String
-        switch context.kind {
-        case .singleImage: kind = "singleImage"
-        case .singleVideo: kind = "singleVideo"
-        case .collage: kind = "collage"
-        case .slider: kind = "slider"
-        }
         let state: [String: Value] = [
             "w": .double(Double(context.areaSize.width)),
             "h": .double(Double(context.areaSize.height)),
             "tiles": .list(context.tileFrames.map { .record(["x": .double(Double($0.minX)), "y": .double(Double($0.minY))]) }),
-            "kind": .string(kind),
+            "kind": .string(context.kind.rawValue),
             "blockID": .string(context.blockID),
         ]
         let view = LoomView(document: document, context: LoomImageButton.makeContext(for: presentation), initialState: state,

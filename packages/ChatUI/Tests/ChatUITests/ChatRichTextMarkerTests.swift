@@ -1,6 +1,8 @@
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomSignalBridge
+import LoomTelegram
 import LoomUI
 import PlatformServices
 import XCTest
@@ -178,6 +180,37 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(draft.relayout(width: 320), 40)
         field.max_height = 500
         XCTAssertGreaterThan(draft.relayout(width: 320), 200)
+    }
+
+    @available(macOS 12, *)
+    func testTheArticleEditorAsksOnlyBeforeItDropsAChangedMessage() throws {
+        UITestBootstrap.install()
+        let context = try sharedCardAccount()
+        ChatLoomScreens.register()
+        var calls: [Value] = [], ui = LoomUIContext(theme: .light, localize: { $0 })
+        ui.libraries = LoomTelegramLibraries.registry()
+        for name in ["ui.publish", "ui.confirm"] { ui.libraries.implementAction(name) { args, _ in calls.append(args[0]) } }
+        let text = RichText.concat([.plain("Sent 😀 日本 "), .bold(.plain("bold")), .url(text: .plain("link"), url: "https://telegram.org", webpageId: nil), .fixed(.plain("code")), .marked(.plain("mark")), .superscript(.plain("2")), .textSpoiler(text: .plain("hidden")), .formula(latex: "x")])
+        let cell = InstantPageTableCell(text: text, header: true, alignment: .center, verticalAlignment: .middle, colspan: 1, rowspan: 1)
+        let sent = richTextOutgoing(from: InstantPage(blocks: [
+            .heading(text: text, level: 2), .paragraph(text), .preformatted(text: .plain("let x = 1"), language: "swift"),
+            .pullQuote(text: text, caption: text), .blockQuote(blocks: [.paragraph(text)], caption: text, collapsed: true),
+            .list(items: [.text(text, nil, nil), .text(text, nil, true)], ordered: true),
+            .table(title: .empty, rows: [.init(cells: [cell, cell]), .init(cells: [cell, cell])], bordered: true, striped: false, compact: false), .paragraph(.empty)
+        ], media: [:], isComplete: true, rtl: false, url: "", views: nil)), photos = richTextOutgoing(from: editableMediaPage()), message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1)
+        for (editing, draft) in [(message, (photos.blocks + sent.blocks, photos.media)), (message, nil), (nil, nil)] as [(Message?, (blocks: [RichTextOutgoingBlock], media: [String: Media])?)] {
+            let session = EditorSession(context: context, initialDocument: nil, initialDraft: draft, editing: editing), canvas = session.editor.canvas
+            let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", environment: LoomUIEnvironment { ui }, account: context, state: ["isEditing": .bool(session.isEditing)], native: ["session": session]))
+            _ = modal.screen.view
+            session.handleAppear()
+            session.editor.view.frame = NSRect(x: 0, y: 0, width: 360, height: 700)
+            session.editor.view.layoutSubtreeIfNeeded()
+            for change in [{}, { canvas.insert(" more", replacing: NSRange(location: NSNotFound, length: 0)) }, { canvas.undoManager?.undo() }] as [() -> Void] {
+                change()
+                modal.screen.onPublish?("close")
+            }
+        }
+        XCTAssertEqual(calls, ["discard", "confirmDiscard", "discard", "discard", "confirmDiscard", "discard", "cancel", "cancel", "cancel"])
     }
 
     private func editableMediaPage() -> InstantPage {
