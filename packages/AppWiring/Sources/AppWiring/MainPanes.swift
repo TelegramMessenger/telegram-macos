@@ -33,6 +33,21 @@ public func folderWindow(_ frame: CGRect, screen: CGRect?, fixed: Bool, width: C
 
 private let emojiToggles = ValuePipe<Bool>()
 
+func installNumberKeys(in window: any HandlerWindow, for owner: AnyObject, openChat: @escaping (Int, Bool) -> Void, switchAccount: @escaping (Int) -> Void) {
+    #if os(macOS)
+    let account: PlatformModifierFlags = .control
+    #else
+    let account: PlatformModifierFlags = [.command, .shift]
+    #endif
+    func on(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags, _ action: @escaping (PlatformInputEvent) -> Void) {
+        window.set(key, modifiers, with: owner, LoomModals.pageKey(in: window) { action($0); return .invoked })
+    }
+    for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
+        on(key, key == .Minus ? [.command, .option] : .command) { openChat(index, $0.modifiers.contains(.option)) }
+        if key != .Minus { on(key, account) { _ in switchAccount(index) } }
+    }
+}
+
 public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public let columns: WindowColumns
     public var layoutWillChange: ((SplitViewState) -> Void)?
@@ -184,14 +199,10 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
             shell?.focusSearch(animated: true)
         }
         on(.Slash, .command) { _ in LoomScreens.open("settings.shortcuts", context: context, presentation: .push) }
-        for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
-            on(key, key == .Minus ? [.command, .option] : .command) { [weak shell] in shell?.openChat(index, force: $0.modifiers.contains(.option)) }
-            guard key != .Minus else { continue }
-            on(key, .control) { _ in
-                _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
-                    if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }
-                })
-            }
+        installNumberKeys(in: window, for: self, openChat: { [weak shell] in shell?.openChat($0, force: $1) }) { index in
+            _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
+                if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }
+            })
         }
         weak var switcher: AltTabSwitcher?
         var recent: AltTabSwitcherData?
