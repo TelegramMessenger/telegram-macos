@@ -643,7 +643,7 @@ class TelegramPackageTests(unittest.TestCase):
 
     def test_the_app_and_every_helper_of_the_build_script_are_packed(self):
         app = package.App(HOST)
-        self.assertEqual("DocumentRecognitionService" in app.programs, package.SYSTEM != "Windows")
+        self.assertIn(package.PROGRAM("DocumentRecognitionService"), app.programs)
         helpers = package.load(HOST / "build.py").HELPERS
         self.assertEqual(app.programs, [package.PROGRAM(name) for name in ("Telegram", *(name for names in helpers.values() for name in names))])
         for folder, names in helpers.items():

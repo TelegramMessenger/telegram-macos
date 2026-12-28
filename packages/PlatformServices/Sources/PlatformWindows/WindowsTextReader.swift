@@ -34,69 +34,71 @@ public protocol WindowsTextHost: AnyObject {
 }
 
 public final class WindowsTextReader {
-    public typealias Reading = (text: String?, confidence: Float, topLeft: CGPoint, topRight: CGPoint, bottomLeft: CGPoint, bottomRight: CGPoint, boundingBox: CGRect)
+    public typealias Reading = (text: String, topLeft: CGPoint, topRight: CGPoint, bottomLeft: CGPoint, bottomRight: CGPoint, boundingBox: CGRect)
 
     public enum Failure: Error {
         case picture, cancelled, unavailable
     }
 
-    public struct Session {
-        fileprivate let image: PlatformImage
-        fileprivate let cancelled: Int
-    }
-
     private static let maximumPixels = 1 << 26, maximumLines = 4096, maximumOtherScripts = 4, enlargedSide = 1600
-    private static let otherScripts: Set<String> = ["ar", "be", "bg", "el", "fa", "he", "hi", "ja", "kk", "ko", "mk", "ru", "sr", "th", "uk", "zh"]
+    private static let otherScripts: Set<String> = ["ar", "be", "bg", "el", "fa", "he", "hi", "ja", "kk", "ko", "mk", "mn", "ru", "sr", "th", "uk", "zh"]
+    private static let lookalikes = Set("аегдиопрстуіјѕАБВГЕЖЗИКЛМНОПРСТУХШЫЬЮІЈЅ".unicodeScalars)
 
     private let host: WindowsTextHost
     private let lock = NSLock()
-    private var cancelled = 0
-    public private(set) var texts: [Reading]?
+    private var isCancelled = false
 
     public init(host: WindowsTextHost) { self.host = host }
 
-    public var cancellations: [() -> Void] { [{ [weak self] in self?.cancel() }] }
+    public func cancel() { lock.withLock { isCancelled = true } }
 
-    public func open(_ image: PlatformImage) -> Session {
-        Session(image: image, cancelled: lock.withLock { cancelled })
-    }
-
-    public func read(in session: Session) throws {
-        texts = nil
+    public func read(_ image: PlatformImage) throws -> [Reading] {
         let languages = host.languages
-        guard !languages.isEmpty else { return texts = [] }
-        guard let picture = WindowsTextPicture(session.image, maximumPixels: Self.maximumPixels, maximumSide: host.maximumSide, enlargedSide: Self.enlargedSide)
+        guard !languages.isEmpty else { return [] }
+        guard let picture = WindowsTextPicture(image, maximumPixels: Self.maximumPixels, maximumSide: host.maximumSide, enlargedSide: Self.enlargedSide)
         else { throw Failure.picture }
-        let page = try page(of: picture, languages: languages, session: session)
-        texts = page.lines.lazy.compactMap { Self.reading($0, angle: page.angle, in: picture) }.prefix(Self.maximumLines).map { $0 }
+        let page = try page(of: picture, languages: languages)
+        return page.lines.lazy.compactMap { Self.reading($0, angle: page.angle, in: picture) }.prefix(Self.maximumLines).map { $0 }
     }
 
-    private func page(of picture: WindowsTextPicture, languages: [String], session: Session) throws -> WindowsTextPage {
-        var best: (page: WindowsTextPage, own: Int, letters: Int)?, answered = false
+    private func page(of picture: WindowsTextPicture, languages: [String]) throws -> WindowsTextPage {
+        var best: (page: WindowsTextPage, own: [Unicode.Scalar], letters: Int)?, answered = false
         func read(_ language: String) throws -> WindowsTextPage? {
-            guard lock.withLock({ cancelled == session.cancelled }) else { throw Failure.cancelled }
+            guard !lock.withLock({ isCancelled }) else { throw Failure.cancelled }
             let page = host.read(picture, language: language)
-            guard lock.withLock({ cancelled == session.cancelled }) else { throw Failure.cancelled }
+            guard !lock.withLock({ isCancelled }) else { throw Failure.cancelled }
             answered = answered || page != nil
             return page
         }
         for language in languages.lazy.filter(Self.hasOtherScript).prefix(Self.maximumOtherScripts) {
             guard let page = try read(language) else { continue }
-            let letters = page.lines.joined().flatMap(\.text.unicodeScalars).filter(\.properties.isAlphabetic)
-            let own = letters.filter { !Self.isLatin($0) }.count
-            if own > best?.own ?? -1 { best = (page, own, letters.count) }
+            let letters = page.lines.joined().flatMap(\.text.unicodeScalars).filter(\.properties.isAlphabetic), own = letters.filter { !Self.isLatin($0) }
+            if own.count > best?.own.count ?? -1 { best = (page, own, letters.count) }
         }
-        if let best, best.own > 0, best.own * 10 >= best.letters { return best.page }
-        if let language = languages.first(where: { !Self.hasOtherScript($0) }), let page = try read(language), !page.lines.isEmpty || best == nil { return page }
+        let mixed = best.flatMap { !$0.own.isEmpty && $0.own.count * 10 >= $0.letters ? $0 : nil }
+        if let mixed, !mixed.own.allSatisfy(Self.lookalikes.contains) { return mixed.page }
+        let latin = languages.filter { !Self.hasOtherScript($0) }
+        if let language = latin.first, let page = try read(language), !page.lines.isEmpty || best == nil,
+           mixed.map({ Self.isLikelier(page, in: ["en"] + latin, than: $0.page) }) ?? true { return page }
         guard answered else { throw Failure.unavailable }
         return best?.page ?? WindowsTextPage(lines: [])
     }
 
-    private func cancel() { lock.withLock { cancelled += 1 } }
-
     private static func hasOtherScript(_ language: String) -> Bool {
         let parts = language.lowercased().split(separator: "-").map(String.init)
         return otherScripts.contains(parts.first ?? "") && !parts.contains("latn")
+    }
+
+    private static func isLikelier(_ latin: WindowsTextPage, in languages: [String], than page: WindowsTextPage) -> Bool {
+        let doubtful = page.lines.joined().filter { $0.text.unicodeScalars.contains(where: lookalikes.contains) }
+        let same = latin.lines.joined().filter { word in doubtful.contains { word.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) } }
+        guard let own = likelihood(of: doubtful, in: hasOtherScript), let other = likelihood(of: same, in: { code in languages.contains { $0.hasPrefix(code) } }) else { return false }
+        return other > own
+    }
+
+    private static func likelihood(of words: [WindowsTextWord], in isAsked: (String) -> Bool) -> Double? {
+        let languages = Platform.current.languageRecognition.hypotheses(for: words.map(\.text).joined(separator: " "), maximum: .max)
+        return languages.filter { isAsked($0.key.rawValue) }.values.max()
     }
 
     private static func isLatin(_ scalar: Unicode.Scalar) -> Bool {
@@ -117,17 +119,16 @@ public final class WindowsTextReader {
         let text = words.dropFirst().reduce(first.text) { text, word in
             text + (isUnspaced(text.unicodeScalars.last) && isUnspaced(word.text.unicodeScalars.first) ? "" : " ") + word.text
         }
-        let across = words.flatMap { [$0.frame.origin.x, $0.frame.origin.x + $0.frame.size.width] }.sorted(), down = words.flatMap { [$0.frame.origin.y, $0.frame.origin.y + $0.frame.size.height] }.sorted()
-        let (left, right, top, bottom) = (across[0], across[across.count - 1], down[0], down[down.count - 1])
+        let frame = words.dropFirst().reduce(first.frame) { $0.union($1.frame) }
         let turn = (angle.isFinite ? angle : 0) * .pi / 180, middle = CGPoint(x: Double(picture.width) / 2, y: Double(picture.height) / 2)
         func place(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             let x = Double(x - middle.x), y = Double(y - middle.y)
             return CGPoint(x: min(1, max(0, 0.5 + (x * cos(turn) - y * sin(turn)) / Double(picture.width))),
                            y: min(1, max(0, 0.5 - (x * sin(turn) + y * cos(turn)) / Double(picture.height))))
         }
-        let (topLeft, topRight, bottomLeft, bottomRight) = (place(left, top), place(right, top), place(left, bottom), place(right, bottom))
+        let (topLeft, topRight, bottomLeft, bottomRight) = (place(frame.minX, frame.minY), place(frame.maxX, frame.minY), place(frame.minX, frame.maxY), place(frame.maxX, frame.maxY))
         let xs = [topLeft.x, topRight.x, bottomLeft.x, bottomRight.x].sorted(), ys = [topLeft.y, topRight.y, bottomLeft.y, bottomRight.y].sorted()
-        return (text, 1, topLeft, topRight, bottomLeft, bottomRight, CGRect(origin: CGPoint(x: xs[0], y: ys[0]), size: CGSize(width: xs[3] - xs[0], height: ys[3] - ys[0])))
+        return (text, topLeft, topRight, bottomLeft, bottomRight, CGRect(origin: CGPoint(x: xs[0], y: ys[0]), size: CGSize(width: xs[3] - xs[0], height: ys[3] - ys[0])))
     }
 }
 

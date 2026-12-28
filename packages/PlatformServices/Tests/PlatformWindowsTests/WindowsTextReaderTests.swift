@@ -26,13 +26,14 @@ final class WindowsTextReaderTests: XCTestCase {
     }
 
     private func page(_ lines: String...) -> WindowsTextPage {
-        WindowsTextPage(lines: lines.map { $0.split(separator: " ").map { WindowsTextWord(text: String($0), frame: CGRect(x: 10, y: 10, width: 10, height: 10)) } })
+        WindowsTextPage(lines: lines.enumerated().map { row, line in
+            line.split(separator: " ").enumerated().map { WindowsTextWord(text: String($1), frame: CGRect(x: $0 * 20, y: row * 20, width: 10, height: 10)) }
+        })
     }
 
     private func words(_ languages: [String: WindowsTextPage], order: [String]) throws -> [String] {
         (host.languages, host.pages, host.asked) = (order, languages, [])
-        try reader.read(in: reader.open(image(20, 20)))
-        return try XCTUnwrap(reader.texts).compactMap(\.text)
+        return try reader.read(image(20, 20)).map(\.text)
     }
 
     private func check(_ point: CGPoint, _ x: Double, _ y: Double, line: UInt = #line) {
@@ -43,10 +44,8 @@ final class WindowsTextReaderTests: XCTestCase {
     func testALineIsPlacedFromTheBottomOfThePicture() throws {
         host.pages["en-US"] = WindowsTextPage(lines: [[WindowsTextWord(text: "two", frame: CGRect(x: 20, y: 10, width: 60, height: 20)),
                                                        WindowsTextWord(text: "words", frame: CGRect(x: 100, y: 12, width: 60, height: 28))]])
-        try reader.read(in: reader.open(image(100, 50)))
-        let line = try XCTUnwrap(reader.texts?.first)
+        let line = try XCTUnwrap(reader.read(image(100, 50)).first)
         XCTAssertEqual(line.text, "two words")
-        XCTAssertEqual(line.confidence, 1)
         check(line.topLeft, 0.1, 0.9)
         check(line.topRight, 0.8, 0.9)
         check(line.bottomLeft, 0.1, 0.6)
@@ -58,15 +57,13 @@ final class WindowsTextReaderTests: XCTestCase {
     func testTurnedTextIsTurnedBackAroundTheMiddle() throws {
         let words = [WindowsTextWord(text: "up", frame: CGRect(x: 80, y: 90, width: 40, height: 20))]
         host.pages["en-US"] = WindowsTextPage(lines: [words], angle: 90)
-        try reader.read(in: reader.open(image(100, 100)))
-        var line = try XCTUnwrap(reader.texts?.first)
+        var line = try XCTUnwrap(reader.read(image(100, 100)).first)
         check(line.topLeft, 0.55, 0.6)
         check(line.topRight, 0.55, 0.4)
         check(line.bottomLeft, 0.45, 0.6)
         check(line.boundingBox.origin, 0.45, 0.4)
         host.pages["en-US"] = WindowsTextPage(lines: [[WindowsTextWord(text: "edge", frame: CGRect(x: -40, y: 0, width: 300, height: 40))]], angle: 15)
-        try reader.read(in: reader.open(image(100, 100)))
-        line = try XCTUnwrap(reader.texts?.first)
+        line = try XCTUnwrap(reader.read(image(100, 100)).first)
         for point in [line.topLeft, line.topRight, line.bottomLeft, line.bottomRight] {
             XCTAssertTrue((0 ... 1).contains(point.x) && (0 ... 1).contains(point.y))
         }
@@ -79,11 +76,22 @@ final class WindowsTextReaderTests: XCTestCase {
         XCTAssertEqual(try words(["en-US": page("lazy dogs"), "ru": page("Iazy dogs")], order: ["ru", "en-US"]), ["lazy dogs"])
         XCTAssertEqual(host.asked, ["ru", "en-US"])
         XCTAssertEqual(try words(["en-US": page("sixteen letters here"), "ru": page("sixteen letters hеre")], order: ["ru", "en-US"]), ["sixteen letters here"])
+        XCTAssertEqual(try words(["en-US": page("sixteen letters here"), "el": page("sixteen letters hεre")], order: ["el", "en-US"]), ["sixteen letters here"])
         XCTAssertEqual(try words(["ru": page("only Latin")], order: ["ru"]), ["only Latin"])
         XCTAssertEqual(try words(["ru": page("only Latin"), "en-US": page()], order: ["ru", "en-US"]), ["only Latin"])
         XCTAssertEqual(try words(["ru": page("Т 2026"), "zh-Hans-CN": page("电 报 2026")], order: ["ru", "zh-Hans-CN"]), ["电报 2026"])
         XCTAssertEqual(try words(["sr-Latn-RS": page("Čačak"), "sr-Cyrl-RS": page("Чачак")], order: ["sr-Latn-RS", "sr-Cyrl-RS"]), ["Чачак"])
         XCTAssertEqual(host.asked, ["sr-Cyrl-RS"])
+    }
+
+    func testLettersOfBothScriptsAreReadInTheLikelierLanguage() throws {
+        for (other, latin, isLatin) in [("Уои сап see where", "You can see where", true), ("Mark опе option", "Mark one option", true), ("ТОМУ", "TOMY", false),
+                                        ("Группа Linkin Park", "rpynna Linkin Park", false), ("Все про iPhone", "Bce npo iPhone", false), ("СТОП", "cTon", false), ("ЈАЈА", "JAJA", false)] {
+            for (first, second) in [("ru", "en-US"), ("ru", "de-DE"), ("sr-Cyrl-RS", "en-US")] {
+                XCTAssertEqual(try words([first: page(other), second: page(latin)], order: [second, first]), [isLatin ? latin : other])
+                XCTAssertEqual(host.asked, [first, second])
+            }
+        }
     }
 
     func testOnlyAFewLanguagesAreTried() throws {
@@ -99,7 +107,6 @@ final class WindowsTextReaderTests: XCTestCase {
 
     func testAFailureOfWindowsIsAnError() throws {
         XCTAssertThrowsError(try words([:], order: ["ru", "en-US"])) { XCTAssertEqual($0 as? WindowsTextReader.Failure, .unavailable) }
-        XCTAssertNil(reader.texts)
         XCTAssertEqual(try words(["en-US": page("fine")], order: ["ru", "en-US"]), ["fine"])
     }
 
@@ -108,40 +115,36 @@ final class WindowsTextReaderTests: XCTestCase {
         host.pages["en-US"] = WindowsTextPage(lines: [[], [WindowsTextWord(text: "", frame: frame)],
                                                       [WindowsTextWord(text: "nan", frame: CGRect(x: CGFloat.nan, y: 0, width: 1, height: 1)), WindowsTextWord(text: "kept", frame: frame)],
                                                       [WindowsTextWord(text: "far", frame: CGRect(x: CGFloat.infinity, y: 0, width: 1, height: 1))]], angle: .nan)
-        try reader.read(in: reader.open(image(10, 10)))
-        XCTAssertEqual(reader.texts?.map(\.text), ["kept"])
+        XCTAssertEqual(try reader.read(image(10, 10)).map(\.text), ["kept"])
         host.pages["en-US"] = WindowsTextPage(lines: Array(repeating: [WindowsTextWord(text: "x", frame: frame)], count: 5000))
-        try reader.read(in: reader.open(image(10, 10)))
-        XCTAssertEqual(reader.texts?.count, 4096)
+        XCTAssertEqual(try reader.read(image(10, 10)).count, 4096)
     }
 
     func testCancellingStopsTheReadingItBelongsTo() throws {
         host.pages["en-US"] = page("text")
-        let early = reader.open(try image(10, 10))
-        reader.cancellations.forEach { $0() }
-        XCTAssertThrowsError(try reader.read(in: early)) { XCTAssertEqual($0 as? WindowsTextReader.Failure, .cancelled) }
+        let early = WindowsTextReader(host: host), late = WindowsTextReader(host: host)
+        early.cancel()
+        XCTAssertThrowsError(try early.read(image(10, 10))) { XCTAssertEqual($0 as? WindowsTextReader.Failure, .cancelled) }
         XCTAssertTrue(host.asked.isEmpty)
-        host.whileReading = { [reader] in reader.cancellations.forEach { $0() } }
-        XCTAssertThrowsError(try reader.read(in: reader.open(image(10, 10))))
-        XCTAssertNil(reader.texts)
+        host.whileReading = late.cancel
+        XCTAssertThrowsError(try late.read(image(10, 10))) { XCTAssertEqual($0 as? WindowsTextReader.Failure, .cancelled) }
         host.whileReading = {}
-        try reader.read(in: reader.open(image(10, 10)))
-        XCTAssertEqual(reader.texts?.map(\.text), ["text"])
+        XCTAssertEqual(try reader.read(image(10, 10)).map(\.text), ["text"])
     }
 
     func testThePictureFitsTheLimitsOfWindows() throws {
         host.pages["en-US"] = page()
         host.maximumSide = 100
         for (size, expected) in [((40, 30), (80, 60)), ((50, 50), (100, 100)), ((51, 50), (51, 50)), ((100, 7), (100, 7)), ((101, 40), (50, 20)), ((1000, 35), (100, 3))] {
-            try reader.read(in: reader.open(image(size.0, size.1, [40, 40, 40, 255])))
+            _ = try reader.read(image(size.0, size.1, [40, 40, 40, 255]))
             let picture = try XCTUnwrap(host.pictures.last)
             XCTAssertEqual([picture.width, picture.height, picture.gray.count], [expected.0, expected.1, expected.0 * expected.1])
             XCTAssertEqual(Set(picture.gray), [40])
         }
-        XCTAssertThrowsError(try reader.read(in: reader.open(image(1001, 2)))) { XCTAssertEqual($0 as? WindowsTextReader.Failure, .picture) }
+        XCTAssertThrowsError(try reader.read(image(1001, 2))) { XCTAssertEqual($0 as? WindowsTextReader.Failure, .picture) }
         let pixels = PlatformPixels(premultipliedRGBA: Data(count: 16)), storage = try XCTUnwrap(PlatformImage(width: 2, height: 2, pixels: pixels)).storage
         for (width, height) in [(0, 2), (2, -1), (3, 2), (.max, .max), (1 << 26, 2)] {
-            XCTAssertThrowsError(try reader.read(in: reader.open(PlatformImage(width: width, height: height, storage: storage))))
+            XCTAssertThrowsError(try reader.read(PlatformImage(width: width, height: height, storage: storage)))
         }
     }
 
@@ -150,7 +153,7 @@ final class WindowsTextReaderTests: XCTestCase {
         for (ink, expected) in [([UInt8](arrayLiteral: 0, 0, 0, 255), Set<UInt8>([0, 255])), ([255, 255, 255, 255], [0, 255])] {
             let bytes = Data((0 ..< 64).flatMap { $0 % 8 < 4 ? ink : [0, 0, 0, 0] })
             host.maximumSide = 8
-            try reader.read(in: reader.open(try XCTUnwrap(PlatformImage(width: 8, height: 8, pixels: PlatformPixels(premultipliedRGBA: bytes)))))
+            _ = try reader.read(try XCTUnwrap(PlatformImage(width: 8, height: 8, pixels: PlatformPixels(premultipliedRGBA: bytes))))
             let picture = try XCTUnwrap(host.pictures.last)
             XCTAssertEqual(Set(picture.gray), expected)
             XCTAssertEqual(picture.gray[0], ink[0])
