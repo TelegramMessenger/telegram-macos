@@ -1977,14 +1977,26 @@ class InformationTests(unittest.TestCase):
         self.assertEqual(package.app_information(root / "packages/App"), expected)
 
     def test_unusable_update_feeds_are_rejected_before_the_build(self):
-        for url in ("http://example.org/versions.xml", "https:///versions.xml", "file:versions.xml"):
+        for url in (
+            "http://example.org/versions.xml", "https:///versions.xml", "file:versions.xml",
+            "https://example.invalid:65536/versions.xml", "https://example.invalid:abc/versions.xml",
+            "https://[::1]:65536/versions.xml",
+        ):
             with self.subTest(url=url):
                 result = subprocess.run([sys.executable, "-B", str(Path(package.__file__)), "output",
-                                         "--feed", url], capture_output=True, text=True)
+                                         "--jobs", "0", "--feed", url], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("argument --feed: use an HTTPS URL with a host or an absolute file URL", result.stderr)
-        for url in ("https://example.org/versions.xml", "file:///tmp/with a space/versions.xml"):
-            self.assertEqual(package.update_feed(url), url)
+        for url in (
+            "https://example.org/versions.xml", "https://example.org:8443/versions.xml",
+            "https://[::1]:8443/versions.xml", "file:///tmp/with a space/versions.xml",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(package.update_feed(url), url)
+                result = subprocess.run([sys.executable, "-B", str(Path(package.__file__)), "output",
+                                         "--jobs", "0", "--feed", url], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--jobs must be a positive integer", result.stderr)
 
     def test_the_app_looks_for_updates_only_with_a_feed(self):
         app = Path(__file__).resolve().parents[2] / "packages/TelegramHost"

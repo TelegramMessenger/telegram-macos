@@ -4,6 +4,7 @@ import plistlib
 import shutil
 import stat
 import struct
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -382,6 +383,35 @@ class ReleaseTests(unittest.TestCase):
                         "https://example.org/packages#", "https://a b.example.org/packages"):
             with self.subTest(address=address), self.assertRaisesRegex(SystemExit, "https://"):
                 self.run_script(broken, address=address)
+
+    def test_download_address_checks_the_port_before_reading_the_archive(self):
+        archive = self.folder / "missing.tar.gz"
+        key = self.folder / "missing.key"
+        output = self.folder / "versions.xml"
+        for address, expected in (
+            ("https://example.invalid:65536/builds", None),
+            ("https://example.invalid:abc/builds", None),
+            ("https://[::1]:65536/builds", None),
+            ("https://example.org/builds?test=1", None),
+            ("https://example.org/builds#item", None),
+            ("https://example.org/builds", "https://example.org/builds/"),
+            ("https://example.org:8443/builds///", "https://example.org:8443/builds/"),
+            ("https://[::1]:8443/builds", "https://[::1]:8443/builds/"),
+        ):
+            with self.subTest(address=address):
+                result = subprocess.run(
+                    [sys.executable, "-B", str(Path(release.__file__)), str(archive),
+                     "--key", str(key), "--address", address, "--output", str(output)],
+                    capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(result.returncode, 1)
+                if expected is None:
+                    self.assertIn("--address must name an https:// folder", result.stderr)
+                    self.assertNotIn(str(archive), result.stderr)
+                else:
+                    self.assertIn(f"{archive} does not exist", result.stderr)
+                    self.assertEqual(release.download_folder(address), expected)
+                self.assertFalse(output.exists())
 
     def test_missing_archive_reports_its_path(self):
         missing = self.folder / "Telegram-linux-aarch64.tar.gz"

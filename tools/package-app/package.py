@@ -1264,6 +1264,8 @@ def update_feed(value: str) -> str:
     try:
         address = urllib.parse.urlsplit(value)
         if value.startswith("https://") and address.hostname and not any(char.isspace() for char in address.hostname):
+            # urlsplit проверяет номер порта только при чтении port.
+            _ = address.port
             return value
         if value.startswith("file:") and address.path.startswith("/"):
             return value
