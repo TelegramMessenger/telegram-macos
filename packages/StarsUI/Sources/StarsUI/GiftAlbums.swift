@@ -1,4 +1,5 @@
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import Postbox
@@ -7,6 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
+import TelegramUtils
 
 final class GiftAlbums {
     private let engine: TelegramEngine
@@ -72,17 +74,10 @@ final class GiftAlbums {
         let gifts = selected == .max ? [] : (states[selected]?.filteredGifts ?? [])
         shown.removeAll(keepingCapacity: true)
         let cards: [Value] = gifts.enumerated().map { index, gift in
-            let id: Int64
-            switch gift.gift {
-            case let .generic(item): id = item.id
-            case let .unique(item): id = item.id
-            }
-            let key = "\(id)_\(gift.date)_\(index)"
+            let key = "\(gift.gift.id)_\(gift.date)_\(index)"
             shown[key] = gift
             guard case let .record(card) = page.card(gift, key) else { return .null }
-            let unique: Bool
-            if case .unique = gift.gift { unique = true } else { unique = false }
-            return .record(card.merging(["hasReference": .bool(gift.reference != nil), "isUnique": .bool(unique),
+            return .record(card.merging(["hasReference": .bool(gift.reference != nil), "isUnique": .bool(gift.gift.unique != nil),
                                          "collectionIds": .list((gift.collectionIds ?? []).map { .integer($0) })]))
         }
         let mine = peer?.id == engine.account.peerId
@@ -106,6 +101,18 @@ final class GiftAlbums {
             "count": .integer(root.count ?? 0), "collectionsLimit": .integer(page.limit), "allGiftCount": .int(root.gifts.count),
             "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards), "filter": .record(LoomRecord(filter))
         ]))))
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall) -> Bool {
+        guard case let .toggleMembership(number, key) = write.fields, let id = Int32(exactly: number) else { return false }
+        guard let folder = folders[id], let gift = shown[key], let ref = gift.reference else { call.fail("cancelled"); return true }
+        let change = gift.collectionIds?.contains(id) == true ? albums.removeGifts(id: id, gifts: [ref]) : albums.addGifts(id: id, gifts: [gift])
+        let request: Signal<StarGiftCollection, Void> = change |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }
+        jobs.add(page.context.sayIfRefused(request) { accepted in
+            if !accepted { folder.reload() }
+            call.reply(.bool(accepted))
+        })
+        return true
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall) -> Bool {
@@ -133,10 +140,6 @@ final class GiftAlbums {
                 if !removed.isEmpty { changes.append(.removeGifts(removed.compactMap(\.reference))) }
                 jobs.add(albums.updateCollection(id: id, actions: changes).startStrict(next: { [weak self] _ in self?.page.profile?.reload() }))
             }
-        case .toggleMembership(let number, let inputGiftKey):
-            let id = Int32(clamping: number)
-            guard let gift = shown[inputGiftKey], let ref = gift.reference else { break }
-            jobs.add(gift.collectionIds?.contains(id) == true ? albums.removeGifts(id: id, gifts: [ref]).start() : albums.addGifts(id: id, gifts: [gift]).start())
         case .setNotifications(let enabled):
             guard let peer else { break }
             _ = engine.payments.toggleStarGiftsNotifications(peerId: peer.id, enabled: enabled).startStandalone()
