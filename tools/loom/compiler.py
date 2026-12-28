@@ -26,17 +26,24 @@ def export(swift, destination, modules):
 def main(swift, build, key, *args):
     root = Path(__file__).resolve().parents[2]
     target = Path(os.environ.get("CARGO_TARGET_DIR", Path(build) / "rust"))
-    rust = target / "release" / ("loomc.exe" if os.name == "nt" else "loomc")
+    output = target
+    if requested := os.environ.get("CARGO_BUILD_TARGET"):
+        host = subprocess.check_output(["rustc", "--print", "host-tuple"], text=True).strip()
+        if requested not in (host, "host-tuple"):
+            sys.exit(f"loomc runs on this machine: CARGO_BUILD_TARGET={requested} does not match {host}")
+        output = target / host
+    rust = output / "release" / ("loomc.exe" if os.name == "nt" else "loomc")
+    compiler_key = json.dumps([key, str(rust.resolve())])
     manifest = root / "packages/Loom/rust/cli/Cargo.toml"
     stamp = Path(build) / "compiler.key"
-    if not rust.is_file() or not stamp.exists() or stamp.read_text() != key:
+    if not rust.is_file() or not stamp.exists() or stamp.read_text() != compiler_key:
         if os.environ.get("LOOM_CLI_NO_BUILD") == "1":
             print("the Rust compiler is out of date. Run tools/loom/loom check to rebuild it.", file=sys.stderr)
             return 3
         subprocess.run(["cargo", "build", "--manifest-path", manifest, "--target-dir", target,
                         "--locked", "--offline", "--release", "--quiet", "-j", "4"], check=True)
         with tempfile.NamedTemporaryFile(mode="w", dir=build, delete=False) as fresh:
-            fresh.write(key)
+            fresh.write(compiler_key)
         os.replace(fresh.name, stamp)
     modules = root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/modules"
     command = list(args)
