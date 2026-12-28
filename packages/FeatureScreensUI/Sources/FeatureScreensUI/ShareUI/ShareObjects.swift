@@ -410,17 +410,16 @@ public class ShareStoryObject: ShareObject {
         let context = self.context, date = self.scheduleDate, repeatPeriod = self.scheduleRepeatPeriod, withoutSound = self.withoutSound, threadIds = self.threadIds, media = self.media
         if peerIds.contains(where: { $0.id._internalGetInt64Value() == 1000 && $0.namespace._internalGetInt32Value() == 7 }) { repostAction() }
         let targetPeerIds = peerIds.filter { $0.id._internalGetInt64Value() != 1000 && $0.namespace._internalGetInt32Value() != 7 }
-        let signals = targetPeerIds.map { peerId -> Signal<[MessageId?], NoError> in
+        return shareDeliverBatch(context: context, origin: shareAnalyticsContext(context, inherited: nil, restricting: targetPeerIds), peerIds: targetPeerIds) { _, peerId in
             let resolvedThreadId = threadIds[peerId] ?? threadId
             let extraAttributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
             return context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer in
                 let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer.isMonoForum)
                 let forward = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: sendPaidMessageStars[peerId])
                 let caption = peer.canSendMessage() ? enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: comment, baseAttributes: extraAttributes, replyTo: replyId) : nil
-                return caption.map { $0 |> then(forward) } ?? forward
+                return combineLatest(optionalCommentPart(caption), shareEnqueuePart(forward)) |> take(1) |> map { ShareRecipientDelivery(peerId: peerId, comment: $0, content: $1) }
             }
-        }
-        return combineLatest(signals) |> castError(String.self) |> ignoreValues
+        } |> ignoreValues
     }
 
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
@@ -551,8 +550,9 @@ public final class ForwardMessagesObject: ShareObject, ChatHistoryForwardMessage
         }
         if !peerIds.isEmpty { chosen?(true) }
         clearChatSelection(context.bindings.rootNavigation())
-        let signals = peerIds.map { self.forward(messageIds, with: comment, to: $0, threadId: threadIds[$0] ?? threadId, paidStars: sendPaidMessageStars[$0], options: options, origin: analyticsContext) }
-        return combineLatest(signals) |> castError(String.self) |> map { _ in .completionUnknown }
+        return shareDeliverBatch(context: context, origin: analyticsContext, peerIds: peerIds) { _, peerId in
+            self.forward(messageIds, with: comment, to: peerId, threadId: self.threadIds[peerId] ?? threadId, paidStars: sendPaidMessageStars[peerId], options: options, origin: analyticsContext)
+        } |> map { _ in .completionUnknown }
     }
 }
 
