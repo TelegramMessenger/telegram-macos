@@ -85,15 +85,16 @@ def resolved(path, linked):
     return path
 
 
-def copy(source, target, excluded=(), linked=frozenset()):
+def copy(source, target, excluded=(), linked=frozenset(), make_parent=True):
     source = resolved(source, linked)
     if extended(source).is_dir():
         extended(target).mkdir(parents=True, exist_ok=True)
         for entry in sorted(os.listdir(extended(source))):
             if entry not in excluded and not any(fnmatchcase(entry, pattern) for pattern in SKIPPED):
-                copy(source / entry, target / entry, linked=linked)
+                copy(source / entry, target / entry, linked=linked, make_parent=False)
     else:
-        extended(target).parent.mkdir(parents=True, exist_ok=True)
+        if make_parent:
+            extended(target).parent.mkdir(parents=True, exist_ok=True)
         extended(target).write_bytes(unix_newlines(extended(source).read_bytes()))
 
 
