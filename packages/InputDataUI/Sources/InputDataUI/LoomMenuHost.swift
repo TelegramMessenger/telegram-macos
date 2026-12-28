@@ -49,6 +49,7 @@ public final class LoomMenuHost: ContextMenuSource {
         public var betterInside = false
         public var trailingAnchor: CGPoint?
         public weak var glassSource: LoomView?
+        public var glassAnchor: String?
         public var bottomAnchor = false
         public var blocksParentInput = false
         public var images: LoomImageSource?
@@ -57,9 +58,7 @@ public final class LoomMenuHost: ContextMenuSource {
         public var onShow: (() -> Void)?
         public var onClose: (() -> Void)?
         public init(presentation: ColorPalette? = nil, betterInside: Bool = false, bottomAnchor: Bool = false) {
-            self.presentation = presentation
-            self.betterInside = betterInside
-            self.bottomAnchor = bottomAnchor
+            (self.presentation, self.betterInside, self.bottomAnchor) = (presentation, betterInside, bottomAnchor)
         }
     }
 
@@ -129,7 +128,10 @@ public final class LoomMenuHost: ContextMenuSource {
 
     public static func present(_ menu: LoomMenuHost, event: PlatformInputEvent, for anchor: PlatformHost) {
         guard !menu.isShown, LoomAppMenuHooks.customPresenter?(menu, LoomMenuOptions(menu, event: event, anchor: anchor)) != true else { return }
-        LoomAppMenu(menu: menu).show(event: event, view: anchor)
+        if Platform.current.glass.enabled, let id = menu.options.glassAnchor, let view = anchor as? LoomView, let element = view.element(id: id) {
+            menu.options.glassSource = view
+            LoomAppMenu(menu: menu).show(event: event, view: view.popoverAnchor(frame: view.rect(of: element), slot: id))
+        } else { LoomAppMenu(menu: menu).show(event: event, view: anchor) }
     }
 
     public static func menu(_ items: [ContextMenuItem], presentation: ColorPalette? = nil, betterInside: Bool = false, bottomAnchor: Bool = false, topWindow: PlatformWindow? = nil) -> LoomMenuHost {

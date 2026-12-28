@@ -67,6 +67,7 @@ state headerAsking = false
 state headerPending = -1
 state headerWork = nil
 state headerFolders = nil
+state menuMotion = nil
 state headerMenu = -1
 state headerMenuItems = []
 state rowPending = nil
@@ -247,6 +248,7 @@ on updatePage(items, rawHeader, width, scale) {
     let tokens = pageFieldTokens(nextRows)
     if tokens != fieldTokens { fieldTokens = tokens }
     let edits = header != nil && nextHeader != nil && header.editing != nextHeader.editing
+    if edits || nextHeader == nil { menuMotion = nil }
     if (edits || headerPhotoMoving) && !reduceMotion {
         withAnimation(0.2) {
             rows = nextRows
@@ -501,7 +503,8 @@ on balanceSlot(lift) {
 }
 
 on headerMore(index) {
-    let button = headerPresentedActions(header, headerPresentation).buttons[index]
+    let actions = headerPresentedActions(header, headerPresentation)
+    let button = actions.buttons[index]
     let folder = count(headerFolders ?? []) == 0 ? [] : [["action": "folder", "text": l10n("PeerInfo.ContactActions.Folder"), "animation": "menu_folder_add", "choices": headerFolders]]
     let contacts = headerPresentation.contactMenuOrder == nil ? nil : headerContactItems(rows, (button.subItems ?? []) + folder, headerPresentation.contactMenuOrder)
     let items = contacts ?? button.subItems ?? []
@@ -510,7 +513,9 @@ on headerMore(index) {
     let menu = contacts == nil ? headerActionMenu(items) : headerContactMenu(items)
     let parent = button.parent ?? index
     if parent >= 0 { ui.publish(["moreOpened", parent]) }
-    ui.menu("headerPick", menu)
+    if actions.tileFill == nil {
+        ui.menu("headerPick", menu, "", ["glassAnchor": headerActionShape(headerActionId(button, index))])
+    } else { ui.menu("headerPick", menu) }
 }
 
 on open(id) {
@@ -967,7 +972,7 @@ ZStack(alignment: .topLeading) {
                 let colored = profileBackdrop != nil || topicBackdrop != nil
                 if header != nil && row.media == header.media {
                     ZStack(alignment: .topLeading) {
-                        ProfileHeader(row: header, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit, avatarLight: avatarLight,
+                        ProfileHeader(row: header, menuMotion: menuMotion, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit, avatarLight: avatarLight,
                                       dropping: headerDropping, photoHovered: photoHovered, release: ["from": headerPullReleaseFrom, "run": headerPullReleaseRun],
                                       morph: ["closing": headerPhotoClosing && headerAvatar.expanded != true, "openAt": headerPhotoOpenAt, "closeAt": headerPhotoCloseAt,
                                               "from": headerPhotoFrom, "to": headerAvatar == nil ? nil : headerPhotoRect(headerAvatar), "last": headerPhotoLast], corners: headerCorners)

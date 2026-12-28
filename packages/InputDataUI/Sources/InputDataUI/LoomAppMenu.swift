@@ -94,11 +94,7 @@ public final class LoomAppMenu {
         }
     }
 
-    private func stopWaiting() {
-        menu.changed = nil
-        waitTimer?.invalidate()
-        waitTimer = nil
-    }
+    private func stopWaiting() { menu.changed = nil; waitTimer?.invalidate(); waitTimer = nil }
 
     private func present(event: PlatformInputEvent, view: PlatformHost) {
         let currentTheme = menu.presentation == theme.colors ? theme : theme.withUpdatedColors(menu.presentation)
@@ -134,14 +130,15 @@ public final class LoomAppMenu {
         var trigger = event
         if surface != nil { presenter.anchorRect = window.convertToScreen(view.rect(view.bounds, toHost: nil)) }
         if let offset = surface == nil ? menu.options.trailingAnchor : .zero {
-            let inset = measuredWidth() + LoomMenuSurface.inset - 18 - offset.x
+            let above = surface != nil && menu.options.bottomAnchor
+            let inset = above ? view.bounds.width - 18 + LoomMenuSurface.inset : measuredWidth() + LoomMenuSurface.inset - 18 - offset.x
             let x = LoomView.interfaceRightToLeft ? view.bounds.minX + inset : view.bounds.maxX - inset
-            let point = view.point(CGPoint(x: x, y: view.bounds.minY + offset.y), toHost: nil)
+            let point = view.point(CGPoint(x: x, y: above ? view.bounds.maxY : view.bounds.minY + offset.y), toHost: nil)
             trigger = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) ?? event
             presenter.staysAtTrigger = true
         }
         guard presenter.bindAndShow(
-            event: trigger, entries: entries, window: window, surface: surface,
+            event: trigger, entries: entries, window: window, surface: surface, glassAnchor: menu.options.glassAnchor,
             onShow: { menu.isShown = true; menu.options.onShow?() },
             onClose: { [weak self] in menu.isShown = false; menu.options.onClose?(); self?.closeSideWindow() },
             onCleanup: { [weak self] in self?.forget() },
@@ -391,7 +388,7 @@ extension LoomMenuPresenter {
         return fields["pick"]?.asInt
     }
 
-    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, surface: LoomView? = nil, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
+    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, surface: LoomView? = nil, glassAnchor: String? = nil, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
         guard let anchor = morphOwner else { return false }
         self.onShow = { [weak anchor] in
             (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true)
@@ -410,9 +407,7 @@ extension LoomMenuPresenter {
             }
             onPick(id)
         }
-        if let onHover {
-            self.onHover = { _, entry in if let id = Self.pickId(of: entry) { onHover(id) } }
-        }
+        self.onHover = onHover.map { hover in { _, entry in Self.pickId(of: entry).map(hover) } }
         Platform.current.cursor.set(.arrow)
         routeKeyboardThroughParent(window, entries)
         let motion = LoomMenuPanel.motion, morph = surface != nil && anchorRect != nil
@@ -423,7 +418,7 @@ extension LoomMenuPresenter {
         }
         if let event = event.loomEvent { show(event: event, from: anchor) }
         if morph { LoomMenuPanel.motion = motion }
-        if let surface, let menuView, !isClosed { presentSurface(in: surface, view: menuView, entries: entries) }
+        if let surface, let menuView, !isClosed { presentSurface(in: surface, anchor: glassAnchor, view: menuView, entries: entries) }
         if menuFrame == nil { LoomModalMorphContext.clearOwner(anchor) }
         return menuFrame != nil
     }

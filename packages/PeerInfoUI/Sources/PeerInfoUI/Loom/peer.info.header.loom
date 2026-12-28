@@ -5,6 +5,9 @@ import "./peer.info.identity.loom"
 import "./peer.info.header-palette.loom"
 import "./peer.info.header-geometry.loom"
 
+func headerActionId(button, index) = "\(index):\(button.animation)"
+func headerActionShape(id) = "peerHeader:action:" + id + ":shape"
+
 func headerActionPosition(d, index) = index * (d.columnWidth + d.inset)
 
 func headerActionButtons(d) = map(d.buttons, (button, index) => headerActionButton(d, button, index))
@@ -18,7 +21,7 @@ func headerActionButton(d, button, index) {
     let caption = headerActionCaption(d, title, button, tile)
     let icon = imageSize(button.icon) ?? [0, 0]
     return [...button,
-        "id": "\(index):\(button.animation)", "index": index, "tile": tile, "title": title,
+        "id": headerActionId(button, index), "index": index, "tile": tile, "title": title,
         "x": headerActionPosition(d, index), "w": d.columnWidth, "h": d.h,
         "circleX": floor((d.columnWidth - circle) / 2),
         "iconW": icon[0], "iconH": icon[1], "iconX": round(((tile ? d.columnWidth : circle) - icon[0]) / 2),
@@ -94,11 +97,11 @@ func headerActionMenu(subItems) {
 
 component HeaderActions(d, width, visible, busy = "", pending = -1) {
     ZStack(alignment: .topLeading) {
-        HeaderActionButtons(buttons: headerActionButtons(d), busy: busy, pending: pending).frame(width: width, height: d.h)
+        HeaderActionButtons(buttons: headerActionButtons(d), menuMotion: d.menuMotion, busy: busy, pending: pending).frame(width: width, height: d.h)
     }.frame(width: width, height: d.h).opacity(visible ? 1 : 0).disabled(!visible).id("peerHeader:actions")
 }
 
-component HeaderActionButtons(buttons, busy = "", pending = -1) {
+component HeaderActionButtons(buttons, busy = "", pending = -1, menuMotion = nil) {
     ZStack(alignment: .topLeading) {
         for b in buttons key b.id {
             if b.video != nil {
@@ -113,11 +116,11 @@ component HeaderActionButtons(buttons, busy = "", pending = -1) {
                     .pressOpacity(b.tile == true ? 0.8 : 1).busy(pending == b.index)
                     .onTap { if b.waits == true { emit("headerRun", b.source ?? b.index, b.id) } else { emit("headerTap", b.index) } }.id("peerHeader:action:" + b.id)
             } else {
-                PeerHeaderAction(b: b, busy: pending == b.index).margin(leading: b.x)
+                let motion = menuMotion.anchor == headerActionShape(b.id) ? menuMotion : nil
+                PeerHeaderAction(b: [...b, "menuMotion": motion], busy: pending == b.index).margin(leading: b.x)
                     .pressOpacity(b.tile == true ? 0.8 : 1).busy(pending == b.index)
-                    .onTap { emit("headerMore", b.index) }
+                    .tapOnPress().onTap { emit("headerMore", b.index) }
                     .onMenu { emit("headerMore", b.index) }
-                    .onLongPress { emit("headerMore", b.index) }
                     .id("peerHeader:action:" + b.id)
             }
         }
@@ -245,7 +248,7 @@ component GiftOrbitPlane(plane) {
         .layoutDirection(.leftToRight).accessibility(role: "none").id("peerHeader:giftOrbit:" + plane)
 }
 
-component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, busy = "", pending = -1, colored = false, giftOrbit = false, dropping = false, photoHovered = false, release = nil, morph = nil, corners = nil, presentation = nil, balanceLifted = false, avatarLight = nil) {
+component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, busy = "", pending = -1, colored = false, giftOrbit = false, dropping = false, photoHovered = false, release = nil, morph = nil, corners = nil, presentation = nil, balanceLifted = false, avatarLight = nil, menuMotion = nil) {
     ProfileIdentityAlignment {
         slot align(options) {
             let d = headerPresentedActions(row, presentation ?? options)
@@ -292,7 +295,7 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, bu
                         let x = d.leading ?? (floor(((row.width - row.blockWidth) / 2) * row.scale) / row.scale
                                 + round((row.blockWidth - width) / 2))
                         let top = row.top + (row.profile ? row.actionsY : row.bodyHeight - d.h - row.topicBottom)
-                        HeaderActions(d: d, width: width, visible: overlays, busy: busy, pending: pending).margin(leading: x, top: top)
+                        HeaderActions(d: [...d, "menuMotion": menuMotion], width: width, visible: overlays, busy: busy, pending: pending).margin(leading: x, top: top)
                     }
                     if avatar != nil && avatar.live != nil && avatar.expanded != true {
                         HeaderLiveBadge(d: avatar, backing: row.scale)

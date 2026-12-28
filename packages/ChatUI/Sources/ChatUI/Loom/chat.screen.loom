@@ -1507,13 +1507,14 @@ component ChatHeader() {
                         .id("glass.plugin")
                 }
                 if doc.cluster.shown && doc.bar != true && !headerSelecting() {
+                    let motion = menuMotion.anchor == "glass.attach" ? nil : menuMotion
                     ChatHeaderGlass(width: doc.cluster.w, height: doc.cluster.h, tint: barTint(), appearance: barAppearance()) {
                         HeaderCluster(p: headerCluster([...cluster, "open": sidebarOpen], doc), width: doc.cluster.w, ns: "cluster|")
                     }
                         .margin(leading: doc.cluster.x, top: doc.cluster.y)
                         .animation(duration: doc.duration, curve: headerCurve(doc.curve))
-                        .opacity(menuMotion.open == true ? 0 : 1)
-                        .keyframes(scale: menuMotion.scale ?? [], x: menuMotion.x ?? [], y: menuMotion.y ?? [], opacity: menuMotion.alpha ?? [], duration: menuMotion.duration ?? 0, curve: "linear", restart: menuMotion.run)
+                        .opacity(motion.open == true ? 0 : 1)
+                        .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                         .id("glass.cluster")
                 }
                 if stack.shown {
@@ -3460,6 +3461,7 @@ component ChatInputDocumentPart(p) {
 }
 
 component ChatInputDocumentBox(p) {
+    let motion = p.kind == "iconbutton" && p.st.s.role == "attach" && menuMotion.anchor == "glass.attach" ? menuMotion : nil
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ChatInputDocumentPart(p: p)
@@ -3473,6 +3475,8 @@ component ChatInputDocumentBox(p) {
         .anchor(p.kind == "sendcluster" ? "center" : null)
         .animation(duration: p.exit ?? p.d, curve: p.exit == null ? p.c : "easeOut")
         .transition(p.exit == null ? "" : "|fade")
+        .opacity(motion.open == true ? 0 : 1)
+        .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
         .id(p.key + ".box")
 }
 
@@ -3512,7 +3516,10 @@ component ChatComposer() {
                 ScreenGlassGroup(width: glass.w, height: glass.h) {
                     for m in glass.members + stripGlass() key m.id {
                         if m.on {
+                            let motion = m.id == "glass.attach" && menuMotion.anchor == m.id ? menuMotion : nil
                             ChatInputDocumentGlassMember(g: glass, s: m, name: m.id)
+                                .opacity(motion.open == true ? 0 : 1)
+                                .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                         }
                     }
                 }
