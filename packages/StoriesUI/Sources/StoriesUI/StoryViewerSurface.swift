@@ -217,7 +217,7 @@ final class StoryInteraction {
     func resetRecording() { update { $0.inputRecording = nil } }
     func hasNoSound(_ story: EngineStoryItem) -> Bool { (story.media._asMedia() as? TelegramMediaFile)?.hasNoSound ?? true }
 
-    func toggleMuted() { setVolume(presentation.isMuted ? 1 : 0) }
+    func toggleMuted() { setVolume(presentation.isMuted ? FastSettings.volumeStoryRate : 0) }
 
     func setVolume(_ volume: Float) {
         update {
@@ -225,8 +225,9 @@ final class StoryInteraction {
             $0.isMuted = $0.volume == 0
         }
         FastSettings.storyIsMuted = presentation.isMuted
-        FastSettings.setStoryVolumeRate(presentation.volume)
     }
+
+    func keepVolume(_ volume: Float) { FastSettings.setStoryVolumeRate(volume) }
 
     func clearInput() {
         update { current in
