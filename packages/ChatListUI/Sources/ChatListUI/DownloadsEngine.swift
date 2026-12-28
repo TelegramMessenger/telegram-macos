@@ -24,10 +24,6 @@ extension TelegramEngine {
         return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? MessagesView)?.messages ?? [:] }
     }
 
-    func downloadResourceStatus(_ resource: MediaResource) -> Signal<MediaResourceStatus, NoError> {
-        account.postbox.mediaBox.resourceStatus(resource)
-    }
-
     func recentDownloadMessages() -> Signal<[Message], NoError> {
         recentDownloadSnapshot() |> map { $0.compactMap { $0.message.selectDownloadMedia(resourceId: MediaResourceId($0.resourceId)) } }
     }
@@ -52,7 +48,7 @@ extension TelegramEngine {
     }
 
     func removeDownloadedFile(_ file: TelegramMediaFile) -> Signal<Float, NoError> {
-        account.postbox.mediaBox.removeCachedResources([file.resource.id], force: true, notify: true)
+        resources.removeCachedResources(ids: [EngineMediaResource.Id(file.resource.id)], force: true, notify: true)
     }
 }
 
