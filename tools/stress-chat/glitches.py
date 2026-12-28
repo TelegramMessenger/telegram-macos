@@ -36,6 +36,7 @@ class Frame:
     paced: bool = True
     pixels: bytes = b""
     bounds: tuple = ()
+    gesture: str = ""
 
 
 def difference(a, b):
@@ -93,7 +94,7 @@ class Detector:
                 return
             self.reported[key] = b.time
             self.findings.append(dict(fault=name, time=round(b.time, 4), id=row.id, kind=row.kind,
-                                      images=[a.image, b.image, c.image]))
+                                      gesture=b.gesture, images=[a.image, b.image, c.image]))
 
         if not b.rows:
             flag("blank history")
@@ -120,7 +121,9 @@ class Detector:
                 for n, dy in shifts.items():
                     if abs(dy - middle) > 6:
                         flag("row jump", b.rows[n])
-            if abs(middle) > 2:
+            if a.gesture != b.gesture or b.gesture != c.gesture:
+                self.direction = 0
+            elif abs(middle) > 2:
                 if self.direction * middle < -4:
                     flag("reverse")
                 self.direction = 1 if middle > 0 else -1
@@ -280,23 +283,27 @@ def analyze(folder, trace):
         check_resize(folder, name, samples)
     findings = []
     total = 0
-    previous = None
+    detector = Detector()
     for name, samples in trace["groups"]:
-        detector = Detector()
-        if previous and not samples[0][8]["rows"]:
-            detector.add(previous)
+        if detector.frames:
+            previous = detector.frames[-1]
+            if previous.gesture != "turn-up" or name != "turn-down":
+                detector = Detector()
+                if not samples[0][8]["rows"]:
+                    detector.add(previous)
         for frame in decode(samples, folder / "frames", trace["plan"]):
             total += 1
+            frame.gesture = name
             detector.add(frame)
-            previous = frame
         for hit in detector.findings:
-            item = folder / f"{len(findings) + 1:04}-{name}-{hit['id']}"
+            item = folder / f"{len(findings) + 1:04}-{hit['gesture']}-{hit['id']}"
             item.mkdir(exist_ok=True)
             for label, image in zip(("before", "during", "after"), hit["images"]):
                 shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
-            hit.update(gesture=name, folder=item.name)
+            hit["folder"] = item.name
             (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
             findings.append(hit)
+        detector.findings.clear()
     report = {"frames": total, "source": trace["source"], "findings": findings,
               "gestures": {name: len(items) for name, items in trace["groups"]}}
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
