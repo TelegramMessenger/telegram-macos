@@ -511,7 +511,10 @@ class EngineTests(FolderTests):
         run(first)
         shutil.copytree(first, second, copy_function=os.link)
         value[0] = b"let version = 2\n"
-        run(second)
+        with patch.object(stage, "SERVICES", self.root / "other/PlatformServices"):
+            run(second)
+            self.assertEqual((second / "Package.swift").read_bytes(), stage.manifest().encode())
+        self.assertEqual((first / "Package.swift").read_bytes(), stage.manifest().encode())
         for folder in (Path("."), Path("cache/base")):
             old, new = first / folder / name, second / folder / name
             self.assertEqual(old.read_bytes(), b"let version = 1\n")

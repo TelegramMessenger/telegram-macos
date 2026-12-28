@@ -340,7 +340,12 @@ def stage(output, cache, *, jobs=None):
         package = extended(output / "Package.swift")
         content = manifest().encode("utf-8")
         if not package.is_file() or package.read_bytes() != content:
-            package.write_bytes(content)
+            with tempfile.TemporaryDirectory(dir=package.parent) as folder:
+                pending = Path(folder) / package.name
+                pending.write_bytes(content)
+                if package.is_file():
+                    shutil.copymode(package, pending)
+                pending.replace(package)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()
