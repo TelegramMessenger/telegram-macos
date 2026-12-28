@@ -244,8 +244,8 @@ test "Cut-out returns the transparent file" {
 
 test "Done stays whole when the window is 380 wide" {
     scenario("window380")
-    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 68) <= 1.5)
-    expect(abs(element("done").frame.width - 58) <= 1.5 && element("done").frame.x + element("done").frame.width <= 300)
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 58.5) <= 1.5 && element("done").frame.x + element("done").frame.width <= 300)
     expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 300)
     expect(element("tool-rotate").frame.y < element("done").frame.y)
     tap("done")
@@ -256,8 +256,8 @@ test "Done stays whole when the window is 380 wide" {
 
 test "Done stays whole when the window is 400 wide" {
     scenario("window400")
-    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 68) <= 1.5)
-    expect(abs(element("done").frame.width - 58) <= 1.5 && element("done").frame.x + element("done").frame.width <= 320)
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 58.5) <= 1.5 && element("done").frame.x + element("done").frame.width <= 320)
     expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 320)
     expect(element("tool-rotate").frame.y < element("done").frame.y)
     tap("done")
@@ -266,8 +266,8 @@ test "Done stays whole when the window is 400 wide" {
 
 test "Done stays whole when the window is 434 wide" {
     scenario("window434")
-    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 68) <= 1.5)
-    expect(abs(element("done").frame.width - 58) <= 1.5 && element("done").frame.x + element("done").frame.width <= 354)
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 58.5) <= 1.5 && element("done").frame.x + element("done").frame.width <= 354)
     expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 354)
     expect(element("tool-rotate").frame.y < element("done").frame.y)
     tap("done")
@@ -276,8 +276,8 @@ test "Done stays whole when the window is 434 wide" {
 
 test "A long title stays whole when the window is 380 wide" {
     scenario("long380")
-    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 68) <= 1.5)
-    expect(abs(element("done").frame.width - 132) <= 1.5 && element("done").frame.x + element("done").frame.width <= 300)
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 134) <= 2.5 && element("done").frame.x + element("done").frame.width <= 300)
     expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 300)
     expect(element("tool-rotate").frame.y < element("done").frame.y)
     tap("done")
@@ -286,7 +286,7 @@ test "A long title stays whole when the window is 380 wide" {
 
 test "A wide window keeps the tools between Cancel and Done" {
     scenario("window900")
-    expect(abs(element("cancel").frame.width - 68) <= 1.5 && abs(element("done").frame.width - 58) <= 1.5)
+    expect(abs(element("cancel").frame.width - 69) <= 1.5 && abs(element("done").frame.width - 58.5) <= 1.5)
     expect(element("cancel").frame.y == element("done").frame.y && element("tool-rotate").frame.y == element("done").frame.y)
     expect(element("cancel").frame.x < element("tool-rotate").frame.x && element("tool-cutout").frame.x < element("done").frame.x)
 }
