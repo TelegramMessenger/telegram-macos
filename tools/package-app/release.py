@@ -178,6 +178,17 @@ def feed(packages, address, notes, date=None):
     )
 
 
+def download_folder(value: str) -> str:
+    try:
+        address = urllib.parse.urlsplit(value)
+        if (value.startswith("https://") and address.hostname
+                and not any(char in "?#" or char.isspace() for char in value)):
+            return value.rstrip("/") + "/"
+    except ValueError:
+        pass
+    sys.exit("--address must name an https:// folder with a host and without a query or fragment")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sign the packages of one build and write the feed that updates the app on Linux and Windows. It uploads nothing")
     parser.add_argument("packages", type=Path, nargs="+", help="the archives from package.py --feed, one for each system")
@@ -186,8 +197,7 @@ def main():
     parser.add_argument("--notes", type=Path, help="a text file with what is new")
     parser.add_argument("--output", type=Path, default=Path("versions.xml"), help="the feed to write (versions.xml)")
     options = parser.parse_args()
-    if not options.address.startswith("https://"):
-        sys.exit("--address has to start with https://")
+    address = download_folder(options.address)
     packages = [read_package(path) for path in options.packages]
     check(packages)
     output = options.output.resolve()
@@ -197,7 +207,7 @@ def main():
         sys.exit("the packages expect another key, so no app would accept this update")
     for package in packages:
         package["signature"] = signer("sign", package["path"], options.key)
-    text = feed(packages, options.address.rstrip("/") + "/", options.notes.read_text("utf-8") if options.notes else "")
+    text = feed(packages, address, options.notes.read_text("utf-8") if options.notes else "")
     if output.exists():
         if not output.is_file():
             sys.exit(f"{options.output} is not a regular file")
