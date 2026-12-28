@@ -352,8 +352,10 @@ class ReleaseTests(unittest.TestCase):
         broken.write_bytes(b"PK")
         with self.assertRaisesRegex(SystemExit, "is not a package"):
             self.run_script(broken)
-        with self.assertRaisesRegex(SystemExit, "https://"):
-            self.run_script(broken, address="http://example.org")
+        for address in ("http://example.org", "https:///packages", "https://example.org/packages?token=test",
+                        "https://example.org/packages#", "https://a b.example.org/packages"):
+            with self.subTest(address=address), self.assertRaisesRegex(SystemExit, "https://"):
+                self.run_script(broken, address=address)
 
     def test_another_key_signs_nothing(self):
         package = self.package("first.zip", windows_program(0x8664), SUPublicEDKey="another")
