@@ -8,6 +8,13 @@
         "time.now": {
             "value": 1765800000
         },
+        "account.config": {
+            "byArgument": {
+                "me_url_prefix": {
+                    "value": "https://t.me/"
+                }
+            }
+        },
         "peers.inviteLinks": {
             "value": {
                 "ready": true,
@@ -20,7 +27,7 @@
                     "approval": false,
                     "joined": 3
                 },
-                "publicURL": null,
+                "username": null,
                 "joined": [
                     "peer:5",
                     "peer:6",
@@ -35,6 +42,7 @@
                         "title": "Newsletter",
                         "joined": 12,
                         "expires": 1765818000,
+                        "date": 1765796400,
                         "start": 1765796400
                     },
                     {
@@ -57,19 +65,21 @@
                 ],
                 "revoked": [
                     {
-                        "url": "https://t.me/+Old",
-                        "revoked": true,
-                        "permanent": false,
-                        "approval": false,
-                        "joined": 0
-                    },
-                    {
                         "url": "https://t.me/+Older",
                         "revoked": true,
                         "permanent": false,
                         "approval": false,
                         "joined": 7,
+                        "date": 1765790000,
                         "title": "Spring campaign"
+                    },
+                    {
+                        "url": "https://t.me/+Old",
+                        "revoked": true,
+                        "permanent": false,
+                        "approval": false,
+                        "joined": 0,
+                        "date": 1765795000
                     }
                 ],
                 "creators": [
@@ -86,7 +96,8 @@
                         "count": 1
                     }
                 ],
-                "canLoadMore": false,
+                "moreActive": false,
+                "moreRevoked": false,
                 "totalCount": 5,
                 "peer": {
                     "id": "100",
@@ -112,12 +123,13 @@
                             "approval": false,
                             "joined": 0
                         },
-                        "publicURL": null,
+                        "username": null,
                         "joined": [],
                         "active": [],
                         "revoked": [],
                         "creators": [],
-                        "canLoadMore": false,
+                        "moreActive": false,
+                        "moreRevoked": false,
                         "totalCount": 5,
                         "peer": {
                             "id": "100",
@@ -142,7 +154,7 @@
                             "approval": false,
                             "joined": 3
                         },
-                        "publicURL": null,
+                        "username": null,
                         "joined": [
                             "peer:5",
                             "peer:6",
@@ -151,7 +163,8 @@
                         "active": null,
                         "revoked": [],
                         "creators": [],
-                        "canLoadMore": false,
+                        "moreActive": false,
+                        "moreRevoked": false,
                         "totalCount": 5,
                         "peer": {
                             "id": "100",
@@ -176,7 +189,7 @@
                             "approval": false,
                             "joined": 3
                         },
-                        "publicURL": null,
+                        "username": null,
                         "joined": [
                             "peer:5",
                             "peer:6",
@@ -191,6 +204,7 @@
                                 "title": "Newsletter",
                                 "joined": 12,
                                 "expires": 1765818000,
+                                "date": 1765796400,
                                 "start": 1765796400
                             }
                         ],
@@ -200,11 +214,13 @@
                                 "revoked": true,
                                 "permanent": false,
                                 "approval": false,
-                                "joined": 0
+                                "joined": 0,
+                                "date": 1765795000
                             }
                         ],
                         "creators": [],
-                        "canLoadMore": false,
+                        "moreActive": false,
+                        "moreRevoked": false,
                         "totalCount": 5,
                         "peer": {
                             "id": "100",
@@ -233,7 +249,7 @@
                             "approval": false,
                             "joined": 3
                         },
-                        "publicURL": null,
+                        "username": null,
                         "joined": [
                             "peer:5",
                             "peer:6",
@@ -246,7 +262,8 @@
                                 "revoked": true,
                                 "permanent": false,
                                 "approval": false,
-                                "joined": 0
+                                "joined": 0,
+                                "date": 1765795000
                             },
                             {
                                 "url": "https://t.me/+Older",
@@ -254,6 +271,7 @@
                                 "permanent": false,
                                 "approval": false,
                                 "joined": 7,
+                                "date": 1765790000,
                                 "title": "Spring campaign"
                             }
                         ],
@@ -265,7 +283,8 @@
                                 "count": 4
                             }
                         ],
-                        "canLoadMore": false,
+                        "moreActive": false,
+                        "moreRevoked": false,
                         "totalCount": 5,
                         "peer": {
                             "id": "100",
@@ -294,7 +313,7 @@
                             "approval": false,
                             "joined": 3
                         },
-                        "publicURL": null,
+                        "username": null,
                         "joined": [
                             "peer:5",
                             "peer:6",
@@ -303,7 +322,8 @@
                         "active": null,
                         "revoked": [],
                         "creators": [],
-                        "canLoadMore": false,
+                        "moreActive": false,
+                        "moreRevoked": false,
                         "totalCount": 5,
                         "peer": {
                             "id": "100",
@@ -328,7 +348,7 @@
                             "approval": false,
                             "joined": 3
                         },
-                        "publicURL": null,
+                        "username": null,
                         "joined": [
                             "peer:5",
                             "peer:6",
@@ -337,7 +357,8 @@
                         "active": [],
                         "revoked": [],
                         "creators": [],
-                        "canLoadMore": false,
+                        "moreActive": false,
+                        "moreRevoked": false,
                         "totalCount": 5,
                         "peer": {
                             "id": "100",
@@ -356,7 +377,7 @@
                         "isAdmin": false,
                         "isChannel": false,
                         "primary": null,
-                        "publicURL": "https://t.me/designchat",
+                        "username": "designchat",
                         "joined": [
                             "peer:5",
                             "peer:6",
@@ -371,6 +392,7 @@
                                 "title": "Newsletter",
                                 "joined": 12,
                                 "expires": 1765818000,
+                                "date": 1765796400,
                                 "start": 1765796400
                             },
                             {
@@ -393,7 +415,8 @@
                         ],
                         "revoked": [],
                         "creators": [],
-                        "canLoadMore": false,
+                        "moreActive": false,
+                        "moreRevoked": false,
                         "totalCount": 5,
                         "peer": {
                             "id": "100",

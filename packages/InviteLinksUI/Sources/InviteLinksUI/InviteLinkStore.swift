@@ -9,8 +9,6 @@ public final class InviteLinkStore {
 
         public var totalCount: Int32 { active.count }
         public var effectiveCount: Int32 { creators.reduce(totalCount) { $0 + $1.count } }
-        var links: [ExportedInvitation] { active.invitations.filter { $0.link != nil } }
-        var revokedLinks: [ExportedInvitation] { revoked.invitations.filter { $0.link != nil }.sorted { ($0.date ?? 0) > ($1.date ?? 0) } }
         func invitation(_ link: String) -> ExportedInvitation? { (active.invitations + revoked.invitations).first { $0.link == link } }
     }
     private struct Key: Hashable { let account: PeerId, peer: PeerId, admin: PeerId? }
