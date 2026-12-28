@@ -2,6 +2,7 @@ import hashlib
 import io
 import os
 import subprocess
+import shlex
 import sys
 import tarfile
 import tempfile
@@ -119,9 +120,20 @@ class CallsTests(unittest.TestCase):
         self.assertEqual(answer("--libs", "openh264"), "-L/out/lib -lopenh264 -lstdc++ -lm")
         self.assertEqual(answer("--cflags", "zlib"), "")
 
+    def test_tde2e_preserves_an_apostrophe_in_the_output_path(self):
+        for folder in ("output", "output's"):
+            with self.subTest(folder=folder):
+                output = self.folder / folder
+                configure = calls.commands("tde2e", self.known("x64") | {"output": output})[2]
+                self.assertIn(f"-DOPENSSL_INCLUDE_DIR={output}/build/openssl/include", configure)
+                self.assertIn("-DTDUTILS_MIME_TYPE=OFF", configure)
+                flags = next(arg.removeprefix("-DCMAKE_CXX_FLAGS=") for arg in configure if arg.startswith("-DCMAKE_CXX_FLAGS="))
+                self.assertEqual(shlex.split(flags), [f"-ffile-prefix-map={output}=."])
+
     def test_only_a_foreign_architecture_needs_the_emulator(self):
         for arch, machine, emulator in (("x64", "x86_64", ""), ("arm64", "x86_64", "/usr/bin/qemu-aarch64-static"), ("arm64", "aarch64", ""), ("x64", "aarch64", "/usr/bin/qemu-x86_64-static")):
-            self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", self.known(arch, machine)["toolchain"].split())
+            command = calls.commands("jpeg", self.known(arch, machine))[0]
+            self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", command)
 
     def test_flags_of_the_caller_stay_out(self):
         with patch.dict(os.environ, {"PATH": "/bin", "CFLAGS": "-g", "MAKEFLAGS": "-n", "SOURCE_DATE_EPOCH": "0"}, clear=True):
