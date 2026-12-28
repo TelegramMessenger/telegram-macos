@@ -48,8 +48,8 @@ final class EditImageCanvasMedia: LoomImageSource {
         return surface
     }
 
-    func overlay(_ items: [EditImageCanvasEntity], size: CGSize) -> LoomLayerHost? {
-        guard let surface = makeSurface(size: size, scale: 1, sampling: false) else { return nil }
+    func overlay(_ items: [EditImageCanvasEntity], size: CGSize, scale: CGFloat = 1) -> LoomLayerHost? {
+        guard let surface = makeSurface(size: size, scale: scale, sampling: false) else { return nil }
         entities = items
         publishEntities()
         surface.updateNow()
@@ -827,6 +827,47 @@ final class EditImageCanvasArea {
         media.update(state)
         return LoomArtwork.image(of: sampling, space: deviceColorSpace)
     }
+}
+
+final class EditImageCanvasAnimatedPhoto: LoomHostedArtwork {
+    private final class Still: SimpleLayer {
+        var place: (() -> Void)?
+        override func layoutSublayers() { place?() }
+    }
+
+    let media = EditImageCanvasMedia()
+    private(set) var stickers: LoomLayerHost?
+    private var size = CGSize.zero
+    private let still = Still()
+
+    init() {
+        super.init(still)
+        still.contentsGravity = .resizeAspect
+        still.place = { [weak self] in self?.place() }
+    }
+
+    func show(_ photo: LoomPixelImage, _ entities: [EditImageCanvasEntity]) {
+        guard let stickers = media.overlay(entities, size: photo.size, scale: still.contentsScale) else { return }
+        (self.stickers, size) = (stickers, photo.size)
+        withoutLayerActions {
+            still.contents = photo
+            still.addSublayer(stickers.layer)
+            place()
+        }
+        media.animator.update(entities: entities.filter { $0.sticker != nil }, width: photo.size.width)
+    }
+
+    private func place() {
+        guard let stickers, still.bounds.width > 0, still.bounds.height > 0 else { return }
+        let fit = min(still.bounds.width / size.width, still.bounds.height / size.height), fitted = CGSize(width: size.width * fit, height: size.height * fit)
+        withoutLayerActions {
+            stickers.scale = still.contentsScale
+            media.resize(fitted)
+            stickers.layer.position = CGPoint(x: (still.bounds.width - fitted.width) / 2, y: (still.bounds.height - fitted.height) / 2)
+        }
+    }
+
+    override func playbackChanged() { media.animator.isActive = isPlayable }
 }
 
 private final class EditImageCanvasStage: LoomHostedArtwork {

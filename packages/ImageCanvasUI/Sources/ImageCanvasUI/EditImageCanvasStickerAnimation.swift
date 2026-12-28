@@ -173,6 +173,10 @@ public func editImageCanvasVideoPreview(path: String) -> LoomPixelImage? {
     Platform.current.videoMedia?.previewImage(path: path, pathExtension: "mp4", maximumSize: CGSize(width: 1024, height: 1024), openByteSource: editImageCanvasVideoByteSource(path: path))?.cgImage
 }
 
+extension EditImageCanvasEntity {
+    func stickerSide(_ sticker: Sticker, width: CGFloat) -> CGFloat { max(sticker.baseSize.width, sticker.baseSize.height) * scale * width / max(1, referenceSize.width) }
+}
+
 func editImageCanvasStickerRenderSize(_ sticker: EditImageCanvasEntity.Sticker, side: CGFloat) -> CGSize {
     let side = max(64, min(1024, side))
     let size = sticker.baseSize.aspectFitted(NSMakeSize(side, side))
@@ -193,16 +197,22 @@ final class EditImageCanvasStickerAnimator {
     private let sources = Sources()
     private var items: [Int64: Item] = [:]
     private var timer: SwiftSignalKit.Timer?
-    private var startTime: Double = ProcessInfo.processInfo.systemUptime
-    private var rendering = false
-    var isActive = false { didSet { if oldValue != isActive { updateTimer() } } }
+    private var played = 0.0, startTime = 0.0, rendering = false
+    var isActive = false {
+        didSet {
+            guard oldValue != isActive else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if isActive { startTime = now - played } else { played = now - startTime }
+            updateTimer()
+        }
+    }
     var updated: (([Int64: LoomPixelImage]) -> Void)?
 
-    func update(entities: [EditImageCanvasEntity]) {
+    func update(entities: [EditImageCanvasEntity], width: CGFloat? = nil) {
         var items: [Int64: Item] = [:]
         for entity in entities {
             if let sticker = entity.canvasStickerArtwork, let animation = sticker.animation {
-                items[entity.id] = Item(animation: animation, size: editImageCanvasStickerRenderSize(sticker, side: 512))
+                items[entity.id] = Item(animation: animation, size: editImageCanvasStickerRenderSize(sticker, side: width.map { entity.stickerSide(sticker, width: $0) } ?? 512))
             }
         }
         guard items != self.items else { return }
@@ -212,39 +222,27 @@ final class EditImageCanvasStickerAnimator {
     }
 
     private func updateTimer() {
-        if isActive, !items.isEmpty {
-            if timer == nil {
-                let timer = SwiftSignalKit.Timer(timeout: 1.0 / Double(editImageCanvasAnimationFps), repeat: true, completion: { [weak self] in
-                    self?.tick()
-                }, queue: .mainQueue())
-                self.timer = timer
-                timer.start()
-            }
-        } else {
+        guard isActive, !items.isEmpty else {
             timer?.invalidate()
             timer = nil
+            return
         }
+        guard timer == nil else { return }
+        timer = SwiftSignalKit.Timer(timeout: 1.0 / Double(editImageCanvasAnimationFps), repeat: true, completion: { [weak self] in self?.tick() }, queue: .mainQueue())
+        timer?.start()
     }
 
     private func tick() {
         guard !rendering else { return }
         rendering = true
-        let items = self.items
+        let items = self.items, sources = self.sources
         let index = Int((ProcessInfo.processInfo.systemUptime - startTime) * Double(editImageCanvasAnimationFps))
-        let sources = self.sources
         queue.async { [weak self] in
-            var images: [Int64: LoomPixelImage] = [:]
             sources.values = sources.values.filter { items[$0.key] == $0.value.0 }
-            for (id, item) in items {
-                let source: EditImageCanvasStickerFrameSource?
-                if let current = sources.values[id] {
-                    source = current.1
-                } else {
-                    source = EditImageCanvasStickerFrameSource(animation: item.animation, size: item.size)
-                    sources.values[id] = (item, source)
-                }
-                if let image = source?.image(at: index) { images[id] = image }
+            for (id, item) in items where sources.values[id] == nil {
+                sources.values[id] = (item, EditImageCanvasStickerFrameSource(animation: item.animation, size: item.size))
             }
+            let images = sources.values.compactMapValues { $0.1?.image(at: index) }
             Queue.mainQueue().async {
                 guard let self else { return }
                 self.rendering = false

@@ -202,10 +202,7 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
     private let previewLayer = SimpleLayer()
     let videoPlayer: PlatformMediaPlayer? = Platform.current.makeMediaPlayer()
     private var videoLayer: LoomHostLayer? { videoPlayer?.videoLayer as? LoomHostLayer }
-    private let animatedPhotoLayer = SimpleLayer()
-    var animatedPhoto: StoryPhotoPreviewAnimation? {
-        didSet { if animatedPhoto !== oldValue { animatedPhoto == nil ? setAnimatedPhotoFrame(nil) : playbackChanged() } }
-    }
+    let animatedPhoto = StoryPhotoPreviewAnimation()
     private var dualPreviewFrameValue = CGRect.zero
     private var dualPublished: Value = .null
     private var dualMotionSerial = 0
@@ -231,7 +228,7 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
     private var insetSelection: StoryCreationVideoNote.Placement?
     private var constrainedInset = true
     private(set) var previewImage: PlatformImage?
-    private var stageSize = CGSize.zero
+    private var stageSize = CGSize.zero, stageScale: CGFloat = 1
     weak var session: StoryCreationSession?
     var onCollagePlaybackStatus: ((Bool, Double) -> Void)?
     var onCollagePlaybackPlayingChanged: ((Bool) -> Void)?
@@ -246,7 +243,7 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
             oldValue?.removeFromSuperlayer()
             if let camera = cameraLayer?.appKitLayer {
                 camera.opacity = 0
-                previewLayer.insertSublayer(camera, above: animatedPhotoLayer)
+                previewLayer.insertSublayer(camera, above: animatedPhoto.layer)
             }
             layoutSublayers()
         }
@@ -259,7 +256,6 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
         previewLayer.contentsGravity = .resizeAspect
         previewLayer.masksToBounds = true
         videoLayer?.isHidden = true
-        animatedPhotoLayer.contentsGravity = .resizeAspect
 
         collageOverlay.masksToBounds = true
 
@@ -269,7 +265,7 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
         notePreview.borderColor = .white
 
         (videoLayer?.appKitLayer).map(previewLayer.addSublayer)
-        previewLayer.addSublayer(animatedPhotoLayer)
+        previewLayer.addSublayer(animatedPhoto.layer)
         layer.addSublayer(previewLayer)
         overlay.layer.masksToBounds = true
         [collageOverlay, notePreview].forEach(overlay.layer.addSublayer)
@@ -284,11 +280,11 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
         }
     }
 
-    override func playbackChanged() { animatedPhoto?.setPlayable(isPlayable) }
+    override func playbackChanged() { animatedPhoto.isPlayable = isPlayable }
 
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        if stageSize != size {
-            stageSize = size
+        if stageSize != size || stageScale != scale {
+            (stageSize, stageScale) = (size, scale)
             layoutSublayers()
         }
     }
@@ -303,7 +299,8 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
         let bounds = CGRect(origin: .zero, size: stageSize)
         guard bounds.width > 0, bounds.height > 0 else { return }
         withoutLayerActions {
-            for sub in [previewLayer, animatedPhotoLayer, collageOverlay] { sub.frame = bounds }
+            for sub in [previewLayer, collageOverlay] { sub.frame = bounds }
+            animatedPhoto.place(bounds, scale: stageScale)
             videoLayer?.frame = bounds
             if let swap = dualSwap, swap.surface.bounds.size != bounds.size { finishDualCameraSwap(revealInset: false) }
             let noteFrame = notePlacement.frame(in: bounds.size)
@@ -335,10 +332,6 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
     func setPreview(_ image: PlatformImage?) {
         previewImage = image
         withoutLayerActions { previewLayer.contents = image.flatMap(pixelImage) }
-    }
-
-    func setAnimatedPhotoFrame(_ image: PlatformImage?) {
-        withoutLayerActions { animatedPhotoLayer.contents = image.flatMap(pixelImage) }
     }
 
     func setCameraReady() {
@@ -773,7 +766,6 @@ private final class StoryCreationSession {
     private var embeddedCanvas: LoomScreenHost?
     private weak var appearedCanvas: LoomScreenHost?
     private var canvasEdits: (any StoryCanvasEdits)?
-    private var animatedPhotoBase: PlatformImage?
     private var sharing = false
 
     private var noteCamera: StoryCreationCamera?
@@ -1690,8 +1682,7 @@ private final class StoryCreationSession {
                 canvasEdits.flatMap { canvas in pixelImage(base).flatMap { Platform.current.image(canvas.renderPhoto($0)) } } ?? base
             }
         }
-        stageLayer.animatedPhoto = nil
-        animatedPhotoBase = source.videoDuration == nil && canvasEdits?.hasAnimation == true ? base : nil
+        stageLayer.animatedPhoto.show(source.videoDuration == nil && canvasEdits?.hasAnimation == true ? base : nil, canvas: canvasEdits)
         stageLayer.setPreview(image)
         if animated { revealPreview() }
         updateAnimatedPhotoPlayback()
@@ -1709,17 +1700,7 @@ private final class StoryCreationSession {
         setPlayingState(false)
     }
 
-    private func updateAnimatedPhotoPlayback() {
-        guard editorFacts.playsAnimatedPhoto, let image = animatedPhotoBase, let canvasEdits else {
-            stageLayer.animatedPhoto = nil
-            return
-        }
-        if stageLayer.animatedPhoto == nil {
-            stageLayer.animatedPhoto = StoryPhotoPreviewAnimation(prepare: { canvasEdits.animatedPreviewFrames(image) }) { [weak self] image in
-                self?.stageLayer.setAnimatedPhotoFrame(image)
-            }
-        }
-    }
+    private func updateAnimatedPhotoPlayback() { stageLayer.animatedPhoto.isShown = editorFacts.playsAnimatedPhoto }
 
     private func removePlaybackObservers() {
         videoObserver?.cancel()
@@ -3559,7 +3540,7 @@ private final class StoryCreationSession {
         soundtrackSnapshot = nil
         editingSoundtrack = false
         updateSoundtrackTimeline()
-        animatedPhotoBase = nil
+        stageLayer.animatedPhoto.show(nil, canvas: nil)
         updateAnimatedPhotoPlayback()
         playbackComposition = nil
         updateNoteTimeline()

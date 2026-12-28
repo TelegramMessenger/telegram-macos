@@ -161,8 +161,7 @@ public struct EditedImageData : Equatable {
     private func animatedStickers(for size: CGSize) -> [(id: Int64, animation: EditImageCanvasStickerAnimation, size: CGSize)] {
         entities.compactMap { entity in
             guard let sticker = entity.sticker, let animation = sticker.animation else { return nil }
-            let side = max(sticker.baseSize.width, sticker.baseSize.height) * entity.scale * size.width / max(1, entity.referenceSize.width)
-            return (entity.id, animation, editImageCanvasStickerRenderSize(sticker, side: side))
+            return (entity.id, animation, editImageCanvasStickerRenderSize(sticker, side: entity.stickerSide(sticker, width: size.width)))
         }
     }
 
@@ -232,6 +231,17 @@ public struct EditedImageData : Equatable {
         })
     }
 
+    public func animatedPhoto(_ image: LoomPixelImage) -> LoomHostedArtwork {
+        let photo = EditImageCanvasAnimatedPhoto()
+        editImageCanvasSourceQueue.async { [weak photo] in
+            let width = min(1080, image.width), height = Int((CGFloat(image.height * width) / CGFloat(image.width)).rounded())
+            let base = width == image.width ? image : PlatformImage(image).resized(width: width, height: max(1, height))?.cgImage ?? image
+            guard let (below, above) = prepareAnimatedLayers(base, size: base.size, firstAnimated: { $0.sticker?.animation != nil }) else { return }
+            DispatchQueue.main.async { photo?.show(below, above) }
+        }
+        return photo
+    }
+
     public func videoOverlay(base: LoomPixelImage) -> ((Double) -> LoomPixelImage?)? {
         videoOverlay(base: base, size: base.size)
     }
@@ -249,8 +259,7 @@ public struct EditedImageData : Equatable {
         guard let (below, above) = prepareAnimatedLayers(base, size: size, firstAnimated: { animatedIds.contains($0.id) }) else { return nil }
         let lock = NSLock()
         var sources: [Int64: EditImageCanvasStickerFrameSource] = [:]
-        var previousIndex = -1
-        var previousFrame: LoomPixelImage?
+        var previousIndex = -1, previousFrame: LoomPixelImage?
         let prepareSources = {
             for item in animated {
                 guard let source = EditImageCanvasStickerFrameSource(animation: item.animation, size: item.size) else { continue }

@@ -167,6 +167,8 @@ private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
 
     func videoOverlay(size: CGSize) -> ((Double) -> LoomPixelImage?)? { edits.videoOverlay(size: size) }
 
+    func animatedPhoto(_ image: LoomPixelImage) -> LoomHostedArtwork { edits.animatedPhoto(image) }
+
     func animatedPhotoFrames(_ image: LoomPixelImage) -> ((Double) -> LoomPixelImage?)? { edits.videoOverlay(base: image) }
 
     func renderAnimatedPhoto(_ image: LoomPixelImage) -> Signal<URL?, NoError> { edits.renderAnimatedPhoto(image) }
