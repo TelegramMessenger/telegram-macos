@@ -41,6 +41,7 @@ state viewportHeight = 0
 state viewportWidth = 0
 state minimised = false
 state folded = false
+state wideWidth = 300
 state foldJob = nil
 state filling = false
 state revealUpTo = 99
@@ -50,7 +51,8 @@ state revealTick = 0
 func followFold() {
     foldJob.cancel()
     if minimised { folded = true }
-    else if folded { foldJob = after(0.3) { folded = false } }
+    else if folded { foldJob = after(0.3) { folded = false; wideWidth = viewportWidth } }
+    else if viewportWidth > 0 { wideWidth = viewportWidth }
 }
 on beginFill() { revealUpTo = -1 }
 on revealFill() { writeIds = fillOrder(); revealStart() }
@@ -552,12 +554,12 @@ func topicDate(chat, date) {
     return twoDigits(day[2]) + "/" + twoDigits(day[1]) + "/" + twoDigits(day[0] % 100)
 }
 func denseTagged(chat) = count(chat.tags) > 0 && tokens.chatRowTaggedHeight != nil && !chat.topics && chat.topicIcon == ""
-func narrow() = (minimised || folded) && viewportWidth <= 90
-func folding() = (minimised || folded) && viewportWidth > 90 && viewportWidth < 300 ? (300 - viewportWidth) / 210 : 0
+func narrow() = (minimised || folded) && viewportWidth < 91
+func folding() = (minimised || folded) && viewportWidth >= 91 && viewportWidth < wideWidth ? (wideWidth - viewportWidth) / (wideWidth - 90) : 0
 func foldingShift(side) = (35 - side / 2) * folding()
 func rowShift() = tokens.chatRowHeight == nil ? foldingShift(50) : 0
-func foldingOverhang() = folding() > 0 ? viewportWidth - 300 - 2 * rowShift() : 0
-func foldingWidth(inset) = folding() > 0 ? 300 - inset : nil
+func foldingOverhang() = folding() > 0 ? viewportWidth - wideWidth - 2 * rowShift() : 0
+func foldingWidth(inset) = folding() > 0 ? wideWidth - inset : nil
 func rowNarrow(row) = narrow() || row.hidden == true
 func railRow(row) = tokens.forumRailWidth != nil && row.hidden
 func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "swipe": nil, "forum": false, "collapsed": false]
