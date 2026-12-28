@@ -581,7 +581,7 @@ component AttachmentRow(row, source) {
 
 ScreenFill(fill: .card) {
     ScrollView {
-        VStack(spacing: 0) {
+        VStack(spacing: mediaSendDialog == 1 ? 10 : 0) {
             if sessionCanReorderRows() {
                 for row in session.rows key row.id {
                     AttachmentRow(row: row, source: "previewSender.row:" + row.key)
