@@ -1067,8 +1067,7 @@ public class ChatListRowItem: ChatListRow {
                     guard let peerId else { return }
                     LoomAppUI.ask(L.chatList.ungroupChatsInfo, title: L.chatList.ungroupChats, ok: L.chatList.ungroup, for: context.window) { answer in
                         guard answer.ok else { return }
-                        let disposable = MetaDisposable()
-                        disposable.set(context.engine.peers.toggleCommunityCollapsedInDialogs(communityId: peerId, collapsed: false).start(error: { _ in disposable.dispose() }, completed: { disposable.dispose() }))
+                        context.sayIfRefused(context.engine.peers.toggleCommunityCollapsedInDialogs(communityId: peerId, collapsed: false))
                     }
                 case "archive":
                     select(isArchived || associatedGroupId != .root ? .unarchive : .archive)
