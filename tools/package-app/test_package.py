@@ -367,6 +367,16 @@ class OldestSystemTests(unittest.TestCase):
                              f"Telegram.bin asks for GLIBC_ABI_DT_X86_64_PLT, and the package promises to start with GLIBC_{ceiling}")
         package.check_versions(self.output, {"GLIBC": "2.43"})
 
+    def test_x86_64_gnu2_tls_needs_glibc_2_43(self):
+        self.put("tls.so", ("libc.so.6", ["GLIBC_ABI_GNU2_TLS", "GLIBC_2.2.5"]))
+        for ceiling in ("2.35", "2.42"):
+            with self.subTest(ceiling=ceiling):
+                with self.assertRaises(SystemExit) as stopped:
+                    package.check_versions(self.output, {"GLIBC": ceiling})
+                self.assertEqual(str(stopped.exception),
+                                 f"tls.so asks for GLIBC_ABI_GNU2_TLS, and the package promises to start with GLIBC_{ceiling}")
+        package.check_versions(self.output, {"GLIBC": "2.43"})
+
     def test_a_weak_version_does_not_stop_the_loader(self):
         self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.39", "GLIBC_2.34"]), ("libstdc++.so.6", ["CXXABI_1.3.15"]), weak=("GLIBC_2.39", "CXXABI_1.3.15"))
         package.check_versions(self.output, self.OLDEST)
