@@ -349,7 +349,7 @@ final class GalleryWiringTests: XCTestCase {
     func testAFilmIsQuietDuringACallAndStaysOverAQuestionInTheViewer() throws {
         try withFilm { film, _ in
             let place = film.frame, playing = { self.item?.isPlaying == true }
-            XCTAssertTrue(Self.wait(10, playing))
+            XCTAssertTrue(Self.wait(10) { playing() })
             let resume = pauseGalleryVideo()
             XCTAssertFalse(playing())
             resume()
