@@ -326,10 +326,7 @@ final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompactMediaHo
     }
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard chatInteraction.presentation.selectionState == nil else { return nil }
-        return markup == nil && hiddenSpoiler == nil ? nil : spoilerActions + (markup?.rows.enumerated().flatMap { row, buttons in
-            buttons.enumerated().map { column, button in
-                PlatformAccessibilityAction(button.source.button.title.fixed) { [weak self] in self?.activate("markup:\(row):\(column)") ?? false }
-            }
-        } ?? [])
+        let actions = spoilerActions + drawnActions(markup: markup, comments: comments) { [weak self] in self?.activate($0) ?? false }
+        return actions.isEmpty ? nil : actions
     }
 }

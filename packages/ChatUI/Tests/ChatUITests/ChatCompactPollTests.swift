@@ -1,17 +1,13 @@
 import ChatPollRules
+import HostedRows
 @testable import InputDataUI
 import LoomCompiler
 import Localization
 import TelegramCore
 @testable import ChatUI
 
-final class ChatCompactPollSolutionTests: XCTestCase {
+final class ChatCompactPollSolutionTests: ChatUITestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func quizPoll(id: Int64, selected: UInt8?, solution: TelegramMediaPollResults.Solution? = nil, isClosed: Bool = false, deadlineTimeout: Int32? = nil) -> TelegramMediaPoll {
         let options = [("Red", UInt8(0)), ("Green", 1), ("Blue, a longer answer that wraps onto a second line", 2)].map {
@@ -373,6 +369,34 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertNil(row.accessibilityCustomActions)
                 XCTAssertEqual(row.accessibilityLabel?.contains("Anonymous Quiz"), media is TelegramMediaPoll)
             }
+        }
+    }
+
+    func testDrawnButtonsOfAMessageAreOfferedToAScreenReader() throws {
+        applyMacEnglishStrings()
+        defer { applyMacEnglishStrings([:]) }
+        try cardContext { _, peer, interaction in
+            var opened: [PeerId] = [], pressed = 0
+            interaction.openInfo = { id, _, _, _ in opened.append(id) }
+            interaction.requestMessageActionCallback = { _, _, _ in pressed += 1 }
+            let button = ReplyMarkupButton(title: "Open", titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([1]))), style: nil)
+            let keyboard = [ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)]
+            func row(_ media: [Media], _ attributes: [MessageAttribute] = [], text: String = "") throws -> HostedRowItem {
+                let message = cardMessage(chat: peer, media: media).withUpdatedFlags([.Incoming]).withUpdatedAttributes(attributes).withUpdatedText(text)
+                return try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: interaction).first)
+            }
+            let contact = try row([TelegramMediaContact(firstName: "Bob", lastName: "", phoneNumber: "", peerId: peer.id, vCardData: nil)])
+            XCTAssertEqual(contact.accessibilityCustomActions?.map(\.name), [ChatUI.L.chat.contactSendMessage])
+            XCTAssertEqual(contact.accessibilityCustomActions?.map { $0.perform() }, [true])
+            XCTAssertEqual(opened, [peer.id])
+            let content = TelegramMediaWebpageLoadedContent(url: "https://t.me/example", displayUrl: "t.me/example", hash: 1, type: "telegram_channel", websiteName: "Telegram", title: "Example", text: "News", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)
+            let preview = try XCTUnwrap(row([TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))], keyboard, text: content.url) as? ChatCompactTextItem)
+            _ = preview.makeSize(460, oldWidth: 0)
+            XCTAssertEqual(preview.accessibilityCustomActions?.map(\.name), [try XCTUnwrap(preview.webpageLayout?.action_text), "Open", ChatUI.L.voiceOver.messageContextReply])
+            for item in [preview, try row([localTestPhoto(9_700_001)], keyboard)] {
+                XCTAssertTrue(item.accessibilityCustomActions?.first { $0.name == "Open" }?.perform() == true, "\(type(of: item))")
+            }
+            XCTAssertEqual(pressed, 2)
         }
     }
 }

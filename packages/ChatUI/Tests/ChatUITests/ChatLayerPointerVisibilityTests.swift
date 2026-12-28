@@ -7,7 +7,7 @@ private final class PointerPassthroughView: LoomPlatformView {
     override func hitTest(_ point: CGPoint) -> LoomPlatformView? { nil }
 }
 
-final class ChatLayerPointerVisibilityTests: XCTestCase {
+final class ChatLayerPointerVisibilityTests: ChatUITestCase {
     private var window: TestWindow!
     private var host: LoomPlatformView!
     private var scene: LoomPlatformView!
@@ -15,7 +15,6 @@ final class ChatLayerPointerVisibilityTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
         window = UITestBootstrap.window(size: CGSize(width: 400, height: 300), deferred: false)
         let content = LoomPlatformView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         window.mount(content)

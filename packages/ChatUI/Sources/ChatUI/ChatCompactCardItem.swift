@@ -77,19 +77,28 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
-        guard chatInteraction.presentation.selectionState == nil, chatInteraction.mode != .preview, let message = firstMessage else { return nil }
-        var choices: [(name: String, anchor: String)] = []
+        guard let message = firstMessage else { return nil }
+        var choices: [(String?, String)] = []
         if case let .todo(card) = card, card.source.canFinish, !chatInteraction.isLogInteraction, !message.isScheduledMessage, message.forwardInfo == nil,
            case let .checklist(_, _, tasks) = ChatMessageAccessibility.kind(for: message) {
             choices = tasks.enumerated().map { index, task in
                 ((task.done ? L.chat.contextTodoUncheck : L.chat.contextTodoCheck) + ": " + task.text.replacingOccurrences(of: "\u{FFFC}", with: L.textView.transformSpoiler),
                  "todo:item:\(index)")
             }
+        } else if case let .contact(card) = card {
+            choices = [(card.actionText, "contact:action")]
+        } else if case let .giveaway(card) = card, case .giveaway = card.source.kind, card.source.activity != nil {
+            choices = [(L.chat.messageGiveawayLearnMore, "giveaway:action")]
+        } else if case let .gift(card) = card {
+            choices = [(card.source.actionTitle.value.string, "giveaway:action")]
+        } else if case let .ad(card) = card {
+            choices = [(card.source.ad.previewButtonText, "webpage:action")]
         } else if case let .poll(card) = card {
             choices = card.options.filter { card.source.rules.tap($0.source.option.opaqueIdentifier) != .none }.map { ($0.source.option.text, "poll:option:\($0.source.option.opaqueIdentifier.base64EncodedString())") }
             if let action = card.source.actionText, card.source.actionEnabled, card.source.rules.button != .none { choices.append((action, "poll:action")) }
         }
-        return choices.isEmpty ? nil : choices.map { choice in PlatformAccessibilityAction(choice.name, perform: { [weak self] in self?.activate(choice.anchor) ?? false }) }
+        let actions = drawnActions(choices, markup: markup, comments: chrome.comments) { [weak self] in self?.activate($0) ?? false }
+        return actions.isEmpty ? nil : actions
     }
 
     static func eligibleAd(_ entry: ChatHistoryEntry, interaction: ChatInteraction) -> Bool {

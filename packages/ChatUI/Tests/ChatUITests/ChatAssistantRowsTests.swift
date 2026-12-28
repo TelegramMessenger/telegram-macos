@@ -13,12 +13,7 @@ import LoomUI
 import LoomSignalBridge; import FoundationUtils; import Colors; import TelegramTheme
 @testable import ChatUI
 
-final class ChatAssistantRowsTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatAssistantRowsTests: ChatUITestCase {
     private let me = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100)), firstName: "Me")
     private let assistant = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_990_777_001)), accessHash: nil, firstName: "AI", lastName: "Assistant", username: nil, phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
