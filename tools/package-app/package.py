@@ -97,7 +97,11 @@ runnable() { [ -f "$1" ] && [ -x "$1" ]; }
 started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
+    # Ярлык нужен, чтобы определить владельца при повторной попытке.
+    forget_links "$1" || return $?
     rm -f "$applications/$1"
+}
+forget_links() {
     links=$(readlink -f "$config/mimeapps.list" || :)
     [ -w "$links" ] || return 0
     id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
