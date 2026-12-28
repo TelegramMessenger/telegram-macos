@@ -42,11 +42,12 @@ build=(swift build --package-path "$host" --scratch-path "$scratch/swift" --swif
 if [[ "${SKIP_SWIFT:-0}" != 1 ]]; then
     (cd "$TELEGRAM_ENGINE/native" && cargo ndk -t arm64-v8a --platform 28 build --release --lib -j "$jobs")
     (cd "$loom" && cargo ndk -t arm64-v8a --platform 28 build --release --locked -p loomhost -j "$jobs")
-    bash "$here/build-media-native.sh" "$(dirname "$TELEGRAM_ANDROID_MEDIA_NATIVE")" android-lottie-helper
+    bash "$here/build-media-native.sh" "$(dirname "$TELEGRAM_ANDROID_MEDIA_NATIVE")" android-lottie-helper,android-image-helper
     "$ndk/bin/aarch64-linux-android28-clang" -std=c11 -Oz -shared -fPIC -fvisibility=hidden \
         -Wl,-soname,libMediaContext.so,-z,max-page-size=16384,--no-undefined "$here/media-context.c" -o "$TELEGRAM_ANDROID_MEDIA_NATIVE/libMediaContext.so"
     "${build[@]}" --product Telegram --jobs "$jobs"
     "${build[@]}" --product LottieRenderService --jobs "$jobs"
+    "${build[@]}" --product ImageDecodeService --jobs "$jobs"
 fi
 if [[ -z "$products" ]]; then products="$("${build[@]}" --show-bin-path)"; fi
 [[ -f "$products/libTelegram.so" ]] || { echo "$products has no libTelegram.so"; exit 1; }
@@ -57,7 +58,7 @@ mkdir -p "$apk/lib" "$apk/assets" "$apk/classes" "$apk/icons"
 
 python3 -B -I "$root/skins/pack.py" --official
 python3 -B "$here/pack.py" files --products "$products" --configuration "$configuration" --folder "$apk/app" --archive "$apk/assets/app.tar"
-python3 -B "$here/pack.py" libraries --readelf "$ndk/bin/llvm-readelf" --system "$sysroot/28" --search "$products" --search "$TELEGRAM_ANDROID_MEDIA_NATIVE" --search "$LOOM_ANDROID_HOST" --search "$runtime" --search "$sysroot" --output "$apk/lib/arm64-v8a" "$LOOM_ANDROID_HOST/libloomhost.so" "$products/libTelegram.so" "$products/libLottieRenderService.so"
+python3 -B "$here/pack.py" libraries --readelf "$ndk/bin/llvm-readelf" --system "$sysroot/28" --search "$products" --search "$TELEGRAM_ANDROID_MEDIA_NATIVE" --search "$LOOM_ANDROID_HOST" --search "$runtime" --search "$sysroot" --output "$apk/lib/arm64-v8a" "$LOOM_ANDROID_HOST/libloomhost.so" "$products/libTelegram.so" "$products/libImageDecodeService.so" "$products/libLottieRenderService.so"
 
 icon="$root/Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_512.png"
 for density in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do

@@ -22,7 +22,7 @@ public func telegramAndroidMain() {
     let isSample = arguments.contains("--sample"), usesTestServers = arguments.contains("--test-servers")
     arguments.removeAll { ["--sample", "--test-servers"].contains($0) }
     do {
-        let helpers: Set<String> = telegram_android_install_media() ? ["LottieRenderService"] : []
+        let helpers: Set<String> = telegram_android_install_media() ? ["ImageDecodeService", "LottieRenderService"] : []
         Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(helpers: helpers), input: WindowInput.start(), films: StartFilms.make()))
         let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
         let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: report)

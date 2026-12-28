@@ -66,7 +66,6 @@ let otherRecognition = "WindowsRecognitionService.swift", otherTests: [String] =
 let otherRecognition = "LinuxRecognitionService.swift", otherTests = ["LinuxRecognitionTests.swift"]
 #endif
 package.dependencies.removeAll { $0.name == "PlatformMac" }
-package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
@@ -77,7 +76,6 @@ for target in package.targets where target.name == "DocumentXPC" {
         return package == "PlatformMac"
     }
 }
-package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")]))
 package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PathRaster", package: "PlatformServices"), .product(name: "PictureCompression", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")]))
 package.targets.append(.testTarget(name: "DocumentPDFTests", dependencies: ["DocumentPDF", "Svg"]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
@@ -104,7 +102,7 @@ package.targets.last?.dependencies.append("DocumentWindowsPDFNative")
 #endif
 #else
 #if os(macOS)
-let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1" && (ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let portableOnly = !onAndroid && ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1" && (ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 #else
 let portableOnly = true
 #endif
@@ -115,3 +113,9 @@ if portableOnly {
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }
 #endif
+
+if onAndroid || package.targets.contains(where: { $0.name == "DocumentPortableServer" }) {
+    package.dependencies.append(.package(name: "Loom", path: "../Loom"))
+    package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "LoomWireBytes", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")]))
+    package.products.append(.library(name: "DocumentIcons", targets: ["DocumentIcons"]))
+}

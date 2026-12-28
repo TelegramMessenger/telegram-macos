@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application android:name="org.telegram.loom.android.MediaApplication" android:label="Telegram Loom" android:icon="@mipmap/icon" android:hasCode="true" android:extractNativeLibs="true" android:allowBackup="false" android:debuggable="true" android:theme="@style/Telegram">
         <service android:name="org.telegram.platform.isolated.LottieRenderService" android:process=":lottie_render" android:isolatedProcess="true" android:exported="false"/>
+        <service android:name="org.telegram.platform.isolated.ImageDecodeService" android:process=":image_decode" android:isolatedProcess="true" android:exported="false"/>
         <activity android:name="org.telegram.loom.android.LoomHostActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|keyboard|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|locale|layoutDirection">
             <meta-data android:name="android.app.lib_name" android:value="loomhost"/>
             <intent-filter>

@@ -120,7 +120,7 @@ let package = Package(
 
 if androidLibrary != nil {
     let mediaNative = Context.environment["TELEGRAM_ANDROID_MEDIA_NATIVE"] ?? Context.packageDirectory + "/.build/android/media-native/lib"
-    for name in ["PlatformIsolation", "TelegramXPC"] where !(screens + packages + helperPackages).contains(name) {
+    for name in ["PlatformIsolation", "ImageDecodeXPC", "TelegramXPC"] where !(screens + packages + helperPackages).contains(name) {
         package.dependencies.append(.package(name: name, path: "../" + name))
     }
     package.products = [.library(name: "Telegram", type: .dynamic, targets: ["TelegramAndroid"])]
