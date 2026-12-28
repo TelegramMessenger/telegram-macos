@@ -1,6 +1,5 @@
 import Colors
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramMediaImages
 
@@ -9,9 +8,9 @@ public struct EmojiesFrame {
     public var glyphs: [Int: [String]]?
     public var fields: [String: Value] = [:]
     public var candidates: [(StickerPackItem, Set<String>)] = []
-    public private(set) var items: [MediaId: EmojiesItem] = [:]
+    public private(set) var items: [EngineMedia.Id: EmojiesItem] = [:]
     public private(set) var packs: [String: EmojiesPack] = [:]
-    public var gifts: [MediaId: StarGift.UniqueGift] = [:]
+    public var gifts: [EngineMedia.Id: StarGift.UniqueGift] = [:]
 
     public init() {}
 
@@ -63,7 +62,7 @@ public struct EmojiesFrame {
         })
     }
 
-    public mutating func recent(_ ids: [MediaId], in packs: [EmojiesPack]) -> Value {
+    public mutating func recent(_ ids: [EngineMedia.Id], in packs: [EmojiesPack]) -> Value {
         let wanted = Set(ids), known = Dictionary(Self.itemsWithGroupLast(packs).filter { wanted.contains($0.fileId) }.map { ($0.fileId, $0) }, uniquingKeysWith: { $1 })
         return list(ids.compactMap { known[$0] })
     }
