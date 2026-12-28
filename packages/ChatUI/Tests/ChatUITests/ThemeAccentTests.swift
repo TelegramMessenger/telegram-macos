@@ -6,14 +6,8 @@ import TelegramTheme
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import TelegramCore
 
-final class ThemeAccentTests: XCTestCase {
+final class ThemeAccentTests: ChatPurgedImagesTestCase {
     private let palettes = [nightAccentPalette, whitePalette, dayClassicPalette]
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        purgeImageCachesForMemoryPressure()
-    }
 
     private func settings(_ palette: ColorPalette) -> ThemePaletteSettings {
         ThemePaletteSettings.defaultTheme.withUpdatedPalette(palette).installDefaultWallpaper()

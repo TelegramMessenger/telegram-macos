@@ -116,14 +116,14 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
         return true
     }
 
-    private static func thumbnail(_ item: ChatTheme, presentation: TelegramPresentationTheme, bubbled: Bool) -> Signal<Thumbnail, NoError> {
+    private static func thumbnail(_ item: ChatTheme, size: CGSize, presentation: TelegramPresentationTheme, bubbled: Bool) -> Signal<Thumbnail, NoError> {
         let background = bubbled ? presentation.backgroundMode : .color(color: presentation.chatBackground.cgColor)
-        return chatThemeThumbnailBackground(palette: presentation.colors, bubbled: bubbled, backgroundMode: background)
+        return chatThemeThumbnailBackground(size: size, palette: presentation.colors, bubbled: bubbled, backgroundMode: background)
         |> map { (item, presentation, $0) }
     }
 
     private func catalog(_ bubbled: Bool) -> Signal<Value, NoError> {
-        let context = self.context
+        let screen = "chat.themeSelector", context = self.context, size = CGSize(width: LoomSkinHost.token("chatThemePreviewWidth", screen: screen) ?? 70, height: LoomSkinHost.token("chatThemePreviewHeight", screen: screen) ?? 80)
         let standard = accountChatThemes(for: context)
         let stickers = standard |> map { items in
             Set(items.compactMap { item, _ -> String? in if case let .emoticon(emoji) = item { return emoji }; return nil })
@@ -133,13 +133,13 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
             let appearance = appAppearance.presentation
             var thumbnails = giftState.themes.compactMap { item -> Signal<Thumbnail, NoError>? in
                 guard let presentation = item.giftPresentation(for: appearance) else { return nil }
-                let rendered = Self.thumbnail(item, presentation: presentation, bubbled: bubbled)
+                let rendered = Self.thumbnail(item, size: size, presentation: presentation, bubbled: bubbled)
                 guard let load = context.engine.cacheMissingChatWallpaper(presentation.wallpaper.wallpaper, for: presentation) else { return rendered }
                 let loading: Thumbnail = (item, presentation, nil)
                 return .single(loading) |> then(load |> mapToSignal { _ in rendered })
             }
             if case .ready(canLoadMore: false) = giftState.dataState {
-                thumbnails += standard.map { Self.thumbnail($0.0, presentation: $0.1, bubbled: bubbled) }
+                thumbnails += standard.map { Self.thumbnail($0.0, size: size, presentation: $0.1, bubbled: bubbled) }
             }
             let canLoadMore = giftState.dataState == .ready(canLoadMore: true)
             let results = thumbnails.isEmpty ? Signal<[Thumbnail], NoError>.single([]) : combineLatest(thumbnails)

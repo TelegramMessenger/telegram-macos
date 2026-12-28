@@ -32,12 +32,14 @@ public final class UpdateInstallation {
     private var refusedFile: URL { work.appendingPathComponent("refused.json") }
 
     private func read<T: Decodable>(_ type: T.Type, _ url: URL) -> T? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(type, from: $0) } }
-    private func write<T: Encodable>(_ value: T, _ url: URL) throws {
+    private func stageWrite<T: Encodable>(_ value: T, _ url: URL) throws -> URL {
         let new = url.appendingPathExtension("new")
         try JSONEncoder().encode(value).write(to: new)
         try save(new)
-        guard Platform.current.regularFiles.moveFile(new.path, replacing: url.path) else { throw UpdateFailure.notWritable }
+        return new
     }
+
+    private func write<T: Encodable>(_ value: T, _ url: URL) throws { try commit(try stageWrite(value, url), replacing: url) }
 
     private func save(_ file: URL) throws {
         let handle = try (try? FileHandle(forUpdating: file)) ?? FileHandle(forReadingFrom: file)
@@ -49,6 +51,7 @@ public final class UpdateInstallation {
     public var refused: Set<String> { refused(at: Date()) }
     func refused(at date: Date) -> Set<String> { Set(refusals.filter { abs(date.timeIntervalSince($0.value)) < Self.refusalPeriod }.keys) }
     var journal: Journal? { read(Journal.self, journalFile) }
+    var prepared: Journal? { read(Journal.self, preparedFile) }
 
     public var isWritable: Bool {
         let probe = folder.appendingPathComponent(Self.workName + "-" + UUID().uuidString)
@@ -83,13 +86,23 @@ public final class UpdateInstallation {
         guard let journal, journal.phase == .starting, journal.build == build else { return }
         try? write(journal.files, installedFile)
         try? manager.removeItem(at: journalFile)
+        if !manager.fileExists(atPath: preparedFile.path) { try? manager.removeItem(at: unpacked) }
         try? Data(build.utf8).write(to: startedFile, options: .atomic)
     }
 
-    func prepare(build: String, root: URL, files: [String]) throws {
+    func stage(build: String, root: URL, files: [String]) throws -> (stage: String, temporary: URL) {
         for file in files { try save(root.appendingPathComponent(file)) }
-        let current = Set(files), installed = read([String].self, installedFile) ?? []
-        try write(Journal(phase: .replacing, build: build, root: root.lastPathComponent, files: files.filter { $0 != program } + [program], leftovers: installed.filter { !current.contains($0) }), preparedFile)
+        let stage = root.deletingLastPathComponent().lastPathComponent, current = Set(files), installed = read([String].self, installedFile) ?? []
+        let temporary = try stageWrite(Journal(phase: .replacing, build: build, root: stage + "/" + root.lastPathComponent, files: files.filter { $0 != program } + [program], leftovers: installed.filter { !current.contains($0) }), preparedFile)
+        return (stage, temporary)
+    }
+
+    func commit(_ temporary: URL, replacing url: URL? = nil) throws {
+        guard Platform.current.regularFiles.moveFile(temporary.path, replacing: (url ?? preparedFile).path) else { throw UpdateFailure.notWritable }
+    }
+
+    func cleanUnpacked(keeping stage: String) {
+        for name in (try? manager.contentsOfDirectory(atPath: unpacked.path)) ?? [] where name != stage { try? manager.removeItem(at: unpacked.appendingPathComponent(name)) }
     }
 
     private func move(_ source: URL, to target: URL) throws {
@@ -98,7 +111,7 @@ public final class UpdateInstallation {
     }
 
     func replace() throws {
-        guard let journal = read(Journal.self, preparedFile) else { throw UpdateFailure.unexpectedContents }
+        guard let journal = prepared else { throw UpdateFailure.unexpectedContents }
         try manager.removeItem(at: preparedFile)
         let root = unpacked.appendingPathComponent(journal.root)
         try? manager.removeItem(at: startedFile)
@@ -152,10 +165,13 @@ public final class UpdateInstallation {
             guard Date() < exit else { throw UpdateFailure.stillRunning }
             Thread.sleep(forTimeInterval: 0.05)
         }
-        guard let build = read(Journal.self, preparedFile)?.build else { throw UpdateFailure.unexpectedContents }
-        do { try replace() } catch {
+        guard let build = prepared?.build else { throw UpdateFailure.unexpectedContents }
+        func restart() throws {
             lock = nil
             _ = try start(arguments)
+        }
+        do { try replace() } catch {
+            try restart()
             throw error
         }
         lock = nil
@@ -170,17 +186,12 @@ public final class UpdateInstallation {
             process.waitUntilExit()
         }
         guard claim() else { throw UpdateFailure.stillRunning }
-        guard !hasStarted(build) else {
-            lock = nil
-            _ = try start(arguments)
-            return
-        }
+        if hasStarted(build) { return try restart() }
         if let journal { restore(journal) }
-        lock = nil
         try? write(refusals.merging([build: Date()]) { $1 }, refusedFile)
-        _ = try start(arguments)
+        try restart()
         throw UpdateFailure.notReplaced
     }
 
-    private func hasStarted(_ build: String) -> Bool { (try? Data(contentsOf: startedFile)) == Data(build.utf8) }
+    func hasStarted(_ build: String) -> Bool { (try? Data(contentsOf: startedFile)) == Data(build.utf8) || PlatformFiles.kind(journalFile) == .missing }
 }

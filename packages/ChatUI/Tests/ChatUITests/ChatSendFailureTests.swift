@@ -4,13 +4,7 @@ import TelegramCore
 import XCTest
 @testable import ChatUI
 
-final class ChatSendFailureTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        applyMacEnglishStrings()
-    }
-
+final class ChatSendFailureTests: ChatEnglishUITestCase {
     func testPhotoFileName() {
         let photoTimestamp: Int32 = 1_700_000_000
         let photoFormatter = DateFormatter()

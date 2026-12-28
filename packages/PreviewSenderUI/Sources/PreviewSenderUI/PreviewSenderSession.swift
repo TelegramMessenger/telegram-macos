@@ -298,7 +298,7 @@ final class PreviewSenderArchiveReadiness {
     private let remove: (LocalFileArchiveMediaResource) -> Void
     private let disposable = MetaDisposable()
     private var states: [MediaResourceId: PreviewSenderArchiveState] = [:]
-    private var observed: (resources: [LocalFileArchiveMediaResource], files: [URL]) = ([], [])
+    private var observed: (resources: [LocalFileArchiveMediaResource], files: [URL], names: [String: String]) = ([], [], [:])
     private var isFailureShown = false
     private(set) var isRetrying = false
     var retryFinished: () -> Void = {}
@@ -319,17 +319,17 @@ final class PreviewSenderArchiveReadiness {
         }
     }
 
-    func observe(_ resources: [LocalFileArchiveMediaResource], files: [URL] = []) {
+    func observe(_ resources: [LocalFileArchiveMediaResource], files: [URL] = [], names: [String: String] = [:]) {
         let ids = resources.map { $0.id }
         if ids != observed.resources.map({ $0.id }) || files != observed.files { (isFailureShown, isRetrying) = (false, false) }
-        observed = (resources, files)
+        observed = (resources, files, names)
         let rendered = combineLatest(files.compactMap { PendingVideoRenders.shared.result(for: $0.path) }) |> deliverOnPrepareQueue
         disposable.set((rendered |> mapToSignal { [archive] _ in
             combineLatest(resources.map { resource -> Signal<PreviewSenderArchiveState, NoError> in
                 let manager = FileManager.default
                 let copied = (try? manager.contentsOfDirectory(atPath: resource.path).count) ?? 0
                 for url in files.dropFirst(copied) {
-                    let name = url.lastPathComponent
+                    let name = names[url.path] ?? url.lastPathComponent
                     let target = PlatformDownloadName(name, fallbackExtension: nil) ?? PlatformDownloadName(name.replacingOccurrences(of: ".", with: "_"), fallbackExtension: nil)
                     guard target?.copy(in: resource.path, using: { path in
                         do { try Platform.current.regularFiles.isLink(url.path) ? manager.createSymbolicLink(atPath: path, withDestinationPath: url.followingLinks.path) : manager.copyItem(atPath: url.path, toPath: path) } catch let error as CocoaError where error.code != .fileWriteFileExists {
@@ -360,7 +360,7 @@ final class PreviewSenderArchiveReadiness {
         (isFailureShown, isRetrying) = (false, true)
         for resource in observed.resources where [.failed, .tooLarge].contains(state(resource.id)) { remove(resource) }
         states.removeAll()
-        observe(observed.resources, files: observed.files)
+        observe(observed.resources, files: observed.files, names: observed.names)
         return true
     }
 
@@ -839,7 +839,7 @@ private final class PreviewSenderSession {
             let urls = urlsAndState.urls
             let state = urlsAndState.state
             let containers: [MediaSenderContainer] = state.mode == .archive ? [previewArchive(id: archiveRandomId, files: urls)]
-                : urls.map { MediaSenderContainer(path: $0.path, isFile: state.mode == .file) }
+                : urls.map { MediaSenderContainer(path: $0.path, isFile: state.mode == .file, fileName: urlsAndState.names[$0.path]) }
             let effectiveCollage = state.isCollage && urls.count > 1
             let previews = containers.enumerated().map { index, container in
                 PreviewSenderPreparedMedia(container: container, index: index, isCollage: effectiveCollage, customPreview: urlsAndState.previews[container.path], photoLimit: state.photoLimit)
@@ -886,7 +886,7 @@ private final class PreviewSenderSession {
             cachedArchiveResources.append(resource)
         }
         guard isCurrentMedia(mediaState) else { return }
-        archiveReadiness.observe(archiveResources, files: state.mode == .archive ? mediaState.urls : [])
+        archiveReadiness.observe(archiveResources, files: state.mode == .archive ? mediaState.urls : [], names: mediaState.request.names)
 
         let isPreparing = senderOptionsPending || mediaState.isPreparing
         if !isPreparing {
@@ -1432,7 +1432,7 @@ private final class PreviewSenderSession {
     private func applyEditedImage(_ new: URL, _ data: OpaqueEditedImageData?, for url: URL) {
         guard _urls.contains(url) else { return }
         updateMedia { $0.editedData[new] = data }
-        updateAttachments { $0.replace(url, with: new, keepsPreview: false) }
+        updateAttachments { $0.edit(url, into: new, keepsPreview: false) }
         analyticsMediaJourney?.step(.applyEditor)
         context.engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: "image_editor_used", peerId: context.account.peerId, data: [:])
     }
@@ -1459,7 +1459,13 @@ private final class PreviewSenderSession {
             if let data {
                 self.editedVideos[new] = data
             }
-            self.updateAttachments { $0.replace(url, with: new, keepsPreview: true) }
+            self.updateAttachments { $0.edit(url, into: new, keepsPreview: true) }
+            if let rendered = PendingVideoRenders.shared.result(for: new.path) {
+                self.presentationDisposables.add((rendered |> deliverOnMainQueue).start(next: { [weak self] _ in
+                    guard let self, self.isReady else { return }
+                    self.rebuildRows(from: self.stateValue.with { $0 })
+                }))
+            }
             self.analyticsMediaJourney?.step(.applyEditor)
         }
         guard let editor = PreviewSenderImageEditorHooks.shared.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion) else {
@@ -1550,7 +1556,7 @@ private final class PreviewSenderSession {
     }
 
     func prepareSend(event: String, call: LoomCall) {
-        guard !pendingActions.isClosed, !sent else { return }
+        guard !pendingActions.isClosed, !sent, !draft.holdsSending() else { return }
         let bypassAgent = agentCaptionBypass
         agentCaptionBypass = false
         guard validateSendSource() else { return call.send(event, lostSource) }
@@ -1602,7 +1608,7 @@ private final class PreviewSenderSession {
     }
 
     private func executeSend(event: String, silent: Bool, atDate: ChatInteraction.Schedule?, asSpoiler: Bool?, via: AnalyticsMediaJourney.Spec.SubmitVia, call: LoomCall, checked: Set<URL> = []) {
-        guard !pendingActions.isClosed, !sent, !senderOptionsPending else { return }
+        guard !pendingActions.isClosed, !sent, !draft.holdsSending(), !senderOptionsPending else { return }
         guard validateSendSource() else { return call.send(event, lostSource) }
 
         let inputState = textView.interactions.presentation
@@ -1988,7 +1994,7 @@ private final class PreviewSenderSession {
         let subscription = MetaDisposable()
         pasteDisposable.set(subscription)
         guard !pendingActions.isClosed, !sent, pasteAction.isCurrent, chatAction.isAvailable else { return }
-        subscription.set(analyticsContext.preservingPresentation(signal |> deliverOnMainQueue).start(next: { [weak self] urls in
+        subscription.set(analyticsContext.preservingPresentation(draft.readingAttachment(signal)).start(next: { [weak self] urls in
             guard let self, !self.pendingActions.isClosed, !self.sent, pasteAction.take(), chatAction.takeIfCurrent() else { return }
             completion(urls)
         }))
@@ -2003,43 +2009,30 @@ private final class PreviewSenderSession {
                 _ = self.draft.appendText(decoded.unique(isPremium: self.context.isPremium).textInputState())
                 return true
             }
-            if let imported = InputPasteboardParser.richText(pasteboard) {
-                self.richTextImportDisposable.paste(imported, interaction: self.draft) { [weak self] paste, insert in
-                    guard let self, !self.pendingActions.isClosed, !self.sent else { return }
-                    insert(paste.state)
-                    if !paste.attachments.isEmpty {
-                        self.receivePasteURLs(prepareTextAttachments(paste.attachments.map { ($0.data, $0.filename) }), completion: { [weak self] urls in
-                            if !urls.isEmpty {
-                                self?.insertAdditionUrls(urls, route: .addPaste)
-                            } else {
-                                self?.analyticsMediaJourney?.blocked(.preparation)
-                            }
-                        })
-                    }
-                }
-                return true
-            }
-            return false
-        }
-
-        if !result {
-            let insert: ([URL]) -> Void = { [weak self] urls in
-                if urls.isEmpty {
-                    _ = pasteRtf()
-                } else {
+            guard let imported = InputPasteboardParser.richText(pasteboard) else { return false }
+            self.richTextImportDisposable.paste(imported, interaction: self.draft) { [weak self] paste, insert in
+                guard let self, !self.pendingActions.isClosed, !self.sent else { return }
+                insert(paste.state)
+                guard !paste.attachments.isEmpty else { return }
+                self.receivePasteURLs(prepareTextAttachments(paste.attachments.map { ($0.data, $0.filename) })) { [weak self] urls in
+                    guard !urls.isEmpty else { self?.analyticsMediaJourney?.blocked(.preparation); return }
                     self?.insertAdditionUrls(urls, route: .addPaste)
                 }
             }
-            let files = pasteboard.pasteboardItems.compactMap(\.fileURL)
-            if files.isEmpty {
-                receivePasteURLs(InputPasteboardParser.pastedImage(pasteboard, context: context), completion: insert)
-            } else {
-                pick(files, then: insert)
-            }
-        } else if pasteRtf() {
             return true
         }
-        return !result
+        if result { return pasteRtf() }
+        let insert: ([URL]) -> Void = { [weak self] urls in
+            guard !urls.isEmpty else { _ = pasteRtf(); return }
+            self?.insertAdditionUrls(urls, route: .addPaste)
+        }
+        let files = pasteboard.pasteboardItems.compactMap(\.fileURL)
+        if files.isEmpty {
+            receivePasteURLs(InputPasteboardParser.pastedImage(pasteboard, context: context), completion: insert)
+        } else {
+            pick(files, then: insert)
+        }
+        return true
     }
 
     private func observePresentation() {
@@ -2241,6 +2234,7 @@ private final class PreviewSenderSession {
         (snapshot.canCancelRender, snapshot.pendingRenderSend) = (renderWait.cancel != nil, renderWait.holdsSend)
         snapshot.captionLength = textView.string().trimmed.length
         snapshot.hasChanges = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0) || _urls.contains { editedVideos[$0] != nil || mediaState.editedData[$0] != nil }
+            || attachments.gathered && _urls.count > 1
         (snapshot.composerHeight, snapshot.hasEmojiPicker, snapshot.peerTitle) = (Double(composerHeight), emoji != nil, peer?.displayTitle ?? "")
         snapshot.paidMessageStarsPerItem = Int(chat.presentation.sendPaidMessageStars?.value ?? 0)
         if snapshot.paidMessageStarsPerItem > 0 && textView.interactions.presentation.length > 4096 {

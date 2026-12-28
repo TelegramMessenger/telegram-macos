@@ -11,12 +11,7 @@ import LoomCore
 import LoomUI
 import PlatformServices
 
-class ComposerEditorRefreshTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        prepareEditors()
-    }
-
+class ComposerEditorRefreshTests: ComposerEditorTestCase {
     private func refresh(_ view: PlatformTextEditor) {
         refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false)
     }

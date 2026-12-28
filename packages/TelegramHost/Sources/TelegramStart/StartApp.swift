@@ -249,7 +249,16 @@ final class StartApp {
         if main == nil { window.rootController = navigation }
         openArrivals()
         searchRequests.openWaiting()
-        guard context != nil, let screen, !open(screen, state: state) else { return }
+        guard context != nil, let screen else { return }
+        if open(screen, state: state) {
+            #if DEBUG || SAMPLE_ACCOUNT
+            if screen == "chat.screen", let peer = state["peerId"]?.asInt,
+               ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_PEER"] == String(peer) {
+                try? Data(String(peer).utf8).write(to: folder.url.appendingPathComponent("stress-peer"), options: .atomic)
+            }
+            #endif
+            return
+        }
         unopened = screen
         warn("\(screen) can't be opened")
         window.close()

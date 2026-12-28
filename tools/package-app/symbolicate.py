@@ -13,18 +13,33 @@ from pathlib import Path
 REPORT_LIMIT = 8 * 1024 * 1024
 IMAGE_LIMIT, THREAD_LIMIT, FRAME_LIMIT = 4096, 1024, 1024
 OFFSET_LIMIT = 1 << 48
-PT_NOTE, NT_GNU_BUILD_ID = 4, 3
+PT_LOAD, PT_NOTE, NT_GNU_BUILD_ID = 1, 4, 3
 CODEVIEW = 2
 ZERO_UUID = str(uuid.UUID(int=0))
 
 
-def elf_identity(data):
+def elf_segments(data):
     if data[:6] != b"\x7fELF\x02\x01":
-        return None
+        return
     table, = struct.unpack_from("<Q", data, 32)
     size, count = struct.unpack_from("<HH", data, 54)
     for index in range(count):
-        kind, place, length = struct.unpack_from("<I4xQ16xQ", data, table + size * index)
+        yield struct.unpack_from("<I4xQQ8xQ", data, table + size * index)
+
+
+def elf_base(path):
+    try:
+        with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            for kind, place, address, _ in elf_segments(data):
+                if kind == PT_LOAD:
+                    return address - place
+    except (OSError, ValueError, struct.error):
+        pass
+    return 0
+
+
+def elf_identity(data):
+    for kind, place, _, length in elf_segments(data):
         end = place + length
         while kind == PT_NOTE and place + 12 <= end:
             name, description, note = struct.unpack_from("<III", data, place)
@@ -165,14 +180,20 @@ def read_report(path):
     return images, threads
 
 
+def find_symbolizer():
+    return shutil.which("llvm-symbolizer") or shutil.which("llvm-symbolizer-18") or shutil.which("llvm-symbolizer-19")
+
+
 def symbolizer():
-    found = shutil.which("llvm-symbolizer")
+    found = find_symbolizer()
     if not found:
         sys.exit("llvm-symbolizer is not on PATH: it comes with Swift and with LLVM")
     return found
 
 
 def places(tool, path, offsets, relative):
+    if not relative and (base := elf_base(path)):
+        offsets = [base + offset for offset in offsets]
     command = [tool, f"--obj={path}", *(["--relative-address"] if relative else [])]
     text = subprocess.run(command, check=True, capture_output=True, encoding="utf-8", errors="replace", input="\n".join(map(hex, offsets)) + "\n").stdout
     blocks = [block.splitlines() for block in text.strip("\n").split("\n\n")]

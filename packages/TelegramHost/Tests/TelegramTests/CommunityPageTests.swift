@@ -18,22 +18,24 @@ import TelegramUtils
 import ThemeTestSupport
 import XCTest
 
-final class CommunityPageTests: AccountPageTestCase {
-    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
-    private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
-    private static let topics = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_302))
-    private static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, problem = "the account is not open"
+class OfflineWindowTests: AccountPageTestCase {
+    private(set) static var folder: URL!, window: PortableWindow!
+    private(set) static var context: StartContext?, problem = "the account is not open"
+    private static var libraries: StartLibraries?, account: Disposable?
+
+    class func prepare(_ environment: LoomUIEnvironment) {}
+    class var mainController: LoomScreenHost? { nil }
 
     override class func setUp() {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
+        window = PortableWindow(size: TelegramStart.size)
         StartTheme.install()
-        LoomPictureBackends.current = LoomPictureBackends.current ?? BlankInkBackend()
-        TelegramPeerAvatars.install()
-        installChatListActions()
         do {
-            let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window), main = LoomScreenHost(frame: .zero)
-            (context, libraries, account) = try openOfflineAccount(in: folder, window: window) { environment in InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment }) }
-            self.pages = pages
-            context?.bindings = AccountContextBindings(rootNavigation: { pages }, mainController: { main })
+            (context, libraries, account) = try openOfflineAccount(in: folder, window: window, prepare: prepare)
+            let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
+            context?.bindings = mainController.map { main in
+                AccountContextBindings(rootNavigation: { pages }, mainController: { main })
+            } ?? AccountContextBindings(rootNavigation: { pages })
         } catch {
             problem = "\(error)"
         }
@@ -43,9 +45,26 @@ final class CommunityPageTests: AccountPageTestCase {
         LoomModals.closeAll(in: window)
         context?.cleanup()
         account?.dispose()
-        (context, libraries, pages, account) = (nil, nil, nil, nil)
+        (context, libraries, account, window) = (nil, nil, nil, nil)
         try? FileManager.default.removeItem(at: folder)
     }
+}
+
+class CommunityAccountTestCase: OfflineWindowTests {
+    fileprivate static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+
+    override class var mainController: LoomScreenHost? { LoomScreenHost(frame: .zero) }
+    override class func prepare(_ environment: LoomUIEnvironment) {
+        LoomPictureBackends.current = LoomPictureBackends.current ?? BlankInkBackend()
+        TelegramPeerAvatars.install()
+        installChatListActions()
+        let mainWindow: PortableWindow = window
+        InputDataUIHooks.install(mainWindow: { mainWindow }, loomEnvironment: { _ in environment })
+    }
+}
+
+final class CommunityPageTests: CommunityAccountTestCase {
+    private static let topics = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_302))
 
     private func key(_ id: PeerId) -> Value { .string(String(id.toInt64())) }
 
@@ -77,7 +96,7 @@ final class CommunityPageTests: AccountPageTestCase {
         return Self.wait {
             let modal = LoomModals.controllers(in: Self.window).last as? LoomScreenModal
             modal?.close()
-            return [missing, modal?.screen.screenId, (Self.pages?.controller as? LoomScreenController)?.screenId].contains(id)
+            return [missing, modal?.screen.screenId, (Self.context?.bindings.rootNavigation().controller as? LoomScreenController)?.screenId].contains(id)
         }
     }
 
@@ -127,7 +146,7 @@ final class CommunityPageTests: AccountPageTestCase {
         XCTAssertTrue(Self.wait { log.last == "topic 5 at 902 openMedia(Optional(75))" })
 
         page.handle("open", [key(Self.topics)])
-        XCTAssertTrue(Self.wait { chatListBinding(Self.pages?.controller)?.mode == .forum(Self.topics, true, false) })
+        XCTAssertTrue(Self.wait { chatListBinding(Self.context?.bindings.rootNavigation().controller)?.mode == .forum(Self.topics, true, false) })
 
         page.handle("globalSearch", ["#lab", "", true])
         for (filter, entry) in [("publicPosts", "lab false"), ("myMessages", "lab true")] {
@@ -158,5 +177,31 @@ final class CommunityPageTests: AccountPageTestCase {
         page.handle("searchMenu", [.string("peer-" + key(Self.bob).text)])
         XCTAssertTrue(opensAWindow(for: Self.bob))
         XCTAssertEqual(value(try XCTUnwrap(Self.context).engine.peers.recentlySearchedPeers())?.map(\.peer.peerId), [Self.bob])
+    }
+}
+
+final class CommunityMutedChatTests: CommunityAccountTestCase {
+    func testAMutedChatOfACommunityIsShownMutedByTheListAndThePage() throws {
+        let context = try XCTUnwrap(Self.context, Self.problem), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_300))
+        let community = TelegramCommunity(id: id, accessHash: nil, title: "Lab town", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
+        let links = CachedCommunityData(about: nil, photo: nil, linkedPeers: [.init(peerId: Self.friend, visible: true, canViewHistory: true)], adminsCount: nil, pendingRequests: nil, peerStatusSettings: nil)
+        _ = value(context.account.postbox.transaction { [post = message(901, in: Self.friend, thread: nil, "hello", at: 1)] transaction in
+            transaction.updatePeersInternal([community]) { $1 }
+            transaction.updatePeerCachedData(peerIds: [id]) { _, _ in links }
+            transaction.updateCurrentPeerNotificationSettings([Self.friend: TelegramPeerNotificationSettings(muteState: .muted(until: Int32.max), messageSound: .default, displayPreviews: .default, storySettings: .default)])
+            _ = transaction.addMessages([post], location: .UpperHistoryBlock)
+        })
+        for (screen, field) in [("chatlist.community", "badgeMuted"), ("chatlist.community", "muted"), ("community.view", "muted")] {
+            let state = screen == "community.view" ? "community" : "data", list = screen == "community.view" ? "chats" : "items"
+            let arguments: [String: Value] = ["communityId": .string(String(id.toInt64()))]
+            let page = try XCTUnwrap(screen == "community.view" ? LoomScreens.modal(screen, context: context, state: arguments)?.screen : LoomScreens.controller(screen, context: context, state: arguments) as? LoomScreenController, screen)
+            page.loadViewIfNeeded(CGRect(origin: .zero, size: TelegramStart.size))
+            var shown: Value?
+            _ = Self.wait {
+                if case let .record(data)? = page.loomView?.runtime.value(of: state), case let .record(row)? = data[list]?.asList?.first { shown = row[field] }
+                return shown == true
+            }
+            XCTAssertEqual(shown, true, "\(screen) \(field)")
+        }
     }
 }

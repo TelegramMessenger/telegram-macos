@@ -152,7 +152,7 @@ package struct StoryCreationColorSettings: Codable {
 
     package func value(_ tool: Tool) -> Double { values[tool.rawValue] ?? 0 }
 
-    package func transform(allowGrain: Bool = true) -> (PlatformPicture) -> PlatformPicture {
+    package func transform(grainStrength: Double = 1) -> (PlatformPicture) -> PlatformPicture {
         let channels = [Channel.red, .green, .blue].map { curves[$0.rawValue] ?? Self.identity }
         let cube: Data?
         let dimension = 16
@@ -188,7 +188,7 @@ package struct StoryCreationColorSettings: Codable {
         let master = curves[Channel.all.rawValue]
         let fade = min(1, max(0, value(.fade))) * 0.9
         let vignette = min(1, max(-1, value(.vignette)))
-        let grain = allowGrain ? min(1, max(0, value(.grain))) : 0
+        let grain = min(1, max(0, value(.grain))) * grainStrength
         return { image in
             var image = image
             let brightness = value(.brightness)
@@ -442,19 +442,26 @@ package enum StoryCreationRendering {
         return client.decodeSynchronously(data, options: options)
     }
 
-    package static func photo(_ image: PlatformImage, adjustments: StoryCreationDrafts.Adjustments, note: StoryCreationVideoNote.Frame? = nil) -> PlatformImage? {
+    package static func photo(_ image: PlatformImage, adjustments: StoryCreationDrafts.Adjustments, note: StoryCreationVideoNote.Frame? = nil, grainStrength: Double = 1) -> PlatformImage? {
         let input = storyPicture(image)
         let crop = cropRect(in: input.extent.size, zoom: adjustments.zoom, offset: adjustments.offset, fitsLandscape: adjustments.framing?.fitsLandscape == true)
         let scale = min(1, 1080 / crop.width)
         let bounds = CGRect(origin: .zero, size: CGSize(width: crop.width * scale, height: crop.height * scale)).integral
         let adjusted = enhanced(input, amount: adjustments.enhance)
         let backdrop = adjustments.framing.flatMap { $0.hasBackdrop ? $0.gradient(in: bounds) : nil }
-        var output = framed(adjustments.colors?.transform()(adjusted) ?? adjusted, crop: crop, scale: scale, angle: adjustments.framing?.angle ?? 0, backdrop: backdrop)
+        var output = framed(adjustments.colors?.transform(grainStrength: grainStrength)(adjusted) ?? adjusted, crop: crop, scale: scale, angle: adjustments.framing?.angle ?? 0, backdrop: backdrop)
         if let note {
             output = note.composited(over: output)
         }
         output = adjustments.link?.exportOverlay(size: bounds.size)?.composited(over: output) ?? output
         return renderer.image(output, in: bounds)
+    }
+
+    package static func smallCopy(of image: PlatformImage, width: CGFloat, fitsLandscape: Bool) -> PlatformImage? {
+        let input = storyPicture(image), scale = width / cropRect(in: input.extent.size, zoom: 1, offset: .zero, fitsLandscape: fitsLandscape).width
+        guard scale < 0.8 else { return nil }
+        let size = CGSize(width: (input.extent.width * scale).rounded(), height: (input.extent.height * scale).rounded())
+        return renderer.image(input.resized(to: size), in: CGRect(origin: .zero, size: size))
     }
 
     package static func notePlacementPreview(_ image: PlatformImage, adjustments: StoryCreationDrafts.Adjustments,
@@ -497,15 +504,11 @@ package enum StoryCreationRendering {
     package static func renderCaptureZoom(_ file: StoryDraftFile, zoom: StoryCaptureZoom) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
             guard zoom.needsRendering else {
-                subscriber.putNext(file)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(file, to: subscriber)
             }
             guard let media = Platform.current.mediaEditing,
                   let info = media.inspect(url: file.url), info.hasVideo else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             let videoStart = info.videoStart
             let composition = media.makePictureComposition(of: .url(file.url), renderSize: nil, frameDuration: nil, renderer: nil) {
@@ -518,21 +521,23 @@ package enum StoryCreationRendering {
     package static func joinCameraSegments(_ segments: [StoryRecordedSegment]) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
             guard let composition = cameraSegmentComposition(segments) else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             return runExport(.composition(composition), fileType: .mov, timeRange: nil, optimizeForNetwork: false, retaining: segments, subscriber: subscriber) { $0 }
         } |> runOn(queue)
+    }
+
+    private static func answer<Output>(_ value: Output?, to subscriber: Subscriber<Output?, NoError>) -> Disposable {
+        subscriber.putNext(value)
+        subscriber.putCompletion()
+        return EmptyDisposable
     }
 
     private static func runExport<Output>(_ source: PlatformMediaSource, fileType: PlatformMediaExportFileType,
                                           timeRange: PlatformMediaRange?, optimizeForNetwork: Bool, retaining sources: Any,
                                           subscriber: Subscriber<Output?, NoError>, output: @escaping (StoryDraftFile) -> Output?) -> Disposable {
         guard let media = Platform.current.mediaEditing else {
-            subscriber.putNext(nil)
-            subscriber.putCompletion()
-            return EmptyDisposable
+            return answer(nil, to: subscriber)
         }
         let suffix = fileType == .mov ? "mov" : "mp4"
         let file = StoryDraftFile.temporary(suffix)
@@ -623,7 +628,7 @@ package enum StoryCreationRendering {
         let renderSize = videoSize(cappedWidth: min(crop.width, 1080))
         let scale = renderSize.width / crop.width
         let overlay = adjustments.link?.exportOverlay(size: renderSize)
-        let transform = adjustments.colors?.transform(allowGrain: false)
+        let transform = adjustments.colors?.transform(grainStrength: 0)
         let backdrop = framing.flatMap { $0.hasBackdrop ? $0.gradient(in: CGRect(origin: .zero, size: renderSize)) : nil }
         let canvasOverlay = canvas?.videoOverlay(size: renderSize)
         let enhance = adjustments.enhance
@@ -742,9 +747,7 @@ package enum StoryCreationRendering {
                       soundtrack: StoryCreationAudioTrack? = nil, photoFrames: ((Double) -> PlatformImage?)? = nil) -> Signal<StoryCreationMedia?, NoError> {
         return Signal { subscriber in
             guard let media = Platform.current.mediaEditing else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             let source: PlatformMediaSource = .url(file.url)
             let sourceDuration = collage?.duration ?? media.inspect(url: file.url)?.duration ?? 0
@@ -753,18 +756,14 @@ package enum StoryCreationRendering {
             let assembled = assembleVideo(source: source, range: range, adjustments: adjustments, canvas: canvas, note: note,
                                           collage: collage, soundtrack: soundtrack, photoFrames: photoFrames)
             guard duration > 0, (note == nil && collage == nil && soundtrack == nil) || assembled != nil else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             let exportComposition: PlatformVideoComposition
             if let assembled {
                 exportComposition = assembled.applyingAudioVolumes(muted: adjustments.muted == true)
             } else {
                 guard let simple = videoComposition(source: source, adjustments: adjustments, canvas: canvas) else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return EmptyDisposable
+                    return answer(nil, to: subscriber)
                 }
                 exportComposition = adjustments.muted == true ? simple.withAudioVolumes(muted: true, trackVolumes: [:]) : simple
             }

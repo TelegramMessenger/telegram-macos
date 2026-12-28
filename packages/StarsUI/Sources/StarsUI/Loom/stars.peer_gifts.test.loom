@@ -31,3 +31,9 @@ test "gift cards in a profile leave room to grow when pressed" {
     expect(element("a").frame.x >= element("a").frame.width * 0.015)
     expect(element("b").frame.x + element("b").frame.width * 1.015 <= width)
 }
+
+test "the Desktop skin shows three gifts in a row in a window as narrow as a profile" {
+    expect(call("perRow", [392]) == (call("giftDirectory", []) ? 3 : 2))
+    expect(call("perRow", [411]) == 3)
+    expect(call("perRow", [0]) == 3)
+}

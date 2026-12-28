@@ -121,7 +121,6 @@ package final class StoryRevealModel {
 
     static let span: CGFloat = 75
     package static let topTolerance: CGFloat = 0.5
-    static let velocityWindow: Double = 0.08
     package static let scrolledAwayOffset: CGFloat = 4
     #if os(Android)
     package static let opensAfterScroll = true

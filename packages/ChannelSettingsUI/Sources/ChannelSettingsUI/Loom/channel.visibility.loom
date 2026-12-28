@@ -175,7 +175,7 @@ on done() {
             try {
                 let send = joinToSend == (data.joinToSend ? "members" : "everyone") ? nil : joinToSend
                 let approval = joinToSend == "everyone" ? false : approve
-                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": forwarding, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
+                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
                 saved = true
                 let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
                 try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}

@@ -1,9 +1,4 @@
 import AccountTestSupport
-import BuildConfig
-import ChatModeTypes
-import ColorPalette
-import InAppSettings
-import LoomCore
 import LoomUI
 import PlatformServices
 import Postbox
@@ -11,7 +6,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramTheme
 import UITestSupport
 import XCTest
 

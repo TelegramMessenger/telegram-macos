@@ -11,11 +11,6 @@
     "LICENSE-libwebp.txt": "../PlatformServices/LICENSE-libwebp.txt",
     "LICENSE-nanosvg.txt": "../Svg/LICENSE-nanosvg.txt",
     "LICENSE-libphonenumber.txt": "../Strings/Sources/PhoneNumbers/LICENSE",
-    "LICENSE-FFmpeg.txt": "../../core-xprojects/ffmpeg/build/*/build/ffmpeg/COPYING.LGPLv2.1",
-    "LICENSE-Opus.txt": "../../core-xprojects/ffmpeg/build/*/build/opus/COPYING",
-    "LICENSE-libvpx.txt": "../../core-xprojects/ffmpeg/build/*/build/vpx/LICENSE",
-    "LICENSE-OpenH264.txt": "../../core-xprojects/ffmpeg/build/*/build/openh264/LICENSE",
-    "LICENSE-dav1d.txt": "../../core-xprojects/ffmpeg/build/*/build/dav1d/COPYING",
     "LICENSE-WebRTC.txt": "../../submodules/tg_owt/LICENSE",
     "LICENSE-tgcalls.txt": "../../submodules/tgcalls/LICENSE",
     "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE",
@@ -29,6 +24,13 @@
     "LICENSE-TDLib.txt": "../../submodules/telegram-ios/third-party/td/td/LICENSE_1_0.txt",
     "LICENSE-ICU.txt": "LICENSE-ICU.txt",
     "LICENSE-libcom_err.txt": "LICENSE-libcom_err.txt"
+  },
+  "ffmpegLicenses": {
+    "LICENSE-FFmpeg.txt": "ffmpeg",
+    "LICENSE-Opus.txt": "opus",
+    "LICENSE-libvpx.txt": "vpx",
+    "LICENSE-OpenH264.txt": "openh264",
+    "LICENSE-dav1d.txt": "dav1d"
   },
   "libraries": {
     "libloom_gpui.so": ["LICENSE-Loom.txt", "LICENSE-IBM-Plex.txt"],

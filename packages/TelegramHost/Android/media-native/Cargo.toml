@@ -1,0 +1,24 @@
+[package]
+name = "telegram-android-media"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[workspace]
+
+[lib]
+name = "telegram_media"
+crate-type = ["cdylib"]
+
+[features]
+android-image-helper = ["dep:loom_media"]
+android-lottie-helper = ["dep:tlottie"]
+
+[dependencies]
+client = { package = "telegram-rust", path = "../../../../rust/app" }
+loom_media = { path = "../../../../packages/Loom/Devkit/media", optional = true }
+tlottie = { git = "https://github.com/dkaraush/tlottie", rev = "92df98dc209bc39b1e567ec74a8c86a0af5239de", optional = true, features = ["c-api"] }
+
+[profile.release]
+panic = "abort"

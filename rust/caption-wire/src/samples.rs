@@ -1,11 +1,7 @@
 use crate::MAXIMUM_APPEND_SAMPLES;
 
 pub fn encode_samples(samples: &[f32]) -> Vec<u8> {
-    let mut bytes = vec![0; samples.len() * 4];
-    for (output, sample) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(samples) {
-        *output = sample.to_le_bytes();
-    }
-    bytes
+    samples.iter().map(|sample| sample.to_le_bytes()).collect::<Vec<_>>().into_flattened()
 }
 
 pub fn decode_samples(data: &[u8]) -> Option<Vec<f32>> {

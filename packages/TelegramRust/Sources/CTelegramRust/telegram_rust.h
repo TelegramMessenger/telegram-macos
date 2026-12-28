@@ -127,40 +127,25 @@ TELEGRAM_RUST_ANSWER(telegram_webp_alpha);
 TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_ANSWER(name) TelegramRustAnswer name(uint64_t id, const void *_Nonnull input, size_t count)
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
+TELEGRAM_RUST_RAW_FILL(telegram_svg_tint);
+TELEGRAM_RUST_RAW_FILL(telegram_svg_transform);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_mesh_background);
+TELEGRAM_RUST_RAW_FILL(telegram_story_histograms);
 TELEGRAM_RUST_RAW_FILL(telegram_folder_badges);
 
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_adjustments_open);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_vignette_open);
-TELEGRAM_RUST_ANSWER(telegram_picture_enhancement_open);
-TELEGRAM_RUST_ANSWER(telegram_picture_cube_open);
-TELEGRAM_RUST_ANSWER(telegram_picture_cube_colors);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_hs_open);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_wb_open);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_curve_open);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_gaussian_plan);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_gaussian_open);
-TELEGRAM_RUST_ANSWER(telegram_picture_gaussian_meta);
-TELEGRAM_RUST_ANSWER(telegram_picture_gaussian_stream);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_axis_open);
-TELEGRAM_RUST_ANSWER(telegram_picture_axis_meta);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_reduction_open);
-TELEGRAM_RUST_RAW_ANSWER(telegram_picture_reduction_plan);
+TELEGRAM_RUST_ANSWER(telegram_picture_image);
+TELEGRAM_RUST_ANSWER(telegram_picture_frame);
+TELEGRAM_RUST_ANSWER(telegram_picture_cube);
+TELEGRAM_RUST_RAW_ANSWER(telegram_picture_step);
+TELEGRAM_RUST_ANSWER(telegram_picture_enhancer);
 
 TELEGRAM_RUST_FILL(telegram_picture_averaged);
+TELEGRAM_RUST_RAW_FILL(telegram_picture_extent);
+TELEGRAM_RUST_RAW_FILL(telegram_picture_size);
+TELEGRAM_RUST_RAW_FILL(telegram_picture_draw);
+TELEGRAM_RUST_RAW_FILL(telegram_picture_standard_color);
 TELEGRAM_RUST_FILL(telegram_picture_convert);
 TELEGRAM_RUST_RAW_FILL(telegram_picture_color_sums);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_placed_row);
-TELEGRAM_RUST_FILL(telegram_picture_placed_rgba);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_filter_row);
-TELEGRAM_RUST_FILL(telegram_picture_filter_rgba);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_cube_lookup);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_gaussian_slice);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_gaussian_downsample);
-TELEGRAM_RUST_FILL(telegram_picture_gaussian_rgba);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_gaussian_row);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_gaussian_finish);
-TELEGRAM_RUST_FILL(telegram_picture_reduce_rgba);
-TELEGRAM_RUST_RAW_FILL(telegram_picture_reduction_tile);
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_image_blur_open);
 TELEGRAM_RUST_RAW_FILL(telegram_image_blur_plan);
@@ -189,6 +174,8 @@ uint32_t telegram_photo_cut_crop(uint64_t id, const void *_Nonnull input, size_t
 
 TELEGRAM_RUST_ANSWER(telegram_document_text_rtf);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html);
+TELEGRAM_RUST_ANSWER(telegram_document_text_inline);
+TELEGRAM_RUST_FILL(telegram_document_text_inline_check);
 TELEGRAM_RUST_ANSWER(telegram_document_text_markdown);
 TELEGRAM_RUST_ANSWER(telegram_document_text_prepare);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html_blocks);
@@ -499,6 +486,7 @@ TELEGRAM_RUST_RAW_FILL(telegram_music_beats_append);
 TELEGRAM_RUST_RAW_FILL(telegram_music_beats_sample);
 
 TELEGRAM_RUST_RAW_FILL(telegram_passcode_strength);
+TELEGRAM_RUST_FILL(telegram_password_key_argon2id);
 
 TELEGRAM_RUST_ANSWER(telegram_animation_catalog_read);
 

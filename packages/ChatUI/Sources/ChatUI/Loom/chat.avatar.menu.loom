@@ -8,14 +8,10 @@ on menu(m) {
 
 func canEditTag(a) = !a.broadcast && ((a.isSelf && a.canEditRank) || a.canManageRanks)
 
-func restrictRow(m, a) = m.log ? ["custom": "moderation"]
-    : a.canBan ? entry(l10n("Channel.Member.Restrict"), "menu_restrict", "restrict")
-    : nil
-
-func adminRows(m, a) = [separator()] + present([
+func adminRows(a) = [separator()] + present([
     canEditTag(a) ? entry(l10n("Channel.Member.EditTag"), "menu_tag_rename", "editTag") : nil,
-    restrictRow(m, a),
-    a.canAddAdmins ? entry(l10n("Channel.Member.Promote"), "menu_promote", "promote") : nil
+    ["custom": "moderation"],
+    a.canAddAdmins ? ["custom": "promote"] : nil
 ])
 
 func searchable(m) = (m.chatIsGroup || m.chatIsSupergroup) && !m.chatMonoForum && !m.log && m.historyMode
@@ -26,6 +22,6 @@ export func avatarMenu(m) = present([
     entry(l10n("Chat.Context.Peer.SendMessage"), "menu_read", "sendMessage"),
     !m.peerIsChannel || m.peerHasUsername ? entry(l10n("Chat.Context.Peer.Mention"), "menu_atsign", "mention") : nil,
     searchable(m) ? entry(l10n("ShortcutsController.Chat.SearchMessages"), "menu_search", "search") : nil
-]) + (m.admin != nil ? adminRows(m, m.admin) : [])
+]) + (m.admin != nil ? adminRows(m.admin) : [])
 
 VStack {}

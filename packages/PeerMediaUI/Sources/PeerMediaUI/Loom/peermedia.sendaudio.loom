@@ -23,6 +23,7 @@ state expanded = []
 state picks = []
 state pickedTracks = []
 state comment = ""
+state unsaved = false from ui.unsaved(hasDraft())
 state limits = nil from account.limits()
 state showSearch = false
 state query = ""
@@ -32,6 +33,7 @@ state browse = ["saved": [], "shared": nil, "savedLoading": true] from messages.
 state results = nil from messages.searchAudio(source, query)
 state playback = nil from media.audio()
 
+func hasDraft() = comment != ""
 func searching() = query != ""
 func captionLimit() = limits != nil ? limits.current.captionLength : 1024
 func waiting() = searching() && (results.query != query || results.tracks == nil)

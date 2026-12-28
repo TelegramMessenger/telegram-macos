@@ -100,6 +100,19 @@ final class PasskeyButtonTests: XCTestCase {
         super.tearDown()
     }
 
+    private var deliver: (@escaping () -> Void) -> Void { { [weak self] body in DispatchQueue.main.async { body(); self?.ended += 1 } } }
+
+    private func showButtonUnasked() throws {
+        install()
+        XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false)
+        backend.receivePasskeyData(options)
+        try wait { self.steps["qr"]?["passkeyAvailable"] == true }
+        try perform(.authCancelQr)
+        try wait { self.steps["phone"]?["passkeyAvailable"] == true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(ended, 0)
+    }
+
     private func perform(_ action: LoomAppDataAction, _ arguments: [Value] = []) throws {
         backend.perform(try XCTUnwrap(LoomActionRequest(action, arguments)), LoomCall { _, _ in })
     }
@@ -128,23 +141,11 @@ final class PasskeyButtonTests: XCTestCase {
     #if os(Linux)
     private func install(isReachable: Bool = true) {
         let devices = SecurityKeyDevices(names: { ["hidraw0"] }, connect: { [key] _ in key }, isReachable: { isReachable })
-        Platform.install(Platform.headless(passkeys: LinuxPasskeys(devices: devices, dialog: dialog, text: { $0.english }, show: { _ in }, parentWindow: { _ in nil }, deliver: { [weak self] body in
-            DispatchQueue.main.async {
-                body()
-                self?.ended += 1
-            }
-        })))
+        Platform.install(Platform.headless(passkeys: LinuxPasskeys(devices: devices, dialog: dialog, text: { $0.english }, show: { _ in }, parentWindow: { _ in nil }, deliver: deliver)))
     }
 
     func testNothingIsAskedBeforeTheButtonIsPressed() throws {
-        install()
-        XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false)
-        backend.receivePasskeyData(options)
-        try wait { self.steps["qr"]?["passkeyAvailable"] == true }
-        try perform(.authCancelQr)
-        try wait { self.steps["phone"]?["passkeyAvailable"] == true }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        XCTAssertEqual(ended, 0)
+        try showButtonUnasked()
         XCTAssertTrue(dialog.questions.isEmpty)
         XCTAssertTrue(key.requests.isEmpty)
 
@@ -181,23 +182,11 @@ final class PasskeyButtonTests: XCTestCase {
     private func install(isSupported: Bool = true, signsIn: Bool = true) {
         windowsHost.isSupported = isSupported
         windowsHost.signsIn = signsIn
-        Platform.install(Platform.headless(passkeys: WindowsPasskeys(host: windowsHost, onMain: { [weak self] body in
-            DispatchQueue.main.async {
-                body()
-                self?.ended += 1
-            }
-        })))
+        Platform.install(Platform.headless(passkeys: WindowsPasskeys(host: windowsHost, onMain: deliver)))
     }
 
     func testNothingIsAskedBeforeTheButtonIsPressed() throws {
-        install()
-        XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false)
-        backend.receivePasskeyData(options)
-        try wait { self.steps["qr"]?["passkeyAvailable"] == true }
-        try perform(.authCancelQr)
-        try wait { self.steps["phone"]?["passkeyAvailable"] == true }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        XCTAssertEqual(ended, 0)
+        try showButtonUnasked()
         XCTAssertTrue(windowsHost.queries.isEmpty)
 
         windowsHost.nextAssertions = [nil]

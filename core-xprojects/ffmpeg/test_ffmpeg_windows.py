@@ -11,12 +11,26 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ffmpeg_windows as windows
+import calls
 import calls_windows
 
 
 class FFmpegWindowsTests(unittest.TestCase):
+    def licence_sources(self, output):
+        for path in calls.FFMPEG_LICENCES.values():
+            file = output / "build" / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+
     def setUp(self):
         self.mac = windows.PINS["ffmpeg"].read_text()
+
+    def ready_outputs(self, output):
+        paths = [output / "include/libavutil/avutil.h",
+                 *(output / "lib" / name for libraries in windows.LIBRARIES.values() for name in libraries.values())]
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
 
     def test_it_has_every_decoder_of_the_mac(self):
         flags = shlex.split(windows.components(self.mac))
@@ -84,6 +98,7 @@ class FFmpegWindowsTests(unittest.TestCase):
             def build(name, *args):
                 if name == "ffmpeg":
                     real_build(name, *args)
+                    self.licence_sources(output)
 
             def copy_then_stop(source, target, *args, **kwargs):
                 result = real_copy(source, target, *args, **kwargs)
@@ -135,6 +150,13 @@ class FFmpegWindowsTests(unittest.TestCase):
         def build(name, destination, known, env, actual_arch):
             compilers = [Path(which(tool, env["PATH"])).parent for tool in ("clang", "clang-cl")]
             builds.append((name, actual_arch, env["PATH"], os.environ["PATH"], compilers))
+            for library in windows.LIBRARIES[name].values():
+                (destination / "lib" / library).write_bytes(b"fixture")
+            if name == "ffmpeg":
+                header = destination / "include/libavutil/avutil.h"
+                header.parent.mkdir(parents=True, exist_ok=True)
+                header.write_bytes(b"fixture")
+                self.licence_sources(destination)
         stack = ExitStack()
         self.addCleanup(stack.close)
         for replacement in (
@@ -218,9 +240,7 @@ class FFmpegWindowsTests(unittest.TestCase):
     def test_current_build_does_not_query_or_require_a_toolchain(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "output"
-            header = output / "include/libavutil/avutil.h"
-            header.parent.mkdir(parents=True)
-            header.touch()
+            self.ready_outputs(output)
             (output / windows.stamp.NAME).write_text("known")
             with patch.object(sys, "platform", "win32"), patch.object(sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "arm64"]), \
                     patch.object(windows, "digests", return_value=("known",)), patch.object(windows, "visual_studio") as studio:
@@ -228,13 +248,34 @@ class FFmpegWindowsTests(unittest.TestCase):
                 studio.assert_not_called()
             self.assertEqual(windows.stamp.saved(output), ["known"])
 
+    def test_a_completed_cache_with_missing_or_empty_libraries_is_rebuilt(self):
+        names = [name for libraries in windows.LIBRARIES.values() for name in libraries.values()]
+        for arch in ("x64", "arm64"):
+            for name in names:
+                for damage in ("missing", "empty", "directory"):
+                    with self.subTest(arch=arch, name=name, damage=damage), tempfile.TemporaryDirectory() as folder:
+                        stack, output, _, _, _, builds = self.toolchain(Path(folder), arch)
+                        self.ready_outputs(output)
+                        (output / windows.stamp.NAME).write_text("new")
+                        damaged = output / "lib" / name
+                        damaged.unlink()
+                        if damage == "empty":
+                            damaged.touch()
+                        elif damage == "directory":
+                            damaged.mkdir()
+                        with stack:
+                            windows.main()
+                        self.assertEqual(len(builds), 5)
+                        self.assertEqual({name for name, *_ in builds}, set(windows.RECIPES))
+                        self.assertEqual(damaged.read_bytes(), b"fixture")
+                        self.assertEqual(windows.stamp.saved(output), ["new"])
+                        self.assertFalse((output / windows.stamp.UNFINISHED).exists())
+
     def test_default_arch_accepts_both_arm64_and_aarch64(self):
         for machine, expected in (("ARM64", "arm64"), ("aarch64", "arm64"), ("AMD64", "x64")):
             with self.subTest(machine=machine), tempfile.TemporaryDirectory() as folder:
                 output = Path(folder) / "output"
-                header = output / "include/libavutil/avutil.h"
-                header.parent.mkdir(parents=True)
-                header.touch()
+                self.ready_outputs(output)
                 (output / windows.stamp.NAME).write_text("known")
                 with patch.object(sys, "platform", "win32"), patch.object(sys, "argv", ["ffmpeg_windows.py", str(output)]), \
                         patch.object(windows.platform, "machine", return_value=machine), \
@@ -247,9 +288,12 @@ class FFmpegWindowsTests(unittest.TestCase):
     def test_a_folder_outside_the_windows_code_page_can_hold_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder).resolve() / "\u041d"
+            def build(*_):
+                self.licence_sources(output)
+
             with patch.object(windows.sys, "platform", "win32"), patch.object(windows.sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "x64"]), \
                     patch.object(windows, "visual_studio"), patch.object(windows, "clean_environment", return_value={"PATH": ""}), \
-                    patch.object(windows.shutil, "which", return_value=str(output.parent / "tool")), patch.object(windows, "build"), patch("builtins.print"), patch.dict(os.environ), \
+                    patch.object(windows.shutil, "which", return_value=str(output.parent / "tool")), patch.object(windows, "build", build), patch("builtins.print"), patch.dict(os.environ), \
                     patch("io.text_encoding", lambda encoding, stacklevel=2: encoding or "cp1252"):
                 windows.main()
             self.assertIn(output.as_posix(), (output / "pkg-config").read_text(encoding="utf-8"))

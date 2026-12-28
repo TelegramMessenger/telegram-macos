@@ -60,6 +60,18 @@ struct StoryReactionAction {
 }
 
 final class StoryInteraction {
+    private var resumesAudio: (() -> Void)?
+
+    func quietAudio(_ pause: () -> (() -> Void)?) {
+        if resumesAudio == nil { resumesAudio = pause() }
+    }
+
+    func resumeAudio() {
+        let resume = resumesAudio
+        resumesAudio = nil
+        resume?()
+    }
+
     struct State: Equatable {
         struct StreamCall: ValueEquatable {
             func isValueEqual(to rhs: StoryInteraction.State.StreamCall) -> Bool {
@@ -147,11 +159,15 @@ final class StoryInteraction {
         presentationPromise.get() |> filter { [weak self] update in self?.presentation == update.value }
     }
     private let replyActions: StoryReplyActionGate
+    private static var keptReplies: [AccountRecordId?: [PeerId: ChatTextInputState]] = [:]
+    private let account: AccountRecordId?
 
-    init(presentation: State = .init(isMuted: FastSettings.storyIsMuted)) {
+    init(presentation: State = .init(isMuted: FastSettings.storyIsMuted), account: AccountRecordId? = nil) {
+        self.account = account
         self.presentation = presentation
+        self.presentation.inputs = Self.keptReplies[account] ?? [:]
         self.replyActions = StoryReplyActionGate(closed: presentation.closed)
-        self.presentationPromise = ValuePromise(.init(value: presentation, animated: false))
+        self.presentationPromise = ValuePromise(.init(value: self.presentation, animated: false))
     }
 
     func captureReplyValidity() -> () -> Bool { replyActions.captureValidity() }
@@ -166,6 +182,7 @@ final class StoryInteraction {
         let cancelled = oldScope != newScope ? updated.inputRecording : nil
         if cancelled != nil { updated.inputRecording = nil }
         presentation = updated
+        if updated.closed, !oldValue.closed { Self.keptReplies[account] = updated.inputs.filter { !$0.value.inputText.isEmpty } }
         replyActions.update(from: oldScope, to: newScope)
         cancelled?.analyticsRecordingJourney?.cancel()
         cancelled?.cancel()
@@ -240,6 +257,17 @@ final class StoryArguments {
         self.interaction = interaction
         self.chatSession = chatSession
         self.actions = actions
+    }
+
+    func quietAudioPlayer(under story: EngineStoryItem) {
+        guard !interaction.presentation.isMuted, !interaction.hasNoSound(story) else { return }
+        interaction.quietAudio { [context] in
+            guard let player = APController.current(context), player.pause() else { return nil }
+            return {
+                guard APController.current(context) === player, !context.sharedContext.hasActiveCall, !MediaPlaybackControlCenter.isLocked else { return }
+                _ = player.play()
+            }
+        }
     }
 
     func makeRecording(analyticsContext: AnalyticsContext, autohold: Bool, via: AnalyticsValues.Via?) -> ChatRecordingState? {
@@ -553,7 +581,7 @@ public enum StoryViewerLoomLibrary {
             self.stories = stories
             self.initialId = initialId
             self.analyticsOrigin = origin
-            self.interactions = StoryInteraction()
+            self.interactions = StoryInteraction(account: context.account.id)
             self.chatSession = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
             self.chatSession.inheritedAnalyticsContext = origin
             self.inputContext = InputContextHelper(chatInteraction: chatSession)
@@ -1067,6 +1095,7 @@ public enum StoryViewerLoomLibrary {
             guard !didCleanUp else { return }
             didCleanUp = true
             prepareClose()
+            interactions.resumeAudio()
             playback?.close()
             playback = nil
             statePublish = nil
@@ -1689,6 +1718,7 @@ public enum StoryViewerLoomLibrary {
         func deactivateMediaArea() { current?.hideMediaAreaViewer() }
         func showTooltipText(_ text: String, _ animation: String) { showTooltip(.tooltip(text, animation)) }
         func sendMessage(_ peerId: PeerId, _ id: Int32) {
+            guard !chatSession.holdsSending() else { return }
             handleSendText(input: interactions.presentation.input, peerId: peerId, id: id, source: .text, stars: interactions.presentation.messageStarPrice, inheritedContext: captureStoryReplyContext(peerId))
         }
 

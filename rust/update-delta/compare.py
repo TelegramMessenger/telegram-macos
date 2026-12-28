@@ -174,12 +174,16 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     main_swift = out / "main.swift"
     main_swift.write_text(SWIFT_MAIN)
-    sources = crate.parent.parent / "packages/BoundedInflate/Sources/UpdateDelta"
+    revision = "abe8be161dc45d21a405f7cf8e652b3e75714224"
     reference = out / "swift_patch"
-    subprocess.run(
-        ["swiftc", "-O", "-wmo", sources / "BinaryPatch.swift", sources / "Bzip2Decoder.swift", main_swift, "-o", reference],
-        check=True,
-    )
+    with tempfile.TemporaryDirectory(dir=out) as folder:
+        sources = []
+        for name in ("BinaryPatch.swift", "Bzip2Decoder.swift"):
+            path = Path(folder) / name
+            source = f"{revision}:packages/BoundedInflate/Sources/UpdateDelta/{name}"
+            path.write_bytes(subprocess.check_output(["git", "show", source], cwd=crate))
+            sources.append(path)
+        subprocess.run(["swiftc", "-O", "-wmo", *sources, main_swift, "-o", reference], check=True)
     subprocess.run(
         ["cargo", "build", "--release", "--offline", "-q", "-p", "update-delta", "--example", "compare_patch"],
         cwd=crate.parent,

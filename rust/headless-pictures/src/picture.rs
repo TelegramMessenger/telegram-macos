@@ -10,12 +10,13 @@ use telegram_picture_filters::{
 use crate::geometry::{Transform, clipped, combined, is_empty, is_unbounded, least, most, unbounded};
 use crate::render::{Renderer, Setup};
 use crate::shape::{Fraction, RoundedRect};
-use crate::source::{Batch, Blend, Blurred, Channels, Filter, Reduced, Rows, Source, Tint, is_near, levels};
-use crate::space::{Color, ColorSpace, Image, threads};
+use crate::source::{Batch, Blend, Blurred, Channels, Filter, Reduced, Rows, Source, Tint, levels};
+use crate::space::{Color, ColorSpace, Image, Space, threads};
 
 pub const MOST_NODES: usize = 128;
 pub const LONGEST_SIDE: f64 = 16_384.0;
 pub const MOST_PIXELS: f64 = 16_777_216.0;
+const ROW_BYTES: usize = 8192;
 
 pub enum Effect<'a> {
     ColorControls { brightness: f64, contrast: f64, saturation: f64 },
@@ -133,11 +134,114 @@ impl<'a> Picture<'a> {
         Self::new(area, 1, Step::RoundedRect { radius, color })
     }
 
-    pub(crate) fn original_pixels(&self, output: ColorSpace) -> Option<&[u8]> {
-        match &self.0.step {
-            Step::Image(image) if image.space == output => Some(&image.pixels),
-            _ => None,
+    fn unframed(&self) -> &Self {
+        let mut picture = self;
+        loop {
+            picture = match &picture.0.step {
+                Step::Cropped(source) if source.extent() == picture.extent() => source,
+                Step::Moved { source, by, back }
+                    if by.is_shift()
+                        && back.x.fract() == 0.0
+                        && back.y.fract() == 0.0
+                        && source.extent().width == picture.extent().width
+                        && source.extent().height == picture.extent().height =>
+                {
+                    source
+                }
+                _ => return picture,
+            };
         }
+    }
+
+    fn copy_pixels(&self, output: ColorSpace, pixels: &mut [u8]) -> bool {
+        let Step::Image(image) = &self.unframed().0.step else { return false };
+        if image.space != output || image.pixels.len() != pixels.len() {
+            return false;
+        }
+        for (target, source) in pixels.chunks_mut(ROW_BYTES).zip(image.pixels.chunks(ROW_BYTES)) {
+            target.copy_from_slice(source);
+            let target = target.as_chunks_mut::<4>().0;
+            if target.iter().fold(u32::MAX, |all, &pixel| all & u32::from_le_bytes(pixel)) >> 24 != 255 {
+                for [r, g, b, a] in target {
+                    [*r, *g, *b] = [*r, *g, *b].map(|part| part.min(*a));
+                }
+            }
+        }
+        true
+    }
+
+    pub(crate) fn untouched(&self, mut area: Rect) -> Option<(&Image<'a>, Rect)> {
+        let mut picture = self;
+        let image = loop {
+            picture = match &picture.0.step {
+                Step::Mixed([front, _], Blend::Over) => front,
+                Step::Cropped(source) if clipped(picture.extent(), area) == area => source,
+                Step::Moved { source, by, .. }
+                    if by.is_shift() && [by.x, by.y].iter().all(|v| v.fract() == 0.0 && v.abs() < 1e9) =>
+                {
+                    area.x -= by.x;
+                    area.y -= by.y;
+                    source
+                }
+                Step::Image(image) if clipped(picture.extent(), area) == area => break image,
+                _ => return None,
+            };
+        };
+        Some((image, area))
+    }
+
+    pub(crate) fn copy_untouched(&self, area: Rect, output: ColorSpace, pixels: &mut [u8]) -> bool {
+        let Some((image, area)) = self.untouched(area) else { return false };
+        let (rgba, rest) = image.pixels.as_chunks::<4>();
+        if image.space != output
+            || !rest.is_empty()
+            || image.width.checked_mul(image.height) != Some(rgba.len())
+            || rgba.iter().fold(u32::MAX, |all, &pixel| all & u32::from_le_bytes(pixel)) >> 24 != 255
+        {
+            return false;
+        }
+        let stride = image.width * 4;
+        let start = (image.height - area.max_y() as usize) * stride + area.x as usize * 4;
+        for (row, source) in pixels.chunks_exact_mut(area.width as usize * 4).zip(image.pixels[start..].chunks(stride))
+        {
+            row.copy_from_slice(&source[..row.len()]);
+        }
+        true
+    }
+
+    pub fn with_frame(&self, bytes: &[u8]) -> Option<Self> {
+        Some(match &self.0.step {
+            Step::Image(image) if image.pixels.is_empty() => {
+                let (width, height) = (image.width, image.height);
+                if width.checked_mul(height)?.checked_mul(4)? != bytes.len() {
+                    return None;
+                }
+                Self::image(Image { width, height, space: image.space, pixels: bytes.to_vec().into() })
+            }
+            Step::Moved { source, by, .. } => source.with_frame(bytes)?.transformed(*by),
+            Step::Cropped(source) => source.with_frame(bytes)?.cropped(self.extent()),
+            Step::Mixed([front, base], Blend::Over) => front.with_frame(bytes)?.composited(base),
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn draw_whole(&self, area: Rect, output: ColorSpace, pixels: &mut [u8]) -> bool {
+        if let Step::Mixed([front, base], Blend::Over) = &self.0.step
+            && let Step::Color(color) = base.0.step
+        {
+            return Space { output, linear: false }.color(color).is_some()
+                && front.draw_whole(area, output, pixels)
+                && pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255);
+        }
+        if area != self.extent() {
+            return false;
+        }
+        let picture = self.unframed();
+        let Step::Adjusted { source, values } = &picture.0.step else { return picture.copy_pixels(output, pixels) };
+        let (width, height) = (area.width as usize, area.height as usize);
+        AdjustmentFilter::new(picture.extent(), *values).is_some_and(|filter| {
+            source.copy_pixels(output, pixels) && filter.apply_rgba(pixels, width, height, width * 4)
+        })
     }
 
     pub fn extent(&self) -> Rect {
@@ -323,18 +427,8 @@ impl<'a> Picture<'a> {
         }
         let scale = least(1.0, SIDE / most(width, height));
         let sample = self.resized(most(1.0, (width * scale).round()), most(1.0, (height * scale).round()));
-        let mut input = &sample;
-        while let Step::Moved { source, by, back } = &input.0.step
-            && by.is_shift()
-            && back.x.fract() == 0.0
-            && back.y.fract() == 0.0
-            && source.extent().width == extent.width
-            && source.extent().height == extent.height
-        {
-            input = source;
-        }
         let rendered;
-        let image = match &input.0.step {
+        let image = match &sample.unframed().0.step {
             Step::Image(image) if image.space == ColorSpace::Srgb => image.as_ref(),
             _ => {
                 rendered = Renderer { output: ColorSpace::Srgb, linear: false }.image(&sample, sample.extent())?;
@@ -494,8 +588,7 @@ impl<'a> Picture<'a> {
                 source.point(column(x), row(y), work)
             })
         } else {
-            let is_whole = is_near(area.x, area.y + 0.5) && area.width.fract() == 0.0 && area.height.fract() == 0.0;
-            let reads_rows = is_whole && source.is_near();
+            let reads_rows = area.x + (width - 1) as f64 + 0.5 < area.max_x() && source.is_near();
             let columns: Vec<f64> = (0..width).map(column).collect();
             kernel.apply_rows(width, height, || {
                 let mut source = source.clone();

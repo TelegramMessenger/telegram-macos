@@ -31,11 +31,11 @@ final class LoomFocusStateTests: XCTestCase {
         defer { LoomPopovers.closeAll(in: window); window.close() }
         let loom = try XCTUnwrap(screen(fields, in: window).loomView)
         XCTAssertTrue(loom.focusField(id: "second"))
-        let field = window.focusTarget
+        let field = try XCTUnwrap(window.focusTarget)
         for dropped in [false, true] {
             let panel = try screen(fields), popover = try XCTUnwrap(LoomPopovers.show(panel, in: loom, element: "first", isStatic: true))
             XCTAssertTrue(try XCTUnwrap(panel.loomView).focusField(id: "first") && (!dropped || window.makeFirstResponder(nil)))
-            popover.close(animated: false)
+            popover.close(animated: false); XCTAssertEqual(loom.focusedFieldId, "second")
             XCTAssertTrue(window.focusTarget === field, "focus dropped in the panel: \(dropped)")
         }
     }
@@ -119,7 +119,7 @@ final class LoomFocusStateTests: XCTestCase {
         defer { LoomPopovers.closeAll(in: window); window.close() }
         let loom = try XCTUnwrap(screen(fields, in: window).loomView), panel = try screen("title \"Panel\"\nmeta autoFocus = false\nText(\"Panel\")")
         XCTAssertTrue(loom.focusField(id: "first"))
-        let field = window.focusTarget
+        let field = try XCTUnwrap(window.focusTarget)
         XCTAssertNotNil(LoomPopovers.show(panel, in: loom, element: "first", isStatic: true))
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         UITestBootstrap.press(.Space, " ", in: window)

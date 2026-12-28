@@ -109,6 +109,18 @@ impl<Id: Clone> TableMap<Id> {
         if rect.top > rect.bottom || rect.left > rect.right || top > bottom || left > right {
             return found;
         }
+        if self.max_rowspan == 1 {
+            for row in top as usize..=bottom as usize {
+                let start = row * self.columns;
+                let slots = &self.owners[start + left as usize..=start + right as usize];
+                for run in slots.chunk_by(|a, b| a == b) {
+                    if let Some(at) = run[0] {
+                        found.push(self.anchors[at].clone());
+                    }
+                }
+            }
+            return found;
+        }
         let mut seen = vec![false; self.anchors.len()];
         for row in top as usize..=bottom as usize {
             for column in left as usize..=right as usize {

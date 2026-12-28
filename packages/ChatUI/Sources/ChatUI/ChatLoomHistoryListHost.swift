@@ -371,6 +371,7 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
 
     var selectionRowCount: Int { model.count }
     func selectionRow(at documentPoint: NSPoint) -> Int { model.row(at: documentPoint) }
+    func selectionRowFrame(stableId: AnyHashable) -> NSRect? { model.item(stableId: stableId).map { model.rectOf(item: $0) } }
     var selectionList: ChatLoomHistoryList? { list }
     func selectionItem(at row: Int) -> HostedRowItem? { model.optionalItem(at: row) }
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {

@@ -18,14 +18,15 @@ final class ChatListLoomSelectionTests: XCTestCase {
         func show(_ input: PeerInputActivity?) { list.show(input, of: peer) }
         show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
         show(.uploadingFile(progress: 1))
-        let first = try XCTUnwrap(view.element(id: "chatlist-activity:chat-1"))
-        let bar = try XCTUnwrap(first.keyframed.first)
+        let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(id: id))
+        func animated() -> [Element] { view.elements(in: id, where: { $0.style.keyframes != nil }) }
+        let bar = try XCTUnwrap(animated().first)
         for progress: Int32 in [15, 50, 98] { show(.uploadingFile(progress: progress)) }
-        XCTAssertTrue(view.element(id: "chatlist-activity:chat-1") === first && first.keyframed.first === bar)
+        XCTAssertTrue(view.element(id: id) === first && animated().first === bar)
         show(.recordingVoice)
-        let recording = try XCTUnwrap(view.element(id: "chatlist-activity:chat-1"))
-        XCTAssertFalse(recording.keyframed.contains { $0 === bar })
-        XCTAssertEqual(recording.keyframed.count, 3)
+        _ = try XCTUnwrap(view.element(id: id)); let recording = animated()
+        XCTAssertFalse(recording.contains { $0 === bar })
+        XCTAssertEqual(recording.count, 3)
         show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
     }
 

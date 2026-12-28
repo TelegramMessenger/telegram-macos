@@ -7,12 +7,7 @@ import PlatformServices
 import XCTest
 @testable import InputTextView
 
-final class ComposerPresentationTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ComposerPresentationTests: InputEditorTestCase {
     func testDirectSessionMountKeepsTheNativeDelegateAndFormattingUndo() throws {
         let editor = InputEditingSession(size: NSSize(width: 300, height: 80))
         XCTAssertNil(editor.scrollView.superview)

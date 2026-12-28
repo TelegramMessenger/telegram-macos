@@ -10,17 +10,7 @@ import TelegramCore
 import Postbox
 @testable import ChatListUI
 
-final class ChatListRowLoomMenuTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TestTheme.scaledOnce
-    }
-
-    private func field(_ value: Value, _ key: String) -> Value? {
-        guard case let .record(record) = value else { return nil }
-        return record[key]
-    }
-
+final class ChatListRowLoomMenuTests: ChatListTestCase {
     private func soundMenu(_ log: @escaping (String) -> Void) -> ContextMenuItem {
         let sound = ContextMenuItem("Sound", itemImage: MenuAnimation.menu_music.rawValue)
         let list = LoomMenuHost()

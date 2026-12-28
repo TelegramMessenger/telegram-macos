@@ -5,6 +5,7 @@ import Postbox
 import SwiftSignalKit
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
+import TelegramCore
 
 public func joinChannel(context: any AccountContextProtocol, peerId: PeerId) {
     joinChannel(context: context, peerId: peerId, analyticsContext: nil)
@@ -23,15 +24,19 @@ public func joinChannel(context: any AccountContextProtocol, peerId: PeerId, ana
             ChatNavigationHooks.openJoinChatBotWebViewObserved(context, webView.botPeer.id, webView.url, webView.queryId, peerId, analyticsContext: origin)
         }
     }, error: { error in
-        if case .tooMuchJoined = error {
-            FeatureNavigationAppActions.showInactiveChannelsObserved(context, .join, analyticsContext: origin)
-            return
-        }
-        let spec = ChatPresentationDocument.actions.record("joinError", ["error": .string("\(error)")])
-        if let toast = spec?["toast"]?.asString {
-            LoomAppUI.toast(toast, title: spec?["title"]?.asString, for: context.window)
-        } else if let text = spec?["text"]?.asString {
-            LoomAppUI.info(text, for: context.window)
-        }
+        presentJoinChannelError(error, context: context, analyticsContext: origin)
     })
+}
+
+public func presentJoinChannelError(_ error: JoinChannelError, context: any AccountContextProtocol, analyticsContext: AnalyticsContext? = nil) {
+    if case .tooMuchJoined = error {
+        FeatureNavigationAppActions.showInactiveChannelsObserved(context, .join, analyticsContext: analyticsContext ?? Analytics.shared.unresolvedContext())
+        return
+    }
+    let spec = ChatPresentationDocument.actions.record("joinError", ["error": .string("\(error)")])
+    if let toast = spec?["toast"]?.asString {
+        LoomAppUI.toast(toast, title: spec?["title"]?.asString, for: context.window)
+    } else if let text = spec?["text"]?.asString {
+        LoomAppUI.info(text, for: context.window)
+    }
 }

@@ -144,7 +144,7 @@ extension StoryChromeView {
         }
         state.settle(fold.shape)
         let surface = LoomCaptionSurface(content: content, shape: fold.shape, presentation: state.paint)
-        let layout = state.layout(content, shape: fold.shape, surface: surface, tint: color.cgColor, spoilerColor: color.withAlphaComponent(1).cgColor,
+        let layout = state.layout(content, surface: surface, tint: color.cgColor, spoilerColor: color.withAlphaComponent(1).cgColor,
                                   snap: { $0.toScreenPixel }, isEmoji: { ($0 as? InlineStickerItem)?.customEmojiAttribute != nil })
         view.nativeParagraphText = content.shaped
         applyCaptionContentFilter()

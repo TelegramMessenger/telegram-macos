@@ -195,6 +195,7 @@ public final class HiddenChatsCoordinator {
         }
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
+        LoomToast.dropsWaiting = true
         DeliveredNotifications.clear(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         self.closeWindows(hiddenPeerIds, hidden.accountId)
         if let context = self.context(of: hidden.accountId) {

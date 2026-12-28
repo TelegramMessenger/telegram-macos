@@ -3,7 +3,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 
 public enum SharePickerResult: String, Hashable {
     case draftPrepared, destinationReady, sourceUnavailable, targetUnavailable, accepted, partiallyAccepted, rejected, unknown, cancelled, dispatched
@@ -84,19 +83,26 @@ func shareObserveDelivery(_ deliveries: [ShareRecipientDelivery], context: any A
     }
     _ = (outcomes |> deliverOnMainQueue).startStandalone(next: { outcomes in
         let failed = outcomes.filter(\.failed)
-        guard let first = failed.first else { return }
+        guard !failed.isEmpty else { return }
         _ = context.engine.messages.deleteMessagesInteractively(messageIds: failed.map(\.id), type: .forEveryone).startStandalone()
-        let reason = failed.compactMap(\.failureReason).first
-        _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: first.id.peerId)) |> deliverOnMainQueue).startStandalone(next: { peer in
+        let refusal = shareRefusal(failed)
+        _ = (context.engine.data.get(EngineDataList(refusal.peerIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> deliverOnMainQueue).startStandalone(next: { peers in
             let text: String
-            switch reason {
+            switch refusal.reason {
             case .slowmodeActive: text = L.chat.sendMessageSlowmodeError
             case .flood: text = L.chat.sendMessageErrorFlood
             default: text = L.share.incompleteDelivery
             }
-            LoomAppUI.info(text, title: peer?.debugDisplayTitle, for: context.window)
+            LoomAppUI.info(text, title: peers.compactMap { $0?.debugDisplayTitle }.joined(separator: ", "), for: context.window)
         })
     })
+}
+
+func shareRefusal(_ failed: [ShareMessageDeliveryOutcome]) -> (peerIds: [PeerId], reason: PendingMessageFailureReason?) {
+    var seen = Set<PeerId>()
+    let peerIds = failed.map(\.id.peerId).filter { seen.insert($0).inserted }
+    let reason = failed.first?.failureReason
+    return (peerIds, failed.allSatisfy { $0.failureReason == reason } ? reason : nil)
 }
 
 func shareFirstResult<Value, Failure>(_ signal: Signal<Value, Failure>, or fallback: Value) -> Signal<Value, Failure> {

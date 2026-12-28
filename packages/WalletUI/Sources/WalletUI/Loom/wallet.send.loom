@@ -759,13 +759,8 @@ on primary() {
 on rightButton() {
     let depositItem = ["id": "deposit", "title": l10n("Wallet.SendController.DepositFunds"), "icon": "menu_plus"]
     let commentItem = ["id": "comment", "title": l10n(peerComment(data) != "" ? "Wallet.SendController.EditComment" : "Wallet.SendController.AddComment"), "icon": "menu_message"]
-    if data.hasWallet && data.isPeerMode {
-        ui.menu("moreAction", [depositItem, commentItem])
-    } else if data.hasWallet {
-        ui.menu("moreAction", [depositItem])
-    } else if data.isPeerMode {
-        ui.menu("moreAction", [commentItem])
-    }
+    let items = (data.hasWallet ? [depositItem] : []) + (data.isPeerMode ? [commentItem] : [])
+    if count(items) > 0 { ui.menu("moreAction", items, "", ["glassAnchor": "modal.right"]) }
 }
 
 on moreAction(id) {

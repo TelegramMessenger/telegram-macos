@@ -39,7 +39,7 @@ enum UpdateArchive {
 
     static func unpack(_ file: FileHandle, named archive: String, into folder: URL, program: String) throws -> (root: URL, files: [String]) {
         #if os(Windows)
-        let process = try WindowsProgram("\"\(WindowsProgram.systemFolder)\\tar.exe\" -x -f \"../\(archive)\"", in: folder)
+        let process = try WindowsProgram("\"\(WindowsProgram.systemFolder)\\tar.exe\" -x -f \"../../\(archive)\"", in: folder)
         let status = withExtendedLifetime(file) { process.waitUntilExit() }
         #else
         let process = Process()
@@ -75,8 +75,4 @@ enum UpdateArchive {
         }
         return files
     }
-}
-
-extension UpdateFeed {
-    static func isValid(_ signature: Data, for content: Data, publicKey: Data) -> Bool { Ed25519.isValidSignature(signature, for: content, publicKey: publicKey) }
 }

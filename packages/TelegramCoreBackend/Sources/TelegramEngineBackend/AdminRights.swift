@@ -109,6 +109,27 @@ public extension UpdateChannelAdminRightsError {
     }
 }
 
+public extension AddGroupMemberError {
+    var channelError: AddChannelMemberError {
+        switch self {
+        case .privacy(let result): .restricted(result?.forbiddenPeers.first)
+        case .notMutualContact: .notMutualContact
+        case .groupFull: .limitExceeded
+        case .tooManyChannels: .tooMuchJoined
+        case .generic: .generic
+        }
+    }
+}
+
+public extension AddGroupAdminError {
+    var code: String {
+        switch self {
+        case let .addMemberError(error): error.channelError.code
+        case .adminsTooMuch, .generic: "generic"
+        }
+    }
+}
+
 public extension ConvertGroupToSupergroupError {
     var code: String { self == .tooManyChannels ? "convert.tooManyChannels" : "convert.generic" }
 }

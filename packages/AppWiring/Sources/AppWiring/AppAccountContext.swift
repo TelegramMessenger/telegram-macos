@@ -5,6 +5,7 @@ import ChatModeTypes
 import FeatureScreensUI
 import Foundation
 import InputDataUI
+import LockdownDialogs
 import LoomUI
 import LoomStore
 import Postbox
@@ -25,8 +26,9 @@ public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProvi
 public extension AppAccountContext {
     func navigateToThread(_ threadId: MessageId, fromId: MessageId) {
         let signal = fetchAndPreloadReplyThreadInfo(context: self, subject: .channelPost(threadId))
-        _ = withLoomSpinner(signal |> take(1), progress: LoomSpinnerBinding.current, window: window).start(next: { [weak self] result in
-            self?.pushReplyThread(result, fromId: fromId)
+        _ = withLoomSpinner(signal |> take(1), progress: LoomSpinnerBinding.current, window: window).saying(.post, in: window).start(next: { [weak self] result in
+            guard let self else { return }
+            confirmLockdownChatNavigation(context: self, peerId: result.message.peerId) { self.pushReplyThread(result, fromId: fromId) }
         })
     }
 

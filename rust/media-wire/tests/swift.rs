@@ -59,3 +59,30 @@ fn the_smallest_picture_of_an_encoding() {
     assert!(picture(16, 16));
     assert!(!picture(14, 16) && !picture(16, 14) && !picture(17, 16));
 }
+
+#[test]
+fn commands_round_trip_the_whole_batch_of_released_frames() {
+    use telegram_media_wire::{Command, MAXIMUM_RELEASED_FRAMES};
+
+    for count in [0, 1, 6, 7, MAXIMUM_RELEASED_FRAMES] {
+        let ids: Vec<_> = (1..=count as i64).rev().collect();
+        for cmd in [
+            Command::Read { stream: 7, released: ids.clone() },
+            Command::Seek { stream: 7, value: 20, timescale: 1000, released: ids.clone() },
+            Command::Release { stream: 7, frames: ids },
+        ] {
+            let bytes = cmd.data().unwrap();
+            assert_eq!(command(cmd.kind(), &bytes).as_ref(), Some(&cmd));
+        }
+    }
+}
+
+#[test]
+fn a_release_needs_the_entire_last_id() {
+    use telegram_media_wire::Command;
+
+    let cmd = Command::Release { stream: 1, frames: vec![9, 4, 9, 2, i64::MAX] };
+    let bytes = cmd.data().unwrap();
+    assert_eq!(command(Kind::Release, &bytes).as_ref(), Some(&cmd));
+    assert_eq!(command(Kind::Release, &bytes[..bytes.len() - 1]), None);
+}

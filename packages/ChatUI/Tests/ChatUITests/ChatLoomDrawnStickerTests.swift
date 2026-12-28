@@ -1,13 +1,6 @@
-import Colors
-import Foundation
-import InlineStickerLayer
-import InputView
 import LocalAnimations
-import LoomCore; import LoomUI
-import Postbox
 import TelegramCore
 import TelegramMedia
-import XCTest
 @testable import ChatUI
 
 final class ChatLoomDrawnStickerTests: ChatUITestCase {

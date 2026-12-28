@@ -90,6 +90,20 @@ pub fn extract(
     if !reference.seconds_since_2001.is_finite() || !(1..i32::MAX).contains(&reference.year) || reference.weekday > 6 {
         return Err(Refusal::InvalidReference);
     }
+    if day_first.is_empty() && time_first.is_empty() && relative.is_sorted_by_key(|item| item.range.start) {
+        let mut dates = Vec::new();
+        let mut end = 0;
+        for item in relative {
+            check(&item.range, utf16_length)?;
+            if item.range.start >= end
+                && let Some(date) = item.resolve(reference, calendar)?
+            {
+                end = item.range.end;
+                dates.push(date);
+            }
+        }
+        return Ok(dates);
+    }
     let timed = day_first.iter().chain(time_first);
     if relative.is_empty() && timed.clone().map(|item| item.range.start).is_sorted() {
         let mut dates = Vec::new();

@@ -8,7 +8,7 @@ import WidgetSandboxNova
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 
-final class WidgetRenderXPCTests: XCTestCase {
+final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     func testCheckedRendererReplyCarriesTypedGeometry() {
         let state = WidgetRenderState(hasSelection: true, selectedText: "Hello",
                                       horizontalScrollRegions: [CGRect(x: 10, y: 12, width: 100, height: 22)])
@@ -32,10 +32,6 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertEqual(Receiver.minimumSourceBytes(listValue, nodes: &listNodes), list.count)
         XCTAssertEqual(listNodes, 7)
     }
-
-    private var rig: WidgetHelperRig!
-    private var service: WidgetRenderService!
-    private var window: NSWindow!
 
     private let counter = """
     <!DOCTYPE html><html><head><meta charset="utf-8"><style>
@@ -72,26 +68,6 @@ final class WidgetRenderXPCTests: XCTestCase {
     </script>
     </body></html>
     """
-
-    override class func setUp() {
-        super.setUp()
-        QuickJSBackend.useNovaEverywhere()
-    }
-
-    override func setUpWithError() throws {
-        service = WidgetRenderService()
-        service.requiresSandbox = false
-        rig = WidgetHelperRig(service)
-        RemoteWidgetRenderer.channels = rig.channels
-        window = makeTestWindow()
-    }
-
-    override func tearDownWithError() throws {
-        window.orderOut(nil)
-        window.close()
-        RemoteWidgetRenderer.channels = nil
-        rig = nil
-    }
 
     private func spin(until condition: () -> Bool, timeout: TimeInterval = 20) -> Bool {
         spinMain(until: condition, timeout: timeout)

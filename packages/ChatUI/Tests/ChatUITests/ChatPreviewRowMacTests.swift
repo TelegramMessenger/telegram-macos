@@ -9,7 +9,7 @@ import InputDataUI
 import InputView
 import LoomAppKit
 import LoomCore
-import LoomUI
+@testable import LoomUI
 import Postbox
 import Strings
 import SwiftSignalKit
@@ -90,8 +90,10 @@ extension ChatHistoryMediaModeTests {
         let item = try previewItem(tagEntry(nil, renderType: .list), interaction: interaction), row = try previewView(item)
         let avatarSurf = { self.descendants(LoomView.self, in: row).first { $0.element(id: "preview-avatar") != nil } }
         let surface = try XCTUnwrap(avatarSurf()), art = try XCTUnwrap(surface.element(id: "preview-avatar"))
-        XCTAssertTrue(try surface.nativeView(for: art) == nil && (XCTUnwrap(surface.element(id: "preview-avatar-image")).renderObject as? CALayer)?.sublayers?.isEmpty == false && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && !art.style.accessibilityLabel.isEmpty)
+        XCTAssertTrue(try surface.nativeView(for: art) == nil && XCTUnwrap(surface.attachmentLayer(id: "preview-avatar-image")).sublayers?.isEmpty == false && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && !art.style.accessibilityLabel.isEmpty)
+        let page = try XCTUnwrap(surface.rustPage), now = Date().timeIntervalSince1970; page.clock = { now }
         rebind(row, try previewItem(tagEntry(nil, renderType: .list, storyStats: stories), interaction: interaction))
+        page.clock = { now + 0.25 }; page.sync(.motion)
         XCTAssertTrue(try avatarSurf() === surface && !storyRingInk(surface).contains(false))
 
         let storyItem = try previewItem(tagEntry(nil, renderType: .bubble, storyStats: stories), interaction: interaction)
@@ -99,7 +101,7 @@ extension ChatHistoryMediaModeTests {
         fv.setFrameSize(CGSize(width: 36, height: 36)); floating.update(storyItem, peer: try XCTUnwrap(storyItem.peer))
         let container = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 120)), window = PreviewPointerWindow.host(container); defer { window.close() }
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
-        let imgLayer = try XCTUnwrap(fv.element(id: "preview-avatar-image")?.renderObject as? CALayer)
+        let imgLayer = try XCTUnwrap(fv.attachmentLayer(id: "preview-avatar-image"))
         XCTAssertEqual(try storyRingInk(fv), Array(repeating: true, count: 12))
         XCTAssertTrue(try fv.subviews.isEmpty && XCTUnwrap(fv.element(id: "preview-avatar")).style.accessibilityRole == "button" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
         let anchor = try XCTUnwrap(floating.storyControl as? LoomInteractionView)

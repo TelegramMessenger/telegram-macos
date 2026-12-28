@@ -381,7 +381,7 @@ enum ChatListLoomRows {
         return max(lineHeight + floor(lineHeight * 0.12) + 7, ceil(LoomTextMetrics.width(text, font: badgeFont, trailingWhitespace: false)) + 8)
     }
 
-    private static func statusReserve(_ peer: Peer, accountPeerId: PeerId) -> CGFloat {
+    static func statusReserve(_ peer: Peer, accountPeerId: PeerId) -> CGFloat {
         guard peer.id != accountPeerId else { return 0 }
         return [false, true].reduce(0) { reserved, left in
             reserved + (PremiumStatusControl.controlSize(peer, false, left: left).map { $0.width + 4 } ?? 0)
@@ -525,9 +525,11 @@ enum ChatListLoomRows {
         return (preview.message, preview.media)
     }
 
-    static func previewMediaItem(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> LoomMediaImages.Item? {
+    typealias PreviewItem = (MessageId, LoomMediaImages.Item)
+
+    static func previewMediaItem(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> PreviewItem? {
         guard let match = matchingPreviewMedia(for: name, context: context, messages: messages) else { return nil }
-        return chatListMediaPreviewItem(context: context, message: match.message, media: match.media)
+        return chatListMediaPreviewItem(context: context, message: match.message, media: match.media).map { (match.message.id, $0) }
     }
 
     static func peerKind(_ peer: Peer, topic: Bool, forum: Bool) -> String {
@@ -884,7 +886,7 @@ enum ChatListLoomRows {
             .string(badge),
             .bool(item.readCounters?.isMuted == true),
             .bool(channel?.flags.contains(.hasActiveVoiceChat) == true),
-            .bool(peer.canSendMessage(false, threadData: thread?.data)),
+            .bool(peer.canSendAnyMessage(threadData: thread?.data)),
             .bool(!isTopic || channel?.hasPermission(.manageTopics) == true),
             .bool(canPreview),
             .string(chatType),

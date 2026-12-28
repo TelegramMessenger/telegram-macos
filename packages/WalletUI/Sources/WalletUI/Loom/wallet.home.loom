@@ -212,7 +212,7 @@ func menuItems(menu) = menu == nil ? [] :
     + (any(connections.items ?? [], item => item.connected) ? [["title": l10n("Wallet.Controller.ConnectedApps"), "id": "apps", "icon": "menu_apps"]] : [])
     + [["separator": true], ["title": l10n("Wallet.Controller.HowItWorks"), "id": "info", "icon": "menu_show_info"]]
 
-on rightButton() { ui.menu("menuPicked", menuItems(home)) }
+on rightButton() { ui.menu("menuPicked", menuItems(home), "", ["glassAnchor": "modal.right"]) }
 
 on connectionsClosed(notice) {
     if notice != nil { after(0.3) { ui.toast(notice, "") } }

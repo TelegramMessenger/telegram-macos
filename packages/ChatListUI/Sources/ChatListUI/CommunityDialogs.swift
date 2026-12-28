@@ -100,7 +100,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                 let messages = preview?.messages ?? []
                 let rendered = peer._asPeer()
                 let sender = messages.first.flatMap { ChatListMessageSender.previewSender($0, in: rendered) }
-                let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.readCounters.isMuted == true, context: context)
+                let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.isMuted == true, context: context)
                 return fields.merging([
                     "sender": sender.map { .string($0.peer.displayTitle) } ?? .null, "senderIsMe": .bool(sender?.peer.id == context.peerId),
                     "mention": .bool((preview?.unseen.mentionCount ?? 0) > 0), "reaction": .bool((preview?.unseen.reactionCount ?? 0) > 0), "poll": .bool((preview?.unseen.pollVoteCount ?? 0) > 0),
@@ -109,7 +109,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                     "members": .int(Int(snapshot.memberCounts[peer.id] ?? 0)), "previewCount": .int(messages.count),
                     "timestamps": .list(messages.map { .int(Int($0.timestamp)) }),
                     "unread": .int(Int(preview?.readCounters.count ?? 0)), "markedUnread": .bool(preview?.readCounters.markedUnread == true),
-                    "badgeMuted": .bool(preview?.readCounters.isMuted == true), "activity": activity.record, "typing": .string(activity.key)
+                    "badgeMuted": .bool(preview?.isMuted == true), "activity": activity.record, "typing": .string(activity.key)
                 ])
             }
             let community = snapshot.community, links = snapshot.cachedData?.linkedPeers ?? []
@@ -258,7 +258,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             requests.add((menu |> deliverOnMainQueue).start(next: show))
         } else {
             let preview = snapshot?.previews[peerId]
-            let item = ChatListRowItem(view.bounds.size, context: context, stableId: .chatId(.chatList(peer.id), peer.id, -1), mode: .chat, messages: preview?.messages ?? [], readState: preview?.readCounters, renderedPeer: EngineRenderedPeer(peer: peer))
+            let item = ChatListRowItem(view.bounds.size, context: context, stableId: .chatId(.chatList(peer.id), peer.id, -1), mode: .chat, messages: preview?.messages ?? [], readState: preview?.readCounters, renderedPeer: EngineRenderedPeer(peer: peer), isMuted: preview?.isMuted == true)
             requests.add((item.loomMenu() |> take(1) |> deliverOnMainQueue).start(next: show))
         }
     }

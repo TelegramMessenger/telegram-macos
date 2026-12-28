@@ -73,6 +73,12 @@ private func shareDeliverBatch(context: any AccountContextProtocol, origin baseO
     }
 }
 
+private func copyToPasteboard(_ link: String?) -> Bool {
+    guard let link, !link.isEmpty else { return false }
+    Platform.current.pasteboard.copy(link)
+    return true
+}
+
 func shareLinkText(_ link: String, comment: ChatTextInputState?) -> ChatTextInputState {
     let comment = comment ?? ChatTextInputState(), offset = link.utf16.count + 1
     return ChatTextInputState(inputText: comment.inputText.isEmpty ? link : "\(link)\n\(comment.inputText)", selectionRange: 0 ..< 0, attributes: comment.attributes.map { $0.updateRange($0.range.lowerBound + offset ..< $0.range.upperBound + offset) })
@@ -217,7 +223,7 @@ public class ShareLinkObject: ShareDeliveryObject {
 
     public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { true }
-    public override func shareLink() { Platform.current.pasteboard.copy(link) }
+    public override func shareLink() -> Signal<Bool, NoError> { .single(copyToPasteboard(link)) }
     override func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 1 }
 
     override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
@@ -286,7 +292,6 @@ public class ShareMessageObject: ShareDeliveryObject {
     private let message: Message
     public let link: String?
     public var onCopyLink: (() -> Void)?
-    private let exportLinkDisposable = MetaDisposable()
     public override var messagesCount: Int { messageIds.count }
     public override var hasLink: Bool { link != nil }
     public init(_ context: any AccountContextProtocol, _ message: Message, _ groupMessages: [Message] = []) {
@@ -299,14 +304,14 @@ public class ShareMessageObject: ShareDeliveryObject {
         super.init(context)
     }
 
-    public override func shareLink() {
-        guard let link else { return }
-        exportLinkDisposable.set(context.engine.messages.exportMessageLink(peerId: messageIds[0].peerId, messageId: messageIds[0]).start(next: { [weak self] valueLink in
-            Platform.current.pasteboard.copy(valueLink ?? link)
+    public override func shareLink() -> Signal<Bool, NoError> {
+        guard let link else { return .single(false) }
+        return context.engine.messages.exportMessageLink(peerId: messageIds[0].peerId, messageId: messageIds[0]) |> take(1) |> deliverOnMainQueue |> map { [weak self] valueLink in
+            guard copyToPasteboard(valueLink ?? link) else { return false }
             self?.onCopyLink?()
-        }))
+            return true
+        }
     }
-    deinit { exportLinkDisposable.dispose() }
 
     override var analyticsRestrictedPeerIds: [PeerId] { [message.id.peerId] + messageIds.map(\.peerId) }
     override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
@@ -350,7 +355,7 @@ public final class ShareImageObject: ShareDeliveryObject {
 
     public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { link?.isEmpty == false }
-    public override func shareLink() { if let link, !link.isEmpty { Platform.current.pasteboard.copy(link) } }
+    public override func shareLink() -> Signal<Bool, NoError> { .single(copyToPasteboard(link)) }
 
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
         guard !excludePeerIds.contains(peer.id), peer.id.namespace != Namespaces.Peer.SecretChat else { return false }
@@ -401,26 +406,25 @@ public class ShareStoryObject: ShareObject {
     public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { _hasLink }
 
-    public override func shareLink() {
-        guard _hasLink else { return }
-        _ = (context.engine.messages.exportStoryLink(peerId: storyId.peerId, id: storyId.id) |> deliverOnMainQueue).start(next: { if let link = $0 { Platform.current.pasteboard.copy(link) } })
+    public override func shareLink() -> Signal<Bool, NoError> {
+        guard _hasLink else { return .single(false) }
+        return context.engine.messages.exportStoryLink(peerId: storyId.peerId, id: storyId.id) |> take(1) |> deliverOnMainQueue |> map(copyToPasteboard)
     }
 
     public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
         let context = self.context, date = self.scheduleDate, repeatPeriod = self.scheduleRepeatPeriod, withoutSound = self.withoutSound, threadIds = self.threadIds, media = self.media
         if peerIds.contains(where: { $0.id._internalGetInt64Value() == 1000 && $0.namespace._internalGetInt32Value() == 7 }) { repostAction() }
         let targetPeerIds = peerIds.filter { $0.id._internalGetInt64Value() != 1000 && $0.namespace._internalGetInt32Value() != 7 }
-        let signals = targetPeerIds.map { peerId -> Signal<[MessageId?], NoError> in
+        return shareDeliverBatch(context: context, origin: shareAnalyticsContext(context, inherited: nil, restricting: targetPeerIds), peerIds: targetPeerIds) { _, peerId in
             let resolvedThreadId = threadIds[peerId] ?? threadId
             let extraAttributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
             return context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer in
                 let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer.isMonoForum)
                 let forward = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: sendPaidMessageStars[peerId])
                 let caption = peer.canSendMessage() ? enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: comment, baseAttributes: extraAttributes, replyTo: replyId) : nil
-                return caption.map { $0 |> then(forward) } ?? forward
+                return combineLatest(optionalCommentPart(caption), shareEnqueuePart(forward)) |> take(1) |> map { ShareRecipientDelivery(peerId: peerId, comment: $0, content: $1) }
             }
-        }
-        return combineLatest(signals) |> castError(String.self) |> ignoreValues
+        } |> ignoreValues
     }
 
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
@@ -551,8 +555,9 @@ public final class ForwardMessagesObject: ShareObject, ChatHistoryForwardMessage
         }
         if !peerIds.isEmpty { chosen?(true) }
         clearChatSelection(context.bindings.rootNavigation())
-        let signals = peerIds.map { self.forward(messageIds, with: comment, to: $0, threadId: threadIds[$0] ?? threadId, paidStars: sendPaidMessageStars[$0], options: options, origin: analyticsContext) }
-        return combineLatest(signals) |> castError(String.self) |> map { _ in .completionUnknown }
+        return shareDeliverBatch(context: context, origin: analyticsContext, peerIds: peerIds) { _, peerId in
+            self.forward(messageIds, with: comment, to: peerId, threadId: self.threadIds[peerId] ?? threadId, paidStars: sendPaidMessageStars[peerId], options: options, origin: analyticsContext)
+        } |> map { _ in .completionUnknown }
     }
 }
 

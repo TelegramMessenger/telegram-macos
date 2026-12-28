@@ -18,6 +18,7 @@ import TelegramMedia
 
 enum DevInspector {
     private static let enabledKey = "DevInspectorEnabled"
+    fileprivate static let stressEnabled = ApiEnvironment.isolatedTestProfile != nil && ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil
     private static let inputKey = "DevInspectorAllowInput"
     private static var server: DevInspectorServer?
     private static let peerDisposable = MetaDisposable()
@@ -71,13 +72,14 @@ enum DevInspector {
     private static var context: AccountContext? { appDelegate?.currentContext }
 
     private static func perform(_ request: DevInspectorRequest, _ reply: @escaping (Data) -> Void) throws {
+        var response: [String: Any] = [:]
         switch request.command {
         case .ping:
-            reply(DevInspectorResponse.ok(["pid": Int(getpid()), "input": UserDefaults.standard.bool(forKey: inputKey)]))
+            response = ["pid": Int(getpid()), "input": UserDefaults.standard.bool(forKey: inputKey)]
         case .windows:
-            reply(DevInspectorResponse.ok(["windows": visibleWindows().map(describe)]))
+            response = ["windows": visibleWindows().map(describe)]
         case .screens:
-            reply(DevInspectorResponse.ok(screens()))
+            response = screens()
         case .record_start, .record_stop, .replay, .step:
             try refuseHidden()
             guard DeveloperLoomTools.recordingEnabled,
@@ -88,53 +90,47 @@ enum DevInspector {
             args["mode"] = "live"
             let result = LoomAgentScreens.call("loom_" + request.command.rawValue, args)
             if let error = result["error"] as? String { throw DevInspectorError("recording", error) }
-            reply(DevInspectorResponse.ok(result))
+            response = result
         case .tree:
-            reply(DevInspectorResponse.ok(try tree(request)))
+            response = try tree(request)
         case .shot:
-            reply(DevInspectorResponse.ok(try shot(request)))
+            response = try shot(request)
         case .open:
             try open(request)
-            reply(DevInspectorResponse.ok())
         case .back:
             let window = try target(request)
             if let window = window as? Window, let modal = LoomModals.controllers(in: window).last { modal.close() } else if let context {
                 context.bindings.rootNavigation().back()
             }
-            reply(DevInspectorResponse.ok())
         case .close:
             guard let window = try target(request) as? Window, let modal = LoomModals.controllers(in: window).last else { throw DevInspectorError.notFound("A modal") }
             modal.close()
-            reply(DevInspectorResponse.ok())
         case .wait:
-            try wait(request, reply)
+            return try wait(request, reply)
         case .click:
             try click(request)
-            reply(DevInspectorResponse.ok())
         case .key:
             let window = try target(request)
             guard let name = request.string("key") else { throw DevInspectorError.badArgument("key") }
             try postKey(name, window: window)
-            reply(DevInspectorResponse.ok())
         case .type:
             let window = try target(request)
             guard let text = request.string("text") else { throw DevInspectorError.badArgument("text") }
-            for character in text { postCharacter(String(character), window: window) }
-            reply(DevInspectorResponse.ok())
+            postText(text, window: window)
         case .scroll:
             try scroll(request)
-            reply(DevInspectorResponse.ok())
         case .fling:
-            try fling(request, reply)
+            return try fling(request, reply)
         case .mock:
-            reply(DevInspectorResponse.ok(try Mockups.perform(request)))
+            response = try Mockups.perform(request)
         case .stubs:
             let limit = max(1, min(request.int("limit") ?? 50, LoomLiveStubs.historyLimit))
-            reply(DevInspectorResponse.ok([
+            response = [
                 "stubs": (LoomLiveStubs.shared?.events ?? []).suffix(limit).map(\.json),
                 "declarationsChanged": LoomLiveRegistry.shared?.declarationsChanged ?? false
-            ]))
+            ]
         }
+        reply(DevInspectorResponse.ok(response))
     }
 
     private static func visibleWindows() -> [NSWindow] {
@@ -246,7 +242,7 @@ enum DevInspector {
         return nil
     }
 
-    private static func capture(_ window: NSWindow) -> CGImage? {
+    fileprivate static func capture(_ window: NSWindow) -> CGImage? {
         if LoomHeadless.enabled { return LoomHeadless.image(of: window) }
         guard let id = CGWindowID(exactly: window.windowNumber), id != 0 else { return nil }
         return CGWindowListCreateImage(.null, .optionIncludingWindow, id, .boundsIgnoreFraming)
@@ -415,12 +411,13 @@ enum DevInspector {
         func clamped(_ key: String, _ fallback: Double, _ range: ClosedRange<Double>) -> Double {
             min(max(request.double(key) ?? fallback, range.lowerBound), range.upperBound)
         }
+        let mode = stressEnabled ? request.string("probe") : nil
         let shape = DevInspectorFling.Shape(
-            velocity: clamped("velocity", 8000, 100 ... 60000) * (direction == "up" ? 1 : -1),
+            velocity: mode == "stress-rest" ? 0 : clamped("velocity", 8000, 100 ... 60000) * (direction == "up" ? 1 : -1),
             finger: clamped("finger", 80, 16 ... 1000) / 1000,
             hz: clamped("hz", 120, 30 ... 240),
             decayPerMs: clamped("decay", 0.9967, 0.98 ... 0.9999),
-            stopVelocity: clamped("stop", 30, 1 ... 2000)
+            stopVelocity: clamped("stop", 30, 1 ... 2000), turn: mode == "stress-turn"
         )
         let sampler = request.bool("sample") ? DevInspectorScrollSampler(window: window, location: location, probe: request.string("probe")) : nil
         let fling = DevInspectorFling(shape: shape, window: window, location: location, sampler: sampler, settle: clamped("settle", 700, 0 ... 5000) / 1000, refuse: hiddenChatOnScreen, reply: reply)
@@ -488,11 +485,13 @@ enum DevInspector {
         }
     }
 
-    private static func postCharacter(_ character: String, window: NSWindow) {
-        let lower = character.lowercased()
-        let shifted = lower != character
-        let text = character == "\n" ? "\r" : character
-        post(code: lower.count == 1 ? characterKeys[Character(lower)] ?? 0 : 0, characters: text, ignoring: lower == "\n" ? "\r" : lower, flags: shifted ? .shift : [], window: window)
+    fileprivate static func postText(_ text: String, window: NSWindow) {
+        for character in text {
+            let value = character == "\n" ? "\r" : String(character)
+            let lower = value.lowercased()
+            let key = lower.count == 1 ? characterKeys[Character(lower)] ?? 0 : 0
+            post(code: key, characters: value, ignoring: lower, flags: lower != value ? .shift : [], window: window)
+        }
     }
 
     private static func post(code: UInt16, characters: String, ignoring: String, flags: NSEvent.ModifierFlags, window: NSWindow) {
@@ -510,6 +509,7 @@ private final class DevInspectorFling {
         let hz: Double
         let decayPerMs: Double
         let stopVelocity: Double
+        let turn: Bool
     }
 
     struct Step {
@@ -541,7 +541,7 @@ private final class DevInspectorFling {
 
     init(shape: Shape, window: NSWindow, location: NSPoint, sampler: DevInspectorScrollSampler?, settle: Double, refuse: @escaping () -> Bool, reply: @escaping (Data) -> Void) {
         self.shape = shape
-        self.steps = DevInspectorFling.steps(shape)
+        steps = DevInspectorFling.steps(shape)
         self.window = window
         self.location = location
         self.sampler = sampler
@@ -577,7 +577,10 @@ private final class DevInspectorFling {
             steps.append(Step(time: ended + s, dy: Int32(sign * dy), phase: 0, momentum: j == 1 ? 1 : 2))
         }
         steps.append(Step(time: ended + Double(j + 1) * dt, dy: 0, phase: 0, momentum: 3))
-        return steps
+        guard shape.turn else { return steps }
+        let turn = shape.finger + 0.14
+        let back = steps.map { Step(time: turn + $0.time, dy: -$0.dy, phase: $0.phase, momentum: $0.momentum) }
+        return Array(steps.prefix(while: { $0.time < turn })) + back
     }
 
     func begin(after delay: Double) {
@@ -599,7 +602,8 @@ private final class DevInspectorFling {
             return
         }
         let now = CACurrentMediaTime()
-        while index < steps.count, start + steps[index].time <= now + 0.0005 {
+        let inputTime = sampler?.captureStep.map { start + $0 } ?? now
+        while index < steps.count, start + steps[index].time <= inputTime + 0.0005 {
             let step = steps[index]
             let time = start + step.time
             index += 1
@@ -643,6 +647,7 @@ private final class DevInspectorFling {
             "log": events,
         ]
         if let sampler {
+            sampler.finishCapture()
             body["viewport"] = sampler.viewport
             body["samples"] = sampler.samples
         }
@@ -651,6 +656,13 @@ private final class DevInspectorFling {
 }
 
 private final class DevInspectorScrollSampler {
+    private let stress: Bool
+    private let frames: URL?
+    private let frameWriter = DispatchQueue(label: "stress.frames")
+    private let frameCapacity = DispatchSemaphore(value: 3)
+    private let resize: Bool
+    private var typing = 0
+    private var originalSize: CGSize?
     private weak var view: LoomView?
     private weak var scroll: (any LoomScrollMetrics)?
     private weak var content: CALayer?
@@ -665,14 +677,24 @@ private final class DevInspectorScrollSampler {
 
     init?(window: NSWindow, location: NSPoint, probe: String?) {
         guard let contentView = window.contentView else { return nil }
-        let views = DevInspectorTree.loomViews(in: contentView).filter { $0.firstScroll() != nil && $0.convert($0.bounds, to: nil).contains(location) }
-        guard let view = views.last, let scroll = view.firstScroll(), let content = view.scrollContentLayers(of: scroll).first else { return nil }
+        let environment = ProcessInfo.processInfo.environment
+        stress = DevInspector.stressEnabled && probe?.hasPrefix("stress-") == true
+        let views = DevInspectorTree.loomViews(in: contentView).filter { $0.convert($0.bounds, to: nil).contains(location) }
+        let scrolling = views.last { $0.firstScroll() != nil }
+        let history = stress ? views.last { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil } : nil
+        guard let view = history ?? scrolling else { return nil }
+        let scroll = view.firstScroll()
+        let content = scroll.flatMap { view.scrollContentLayers(of: $0).first }
+        guard content != nil || stress && LoomHeadless.enabled else { return nil }
         self.view = view
         self.scroll = scroll
         self.content = content
         self.root = contentView.layer
-        self.probe = probe
-        if let frame = DevInspectorScrollSampler.frame(content.superlayer) {
+        self.probe = stress ? nil : probe
+        resize = stress && probe == "stress-resize"
+        if stress && probe == "stress-input" { typing = 5 }
+        frames = stress ? environment["TG_OFFLINE_SEED_STRESS_FRAMES"].map { URL(fileURLWithPath: $0, isDirectory: true) } : nil
+        if let frame = DevInspectorScrollSampler.frame(content?.superlayer) {
             viewport = [frame.minX, frame.minY, frame.width, frame.height].map { Double($0) }
         }
     }
@@ -719,7 +741,78 @@ private final class DevInspectorScrollSampler {
         return false
     }
 
+    var captureStep: Double? {
+        frames != nil && LoomHeadless.enabled ? Double(samples.count) / 10 : nil
+    }
+
+    private func resizeWindow(_ size: CGSize) {
+        guard let window = view?.window else { return }
+        if LoomHeadless.enabled { (window as? AppWindow)?.headlessFrame.size = size }
+        window.setContentSize(size)
+    }
+
+    func finishCapture() {
+        if let originalSize { resizeWindow(originalSize) }
+        frameWriter.sync {}
+    }
+
+    private func stressFrame(_ now: CFTimeInterval) -> [String: Any] {
+        guard let view, let window = view.window, let history = view.enclosingChatHistoryModel else { return [:] }
+        let origin = DevInspectorTree.windowRect(view.bounds, in: view)
+        let top = origin.minY + window.frame.height - (window.contentView?.bounds.height ?? window.frame.height)
+        let counters = view.renderCounters
+        var tiles: [[Any]] = []
+        let rows: [[Any]] = history.visibleItems().compactMap { item, y, _ in
+            guard let row = item as? any ChatHistoryMessageRow, let message = row.firstMessage else { return nil }
+            if frames == nil { return [message.id.id, (row.lastMessage ?? message).id.id] }
+            for (tile, rect) in row.debugVisualTiles {
+                let hidden = tile.attributes.contains { $0 is MediaSpoilerMessageAttribute }
+                tiles.append([tile.id.id, y, item.height, rect.minX, rect.minY, rect.width, rect.height, hidden])
+            }
+            let bubble = row.drawnBubbleFrame(rowWidth: view.bounds.width)
+            return [message.id.id, y, item.height, bubble.minX, bubble.minY, bubble.width, bubble.height]
+        }
+        var result: [String: Any] = [
+            "bounds": [origin.minX, top, origin.width, origin.height, window.frame.width, window.frame.height],
+            "rows": rows, "headless": LoomHeadless.enabled, "offset": history.documentOffset.y,
+            "loom": ["renders": view.renderPasses, "layout": view.layoutMeasures, "walked": counters.walked, "painted": counters.painted,
+                     "motion": counters.motionPainted, "moved": counters.moved, "flat": counters.flatPainted, "text": counters.textRasterized]
+        ]
+        if let frames, let image = DevInspector.capture(window) {
+            let name = "\(Int64(now * 1000000)).jpg"
+            result["image"] = name
+            if let captureStep { result["inputTime"] = captureStep }
+            result["pins"] = history.debugHistoryPins.map { id, message, y, anchor -> [Any] in [id, message, y, anchor] }
+            result["tiles"] = tiles
+            frameCapacity.wait()
+            frameWriter.async { [frameCapacity] in
+                defer { frameCapacity.signal() }
+                autoreleasepool {
+                    let data = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.91])
+                    try? data?.write(to: frames.appendingPathComponent(name))
+                }
+            }
+        }
+        if typing > 0, samples.count % 2 == 1 {
+            typing -= 1
+            DevInspector.postText(ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_DRAFT"] ?? "", window: window)
+        }
+        if resize, samples.count < 90, samples.count % 3 == 0 {
+            let size = originalSize ?? window.contentView?.bounds.size ?? window.frame.size
+            originalSize = size
+            let step = captureStep == nil ? 3 : 9
+            resizeWindow(CGSize(width: size.width + CGFloat(min(samples.count, 90 - samples.count) * step), height: size.height))
+        }
+        return result
+    }
+
     func sample(at now: CFTimeInterval) {
+        let time = ((now - LoomTraceClock.origin) * 10000).rounded() / 10000
+        if stress, LoomHeadless.enabled, let view, let history = view.enclosingChatHistoryModel {
+            let offset = history.documentOffset.y
+            samples.append([time, offset, offset, history.documentHeight, [], [], 0, view.frameClockDivisor, stressFrame(now)])
+            return
+        }
         guard let content, let scroll, let view = DevInspectorScrollSampler.frame(content.superlayer) else { return }
         var rows: [[Any]] = []
         for layer in content.sublayers ?? [] {
@@ -744,7 +837,9 @@ private final class DevInspectorScrollSampler {
         let stale = presentation != nil && presentation === presented
         presented = presentation
         let shown = -(presentation?.position.y ?? content.position.y)
-        samples.append([((now - LoomTraceClock.origin) * 10000).rounded() / 10000, DevInspectorScrollSampler.rounded(scroll.scrollOffset.y), DevInspectorScrollSampler.rounded(shown), DevInspectorScrollSampler.rounded(scroll.contentSize.height), rows, probed, stale ? 1 : 0, self.view?.frameClockDivisor ?? 0])
+        var sample: [Any] = [time, DevInspectorScrollSampler.rounded(scroll.scrollOffset.y), DevInspectorScrollSampler.rounded(shown), DevInspectorScrollSampler.rounded(scroll.contentSize.height), rows, probed, stale ? 1 : 0, self.view?.frameClockDivisor ?? 0]
+        if stress { sample.append(stressFrame(now)) }
+        samples.append(sample)
     }
 }
 #endif

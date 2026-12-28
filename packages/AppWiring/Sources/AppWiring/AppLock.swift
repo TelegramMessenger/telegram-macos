@@ -128,6 +128,7 @@ public final class AppLock {
         if #available(macOS 10.15, *) { PasscodeSession.setApplicationAvailable(!value.isPasscodeLocked) }
         changes.set(value)
         deferral.updateLocked(value.isPasscodeLocked)
+        LoomToast.isLocked = value.isPasscodeLocked
     }
 
     private func lockWindows(useTouchId: Bool) -> Signal<Bool, NoError> {

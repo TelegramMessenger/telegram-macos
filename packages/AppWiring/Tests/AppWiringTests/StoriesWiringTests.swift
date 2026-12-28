@@ -65,13 +65,14 @@ final class StoriesWiringTests: WiringTestCase {
         stops.forEach { $0() }
     }
 
-    private func storyPost(_ server: PendingPageServer) throws -> StoryPostMedia {
+    private func storyPost(_ server: PendingPageServer, _ story: EngineStoryItem? = nil) throws -> StoryPostMedia {
         let context = try account(server: server), people = (1...4).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
         _ = context.account.postbox.transaction {
             $0.updatePeersInternal(people, update: { $1 })
             $0.replaceContactPeerIds(Set(people.map(\.id)))
         }.start()
-        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: .upload(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), EnginePeer(people[0])))
+        let settings = story.map { StoryPrivacyReason.settings(StoryContentItem(position: nil, dayCounters: nil, peer: nil, storyItem: $0, itemPeer: nil)) }
+        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: settings ?? .upload(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), EnginePeer(people[0])))
         addTeardownBlock { post.close() }
         return post
     }
@@ -105,6 +106,53 @@ final class StoriesWiringTests: WiringTestCase {
         try write(.saveAudience, ["blocked", ["1", "4"]], [1, 2, 3])
         let expected = Api.functions.contacts.setBlocked(flags: 1, id: [Int64(1), 3, 4].map { .inputPeerUser(.init(userId: $0, accessHash: $0)) }, limit: 3).1.makeData()
         waitUntil("Only the own changes are laid over the new list") { server.pending.with { $0.contains { $0.payload == expected } } }
+    }
+
+    func testTheAudienceOfAStoryKeepsWhatAnotherDeviceChanged() throws {
+        let server = PendingPageServer("getStoriesByID", "editStory")
+        let post = try storyPost(server, makeVideoStoryItem(peerId: PeerId(1), id: 7, duration: 1, timestamp: 1).storyItem)
+        var answers: [[Value]] = []
+        func press(_ selected: String, _ excluded: [Value], _ now: [Api.PrivacyRule]? = nil) throws {
+            let audiences: Value = ["everyone": .list(excluded), "contacts": [], "friends": [], "selected": []]
+            let submission: Value = ["sendAs": "", "selected": .string(selected), "audiences": audiences, "screenshots": true, "pin": true]
+            post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [submission, "", [], 24, []])), call: LoomCall(trust: .app, token: nil) { answers.append([.string($0)] + $1) })
+            guard let now else { return }
+            waitUntil("The story is asked for") { server.requestCount == 1 }
+            let item = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: now, views: nil, sentReaction: nil, albums: nil, music: nil))
+            let stories = Api.stories.Stories.stories(.init(flags: 0, count: 1, stories: [item], pinnedToTop: nil, chats: [], users: []))
+            server.pending.swap([]).first?.completed(.success(NetworkEngineResponse(result: BoxedMessage(stories), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
+        }
+        func sends(_ rules: [Api.InputPrivacyRule]) {
+            let expected = Api.functions.stories.editStory(flags: 1 << 2, peer: .inputPeerSelf, id: 7, media: nil, mediaAreas: nil, caption: nil, entities: nil, privacyRules: rules, music: nil).1.makeData()
+            waitUntil("The audience is sent") { server.pending.with { $0.map(\.payload) == [expected] } }
+            server.refuse("STORY_NOT_MODIFIED")
+            waitUntil("The page hears it") { answers.last == ["submitted", "ok"] }
+        }
+        func excluding(_ ids: Int64...) -> [Api.InputPrivacyRule] {
+            [.inputPrivacyValueDisallowUsers(.init(users: ids.map { .inputUser(.init(userId: $0, accessHash: $0)) })), .inputPrivacyValueAllowAll]
+        }
+        try press("everyone", [])
+        waitUntil("Nothing was changed here") { answers == [["submitted", "same"]] }
+        XCTAssertEqual(server.requestCount, 0)
+        try press("everyone", ["1"], [.privacyValueDisallowUsers(.init(users: [2])), .privacyValueAllowAll])
+        sends(excluding(2, 1))
+        try press("friends", ["1"], [.privacyValueAllowAll])
+        sends([.inputPrivacyValueAllowCloseFriends])
+        try press("everyone", ["1"], [.privacyValueAllowCloseFriends])
+        waitUntil("The page shows the audience of the server") { answers.last == ["submitted", "changed", ["base": "friends", "peers": []]] }
+        XCTAssertEqual(server.requestCount, 0)
+        try press("friends", ["1"])
+        waitUntil("The shown audience is left alone") { answers.last == ["submitted", "same"] }
+        try press("contacts", ["1"], [.privacyValueAllowAll])
+        waitUntil("Both chose another kind") { answers.last == ["submitted", "changed", ["base": "everyone", "peers": []]] }
+        XCTAssertEqual(server.requestCount, 0)
+        try press("everyone", ["1"], [.privacyValueAllowAll])
+        sends(excluding(1))
+        try press("everyone", ["1"])
+        waitUntil("The story is asked for") { server.requestCount == 1 }
+        server.refuse("PEER_ID_INVALID")
+        waitUntil("The page hears that it failed") { answers.last == ["submitted", "failed"] }
+        XCTAssertEqual(server.requestCount, 0)
     }
 
     private func makeVideoStoryItem(peerId: PeerId, id: Int32, duration: Double, timestamp: Int32) -> StoryListContextState.Item {

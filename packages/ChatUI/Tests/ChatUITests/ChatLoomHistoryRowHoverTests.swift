@@ -39,15 +39,13 @@ final class ChatLoomHistoryRowHoverTests: XCTestCase {
         let hoverView = try ChatDrawnHistoryScene.open(shareKey: 2, count: 2)
         func hoverTarget(_ id: String) throws -> Element {
             let row = try XCTUnwrap(hoverView.element(id: id))
-            var found: Element? = row.style.onHover != nil ? row : nil
-            row.forEachDescendant { if found == nil, $0.style.onHover != nil { found = $0 } }
-            return try XCTUnwrap(found)
+            return try XCTUnwrap(hoverView.elements(in: row.style.id, where: { $0.style.onHover != nil }, limit: 1).first)
         }
         let noShare = try hoverTarget("m1"), share = try hoverTarget("m2")
         hoverView.runtime.perform(action: try XCTUnwrap(noShare.style.onHover), on: noShare, arguments: [.bool(true)])
-        XCTAssertTrue(hoverView.runtime.value(of: "chromeHover") == .int(-1) && hoverView.runtime.flush().changed.isEmpty)
+        XCTAssertTrue(hoverView.runtime.value(of: "chromeHover") == .int(-1) && !hoverView.runtime.hasPendingChanges && !hoverView.hasPendingUpdate)
         hoverView.runtime.perform(action: try XCTUnwrap(share.style.onHover), on: share, arguments: [.bool(true)])
-        XCTAssertTrue(hoverView.runtime.value(of: "chromeHover") == .int(2) && !hoverView.runtime.flush().changed.isEmpty)
+        XCTAssertTrue(hoverView.runtime.value(of: "chromeHover") == .int(2) && hoverView.runtime.hasPendingChanges && hoverView.hasPendingUpdate)
         hoverView.runtime.perform(action: try XCTUnwrap(share.style.onHover), on: share, arguments: [.bool(false)])
         XCTAssertEqual(hoverView.runtime.value(of: "chromeHover"), .int(-1))
     }

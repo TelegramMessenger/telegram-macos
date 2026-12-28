@@ -17,6 +17,7 @@ static const SIZE_T memory_limit = (SIZE_T)1 << 30;
 static const DWORD memory_check_interval = 250;
 static const JOBOBJECTINFOCLASS job_memory_information = JobObjectReserved11Information;
 static const wchar_t channel_variable[] = L"TG_ISOLATED_CHANNEL";
+enum { path_capacity = 1024 };
 
 typedef struct {
     SIZE_T private_bytes;
@@ -119,15 +120,56 @@ static void share_file(wchar_t *path, DWORD rights, DWORD inheritance) {
     LocalFree(descriptor);
 }
 
+static void share_files(wchar_t *path, size_t folder, const wchar_t *pattern, DWORD rights, DWORD inheritance) {
+    WIN32_FIND_DATAW found;
+    size_t length = wcslen(pattern) + 1;
+    if (folder + length > path_capacity) return;
+    wmemcpy(path + folder, pattern, length);
+    HANDLE search = FindFirstFileW(path, &found);
+    if (search == INVALID_HANDLE_VALUE) return;
+    do {
+        length = wcslen(found.cFileName) + 1;
+        BOOL is_folder = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT || folder + length > path_capacity) continue;
+        if (is_folder && (!inheritance || !wcscmp(found.cFileName, L".") || !wcscmp(found.cFileName, L".."))) continue;
+        wmemcpy(path + folder, found.cFileName, length);
+        share_file(path, rights, is_folder ? inheritance : NO_INHERITANCE);
+        if (!is_folder) continue;
+        path[folder + length - 1] = L'\\';
+        share_files(path, folder + length, pattern, rights, inheritance);
+    } while (FindNextFileW(search, &found));
+    FindClose(search);
+}
+
+static void share_files_once(const wchar_t *folder) {
+    typedef struct searched { struct searched *next; wchar_t path[path_capacity]; } searched;
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static searched *folders;
+    wchar_t path[path_capacity];
+    int length = swprintf(path, path_capacity, L"%ls\\", folder);
+    if (length <= 0) return;
+    AcquireSRWLockExclusive(&lock);
+    searched *known = folders;
+    while (known && wcscmp(known->path, path)) known = known->next;
+    if (!known) {
+        known = malloc(sizeof(*known));
+        if (known) {
+            known->next = folders;
+            wmemcpy(known->path, path, (size_t)length + 1);
+            folders = known;
+        }
+        share_files(path, (size_t)length, L"*", FILE_GENERIC_READ, SUB_CONTAINERS_AND_OBJECTS_INHERIT);
+    }
+    ReleaseSRWLockExclusive(&lock);
+}
+
 static void share_libraries(const wchar_t *program) {
     static SRWLOCK lock = SRWLOCK_INIT;
-    static wchar_t shared[1024];
-    wchar_t path[1024];
-    const size_t capacity = sizeof(path) / sizeof(*path);
-    WIN32_FIND_DATAW found;
+    static wchar_t shared[path_capacity];
+    wchar_t path[path_capacity];
     size_t folder = wcslen(program);
     while (folder && !wcschr(L"\\/", program[folder - 1])) folder--;
-    if (!folder || folder + 6 > capacity) return;
+    if (!folder || folder >= path_capacity) return;
     wmemcpy(path, program, folder);
     path[folder] = 0;
     AcquireSRWLockExclusive(&lock);
@@ -137,17 +179,7 @@ static void share_libraries(const wchar_t *program) {
     }
     wmemcpy(shared, path, folder + 1);
     share_file(path, FILE_READ_ATTRIBUTES | SYNCHRONIZE, NO_INHERITANCE);
-    wmemcpy(path + folder, L"*.dll", 6);
-    HANDLE search = FindFirstFileW(path, &found);
-    if (search != INVALID_HANDLE_VALUE) {
-        do {
-            size_t length = wcslen(found.cFileName) + 1;
-            if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
-            wmemcpy(path + folder, found.cFileName, length);
-            share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
-        } while (FindNextFileW(search, &found));
-        FindClose(search);
-    }
+    share_files(path, folder, L"*.dll", FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     ReleaseSRWLockExclusive(&lock);
 }
 
@@ -245,8 +277,11 @@ static wchar_t *wide_path(const char *path) {
 void isolated_process_share_file(const char *path) {
     wchar_t *file = wide_path(path);
     DWORD attributes = file ? GetFileAttributesW(file) : INVALID_FILE_ATTRIBUTES;
-    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
-        share_file(file, FILE_GENERIC_READ, attributes & FILE_ATTRIBUTE_DIRECTORY ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE);
+    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        BOOL is_folder = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        share_file(file, FILE_GENERIC_READ, is_folder ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE);
+        if (is_folder) share_files_once(file);
+    }
     free(file);
 }
 

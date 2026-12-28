@@ -21,7 +21,7 @@ public func openAppUpdate(_ context: any AccountContextProtocol) {
     #endif
 }
 
-final class ChatCompactUnsupportedItem: ChatHistoryMessageItem, ChatCompactActionRow {
+final class ChatCompactUnsupportedItem: ChatHistoryMessageItem, ChatCompactPassiveRow {
     static let verticalInset: CGFloat = 4
     private static let maxWidth: CGFloat = 420
 
@@ -83,14 +83,6 @@ final class ChatCompactUnsupportedItem: ChatHistoryMessageItem, ChatCompactActio
     static func updateLink(_ context: any AccountContextProtocol, color: PlatformColor, font: LoomFont) -> ChatTextSpans {
         let title = L.chat.unsupportedUpdate
         return ChatTextSpans(segments: [.init(title, link: inAppLink.callback(title, { _ in openAppUpdate(context) }))], color: color, font: font)
-    }
-
-    func allowsEdit(_ message: Message) -> Bool { false }
-    func allowsForward(_ message: Message) -> Bool { false }
-    func reactAction() -> Bool { false }
-
-    var historyRowActions: ChatHistoryRowActions {
-        compactActions(sending: false, isFailed: false, resend: { _ in })
     }
 
     override var accessibilityLabel: String? { layout.title }

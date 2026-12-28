@@ -82,7 +82,7 @@ extension PlatformVideoFrame {
         }
     }
 
-    var image: PlatformImage? { PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels()))) }
+    var image: PlatformImage? { PlatformPixelBuffer(width: width, height: height, framePixels: pixels())?.image }
 
     public func pixels(blueFirst: Bool = false) -> [UInt8] {
         let weights = MediaColorWeights(look)
@@ -122,6 +122,10 @@ extension PlatformVideoFrame {
     }
 
     public init?(_ image: PlatformImage, look: Look = Look()) {
+        if let buffer = image.storage as? PlatformPixelBuffer, let bytes = buffer.framePixels {
+            self.init(width: image.width, height: image.height, look: look, pixels: bytes)
+            return
+        }
         guard let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
         self.init(width: image.width, height: image.height, look: look, pixels: [UInt8](pixels.premultipliedRGBA))
     }

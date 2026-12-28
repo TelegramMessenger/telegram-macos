@@ -27,12 +27,13 @@ state revokeTarget = ""
 state revoking = ""
 state revoked = false
 state creating = false
+state created = false
 state submitted = nil
 state visible = true
 state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !creating && name + username + about + photo != ""
+func hasDraft() = !created && name + username + about + photo != ""
 func needsSlot() = options.requiresUsername && !revoked && count(options.channels) > 0
 func revocableChannels() = sortRevocableChannels(options.channels, linkPrefix)
 func hasValidation() = hasPublicNameValidation(username, validation)
@@ -68,6 +69,7 @@ on done() {
             bar = ["loading": true]
             try {
                 let peerId = await peers.createChannel(title, submitted.about, options.requiresUsername ? submitted.username : "")
+                created = true
                 if !visible { return }
                 if photo != "" { ui.publish([peerId, photo]) }
                 ui.done(peerId)

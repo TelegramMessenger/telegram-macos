@@ -171,7 +171,7 @@ on withoutAddress() { ui.toast(l10n("Wallet.RecipientController.UnknownError")) 
 
 on rightButton() {
     if data.canDeposit {
-        ui.menu("deposit", [["id": "deposit", "title": l10n("Wallet.RecipientController.DepositFunds"), "icon": "menu_plus"]])
+        ui.menu("deposit", [["id": "deposit", "title": l10n("Wallet.RecipientController.DepositFunds"), "icon": "menu_plus"]], "", ["glassAnchor": "modal.right"])
     }
 }
 on deposit(id) { navigate.walletReceive() }

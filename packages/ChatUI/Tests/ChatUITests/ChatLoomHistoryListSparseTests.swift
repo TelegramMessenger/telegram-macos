@@ -2,7 +2,8 @@ import ChatCore
 import ColorPalette
 import Foundation
 import HostedRows
-import LoomCompiler
+import InputDataUI
+import LoomTelegram
 import LoomCore
 import LoomUI
 import Postbox
@@ -24,13 +25,11 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
     }
 
     static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
-        var directory = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 3 { directory.deleteLastPathComponent() }
-        let document = try Document(data: try LoomScreenBuild.binary(at: directory.appendingPathComponent("Sources/ChatUI/Loom/\(name).loomb"), profile: .telegram), limits: .bundled)
+        let document = try LoomScreenSource.bundled(id: name, bundle: ChatUIResources.bundle).bundledDocument()
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
         let owner = ChatLoomDrawnRows(textOffset: 0, shape: .direct, options: .init(measures: false))
         var context = LoomUIContext(theme: theme, localize: localize)
-        context.libraries = context.libraries.merged(with: LoomLibraries.rowData(owner))
+        context.libraries = LoomLibraries(LoomTelegramLibraries.declarations).merged(with: LoomLibraries.rowData(owner))
         let view = LoomView(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
         view.structuralAnimation = 0
         view.renderMargins = (0, 0)
@@ -57,8 +56,8 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         UITestBootstrap.install()
         for theme in [LoomTheme.light, .dark] {
             let (list, view) = try Self.openEventLog(theme: theme)
-            let rows = try XCTUnwrap(view.runtime.lazyForEaches.first)
-            XCTAssertEqual(view.runtime.lazyIndex(of: .int(list.order[0]), in: rows), 2)
+            let row = try XCTUnwrap(view.renderedRows().first { $0.key == .int(list.order[0]) })
+            XCTAssertEqual(row.index, 2)
             XCTAssertGreaterThan(try XCTUnwrap(view.element(id: "body-123")).frame.height, 30)
             for _ in 0..<2 { view.runtime.handle("key", ["up"]) }
             XCTAssertEqual(view.runtime.value(of: "focusedLink"), "peer:9")

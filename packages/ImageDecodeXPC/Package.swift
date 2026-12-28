@@ -3,6 +3,7 @@ import PackageDescription
 import Foundation
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+let androidMedia = ProcessInfo.processInfo.environment["TELEGRAM_ANDROID_MEDIA_NATIVE"].flatMap { $0.isEmpty ? nil : $0 }
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
 
 let mac: TargetDependencyCondition = .when(platforms: [.macOS])
@@ -132,7 +133,7 @@ if portableOnly {
                     sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "PortableColorSpace", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
     ]
     package.targets = package.targets.filter { kept.contains($0.name) } + portableTargets
-    let ffmpeg = [processor].map { root.appendingPathComponent("core-xprojects/ffmpeg/build/" + $0).path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavcodec/avcodec.h") }
+    let ffmpeg = (androidMedia == nil ? [processor] : []).map { root.appendingPathComponent("core-xprojects/ffmpeg/build/" + $0).path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavcodec/avcodec.h") }
     let tiles: [Target.Dependency] = ffmpeg == nil ? [] : ["ImageDecodeHEIFTiles"]
     if let ffmpeg = ffmpeg {
         let libraries = ["avcodec", "avutil", "dav1d"].map { LinkerSetting.linkedLibrary($0) }, onLinux = [LinkerSetting.linkedLibrary("m", .when(platforms: [.linux]))], onWindows = [LinkerSetting.linkedLibrary("bcrypt", .when(platforms: [.windows]))]
@@ -148,20 +149,26 @@ if portableOnly {
     }
     #if os(Linux) || os(Windows)
     let media = root.appendingPathComponent("core-xprojects/loom-media/build").path
-    if ["libloom_media.a", "loom_media.lib"].contains(where: { FileManager.default.fileExists(atPath: media + "/" + $0) }) {
+    let mediaPath = androidMedia ?? (["libloom_media.a", "loom_media.lib"].contains { FileManager.default.fileExists(atPath: media + "/" + $0) } ? media : nil)
+    #else
+    let mediaPath = androidMedia
+    #endif
+    if let mediaPath = mediaPath {
         let process: Target.Dependency = .product(name: "IsolatedProcess", package: "PlatformIsolation")
         package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(name: "Svg", path: "../Svg"), .package(name: "DocumentXPC", path: "../DocumentXPC")]
-        package.products.append(.executable(name: "ImageDecodeService", targets: ["ImageDecodeService"]))
+        let imageService = "ImageDecodeService"
+        package.products.append(androidMedia == nil ? .executable(name: imageService, targets: [imageService]) : .library(name: imageService, type: .dynamic, targets: [imageService]))
+        let serviceParts: [Target.Dependency] = ["ImageDecodeCore", "ImageDecodeHEIF", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux, .windows])), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC"), .product(name: "DocumentPDF", package: "DocumentXPC", condition: .when(platforms: [.linux]))] + tiles
         package.targets += [
             .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])],
-                    linkerSettings: [.unsafeFlags(["-L" + media]), .linkedLibrary("loom_media")] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
-            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC"), .product(name: "DocumentPDF", package: "DocumentXPC", condition: .when(platforms: [.linux]))]),
-            .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]),
+                    linkerSettings: [.unsafeFlags(["-L" + mediaPath]), .linkedLibrary(androidMedia == nil ? "loom_media" : "telegram_rust")] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
+            androidMedia == nil ? .executableTarget(name: imageService, dependencies: serviceParts) : .target(name: imageService, dependencies: serviceParts, exclude: ["main.swift"]),
         ]
-        for (name, more) in [("ImageDecodeService", ["ImageDecodeHEIF"] + tiles), ("ImageDecodeProcessTests", tiles)] { package.targets.first { $0.name == name }?.dependencies += more }
+        if androidMedia == nil {
+            package.targets.append(.testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + tiles))
+        }
         #if os(Windows)
-        package.targets.first { $0.name == "ImageDecodeService" }?.dependencies.append(.product(name: "DocumentWindowsPDFNative", package: "DocumentXPC"))
+        package.targets.first { $0.name == "ImageDecodeService" }?.dependencies.append(.product(name: "DocumentWindowsPDFNative", package: "DocumentXPC", condition: .when(platforms: [.windows])))
         #endif
     }
-    #endif
 }

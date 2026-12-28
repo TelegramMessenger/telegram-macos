@@ -9,7 +9,7 @@ final class NewsFeedRulesTests: XCTestCase {
     }
 
     private func applied(_ left: [Entry], _ right: [Entry]) -> (result: [Entry], diff: NewsStableDiff<Entry>) {
-        let diff = newsStableDiff(left: left, right: right, id: { AnyHashable($0.id) })
+        let diff = newsChanges(left: left, right: right, scroll: .initial, preservesPrepends: false) { .album(peer: 0, key: Int64($0.id)) }.diff
         var result = left
         for index in diff.deleted.sorted(by: >) { result.remove(at: index) }
         for (index, entry) in diff.inserted { result.insert(entry, at: index) }

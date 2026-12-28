@@ -18,20 +18,25 @@ args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-root = crate.parents[1]
+revision = "2ef2dd67830af9cefc2ac66a2c2e626ec1cab1cc"
+
+
+def original(path):
+    return subprocess.check_output(["git", "show", f"{revision}:packages/{path}"], cwd=crate)
 
 
 def build_swift():
-    packages = root / "packages"
-    security = packages / "WebAppUI" / "Sources" / "MiniAppSecurity"
+    security = Path("WebAppUI/Sources/MiniAppSecurity")
     flags = ["-O", "-wmo", "-enable-testing", "-package-name", "mini", "-module-cache-path", out / "modules", "-I", out]
     swiftc = os.environ.get("SWIFTC", "swiftc")
 
     def module(name, files):
+        for path in files:
+            (out / path.name).write_bytes(original(path))
         subprocess.run([swiftc, *flags, "-parse-as-library", "-module-name", name, "-emit-module", "-emit-module-path", out / f"{name}.swiftmodule",
-                        "-emit-object", "-o", out / f"{name}.o", *files], check=True, cwd=out)
+                        "-emit-object", "-o", out / f"{name}.o", *(path.name for path in files)], check=True, cwd=out)
 
-    module("PlatformServices", [packages / "PlatformServices" / "Sources" / "PlatformServices" / "PlatformDownloadName.swift"])
+    module("PlatformServices", [Path("PlatformServices/Sources/PlatformServices/PlatformDownloadName.swift")])
     module("MiniAppSecurity", [security / f"{name}.swift" for name in ("MiniAppBridgeRules", "WebAppBridgeSecurity", "MiniAppMediaURLPolicy", "MiniAppEventReply", "MiniAppAnswer")])
     main = out / "main.swift"
     main.write_bytes(args.reference.read_bytes())
@@ -451,10 +456,10 @@ ALL = [*PAYLOAD_KINDS, "verifyBot", "tgLink", "fileName", "downloadKind", "sendD
 
 
 def recorded():
-    tests = root / "packages" / "WebAppUI" / "Tests" / "MiniAppSecurityTests"
+    tests = Path("WebAppUI") / "Tests" / "MiniAppSecurityTests"
     found = {}
     for name in ("MiniAppBridgeRulesTests", "MiniAppEventReplyTests", "MiniAppMediaURLPolicyTests", "WebAppSecurityTests"):
-        for match in re.finditer(r'(#+)"(.*?)"\1|"((?:[^"\\\n]|\\.)*)"', (tests / f"{name}.swift").read_text()):
+        for match in re.finditer(r'(#+)"(.*?)"\1|"((?:[^"\\\n]|\\.)*)"', original(tests / f"{name}.swift").decode()):
             if match[2] is not None:
                 found[match[2]] = None
             else:

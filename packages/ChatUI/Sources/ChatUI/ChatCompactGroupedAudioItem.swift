@@ -377,14 +377,8 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
         return chatMenuItems(for: selected ?? parent, entry: entry, textLayout: (menuCaption(for: selected), nil), chatInteraction: chatInteraction, useGroupIfNeeded: selected == nil)
     }
 
-    private var accessibility: ChatMessageAccessibility {
-        let kind = ChatMessageAccessibility.kind(for: parent)
-        let selected = chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) }
-        let status = mediaStatus(read: readIcon != nil, consumable: ChatMessageAccessibility.isConsumable(kind))
-        return .init(kind: kind, isIncoming: isIncoming, authorName: parent.author?.displayTitle, announceAuthor: listChrome?.showsAvatar ?? (mediaChrome?.chat == .group && isIncoming),
-                     caption: nil, timestamp: parent.timestamp, status: status, forward: ChatCompactForward.accessibility(parent, accountPeerId: context.peerId), isSelected: selected)
+    override var spokenRow: ChatMessageAccessibility? {
+        spokenMessage(parent, announceAuthor: listChrome?.showsAvatar ?? (mediaChrome?.chat == .group && isIncoming),
+                      delivery: (isFailed, sending, readIcon != nil), consumable: ChatMessageAccessibility.isConsumable)
     }
-
-    override var accessibilityLabel: String? { accessibility.spoken.label }
-    override var accessibilityValue: String? { accessibility.spoken.value }
 }

@@ -60,3 +60,11 @@ test "Return presses Done" {
     key("return")
     expectCall("ui.done", args: [true], count: 1)
 }
+
+test "a refused topic goes back and says so" {
+    scenario("refused")
+    tap("interest_2")
+    expectCall("newsSettings.setInterests", args: [[1, 2]])
+    expect(state("picked") == nil)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}

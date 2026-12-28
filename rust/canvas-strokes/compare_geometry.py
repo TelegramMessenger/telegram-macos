@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parents[1] / "packages/ImageCanvasUI/Sources/CanvasMetrics/CanvasGeometry.swift"
+SOURCE = "a12b576316b31f77e4b8670e3c0385fdd161de5f:packages/ImageCanvasUI/Sources/CanvasMetrics/CanvasGeometry.swift"
 ODD = [0.0, -0.0, 1.0, -1.0, 0.001, 0.0009999, 90.0, 180.0, 1e-300, 1e300, math.inf, -math.inf, math.nan]
 
 DRIVER = r'''import Foundation
@@ -117,7 +117,9 @@ def main():
         swift = Path(temp) / "swift"
         main_file = Path(temp) / "main.swift"
         main_file.write_text(DRIVER)
-        subprocess.run(["swiftc", "-O", str(SOURCE), str(main_file), "-o", str(swift)], check=True)
+        geometry = Path(temp) / "CanvasGeometry.swift"
+        geometry.write_bytes(subprocess.check_output(["git", "show", SOURCE], cwd=HERE))
+        subprocess.run(["swiftc", "-O", str(geometry), str(main_file), "-o", str(swift)], check=True)
         if args.bench:
             for name, program in (("Swift", swift), ("Rust", args.rust)):
                 print(name, "microseconds")

@@ -55,4 +55,6 @@ func chatSwipes(s) {
     return [leading, [pin, swipeAction("delete")] + archive]
 }
 
+func muteAction(s) = s == nil || s.group || s.topic ? "" : swipeAction(s.muted ? "unmute" : "mute").title
+
 func rowSwipes(s) = s == nil ? [[], []] : s.group ? archiveSwipes(s) : s.topic ? topicSwipes(s) : chatSwipes(s)

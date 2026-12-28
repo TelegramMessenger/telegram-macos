@@ -17,7 +17,7 @@ on place(width, viewportHeight, documentHeight, labelWidth, labelHeight, lineLim
     let gap = caret == true ? 1 : 0
     position = [
         "x": max(0, leadingX(width, labelWidth, rtl) + (rtl ? -gap : gap)),
-        "y": lineLimit == 1 || labelHeight < viewportHeight ? (caret == true ? floor((documentHeight - labelHeight) / 2) : round((documentHeight - labelHeight) / 2)) : 0
+        "y": lineLimit == 1 || labelHeight < viewportHeight ? round((documentHeight - labelHeight) / 2) : 0
     ]
 }
 

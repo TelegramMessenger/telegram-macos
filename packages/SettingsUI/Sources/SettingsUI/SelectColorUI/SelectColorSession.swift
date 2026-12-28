@@ -601,7 +601,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             "saved": SelectColorState.saved(of: source.peer),
             "wallpaperEdited": .bool(state.wallpaper != state.actualWallpaper),
             "emojiPackEdited": .bool(state.emojiPack != state.actualEmojiPack),
-            "peer": .record(settingsPeerTitleFields(previewProfilePeer)),
+            "peer": .record(LoomPeerRecord.name(previewProfilePeer)?.dictionary ?? [:]),
             "bubbled": .bool(state.theme.bubbled),
             "chatBackground": .string(LoomColorHex.clampedSRGB(state.theme.colors.chatBackground)),
             "rev": .int(revision),

@@ -86,7 +86,7 @@ final class ChatPreviewParagraphActionTests: ChatUITestCase {
         src.addAttribute(TextInputAttributes.quote, value: quote, range: NSRange(location: 7, length: 18))
         let label = TelegramTextLayout(src, width: 260), host = try XCTUnwrap(ChatPreviewParagraph.prepare(label).layout)
         let index = try XCTUnwrap(host.lines.indices.first { host.lines[$0].isRightToLeft && host.origins[$0].x < host.lines[$0].penOffset(flush: 1, width: host.size.width) - 1 })
-        let origin = host.origins[index], metrics = host.lines[index].metrics, y = origin.y - 4
+        let origin = host.origins[index], metrics: TextLineMetrics = host.lines[index].metrics, y = origin.y - 4
         let start = CGPoint(x: origin.x + metrics.width * 0.8, y: y), end = CGPoint(x: origin.x + metrics.width * 0.3, y: y)
         let selected = label.drawnSelectedRange(startPoint: start.offsetBy(dx: -28, dy: 0), currentPoint: end.offsetBy(dx: -28, dy: 0))
         XCTAssertTrue(selected.length > 0 && NSIntersectionRange(selected, NSRange(location: 7, length: 18)) == selected)

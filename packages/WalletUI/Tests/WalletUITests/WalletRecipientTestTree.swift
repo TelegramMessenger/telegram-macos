@@ -2,6 +2,7 @@ import Foundation
 import LoomCompiler
 import LoomCore
 import LoomTelegram
+import LoomUI
 import Postbox
 import TelegramCore
 import WalletContext
@@ -41,17 +42,12 @@ struct WalletRecipientTestTree {
             return {}
         }
         let text = Value.string(query ?? state.address)
-        let runtime = LoomRuntime(document: try Self.document.get(), initialState: ["address": text, "query": text, "showAll": true], libraries: libraries, trust: .app)
-        runtime.environment = DefaultEnvironment(strings: strings)
-        runtime.activateSources()
-        _ = runtime.flush()
-        var ids: [String] = []
-        var texts: [String] = []
-        runtime.root.forEachDescendant { element in
-            if !element.style.id.isEmpty { ids.append(element.style.id) }
-            if element.kind == .text { texts.append(element.style.text) }
-        }
-        self.ids = ids
-        self.texts = texts
+        var context = LoomUIContext(theme: .light, localize: { strings[$0] ?? $0 })
+        context.libraries = libraries
+        let view = LoomView(document: try Self.document.get(), context: context, initialState: ["address": text, "query": text, "showAll": true], frame: CGRect(x: 0, y: 0, width: 360, height: 2000), trust: .app)
+        view.updateNow()
+        let shown = view.elements(where: { !$0.style.id.isEmpty || $0.kind == .text }, limit: .max)
+        ids = shown.compactMap { $0.style.id.isEmpty ? nil : $0.style.id }
+        texts = shown.compactMap { $0.kind == .text ? $0.style.text : nil }
     }
 }

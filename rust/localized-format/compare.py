@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the Swift of the app and this crate on the same formats and compares the answers.
+"""Compares this crate with the last Swift formatter. Requires Git history through abe8be161.
 
 python3 compare.py [--cases 200000] [--seed 1] [--bench] [--record]
 """
@@ -14,7 +14,7 @@ import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parents[1] / "packages/Localization/Sources/Localization/LocalizableExtension.swift"
+SOURCE = "abe8be161dc45d21a405f7cf8e652b3e75714224:packages/Localization/Sources/Localization/LocalizableExtension.swift"
 NAMES = [
     "public final class LocalizedTextRecorder",
     "private func argumentText",
@@ -70,7 +70,7 @@ while let line = readLine() {
 
 
 def swift_source():
-    lines = SOURCE.read_text(encoding="utf-8").split("\n")
+    lines = subprocess.check_output(["git", "show", SOURCE], cwd=HERE, encoding="utf-8").split("\n")
 
     def block(name):
         parts = name.split("\n")

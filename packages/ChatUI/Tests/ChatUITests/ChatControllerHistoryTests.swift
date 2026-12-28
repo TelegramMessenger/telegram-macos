@@ -1403,12 +1403,12 @@ extension ChatHistoryMediaModeTests {
         var layouts = 0
         view.screenHost.onEvent = { name, _ in layouts += name == "anchor" ? 1 : 0 }
         view.view.needsLayout = true
-        view.view.updateNow()
+        view.view.layoutSubtreeIfNeeded(); view.view.updateNow()
         XCTAssertEqual(layouts, 0)
         view.movePanels(animated: false)
         XCTAssertEqual(layouts, 1)
         view.view.setFrameSize(NSSize(width: view.frame.width - 40, height: view.frame.height))
-        view.view.updateNow()
+        view.view.layoutSubtreeIfNeeded(); view.view.updateNow()
         XCTAssertGreaterThan(layouts, 1)
     }
 
@@ -1441,6 +1441,15 @@ extension ChatHistoryMediaModeTests {
             interaction().sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["note"] + sent }, label)
         }
+    }
+
+    func testAMessageDeletedElsewhereLeavesTheSelection() throws {
+        let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        let ids = [5, 6, 8].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
+        interaction.update { $0.withSelectionState().withSelectedMessages(ids) }
+        chat.settle()
+        chat.delete(anna, [6])
+        XCTAssertTrue(chat.reach { chat.state.selectionState?.selectedIds == [ids[0], ids[2]] })
     }
 
     func testAStickerSendsTheTextAndTheForwardOnlyWhenItGoesNow() throws {

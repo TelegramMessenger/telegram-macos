@@ -15,6 +15,30 @@ func testStory(id: Int32, owner: PeerId) -> StoryContentItem {
 }
 
 final class StoryInteractionTests: XCTestCase {
+    func testTheViewerPausesThePlayerOnceAndLetsItGoOnOnce() {
+        let interaction = StoryInteraction()
+        var pauses = 0
+        var resumes = 0
+        var playing = false
+        func film() {
+            interaction.quietAudio {
+                guard playing else { return nil }
+                playing = false
+                pauses += 1
+                return { resumes += 1 }
+            }
+        }
+        film()
+        interaction.resumeAudio()
+        XCTAssertEqual([pauses, resumes], [0, 0])
+        playing = true
+        film()
+        film()
+        interaction.resumeAudio()
+        interaction.resumeAudio()
+        XCTAssertEqual([pauses, resumes], [1, 1])
+    }
+
     private func author(_ id: Int64) -> EnginePeer {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
         return .user(TelegramUser(id: peerId, accessHash: .personal(id), firstName: "Author", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
@@ -47,6 +71,22 @@ final class StoryInteractionTests: XCTestCase {
         XCTAssertTrue(canReply())
         present(search)
         XCTAssertFalse(canReply())
+    }
+
+    func testAnUnsentReplyIsThereWhenTheViewerIsOpenedAgain() {
+        func open() -> StoryInteraction {
+            let viewer = StoryInteraction()
+            viewer.update { $0.entryId = author(102).id }
+            return viewer
+        }
+        let first = open()
+        _ = first.appendText(.init(string: "hello"))
+        first.update { $0.closed = true }
+        let second = open()
+        XCTAssertEqual(second.presentation.input.inputText, "hello")
+        second.clearInput()
+        second.update { $0.closed = true }
+        XCTAssertEqual(open().presentation.input.inputText, "")
     }
 
     func testNestedInteractionUpdatePublishesBothSnapshotsInOrder() {

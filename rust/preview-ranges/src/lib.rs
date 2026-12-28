@@ -73,6 +73,9 @@ impl PreviewEdits {
             free = 0..range.start;
             ranges.push(range);
             indices.push(index);
+            if free.end == 0 {
+                break;
+            }
         }
         if ranges.is_empty() {
             return None;
@@ -135,7 +138,11 @@ impl PreviewEdits {
     pub fn original(&self, range: Range<i64>) -> Option<String> {
         let start = usize::try_from(range.start).ok()?;
         let end = usize::try_from(range.end).ok()?;
-        self.source.get(start..end).map(String::from_utf16_lossy)
+        let units = self.source.get(start..end)?;
+        if units.iter().all(|&unit| unit < 128) {
+            return String::from_utf8(units.iter().map(|&unit| unit as u8).collect()).ok();
+        }
+        Some(String::from_utf16_lossy(units))
     }
 
     pub fn remap(&self, range: Range<i64>) -> Option<Range<i64>> {
@@ -153,6 +160,13 @@ impl PreviewEdits {
     }
 
     fn offset(&self, index: i64) -> i64 {
+        if index <= self.ranges[0].start {
+            return index;
+        }
+        let last = self.ranges.len() - 1;
+        if index >= self.ranges[last].end {
+            return self.ends[last] + (index - self.ranges[last].end);
+        }
         match position(&self.ranges, |range| range.start < index) {
             0 => index,
             next => self.ends[next - 1] + (index - self.ranges[next - 1].end).max(0),

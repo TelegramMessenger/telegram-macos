@@ -2,7 +2,6 @@ import ChatInputText
 import FeatureNavigation
 import Foundation
 import HiddenChats
-import InAppSettings
 import InputDataUI
 import LocalAnimations
 import LoomCore

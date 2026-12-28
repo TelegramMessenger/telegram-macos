@@ -11,7 +11,7 @@ private let packetSocket = Int32(SOCK_SEQPACKET.rawValue | SOCK_CLOEXEC.rawValue
 public final class LinkHandover {
     private let arrivals: DispatchSourceRead
 
-    public init?(folder: String, received: @escaping ([String]) -> Void, receivedFiles: (([String]) -> Void)? = nil) {
+    public init?(folder: String, received: @escaping ([String]) -> Void, receivedFiles: (([String]) -> Void)? = nil, receivedToken: ((String) -> Void)? = nil) {
         guard let place = HandoverSocket(folder: folder), place.listens() else { return nil }
         let queue = DispatchQueue(label: "LinkHandover")
         arrivals = DispatchSource.makeReadSource(fileDescriptor: place.socket.number, queue: queue)
@@ -28,9 +28,12 @@ public final class LinkHandover {
                 let isFiles = bytes.starts(with: Array(PlatformShareMessage.head.utf8))
                 let files = isFiles ? PlatformShareMessage.decode(Array(bytes)) : nil
                 if isFiles, files == nil || receivedFiles == nil { return }
-                let links = isFiles ? [] : bytes.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+                let fields = isFiles ? [] : bytes.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+                let links = fields.filter { !$0.hasPrefix(Self.tokenMark) }
+                let token = fields.first { $0.hasPrefix(Self.tokenMark) }.map { String($0.dropFirst(Self.tokenMark.count)) }
                 DispatchQueue.main.async {
                     guard (try? client.read(upTo: 1, for: 0) == nil) == true else { return }
+                    if let token, Self.isToken(token) { receivedToken?(token) }
                     if let files, let receivedFiles { receivedFiles(files) } else { received(links) }
                     _ = HandoverSocket.write([1], to: client)
                 }
@@ -41,8 +44,19 @@ public final class LinkHandover {
         arrivals.resume()
     }
 
-    public static func send(_ links: [String], to folder: String, within seconds: TimeInterval = 2) -> Bool {
-        deliver([UInt8](("\0" + links.joined(separator: "\0")).utf8), to: folder, within: seconds)
+    private static let tokenMark = "activation-token:", tokenLimit = 1024
+
+    private static func isToken(_ token: String) -> Bool {
+        !token.isEmpty && token.utf8.count <= tokenLimit && !token.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }
+
+    public static func startupToken(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"].lazy.compactMap { environment[$0] }.first(where: isToken)
+    }
+
+    public static func send(_ links: [String], to folder: String, token: String? = startupToken(), within seconds: TimeInterval = 2) -> Bool {
+        let fields = links + (token.map { [tokenMark + $0] } ?? [])
+        return deliver([UInt8](("\0" + fields.joined(separator: "\0")).utf8), to: folder, within: seconds)
     }
 
     public static func sendFiles(_ paths: [String], to folder: String, within seconds: TimeInterval = 2) -> PlatformShareDelivery {

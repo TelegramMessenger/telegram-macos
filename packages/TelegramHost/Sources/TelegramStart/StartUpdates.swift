@@ -20,7 +20,7 @@ final class StartUpdates {
     private let state: ValuePromise<LoomAppUpdate>
     private let source: AppUpdater.Source?, build: String?, installation = StartUpdates.installation, install: () -> Void
     private var updater: AppUpdater?, timer: Foundation.Timer?
-    private var ready: LoomAppUpdate?, isInstalling = false
+    private var ready: LoomAppUpdate?, readyBuild: String?, isInstalling = false
     var states: Signal<LoomAppUpdate, NoError> { state.get() }
 
     init(_ information: [String: Any] = Bundle.main.infoDictionary ?? [:], install: @escaping () -> Void) {
@@ -43,14 +43,16 @@ final class StartUpdates {
         guard installation.isWritable else { return state.set(Self.shown(.failed(UpdateFailure.notWritable.localizedDescription))) }
         guard installation.claim() else { return }
         _ = installation.recover()
-        updater = AppUpdater(source, installation: installation) { [weak self] in self?.show(Self.shown($0)) }
+        updater = AppUpdater(source, installation: installation) { [weak self] in
+            if case let .ready(item) = $0 { self?.show(Self.shown($0), build: item.build) } else { self?.show(Self.shown($0)) }
+        }
         timer = Foundation.Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in self?.updater?.check() }
         updater?.check()
     }
 
-    func show(_ update: LoomAppUpdate) {
+    func show(_ update: LoomAppUpdate, build: String? = nil) {
         guard !isInstalling else { return }
-        ready = update.status == "ready" ? update : nil
+        (ready, readyBuild) = update.status == "ready" ? (update, build) : (nil, nil)
         state.set(update)
     }
 
@@ -73,7 +75,7 @@ final class StartUpdates {
         case .downloadUpdate where source == nil: execute(inapp: .external(link: websiteURL.absoluteString, false))
         case .checkUpdate, .downloadUpdate: updater?.check()
         case .installUpdate, .installUpdateWithNotes:
-            guard let ready, !isInstalling else { return }
+            guard let ready, !isInstalling, updater?.beginInstall(readyBuild) != false else { return }
             isInstalling = true
             state.set(LoomAppUpdate(status: "installing"))
             installAppUpdate(version: ready.version, notes: ready.text, withNotes: action == .installUpdateWithNotes, accounts: accounts, install: install)

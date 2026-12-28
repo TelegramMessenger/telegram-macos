@@ -219,7 +219,8 @@ public class GalleryViewer {
     private let readyDispose = MetaDisposable()
     let isReached = ValuePromise(true)
     private weak var startPhoto: MGalleryItem?
-    private var mainPhotos: [Int: MGalleryItem] = [:]
+    private var photos: (listed: [MGalleryItem], shown: [GalleryEntry]) = ([], [])
+    private var mainPhotos: [Int: AnyHashable] = [:], deletedPhotos: Set<AnyHashable> = []
     private var stickerRequest: (item: MGalleryItem, task: MetaDisposable)?
     private let operationDisposable = MetaDisposable()
     private let saveDisposable = MetaDisposable()
@@ -357,25 +358,35 @@ public class GalleryViewer {
     fileprivate convenience init(context: any AccountContextProtocol, peerId: PeerId, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .profile(peerId), chatMode: nil, chatLocation: nil)
         let pagerSize = pager.contentFrame.size
-        let previous = Atomic<[GalleryEntry]>(value: [])
-        let transaction: Signal<(EntryChanges<MGalleryItem>, Int), NoError> = peerPhotosGalleryEntries(context: context, peerId: peerId, firstStableId: firstStableId) |> map { entries, selected, _ in
-            (entryChanges(previous.swap(entries), right: entries, id: \.stableId) { entry -> MGalleryItem in
+        let pages: Signal<([MGalleryItem], Int), NoError> = peerPhotosGalleryEntries(context: context, peerId: peerId, firstStableId: firstStableId) |> map { entries, selected, _ in
+            (entries.map { entry -> MGalleryItem in
                 guard case let .photo(_, _, photo, _, _, _, _, _, _) = entry else { preconditionFailure() }
                 return photo.videoRepresentations.isEmpty ? MGalleryPeerPhotoItem(context, entry, pagerSize) : MGalleryGIFItem(context, entry, pagerSize)
             }, selected)
         } |> deliverOnMainQueue
-        disposable.set(transaction.start(next: { [weak self] in self?.showPhotos($0, selected: $1) }))
+        disposable.set(pages.start(next: { [weak self] in self?.showPhotos($0, selected: $1) }))
         observeMediaSelection()
     }
 
-    func showPhotos(_ changes: EntryChanges<MGalleryItem>, selected: Int) {
-        let shown = pager.selectedItem.flatMap { $0 === startPhoto ? nil : (id: $0.stableId, index: pager.currentIndex) }
-        _ = pager.merge(with: changes) { [weak self] in self?.controls.update(self?.pager.selectedItem) }
+    func showPhotos(_ pages: [MGalleryItem], selected: Int) {
+        let shown = pager.selectedItem.flatMap { $0 === startPhoto ? nil : ($0.stableId, pager.currentIndex) } ?? (pages[selected].stableId, selected)
+        photos.listed = pages
+        _ = arrangePhotos { [weak self] in self?.controls.update(self?.pager.selectedItem) }
         let index = galleryPageIndex(showing: shown, in: pager.items.map(\.stableId)) ?? selected
         pager.selectedIndex.set(index)
         pager.set(index: index, animated: false)
         startPhoto = startPhoto ?? pager.selectedItem
         ready.set(.single(true))
+    }
+
+    private func arrangePhotos(_ done: (() -> Void)? = nil) -> Bool {
+        let front = Dictionary(mainPhotos.map { ($0.value, -$0.key) }, uniquingKeysWith: min)
+        let places = photos.listed.enumerated().map { (place: front[$0.element.stableId] ?? $0.offset, page: $0.element) }
+        let pages = places.filter { !deletedPhotos.contains($0.page.stableId) }.sorted { $0.place < $1.place }.map(\.page)
+        let known = Dictionary(pages.map { ($0.stableId, $0) }, uniquingKeysWith: { first, _ in first })
+        let changes = entryChanges(photos.shown, right: pages.map(\.entry), id: \.stableId) { known[$0.stableId]! }
+        photos.shown = pages.map(\.entry)
+        return pager.merge(with: changes, afterTransaction: done)
     }
 
     fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
@@ -780,7 +791,6 @@ public class GalleryViewer {
                 self.showControlsPopoverReady(control, event: event, savedGifs: savedGifs)
             }
         })
-        
     }
     
     private func deleteMessages(_ messages: [Message]) {
@@ -788,22 +798,19 @@ public class GalleryViewer {
         let context = self.context, mode = chatMode ?? .history, location = chatLocation ?? .peer(context.peerId)
         guard messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: location, mode: mode) && !isRichSharedMediaItem($0) }) else { return }
         let deletion = MessageDeletion(messages, context: context)
+        if !deletion.members.isEmpty, AppActions.perform(.moderateGroupMessages, context, (messages, window, {})) == true { return }
         confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .extended, for: window, type: deletion.type) { [weak self] type in
             _ = self?.context.engine.messages.deleteMessagesInteractively(messageIds: messages.map(\.id), type: type).start()
         }
     }
 
     func updateMainPhoto(_ item: MGalleryItem?) {
-        guard let item, let index = pager.index(for: item),
-              case let .photo(_, _, _, reference?, _, _, _, _, _) = item.entry else { return }
+        guard let item, pager.index(for: item) != nil, case let .photo(_, _, _, reference?, _, _, _, _, _) = item.entry else { return }
         let turn = (mainPhotos.keys.max() ?? 0) + 1
-        mainPhotos[turn] = item
-        _ = pager.merge(with: (deleted: [index], inserted: [(0, item)], updated: []))
+        mainPhotos[turn] = item.stableId
+        _ = arrangePhotos()
         pager.selectedIndex.set(0)
-        whenRefused(context.engine.accountData.updatePeerPhotoExisting(reference: reference) |> map { _ in }) { viewer in
-            viewer.mainPhotos[turn] = nil
-            if viewer.pager.index(for: item) != nil { viewer.putBack(item) }
-        }
+        whenRefused(context.engine.accountData.updatePeerPhotoExisting(reference: reference) |> map { _ in }) { $0.mainPhotos[turn] = nil }
     }
 
     private func whenRefused(_ request: Signal<Void, NoError>, undo: @escaping (GalleryViewer) -> Void) {
@@ -811,28 +818,22 @@ public class GalleryViewer {
         _ = (request |> deliverOnMainQueue).start(next: { isDone = true }, completed: { [weak self, weak context = self.context] in
             guard !isDone, let context else { return }
             let viewer = self.flatMap { $0.pager.isClosing ? nil : $0 }
-            viewer.map(undo)
+            if let viewer {
+                undo(viewer)
+                _ = viewer.arrangePhotos()
+                viewer.pager.selectedIndex.set(viewer.pager.currentIndex)
+            }
             LoomAppUI.info(L.unscoped.unknownError, for: viewer?.window ?? context.window)
         })
     }
 
-    private func putBack(_ item: MGalleryItem) {
-        func place(_ item: MGalleryItem) -> Int {
-            guard case let .photo(index, _, _, _, _, _, _, _, _) = item.entry else { return 0 }
-            return mainPhotos.filter { $0.value === item }.keys.max().map { -$0 } ?? index
-        }
-        let others = pager.items.filter { $0.stableId != item.stableId }
-        let index = others.firstIndex { place($0) > place(item) } ?? others.count
-        _ = pager.merge(with: (deleted: pager.index(for: item).map { [$0] } ?? [], inserted: [(index, item)], updated: []))
-        pager.selectedIndex.set(pager.currentIndex)
-    }
-
     func deletePhoto(_ item: MGalleryItem?) {
         guard let item, let index = pager.index(for: item), case let .photo(_, _, photo, reference, _, _, _, _, _) = item.entry else { return }
-        if pager.merge(with: (deleted: [index], inserted: [], updated: [])) { close() }
+        deletedPhotos.insert(item.stableId)
+        if arrangePhotos() { close() }
         pager.selectedIndex.set(index)
         let ids = [photo.representations.last, context.myPeer?.largeProfileImage].map { ($0?.resource as? CloudPeerPhotoSizeMediaResource)?.photoId }
-        whenRefused(context.engine.accountData.removeAccountPhoto(reference: ids[0] ?? photo.imageId.id == ids[1] ? nil : reference)) { $0.putBack(item) }
+        whenRefused(context.engine.accountData.removeAccountPhoto(reference: ids[0] ?? photo.imageId.id == ids[1] ? nil : reference)) { $0.deletedPhotos.remove(item.stableId) }
     }
 
     public func showContextMenu(event: PlatformInputEvent, for view: PlatformHost) {
@@ -923,20 +924,25 @@ public class GalleryViewer {
     public func showMessage() {
         let message = pager.selectedItem?.entry.message
         close()
-        if let message { contentInteractions?.showMessage(message) }
+        guard let message else { return }
+        context.whereShown { [context, contentInteractions] shown in
+            if shown === context { contentInteractions?.showMessage(message) } else { shown.openChat(.peer(message.id.peerId), focus: .init(messageId: message.id)) }
+        }
     }
 
     public func showSharedMedia() {
         close()
         if let message = pager.selectedItem?.entry.message {
-            LoomScreens.open("peerinfo.media", context: context, state: ["peerId": .int(Int(message.id.peerId.toInt64()))], presentation: .push)
+            context.whereShown { LoomScreens.open("peerinfo.media", context: $0, state: ["peerId": .int(Int(message.id.peerId.toInt64()))], presentation: .push) }
         }
     }
 
     public func openInfo(_ peerId: PeerId, _ toChat: Bool = false, _ messageId: MessageId? = nil, _ initialAction: ChatInitialAction? = nil) {
         close()
         LoomModals.closeAll()
-        toChat ? context.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction, additional: true, reuse: .focus(.CenterEmpty)) : context.openProfile(peerId)
+        context.whereShown {
+            toChat ? $0.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction, additional: true, reuse: .focus(.CenterEmpty)) : $0.openProfile(peerId)
+        }
     }
 
     public func share(_ control: LoomPresentationHost) {
@@ -1001,6 +1007,7 @@ public class GalleryViewer {
                 self.observeKeyWindow()
                 self.window.makeKeyAndOrderFront(nil)
             })
+            self.pager.area = { [weak self] in (self?.delegate as? InteractionContentClipping)?.contentInteractionClip(for: $0) }
             self.pager.animateIn(direct: self.direct) { [weak self] in self?.interactionSourceAnchor(for: $0, ignore: ignoreStableId, animateIn: false) }
         }))
     }

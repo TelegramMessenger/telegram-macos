@@ -182,7 +182,7 @@ extension ChatHistoryMediaModeTests {
         let hosted = try XCTUnwrap(badgeTitle.hostedLayer(el) as? HeaderMediaSlot), first = try XCTUnwrap(hosted.content)
         func isMounted() -> Bool {
             #if canImport(AppKit)
-            return hosted.layer.superlayer != nil && hosted.layer.superlayer === (el.renderObject as? CALayer)
+            return view.attachmentLayer(id: "title|right").map { hosted.layer.superlayer?.superlayer === $0 } == true
             #else
             return hosted.layer.superlayer != nil
             #endif

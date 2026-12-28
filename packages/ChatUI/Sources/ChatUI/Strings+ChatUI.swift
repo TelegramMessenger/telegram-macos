@@ -46,6 +46,8 @@ enum L {
         static func bubblesForwardedFromWithPhoto(_ p1: String) -> String { Localization.translate(key: "Chat.Bubbles.ForwardedFrom_WithPhoto", hash: 0x861e3653baaf3d71, [p1]) }
         static func bubblesForwardedStory(_ p1: String) -> String { Localization.translate(key: "Chat.Bubbles.ForwardedStory", hash: 0x5787effd0a4826c6, [p1]) }
         static var channelBadge: String { Localization.translate(key: "Chat.ChannelBadge", hash: 0x2005c15c2d90dce8) }
+        static var confirmActionUndonable: String { Localization.translate(key: "Chat.Confirm.ActionUndonable", hash: 0x1360512684cf869b) }
+        static func confirmDeleteMessages1(_ p1: Int) -> String { Localization.translate(key: "Chat.Confirm.DeleteMessages1_other", pluralHashes: .init(zeroHolder: 0x011951d0daf1b122, zero: 0x6a1c448527568b4c, one: 0xc3c4787ea9e246c1, two: 0x090cad0794ea4001, few: 0x0affa1b0f0413d29, many: 0x24a6237651fa9a45, other: 0xab52720fc3cbc063), [p1]) }
         static var confirmReportSpam: String { Localization.translate(key: "Chat.Confirm.ReportSpam", hash: 0xc5136a62f4caf52d) }
         static var confirmReportSpamChannel: String { Localization.translate(key: "Chat.Confirm.ReportSpam.Channel", hash: 0xab50ee5efd5e7575) }
         static var confirmReportSpamGroup: String { Localization.translate(key: "Chat.Confirm.ReportSpam.Group", hash: 0xe2536e260c2b2da3) }
@@ -62,14 +64,15 @@ enum L {
         static var contextInstallWidget: String { Localization.translate(key: "Chat.Context.InstallWidget", hash: 0xbc82c02b2c27f71f) }
         static var contextMessageEffectAdd: String { Localization.translate(key: "Chat.Context.MessageEffect.Add", hash: 0x983d30a98fb5f1b9) }
         static var contextReportFalsePositiveThanks: String { Localization.translate(key: "Chat.Context.ReportFalsePositive.Thanks", hash: 0x0ac225654bed51a5) }
+        static var contextTodoCheck: String { Localization.translate(key: "Chat.Context.Todo.Check", hash: 0x4320ace83e978560) }
         static var contextTodoDeleteConfirm: String { Localization.translate(key: "Chat.Context.Todo.Delete.Confirm", hash: 0x656f3638a765b56b) }
+        static var contextTodoUncheck: String { Localization.translate(key: "Chat.Context.Todo.Uncheck", hash: 0x09f7fb2dded74ad2) }
         static var controllerAIAssistant: String { Localization.translate(key: "Chat.Controller.AIAssistant", hash: 0xbab6ffdba11dcbb7) }
         static var controllerAIRewriteFailed: String { Localization.translate(key: "Chat.Controller.AIRewriteFailed", hash: 0x9733c70e77ae0e3d) }
         static var controllerAddressCopied: String { Localization.translate(key: "Chat.Controller.AddressCopied", hash: 0x7f1808a73f2cfc60) }
         static var controllerBlockBot: String { Localization.translate(key: "Chat.Controller.BlockBot", hash: 0x7ec31375e8564fd1) }
         static var controllerInvitationReported: String { Localization.translate(key: "Chat.Controller.InvitationReported", hash: 0x9ef2550339821e92) }
         static var controllerReportThePersonWhoInvitedYouToThisBot: String { Localization.translate(key: "Chat.Controller.ReportThePersonWhoInvitedYouToThisBot", hash: 0x7b7af7da5cb5a41f) }
-        static var discussionMessageDeleted: String { Localization.translate(key: "Chat.Discussion.MessageDeleted", hash: 0xc222e2537a4b3614) }
         static var editCancelText: String { Localization.translate(key: "Chat.Edit.Cancel.Text", hash: 0x198a91fc0abed95f) }
         static var emojiDartResultNew: String { Localization.translate(key: "Chat.Emoji.Dart.ResultNew", hash: 0xc2a4dacda7905132) }
         static func emojiDefResultNew(_ p1: String) -> String { Localization.translate(key: "Chat.Emoji.Def.ResultNew", hash: 0xb7e2aa9596870364, [p1]) }

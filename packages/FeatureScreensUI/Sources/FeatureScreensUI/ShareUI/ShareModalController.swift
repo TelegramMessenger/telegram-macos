@@ -8,7 +8,6 @@ import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCore
-import PlatformServices
 import LoomTelegramAPI
 import LoomUI
 import Postbox
@@ -59,7 +58,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     private var scheduleRepeatPeriod: Int32?
     private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?
     var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [0: .allChats], communityChildPeerIds: [PeerId: Set<PeerId>] = [:]
-    private let pendingAction = MetaDisposable()
+    private let pendingAction = MetaDisposable(), copyLinkDisposable = MetaDisposable()
     private weak var mentionAnchor: LoomPresentationHost?
     private var mentionCallback: ((String, Value) -> Void)?
     var activeTheme: TelegramPresentationTheme { presentation ?? theme }
@@ -128,8 +127,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         screen.hostModal?.onDeinit = { lifetime.end() }
     }
 
-    func close() { handleClose() }
-    deinit { pendingAction.dispose(); recipientAction.close(); commentAssistant?.close(); mentionAnchor?.removeFromSuperview() }
+    deinit { pendingAction.dispose(); copyLinkDisposable.dispose(); recipientAction.close(); commentAssistant?.close(); mentionAnchor?.removeFromSuperview() }
 
     func makeTopicLayers() -> LoomHostedLayerFactory {
         { [weak self] element in
@@ -144,7 +142,11 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         let send: (String) -> (String) -> Void = { event in { call.send(event, [.string($0)]) } }
         switch action.fields {
-        case .shareCopyLink: if share.hasLink { share.shareLink() }
+        case let .shareCopyLink(event):
+            guard !pickerClosed, share.hasLink else { call.send(event, [.bool(false)]); break }
+            copyLinkDisposable.set((share.shareLink() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] copied in
+                if self?.pickerClosed == false { call.send(event, [.bool(copied)]) }
+            }))
         case .shareLimitReached: share.limitReached()
         case let .shareNavigated(kind): if let navigation = Self.navigations[kind] { analyticsForwardJourney?.navigated(navigation) }
         case .shareResetPending: pendingAction.set(nil); recipientAction.reset()
@@ -172,11 +174,12 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             pendingAction.set((combineLatest(queue: .mainQueue(), paidMessageStars([id]), balance) |> take(1)).start(next: { select($0, $1) }))
         case let .shareSubmit(event, peers, threads, comment, entities, mode, schedule, activation):
             let ids = Self.peerIds(peers), selects = share is SelectCallbackObject, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
+            let state = ChatTextRecords.state(comment, .list(entities))
             var threadIds: [PeerId: Int64] = [:]
             for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[PeerId(peer)] = thread } }
             pendingAction.set((combineLatest(queue: .mainQueue(), restrictions(ids), balance, selects ? .single([:]) : paidMessageStars(ids)) |> take(1)).start(next: { [weak self] rest, balance, paid in
-                let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty, timestamp: now)
-                self?.submit(ids, threadIds: threadIds, comment: ChatTextRecords.state(comment, .list(entities)), mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, channels: rest.0.map(\.0), balance: balance) { call.send(event, [$0]) }
+                let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty && (self?.outgoingMessageCount(comment: state) ?? 2) > 1, timestamp: now)
+                self?.submit(ids, threadIds: threadIds, comment: state, mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, channels: rest.0.map(\.0), balance: balance) { call.send(event, [$0]) }
             }))
         default: return false
         }
@@ -184,6 +187,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     private static func peerIds(_ values: [Value]) -> [PeerId] { values.compactMap { Int64($0.text).map(PeerId.init) } }
+    private func outgoingMessageCount(comment: ChatTextInputState) -> Int { (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + (comment.inputText.isEmpty ? 0 : 1)) }
     private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }
 
     func display(_ peer: Peer, rendered: RenderedPeer? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil) -> (title: String, tokenTitle: String, status: String, statusActive: Bool, isForum: Bool, countsTowardLimit: Bool) {
@@ -208,11 +212,9 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func showTooltip(_ anchor: String, _ text: String, _ token: String?, _ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let element = view.element(id: anchor) else { return }
-        if element.kind == .tokenField {
-            guard let token = token.flatMap(Int64.init), let rect = view.tokenRect(element, token: token) else { return }
-            LoomTooltip.show(at: .init(view: view, rect: rect), text: text)
-        } else { LoomTooltip.show(at: .init(view: view, rect: view.rect(of: element)), text: text) }
+        guard let view = call.origin as? LoomView, let element = view.element(id: anchor),
+              let rect = element.kind == .tokenField ? token.flatMap(Int64.init).flatMap({ view.tokenRect(element, token: $0) }) : view.rect(of: element) else { return }
+        LoomTooltip.show(at: .init(view: view, rect: rect), text: text)
     }
 
     private func runRecipientAction<Outcome>(origin actionOrigin: AnalyticsContext, request: @escaping () -> Signal<Outcome, String>, onNext: @escaping (Outcome) -> Void, replyStatus: @escaping (String) -> Void) {
@@ -251,8 +253,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         share.withoutSound = (mode == "silent")
         share.scheduleDate = (mode == "schedule" && scheduleTimestamp > 0) ? Date(timeIntervalSince1970: TimeInterval(scheduleTimestamp)) : nil
         share.scheduleRepeatPeriod = share.scheduleDate == nil ? nil : scheduleRepeatPeriod
-        var submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
-        for channel in channels { submitOrigin = submitOrigin.restricting(peerId: channel.id) }
+        let submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
         runRecipientAction(origin: submitOrigin, request: { [weak self] () -> Signal<Value, String> in
             guard let self, !self.pickerClosed else { return .complete() }
             self.analyticsShareJourney?.retryIfBlocked()
@@ -281,7 +282,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
 
     private func confirmPayment<Outcome>(_ prices: [PeerId: StarsAmount], comment: ChatTextInputState, origin: AnalyticsContext, balance: Int64?, cancelled: Outcome, perform: @escaping ([PeerId: StarsAmount]) -> Signal<Outcome, String>) -> Signal<Outcome, String> {
         let perMessage = prices.values.reduce(Int64(0)) { $0 + $1.value }
-        let count = (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + (comment.inputText.isEmpty ? 0 : 1))
+        let count = outgoingMessageCount(comment: comment)
         guard perMessage > 0, count > 0 else { return perform(prices) }
         let total = perMessage * Int64(count)
         guard let pageClient = screen?.loomView, pageClient.dispatch("paymentQuote", [.int(prices.count), .int(Int(total)), .int(count)]),
@@ -326,9 +327,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             }
         }
         if let delivery = share as? ShareDeliveryObject {
-            var restricted = delivery.sharingAnalyticsContext(analyticsContext)
-            for pid in peerIds { restricted = restricted.restricting(peerId: pid) }
-            let journey = analyticsShareJourney
+            let restricted = delivery.sharingAnalyticsContext(analyticsContext), journey = analyticsShareJourney
             return restricted.withPresentation {
                 journey?.submitted()
                 return delivery.performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: restricted)
@@ -350,9 +349,10 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    func handleClose() {
+    func close() {
         guard !pickerClosed else { return }
         pickerClosed = true
+        copyLinkDisposable.dispose()
         origin.withPresentation {
             if deliveryResult == nil { analyticsShareJourney?.cancel(); analyticsForwardJourney?.cancel() }
             recipientAction.close(); commentAssistant?.close()

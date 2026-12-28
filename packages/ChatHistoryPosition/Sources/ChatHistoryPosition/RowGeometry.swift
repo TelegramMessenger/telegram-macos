@@ -26,8 +26,6 @@ final class PositionBox {
 struct RowGeometry {
     private var storage: PositionBox
 
-    var handle: UInt64 { storage.id }
-
     init(reserving capacity: Int = 512) {
         let input: [UInt64] = [0, UInt64(max(0, capacity))]
         storage = PositionBox(telegram_chat_position_geometry(0, input, 16))

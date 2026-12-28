@@ -12,6 +12,7 @@
     }
   },
   "scenarios": {
+    "refused": {"libraries": {"newsSettings.setArchive": {"error": "failed"}, "newsSettings.setTranslation": {"error": "failed"}, "newsSettings.setFolders": {"error": "failed"}}},
     "full": {
       "state": {
         "settings": {"excludeArchive": true, "filterIds": [3], "openAdded": false, "translateTo": "en", "doNotTranslate": ["ru"]},

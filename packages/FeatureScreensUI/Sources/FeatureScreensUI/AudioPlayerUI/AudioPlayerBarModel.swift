@@ -6,12 +6,9 @@ import LoomTelegram
 import Postbox
 import RangeSet
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
-import TelegramMediaResources
-import TelegramUtils
 
 func isMusicPlaybackControllerType(_ type: APController.Type) -> Bool { type is APChatMusicController.Type || type is APProfileSavedController.Type }
 
@@ -22,6 +19,15 @@ func effectivePlayingRate(for controller: APController) -> Double {
 func setPlayingRate(_ rate: Double, for controller: APController) {
     if isMusicPlaybackControllerType(type(of: controller)) { FastSettings.setPlayingMusicRate(rate) } else { FastSettings.setPlayingRate(rate) }
     controller.baseRate = effectivePlayingRate(for: controller)
+}
+
+extension APController {
+    func openCurrentMessage() {
+        guard case let .song(message)? = currentSong?.entry else { return }
+        context.whereShown {
+            $0.openChat(.peer(message.id.peerId), focus: .init(messageId: message.id), reuse: .focus(.center(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: 0)))
+        }
+    }
 }
 
 struct AudioPlaybackFacts: LoomEncodableRecord { let track: AudioTrackFacts, timeline: AudioTimelineFacts, animated: Bool }

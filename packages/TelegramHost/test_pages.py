@@ -813,6 +813,32 @@ final class Host {
         self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
         self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
 
+    def test_statistics_pages_use_the_peer_from_their_section(self):
+        for name, peer in (("statistics.groups", pages.GROUP), ("channel.statistics", pages.CHANNEL),
+                           ("monetization.stars", pages.CHANNEL), ("monetization.withdraw", pages.CHANNEL),
+                           ("monetization.promo", pages.USER)):
+            with self.subTest(page=name):
+                state = pages.request({"id": name}, 'state peerId = ""')["state"]
+                self.assertEqual(state["peerId"], peer)
+                self.assertNotIn("revenuePeerId", state)
+
+    def test_channel_revenue_gets_the_channel_in_its_own_slot(self):
+        header = {"id": "monetization.revenue", "requires": ["account"]}
+        state = pages.request(header, 'state revenuePeerId = ""')["state"]
+        self.assertEqual(state.get("revenuePeerId"), str(pages.CHANNEL))
+        self.assertEqual(state["peerId"], pages.CHANNEL)
+
+    def test_the_survey_supplies_a_channel_post_and_a_venue_only_to_their_pages(self):
+        post = pages.request({"id": "statistics.message", "requires": ["account", "postId"]}, 'state peerId = ""')
+        self.assertEqual(post["state"]["peerId"], pages.CHANNEL)
+        self.assertEqual(post["state"]["postId"], f"message:{pages.CHANNEL}:0:2")
+        preview = pages.request({"id": "location.preview", "requires": ["account", "venue"]}, "")
+        self.assertEqual(preview["state"]["venue"], {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"})
+        plain = pages.request({"id": "chat.screen"}, 'state postId = ""\nstate venue = nil')
+        self.assertEqual(plain["state"]["peerId"], pages.USER)
+        self.assertNotIn("postId", plain["state"])
+        self.assertNotIn("venue", plain["state"])
+
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
         source = 'state peer = ""'
@@ -823,6 +849,18 @@ final class Host {
         self.assertEqual(boost["state"]["peer"], str(pages.CHANNEL))
         page = {"end": "refused", "log": pages.PageLog()}
         self.assertEqual(pages.reason(page, header, source, Code()), "no: its library refuses the sample account")
+
+    def test_group_profile_settings_use_the_same_group_as_their_caller(self):
+        reactions = pages.request({"id": "peerinfo.reactions", "requires": ["account", "peer"]}, 'state peer = ""')
+        self.assertEqual(reactions["peer"], pages.GROUP)
+        self.assertEqual(reactions["state"]["peer"], str(pages.GROUP))
+        self.assertEqual(reactions["state"]["peerId"], pages.GROUP)
+        self.assertNotIn("group", reactions["state"])
+        history = pages.request({"id": "peerinfo.prehistory", "requires": ["account", "peerId"]}, "state group = false")
+        self.assertEqual(history["state"]["peerId"], pages.GROUP)
+        self.assertIs(history["state"]["group"], True)
+        self.assertEqual(pages.request({"id": "channel.reactions"}, "")["state"]["peerId"], pages.CHANNEL)
+        self.assertEqual(pages.request({"id": "peerinfo.media"}, "")["state"]["peerId"], pages.USER)
 
     def test_invitation_management_uses_the_group_without_an_admin_filter(self):
         header = {"id": "invite.links", "requires": ["account", "peerId"]}

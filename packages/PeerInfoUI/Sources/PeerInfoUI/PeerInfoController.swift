@@ -259,7 +259,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func toggleNotifications(_ currentlyMuted: Bool) {
-        toggleNotificationsDisposable.set(context.engine.peers.togglePeerMuted(peerId: effectivePeerId, threadId: nil).start())
+        toggleNotificationsDisposable.set(PeerMuteRules.toggle(context.engine, peerId: effectivePeerId, threadId: (state as? TopicInfoState)?.threadId).start())
         notice("muted", [.bool(!currentlyMuted)])
     }
 
@@ -1138,6 +1138,10 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         syncProfileNavigationBar()
 
         _userArguments.openedFromChat = isChat(navigationController?.controller, with: peerId)
+        argumentsAction.add((context.account.postbox.peerView(id: peerId) |> map { ($0.cachedData as? CachedUserData)?.businessHours != nil }
+            |> distinctUntilChanged |> mapToSignal { $0 ? clockMinutes() : .complete() } |> deliverOnMainQueue).start(next: { [weak self] minute in
+                self?._userArguments.updateState { $0.businessHoursMinute = minute }
+            }))
         surface.updateScrollState(scrollState, animated: false)
         if threadInfo == nil, state == .Normal { requestUpdateCenterBar() }
         page?.clipsContent = false
@@ -1415,3 +1419,13 @@ enum PeerInfoBirthdayFlight {
 
 func isChat(_ screen: LoomScreenHost?, with peerId: PeerId) -> Bool { chatSession(screen).map { $0.chatLocation.peerId == peerId && $0.chatLocation.threadId == nil } ?? false }
 func openChatSearch(_ screen: LoomScreenHost?) { chatSession(screen)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
+
+func clockMinutes(every interval: Double = 5, now: @escaping () -> Date = Date.init) -> Signal<Int, NoError> {
+    return Signal<Int, NoError> { subscriber in
+        let tick = { subscriber.putNext(Int(now().timeIntervalSince1970 / 60)) }
+        tick()
+        let timer = SwiftSignalKit.Timer(timeout: interval, repeat: true, completion: tick, queue: .mainQueue())
+        timer.start()
+        return ActionDisposable { timer.invalidate() }
+    } |> distinctUntilChanged
+}

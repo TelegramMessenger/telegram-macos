@@ -97,9 +97,6 @@ on visibleAppearance(i, reduced) {
 on appearReady(i, age) {
     if age <= 0.1 { emit("startAppearance", i) }
 }
-on clipState(i, state) {
-    if state == "playing" || state == "stoped" { emit("removePreview", i, 0.016) }
-}
 func carryMode(candidate) = items[candidate.index].stars ? nil : candidate.lottie ? "lottie" : candidate.preview ? "preview" : nil
 on collectFrames(candidates) {
     carryChoices = map(candidates, candidate => carryMode(candidate))

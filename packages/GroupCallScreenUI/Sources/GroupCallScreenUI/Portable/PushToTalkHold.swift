@@ -8,13 +8,7 @@ struct PushToTalkBinding: Equatable {
     var keyCodes: [UInt16]
     var otherMouse: [Int]
     var modifierFlags: [ModifierFlag]
-    let string: String
-    init(keyCodes: [UInt16], otherMouse: [Int], modifierFlags: [ModifierFlag], string: String = "") {
-        self.keyCodes = keyCodes
-        self.otherMouse = otherMouse
-        self.modifierFlags = modifierFlags
-        self.string = string
-    }
+    var string = ""
     static let empty = PushToTalkBinding(keyCodes: [], otherMouse: [], modifierFlags: [])
 }
 

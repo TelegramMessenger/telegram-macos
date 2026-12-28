@@ -46,6 +46,9 @@ let accountInfoLayout = 0
 let dataStorageLayout = 0
 let notificationSettingsLayout = 0
 let mediaSendDialog = 0
+let chatThemePanelHeight = 230
+let chatThemePreviewWidth = 70
+let chatThemePreviewHeight = 80
 let storyStripTitleSize = 10
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()
@@ -1249,7 +1252,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                 }
             }
         } else {
-            if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if detail != "" { Text(spans: [["text": title + "\n"], ["text": detail, "color": enabled ? detailInk : "secondary@0.75"]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(2).padding(top: spansTop) } else if spans != nil { Text(spans: spans).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(contains(title, "\n") ? 2 : 1).padding(top: spansTop) } else if wrap > 0 { Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
+            if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if detail != "" { Text(spans: [["text": title + "\n"], ["text": detail, "color": enabled ? detailInk : "secondary@0.75"]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(2).padding(top: spansTop) } else if spans != nil && (wrap == 0 || contains(title, "\n")) { Text(spans: spans).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(contains(title, "\n") ? 2 : 1).padding(top: spansTop) } else if wrap > 0 { Text(spans: spans ?? [["text": title]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
             if nameMark != nil {
                 Spacer().frame(width: 2)
                 Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
@@ -2823,7 +2826,11 @@ component ModalChromeSideButton(b, side) {
     } else if b.kind == "plain" {
         ImageButton(image: b.image, scale: 1.03, hardImage: true).onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
     } else {
-        ImageButton(image: b.image, width: b.width, height: b.width, scale: 1.03, hardImage: true, tint: "text").onTap { emit("headerButton", side) }.glass(radius: 999, appearance: b.glass, interactive: true).accessibility(label: b.label).id("modal." + side)
+        let motion = b.menuMotion
+        ImageButton(image: b.image, width: b.width, height: b.width, radius: b.width / 2, scale: 1.03, hardImage: true, tint: "text").onTap { emit("headerButton", side) }.glass(radius: 999, appearance: b.glass, interactive: true, clip: true, shadow: false)
+            .opacity(motion.open == true ? 0 : 1)
+            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
+            .accessibility(label: b.label).id("modal." + side)
     }
 }
 component ModalChromeGhost(b) {

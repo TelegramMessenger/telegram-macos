@@ -44,6 +44,19 @@ esac
         target.mkdir()
         return root, screen, target
 
+    def test_driver_finds_a_screen_directly_in_sources_and_rejects_ambiguity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root, screen, target = self.prepare(directory)
+            flat = root / "packages/Calls/Sources/Loom/example.loom"
+            flat.parent.mkdir(parents=True)
+            screen.rename(flat)
+            with patch.object(drive, "root", root):
+                args = SimpleNamespace(screen="example", language="en", skin="builtin")
+                self.assertEqual(drive.telegram(args, target)[0], flat)
+                shutil.copyfile(flat, screen)
+                with self.assertRaisesRegex(ValueError, "found 2 matching documents"):
+                    drive.telegram(args, target)
+
     def test_layout_gate_runs_native_wrapper(self):
         with tempfile.TemporaryDirectory(prefix="loom cli ") as directory:
             root, _, _ = self.prepare(directory)

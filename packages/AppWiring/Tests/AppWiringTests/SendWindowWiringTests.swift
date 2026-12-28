@@ -129,6 +129,20 @@ final class SendWindowWiringTests: WiringTestCase {
         waitUntil("files of an earlier paste join the window") { count() == .int(3) }
     }
 
+    func testTheSendWindowAsksBeforeDroppingFilesGatheredInIt() throws {
+        let context = try start(), directory = try folder()
+        let first = directory.appendingPathComponent("first.txt"), second = directory.appendingPathComponent("second.txt")
+        try Data([1]).write(to: first)
+        try Data([2]).write(to: second)
+        let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+        let modal = try open(chat, ["urls": [first]])
+        func session(_ key: String) -> Value? { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session[key] } else { nil } }
+        XCTAssertEqual(session("hasChanges"), .bool(false))
+        XCTAssertTrue(AttachmentComposer.add([second], toWindowOf: chat))
+        waitUntil("the second file joins the window") { session("mediaCount") == .int(2) }
+        waitUntil("closing would lose it") { session("hasChanges") == .bool(true) }
+    }
+
     func testTheSendWindowKeepsTheFilesTheChatNoLongerTakes() throws {
         let context = try start(), note = try folder().appendingPathComponent("note.txt"), id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
         let chat = ChatInteraction(chatLocation: .peer(id), context: context)

@@ -11,12 +11,7 @@ import TelegramLinks
 import XCTest
 @testable import PeerInfoUI
 
-final class PeerMediaLoomRulesTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class PeerMediaLoomRulesTests: PeerInfoInstalledTestCase {
     func testSelectionSurfaceUsesProfileMediaRowColours() {
         let rowTheme = PeerInfoRowTheme(
             backgroundColor: PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 1),

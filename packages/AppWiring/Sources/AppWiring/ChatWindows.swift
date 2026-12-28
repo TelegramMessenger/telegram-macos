@@ -101,7 +101,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     private func bringToFront(_ key: Key) -> Bool {
         guard let chat = windows[key] else { return false }
         chat.context.window.makeKeyAndOrderFront(nil)
-        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId, !LoomModals.controllers(in: chat.context.window).contains(where: { $0.modal?.isClosing == false }) { chat.context.openChat(.peer(key.peerId)) }
+        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId, !LoomModals.holds(chat.context.window) { chat.context.openChat(.peer(key.peerId)) }
         return true
     }
 
@@ -138,10 +138,13 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             return .invoked
         }
         chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
-        chat.subscriptions.add((PendingChatRemovals.get(context).hiddenPeerIds |> deliverOnMainQueue).start(next: { [weak self, weak chat] removed in
-            guard let chat, removed.contains(chat.navigation.stack.compactMap(ChatController<Context>.binding).last?.chatLocation.peerId ?? key.peerId) else { return }
+        let removals = PendingChatRemovals.get(context), leave = { [weak self, weak chat] (removed: Set<PeerId>, isFinal: Bool) in
+            guard let chat, removed.contains(chat.navigation.stack.compactMap(ChatController<Context>.binding).last?.chatLocation.peerId ?? key.peerId),
+                  isFinal || !LoomModals.controllers(in: chat.context.window).contains(where: { $0.holdsInput }) else { return }
             if (chat.navigation.controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: { self?.close(key) }) != true { self?.close(key) }
-        }))
+        }
+        chat.subscriptions.add((removals.hiddenPeerIds |> deliverOnMainQueue).start(next: { leave($0, false) }))
+        chat.subscriptions.add((removals.committed.signal() |> deliverOnMainQueue).start(next: { leave([$0], true) }))
         let root = parent.bindings.rootNavigation()
         if windows[key] === chat, let top = root.stack.last, ChatController<Context>.binding(top)?.chatLocation.peerId == key.peerId { root.removeImmediately(top) }
     }
@@ -160,8 +163,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             pendingSearch.set(nil)
             if let main = account(key.accountId) { return open(main) }
             let shared = chat.context.sharedContext
-            pendingSearch.set((shared.mainWindowOpened.signal() |> filter { $0.account.id == key.accountId } |> take(1)).start(next: { _ = open($0) }))
-            shared.switchToAccount(id: key.accountId, action: nil)
+            pendingSearch.set(shared.inMainWindow(of: chat.context) { if let main = $0 as? any AppAccountContext { _ = open(main) } })
             return .invoked
         }
         chat.context.window.set(shortcut: "quick_search", with: chat.navigation) { [weak chat] event in

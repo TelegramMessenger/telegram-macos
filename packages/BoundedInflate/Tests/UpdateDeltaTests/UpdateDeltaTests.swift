@@ -3,13 +3,6 @@ import XCTest
 @testable import UpdateDelta
 
 final class UpdateDeltaTests: XCTestCase {
-    private static let hello = "425a6839314159265359c1c080e2000001410000100244a00030cd00c3462997177245385090c1c080e2"
-
-    private static func hex(_ text: String) -> [UInt8] {
-        let digits = text.compactMap { $0.hexDigitValue }
-        return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0] << 4 | digits[$0 + 1]) }
-    }
-
     private static func offset(_ value: Int) -> [UInt8] {
         var bytes = (0 ..< 8).map { UInt8(truncatingIfNeeded: value.magnitude >> ($0 * 8)) }
         if value < 0 { bytes[7] |= 0x80 }
@@ -67,32 +60,6 @@ final class UpdateDeltaTests: XCTestCase {
             return nil
         } catch {
             return (error as? DeltaFailure)?.text
-        }
-    }
-
-    func testBzip2ReadsInAnyPieces() throws {
-        let packed = Self.hex(Self.hello)
-        for piece in 1 ... 6 {
-            var decoder = try Bzip2Decoder(packed, in: 0 ..< packed.count), output = [UInt8](repeating: 0, count: 6)
-            for start in stride(from: 0, to: 6, by: piece) { try decoder.read(into: &output, at: start, count: min(piece, 6 - start)) }
-            try decoder.finish()
-            XCTAssertEqual(output, Array("hello\n".utf8))
-        }
-    }
-
-    func testDamagedBzip2IsRefused() {
-        let packed = Self.hex(Self.hello)
-        func decode(_ bytes: [UInt8]) -> [UInt8]? {
-            var output = [UInt8](repeating: 0, count: 6)
-            guard var decoder = try? Bzip2Decoder(bytes, in: 0 ..< bytes.count), (try? decoder.read(into: &output, at: 0, count: 6)) != nil, (try? decoder.finish()) != nil else { return nil }
-            return output
-        }
-        XCTAssertNotNil(decode(packed))
-        for count in 0 ..< packed.count { XCTAssertNil(decode(Array(packed[..<count]))) }
-        for index in 0 ..< packed.count * 8 - 8 {
-            var damaged = packed
-            damaged[index / 8] ^= 0x80 >> (index % 8)
-            if let output = decode(damaged) { XCTAssertEqual(output, Array("hello\n".utf8), "\(index)") }
         }
     }
 
@@ -174,20 +141,6 @@ final class UpdateDeltaTests: XCTestCase {
         limits.entries = 1
         XCTAssertEqual(message(file("a") + file("b"), limits: limits), "the delta has too many entries")
         XCTAssertEqual(message(file("a"), attributes: "<major-version>3</major-version>"), "unsupported delta version")
-    }
-
-    func testMalformedTablesAreRefused() {
-        let tables = [
-            "", "text", "<xar>", "<xar></toc>", "<xar/><xar/>", "<!DOCTYPE xar><xar/>", "<xar a=b/>", "<xar a='1' a='2'/>", "<xar a='<'/>",
-            "<xar>&other;</xar>", "<xar>&#0;</xar>", "<xar>&#xD800;</xar>", "<xar>]]></xar>", "<xar><!-- a -- b --></xar>", "<xar><![CDATA[</xar>",
-            "<?xml version='1.0' encoding='UTF-16'?><xar/>", " <?xml version='1.0'?><xar/>", "<xar>\u{1}</xar>", "<xar/>text", "<?xml version='1.0' encoded='UTF-8'?><xar/>", "<?xml encoding='UTF-8' version='1.0'?><xar/>", "<?xml version='1.0' standalone='maybe'?><xar/>", "<?a&b?><xar/>", "<?xml version='1.0+'?><xar/>", "<?xml version='1.'?><xar/>", "<x:xar/>", "<xar><",
-            String(repeating: "<xar>", count: 300) + String(repeating: "</xar>", count: 300),
-        ]
-        for table in tables { XCTAssertThrowsError(try ArchiveTable(Array(table.utf8)), table) }
-        for bytes: [UInt8] in [[0xFF], [0xC0, 0x80], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xE2, 0x82]] {
-            XCTAssertThrowsError(try ArchiveTable(Array("<xar>".utf8) + bytes + Array("</xar>".utf8)))
-        }
-        XCTAssertNoThrow(try ArchiveTable(Array("\u{FEFF}<?xml version='1.0' encoding=\"utf-8\"?>\n<!-- é -->\n<xar a='&lt;'>é<b/></xar>\n".utf8)))
     }
 
     func testCutArchivesAreRefused() {

@@ -14,15 +14,13 @@ public func wipeMemory(_ bytes: inout [UInt8]) {
     #endif
 }
 
-func wipeMemory(_ words: inout [UInt64]) { overwrite(&words, with: 0) }
-
-func wipeMemory(_ blocks: inout ContiguousArray<Argon2Block>) { overwrite(&blocks, with: Argon2Block()) }
-
+#if !canImport(Darwin) && !canImport(Glibc)
 @inline(never)
-private func overwrite<Values: MutableCollection>(_ values: inout Values, with zero: Values.Element) {
+private func overwrite(_ values: inout [UInt8], with zero: UInt8) {
     var index = values.startIndex
     while index != values.endIndex {
         values[index] = zero
         values.formIndex(after: &index)
     }
 }
+#endif

@@ -11,13 +11,12 @@ import ThemeSettings
 import ColorPalette
 @testable import ChatUI
 
-final class ChatSourceHeaderHarnessTests: XCTestCase {
+final class ChatSourceHeaderHarnessTests: ChatUITestCase {
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private var presentation: TelegramPresentationTheme!
 
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
         saveEffects()
         presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
     }

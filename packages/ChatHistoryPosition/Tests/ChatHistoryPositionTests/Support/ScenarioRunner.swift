@@ -18,7 +18,6 @@ struct RunResult {
     var intents: [(intent: Intent, frame: Int)] = []
     var checksByInvariant: [InvariantId: Int] = [:]
 
-    var checks: Int { checksByInvariant.values.reduce(0, +) }
     var worstBlankPt: Double { samples.map(\.blankPt).max() ?? 0 }
     func sample(_ frame: Int) -> FrameSample? { samples.last { $0.frame == frame && $0.phase == .frame } }
     func row(_ key: RowKey, at frame: Int) -> RowSample? { sample(frame)?.row(key.raw) }

@@ -51,6 +51,10 @@ public extension AccountContextProtocol {
     func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
         (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
+    func setCopyProtection(_ enabled: Bool, in peerId: PeerId) -> Signal<CopyProtectionResult, Void> {
+        engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> map(Optional.some) |> then(.single(nil)) |> take(1)
+        |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }
+    }
     func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: PeerId) -> Signal<Never, Void> {
         let missing = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> castError(Void.self) |> map { peer -> TelegramChatBannedRightsFlags in
             let peer = peer?._asPeer()
@@ -197,6 +201,9 @@ public enum LoomModals {
     }
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
         LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
+    }
+    public static func holds(_ window: PlatformWindow) -> Bool {
+        window.hasSheet || Platform.current.filePanels.isOpen(over: window) || controllers(in: window).contains { $0.modal?.isClosing == false }
     }
     public static func hasDialog(in window: PlatformWindow) -> Bool { presented(in: window).contains { ($0.content as? ModalPresentable)?.redirectMouseAfterClosing != true } }
     public static func find<T: AnyObject>(_ type: T.Type, above controller: AnyObject? = nil) -> T? {

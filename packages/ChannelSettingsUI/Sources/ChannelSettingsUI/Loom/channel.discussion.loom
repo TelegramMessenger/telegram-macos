@@ -22,6 +22,7 @@ state linked = nil from peers.discussionLink(peerId)
 state groups = [] from peers.get(linked != nil && linked.id == "" ? available : [])
 state linkedPeers = [] from peers.get(linked != nil && linked.id != "" ? [linked.id] : [])
 state searching = false
+state loadFailed = false
 state query = ""
 state bar = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true]
 state updating = false
@@ -75,6 +76,8 @@ on rightButton() {
 }
 
 on search(text) { query = text }
+
+on candidatesFailed() { loadFailed = true }
 
 on key(name, modifiers, repeated) {
     if name == "search" && canSearch() {
@@ -252,6 +255,7 @@ InfoColumn(bottom: 20, ready: linked != nil, blocks: [
                         }.clip().fillWidth()
                     }.padding(h: pageInset)
                 }
+                if loadFailed { Footer(text: l10n("UnknownError")).id("loadFailed").fillWidth() }
                 if foundNoGroup() { SearchEmpty(query: query).id("searchEmpty") }
                 if !compactDiscussion { Footer(text: l10n("DiscussionController.Channel.Empty.Description")).fillWidth() }
             }.frame(maxWidth: 640).alignSelf(.center)

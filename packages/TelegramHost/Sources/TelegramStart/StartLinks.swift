@@ -9,10 +9,14 @@ import PlatformWindows
 enum StartArrival { case link(String), files([URL]) }
 
 enum StartLinks {
-    static func hold(_ folder: URL, links: [String], files: [String] = [], openLinks: @escaping ([String]) -> Void, openFiles: @escaping ([String]) -> Void = { _ in }, shown: @escaping () -> Void = {}, warn: (String) -> Void) throws -> (lock: PlatformFileLock, listener: AnyObject?) {
+    static func hold(_ folder: URL, links: [String], files: [String] = [], openLinks: @escaping ([String]) -> Void, openFiles: @escaping ([String]) -> Void = { _ in }, shown: @escaping () -> Void = {}, activationToken: @escaping (String) -> Void = { _ in }, warn: (String) -> Void) throws -> (lock: PlatformFileLock, listener: AnyObject?) {
         let lock = try acquire(folder, links: links, files: files)
         #if os(Linux) || os(Windows)
+        #if os(Linux)
+        let listener = LinkHandover(folder: folder.path, received: { openLinks($0); shown() }, receivedFiles: openFiles, receivedToken: activationToken)
+        #else
         let listener = LinkHandover(folder: folder.path, received: { openLinks($0); shown() }, receivedFiles: openFiles)
+        #endif
         if listener == nil { warn("Links and files can't reach this copy of Telegram, because it can't listen for them in \(folder.path)") }
         return (lock, listener)
         #else

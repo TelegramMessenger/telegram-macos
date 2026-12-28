@@ -1,8 +1,6 @@
 import ChatMessageContent
 import Foundation
 import ColorPalette
-import FeatureNavigation
-import FoundationUtils
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -14,7 +12,6 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import TelegramUtils
 import ThemeSettings
 
 private let wallpaperPreviewImageBoundingSize = NSMakeSize(max(WallpaperDimensions.width, WallpaperDimensions.height), max(WallpaperDimensions.width, WallpaperDimensions.height))

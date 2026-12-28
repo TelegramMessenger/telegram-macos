@@ -18,7 +18,7 @@ import InstantPageRendering
 import InstantPageUI
 import LocalAnimations
 import Localization
-import LockdownDialogs
+@testable import LockdownDialogs
 import LoomCompiler
 import LoomCore
 import LoomNavigation
@@ -87,10 +87,20 @@ final class PageWiringTests: WiringTestCase {
         let server = PendingPageServer("channels.restrictSponsoredMessages"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
         let context = try channelAccount(id, server: server)
         let backend = context.loomAppData
-        backend.setStatisticsAdsRestricted(true, for: id)
+        backend.setStatisticsAdsRestricted(true, for: id) {}
         waitUntil("The first ads request reached the server") { server.requestCount == 1 }
-        backend.setStatisticsAdsRestricted(false, for: id)
+        backend.setStatisticsAdsRestricted(false, for: id) {}
         waitUntil("The second ads request replaced the first") { server.requestCount == 2 && server.cancellations.with { $0 } == 1 }
+    }
+
+    func testARefusedAdsSwitchIsReported() throws {
+        let server = PendingPageServer("channels.restrictSponsoredMessages"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+        let context = try channelAccount(id, server: server)
+        var refused = false
+        context.loomAppData.setStatisticsAdsRestricted(true, for: id) { refused = true }
+        waitUntil("The ads request reached the server") { server.requestCount == 1 }
+        server.refuse("CHAT_ADMIN_REQUIRED")
+        waitUntil("The refusal is reported") { refused }
     }
 
     func testPrivacyChangesAreLaidOverWhatTheServerHas() throws {
@@ -116,16 +126,56 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("The server has both") { sending == [] }
     }
 
-    private func answerPrivacy(_ server: PendingPageServer, _ rules: [Api.PrivacyRule]) {
+    private func answerPrivacy(_ server: PendingPageServer, _ rules: [Api.PrivacyRule], messages flags: Int32 = 0) {
         let users = [72, 73].map { id in Api.User.user(.init(flags: 3, flags2: 0, id: id, accessHash: 1, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: nil, status: nil, botInfoVersion: nil, restrictionReason: nil,
             botInlinePlaceholder: nil, langCode: nil, emojiStatus: nil, usernames: nil, storiesMaxId: nil, color: nil, profileColor: nil, botActiveUsers: nil, botVerificationIcon: nil, sendPaidMessagesStars: nil, linkedCommunityId: nil)) }
         for request in server.pending.swap([]) {
             let name = request.shortMetadata.description
-            let result: [Any] = name.contains("lobalPrivacy") ? [Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 0, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0))))]
+            let result: [Any] = name.contains("lobalPrivacy") ? [Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: flags, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0))))]
                 : name.contains("AccountTTL") ? [Api.AccountDaysTTL.accountDaysTTL(.init(days: 365))] : name.contains("TTL") ? [Api.DefaultHistoryTTL.defaultHistoryTTL(.init(period: 0))]
                 : [Api.account.PrivacyRules.privacyRules(.init(rules: rules, chats: [], users: users))]
             request.completed(.success(NetworkEngineResponse(result: BoxedMessage(result[0]), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
         }
+    }
+
+    func testTheContactsSwitchOfLockdownModeAsksFirstAndFinishesInTurn() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server), nobody: [Api.PrivacyRule] = [.privacyValueDisallowAll]
+        defer {
+            LockdownPreviousPrivacy.clear(account: context.peerId)
+            context.cleanup()
+        }
+        var page = LockdownPage(LoomScreenArguments(account: context)), shown = Value.null, replies: [Bool] = []
+        let open: Value = ["voiceCallsEveryone": true, "groupInvitationsEveryone": true, "nonContactChatsEverybody": true], read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true])), silent = LoomCall(trust: .app) { _, _ in }
+        var stop = page?.observe(read, call: silent) { shown = $0 }
+        defer { stop?() }
+        waitUntil("The page asks") { server.requestCount > 15 }
+        answerPrivacy(server, [.privacyValueAllowAll])
+        waitUntil("Everything is open") { shown == open }
+        for on in [true, false] {
+            let call = LoomCall(trust: .app, token: LoomCallToken { if case .success = $0 { replies.append(on) } }, send: { _, _ in })
+            page?.write(try XCTUnwrap(LoomWriteRequest(.setContactsOnly, [.bool(on)])), call: call)
+        }
+        stop?()
+        (page, shown) = (LockdownPage(LoomScreenArguments(account: context)), .null)
+        stop = page?.observe(read, call: silent) { shown = $0 }
+        for (on, limited) in [(true, Int32(0b10000)), (false, 0b100000)] {
+            waitUntil("The current settings are asked for") { server.requestCount > 15 }
+            settle()
+            XCTAssertLessThan(server.requestCount, 20)
+            answerPrivacy(server, nobody, messages: on ? 0 : 0b10000)
+            let sent = Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 0b1000000 | limited, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0))))
+            waitUntil("Only the messages are changed") { server.pending.with { $0.map(\.payload) } == [Api.functions.account.setGlobalPrivacySettings(settings: sent).1.makeData()] }
+            XCTAssertEqual(LockdownPreviousPrivacy.load(account: context.peerId)?.nonContactChats, .everybody)
+            answerPrivacy(server, nobody, messages: limited)
+            waitUntil("The settings are read again") { server.requestCount > 15 }
+            answerPrivacy(server, nobody, messages: limited)
+        }
+        waitUntil("Both are answered") { replies == [true, false] }
+        XCTAssertNil(LockdownPreviousPrivacy.load(account: context.peerId))
+        waitUntil("The page opened meanwhile asks last") { server.requestCount > 15 }
+        XCTAssertEqual(shown, .null)
+        answerPrivacy(server, [.privacyValueAllowAll])
+        waitUntil("It shows what stands") { shown == open }
     }
 
     private func lastSeen(_ rules: [Api.InputPrivacyRule]) -> [Data] { [Api.functions.account.setPrivacy(key: .inputPrivacyKeyStatusTimestamp, rules: rules).1.makeData()] }
@@ -204,8 +254,9 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testARefusedSettingOfAGroupIsNotShownAsSaved() throws {
-        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "editChatDefaultBannedRights", "setHistoryTTL"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
+        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "toggleNoForwards", "editChatDefaultBannedRights", "setHistoryTTL"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
         for (name, screen, write, args, reason) in [("approve new members", "channel.visibility", .setVisibility, [key, ["approve": true]], "generic"), ("who can send", "channel.visibility", .setVisibility, [key, ["joinToSend": "members"]], "generic"),
+                                                    ("copying", "channel.visibility", .setVisibility, [key, ["forwarding": false]], "generic"),
                                                     ("the auto-delete timer", "settings.chatautodelete", .setAutoremove, [key, 86400], "failed"),
                                                     ("a permission", "peer.permissions", .setDefaultRights, [key, 2], "failed")] as [(String, String, LoomAppDataWrite, [Value], Value)] {
             let page = LoomScreens.configuration(screen, account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend

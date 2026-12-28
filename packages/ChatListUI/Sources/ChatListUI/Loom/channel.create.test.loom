@@ -63,7 +63,7 @@ test "the new channel keeps its name, description and photo until Next finishes"
     type("about", " More")
     handle("photoMenu", args: ["remove"])
     handle("done")
-    expect(bar.loading && name == "Design News" && about == "Daily links about interface design.")
+    expect(bar.loading && hasDraft() && name == "Design News" && about == "Daily links about interface design.")
     expectCall("peers.createChannel", count: 1)
     advance(500)
     expectCall("ui.publish", args: [["55", "original.png"]], count: 1)
@@ -100,6 +100,7 @@ test "going back while creating a channel skips the photo and next step" {
     expectCall("peers.createChannel", count: 1)
     expectCall("ui.publish", count: 0)
     expectCall("ui.done", count: 0)
+    expect(!hasDraft())
 }
 
 test "going back before channel creation fails skips the alert" {

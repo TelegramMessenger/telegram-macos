@@ -62,3 +62,12 @@ fn joined_and_borrowed_titles_use_the_same_order() {
     assert_eq!(ordered(&members, &[], None, labels), Err(Refusal::NameNeedsNormalization));
     assert_eq!(ordered(&members, &[8], None, labels), Ok(vec![7, 1, 3, 5, 0, 2, 4, 6]));
 }
+
+#[test]
+fn empty_queries_keep_every_position_even_for_unicode_and_duplicates() {
+    let names = ["", "café", "tag", "tag"];
+    assert_eq!(hashtags(&names, ""), Ok(vec![0, 1, 2, 3]));
+    assert_eq!(commands(&names, ""), Ok(vec![0, 1, 2, 3]));
+    assert_eq!(commands(&names, "ta"), Err(Refusal::NonAsciiPrefix));
+    assert_eq!(hashtags(&[], ""), Ok(vec![]));
+}

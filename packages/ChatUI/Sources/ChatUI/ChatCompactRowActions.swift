@@ -16,6 +16,18 @@ protocol ChatCompactActionRow: ChatHistoryMessageRow {
     func shortcutsMenu() -> Signal<PlatformWindow?, NoError>
 }
 
+protocol ChatCompactPassiveRow: ChatCompactActionRow {}
+
+extension ChatCompactPassiveRow {
+    func allowsEdit(_ message: Message) -> Bool { false }
+    func allowsForward(_ message: Message) -> Bool { false }
+    func reactAction() -> Bool { false }
+
+    var historyRowActions: ChatHistoryRowActions {
+        compactActions(sending: false, isFailed: false, resend: { _ in })
+    }
+}
+
 extension ChatCompactActionRow {
     func allowsReply(_ message: Message) -> Bool { isSelectable }
     func allowsEdit(_ message: Message) -> Bool { isSelectable }

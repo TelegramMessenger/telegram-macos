@@ -1,14 +1,5 @@
-import Foundation
 import ChatCore
-import InlineStickerLayer
-import InputView
-import Postbox
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
-import PlatformServices
-import Colors
-import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -136,15 +127,9 @@ extension ChatHistoryMediaModeTests {
     }
 }
 
-final class ChatCompactContactCardTests: XCTestCase {
+final class ChatCompactContactCardTests: ChatHistoryHooksTestCase {
     private let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
     private let contactId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        installChatHistoryTestHooks()
-    }
 
     private func message(_ contact: TelegramMediaContact, includePeer: Bool = false, namespace: MessageId.Namespace = Namespaces.Message.Cloud, flags: MessageFlags = []) -> Message {
         var peers = SimpleDictionary<PeerId, Peer>([chatId: makeChatTestUser(id: chatId, firstName: "Chat")])

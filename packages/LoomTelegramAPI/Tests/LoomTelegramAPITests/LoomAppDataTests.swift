@@ -825,7 +825,7 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(LoomAppDataRead.shareDefaults.normalized([]), [])
         XCTAssertEqual(LoomAppDataRead.shareItems.normalized(["q", true, 0, "forum", "-100", false, true]), ["q", true, 0, "forum", "-100", false, true])
         XCTAssertNil(LoomAppDataRead.shareItems.normalized(["q", "bad", 0, "", "", false, true]))
-        XCTAssertEqual(LoomAppDataAction.shareCopyLink.normalized([]), [])
+        XCTAssertEqual(LoomAppDataAction.shareCopyLink.normalized(["linkCopied"]), ["linkCopied"])
         XCTAssertEqual(LoomAppDataAction.shareNavigated.normalized(["back"]), ["back"])
         XCTAssertEqual(LoomAppDataAction.shareTooltip.normalized(["commentSeparator", "wait"]), ["commentSeparator", "wait"])
         XCTAssertEqual(LoomAppDataAction.shareTooltip.normalized(["tokenField", "wait", "123"]), ["tokenField", "wait", "123"])
@@ -1606,7 +1606,7 @@ final class LoomAppDataTests: XCTestCase {
             (.aiAccessSetLevel, ["general", "invalid"]), (.aiAgentEditorSave, ["Name", "Inst", "notBool"]),
             (.dictatorShowInFinder, ["nope"]), (.shortcutLibraryMove, ["s1", "bad"]),
             (.aiProfileSetMembers, [2, ["bad"]]), (.assistantSidebarDragSection, ["s", "bad", false, []]),
-            (.setNewsView, [2]), (.setNewsTranslation, ["bad code!", []]), (.newsHomeSelectTab, [2]),
+            (.setNewsView, [2]), (.newsHomeSelectTab, [2]),
             (.openModel, [true]), (.showModelInFinder, [true]), (.saveModelAs, [true]),
             (.chooseSkin, [""]), (.setShortcuts, [[]]), (.setShortcuts, ["cmd+K", []]),
             (.setSpeechLiveText, ["on"]), (.deleteSpeechModels, [true]),
@@ -1778,6 +1778,7 @@ final class LoomAppDataTests: XCTestCase {
             (.prepareCalendarClear, ["42", 100]), (.clearCalendarRange, ["42", 100, 200, 1]),
             (.loginWidgetRefresh, [""]), (.loginWidgetVerify, ["1", ""]), (.loginWidgetAccept, ["1", true, false, ""]),
             (.authApplyLanguage, [""]),
+            (.setNewsTranslation, ["bad code!", []]),
         ]
         for (write, args) in invalid { XCTAssertNil(write.normalized(args), "\(write.rawValue)(\(args))") }
         XCTAssertEqual(LoomAppDataWrite.authApplyLanguage.scope, .auth)

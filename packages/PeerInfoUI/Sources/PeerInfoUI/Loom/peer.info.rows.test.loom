@@ -1032,3 +1032,32 @@ test "rows say their role and value to VoiceOver" {
     expect(actionAccessibilityRole(["permissionSwitch": ["on": false]]) == "checkBox" && actionAccessibilityValue(["permissionSwitch": ["on": false]]) == false)
     expect(locationAccessibilityLabel(["title": ["text": " location "]]) == "location" && locationAccessibilityValue(["address": ["text": "  Boston, MA  "]]) == "Boston, MA")
 }
+
+test "Weekdays and opening times are measured in the font of the look, and the label stands where the other fields have it" {
+    set(data: ["fill": "card", "icon": "", "resizeDuration": 0, "separator": "border", "width": 392, "rows": [
+        ["id": "u", "index": 0, "info": true, "profileStyle": true, "field": "username", "label": "Username", "text": "@lab"],
+        ["id": "h", "index": 1, "kind": "hours", "border": false, "pressColor": "", "revealed": true, "rightEdge": 373,
+            "daysX": 25, "daysY": 47, "daysWidth": 326, "daysHeight": 24, "height": 81,
+            "title": ["id": 0, "text": "business hours", "spans": [["text": "business hours", "size": 13]], "x": 25, "y": 10, "width": 20, "height": 16],
+            "status": ["id": 0, "text": "Open", "spans": [["text": "Open", "size": 14]], "x": 25, "y": 30, "width": 20, "height": 17],
+            "today": ["id": 0, "text": "open 24 hours", "spans": [["text": "open 24 hours", "size": 13]], "x": 331, "y": 30, "width": 20, "height": 16],
+            "days": [["id": 0, "y": 0, "height": 24, "name": ["id": 0, "text": "Wednesday", "spans": [["text": "Wednesday", "size": 13]], "x": 0, "y": 8, "width": 20, "height": 16], "lines": [["id": 0, "text": "open 24 hours", "spans": [["text": "open 24 hours", "size": 13]], "x": 306, "y": 8, "width": 20, "height": 16]]]]],
+        ["id": "l", "index": 2, "kind": "location", "map": "", "border": false, "name": "location", "detail": "175 Albany Street, Boston"]
+    ]])
+    expect(element("weekday:h:0").frame.width > 50)
+    expect(element("interval:h:0:0").frame.width > 60)
+    expect(element("interval:h:0:0").frame.x + element("interval:h:0:0").frame.width == element("today:h").frame.x + element("today:h").frame.width)
+    expect((element("title:h").frame.y > element("status:h").frame.y) == call("stackedField", [data.rows[0]]))
+    expect(element("title:h").text == (call("stackedField", [data.rows[0]]) ? "Business hours" : "business hours"))
+    expect((element("title:l").frame.y > element("address:l").frame.y) == call("stackedField", [data.rows[0]]))
+    expect(element("title:l").text == (call("stackedField", [data.rows[0]]) ? "Location" : "location"))
+}
+
+test "An address without a place on the map has no pin" {
+    set(data: ["fill": "card", "icon": "", "resizeDuration": 0, "separator": "border", "width": 392, "rows": [
+        ["id": "a", "index": 0, "kind": "location", "map": "", "border": false, "name": "location", "detail": "175 Albany Street, Boston"],
+        ["id": "b", "index": 1, "kind": "location", "map": "peerRows:locationMap:test", "border": false, "name": "location", "detail": "175 Albany Street, Boston"]
+    ]])
+    expect(element("address:a").exists && !element("pin:a").exists)
+    expect(element("address:b").exists && element("pin:b").exists)
+}

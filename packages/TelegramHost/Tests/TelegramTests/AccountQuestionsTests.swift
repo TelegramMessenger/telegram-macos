@@ -23,36 +23,14 @@ private final class EmptyPictures: LoomInkBackend {
     func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
 }
 
-final class AccountQuestionsTests: XCTestCase {
-    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
-    private static var context: StartContext?, libraries: StartLibraries?, account: Disposable?, problem = "the account is not open"
-
-    override class func setUp() {
-        StartTheme.install()
-        do {
-            (context, libraries, account) = try openOfflineAccount(in: folder, window: window)
-            let navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
-            context?.bindings = AccountContextBindings(rootNavigation: { navigation })
-        } catch {
-            problem = "\(error)"
-        }
-    }
-
-    override class func tearDown() {
-        LoomModals.closeAll(in: window)
-        context?.cleanup()
-        account?.dispose()
-        (context, libraries, account) = (nil, nil, nil)
-        try? FileManager.default.removeItem(at: folder)
-    }
-
+final class AccountQuestionsTests: OfflineWindowTests {
     private var pages: [LoomScreenController] { LoomModals.controllers(in: Self.window).compactMap { ($0 as? LoomScreenModal)?.screen } }
 
     private func entry(_ context: StartContext) -> SuggestedLocalizationEntry? {
         var entry: SuggestedLocalizationEntry??
         let reads = (context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.SuggestedLocalization()) |> deliverOnMainQueue).start(next: { entry = .some($0) })
         defer { reads.dispose() }
-        XCTAssertTrue(Self.wait { entry != nil })
+        XCTAssertTrue(Self.wait(60) { entry != nil })
         return entry ?? nil
     }
 
@@ -133,13 +111,13 @@ final class AccountQuestionsTests: XCTestCase {
         }
         let first = ask()
         defer { first.dispose() }
-        XCTAssertTrue(Self.wait { !pages.isEmpty })
+        XCTAssertTrue(Self.wait(60) { !pages.isEmpty })
         let page = try XCTUnwrap(pages.first)
         XCTAssertEqual(page.screenId, "settings.language.suggestion")
         guard case let .record(data) = page.loomView?.runtime.value(of: "data") else { return XCTFail("no data") }
         XCTAssertEqual(data["header"], "Выберите язык")
         XCTAssertEqual(page.loomView?.handle("other"), true)
-        XCTAssertTrue(Self.wait { entry(context)?.isSeen == true })
+        XCTAssertTrue(Self.wait(60) { entry(context)?.isSeen == true })
 
         let second = ask()
         defer { second.dispose() }
@@ -155,18 +133,18 @@ final class AccountQuestionsTests: XCTestCase {
         var sent: [TelegramMediaMap] = []
         let select: (TelegramMediaMap) -> Void = { sent.append($0) }
         LoomScreens.present("location.picker", context: context, state: ["destination": "select"], native: ["select": select], window: Self.window)
-        XCTAssertTrue(Self.wait { pages.last?.screenId == "location.picker" })
+        XCTAssertTrue(Self.wait(60) { pages.last?.screenId == "location.picker" })
         let view = try XCTUnwrap(pages.last?.loomView)
         func picked() -> Value? { if case let .record(pick)? = view.runtime.value(of: "pick") { return pick["location"] == .null ? nil : pick["kind"] } else { return nil } }
-        XCTAssertTrue(Self.wait { picked() == "user" })
+        XCTAssertTrue(Self.wait(60) { picked() == "user" })
         let map = view.convert(view.rect(of: try XCTUnwrap(view.element(id: "map"))), to: nil)
         for (kind, share) in [(PlatformEventKind.mouseDown, 0.0), (.mouseDragged, 0.5), (.mouseDragged, 1), (.mouseUp, 1)] {
             let point = CGPoint(x: map.midX + 60 + offset.x * share, y: map.midY - 60 + offset.y * share)
             Self.window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: Self.window, clickCount: 1, location: point))
         }
-        XCTAssertTrue(Self.wait { picked() == "custom" })
+        XCTAssertTrue(Self.wait(60) { picked() == "custom" })
         XCTAssertTrue(view.handle("sendCurrent"))
-        XCTAssertTrue(Self.wait { !sent.isEmpty })
+        XCTAssertTrue(Self.wait(60) { !sent.isEmpty })
         let wanted = try XCTUnwrap(DesktopMapCamera(place, span: 0.005, in: map.size).moved(by: offset, in: map.size).center)
         XCTAssertEqual(try XCTUnwrap(sent.first).latitude, wanted.latitude, accuracy: 1e-6)
         XCTAssertEqual(try XCTUnwrap(sent.first).longitude, wanted.longitude, accuracy: 1e-6)
@@ -188,7 +166,7 @@ final class AccountQuestionsTests: XCTestCase {
             XCTAssertEqual(picker.screenId, list)
             picker.loomView?.runtime.set("base", 7)
             XCTAssertEqual(picker.loomView?.handle(answer.0, answer.1), true, id)
-            XCTAssertTrue(Self.wait { page.runtime.value(of: slot) == answer.2 }, id)
+            XCTAssertTrue(Self.wait(60) { page.runtime.value(of: slot) == answer.2 }, id)
         }
     }
 

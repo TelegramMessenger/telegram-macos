@@ -199,7 +199,7 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
         editor.pasteboardHandler = { [weak self] in self?.host?.readEditorSelection(from: $0.platformPasteboard) ?? false }
         editor.commandValidator = { [weak self] action in
             guard action == #selector(NSText.paste(_:)), let self, host?.acceptsPastedImages == true,
-                  editor.isEditable, editor.pasteboard.platformPasteboard.canReadImage else { return nil }
+                  editor.isEditable, Platform.current.pasteboard.canReadImage else { return nil }
             return true
         }
         editor.firstMouseHandler = { [weak self] event, _ in self?.host?.editorAcceptsFirstMouse(event) ?? false }

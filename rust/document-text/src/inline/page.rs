@@ -1,4 +1,11 @@
-use crate::letters::{contains, is_blank, is_decimal};
+use crate::letters::{is_alone, is_blank, is_decimal};
+
+pub(super) fn contains_mark(text: &str, mark: &[u8]) -> bool {
+    let bytes = text.as_bytes();
+    bytes.windows(mark.len()).enumerate().any(|(i, part)| {
+        part == mark && (i..i + mark.len()).all(|at| is_alone(bytes, at))
+    })
+}
 
 pub(super) fn horizontal(c: char) -> bool {
     is_blank(c) && !matches!(c, '\n' | '\r' | '\x0b' | '\x0c' | '\u{85}' | '\u{2028}' | '\u{2029}')
@@ -34,7 +41,7 @@ fn separator(line: &str) -> bool {
     columns >= 2
 }
 
-fn has_formula(line: &str) -> bool {
+pub fn has_formula(line: &str) -> bool {
     let mut paren = None;
     let mut open = false;
     let mut marked = false;
@@ -70,7 +77,7 @@ fn has_formula(line: &str) -> bool {
     false
 }
 
-fn inline_formula(line: &str) -> bool {
+pub fn inline_formula(line: &str) -> bool {
     if !line.contains('$') && !(line.contains('\\') && line.contains('(')) {
         return false;
     }
@@ -132,7 +139,7 @@ pub fn wants_page(input: &str) -> bool {
         }
         let title = line.trim_start_matches('#');
         if (1..=6).contains(&(line.len() - title.len())) && has_content(title)
-            || math && (contains(line.as_bytes(), b"$$") || trimmed.starts_with("\\[") || inline_formula(line))
+            || math && (contains_mark(line, b"$$") || trimmed.starts_with("\\[") || inline_formula(line))
         {
             return true;
         }
@@ -142,10 +149,10 @@ pub fn wants_page(input: &str) -> bool {
                 return true;
             }
         }
-        if pipe && line.contains('|') && contains(line.as_bytes(), b"---") && separator(line) {
+        if pipe && line.contains('|') && contains_mark(line, b"---") && separator(line) {
             return true;
         }
-        pipe = contains(line.as_bytes(), b"|");
+        pipe = contains_mark(line, b"|");
     }
     false
 }

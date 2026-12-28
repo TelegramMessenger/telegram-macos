@@ -3,7 +3,11 @@
 import Foundation
 import PackageDescription
 
-let foundation: [Package.Dependency] = [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices")]
+let foundation: [Package.Dependency] = [
+    .package(name: "BoundedInflate", path: "../BoundedInflate"),
+    .package(name: "PlatformServices", path: "../PlatformServices"),
+    .package(name: "TelegramRust", path: "../TelegramRust"),
+]
 let platformServices = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let hiddenSpace: [Target] = [
     .target(
@@ -11,7 +15,7 @@ let hiddenSpace: [Target] = [
         path: "Sources/HiddenSpaceArgon2"),
     .target(
         name: "HiddenSpace",
-        dependencies: ["HiddenSpaceArgon2", platformServices, .product(name: "ContentDigest", package: "BoundedInflate")],
+        dependencies: ["HiddenSpaceArgon2", platformServices, .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")],
         path: "Sources/HiddenSpace"),
     .testTarget(
         name: "HiddenSpaceTests",
@@ -52,6 +56,7 @@ package = Package(
 } else {
 package = Package(
     name: "HiddenChats",
+    platforms: [.macOS(.v10_13)],
     products: [.library(name: "HiddenSpace", targets: ["HiddenSpace"])],
     dependencies: foundation,
     targets: hiddenSpace

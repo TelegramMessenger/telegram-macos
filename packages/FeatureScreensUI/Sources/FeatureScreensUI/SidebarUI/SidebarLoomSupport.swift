@@ -1,11 +1,10 @@
-import LoomUI; import Foundation
+import LoomUI
 import LocalAnimations
 import LoomCore
 import LoomTelegram
 import Postbox
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
 
 func sidebarFolderImage(_ name: String) -> LoomImage { TelegramVectorIcons.named(name)! }
 

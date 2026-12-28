@@ -598,3 +598,27 @@ test "a new answer is sent once, the window waits, and a refusal gives the answe
     handle("primary")
     expectCall("messages.addPollOption", count: 2)
 }
+
+test "the right answer comes back when the quiz is switched on again" {
+    type("opt_1", "Today")
+    type("opt_2", "Tomorrow")
+    handle("toggleQuiz")
+    handle("selectQuiz", args: ["opt_2"])
+    handle("toggleQuiz")
+    expect(!state("options")[1].selected)
+    handle("toggleQuiz")
+    expect(!state("options")[0].selected && state("options")[1].selected)
+    handle("toggleMultiple")
+    expect(!state("options")[1].selected)
+    handle("toggleQuiz")
+    expect(!state("options")[0].selected && state("options")[1].selected)
+}
+
+test "picked countries stay while the country limit is off" {
+    scenario("channelMultiple")
+    handle("countriesPicked", args: [[["id": "FR", "name": "France"]]])
+    handle("toggleLimitByCountry")
+    handle("toggleLimitByCountry")
+    expect(countrySummary() == "France")
+    expect(pollDraft().countries == ["FR"])
+}

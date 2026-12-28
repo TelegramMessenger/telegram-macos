@@ -8,6 +8,9 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+developer-cli = ["loom-bridge/language-server"]
+
 [dependencies]
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-runtime = { path = "../../packages/Loom/rust/runtime" }
@@ -129,3 +132,4 @@ telegram-language-model = { path = "../language-model" }
 telegram-update-feed = { path = "../update-feed" }
 telegram-news-reader-plan = { path = "../news-reader-plan" }
 telegram-h264-units = { path = "../h264-units" }
+telegram-password-key = { path = "../password-key" }

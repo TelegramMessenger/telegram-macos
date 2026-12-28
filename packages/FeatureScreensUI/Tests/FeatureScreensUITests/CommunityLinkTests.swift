@@ -6,8 +6,6 @@ import TelegramEngineBackend
 import XCTest
 @testable import FeatureScreensUI
 
-private func words(_ values: Int32...) -> Data { values.withUnsafeBytes { Data($0) } }
-
 final class CommunityAdminTests: OfflinePageTestCase {
     private final class Server: OfflineServer {
         let admins = Atomic<Data?>(value: nil), saved = Atomic<[Data]>(value: [])

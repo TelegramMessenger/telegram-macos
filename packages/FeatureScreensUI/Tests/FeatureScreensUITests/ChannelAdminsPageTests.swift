@@ -9,7 +9,6 @@ import SwiftSignalKit
 import XCTest
 @testable import FeatureScreensUI
 
-private func words(_ values: Int32...) -> Data { values.withUnsafeBytes { Data($0) } }
 private func title(_ text: String) -> Data { Data([3]) + Data(text.utf8) }
 
 final class ChannelAdminsPageTests: OfflinePageTestCase {

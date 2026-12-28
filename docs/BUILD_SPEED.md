@@ -72,6 +72,18 @@ Release builds also import CoreGraphics into every Swift module (`-import-module
 The same file adds a library search path to the two build tools that compile Loom documents, `loom-screens` and `loom-plans`. Xcode 27.2 puts their frameworks next to them in an `install` build and in `PackageFrameworks` in a plain `build`; without the path they stop with "Library not loaded" and every Loom resource folder is missing.
 
 
+### Optimized Loom in a Mac Debug build
+
+For a local Debug build with both LoomCore and LoomUI at `-O`, pass the [Loom Debug configuration](../buildbox/loom-debug.xcconfig) to the launcher. Set `DD` to your usual DerivedData folder.
+
+```sh
+scripts/xcodebuild-debug.sh -xcconfig buildbox/loom-debug.xcconfig \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$DD" \
+  MACOSX_DEPLOYMENT_TARGET=12.0 -showBuildTimingSummary build
+```
+
+LoomUI compiles in automatic batches. Swift can type-check and optimize several batches at once and publish the module while compilation continues. With whole-module optimization, `-num-threads` parallelizes only the LLVM stage. LoomCore keeps whole-module optimization because batching both targets increased p95 frame time in the chat-fling comparison. Other targets inherit their own settings. The first switch can rebuild dependent targets, so warm the build before timing an edit.
+
 ## 2. Patterns that work here
 
 Each change removes one cause. Measure before and after, and say in the commit which scenario got faster or which edges went away.
@@ -208,6 +220,8 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-28 | 92c32ab9a | Windows 11 x64, Ryzen 9 7945HX, 16 cores, 15.7 GB, f, `build.py` in the run after a build of the full Debug app | 212 → 6.6 s | 0 | 0 | 0 | Three warm runs each, 206–219 → 5.9–6.9 s, Swift 6.4.4. The speech library is no longer built in every run (Linux too), and the dates of folders come from the folders themselves on Windows, so the run sees that nothing changed. |
 | 2026-12-28 | a2e5e4281 | macOS 27.2.1, Xcode 27.3, M4, 10 cores, 24 GiB, `scripts/xcode27.sh revert` | restore 944 → 857 ms, repeat 662 → 569 ms | 0 | 0 | 0 | Six alternating warm pairs on copies of all 19 inputs with local edits and separate Sparkle and Telegram-iOS checkouts. Restore 939–972 → 842–884 ms, repeat 640–704 → 554–586 ms. Splitting paths in Bash removed 36 and 32 external commands respectively. One-minute load 5.31–6.70. No app build. |
 | 2026-12-28 | 6d11643af | macOS 27.2.1, M4, 10 cores, 24 GiB, warm `tools/engine/stage.py --jobs 2` after a `PeerId.fbs` edit | 175.20 → 2.24 s | 0 | 0 | 0 | Three matching schema edits in one folder, 170.16–198.85 → 2.21–2.33 s. Reused the Lean outputs after checking their contents. Python 3.12.13, public Telegram-iOS 3c1574a8b6, flatc 24.12.23, Lean 4.36.0, variable background load. Of 6,724 files only the cache stamp differed. No app build timed. |
+| 2026-12-28 | fe6ffa648 | macOS 27.2.1, M4, 10 cores, 24 GiB, unchanged `python3 -B scripts/prepare-flat-serialization.py` | 182.64 → 50.73 ms | 0 | 0 | 0 | Twelve alternating warm pairs, 178.26–186.53 and 48.20–53.74 ms. Python 3.12.13, flatc 24.12.23, all 34 models from public Telegram-iOS 3c1574a8b6, one-minute load 3.07–3.39. All 34 Swift files matched by name and SHA-256. The script now checks the models, generators and outputs before reusing them. |
+| 2026-12-28 | fe6ffa648 | Same Mac and models, `tools/engine/stage.py` prepared `copy_generated` step alone | 6.61 → 14.01 ms | 0 | 0 | 0 | Twelve alternating warm pairs, 5.88–7.29 and 12.87–14.98 ms, one-minute load 2.73. The extra check prevents stale Swift after edits, additions, renames, deletions and damaged outputs. Each result matched a clean flatc run. Three fixture files stood in for prepared Lean outputs. No app build timed. |
 
 ## 5. Next ideas
 

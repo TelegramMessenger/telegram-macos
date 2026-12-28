@@ -31,16 +31,13 @@ final class LoomAppMenuImages: LoomLayeredImageSource {
 
     init(fallback: LoomImageSource?) { self.fallback = fallback }
 
-    func add(_ source: LoomImageSource) {
-        if !sources.contains(where: { $0 === source }) { sources.append(source) }
-    }
+    func add(_ source: LoomImageSource) { if !sources.contains(where: { $0 === source }) { sources.append(source) } }
 
     func register(_ image: LoomPixelImage) -> String {
         let id = ObjectIdentifier(image)
         if let existing = ids[id], images[existing] === image { return existing }
         let name = "menuimg:\(images.count + 1)"
-        images[name] = image
-        ids[id] = name
+        (images[name], ids[id]) = (image, name)
         return name
     }
 
@@ -61,15 +58,11 @@ public final class LoomAppMenu {
     private var presenter: LoomMenuPresenter?
     private weak var anchor: PlatformHost?
     private var images: LoomAppMenuImages
-    private var handlers: [Int: () -> Void] = [:]
-    private var hovers: [Int: () -> Void] = [:]
+    private var handlers: [Int: () -> Void] = [:], hovers: [Int: () -> Void] = [:]
     private var views: [String: LoomViewSlot] = [:]
     private var accessoryLayers: [String: LoomMenuLayerAccessory] = [:]
     private struct ImageCacheKey: Hashable {
-        let image: LoomImage
-        let size: CGSize?
-        let scale: CGFloat
-        let color: UInt32?
+        let image: LoomImage, size: CGSize?, scale: CGFloat, color: UInt32?
     }
 
     private var rowItems: [Int: ContextMenuItem] = [:]
@@ -80,24 +73,15 @@ public final class LoomAppMenu {
     private var pendingMenus: [LoomMenuHost] = []
 
     public init(menu: LoomMenuHost, appearMode: LoomMenuPresenter.AppearMode = .click) {
-        self.menu = menu
-        self.appearMode = appearMode
-        self.images = LoomAppMenuImages(fallback: nil)
+        (self.menu, self.appearMode, images) = (menu, appearMode, LoomAppMenuImages(fallback: nil))
     }
 
-    deinit {
-        waitTimer?.invalidate()
-    }
+    deinit { waitTimer?.invalidate() }
 
-    public static var activeWindow: PlatformWindow? {
-        shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first as? PlatformWindow
-    }
+    public static var activeWindow: PlatformWindow? { shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first }
 
     public func show(event: PlatformInputEvent, view: PlatformHost) {
-        if !menu.items.isEmpty {
-            present(event: event, view: view)
-            return
-        }
+        if !menu.items.isEmpty { return present(event: event, view: view) }
         LoomAppMenu.shown.append(self)
         menu.changed = { [weak self, weak view] menu in
             guard let self, let view, !menu.isShown, !menu.items.isEmpty else { return }
@@ -105,9 +89,8 @@ public final class LoomAppMenu {
             self.present(event: event, view: view)
         }
         waitTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.stopWaiting()
-            LoomAppMenu.shown.removeAll { $0 === self }
+            self?.stopWaiting()
+            self?.forget()
         }
     }
 
@@ -118,29 +101,23 @@ public final class LoomAppMenu {
     }
 
     private func present(event: PlatformInputEvent, view: PlatformHost) {
-        let colors = menu.presentation
-        let currentTheme = colors == theme.colors ? theme : theme.withUpdatedColors(colors)
+        let currentTheme = menu.presentation == theme.colors ? theme : theme.withUpdatedColors(menu.presentation)
         guard let document = LoomMenuDocument.document, let window = event.hostWindow ?? view.hostWindow,
               let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.loomEnvironment(currentTheme)?.refreshTheme() else { return forget() }
         anchor = view
         images = LoomAppMenuImages(fallback: LoomAppMenuHooks.images?(view))
         let entries = self.entries(menu)
         guard !entries.isEmpty else { return forget() }
-        let images = self.images
-        let media = self.mediaFactory()
-        let layers: LoomHostedLayerFactory = { [weak self] element in
-            self?.accessoryLayers[element.style.image]?.make()
-        }
+        let images = self.images, media = mediaFactory()
+        let layers: LoomHostedLayerFactory = { [weak self] in self?.accessoryLayers[$0.style.image]?.make() }
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), style: LoomMenuDocument.style(menu.presentation), followsTheme: menu.options.presentation == nil, mode: appearMode, maxHeight: 600) { document, context, state in
             let content = LoomView(document: document, context: context, initialState: state, images: images, media: media, layers: layers, trust: .app, rendersInitially: false)
             content.hostedLayerFilter = { $0.style.image.hasPrefix(LoomMenuLayerAccessory.prefix) }
             content.updateNow()
             return content
         }
-        presenter.name = menu.name
-        presenter.rootSource = menu
-        presenter.bottomAnchor = menu.options.bottomAnchor
-        presenter.betterInside = menu.options.betterInside
+        (presenter.name, presenter.rootSource) = (menu.name, menu)
+        (presenter.bottomAnchor, presenter.betterInside) = (menu.options.bottomAnchor, menu.options.betterInside)
         presenter.sidePanelWindow = menu.options.sideWindow as? LoomHostWindow
         presenter.anchor(to: view)
         presenter.topPanel = menu.options.topWindow.flatMap(LoomMenuOptions.topPanel)
@@ -163,12 +140,8 @@ public final class LoomAppMenu {
             presenter.staysAtTrigger = true
         }
         guard presenter.bindAndShow(
-            event: trigger, entries: entries,
-            window: window,
-            onShow: {
-                menu.isShown = true
-                menu.options.onShow?()
-            },
+            event: trigger, entries: entries, window: window,
+            onShow: { menu.isShown = true; menu.options.onShow?() },
             onClose: { [weak self] in
                 menu.isShown = false
                 menu.options.onClose?()
@@ -209,8 +182,7 @@ public final class LoomAppMenu {
         return { [weak self] element, changed in
             let source = element.style.image
             guard source.hasPrefix("menuview:") else { return fallback?(element, changed) }
-            let key = source.hasSuffix(":hot") ? String(source.dropLast(4)) : source
-            return self?.views[key]
+            return self?.views[source.hasSuffix(":hot") ? String(source.dropLast(4)) : source]
         }
     }
 
@@ -225,8 +197,7 @@ public final class LoomAppMenu {
             let menus = self.pendingMenus
             self.pendingMenus = []
             guard let presenter = self.presenter, !presenter.isClosed else { return }
-            var visited = Set<ObjectIdentifier>()
-            var rebuildRoot = false
+            var visited = Set<ObjectIdentifier>(), rebuildRoot = false
             for menu in menus where visited.insert(ObjectIdentifier(menu)).inserted {
                 let entries = LoomMenuDocument.skinned(self.entries(menu))
                 presenter.update(source: menu, entries: entries)
@@ -448,17 +419,14 @@ extension LoomMenuPresenter {
         Platform.current.cursor.set(.arrow)
         routeKeyboardThroughParent(window, entries)
         if let event = event.loomEvent { show(event: event, from: anchor) }
-        guard menuFrame != nil else {
-            LoomModalMorphContext.clearOwner(anchor)
-            return false
-        }
-        return true
+        if menuFrame == nil { LoomModalMorphContext.clearOwner(anchor) }
+        return menuFrame != nil
     }
 
     func routeKeyboardThroughParent(_ parent: PlatformWindow?, _ entries: [LoomMenuEntry]) {
         guard !blocksParentInput, let window = parent as? HandlerWindow else { return }
         usesWindowKeyboardRouting = true
-        let onShow = self.onShow
+        let onShow = self.onShow, onClose = self.onClose
         self.onShow = { [weak self, weak window] in
             if let self, let window {
                 let handle: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
@@ -473,7 +441,6 @@ extension LoomMenuPresenter {
             }
             onShow?()
         }
-        let onClose = self.onClose
         self.onClose = { [weak self, weak window] in
             if let self { window?.removeAllHandlers(for: self) }
             onClose?()

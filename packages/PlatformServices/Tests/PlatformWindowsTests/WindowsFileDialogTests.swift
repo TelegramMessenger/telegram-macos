@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import XCTest
 
@@ -283,9 +284,3 @@ final class WindowsFileDialogTests: XCTestCase {
 }
 
 private final class FakeObject {}
-
-private final class FakeWindow: WindowsParentWindow {
-    let windowHandle: UInt64
-    init(windowHandle: UInt64) { self.windowHandle = windowHandle }
-    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-}

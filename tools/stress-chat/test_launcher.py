@@ -1,14 +1,75 @@
 import json
+import multiprocessing
 import os
+import plistlib
+import runpy
+import signal
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import launcher
 
 
+def run_cli(arguments, probing=None, resume=None):
+    """Run the actual CLI with a Python stand-in for TelegramHost, without generating media."""
+    cli = Path(launcher.__file__).with_name("stress-chat")
+    host = """
+from pathlib import Path
+import sys, time
+if "--night" in sys.argv:
+    root = Path(sys.argv[sys.argv.index("--root") + 1])
+    root.mkdir()
+    (root / "stress-peer").write_text(sys.argv[sys.argv.index("--peer") + 1])
+time.sleep(120)
+"""
+    popen = subprocess.Popen
+    lookup = launcher.process_command
+
+    def spawn(command, *args, **kwargs):
+        if command[1:2] == ["--root"]:
+            command = [command[0], "-c", host, *command[1:]]
+        return popen(command, *args, **kwargs)
+
+    def process_command(pid):
+        if probing is not None and not probing.is_set():
+            probing.set()
+            if not resume.wait(40):
+                raise RuntimeError("replacement never finished")
+        return lookup(pid)
+
+    with patch.object(launcher.fixtures, "prepare"), patch.object(subprocess, "Popen", spawn), \
+         patch.object(launcher, "process_command", process_command), patch.object(sys, "argv", [str(cli), *arguments]):
+        runpy.run_path(str(cli), run_name="__main__")
+
+
 class LauncherTests(unittest.TestCase):
+    def test_host_request_uses_a_distinct_sample_root_and_waits_for_the_peer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            app = cache / "Telegram"
+            app.touch()
+            args = SimpleNamespace(app=app, action="open", count=12, only=["photos"], without=[], hard=False, night=True, channel=True)
+            def start(command, env, **kwargs):
+                root = Path(command[command.index("--root") + 1])
+                peer = command[command.index("--peer") + 1]
+                self.assertEqual(root, cache / "sessions" / env["TG_ISOLATED_PROFILE"] / env["TG_ISOLATED_PROFILE"])
+                self.assertEqual(peer, "8597704993")
+                self.assertEqual(command[command.index("--sample") + 1], str(cache / "seed"))
+                self.assertEqual(command[command.index("--open") + 1], "chat.screen")
+                self.assertIn("--night", command)
+                self.assertEqual(env["TG_OFFLINE_SEED_STRESS_RATE"], "10")
+                root.mkdir()
+                (root / "stress-peer").write_text(peer)
+                return SimpleNamespace(pid=456)
+            with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, SEED=cache / "seed", STATE=cache / "running.json"), \
+                 patch.object(launcher.fixtures, "prepare"), patch.object(launcher.subprocess, "Popen", side_effect=start):
+                self.assertEqual(launcher.launch(args, 10), 456)
+
     def test_discovers_host_outside_farm(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(launcher, "FARM", None), patch.object(launcher, "MAC", False):
             root = Path(folder)
@@ -25,6 +86,47 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "App not found"):
             launcher.application("not-a-telegram-app-7132")
 
+    def test_host_without_console_confirms_requested_chat(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertFalse(launcher.opened(root, 8597704992))
+            (root / "stress-peer").write_text("8597704992")
+            self.assertTrue(launcher.opened(root, 8597704992))
+            self.assertFalse(launcher.opened(root, 8597704993))
+
+    def test_macos_product_directory_and_binary(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(launcher, "FARM", None), patch.object(launcher, "MAC", True):
+            root = Path(folder)
+            app = root / "packages/TelegramHost/.build/arm64-apple-macosx/Products/Debug/Telegram gpui.app"
+            binary = app / "Contents/MacOS/Telegram"
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            with patch.object(launcher, "ROOT", root), patch("pathlib.Path.home", return_value=root):
+                self.assertEqual(launcher.application(None), app)
+                self.assertEqual(launcher.application(str(binary)), app.resolve())
+
+    def test_live_sampling_uses_xcode_even_with_a_newer_host(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            debug = root / "Library/Developer/Xcode/DerivedData/Telegram-Test/Build/Products/Debug/Telegram.app"
+            host = root / "packages/TelegramHost/.build/arm64-apple-macosx/Products/Release/Telegram gpui.app"
+            for mtime, app in enumerate((debug, host), 1):
+                binary = app / "Contents/MacOS/Telegram"
+                binary.parent.mkdir(parents=True)
+                binary.touch()
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"SOURCE": "DEBUG"}))
+                os.utime(app, (1700000000 + mtime, 1700000000 + mtime))
+            with patch.multiple(launcher, ROOT=root, MAC=True, FARM=None), patch("pathlib.Path.home", return_value=root):
+                self.assertEqual(launcher.application(None), host)
+                for action in ("measure", "glitches"):
+                    args = SimpleNamespace(action=action, app=None, count=300, only=[], without=[], hard=False)
+                    with self.subTest(action=action), patch.object(launcher.fixtures, "history", side_effect=ValueError("reached fixtures")):
+                        with self.assertRaisesRegex(ValueError, "reached fixtures"):
+                            launcher.launch(args, 10)
+                        args.app = str(host)
+                        with self.assertRaisesRegex(ValueError, "Live sampling needs"):
+                            launcher.launch(args, 10)
+
     def test_stale_pid_does_not_stop_another_process(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(launcher, "FARM", None), patch.object(launcher, "CACHE", Path(folder)):
             state = Path(folder) / "running.json"
@@ -34,3 +136,88 @@ class LauncherTests(unittest.TestCase):
                 launcher.stop()
                 kill.assert_not_called()
                 self.assertFalse(state.exists())
+
+    def test_stop_kills_its_app_that_ignores_sigterm(self):
+        for exits_after in (1, 2, None):
+            with self.subTest(exits_after=exits_after), tempfile.TemporaryDirectory() as folder:
+                state = Path(folder) / "running.json"
+                session = "stress-0123456789"
+                state.write_text(json.dumps(dict(pid=123, marker=session, session=session)))
+                sent = []
+
+                def kill(pid, sig):
+                    sent.append(sig)
+                    if exits_after is None:
+                        raise ProcessLookupError
+
+                with patch.multiple(launcher, FARM=None, CACHE=Path(folder), STATE=state), \
+                     patch.object(launcher, "process_command", side_effect=lambda pid: "" if len(sent) == exits_after else session), \
+                     patch.object(os, "kill", side_effect=kill), patch.object(launcher.time, "sleep"), patch("sys.stderr"):
+                    launcher.stop()
+                forced = getattr(signal, "SIGKILL", signal.SIGTERM)
+                self.assertEqual(sent, [signal.SIGTERM, forced] if exits_after == 2 else [signal.SIGTERM])
+                self.assertFalse(state.exists())
+
+    def test_pending_open_cannot_stop_its_replacement(self):
+        ctx = multiprocessing.get_context("spawn")
+        probing, resume = ctx.Event(), ctx.Event()
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.dict(os.environ, STRESS_CHAT_CACHE=folder, FW_LANE="", LANE_DIR=""):
+            state = Path(folder) / "running.json"
+            args = ["open", "--app", sys.executable, "--count", "12", "--rate", "0"]
+            first = ctx.Process(target=run_cli, args=([*args, "--only", "photos"], probing, resume))
+            first.start()
+            try:
+                self.assertTrue(probing.wait(30), "the first open never reached its readiness check")
+                original = json.loads(state.read_text())
+                second = ctx.Process(target=run_cli, args=([*args, "--only", "stickers", "--night"],))
+                second.start()
+                try:
+                    second.join(30)
+                    self.assertEqual(second.exitcode, 0)
+                finally:
+                    if second.is_alive():
+                        second.terminate()
+                        second.join()
+                replacement = json.loads(state.read_text())
+                self.assertNotEqual(original["session"], replacement["session"])
+                resume.set()
+                first.join(30)
+                self.assertEqual(first.exitcode, 1)
+                self.assertTrue(state.exists(), "stale open removed the running replacement")
+                self.assertEqual(json.loads(state.read_text()), replacement)
+                self.assertIn(replacement["marker"], launcher.process_command(replacement["pid"]))
+            finally:
+                resume.set()
+                if first.is_alive():
+                    first.terminate()
+                    first.join()
+                cli = Path(launcher.__file__).with_name("stress-chat")
+                subprocess.run([sys.executable, "-B", str(cli), "stop"], check=True, timeout=30)
+            self.assertFalse(state.exists())
+            self.assertNotIn(replacement["marker"], launcher.process_command(replacement["pid"]))
+
+    def test_live_commands_leave_current_session_when_their_launch_fails(self):
+        import check_history
+        import glitches
+        import measure
+
+        args = SimpleNamespace(action="open", app=None, count=12, only=[], without=[], hard=False, night=False, channel=False,
+                               compare=None, output=None, rate=0, replay=None)
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            session = "stress-0123456789"
+            current = json.dumps(dict(pid=123, marker=session, session=session))
+            with patch.multiple(launcher, FARM=None, MAC=True, CACHE=cache, STATE=state), \
+                 patch.object(launcher, "application", return_value=cache / "missing.app"), \
+                 patch.object(launcher.shutil, "which", return_value="ffmpeg"), \
+                 patch.object(launcher, "process_command", return_value="") as identify:
+                for command, argument in ((measure.measure, args), (glitches.run, args), (check_history.traverse, "10")):
+                    with self.subTest(command=command.__name__):
+                        state.write_text(current)
+                        with self.assertRaisesRegex(ValueError, "Expected the Telegram executable"):
+                            command(argument)
+                        self.assertTrue(state.exists())
+                        self.assertEqual(state.read_text(), current)
+                        identify.assert_not_called()

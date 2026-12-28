@@ -18,12 +18,9 @@ public extension PlatformPasteboardType {
 struct PlatformPasteboardAdapter: TextPasteboard {
     var string: String? { Platform.current.pasteboard.string(forType: .string) }
     var richFragment: Data? { Platform.current.pasteboard.data(forType: .richTextEditorFragment) }
-    var hasStrings: Bool {
-        Platform.current.pasteboard.hasString
-    }
+    var hasStrings: Bool { Platform.current.pasteboard.hasString }
     func write(_ string: String, richFragment: Data?) {
-        let text = (PlatformPasteboardType.string, Data(string.utf8))
-        Platform.current.pasteboard.write([text] + (richFragment.map { [(.richTextEditorFragment, $0)] } ?? []))
+        Platform.current.pasteboard.write([(.string, Data(string.utf8))] + (richFragment.map { [(.richTextEditorFragment, $0)] } ?? []))
     }
 }
 
@@ -109,30 +106,20 @@ extension DocumentEditor {
     }
 
     public func pasteFromPasteboard() {
-        if let withPasteContext {
-            withPasteContext { insertContentFromPasteboard() }
-        } else {
-            insertContentFromPasteboard()
-        }
+        (withPasteContext ?? { $0() })(insertContentFromPasteboard)
     }
 
     private func insertContentFromPasteboard() {
-        if let data = pasteboard.richFragment, let document = try? DocumentCodec.decode(data), !document.blocks.isEmpty {
-            insertFragment(document.blocks, downgradeUnsupportedActions: true)
-            return
+        let copied = pasteboard.richFragment.flatMap { try? DocumentCodec.decode($0).blocks } ?? []
+        if let blocks = copied.isEmpty ? hostPasteFragmentProvider?() : copied, !blocks.isEmpty {
+            return insertFragment(blocks, downgradeUnsupportedActions: true)
         }
-        if let blocks = hostPasteFragmentProvider?(), !blocks.isEmpty {
-            insertFragment(blocks, downgradeUnsupportedActions: true)
-            return
-        }
-        guard let raw = pasteboard.string else { return }
-        let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n")
-        let lines = normalized.components(separatedBy: .newlines)
+        guard let raw = pasteboard.string else { hostPasteFallback?(); return }
+        let lines = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
         if lines.count > 1 {
-            let blocks = lines.map { Block.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: $0)])) }
-            insertFragment(blocks, downgradeUnsupportedActions: true)
+            insertFragment(lines.map { Block.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: $0)])) }, downgradeUnsupportedActions: true)
         } else {
-            replace(globalRange: (selFrom, selTo), withText: normalized)
+            replace(globalRange: (selFrom, selTo), withText: lines[0])
         }
     }
 }

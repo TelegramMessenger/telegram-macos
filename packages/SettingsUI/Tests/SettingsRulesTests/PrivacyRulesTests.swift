@@ -119,6 +119,17 @@ final class PrivacyRulesTests: XCTestCase {
         XCTAssertTrue(try changes(edit(.bio), ["hideReadTime": true, "discovery": false, "gifts": ["unique": true]], global: now).isEmpty)
     }
 
+    func testATypeOfGiftSwitchedElsewhereKeepsItsState() throws {
+        var now = global
+        now.disallowedGifts = [.limited, .premium]
+        let picks: [(Value, TelegramDisallowedGifts)] = [
+            (["limited": true, "channel": true], [.limited, .premium]), (["unique": true, "channel": true], [.premium, .unique]),
+            (["limited": true], [.limited, .premium]), (["limited": true, "channel": true, "premium": true], [.limited, .premium])]
+        for (gifts, refused) in picks {
+            XCTAssertEqual(try changes(edit(.gifts), ["gifts": gifts], global: now).global?.disallowedGifts ?? now.disallowedGifts, refused)
+        }
+    }
+
     func testOnlyTheOwnChangesAreLaidOverWhatAnotherDeviceChanged() throws {
         func sent(_ opened: SelectivePrivacySettings, _ now: SelectivePrivacySettings, _ picked: [String: Value] = [:], _ list: String = "disable", _ people: Listed? = nil) throws -> SelectivePrivacySettings? {
             var edit = edit(.presence, opened)

@@ -9,6 +9,7 @@ import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
+import TelegramMediaImages; import TelegramMediaResources
 import TelegramTheme
 
 public final class ChatLoomMediaView: ChatMediaHostView {
@@ -276,13 +277,14 @@ final class ChatLoomMediaArtwork {
     func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: Message?, size: CGSize,
                presentation: ChatMediaPresentation, page: LoomView, packedBytes: Int64? = nil, passiveMusic: Bool = false) -> Value {
         let color = ChatLoomTextBubble.color
+        let rendered = (file.resource as? LocalFileVideoMediaResource).map { PendingVideoRenders.shared.bytes(of: $0.path) }
         var fields: [String: Value] = [
             "kind": .string(kind.rawValue), "w": .double(Double(size.width)), "h": .double(Double(size.height)),
             "bg": .string(color(presentation.activityBackground)), "fg": .string(color(presentation.activityForeground)),
             "cut": .bool(presentation.cutsOut),
             "tc": .string(color(presentation.text)), "gc": .string(color(presentation.grayText)),
             "tr": .double(Double(CGFloat.cornerRadius)),
-            "duration": .int((file.duration ?? 0).wholeSeconds), "size": .int(Int(file.size ?? file.resource.size ?? packedBytes ?? 0)),
+            "duration": .int((file.duration ?? 0).wholeSeconds), "size": .int(Int(file.size ?? file.resource.size ?? rendered ?? packedBytes ?? 0)),
             "a": .list([Self.accessibilityFacts(file)]), "name": file.fileName.map(Value.string) ?? .null
         ]
         let icons = owner.images

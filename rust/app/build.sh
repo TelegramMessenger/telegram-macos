@@ -10,6 +10,7 @@ fail() { echo "error: $1" >&2; exit 1; }
 build() {
     local kind="$1"
     shift
+    if [ "${LOOM_DEVELOPER_CLI:-}" = 1 ]; then set -- --features developer-cli "$@"; fi
     cargo rustc --manifest-path "$APP/Cargo.toml" --target-dir "$TARGETS" --package telegram-rust --lib --crate-type "$kind" --release --locked --offline --quiet "$@" || fail "the Rust library of Telegram didn't build"
 }
 
@@ -17,10 +18,12 @@ command -v cargo > /dev/null || fail "Telegram has parts in Rust and cargo is mi
 
 cd "$APP"
 libraries=()
-output="$APP/build/libloom_bridge.a"
+output_dir="$APP/build"
+if [ "${LOOM_DEVELOPER_CLI:-}" = 1 ]; then output_dir="${LOOM_RUST_LIBRARY:?missing Rust CLI library folder}"; fi
+output="$output_dir/libloom_bridge.a"
 case "$(uname -s)" in
     Darwin)
-        output="$APP/build/libloom_bridge.dylib"
+        output="$output_dir/libloom_bridge.dylib"
         for architecture in ${*:-${ARCHS:-$(uname -m)}}; do
             case "$architecture" in
                 arm64) target=aarch64-apple-darwin; oldest=11.0 ;;
@@ -33,14 +36,34 @@ case "$(uname -s)" in
         done
         ;;
     Linux)
-        build staticlib
-        libraries=("$TARGETS/release/libtelegram_rust.functions.a")
-        bash "$APP/../../core-xprojects/keep-c-functions.sh" "$TARGETS/release/libtelegram_rust.a" "${libraries[0]}" '^(loom|telegram)_'
+        archive=$(build staticlib --message-format=json-render-diagnostics | python3 -c '
+import json
+import sys
+from pathlib import Path
+
+archives = set()
+manifest = Path(sys.argv[1]).resolve()
+for line in sys.stdin:
+    if not line.startswith("{"):
+        continue
+    event = json.loads(line)
+    if event.get("reason") == "compiler-artifact" and Path(event["manifest_path"]).resolve() == manifest:
+        archives.update(Path(name) for name in event["filenames"] if Path(name).name == "libtelegram_rust.a")
+if len(archives) != 1:
+    sys.exit("Cargo did not report exactly one libtelegram_rust.a for " + sys.argv[1])
+archive = archives.pop()
+if not archive.is_file():
+    sys.exit(f"Cargo reported libtelegram_rust.a at {archive}, but the file is missing")
+print(archive)
+' "$APP/Cargo.toml")
+        libraries=("${archive%.a}.functions.a")
+        mkdir -p "$output_dir"
+        bash "$APP/../../core-xprojects/keep-c-functions.sh" "$archive" "${libraries[0]}" '^(loom|telegram)_'
         ;;
-    *) build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$APP/build/loom_bridge.lib" ;;
+    *) build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$output_dir/loom_bridge.lib" ;;
 esac
 
-mkdir -p "$APP/build"
+mkdir -p "$output_dir"
 made="$(mktemp "$output.XXXXXX")"
 trap 'rm -f "$made"' EXIT
 if [ "${#libraries[@]}" = 1 ]; then cp "${libraries[0]}" "$made"; else lipo -create "${libraries[@]}" -output "$made"; fi

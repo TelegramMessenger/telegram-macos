@@ -12,6 +12,7 @@ meta host = "FeatureScreensUI.CommunityHost"
 import peers
 import ui
 import removals from "telegram:removals"
+import "./channel.admin.errors.loom"
 
 state communityId = ""
 state editor = nil
@@ -53,23 +54,12 @@ on primary() {
 
 func changed(id) = rights()[id] != editor.rights[id] ? rights()[id] : nil
 func changes() = ["changeInfo": changed("changeInfo"), "manageLinkedPeers": changed("manageLinkedPeers"), "banUsers": changed("banUsers"), "addAdmins": changed("addAdmins")]
-func adminError(code) = [
-    "notMember": "Channel.Admins.Promote.UnmemberAdminError",
-    "blocked": "Group.ErrorAddBlocked",
-    "notMutual": "GroupInfo.AddUserLeftError",
-    "memberLimit": "Channel.ErrorAddTooMuch",
-    "botUnsupported": "Channel.BotDoesntSupportGroups",
-    "botLimit": "Channel.TooMuchBots",
-    "channelLimit": "Invite.ChannelsTooMuch",
-    "kicked": "Channel.AddAdminKickedError"
-][code] ?? "Channel.Admins.AddAdminError"
-
 func save(value) {
     phase = "updating"
     try {
         await peers.setCommunityAdmin(communityId, editor.id, value)
         received(nil)
-    } catch error { received(adminError(error)) }
+    } catch error { received(adminRightsError(error, true)) }
 }
 
 func received(error) {
@@ -79,7 +69,7 @@ func received(error) {
             ui.done()
         } else {
             phase = "idle"
-            ui.info(l10n(error))
+            ui.info(error)
         }
     }
 }

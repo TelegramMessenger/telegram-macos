@@ -25,13 +25,7 @@ import InputView
 import XCTest
 @testable import ChatUI
 
-final class ChatHistoryMediaModeTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        installChatHistoryTestHooks()
-    }
-
+final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
     func testAFilmFillsItsFrameWhenOnlyRoundingIsLeft() {
         XCTAssertEqual([CGSize(width: 640, height: 360), CGSize(width: 360, height: 640)].map { ChatLoomVisualBubble.playerFrame($0, size: CGSize(width: 345, height: 194), blur: true).width }, [345, 109])
     }

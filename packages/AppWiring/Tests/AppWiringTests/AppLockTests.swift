@@ -1,4 +1,5 @@
 import Foundation
+import InputDataUI
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
@@ -23,8 +24,16 @@ final class AppLockTests: WiringTestCase {
         lock.update { $0.isScreenLocked = false; $0.isPasscodeLocked = true }
         XCTAssertTrue(lock.refusesChanges && DeliveredNotifications.locks == locks + 1 && MediaPlaybackControlCenter.isLocked)
         requests.open(.open(id: found.stringValue, terms: []))
-        XCTAssertEqual(context.sharedContext.switched, [])
+        var dropped: [String] = []
+        func close(_ text: String) -> () -> Void { LoomToast.present(ToastRequest(text: text, closed: { dropped.append(text) }), for: window) ?? {} }
+        close("Saved")()
+        let copied = close("Copied"), paid = close("You paid")
+        copied()
+        XCTAssertTrue(context.sharedContext.switched.isEmpty && toasts.isEmpty && dropped == ["Saved", "Copied"])
         lock.update { $0.isPasscodeLocked = false }
+        XCTAssertEqual(toasts + dropped, ["You paid", "Saved", "Copied"])
+        paid()
+        XCTAssertEqual(dropped, ["Saved", "Copied", "You paid"])
         XCTAssertFalse(lock.refusesChanges || MediaPlaybackControlCenter.isLocked)
         XCTAssertEqual(context.sharedContext.switched, [found.recordId])
     }

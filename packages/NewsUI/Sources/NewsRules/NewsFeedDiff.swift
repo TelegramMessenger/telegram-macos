@@ -74,14 +74,3 @@ package func newsChanges<Entry: Equatable>(left: [Entry], right: [Entry], scroll
     }
     return (NewsStableDiff(deleted: deleted, inserted: inserted, updated: updated), feedScroll)
 }
-
-package func newsStableDiff<Entry: Equatable>(left: [Entry], right: [Entry], id: (Entry) -> AnyHashable) -> NewsStableDiff<Entry> {
-    var codes: [AnyHashable: Int64] = [:]
-    codes.reserveCapacity(left.count + right.count)
-    var next: Int64 = 0
-    return newsChanges(left: left, right: right, scroll: .initial, preservesPrepends: false) { entry in
-        let key = id(entry)
-        let code = codes[key] ?? { next += 1; codes[key] = next; return next }()
-        return .album(peer: 0, key: code)
-    }.diff
-}

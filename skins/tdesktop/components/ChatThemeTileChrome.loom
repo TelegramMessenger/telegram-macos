@@ -1,0 +1,22 @@
+component ChatThemeTileChrome(loading, showEmoji, emoji, avatar, selected, borderWidth, empty = false) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: 80, height: 108).background("highlight").cornerRadius(6).margin(leading: 5, top: 5)
+        if loading {
+            Spinner().frame(width: 30, height: 30).color("grayIcon").margin(leading: 30, top: 44)
+        }
+        if empty {
+            Text(l10n("Chat.ChatTheme.NoTheme")).font(size: 13, weight: .semibold).color("grayIcon").textAlign(.center).frame(width: 80).margin(leading: 5, top: 21)
+        }
+        ZStack { content }.margin(leading: 5, top: 5)
+        ZStack { slot sticker {} }.frame(width: 90).margin(top: 77)
+        if showEmoji || empty {
+            Text(empty ? "❌" : emoji).font(size: 20).textAlign(.center).frame(width: 90, height: 24).margin(top: 77)
+        }
+        if avatar != "" {
+            Picture(name: avatar).frame(width: 18, height: 18).cornerRadius(9).clip().margin(leading: 13, top: 47)
+        }
+        if selected {
+            Rect().frame(width: 88, height: 116).cornerRadius(10).border("accentFill", 2).margin(leading: 1, top: 1)
+        }
+    }.frame(width: 90, height: 118)
+}

@@ -30,7 +30,22 @@ public struct PlatformPixelLayout: Hashable {
 }
 
 public final class PlatformPixelBuffer: PlatformImageStorage {
-    public let data: Data
+    private enum Storage {
+        case data(Data)
+        case rgba([UInt8])
+    }
+
+    private let storage: Storage
+    var framePixels: [UInt8]? {
+        if case let .rgba(bytes) = storage { return bytes }
+        return nil
+    }
+    public var data: Data {
+        switch storage {
+        case let .data(data): return data
+        case let .rgba(bytes): return Data(bytes)
+        }
+    }
     public let layout: PlatformPixelLayout
     public let scale: CGFloat
     private let lock = NSLock()
@@ -38,14 +53,20 @@ public final class PlatformPixelBuffer: PlatformImageStorage {
 
     public init?(data: Data, layout: PlatformPixelLayout, scale: CGFloat = 1) {
         guard let count = layout.byteCount, layout.offset <= data.count, count <= data.count - layout.offset else { return nil }
-        (self.data, self.layout, self.scale) = (data, layout, scale)
+        (storage, self.layout, self.scale) = (.data(data), layout, scale)
+    }
+
+    init?(width: Int, height: Int, framePixels: [UInt8]) {
+        let layout = PlatformPixelLayout(width: width, height: height, bytesPerRow: width.multipliedReportingOverflow(by: 4).partialValue, format: .rgba8)
+        guard layout.byteCount == framePixels.count else { return nil }
+        (storage, self.layout, scale) = (.rgba(framePixels), layout, 1)
     }
 
     public var hasFloatingPointComponents: Bool { layout.format == .rgba16Float }
     public var image: PlatformImage { PlatformImage(width: layout.width, height: layout.height, scale: scale, storage: self) }
 
     public var bytes: Data {
-        let start = data.startIndex + layout.offset
+        let data = self.data, start = data.startIndex + layout.offset
         return layout.offset == 0 && layout.byteCount == data.count ? data : data[start ..< start + layout.bytesPerRow * layout.height]
     }
 

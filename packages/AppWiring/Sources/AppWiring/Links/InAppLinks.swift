@@ -208,7 +208,7 @@ public func execute(inapp: inAppLink, window: PlatformWindow? = nil, closesWindo
 private enum ResolvedLinkPeerError {
     case doesntExists
     case privateAccess
-    case generic
+    case missing(MissingThread)
 }
 
 private func resolveLinkPeerSignal(username: String, context: any AppAccountContext) -> Signal<Peer, ResolvedLinkPeerError> {
@@ -226,8 +226,11 @@ private func resolveLinkPeerSignal(username: String, context: any AppAccountCont
 }
 
 private func showResolvedLinkPeerError(_ error: ResolvedLinkPeerError, window: PlatformWindow) {
-    guard error != .generic else { return }
-    LoomAppUI.toast(error == .doesntExists ? L.alert.userDoesntExists : L.alert.privateChannelAccessError, for: window)
+    switch error {
+    case .doesntExists: LoomAppUI.toast(L.alert.userDoesntExists, for: window)
+    case .privateAccess: LoomAppUI.toast(L.alert.privateChannelAccessError, for: window)
+    case let .missing(thread): thread.say(in: window)
+    }
 }
 
 private func executeExternalLink(_ link: String, needConfirm: Bool, window: PlatformWindow?, analyticsContext: AnalyticsContext?, afterComplete: @escaping (Bool) -> Void) {
@@ -447,7 +450,8 @@ private extension LinkResolver {
                     return
                 }
                 _ = origin.preserving(pending(context.engine.messages.loadChatMessage(messageId))).start(next: { message in
-                    guard let thread = message?.threadId else { return }
+                    guard let message else { return MissingThread.message.say(in: window) }
+                    guard let thread = message.threadId else { return }
                     let focus = thread == Int64(messageId.id) ? nil : messageId
                     let ready = ForumUI.openTopic(thread, peerId: peer.id, context: context, messageId: focus, animated: true, addition: true, initialAction: action, analyticsContext: origin.context)
                     _ = origin.preserving(ready |> take(1)).start(next: { opened in
@@ -464,7 +468,7 @@ private extension LinkResolver {
         let threadSignal: Signal<(ThreadInfo, Peer), ResolvedLinkPeerError> = firstPeer |> mapToSignal { peer in
             let messageId = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
             let infoSignal: Signal<ThreadInfo, FetchChannelReplyThreadMessageError> = fetchAndPreloadReplyThreadInfo(context: context, subject: peer.isChannel ? .channelPost(messageId) : .groupMessage(messageId))
-            return (infoSignal |> map { ($0, peer) }) |> mapError { _ in .generic }
+            return (infoSignal |> map { ($0, peer) }) |> mapError { _ in .missing(peer.isChannel ? .post : peerIsChannelForum(peer) ? .topic : .message) }
         }
         _ = origin.preserving(pending((threadSignal |> deliverOnMainQueue) |> take(1))).start(next: { result, peer in
             openComments(result, peer: peer, threadId: threadId, commentId: commentId, origin: origin)

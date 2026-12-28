@@ -16,13 +16,11 @@ enum L {
     }
 
     enum chat {
-        static func confirmDeleteMessages1(_ p1: Int) -> String { Localization.translate(key: "Chat.Confirm.DeleteMessages1_other", pluralHashes: .init(zeroHolder: 0x011951d0daf1b122, zero: 0x6a1c448527568b4c, one: 0xc3c4787ea9e246c1, two: 0x090cad0794ea4001, few: 0x0affa1b0f0413d29, many: 0x24a6237651fa9a45, other: 0xab52720fc3cbc063), [p1]) }
         static func secretChatPremiumRequired(_ p1: String) -> String { Localization.translate(key: "Chat.SecretChat.PremiumRequired", hash: 0xf4b17afc61b597fd, [p1]) }
     }
 
     enum confirm {
         static func addBotToGroup(_ p1: String) -> String { Localization.translate(key: "Confirm.AddBotToGroup", hash: 0xa771a2f4652096fc, [p1]) }
-        static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
     }
 
     enum groupInfo {
@@ -53,7 +51,6 @@ enum L {
     enum modal {
         static var cancel: String { Localization.translate(key: "Modal.Cancel", hash: 0x52e26c86dec9f437) }
         static var delete: String { Localization.translate(key: "Modal.Delete", hash: 0x5a8739a5da0f2975) }
-        static var ok: String { Localization.translate(key: "Modal.OK", hash: 0xfdd8041160d92c15) }
     }
 
     enum peerInfo {
@@ -82,17 +79,6 @@ enum L {
 
     enum share {
         static var linkCopied: String { Localization.translate(key: "Share.Link.Copied", hash: 0xf3d1d46d7a0b6299) }
-    }
-
-    enum supergroup {
-        static var deleteRestrictionBanUser: String { Localization.translate(key: "Supergroup.DeleteRestriction.BanUser", hash: 0x7691f50721cef064) }
-        static var deleteRestrictionBanUserMulti: String { Localization.translate(key: "Supergroup.DeleteRestriction.BanUser.Multi", hash: 0xb493e8fe4faa7671) }
-        static var deleteRestrictionDeleteAllMessages: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteAllMessages", hash: 0xeff648c2a0b16818) }
-        static var deleteRestrictionDeleteAllMessagesMulti: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteAllMessages.Multi", hash: 0x9bdf3ebe8eb9b00e) }
-        static var deleteRestrictionDeleteMessage: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteMessage", hash: 0xd2279f3437df8193) }
-        static var deleteRestrictionDeleteMessageMulti: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteMessage.Multi", hash: 0x532b4dee9dbfb088) }
-        static var deleteRestrictionReportSpam: String { Localization.translate(key: "Supergroup.DeleteRestriction.ReportSpam", hash: 0x8df4636fb1bc2b8b) }
-        static var deleteRestrictionTitle: String { Localization.translate(key: "Supergroup.DeleteRestriction.Title", hash: 0xbccef01175f617fc) }
     }
 
     enum userInfo {

@@ -6,13 +6,12 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
-final class ChatHistoryProjectionTests: XCTestCase {
+final class ChatHistoryProjectionTests: ChatUITestCase {
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(201))
 
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
         saveEffects()
     }
 

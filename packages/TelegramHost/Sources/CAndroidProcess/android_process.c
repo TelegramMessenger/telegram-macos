@@ -2,6 +2,12 @@
 
 #ifdef __ANDROID__
 #include <stdbool.h>
+#include <jni.h>
+extern void Java_org_telegram_platform_isolated_IsolatedServiceConnection_attach(JNIEnv *, jclass);
+extern bool telegram_android_bind_media(void (*)(JNIEnv *, jclass));
+bool telegram_android_install_media(void) {
+    return telegram_android_bind_media(Java_org_telegram_platform_isolated_IsolatedServiceConnection_attach);
+}
 #include <string.h>
 #include <unistd.h>
 

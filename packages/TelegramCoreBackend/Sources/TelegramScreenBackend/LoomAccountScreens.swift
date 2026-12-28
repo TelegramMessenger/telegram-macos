@@ -10,7 +10,6 @@ import TelegramEngineBackend
 import TelegramUtils
 
 extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
-extension PeerChannelMemberCategoriesContextsManager: LoomMemberRequests {}
 
 public extension LoomAppDataAppBackend {
     convenience init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks) {
@@ -45,7 +44,7 @@ extension LoomAppDataAccountHooks {
         (self.present, self.openPeer, self.openMessage, self.openURL, self.block) = (present, openPeer, openMessage, openURL, block)
     }
 
-    public init(context: any AccountContextProtocol & LoomBackendContext, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
+    public init(context: any AccountContextProtocol, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         self.init(visibility: visibility)
         (self.context, accountManager) = (context, context.sharedContext.accountManager)
         present = { [engine = context.engine] in LoomPeerAvatars.source($1, account: engine.account)?.update($0) }

@@ -2,10 +2,7 @@ import Foundation
 import FoundationUtils
 import TelegramCore
 import Postbox
-import SwiftSignalKit
-import TelegramTheme
 import TelegramUtils
-import TelegramMediaImages
 
 public enum MessageTextMediaViewType {
     case emoji

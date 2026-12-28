@@ -45,8 +45,8 @@ extension ChatControllerView {
         textInputSuggestionsView?.updateRect(animated: animated)
     }
 
-    func screenPlan() -> LoomRecord? {
-        screenLayout?.request("resolve", screenFacts)
+    func screenPlan(for facts: [Value]? = nil) -> LoomRecord? {
+        screenLayout?.request("resolve", facts ?? screenFacts)
     }
 
     private var screenFacts: [Value] {
@@ -226,7 +226,7 @@ public final class ChatControllerView: ChatInputDelegate {
     }
 
     private var isPlaced: Bool {
-        guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan() else { return false }
+        guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts) else { return false }
         return plan.keys.allSatisfy { plan[$0] == placed.screen[$0] }
     }
 

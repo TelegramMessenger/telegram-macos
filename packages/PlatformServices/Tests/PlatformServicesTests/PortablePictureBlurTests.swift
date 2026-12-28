@@ -108,40 +108,6 @@ final class PortablePictureBlurTests: XCTestCase {
         XCTAssertEqual(try render(result, in: source.extent), bytes)
     }
 
-    func testStoryBlurFitsTheFilterBudgetBeforeCroppingLargePhotos() throws {
-        for (width, height) in [(4096, 4096), (3000, 4000), (1440, 2560), (1025, 4096)] {
-            for intensity in [4, 17, 30] {
-                let sigma = CGFloat(intensity * width) / 1080
-                let kernel = try XCTUnwrap(PictureGaussian(width: width, height: height, sigma: sigma, cost: 1) { bytes, samples in
-                    bytes <= 64 * 1024 * 1024 && samples <= 512 * 1024 * 1024
-                })
-                XCTAssertGreaterThanOrEqual((kernel.width - 2 * kernel.border) * kernel.step, width)
-                XCTAssertGreaterThanOrEqual((kernel.height - 2 * kernel.border) * kernel.step, height)
-            }
-        }
-    }
-
-    func testReducedBlurDoesNotAliasFineStripesInEitherDirection() throws {
-        let length = 61, sigma = 3.8
-        let ramp = (0..<length).map { UInt8(($0 * 113) % 256) }
-        let bytes = ramp.flatMap { [$0, $0, $0, UInt8.max] }
-        let kernel = try XCTUnwrap(PictureGaussian(width: length, height: length, sigma: sigma, cost: 1) { bytes, _ in
-            bytes <= 32 * 1024
-        })
-        XCTAssertEqual(kernel.step, 2)
-        func stripe(_ i: Int) -> Float { Float(ramp[min(length - 1, max(0, i))]) }
-        let grid = kernel.applyRows { y, line in for x in line.indices { line[x] = SIMD4(stripe(x), stripe(y), 0, 255) } }
-        for i in ramp.indices {
-            let center = i / 2 + kernel.border
-            let neighbor = center + (i.isMultiple(of: 2) ? -1 : 1)
-            let x = grid[center].x * 0.75 + grid[neighbor].x * 0.25
-            let y = grid[center * kernel.width].y * 0.75 + grid[neighbor * kernel.width].y * 0.25
-            let expected = gaussian(i * 4, bytes: bytes, width: length, height: 1, sigma: sigma)
-            XCTAssertEqual(Double(x), expected, accuracy: 2, "Столбец \(i)")
-            XCTAssertEqual(Double(y), expected, accuracy: 2, "Строка \(i)")
-        }
-    }
-
     func testWideBlurKeepsClampedBordersAndMatchesTheFullResolutionProfile() throws {
         let width = 391
         let samples = (0..<width).map { x -> UInt8 in

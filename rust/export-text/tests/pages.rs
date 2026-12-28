@@ -1,6 +1,6 @@
 use telegram_export_text::{
     Account, ChatEntry, Colors, IndexPage, InfoRow, ListEntry, Marks, MenuItem, Profile, Story, Template, chats_page,
-    escape, index_page, list_page, profile_page, script, stories_page, style, userpic,
+    escape, index_page, is_allowed_href, list_page, profile_page, script, stories_page, style, userpic,
 };
 
 const COLORS: Colors = Colors {
@@ -48,6 +48,18 @@ fn only_the_marks_of_html_change() {
     assert_eq!(escaped("a\"'<", Marks::Rich), "a\"'&lt;");
     assert_eq!(escaped("a\"'<", Marks::Attribute), "a&quot;&#39;&lt;");
     assert_eq!(escaped("50% #1 &", Marks::Path), "50%25 %231 &amp;");
+}
+
+#[test]
+fn chat_links_and_quotes_keep_their_context() {
+    assert_eq!(escaped("a&\"'<", Marks::Attribute), "a&amp;&quot;&#39;&lt;");
+    assert_eq!(escaped("\"\u{301}'\u{338}<\u{338}", Marks::Attribute), "&quot;\u{301}&#39;\u{338}&lt;\u{338}");
+    assert_eq!(escaped("'\u{301}\r\n", Marks::Script), "\\'\u{301}\\r\\n");
+    assert_eq!(escaped("a'\"\\\n\r<>\u{2028}\u{2029}", Marks::Script), "a\\'\\\"\\\\\\n\\r\\x3C\\x3E\\u2028\\u2029");
+    assert!(!is_allowed_href("javascript:\u{E33}=1"));
+    assert!(!is_allowed_href("javascript:alert(1)"));
+    assert!(is_allowed_href("https://t.me/a"));
+    assert!(is_allowed_href("relative/path.html"));
 }
 
 #[test]

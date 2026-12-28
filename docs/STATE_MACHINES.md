@@ -2167,17 +2167,17 @@ Account changes replace the network settings subscription in `ApplicationService
 
 #### APP-M4a. App updater on Windows and Linux — `packages/FoundationUtils/Sources/AppUpdates`
 
-`AppUpdater` reports `checking → upToDate | downloading(item, received) → preparing → ready`, or `failed`. One check runs at a time on its own queue. A later check that fails or finds nothing keeps `ready`; a newer build replaces it. Nothing in the feed is parsed before its Ed25519 signature is checked, and nothing is unpacked before the length and the signature of the archive are.
+`AppUpdater` reports `checking → upToDate | downloading(item, received) → preparing → ready`, or `failed`. One check runs at a time on its own queue. A later check that fails or finds nothing keeps `ready`; a newer build replaces it only when it is unpacked, and `beginInstall` freezes the ready build before installation begins. Nothing in the feed is parsed before its Ed25519 signature is checked, and nothing is unpacked before the length and the signature of the archive are.
 
-`UpdateInstallation` keeps everything in `.telegram-update` inside the app's folder, so each replacement is a rename on one disk. `prepared.json` names the files of a ready update. `journal.json` exists only while files are replaced (`replacing`) or the new build hasn't shown its window yet (`starting`). Only the copy that holds the lock (`claim`) checks, prepares, replaces or recovers. New files and the journal are flushed to the disk before the first rename, and the journal and `old` stay until every old file is back.
+`UpdateInstallation` keeps everything in `.telegram-update` inside the app's folder, so each replacement is a rename on one disk. Each archive is unpacked into a folder of its own in `new`, and `prepared.json` names the files of the one that is ready. `journal.json` exists only while files are replaced (`replacing`) or the new build hasn't shown its window yet (`starting`). Only the copy that holds the lock (`claim`) checks, prepares, replaces or recovers. New files and the journal are flushed to the disk before the first rename, and the journal and `old` stay until every old file is back.
 
 | Event | From | To | Code |
 |---|---|---|---|
-| update unpacked | — | `prepared.json` | `prepare` |
+| update unpacked | — | `prepared.json` | `stage`, `commit` |
 | install after exit | prepared | the app starts itself with `--install-update` and ends | `installAfterExit` |
 | the lock is free | prepared | `replacing`: the old files move to `old`, the new ones into place, the program last | `replaceAndRestart`, `replace` |
 | every file is in place | replacing | `starting`, the new build starts | `replace` |
-| the new build shows its window | starting | no journal, `started` names the build | `confirmStart` |
+| the new build shows its window | starting | no journal, `started` names the build; a missing journal is enough for the installer | `confirmStart`, `hasStarted` |
 | the new build ends or stays silent for a minute | starting | the old files are back, the build is in `refused.json` and is not offered again | `replaceAndRestart`, `restore` |
 | the computer stopped in between | replacing | the old files are back at the next start | `recover` |
 

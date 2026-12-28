@@ -75,3 +75,45 @@ fn refuses_sizes_that_do_not_fit() {
     assert!(eroded(Vec::new(), 10, 10, 1.0).is_empty());
     assert!(eroded(vec![255; 3], 2, 2, 1.0).is_empty());
 }
+
+#[test]
+fn erosion_selects_the_lowest_value_in_the_disc() {
+    let mut seed = 5u64;
+    let mut random = |count| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) % count
+    };
+    for (width, height, radius) in [
+        (10usize, 6usize, 0.9),
+        (1, 1, 1.),
+        (16, 9, 1.),
+        (17, 33, 1.5),
+        (40, 31, 2.9),
+        (50, 48, 6.75),
+        (31, 70, 15.2),
+        (30, 70, 15.2),
+        (64, 33, 9.),
+    ] {
+        let reach = radius as isize;
+        for gap in [1u64, 40, 400] {
+            let values: Vec<_> = (0..width * height)
+                .map(|_| if gap == 1 || random(gap) == 0 { random(256) as u8 } else { 255 })
+                .collect();
+            let actual = eroded(values.clone(), width, height, radius);
+            assert_eq!(actual.len(), values.len());
+            for (i, &v) in actual.iter().enumerate() {
+                let mut minimum = u8::MAX;
+                for dy in -reach..=reach {
+                    for dx in -reach..=reach {
+                        if (dx * dx + dy * dy) as f64 <= radius * radius {
+                            let x = (i % width).wrapping_add_signed(dx);
+                            let y = (i / width).wrapping_add_signed(dy);
+                            minimum = minimum.min(if x < width && y < height { values[y * width + x] } else { 0 });
+                        }
+                    }
+                }
+                assert_eq!(v, minimum, "{width} x {height}, {radius}, pixel {i}");
+            }
+        }
+    }
+}

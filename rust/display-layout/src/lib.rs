@@ -95,7 +95,13 @@ impl Layout {
         }
         let ordered = arrange::ordered(monitors);
         let monitors: Vec<Monitor> = ordered.iter().map(|&at| monitors[at]).collect();
-        let origins = arrange::separated(&arrange::origins(&monitors), &monitors)?;
+        let arranged;
+        let origins: &[(f64, f64)] = if monitors.len() == 1 {
+            &[(0.0, 0.0)]
+        } else {
+            arranged = arrange::separated(&arrange::origins(&monitors), &monitors)?;
+            &arranged
+        };
         let top = monitors.first().map_or(0.0, |first| first.bounds.height() as f64 / first.scale);
         let ids = arrange::ids(&monitors);
         let screens = monitors
@@ -140,6 +146,9 @@ impl Layout {
             if area > most {
                 (best, most) = (Some(at), area);
             }
+            if overlap == window {
+                break;
+            }
         }
         best
     }
@@ -158,6 +167,10 @@ impl Layout {
         for bounds in &self.bounds {
             let across = x.max(bounds.left).min(bounds.right - 1);
             let down = y.max(bounds.top).min(bounds.bottom - 1);
+            if across == x && down == y {
+                best = Some((0.0, x, y));
+                break;
+            }
             let apart = (i64::from(across) - i64::from(x)) as f64;
             let distance = apart.hypot((i64::from(down) - i64::from(y)) as f64);
             if best.is_none_or(|(least, _, _)| distance < least) {

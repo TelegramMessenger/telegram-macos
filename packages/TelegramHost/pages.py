@@ -25,7 +25,15 @@ USER, GROUP_MEMBER = 7770002, 7770003
 GROUP, CHANNEL = (1 << 32) + 7770100, (2 << 32) + 7770200
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
 GROUPS, CHANNELS = ("group", "supergroup", "forum", "topic", "permissions"), ("channel", "boost", "stats", "postsuggestion")
-GROUP_PAGES = {"peer.permissions", "peer.restricted", "invite.links", "invite.edit", "invite.details", "invitelinks.joinrequests"}
+GROUP_PAGES = {
+    "peer.permissions", "peer.restricted", "peerinfo.reactions", "peerinfo.prehistory",
+    "invite.links", "invite.edit", "invite.details", "invitelinks.joinrequests",
+    "statistics.groups",
+}
+CHANNEL_PAGES = {
+    "peer.members", "peer.blocklist", "statistics.message",
+    "monetization.revenue", "monetization.stars", "monetization.withdraw",
+}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
@@ -163,13 +171,21 @@ def request(page, source):
     slots.update(page.get("requires", []))
     if screen.startswith(GROUPS) or screen in GROUP_PAGES:
         chat = GROUP
-    elif screen.startswith(CHANNELS) or screen in ("peer.members", "peer.blocklist"):
+    elif screen.startswith(CHANNELS) or screen in CHANNEL_PAGES:
         chat = CHANNEL
     else:
         chat = USER
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
+    if screen == "statistics.message":
+        given["postId"] = f"message:{chat}:0:2"
+    if screen == "monetization.revenue":
+        given["revenuePeerId"] = str(chat)
+    if screen == "location.preview":
+        given["venue"] = {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"}
     if chat == GROUP and "memberId" in given:
         given["memberId"] = GROUP_MEMBER
+    if screen == "peerinfo.prehistory":
+        given["group"] = True
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
     return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})

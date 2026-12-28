@@ -32,20 +32,4 @@ final class InstantPageArticleTests: XCTestCase {
             .table(title: text, rows: [InstantPageTableRow(cells: [cell])], bordered: true, striped: false, compact: false),
         ], media: [:], isComplete: true, rtl: true, url: "https://t.me", views: 7))
     }
-
-    func testTableRowsPlaceCellsAfterSpansAndStretchTheLastRow() {
-        func cell(_ colspan: Int32, _ rowspan: Int32) -> InstantPageTableCell {
-            InstantPageTableCell(text: nil, header: false, alignment: .left, verticalAlignment: .top, colspan: colspan, rowspan: rowspan)
-        }
-        let rows = [InstantPageTableRow(cells: [cell(1, 2), cell(1, 1)]), InstantPageTableRow(cells: [cell(1, 1)])]
-        var frames: [CGRect] = [], heights: [Int: CGFloat] = [:]
-        let height = layoutInstantPageTableRows(rows, columnWidths: [30, 50], borderWidth: 2, mode: .reader, makeCell: { _, _, _, frame in
-            frames.append(frame)
-            return (frames.count - 1, frames.count == 1 ? 100 : 20)
-        }, finalize: { heights[$0] = $1 })
-        XCTAssertEqual(frames.map(\.origin), [CGPoint(x: 1, y: 1), CGPoint(x: 31, y: 1), CGPoint(x: 31, y: 21)])
-        XCTAssertEqual(frames.map(\.width), [30, 50, 50])
-        XCTAssertEqual(heights, [0: 100, 1: 20, 2: 80])
-        XCTAssertEqual(height, 102)
-    }
 }

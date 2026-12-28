@@ -7,9 +7,13 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
     private let cpuSeconds: Int32?
 
     #if os(Android)
-    public init() { cpuSeconds = nil }
+    private let helpers: Set<String>?
 
-    private func program(_ helper: IsolatedHelper) -> String? { helper.name }
+    public init(helpers: Set<String>? = nil) { self.helpers = helpers; cpuSeconds = nil }
+
+    private func program(_ helper: IsolatedHelper) -> String? {
+        helpers?.contains(helper.name) == false ? nil : helper.name
+    }
     #else
     private let directory: URL
 

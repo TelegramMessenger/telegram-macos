@@ -320,3 +320,12 @@ test "compact hover enlarges the icon without moving the cells and respects redu
     set(reducedMotion: true)
     expect(pressScale(itemOf("stars")) == 1)
 }
+
+test "story reactions stay visible until each image loads" {
+    set(bubble: false, items: [["key": "b👍", "emoji": "👍"], ["key": "c42", "custom": true, "alt": "🔥"]])
+    expect(element("fallback-b👍").exists && element("fallback-c42").exists)
+    handle("artworkLoaded", args: ["b👍"])
+    expect(!element("fallback-b👍").exists && element("fallback-c42").exists)
+    expect(element("media-0").exists && element("media-1").exists)
+    expectEvent("add", count: 0)
+}

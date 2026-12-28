@@ -1,9 +1,7 @@
 import Foundation
 import TelegramCore
 import Postbox
-import TelegramTheme
 import TelegramUtils
-import TelegramContext
 
 extension ServiceTextContext {
     func chatText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {

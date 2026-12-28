@@ -186,6 +186,9 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             let minSize = (view.2.data?["hidden_members_group_size_min"] as? String).flatMap(Int.init) ?? (view.2.data?["hidden_members_group_size_min"] as? Double).map(Int.init) ?? 1
             let canAddMembers = channel.hasPermission(.inviteMembers) || channel.flags.contains(.isCreator) || channel.adminRights?.rights.contains(.canInviteUsers) == true
             LoomPeerAvatars.source(call, account: context.account)?.update((contacts + recent).map { $0.peer._asPeer() })
+            let record = { (participant: RenderedChannelParticipant) in
+                Self.memberRecord(participant, removable: Self.mayRemove(participant.participant, accountId: context.peerId, canBanMembers: channel.hasPermission(.banMembers), isCreator: channel.flags.contains(.isCreator)))
+            }
             update(.record([
                 "ready": true, "isChannel": .bool(isBroadcast), "canAdd": .bool(channel.hasPermission(.inviteMembers)),
                 "canAddMembers": .bool(canAddMembers), "canBanMembers": .bool(channel.hasPermission(.banMembers)),
@@ -194,7 +197,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
                 "accountId": .string(String(context.peerId.toInt64())), "membersHidden": (cached?.membersHidden.knownValue?.value).map(Value.bool) ?? .null,
                 "memberCount": (cached?.participantsSummary.memberCount).map { .int(Int($0)) } ?? .null,
                 "hiddenMembersMinSize": .int(minSize), "timeDifference": .int(Int(context.timeDifference)),
-                "contacts": .list(contacts.map(Self.memberRecord)), "recent": .list(recent.map(Self.memberRecord)),
+                "contacts": .list(contacts.map(record)), "recent": .list(recent.map(record)),
             ]))
         })
         return { [weak self] in
@@ -221,10 +224,15 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
         context.peerChannelMemberCategoriesContextsManager.loadMore(peerId: PeerId(raw), control: control)
     }
 
-    private static func memberRecord(_ participant: RenderedChannelParticipant) -> Value {
-        let (role, promotedBy, invitedAt): (String, PeerId?, Int32?) = switch participant.participant {
-        case .creator: ("owner", nil, nil)
-        case let .member(_, date, adminInfo, _, _, _): (adminInfo != nil ? "admin" : "member", adminInfo?.promotedBy, date)
+    private static func mayRemove(_ participant: ChannelParticipant, accountId: PeerId, canBanMembers: Bool, isCreator: Bool) -> Bool {
+        ModerationEligibility(isChannel: false, canBanMembers: canBanMembers, isSelf: participant.peerId == accountId, isUserOrBot: true)
+            .mayRemove(moderationRole(participant, accountPeerId: accountId), accountIsCreator: isCreator)
+    }
+
+    private static func memberRecord(_ participant: RenderedChannelParticipant, removable: Bool) -> Value {
+        let (role, invitedAt): (String, Int32?) = switch participant.participant {
+        case .creator: ("owner", nil)
+        case let .member(_, date, adminInfo, _, _, _): (adminInfo != nil ? "admin" : "member", date)
         }
         return .record([
             "id": .string(String(participant.peer.id.toInt64())),
@@ -233,7 +241,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             "isBot": .bool((participant.peer._asPeer() as? TelegramUser)?.botInfo != nil),
             "role": .string(role),
             "rank": participant.participant.rank.map(Value.string) ?? .null,
-            "promotedBy": promotedBy.map { .string(String($0.toInt64())) } ?? .null,
+            "removable": .bool(removable),
             "invitedAt": invitedAt.map { .int(Int($0)) } ?? .null,
         ])
     }
@@ -282,8 +290,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
         if fields["isChannel"]?.isTruthy != true, fields["canManageRanks"]?.isTruthy == true || (participant.peer.id == accountId && fields["canEditOwnRank"]?.isTruthy == true) {
             items.insert(ContextMenuItem(L.channel.memberEditTag, handler: { beforeAction(); openEditTag(participant) }, itemImage: "menu_tag_rename"), at: 0)
         }
-        if case let .member(id, _, adminInfo, _, _, _) = participant.participant, id != accountId,
-           adminInfo.map({ fields["isCreator"]?.isTruthy == true || $0.promotedBy == accountId }) ?? (fields["canBanMembers"]?.isTruthy == true) {
+        if Self.mayRemove(participant.participant, accountId: accountId, canBanMembers: fields["canBanMembers"]?.isTruthy == true, isCreator: fields["isCreator"]?.isTruthy == true) {
             items.append(contentsOf: [ContextMenuItem.separator(), ContextMenuItem(L.confirm.delete, handler: { beforeAction(); removeMember(participant.peer.id) }, destructive: true, itemImage: "menu_delete")])
         }
         return items
@@ -291,12 +298,14 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
 }
 
 final class RestrictedMember: LoomBoundLibrary {
+    private let peerId: PeerId, memberId: PeerId
     private let participant: ChannelParticipant?
     private let updated: ((TelegramChatBannedRights) -> Void)?
     private let origin: AnalyticsContext
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer(), let memberId = arguments.peer("memberId") else { return nil }
+        (self.peerId, self.memberId) = (peerId, memberId)
         participant = arguments.native("initialParticipant")
         updated = arguments.native("updated")
         origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
@@ -306,11 +315,23 @@ final class RestrictedMember: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["reference"] = .int(Int(Date().timeIntervalSince1970))
+        screen.libraries = LoomTelegramLibraries.requests { [weak self] _, _, call in self?.currentBan(call) }
         guard let participant else { return }
         if case .member = participant { screen.state["participant"] = "member" } else { screen.state["participant"] = "creator" }
         guard let ban = participant.banInfo else { return }
         screen.state.merge(["banFlags": .int(Int(ban.rights.flags.rawValue)), "banUntil": .int(Int(ban.rights.untilDate)),
                             "bannedBy": ban.restrictedBy.loomValue, "bannedAt": .int(Int(ban.timestamp))]) { $1 }
+    }
+
+    private func currentBan(_ call: LoomCall) {
+        guard peerId.namespace == Namespaces.Peer.CloudChannel else { return call.reply(.record([:])) }
+        guard let context = call.ownerScreen?.account as? any AccountContextProtocol else { return call.reply(.null) }
+        let request = context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: memberId)
+        let work = (pendingToast(request, for: context.hostWindow, cancellable: false) |> deliverOnMainQueue).start(next: { member in
+            guard let member else { return call.reply(.null) }
+            call.reply(.record(member.banInfo.map { ["flags": .int(Int($0.rights.flags.rawValue)), "until": .int(Int($0.rights.untilDate))] } ?? [:]))
+        })
+        call.onCancel { work.dispose() }
     }
 
     func attach(_ screen: LoomScreenController) {

@@ -109,24 +109,14 @@ final class ChatInputNewsChannelActions {
                 case ("news", "join"): self.join(origin, forNews: false)
                 case ("news", "remove"): self.removeFromNews(origin)
                 case ("chats", "mute"):
-                    self.actionDisposable.set(origin.analyticsContext.preservingPresentation(origin.context.engine.peers.togglePeerMuted(peerId: origin.data.peerId, threadId: nil)).start())
+                    self.actionDisposable.set(origin.analyticsContext.preservingPresentation(PeerMuteRules.toggle(origin.context.engine, peerId: origin.data.peerId, threadId: nil)).start())
                 case ("chats", "archive"):
                     self.actionDisposable.set(origin.analyticsContext.preservingPresentation(origin.context.engine.peers.updatePeersGroupIdInteractively(peerIds: [origin.data.peerId], groupId: archived ? .root : .archive)).start())
-                case ("chats", "leave"): self.removeFromChats(origin)
+                case ("chats", "leave"):
+                    self.actionDisposable.set(origin.analyticsContext.preservingPresentation(removeChatInteractively(context: origin.context, peerId: origin.data.peerId, offerDeleteForAll: true)).start())
                 default: break
                 }
             }))
-        }
-    }
-
-    private func presentJoinError(_ error: JoinChannelError, origin: ActionContext) {
-        guard origin.isCurrent() else { return }
-        let context = origin.context
-        switch error {
-        case .tooMuchJoined:
-            FeatureNavigationAppActions.showInactiveChannelsObserved(context, .join, analyticsContext: origin.analyticsContext)
-        case .inviteRequestSent: LoomAppUI.toast(L.chat.sendJoinRequestInfo, title: L.chat.sendJoinRequestTitle, for: context.window)
-        default: LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
         }
     }
 
@@ -177,7 +167,8 @@ final class ChatInputNewsChannelActions {
         }, error: { [weak self] error in
             guard let self, origin.isCurrent() else { return }
             pending(self, false)
-            self.presentJoinError(error, origin: origin)
+            guard origin.isCurrent() else { return }
+            presentJoinChannelError(error, context: origin.context, analyticsContext: origin.analyticsContext)
         }, completed: { [weak self] in
             guard let self, origin.isCurrent(), !forNews || !received else { return }
             pending(self, false)
@@ -194,25 +185,4 @@ final class ChatInputNewsChannelActions {
         }
     }
 
-    private func removeFromChats(_ origin: ActionContext) {
-        let context = origin.context
-        let title = origin.data.title
-        let request = MetaDisposable()
-        actionDisposable.set(request)
-        let signal = confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: L.confirm.delete, information: title, action: L.confirm.delete)
-            |> deliverOnMainQueue
-            |> mapToSignal { [weak self] confirmed -> Signal<Bool, NoError> in
-                guard confirmed, origin.isCurrent() else { return .single(false) }
-                self?.menuPending = true
-                return context.engine.peers.removePeerChat(peerId: origin.data.peerId, reportChatSpam: false) |> deliverOnMainQueue
-                    |> map { _ in true }
-            }
-        guard origin.isCurrent() else { request.dispose(); return }
-        request.set(origin.analyticsContext.preservingPresentation(signal).start(next: { removed in
-            guard removed, origin.isCurrent() else { return }
-            LoomAppUI.toast(L.chat.inputStateContainersRemovedFromChatsConfirmation(title), for: context.window)
-        }, completed: { [weak self] in
-            if origin.isCurrent() { self?.menuPending = false }
-        }))
-    }
 }

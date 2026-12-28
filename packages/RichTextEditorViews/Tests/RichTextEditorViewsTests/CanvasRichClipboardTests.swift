@@ -91,6 +91,56 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         XCTAssertEqual(paras(v).map { $0.runs.map(\.text).joined() }, ["one", "two", "three"])
     }
 
+    func test_pastingLinesInsideAQuoteKeepsThemAtTheCaretAsOneUndoStep() {
+        let line = { (text: String) in Block.paragraph(ParagraphBlock(id: BlockID(text), runs: [TextRun(text: text)])) }
+        let copied = Block.blockQuote(BlockQuote(id: BlockID("c"), children: [line("one"), line(""), line("\ttwo")]))
+        for list in [nil, ListMembership(marker: .bullet)] {
+            let example = Block.paragraph(ParagraphBlock(id: BlockID("e"), list: list, runs: [TextRun(text: "Example")]))
+            for tail in [[], [line("")]] {
+                for newline in ["\n", "\r\n", nil] {
+                    let v = canvas([.blockQuote(BlockQuote(id: BlockID("q"), children: [example]))] + tail), pb = FakePasteboard()
+                    let start = v.boxes[0].leafRegions()[0].globalStart, before = v.currentBlocks()
+                    v.pasteboard = pb
+                    v.setCaret(global: start + 1)
+                    pb.string = newline.map { "one\($0)\($0)\ttwo" }
+                    if newline == nil { pb.richFragment = try! DocumentCodec.encode(Document(blocks: [copied])) }
+                    let undo = withUndo(v) { v.pasteFromPasteboard() }
+                    guard case .blockQuote(let quote) = v.currentBlocks()[0] else { return XCTFail() }
+                    XCTAssertEqual(quote.children.map { DocumentEditor.plainText(of: [$0]) }, ["Eone", "", "\ttwoxample"])
+                    XCTAssertEqual(v.currentBlocks().count, before.count)
+                    XCTAssertEqual(v.text(inGlobalRange: start, v.head), "Eone\ttwo")
+                    undo.undo()
+                    XCTAssertEqual(v.currentBlocks(), before)
+                }
+            }
+        }
+        let hollow = Block.blockQuote(BlockQuote(id: BlockID("h"), children: []))
+        for (offset, length, empty) in [(0, 2, hollow), (3, 2, .blockQuote(BlockQuote(id: BlockID("n"), children: [hollow]))), (3, 0, .table(.empty(rows: 1, columns: 1)))] {
+            let v = canvas([.blockQuote(BlockQuote(id: BlockID("q"), children: [line("Example")]))])
+            let start = v.boxes[0].leafRegions()[0].globalStart, before = v.currentBlocks()
+            v.selectedGlobalRange = (start + offset, start + offset + length)
+            v.insertFragment([empty])
+            XCTAssertEqual(v.currentBlocks(), before)
+        }
+    }
+
+    func test_cutAndPasteInsideCodeKeepsLinesAndTabs() {
+        let text = "if ready:\n\tprint(42)\nprint(17)", code = Block.code(CodeBlock(id: BlockID("c"), runs: [TextRun(text: "")]))
+        let quote = Block.blockQuote(BlockQuote(id: BlockID("q"), children: [code]))
+        for block in [code, quote, .pullQuote(PullQuote(id: BlockID("pq"), runs: []))] {
+            let v = canvas([block]), pb = FakePasteboard(), start = v.boxes[0].leafRegions().last!.globalStart
+            v.pasteboard = pb
+            v.setCaret(global: start)
+            pb.string = text.replacingOccurrences(of: "\n", with: "\r\n")
+            v.pasteFromPasteboard()
+            XCTAssertEqual(v.text(inGlobalRange: start, v.head), text)
+            v.selectedGlobalRange = (start, v.head)
+            v.cut()
+            v.pasteFromPasteboard()
+            XCTAssertEqual(v.text(inGlobalRange: start, v.head), text)
+        }
+    }
+
     func test_copyWholeDocument_extractsBlocksWithStyles() {
         let v = canvas([
             .paragraph(ParagraphBlock(id: BlockID("p1"), style: .heading1, runs: [TextRun(text: "Title")])),

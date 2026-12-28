@@ -145,6 +145,8 @@ fn existing_words_keep_counting_after_eight_thousand_distinct_words() {
     assert_eq!(stats.top_words[0], ("w7999".into(), 2));
     assert_eq!(stats.top_words[1], ("w0000".into(), 1));
     assert_eq!(stats.top_words[49], ("w0048".into(), 1));
+    let first = Batch::new(&text, &messages).unwrap().analytics(0..=0, 1, 1);
+    assert_eq!(first.top_words, [("w7999".into(), 2)]);
 }
 
 #[test]

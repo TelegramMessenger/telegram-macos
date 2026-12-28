@@ -185,6 +185,8 @@ def download_folder(value: str) -> str:
         address = urllib.parse.urlsplit(value)
         if (value.startswith("https://") and address.hostname
                 and not any(char in "?#" or char.isspace() for char in value)):
+            # urlsplit проверяет номер порта только при чтении port.
+            _ = address.port
             return value.rstrip("/") + "/"
     except ValueError:
         pass
@@ -217,6 +219,10 @@ def main():
     packages = [read_package(path) for path in options.packages]
     check(packages)
     output = output_path(options.output, options.packages)
+    if output == options.key.resolve():
+        sys.exit("the feed output must not replace the signing key")
+    if options.notes and output == options.notes.resolve():
+        sys.exit("the feed output must not replace the release notes")
     if signer("public", options.key) != packages[0]["key"]:
         sys.exit("the packages expect another key, so no app would accept this update")
     for package in packages:
