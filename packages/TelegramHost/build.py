@@ -404,7 +404,7 @@ def place_helpers(output, ready):
     for names in HELPERS.values():
         for name in names:
             place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
-    shutil.copy2(GRAMMARS, output / GRAMMARS.name)
+    place_program(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
 

@@ -134,6 +134,8 @@ class BuildTests(unittest.TestCase):
             build.place_helpers(self.output, self.ready)
             programs = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).suffix == ".exe"]
             self.assertEqual(programs, [film])
+            grammars = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).name == build.GRAMMARS.name]
+            self.assertEqual(grammars, [])
 
     @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
     def test_restore_execute_permission_on_an_unchanged_helper(self):
