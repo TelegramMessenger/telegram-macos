@@ -41,7 +41,7 @@ final class ChannelVisibilitySession: LoomBoundLibrary, LoomPageBackend {
 
     private static func link(_ data: CachedPeerData?) -> (invitation: ExportedInvitation, url: String, joined: Int32)? {
         guard let invitation = (data as? CachedChannelData)?.exportedInvitation ?? (data as? CachedGroupData)?.exportedInvitation,
-              case let .link(url, _, _, _, _, _, _, joined, _, _, _, _, _) = invitation else { return nil }
+              case let .link(url, _, _, _, _, _, _, _, _, _, joined, _, _) = invitation else { return nil }
         return (invitation, url, joined ?? 0)
     }
 
