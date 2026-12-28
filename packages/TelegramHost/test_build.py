@@ -1362,6 +1362,10 @@ class CallPreflightTests(unittest.TestCase):
         file = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}/include/libavutil/avutil.h"
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"avutil")
+        for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
+            archive = file.parents[2] / "lib" / f"{name}.lib"
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            archive.write_bytes(b"library")
 
     def other(self):
         return "arm64" if build.architecture() == "x64" else "x64"
@@ -1529,7 +1533,10 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.write(f"core-xprojects/calls/build/{arch or self.arch()}/lib/call_engine.dll")
 
     def ffmpeg_header(self, arch=None):
-        self.write(f"core-xprojects/ffmpeg/build/{arch or self.arch()}/include/libavutil/avutil.h")
+        folder = f"core-xprojects/ffmpeg/build/{arch or self.arch()}"
+        self.write(f"{folder}/include/libavutil/avutil.h")
+        for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
+            self.write(f"{folder}/lib/{name}.lib")
 
     def telegram_ios(self):
         (self.root / "submodules/telegram-ios/submodules").mkdir(parents=True, exist_ok=True)
@@ -1569,6 +1576,31 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.start(), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
+
+    def test_incomplete_windows_ffmpeg_cache_needs_tools_before_building(self):
+        self.telegram_ios()
+        for machine, tools in (("AMD64", "make, meson, ninja, nasm"), ("ARM64", "make, meson, ninja")):
+            self.machine = machine
+            self.library()
+            for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
+                for damage in ("missing", "empty", "directory"):
+                    with self.subTest(machine=machine, name=name, damage=damage):
+                        self.ffmpeg_header()
+                        archive = self.root / f"core-xprojects/ffmpeg/build/{self.arch()}/lib/{name}.lib"
+                        archive.unlink()
+                        if damage == "empty":
+                            archive.touch()
+                        elif damage == "directory":
+                            archive.mkdir()
+                        self.began.clear()
+                        self.commands.clear()
+                        try:
+                            self.assertIn(f"put {tools} on PATH", self.start())
+                            self.assertEqual(self.began, [])
+                            self.assertEqual(self.commands, [])
+                        finally:
+                            if archive.is_dir():
+                                archive.rmdir()
 
     def test_engine_from_another_checkout_stops_before_building(self):
         self.library()
