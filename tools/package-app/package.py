@@ -358,7 +358,7 @@ def check_versions(output, oldest):
             family, _, number = name.partition("_")
             if name == "GLIBC_ABI_DT_RELR":
                 number = "2.36"
-            elif name == "GLIBC_ABI_DT_X86_64_PLT":
+            elif name in ("GLIBC_ABI_DT_X86_64_PLT", "GLIBC_ABI_GNU2_TLS"):
                 # Первый базовый релиз с маркером; в старых ветках он зависит от бэкпортов.
                 number = "2.43"
             if family in oldest and re.fullmatch(r"[\d.]+", number):
