@@ -85,10 +85,9 @@ public enum InputPasteboardParser {
             let editing = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true
             var image: Signal<String?, NoError>?
             if files.isEmpty, first.types == [.png], let convert = pasteboard.deferredPNG() {
-                let action = chatInteraction.captureDocumentPasteAction()
                 image = deferred {
                     convert().map { importImage(imageData: $0, compress: editing, typeIdentifier: PlatformPasteboardType.png.rawValue) } ?? .single(nil)
-                } |> runOn(resourcesQueue) |> deliverOnMainQueue |> filter { _ in action.takeIfCurrent() }
+                } |> runOn(resourcesQueue) |> deliverOnMainQueue
             } else if files.isEmpty, let content = isolatedImagePasteboardData(pasteboard) {
                 if content.type == .pdf {
                     let url = URL(fileURLWithPath: NSTemporaryDirectory() + "ios_scan_\(UInt32.random(in: .min ... .max)).pdf")
@@ -107,12 +106,9 @@ public enum InputPasteboardParser {
                 LoomAppUI.info(permissionText, for: window)
                 return false
             }
-            if !files.isEmpty {
-                chatInteraction.showPreviewSender(files, true, nil, analyticsContext: analyticsContext, journey: journey)
-                return false
-            } else if let image {
+            if let image {
                 journey?.preparing()
-                _ = image.start(next: { [weak chatInteraction] path in
+                _ = chatInteraction.readingAttachment(image, journey: journey).start(next: { [weak chatInteraction] path in
                     guard let path else {
                         journey?.fail(.preparation)
                         LoomAppUI.info(L.unscoped.unknownError, for: window)
@@ -120,8 +116,10 @@ public enum InputPasteboardParser {
                     }
                     chatInteraction?.showPreviewSender([URL(fileURLWithPath: path)], true, nil, analyticsContext: analyticsContext, journey: journey)
                 })
-                return false
+            } else {
+                chatInteraction.showPreviewSender(files, true, nil, analyticsContext: analyticsContext, journey: journey)
             }
+            return false
         }
         return true
     }

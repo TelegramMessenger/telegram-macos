@@ -1550,7 +1550,7 @@ private final class PreviewSenderSession {
     }
 
     func prepareSend(event: String, call: LoomCall) {
-        guard !pendingActions.isClosed, !sent else { return }
+        guard !pendingActions.isClosed, !sent, !draft.holdsSending() else { return }
         let bypassAgent = agentCaptionBypass
         agentCaptionBypass = false
         guard validateSendSource() else { return call.send(event, lostSource) }
@@ -1602,7 +1602,7 @@ private final class PreviewSenderSession {
     }
 
     private func executeSend(event: String, silent: Bool, atDate: ChatInteraction.Schedule?, asSpoiler: Bool?, via: AnalyticsMediaJourney.Spec.SubmitVia, call: LoomCall, checked: Set<URL> = []) {
-        guard !pendingActions.isClosed, !sent, !senderOptionsPending else { return }
+        guard !pendingActions.isClosed, !sent, !draft.holdsSending(), !senderOptionsPending else { return }
         guard validateSendSource() else { return call.send(event, lostSource) }
 
         let inputState = textView.interactions.presentation
@@ -1988,7 +1988,7 @@ private final class PreviewSenderSession {
         let subscription = MetaDisposable()
         pasteDisposable.set(subscription)
         guard !pendingActions.isClosed, !sent, pasteAction.isCurrent, chatAction.isAvailable else { return }
-        subscription.set(analyticsContext.preservingPresentation(signal |> deliverOnMainQueue).start(next: { [weak self] urls in
+        subscription.set(analyticsContext.preservingPresentation(draft.readingAttachment(signal)).start(next: { [weak self] urls in
             guard let self, !self.pendingActions.isClosed, !self.sent, pasteAction.take(), chatAction.takeIfCurrent() else { return }
             completion(urls)
         }))
@@ -2003,43 +2003,30 @@ private final class PreviewSenderSession {
                 _ = self.draft.appendText(decoded.unique(isPremium: self.context.isPremium).textInputState())
                 return true
             }
-            if let imported = InputPasteboardParser.richText(pasteboard) {
-                self.richTextImportDisposable.paste(imported, interaction: self.draft) { [weak self] paste, insert in
-                    guard let self, !self.pendingActions.isClosed, !self.sent else { return }
-                    insert(paste.state)
-                    if !paste.attachments.isEmpty {
-                        self.receivePasteURLs(prepareTextAttachments(paste.attachments.map { ($0.data, $0.filename) }), completion: { [weak self] urls in
-                            if !urls.isEmpty {
-                                self?.insertAdditionUrls(urls, route: .addPaste)
-                            } else {
-                                self?.analyticsMediaJourney?.blocked(.preparation)
-                            }
-                        })
-                    }
-                }
-                return true
-            }
-            return false
-        }
-
-        if !result {
-            let insert: ([URL]) -> Void = { [weak self] urls in
-                if urls.isEmpty {
-                    _ = pasteRtf()
-                } else {
+            guard let imported = InputPasteboardParser.richText(pasteboard) else { return false }
+            self.richTextImportDisposable.paste(imported, interaction: self.draft) { [weak self] paste, insert in
+                guard let self, !self.pendingActions.isClosed, !self.sent else { return }
+                insert(paste.state)
+                guard !paste.attachments.isEmpty else { return }
+                self.receivePasteURLs(prepareTextAttachments(paste.attachments.map { ($0.data, $0.filename) })) { [weak self] urls in
+                    guard !urls.isEmpty else { self?.analyticsMediaJourney?.blocked(.preparation); return }
                     self?.insertAdditionUrls(urls, route: .addPaste)
                 }
             }
-            let files = pasteboard.pasteboardItems.compactMap(\.fileURL)
-            if files.isEmpty {
-                receivePasteURLs(InputPasteboardParser.pastedImage(pasteboard, context: context), completion: insert)
-            } else {
-                pick(files, then: insert)
-            }
-        } else if pasteRtf() {
             return true
         }
-        return !result
+        if result { return pasteRtf() }
+        let insert: ([URL]) -> Void = { [weak self] urls in
+            guard !urls.isEmpty else { _ = pasteRtf(); return }
+            self?.insertAdditionUrls(urls, route: .addPaste)
+        }
+        let files = pasteboard.pasteboardItems.compactMap(\.fileURL)
+        if files.isEmpty {
+            receivePasteURLs(InputPasteboardParser.pastedImage(pasteboard, context: context), completion: insert)
+        } else {
+            pick(files, then: insert)
+        }
+        return true
     }
 
     private func observePresentation() {
