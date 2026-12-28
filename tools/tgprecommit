@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -150,6 +151,8 @@ class Change:
                 number = 0
             elif number and line.startswith("+"):
                 lines.append((number, line[1:]))
+                number += 1
+            elif number and line.startswith(" "):
                 number += 1
         return lines
 
@@ -581,17 +584,30 @@ def affected_tests(change):
     return lines, runnable
 
 
+def _split_command(command):
+    try:
+        return shlex.split(command, posix=not WINDOWS)
+    except ValueError:
+        return command.split()
+
+
 def tgtest_command(command):
     tgtest = os.path.join(HERE, "tgtest")
-    package = re.search(r"--package-path\s+(\S+)", command)
-    classes = re.search(r'--filter\s+"?([^"\s]+)"?', command)
+    tokens = _split_command(command)
+    package = None
+    classes = None
+    for index, token in enumerate(tokens):
+        if token == "--package-path" and index + 1 < len(tokens):
+            package = tokens[index + 1]
+        elif token == "--filter" and index + 1 < len(tokens):
+            classes = tokens[index + 1]
     arguments = [sys.executable, "-B", tgtest] if WINDOWS else [tgtest]
     if package:
-        arguments += ["--package", package.group(1)]
-    elif "--affected" in command or not classes:
+        arguments += ["--package", package]
+    elif "--affected" in tokens or not classes:
         arguments += ["--package", "packages/Loom"]
     if classes:
-        arguments += classes.group(1).split("|")
+        arguments += classes.split("|")
     return arguments
 
 
@@ -610,7 +626,7 @@ def run_tests(runnable, report):
             if testcache is None:
                 command = tgtest_command(command)
             else:
-                command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
+                command = command.replace("../loom-ui-refactoring/tools/testcache.sh", shlex.quote(testcache)).replace('"$PWD"', shlex.quote(ROOT))
         elif command.startswith("swift test"):
             command = tgtest_command(command)
         arguments, shell = tests_launch(command)
