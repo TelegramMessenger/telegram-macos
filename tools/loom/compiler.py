@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,7 +26,10 @@ def export(swift, destination, modules):
 
 def main(swift, build, key, *args):
     root = Path(__file__).resolve().parents[2]
-    target = Path(os.environ.get("CARGO_TARGET_DIR", Path(build) / "rust"))
+    target = Path(build) / "rust"
+    if shared := os.environ.get("CARGO_TARGET_DIR"):
+        checkout = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
+        target = Path(shared) / f"loomc-{checkout}"
     output = target
     if requested := os.environ.get("CARGO_BUILD_TARGET"):
         host = subprocess.check_output(["rustc", "--print", "host-tuple"], text=True).strip()
