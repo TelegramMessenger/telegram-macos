@@ -188,10 +188,12 @@ final class AccountPagesTests: AccountPageTestCase {
     }
 
     func testClearingTheCacheKeepsAFileThatWasNotSentYet() throws {
-        let box = try context.account.postbox.mediaBox, cached = file(9_311, "Old.txt").resource, unsent = file(9_312, "New.txt")
+        let box = try context.account.postbox.mediaBox, cached = file(9_311, "Old.txt").resource, unsent = file(9_312, "New.txt"), song = file(9_313, "Song.mp3"), photo = LocalFileMediaResource(fileId: 9_314, size: 4)
+        let picture = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 1), representations: [.init(dimensions: .init(width: 1, height: 1), resource: photo, progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         try edit { [self] in _ = $0.addMessages([message(903, in: Self.group, "", at: 1_700_000_003, flags: [.Failed], media: [unsent])], location: .UpperHistoryBlock) }
+        try edit { $0.setLocalStoryState(state: CodableEntry(Stories.LocalState(items: [.init(target: .myStories, stableId: 1, timestamp: 0, media: picture, mediaAreas: [], text: "", entities: [], embeddedStickers: [], pin: false, privacy: .init(base: .everyone, additionallyIncludePeers: []), isForwardingDisabled: false, period: 86_400, randomId: 1, forwardInfo: nil, folders: [], music: song, uploadInfo: nil)]))) }
         for native in [[:], ["peerId": Self.group]] as [[String: Any]] {
-            for id in [cached.id, unsent.resource.id] {
+            for id in [cached.id, unsent.resource.id, song.resource.id, photo.id] {
                 box.storeResourceData(id, data: Data("text".utf8), synchronous: true)
                 box.storageBox.batchAdd(items: [(.init(peerId: Self.group.toInt64(), messageNamespace: 0, messageId: 903), Data(id.stringRepresentation.utf8), MediaResourceUserContentType.file.rawValue, 4)])
             }
@@ -199,8 +201,9 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertTrue(Self.wait { field("categories", value("data", in: page)) == [["id": "files", "bytes": 4]] })
             for step in ["clearAll", "clearAllConfirmed"] { XCTAssertTrue(page.handle(step)) }
             XCTAssertTrue(Self.wait { box.completedResourcePath(cached) == nil })
-            XCTAssertNotNil(box.completedResourcePath(unsent.resource))
+            XCTAssertTrue([unsent.resource, song.resource, photo].allSatisfy { box.completedResourcePath($0) != nil })
         }
+        try edit { $0.setLocalStoryState(state: nil) }
     }
 
     func testThePageOfSavedMessagesShowsItsChatsWithoutTheHiddenOnes() throws {
