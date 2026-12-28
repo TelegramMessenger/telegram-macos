@@ -38,10 +38,24 @@ class HostHelpersTests(unittest.TestCase):
                 mock.patch.object(build.stamp, "digest") as digest, mock.patch.object(build, "bash") as bash:
             products = Path(folder, "core-xprojects/speech-native/build")
             bash.side_effect = lambda *_: (products / "libtelegram_speech.a").write_text("library")
+            args = ("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", Path(folder, "third-party/speech-native"), products)
             for sources, builds in (("first", 1), ("first", 1), ("second", 2), ("second", 2)):
                 digest.return_value = sources
-                build.rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", Path(folder, "third-party/speech-native"), products)
+                build.rust_library(*args)
                 self.assertEqual(bash.call_count, builds)
+
+            cargo = Path(folder, "external/speech-native")
+            files = ("Cargo.toml", "Cargo.lock", "src/lib.rs", "patched/tinyasr/Cargo.toml", "patched/tinyasr/src/lib.rs")
+            for name in files:
+                (cargo / name).parent.mkdir(parents=True, exist_ok=True)
+                (cargo / name).touch()
+            for name in files:
+                with self.subTest(missing=name):
+                    (cargo / name).unlink()
+                    self.assertFalse(build.rust_library(*args, build=False, cargo_tree=cargo))
+                (cargo / name).touch()
+                self.assertTrue(build.rust_library(*args, build=False, cargo_tree=cargo))
+            self.assertEqual(bash.call_count, 2)
 
     def test_a_rust_library_is_built_once_and_again_after_a_change(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(build, "ROOT", Path(folder)), mock.patch.object(build, "SYSTEM", "Linux"), \
