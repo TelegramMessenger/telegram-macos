@@ -80,6 +80,7 @@ extension ChatController {
         defer { presentation?.end() }
         let navigation = context.isExternal ? context.bindings.rootNavigation() : chat.navigation
         context.window.makeKeyAndOrderFront(nil)
+        if context.isExternal, LoomModals.controllers(in: context.window).contains(where: { $0.holdsInput }) { return }
         let visit = NewsRecommendationVisit(attribution: chat.news.recommendation, translation: chat.news.translation)
         var hold: LoomTypingHold? = holdTyping()
         let open = { [weak navigation] in
