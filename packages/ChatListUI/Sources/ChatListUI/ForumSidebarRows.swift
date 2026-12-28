@@ -113,10 +113,10 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             self.update(items: content.items, selectedThreadId: content.selectedThreadId, kind: content.kind, parentPeer: content.parentPeer)
         }))
         inputActivities.set((context.account.allPeerInputActivities() |> mapToSignal { values in
-            context.account.postbox.transaction { transaction -> [PeerActivitySpace: [PeerListState.InputActivities.Activity]] in
+            context.engine.data.get(EngineDataMap(Set(values.values.joined().map(\.0)).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers -> [PeerActivitySpace: [PeerListState.InputActivities.Activity]] in
                 values.mapValues { entries in
                     entries.compactMap { peerId, activity in
-                        transaction.getPeer(peerId).map { PeerListState.InputActivities.Activity($0, activity) }
+                        (peers[peerId] ?? nil).map { PeerListState.InputActivities.Activity($0._asPeer(), activity) }
                     }
                 }
             }
