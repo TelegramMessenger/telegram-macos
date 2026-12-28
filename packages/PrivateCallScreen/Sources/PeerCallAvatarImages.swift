@@ -1,17 +1,16 @@
 import Foundation; import LoomCore
 import InputDataUI
-import Postbox
 import TelegramCore
 import LoomUI
 
 protocol PeerCallAvatarImages: LoomImageSource {
-    func update(_ peers: [Peer])
-    func imageName(_ peerId: PeerId) -> String
+    func update(_ peers: [EnginePeer])
+    func imageName(_ peerId: EnginePeer.Id) -> String
 }
 
 final class PeerCallLoomAvatar: PeerCallAvatarImages {
     private let account: () -> Account?
-    private var current: (id: AccountRecordId, avatars: any LoomPeerAvatarSource)?
+    private var current: (id: ObjectIdentifier, avatars: any LoomPeerAvatarSource)?
 
     init(account: @escaping () -> Account?) {
         self.account = account
@@ -19,19 +18,20 @@ final class PeerCallLoomAvatar: PeerCallAvatarImages {
 
     private var avatars: (any LoomPeerAvatarSource)? {
         guard let account = account() else { return nil }
-        if let current, current.id == account.id {
+        let id = ObjectIdentifier(account)
+        if let current, current.id == id {
             return current.avatars
         }
         let avatars = LoomPeerAvatars.make(account: account, fallback: nil)
-        current = (account.id, avatars)
+        current = (id, avatars)
         return avatars
     }
 
-    func update(_ peers: [Peer]) {
+    func update(_ peers: [EnginePeer]) {
         avatars?.update(peers)
     }
 
-    func imageName(_ peerId: PeerId) -> String {
+    func imageName(_ peerId: EnginePeer.Id) -> String {
         LoomPeerAvatars.name(peerId)
     }
 

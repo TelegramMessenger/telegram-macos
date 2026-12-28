@@ -2,7 +2,6 @@ import Foundation
 import InputDataUI
 import XCTest
 import TelegramCore
-import Postbox
 import Localization
 import LoomCore
 import LoomUI
@@ -75,7 +74,7 @@ enum TestStrings {
 }
 
 func makeUser(id: Int64 = 1, firstName: String?, lastName: String? = nil, username: String? = nil) -> EnginePeer {
-    return .user(TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: firstName, lastName: lastName, username: username, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
+    return .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: firstName, lastName: lastName, username: username, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
 }
 
 func makeExternal(
@@ -87,7 +86,7 @@ func makeExternal(
     remoteBatteryLevel: ExternalPeerCallState.RemoteBatteryLevel = .normal,
     isScreenCapture: Bool = false,
     canBeRemoved: Bool = false,
-    conferenceReference: MessageId? = nil
+    conferenceReference: EngineMessage.Id? = nil
 ) -> ExternalPeerCallState {
     return ExternalPeerCallState(state: state, videoState: videoState, remoteVideoState: remoteVideoState, isMuted: isMuted, isOutgoingVideoPaused: false, remoteAspectRatio: 1.0, remoteAudioState: remoteAudioState, remoteBatteryLevel: remoteBatteryLevel, isScreenCapture: isScreenCapture, canBeRemoved: canBeRemoved, participants: [], conferenceReference: conferenceReference, supportsConferenceCalls: true)
 }
@@ -115,7 +114,7 @@ func startedSecondsAgo(_ seconds: Double) -> Double {
     return CFAbsoluteTimeGetCurrent() - seconds
 }
 
-let conferenceMessageId = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9)), namespace: Namespaces.Message.Cloud, id: 42)
+let conferenceMessageId = EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9)), namespace: Namespaces.Message.Cloud, id: 42)
 
 extension Arguments {
     convenience init(openSettings: @escaping () -> Void, addMembers: @escaping () -> Void) {
