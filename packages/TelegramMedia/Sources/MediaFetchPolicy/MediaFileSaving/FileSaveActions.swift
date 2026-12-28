@@ -205,7 +205,7 @@ public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
     }
 }
 
-func explainUnsavedFile(_ file: TelegramMediaFile, for window: PlatformWindow) {
+public func explainUnsavedFile(_ file: TelegramMediaFile, for window: PlatformWindow) {
     guard lockdownFileRule(file, scope: .extended) != .never else { return explainLockdownFileBlock(for: window) }
     LoomAppUI.toast(L.unscoped.unknownError, for: window)
 }
