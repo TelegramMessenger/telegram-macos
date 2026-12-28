@@ -80,6 +80,9 @@ final class StartChatWindowsTests: XCTestCase {
         XCTAssertTrue(LoomScreens.present(draft, for: window, style: .overlay.animated(false)))
         window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
         XCTAssertNotNil(app.chats.context(peerId: Self.friend, accountId: id), "the box with the draft is closed as Escape closes it, and it stays to ask")
+        LoomAppUI.ask("Discard Changes", for: window)
+        window.close()
+        XCTAssertNotNil(app.chats.context(peerId: Self.friend, accountId: id), "a second close takes the question down, not the window with the draft")
         LoomModals.closeAll(in: window)
 
         window.close()
