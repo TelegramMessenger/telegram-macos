@@ -2,6 +2,24 @@
 use telegram_voice_pcm::*;
 
 #[test]
+fn equal_rate_byte_packets_share_the_pending_sample() {
+    use telegram_voice_pcm::{LinearResampler, pcm16_bytes, pcm16_samples};
+    for rate in [-1, 0, 1, 16_000, 48_000, i64::from(i32::MAX) + 1] {
+        let mut actual = LinearResampler::new(rate, rate);
+        let mut reference = LinearResampler::new(rate, rate);
+        for n in 0..40 {
+            let bytes: Vec<_> = (0..n).map(|x| (x * 137 + n) as u8).collect();
+            let expected = reference.resample(&pcm16_samples(&bytes));
+            if n % 5 == 0 {
+                assert_eq!(actual.resample(&pcm16_samples(&bytes)), expected);
+            } else {
+                assert_eq!(actual.resample_bytes(&bytes), pcm16_bytes(&expected));
+            }
+        }
+    }
+}
+
+#[test]
 fn upsampler_draws_lines_between_neighbours_across_calls() {
     let mut up = Upsampler::new(16_000).unwrap();
     assert_eq!(up.resample(&pcm16_bytes(&[0, 30])), pcm16_bytes(&[0, 10, 20]));
