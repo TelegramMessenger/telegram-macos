@@ -108,6 +108,20 @@ fn empty_and_document_budget() {
 }
 
 #[test]
+fn phrase_validation_keeps_the_first_match_and_empty_coverage_rules() {
+    let names: Vec<_> = (0..24).map(|i| i.to_string()).collect();
+    let mut catalog = entries(&names);
+    let entry = &mut catalog[0];
+    let other = [Term { text: "é", phrase: true }];
+    entry.covers = &[];
+    assert_eq!(entry.covered(&other), Ok(false));
+    entry.covers = &[&["photo"], &["é"]];
+    assert_eq!(entry.covered(&[Term { text: "photo", phrase: true }]), Ok(true));
+    assert_eq!(entry.covered(&other), Err(Refusal::TextComparison));
+    assert_eq!(entry.covered(&[]), Err(Refusal::TextComparison));
+}
+
+#[test]
 fn ties_duplicates_and_invalid_rows() {
     let names = vec!["x".into(), "y".into(), "x".into()];
     let mut rows = entries(&names);
