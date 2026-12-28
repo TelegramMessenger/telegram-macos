@@ -38,6 +38,7 @@ mod sticker;
 mod document_records;
 mod pdf;
 mod open_type;
+mod installed_fonts;
 mod zip_archive;
 mod export_archive;
 

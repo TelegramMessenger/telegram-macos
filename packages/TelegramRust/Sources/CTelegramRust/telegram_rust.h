@@ -283,6 +283,9 @@ TelegramRustAnswer telegram_sticker_encode_stream(uint64_t id, const void *_Nonn
 uint32_t telegram_sticker_decode_stream(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_sticker_index_decode);
 
+TELEGRAM_RUST_ANSWER(telegram_installed_fonts_open);
+TELEGRAM_RUST_FILL(telegram_installed_fonts_named);
+TELEGRAM_RUST_FILL(telegram_installed_fonts_emoji);
 TELEGRAM_RUST_ANSWER(telegram_open_type_names);
 TELEGRAM_RUST_ANSWER(telegram_open_type_font_create);
 TELEGRAM_RUST_ANSWER(telegram_open_type_font_names);

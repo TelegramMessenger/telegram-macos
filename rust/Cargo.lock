@@ -1065,6 +1065,7 @@ dependencies = [
  "telegram-html-preview",
  "telegram-image-blur",
  "telegram-images",
+ "telegram-installed-fonts",
  "telegram-jpeg-writer",
  "telegram-language-model",
  "telegram-linux-mime",
