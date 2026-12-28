@@ -13,6 +13,7 @@ import InputView
 import TelegramTheme
 import TelegramUtils
 import InputDataUI
+import InAppSettings
 
 struct SelectContainer {
     let value: ChatTextValue
@@ -179,25 +180,23 @@ final class SelectManager {
         
         guard let (selectedText, copy) = renderSelectedText(copying: true) else { return }
         if !selectedText.isEmpty {
-            if copy?.write() != true {
+            if !FastSettings.enableRTF || copy?.write() != true {
                 Platform.current.pasteboard.copy(selectedText)
             }
-        } else if let chatInteraction {
-            if let selectionState = chatInteraction.presentation.selectionState {
-                let cachedData = chatInteraction.presentation.cachedData
-                let window = chatInteraction.interactionContext.window
-                let ids = selectionState.selectedIds.sorted(by: <)
-                let requests = ids.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:))
-                _ = (chatInteraction.interactionContext.engine.data.get(EngineDataList(requests)) |> deliverOnMainQueue).start(next: { found in
-                    let messages = found.compactMap { $0?._asMessage() }
-                    let allowed = Self.messagesAllowedForCopy(messages, cachedData: cachedData) { blocked in
-                        showProtectedCopyAlert(blocked, for: window)
-                    }
-                    if let text = ChatSelectionCopyLoom.transcript(allowed, for: chatInteraction) {
-                        Platform.current.pasteboard.copy(text)
-                    }
-                })
-            }
+        } else if let chatInteraction, let selectionState = chatInteraction.presentation.selectionState {
+            let cachedData = chatInteraction.presentation.cachedData
+            let window = chatInteraction.interactionContext.window
+            let ids = selectionState.selectedIds.sorted(by: <)
+            let requests = ids.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:))
+            _ = (chatInteraction.interactionContext.engine.data.get(EngineDataList(requests)) |> deliverOnMainQueue).start(next: { found in
+                let messages = found.compactMap { $0?._asMessage() }
+                let allowed = Self.messagesAllowedForCopy(messages, cachedData: cachedData) { blocked in
+                    showProtectedCopyAlert(blocked, for: window)
+                }
+                if let text = ChatSelectionCopyLoom.transcript(allowed, for: chatInteraction) {
+                    Platform.current.pasteboard.copy(text)
+                }
+            })
         }
         
     }
