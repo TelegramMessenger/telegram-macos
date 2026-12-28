@@ -18,3 +18,15 @@ test "the hide row clears the channel" {
     tap("hide")
     expectCall("account.setPersonalChannel", args: [""])
 }
+
+test "shows a loading state until channels arrive" {
+    scenario("empty")
+    expect(!element("loading").exists)
+    set(data: ["ready": false, "channels": [], "selected": ""])
+    expect(element("loading").exists && element("loading").visible && element("loading").frame.height == 240)
+    set(data: ["ready": true, "channels": [], "selected": ""])
+    expect(!element("loading").exists)
+    handle("create")
+    expectCall("navigate.createChannel")
+    expectCall("ui.done")
+}
