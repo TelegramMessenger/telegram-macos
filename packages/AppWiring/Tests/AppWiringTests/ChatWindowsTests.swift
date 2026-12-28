@@ -12,6 +12,7 @@ import HiddenChats
 import Localization
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -70,6 +71,12 @@ final class ChatWindowsTests: WiringTestCase {
     }
 
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
+
+    private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
+        let previous = Platform.current
+        addTeardownBlock { Platform.install(previous) }
+        Platform.install(Platform.headless(filePanels: DesktopFilePanels(observeParentClose: { _, _ in nil }, mimeType: { $0 }, filenameExtension: { $0 }, startOpen: { _, _, panel in started(panel) }, startSave: { _, _, _ in })))
+    }
 
     private func addSheet(_ id: String) {
         LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
@@ -147,6 +154,10 @@ final class ChatWindowsTests: WiringTestCase {
         request(friend)
         XCTAssertEqual(asked, [friend], "An open sheet keeps the chat under it")
         LoomModals.closeAll(in: made[0])
+        installDialogs { _ in }
+        Platform.current.filePanels.open(PlatformOpenPanelRequest(), host: .sheet(window: made[0])) { _ in }
+        request(friend)
+        XCTAssertEqual(asked, [friend], "An open file dialog keeps the chat under it")
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         contexts[0].globalPeerHandler.set(.single(.peer(other)))
         waitUntil("The title names the chat shown") { made[0].title.hasPrefix("Bob") }
@@ -236,19 +247,30 @@ final class ChatWindowsTests: WiringTestCase {
         wait(for: [ended], timeout: 5)
     }
 
-    func testAChosenChatDoesNotReplaceTheOneUnderASheetInItsWindow() throws {
+    func testAChosenChatDoesNotReplaceTheOneUnderASheetOrFileDialogInItsWindow() throws {
         try open(accounts: 1)
         AppActions.register(.chatOpen) { ChatController<WiredAccount>.open($1, in: $0 as! WiredAccount) }
         defer { AppActions.unregister(.chatOpen) }
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         request(friend)
+        var opened: [PeerId] = [], dialogs: [DesktopFilePanel<[URL]>] = []
+        func choose(_ expected: [PeerId]) {
+            opened = []
+            for peer in [friend, other] { parents[0].openChat(.peer(peer), opened: { _ in opened.append(peer) }) }
+            waitUntil("The main window opens the next choice") { opened.contains(self.other) }
+            XCTAssertEqual(opened, expected)
+        }
+        installDialogs { dialogs.append($0) }
+        for outcome in [PlatformPanelResult.chosen([URL]()), .cancelled, .failed] {
+            Platform.current.filePanels.open(PlatformOpenPanelRequest(), host: .sheet(window: made[0])) { _ in }
+            choose([other])
+            dialogs.removeLast().complete(outcome)
+            choose([friend, other])
+        }
         let sheet = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
         XCTAssertTrue(LoomScreens.present(sheet, for: made[0], style: .overlay.animated(false)))
         defer { LoomModals.closeAll(in: made[0]) }
-        var opened: [PeerId] = []
-        for peer in [friend, other] { parents[0].openChat(.peer(peer), opened: { _ in opened.append(peer) }) }
-        waitUntil("The main window opens the next choice") { opened.contains(self.other) }
-        XCTAssertEqual(opened, [other])
+        choose([other])
     }
 
     func testHashtagReturnsToTheMatchingAccount() throws {
