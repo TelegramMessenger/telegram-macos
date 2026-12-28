@@ -2,6 +2,7 @@ import importlib.machinery
 import importlib.util
 import shlex
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -16,9 +17,34 @@ loader.exec_module(mod)
 class TgprecommitRegressionTests(unittest.TestCase):
     def test_added_lines_counts_context_in_combined_hunks(self):
         diff = "@@ -1 +1,3 @@\n+a\n x\n+b\n"
-        with patch.object(mod, "git", side_effect=["", "x.swift", diff]):
+        with patch.object(mod, "git", side_effect=["", diff]):
             change = mod.Change("staged", None, [])
             self.assertEqual(change.added_lines("x.swift"), [(1, "a"), (3, "b")])
+
+    def test_added_lines_reuses_untracked_paths_and_respects_the_index(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(mod, "ROOT", root):
+            mod.git("init", "-q", check=True)
+            mod.git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--no-gpg-sign", "--allow-empty", "-qm", "base", check=True)
+            staged, intent, other = "Added.swift", "Intent.swift", "New [1].loom"
+            Path(root, staged).write_bytes(b"staged\n")
+            mod.git("add", staged, check=True)
+            Path(root, staged).write_bytes(b"worktree\n")
+            Path(root, intent).write_bytes(b"intent\n")
+            mod.git("add", "-N", intent, check=True)
+            Path(root, other).write_bytes(b"untracked\n")
+            for mode in ("staged", "worktree", "base", "paths"):
+                with self.subTest(mode=mode), patch.object(mod, "git", wraps=mod.git) as run:
+                    change = mod.Change(mode, "HEAD", [staged, intent, other])
+                    if mode == "staged":
+                        self.assertEqual(change.added_lines(staged), [(1, "staged")])
+                        self.assertNotIn(other, change.paths())
+                    else:
+                        tail = [(2, "")] if mode == "paths" else []
+                        self.assertEqual(change.added_lines(staged), [(1, "worktree")] + tail)
+                        self.assertEqual(change.added_lines(intent), [(1, "intent")] + tail)
+                        self.assertEqual(change.added_lines(other), [(1, "untracked"), (2, "")])
+                    lookups = [call.args for call in run.call_args_list if call.args[0] == "ls-files"]
+                    self.assertEqual(len(lookups), int(mode in ("worktree", "base")))
 
     def test_tgtest_command_preserves_quoted_package_path(self):
         command = 'swift test --package-path "packages/A B" --filter ATests'
