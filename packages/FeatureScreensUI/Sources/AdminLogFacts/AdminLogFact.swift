@@ -32,16 +32,6 @@ package struct EventAdmins: Encodable {
     }
 }
 
-package struct AdminLogPage: Encodable {
-    let events: [AdminLogFact], more: Bool, complete: Bool
-
-    package init(events: [AdminLogFact], more: Bool, complete: Bool) {
-        self.events = events
-        self.more = more
-        self.complete = complete
-    }
-}
-
 package struct AdminLogItem {
     let id: Int64, date: Int32, peerId: EnginePeer.Id, action: AdminLogEventAction, peers: [EnginePeer.Id: Peer]
 
@@ -73,7 +63,7 @@ package struct AdminLogFact: Encodable {
     var prevCreator: Bool?, creator: Bool?, prevId: String?
     var old: String?, value: String?, enabled: Bool?, seconds: Int32?, reactions: [String]?
     var hasMessage: Bool?, media: Bool?, hadMedia: Bool?, equalMedia: Bool?, groupCall: Bool?
-    var prevColor: Int32?, color: Int32?, prevIcon: Int64?, icon: Int64?
+    var prevColor: Int32?, color: Int32?, prevIcon: Int64?, icon: Int64?, prevClosed: Bool?, closed: Bool?, prevHidden: Bool?, hidden: Bool?
 
     package init(_ event: AdminLogItem, media anyMedia: (Message) -> Media?) {
         id = String(event.id)
@@ -105,7 +95,10 @@ package struct AdminLogFact: Encodable {
         case .changeAvailableReactions(_, .empty): kind = "noReactions"
         case let .changeAvailableReactions(_, .limited(a)): kind = "reactions"; reactions = a.map { if case let .builtin(emoji) = $0 { emoji } else { "" } }
         case let .createTopic(info): kind = "topicCreated"; value = info.title
-        case let .editTopic(p, n): kind = "topicEdited"; old = p.info.title; value = n.info.title
+        case let .editTopic(p, n): kind = "topicEdited"; old = p.info.title; value = n.info.title; prevIcon = p.info.icon; icon = n.info.icon
+            prevClosed = p.isClosed; closed = n.isClosed; prevHidden = p.isHidden; hidden = n.isHidden
+        case let .deleteTopic(info): kind = "topicDeleted"; value = info.title
+        case let .pinTopic(p, n): kind = "topicPinned"; old = p?.title; value = n?.title
         case let .toggleAntiSpam(v): kind = "antiSpam"; enabled = v
         case let .toggleCopyProtection(v): kind = "copyProtection"; enabled = v
         case let .changeNameColor(p, pi, n, ni): kind = "nameColor"; prevColor = p.rawValue; color = n.rawValue; prevIcon = pi; icon = ni
@@ -114,21 +107,18 @@ package struct AdminLogFact: Encodable {
         case let .togglePreHistoryHidden(v): kind = "hiddenHistory"; enabled = v
         case let .linkedPeerUpdated(p, n): kind = "linkedPeer"; previous = peer(p); updated = peer(n)
         case let .participantToggleAdmin(p, n), let .participantToggleBan(p, n):
-            let ban: Bool
-            if case .participantToggleBan = event.action { ban = true } else { ban = false }
+            let ban = if case .participantToggleBan = event.action { true } else { false }
             kind = ban ? "restriction" : "promotion"
             member = peer(n.peer._asPeer())
             prevId = String(p.participant.peerId.toInt64())
             prevRank = p.participant.rank
             rank = n.participant.rank
-            switch p.participant {
-            case let .member(_, _, a, b, _, _): prevCreator = false; prevFlags = ban ? b?.rights.flags.rawValue : a?.rights.rights.rawValue
-            case let .creator(_, a, _): prevCreator = true; prevFlags = a?.rights.rights.rawValue
-            }
-            switch n.participant {
-            case let .member(_, _, a, b, _, _): creator = false; flags = ban ? b?.rights.flags.rawValue : a?.rights.rights.rawValue; until = b?.rights.untilDate
-            case let .creator(_, a, _): creator = true; flags = a?.rights.rights.rawValue
-            }
+            let rights: (ChannelParticipant) -> (creator: Bool?, flags: Int32?, until: Int32?) = { switch $0 {
+            case let .member(_, _, a, b, _, _): (false, ban ? b?.rights.flags.rawValue : a?.rights.rights.rawValue, b?.rights.untilDate)
+            case let .creator(_, a, _): (true, a?.rights.rights.rawValue, nil)
+            } }
+            (prevCreator, prevFlags, _) = rights(p.participant)
+            (creator, flags, until) = rights(n.participant)
         case let .updateDefaultBannedRights(p, n): kind = "defaults"; prevFlags = p.flags.rawValue; flags = n.flags.rawValue
         case let .groupCallUpdateParticipantMuteStatus(target, v): kind = "callMuted"; enabled = v; member = peer(event.peers[target])
         case let .participantJoinByRequest(i, target): kind = "approved"; value = i.link; member = peer(event.peers[target])
