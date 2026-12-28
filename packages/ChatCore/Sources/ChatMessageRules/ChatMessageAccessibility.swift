@@ -30,7 +30,7 @@ public struct ChatMessageAccessibility {
         case sticker(emoji: String?)
         case animatedSticker(emoji: String?)
         case contact(name: String, phones: [String], organization: String?)
-        case poll(question: String, anonymous: Bool, options: [PollOption], votes: Int, closed: Bool)
+        case poll(question: String, anonymous: Bool, quiz: Bool = false, options: [PollOption], votes: Int, closed: Bool)
         case linkPreview(text: String, title: String?, description: String?)
         case location(title: String?, address: String?)
         case checklist(title: String, group: Bool, tasks: [(text: String, done: Bool)])
@@ -155,11 +155,11 @@ public struct ChatMessageAccessibility {
             return ["type": .string("animatedSticker"), "emoji": optional(emoji)]
         case let .contact(name, phones, organization):
             return ["type": .string("contact"), "name": .string(name), "phones": .list(phones.map(Value.string)), "organization": optional(organization)]
-        case let .poll(question, anonymous, options, votes, closed):
+        case let .poll(question, anonymous, quiz, options, votes, closed):
             let options: [Value] = options.map { option in
                 .record(["text": .string(option.text), "selected": .bool(option.selected), "percent": option.percent.map { .int($0) } ?? .null])
             }
-            return ["type": .string("poll"), "question": .string(question), "anonymous": .bool(anonymous), "options": .list(options),
+            return ["type": .string("poll"), "question": .string(question), "anonymous": .bool(anonymous), "quiz": .bool(quiz), "options": .list(options),
                     "votes": .int(votes), "closed": .bool(closed)]
         case let .linkPreview(text, title, description):
             return ["type": .string("linkPreview"), "text": .string(text), "title": optional(title), "description": optional(description)]
@@ -218,7 +218,7 @@ public extension ChatMessageAccessibility {
                     let percent = shown && pair.1?.count != nil ? percents[index] : nil
                     return PollOption(text: pair.0.text, selected: pair.1?.selected ?? false, percent: percent)
                 }
-                return .poll(question: poll.text, anonymous: poll.publicity == .anonymous, options: options, votes: total, closed: poll.isClosed)
+                return .poll(question: poll.text, anonymous: poll.publicity == .anonymous, quiz: { if case .quiz = poll.kind { true } else { false } }(), options: options, votes: total, closed: poll.isClosed)
             }
             if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
                 return .linkPreview(text: spokenText(message.shownText, revealed: revealed), title: content.title ?? content.websiteName, description: content.text)

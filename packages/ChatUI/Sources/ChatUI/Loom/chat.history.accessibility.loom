@@ -34,9 +34,12 @@ func mediaKindLabel(a) {
 
 func checklistName(k) = l10n(k.group ? "Chat.Message.Todo.Title.Group" : "Chat.Message.Todo.Title.Single")
 
-func checklistLabel(a) = join(filter(a.incoming ? [checklistName(a.kind), a.author] : [l10n("VoiceOver.Chat.YourMessage"), checklistName(a.kind)], part => filled(part)), ", ")
+func quizName(k) = l10n(k.anonymous ? "Chat.Poll.Type.AnonymousQuiz" : "Chat.Poll.Type.Quiz")
 
-func kindLabel(a) = a.kind.type == "checklist" ? checklistLabel(a)
+func namedLabel(a, name) = join(filter(a.incoming ? [name, a.author] : [l10n("VoiceOver.Chat.YourMessage"), name], part => filled(part)), ", ")
+
+func kindLabel(a) = a.kind.type == "checklist" ? namedLabel(a, checklistName(a.kind))
+    : a.kind.quiz == true ? namedLabel(a, quizName(a.kind))
     : isText(a.kind.type)
     ? (!a.incoming ? l10n("VoiceOver.Chat.YourMessage") : filled(a.author) ? a.author : l10n("VoiceOver.Chat.Message"))
     : mediaKindLabel(a)
