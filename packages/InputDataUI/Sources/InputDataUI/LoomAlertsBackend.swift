@@ -52,6 +52,10 @@ enum LoomAlertsBackend {
         open?.controller = controller
     }
 
+    static func closeAsk(owner: AnyObject) {
+        OpenAsk.open.last(where: { $0.host.owner === owner })?.controller?.closeDirectly()
+    }
+
     static func updateAsk(owner: AnyObject, spec: Value) {
         guard let open = OpenAsk.open.last(where: { $0.host.owner === owner }), let update = open.update else { return }
         update(LoomAsk.data(spec, appName: open.appName, images: open.images, host: open.host))

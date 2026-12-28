@@ -45,6 +45,7 @@ state data = [
 ] from folderEditor.state()
 state doneBar = ["title": "Navigation.Done", "enabled": true, "loading": false]
 state saving = false
+state saved = false
 state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state title = ""
@@ -97,7 +98,7 @@ func linkSlug(url) {
     return startsWith(url, prefix) ? substring(url, count(prefix)) : url
 }
 
-func hasDraft() = !saving && data.changed
+func hasDraft() = !saved && data.changed
 func validTitle() = trim(title) != "" && utf16(title) <= folderTitleLimit
 func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : leadingFolderIcon() ? "Modal.Save" : "Navigation.Done", "enabled": true, "loading": saving]
 
@@ -170,6 +171,7 @@ on done() {
             doneBar = folderBar()
             try {
                 await folderEditor.save()
+                saved = true
                 ui.done()
             } catch e {
                 if e != "cancelled" {

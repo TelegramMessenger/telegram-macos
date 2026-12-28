@@ -105,13 +105,36 @@ test "folder name controls keep their separate actions" {
     expectCall("folderEditor.pickIcon", args: ["folderIcon"], count: 1)
 }
 
-test "a changed folder counts as unsaved until Done is pressed" {
+test "a changed folder counts as unsaved until the save succeeds" {
     set(data: [...data, "changed": true])
     expect(hasDraft())
-    set(saving: true)
+    set(saving: true, saved: true)
     expect(!hasDraft())
-    set(data: [...data, "changed": false], saving: false)
+    set(data: [...data, "changed": false], saving: false, saved: false)
     expect(!hasDraft())
+}
+
+test "Create keeps the folder until the server answers" {
+    scenario("slow")
+    set(data: [...data, "isNew": true, "changed": true], title: "Weekend")
+    handle("done")
+    expect(saving && hasDraft())
+    expectCall("ui.done", count: 0)
+    advance(500)
+    expect(!hasDraft())
+    expectCall("ui.done", count: 1)
+}
+
+test "a refused edit keeps the folder name and chats" {
+    scenario("refused")
+    set(data: [...data, "changed": true], title: "Weekend")
+    handle("done")
+    expect(saving && hasDraft())
+    advance(500)
+    expect(!saving && hasDraft())
+    expect(title == "Weekend" && count(data.includePeers) == 3 && data.includePeers[0].id == "101" && data.includePeers[1].id == "102" && data.includePeers[2].id == "103")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
 }
 
 test "all chats prefers unread over unmuted" {

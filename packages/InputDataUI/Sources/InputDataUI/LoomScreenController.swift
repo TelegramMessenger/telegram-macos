@@ -713,11 +713,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
+    private lazy var discardOwner = NSObject()
     private var pendingLeave: (() -> Void)?, isDiscarding = false
     public var asksWhenReplaced: Bool { !isFinishing && (leavingQuestion?(true) != nil || hasUnsavedInput) }
     public func asksBeforeLeaving(isReplaced: Bool = true, then leave: @escaping () -> Void) -> Bool {
         guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window,
-              let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, reply: $0) } : nil) else { return false }
+              let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, owner: self.discardOwner, reply: $0) } : nil) else { return false }
         let isAsking = pendingLeave != nil
         pendingLeave = leave
         guard !isAsking else { return true }
@@ -732,6 +733,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return true
     }
     public func finish(_ result: Value) {
+        if pendingLeave != nil {
+            pendingLeave = nil
+            LoomAlertsBackend.closeAsk(owner: discardOwner)
+        }
         hasUnsavedInput = false
         onResult?(result)
         if !isDispatchingRemoval { leave() }
