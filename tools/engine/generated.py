@@ -91,6 +91,8 @@ def download(name, folder, *, jobs=None):
 
 def tool(name, cache, *, jobs=None):
     candidates = [shutil.which(name)]
+    if name == "flatc" and platform.system() == "Darwin" and platform.machine() == "arm64":
+        candidates.append(Path(__file__).resolve().parents[2] / "scripts/flatc")
     if name == "lean":
         candidates = [Path(folder) / "bin" / f"lean{EXE}" for folder in (os.environ.get("LEAN_TOOLCHAIN"), Path.home() / f".elan/toolchains/leanprover--lean4---v{LEAN}") if folder] + candidates
     for program in candidates:
@@ -109,8 +111,8 @@ def tool(name, cache, *, jobs=None):
 def flat_serialization(models, cache, output, *, jobs=None):
     schemas = sorted(models.glob("*.fbs"))
     run = subprocess.run([str(tool("flatc", cache, jobs=jobs)), "--require-explicit-ids", "--swift", "-o", str(output), *map(str, schemas)])
-    made = {path.name for path in output.glob("*.swift")}
-    if run.returncode or not made or made != {f"{model.stem}_generated.swift" for model in schemas}:
+    made = {path.name: path.stat().st_size for path in output.glob("*.swift")}
+    if run.returncode or not made or not all(made.values()) or made.keys() != {f"{model.stem}_generated.swift" for model in schemas}:
         sys.exit("flatc did not generate the FlatSerialization sources")
 
 
@@ -199,6 +201,11 @@ def fingerprint(*folders):
     return digest.hexdigest()
 
 
+def prepared_flat_inputs(models, flatc):
+    prepare = Path(__file__).resolve().parents[2] / "scripts/prepare-flat-serialization.py"
+    return fingerprint(models) + "".join(hashlib.sha256(path.read_bytes()).hexdigest() for path in (flatc, prepare))
+
+
 def source_stamp(inputs, output, *, exclude=()):
     digest = hashlib.sha256(inputs.encode())
     root = extended(output)
@@ -209,21 +216,24 @@ def source_stamp(inputs, output, *, exclude=()):
     return digest.hexdigest()
 
 
-def generated_sources(sources, cache, *, jobs=None):
+def generated_sources(sources, cache, *, jobs=None, flat_only=False):
     core = sources / "submodules/TelegramCore"
     models = core / "FlatSerialization/Models"
     output, stamp = cache / "generated", cache / "generated.stamp"
     flat = output / "FlatSerialization"
     check_mirror_target(output)
     flat_inputs = fingerprint(models)
-    lean_inputs = fingerprint(core / "SyncCore", sources / "build-system/lean", sources / "third-party/lean-runtime")
     saved = stamp.read_bytes().split(b"\n") if stamp.is_file() else []
     flat_stamp, lean_stamp = saved if len(saved) == 2 and not extended(flat).is_symlink() else (b"", b"")
     flat_current = bool(flat_stamp) and flat_stamp == source_stamp(flat_inputs, flat).encode()
-    lean_current = bool(lean_stamp) and lean_stamp == source_stamp(lean_inputs, output, exclude="FlatSerialization/").encode()
+    lean_current = flat_only
+    if not flat_only:
+        lean_inputs = fingerprint(core / "SyncCore", sources / "build-system/lean", sources / "third-party/lean-runtime")
+        lean_current = bool(lean_stamp) and lean_stamp == source_stamp(lean_inputs, output, exclude="FlatSerialization/").encode()
     if flat_current and lean_current:
         return output
-    stamp.unlink(missing_ok=True)
+    if not flat_only:
+        stamp.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=cache, ignore_cleanup_errors=True) as scratch:
         made, work = Path(scratch) / "made", Path(scratch) / "work"
         models_output = made / "FlatSerialization"

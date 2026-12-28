@@ -4,6 +4,7 @@ import http.server
 import io
 import json
 import os
+import platform
 import re
 import runpy
 import shutil
@@ -851,6 +852,60 @@ class PublicSourcesTests(unittest.TestCase):
 
 
 class GeneratedTests(FolderTests):
+    @unittest.skipUnless(platform.system() == "Darwin" and platform.machine() == "arm64", "uses scripts/flatc")
+    def test_prepared_flat_sources_match_clean_generation_after_model_changes(self):
+        prepare = runpy.run_path(str(stage.REPO / "scripts/prepare-flat-serialization.py"))["prepare"]
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/flatc").symlink_to(stage.REPO / "scripts/flatc")
+        ios = self.root / "submodules/telegram-ios"
+        sub = ios / "submodules"
+        for name in ("TelegramCore/SyncCore/SwiftPMGenerated/src/core.c", "TelegramCore/Sources/State/Core/SwiftPMGenerated/SyncCoreBindings.swift",
+                     "Postbox/Sources/SwiftPMGenerated/SyncIndexBindings.swift"):
+            self.put(f"submodules/telegram-ios/submodules/{name}", b"prepared")
+        flat = sub / "TelegramCore/FlatSerialization"
+        models = flat / "Models"
+        models.mkdir(parents=True)
+        first = models / "First.fbs"
+        first.write_text("table First { value:int (id: 0); }")
+        cache, base = self.root / "cache", self.root / "base"
+        cache.mkdir()
+
+        def contents(folder):
+            return {path.name: path.read_bytes() for path in folder.glob("*.swift")}
+
+        def compare():
+            stage.copy_generated(base, cache)
+            prepare(self.root)
+            self.assertEqual(contents(base / "Sources/FlatSerialization"), contents(flat / "Sources"))
+
+        prepare(self.root)
+        with patch.object(stage, "REPO", self.root), patch.object(stage, "IOS", ios), patch.object(stage, "SUB", sub), \
+                patch.object(generated, "SyncCore", side_effect=AssertionError), patch("shutil.which", return_value=None):
+            with patch.object(generated, "tool", side_effect=AssertionError), patch.object(subprocess, "run", side_effect=AssertionError):
+                compare()
+            (self.root / ".build/flat-serialization.stamp").unlink()
+            compare()
+            (flat / "Sources/First_generated.swift").write_bytes(b"bad")
+            compare()
+            first.write_text("table First { value:long (id: 0); }")
+            compare()
+            second = models / "Second.fbs"
+            second.write_text("table Second { other:int (id: 0); }")
+            compare()
+            second.rename(models / "Other.fbs")
+            compare()
+            first.unlink()
+            compare()
+            previous = contents(base / "Sources/FlatSerialization")
+            first.write_text("invalid")
+            with self.assertRaises(SystemExit):
+                stage.copy_generated(base, cache)
+            self.assertEqual(contents(base / "Sources/FlatSerialization"), previous)
+            first.unlink()
+            (self.root / "scripts/flatc").unlink()
+            with self.assertRaises(FileNotFoundError):
+                prepare(self.root)
+
     def test_missing_outputs_invalidate_the_generated_sources_cache(self):
         cache = self.root / "cache"
         cache.mkdir()
@@ -913,6 +968,14 @@ class GeneratedTests(FolderTests):
             generated.generated_sources(self.root, cache)
             self.assertFalse(extra.exists())
             self.assertEqual((flatc.call_count, core.call_count), (4, 2))
+            model.write_bytes(b"last")
+            with patch.object(generated, "flat_serialization", side_effect=SystemExit("failed")), self.assertRaises(SystemExit):
+                generated.generated_sources(self.root, cache, flat_only=True)
+            self.assertEqual(swift.read_bytes(), b"new")
+            generated.generated_sources(self.root, cache, flat_only=True)
+            self.assertEqual(swift.read_bytes(), b"last")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual((flatc.call_count, core.call_count), (5, 2))
 
     def test_failed_generation_does_not_publish_partial_results_or_a_stamp(self):
         cache = self.root / "cache"
