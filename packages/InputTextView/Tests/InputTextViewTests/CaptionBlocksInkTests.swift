@@ -4,16 +4,11 @@ import AppKit
 import LoomAppKit; import Colors
 @testable import InputTextView
 
-final class CaptionBlocksInkTests: XCTestCase {
+final class CaptionBlocksInkTests: InputEditorTestCase {
     private let red = PlatformColor(red: 0.9, green: 0.2, blue: 0.1, alpha: 1)
     private let green = PlatformColor(red: 0.1, green: 0.7, blue: 0.2, alpha: 1)
     private let frame = CGRect(x: 4, y: 2, width: 120, height: 60)
     private let size = CGSize(width: 130, height: 70)
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func canvas() throws -> CGContext {
         let ctx = try XCTUnwrap(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,

@@ -25,13 +25,15 @@ func checkProfileButton(_ row: PeerInfoRowItem, id: String = "r0", label: String
     if let press { item.button(0, kind: press, control: nil) }
 }
 
-final class PeerInfoEditPeerRowsTests: XCTestCase {
-    private let inner = PlatformEdgeInsets(top: 11, left: 14, bottom: 11, right: 14)
-
+class PeerInfoInstalledTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
     }
+}
+
+final class PeerInfoEditPeerRowsTests: PeerInfoInstalledTestCase {
+    private let inner = PlatformEdgeInsets(top: 11, left: 14, bottom: 11, right: 14)
 
     func testResetPhotoButtonKeepsItsLabelAndResetsOnce() throws {
         let user = testUser(id: 50, firstName: "Alicia", lastName: "Flores")

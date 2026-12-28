@@ -11,12 +11,14 @@ import LoomCore
 import LoomUI
 import PlatformServices
 
-final class ComposerHostingTests: XCTestCase {
+class ComposerEditorTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         prepareEditors()
     }
+}
 
+final class ComposerHostingTests: ComposerEditorTestCase {
     func testTheLoomEditorOwnsFocusAndReleasesWithItsOwner() throws {
         weak var releasedOwner: ChatInputTextView?
         weak var releasedEditor: PlatformTextEditor?

@@ -6,12 +6,7 @@ import FoundationUtils
 import LoomCore
 import PlatformServices
 
-final class InputRightToLeftSelectionTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        prepareEditors()
-    }
-
+final class InputRightToLeftSelectionTests: ComposerEditorTestCase {
     func testMixedDirectionHitTestingStaysInsideTheText() {
         for text in ["hi و 2026", "  iPhone سلام است 0912-345 ", "iPhone\t ؟ 2026 2026 ", "v2ساعت ساعت ... 0912-345"] {
             for width in [90.0, 160, 320] {

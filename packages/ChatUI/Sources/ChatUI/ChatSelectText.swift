@@ -265,6 +265,7 @@ protocol ChatSelectTextSource: AnyObject {
     var selectionCoordinates: ChatSelectionCoordinates? { get }
     var selectionRowCount: Int { get }
     func selectionRow(at documentPoint: NSPoint) -> Int
+    func selectionRowFrame(stableId: AnyHashable) -> NSRect?
     var selectionList: ChatLoomHistoryList? { get }
     func selectionItem(at row: Int) -> HostedRowItem?
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool
@@ -304,7 +305,10 @@ struct ChatMessageDragSelection {
 
 final class ChatSelectText {
 
-    private var beginInnerLocation:NSPoint = NSMakePoint(-1, -1)
+    private var pressed: (stableId: AnyHashable, offset: NSPoint)?
+    private var beginInnerLocation: NSPoint? {
+        pressed.flatMap { place in table.selectionRowFrame(stableId: place.stableId).map { NSPoint(x: $0.minX + place.offset.x, y: $0.minY + min(place.offset.y, $0.height - 1)) } }
+    }
     private var endInnerLocation:NSPoint = NSMakePoint(-1, -1)
     private let table: ChatSelectTextSource
     private let historyScrollerGesture = ChatHistoryScrollerGesture()
@@ -325,7 +329,7 @@ final class ChatSelectText {
 
     private func resetDrag() {
         started = false
-        beginInnerLocation = .zero
+        pressed = nil
         locationInWindow = nil
         messageDragSelection = nil
         isDragConfirmed = false
@@ -338,7 +342,7 @@ final class ChatSelectText {
         removeScrollListener()
         scrollListener = table.selectionAddScrollListener { [weak self, weak chatInteraction, weak window] in
             guard let self, let chatInteraction, let window, started, isDragConfirmed, !inPressedState,
-                  window.focusTarget === selectManager.focus, beginInnerLocation != .zero, Platform.current.input.pressedMouseButtons & 1 != 0,
+                  window.focusTarget === selectManager.focus, pressed != nil, Platform.current.input.pressedMouseButtons & 1 != 0,
                   !chatInteraction.presentation.isSelecting, !LoomPopovers.has(in: window), !LoomModals.has(in: window),
                   let coordinates = table.selectionCoordinates else { return }
             endInnerLocation = coordinates.point(fromWindow: window.pointerLocation)
@@ -371,8 +375,9 @@ final class ChatSelectText {
             let selecting = chatInteraction.presentation.isSelecting
             if row >= 0, pressedOnHistory, table.selectionContains(windowPoint: point), !LoomModals.has(in: window),
                selecting || table.selectionCanMultiselect(at: row, location: point) {
-                beginInnerLocation = documentPoint
-                started = documentPoint != .zero
+                let stableId = table.selectionItem(at: row)?.stableId
+                pressed = stableId.flatMap { id in self.table.selectionRowFrame(stableId: id).map { (id, NSPoint(x: documentPoint.x - $0.minX, y: documentPoint.y - $0.minY)) } }
+                started = pressed != nil
             }
             if row >= 0, let view = table.selectionChatRow(at: row), let inBubble = view.selectTextBubbleContains(windowPoint: point),
                ChatHistoryTextSelectionLoom.beginsMessageSelection(inBubble: inBubble, selecting: selecting, bubbled: theme.bubbled) {
@@ -407,7 +412,7 @@ final class ChatSelectText {
             let selecting = chatInteraction.presentation.isSelecting
             let pressure = self.inPressedState
             let crossedThreshold = !self.isDragConfirmed && (self.locationInWindow.map { chatTextSelectionDidDrag(from: $0, to: event.locationInWindow) } ?? false)
-            guard let step = ChatHistoryTextSelectionLoom.drag(started: self.started, anchor: self.beginInnerLocation != .zero,
+            guard let step = ChatHistoryTextSelectionLoom.drag(started: self.started, anchor: self.pressed != nil,
                                                                popover: self.started && LoomPopovers.has(in: window), selecting: selecting, clickCount: event.clickCount,
                                                                confirmed: self.isDragConfirmed, crossedThreshold: crossedThreshold, pressure: pressure) else {
                 return .invokeNext
@@ -449,9 +454,9 @@ final class ChatSelectText {
     }
     
     private func runSelector(_ selectingText: Bool = true, window: HandlerWindow, chatInteraction: ChatInteraction) {
+        guard let beginInnerLocation, let coordinates = table.selectionCoordinates else { return }
         let anchor = table.selectionRow(at: beginInnerLocation)
         let target = table.selectionRow(at: endInnerLocation)
-        guard let coordinates = table.selectionCoordinates else { return }
         let inBubble = selectingText && anchor >= 0 && target >= 0
             ? table.selectionChatRow(at: anchor)?.selectTextBubbleContains(windowPoint: coordinates.point(inWindow: beginInnerLocation)) : nil
         guard let span = ChatHistoryTextSelectionLoom.span(anchor: anchor, target: target, count: table.selectionRowCount,
