@@ -1,4 +1,5 @@
 #if os(Linux)
+import InAppSettings
 import LinuxServices
 import MediaDecodeXPC
 import PlatformServices
@@ -9,7 +10,8 @@ public enum StartServices {
 
     #if os(Linux)
     public static func options() -> LinuxServices.Options {
-        LinuxServices.Options(shareSurface: StartFilms.shareSurface, passkeys: StartPasskeys.make(), input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make(), films: StartFilms.make())
+        LinuxServices.Options(shareSurface: StartFilms.shareSurface, passkeys: StartPasskeys.make(), input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make(), films: StartFilms.make(),
+                              textScale: FastSettings.followDesktopTextScale)
     }
 
     public static func filmEncoders() -> PlatformMovieEncoders { MediaEncoders.movies() }
