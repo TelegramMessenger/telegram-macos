@@ -391,10 +391,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem),
               selectionWillChange(item: item, byClick: true) else { return }
         let isNew = loomRows.selectedKey != key
+        selectionDidChange(row: -1, item: item, isNew: isNew)
         if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction), !context.bindings.rootNavigation().asksWhenReplaced {
             loomRows.select(key)
         }
-        selectionDidChange(row: -1, item: item, isNew: isNew)
     }
 
     private func moveLoomSelection(_ direction: Int, wraps: Bool) -> Bool {
@@ -405,16 +405,18 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let selection = ChatListKeyboardSelection.move(
             rows: rows, selected: loomRows.selectedKey, direction: direction, wraps: wraps,
             in: loomRows.screen.loomView, topInset: pane.navigationHeight
-        ) { key -> (item: ChatListRow, isNew: Bool)? in
+        ) { key -> (key: String, item: ChatListRow, isNew: Bool)? in
             guard let item = loomRows.item(for: key, makeItem: makeLoomItem), selectionWillChange(item: item, byClick: false) else {
                 return nil
             }
             let isNew = loomRows.selectedKey != key
-            if !context.bindings.rootNavigation().asksWhenReplaced { loomRows.select(key) }
-            return (item, isNew)
+            return (key, item, isNew)
         }
         if let selection {
             selectionDidChange(row: -1, item: selection.item, isNew: selection.isNew)
+            if !context.bindings.rootNavigation().asksWhenReplaced {
+                loomRows.select(selection.key)
+            }
         }
         return true
     }
