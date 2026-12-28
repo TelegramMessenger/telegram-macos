@@ -649,7 +649,7 @@ def read_prelude(root):
             texts.append(read(root, os.path.join(PRELUDE_FAMILIES, name)))
     contracts = load_entries(root)
     names = {name: entry.get("component", name) for name, entry in contracts.items()}
-    declared = set(re.findall(r"^component\s+(\w+)", "\n".join(texts), re.MULTILINE))
+    declared = parse_text("\n".join(texts)).components
     for name, entry in contracts.items():
         if "base" in entry:
             if names[name] in declared:
@@ -834,10 +834,14 @@ def load_waves(root):
     if not isinstance(raw, list):
         raise ValueError(f"{WAVES}: expected {{\"waves\": [entries]}}")
     waves = []
+    seen = set()
     for index, entry in enumerate(raw):
         where = f"{WAVES} wave {index + 1}"
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not isinstance(entry.get("title"), str):
             raise ValueError(f"{where}: needs an id and a title")
+        if entry["id"] in seen:
+            raise ValueError(f"{where}: duplicate wave id {entry['id']!r}")
+        seen.add(entry["id"])
         if not isinstance(entry.get("done", False), bool):
             raise ValueError(f"{where}: done must be true or false")
         patterns = entry.get("match")
@@ -962,6 +966,12 @@ def inventory(result):
     raw_names = {}
     for use in result["uses"]:
         raw_names[use["name"]] = raw_names.get(use["name"], 0) + 1
+    used_prelude = {
+        name
+        for calls in result["calls"].values()
+        for name, kind in calls
+        if kind in ("prelude", "contract")
+    }
     return {
         "documents": len(documents),
         "parse_failures": {path: f"{document.line(document.error.offset)}: {document.error}" for path, document in documents.items() if document.error},
@@ -970,7 +980,7 @@ def inventory(result):
         "bases": {name: entry["base"] for name, entry in result["contracts"].items() if "base" in entry},
         "component_usage": {name: {"kind": e["kind"], "calls": e["calls"], "documents": len(e["documents"])}
                             for name, e in sorted(usage.items(), key=lambda item: (-len(item[1]["documents"]), item[0]))},
-        "unused_prelude": sorted(result["prelude"] - set(usage)),
+        "unused_prelude": sorted(result["prelude"] - used_prelude),
         "unknown_calls": {name: len(paths) for name, paths in sorted(unknown.items())},
         "raw_names": dict(sorted(raw_names.items(), key=lambda item: -item[1])),
         "per_document": per_document,

@@ -409,5 +409,52 @@ class RepositoryTests(unittest.TestCase):
             self.assertEqual(sum(1 for other in waves if other["id"] == wave["id"]), 1)
 
 
+from types import SimpleNamespace
+from unittest.mock import mock_open, patch
+
+
+class LintSkinCoverageRegressionTests(unittest.TestCase):
+    @staticmethod
+    def _load():
+        import importlib.machinery, importlib.util
+        tool = Path(__file__).resolve().parents[1] / "lint-skin-coverage"
+        loader = importlib.machinery.SourceFileLoader("lint_skin_coverage_reg", str(tool))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def test_load_waves_rejects_duplicate_ids(self):
+        mod = self._load()
+        payload = json.dumps({
+            "waves": [
+                {"id": "w", "title": "A", "match": ["A"]},
+                {"id": "w", "title": "B", "match": ["B"]},
+            ]
+        })
+        with patch("builtins.open", mock_open(read_data=payload)):
+            with self.assertRaisesRegex(ValueError, "duplicate wave id"):
+                mod.load_waves(".")
+
+    def test_module_component_does_not_mark_prelude_used(self):
+        mod = self._load()
+        result = mod.inventory({
+            "documents": {"x": SimpleNamespace(error=None)},
+            "calls": {"x": [("Badge", "module")]},
+            "uses": [],
+            "prelude": {"Badge"},
+            "contracts": {},
+        })
+        self.assertEqual(result["unused_prelude"], ["Badge"])
+
+    def test_commented_component_does_not_block_derived_contract(self):
+        mod = self._load()
+        source = "/*\ncomponent Badge() {}\n*/\ncomponent Base() {}"
+        with patch.object(mod, "read", return_value=source), \
+                patch.object(mod, "load_entries", return_value={"Base": {}, "Badge": {"base": "Base"}}):
+            prelude = mod.read_prelude("/__mock__")
+        self.assertIn("component Badge() { Base() }", prelude)
+
+
 if __name__ == "__main__":
     unittest.main()
