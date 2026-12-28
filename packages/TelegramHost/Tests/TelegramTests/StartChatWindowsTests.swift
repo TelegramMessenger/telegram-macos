@@ -19,10 +19,11 @@ import TelegramCore
 import TelegramUtils
 import XCTest
 
-final class ShownWindows: LoomWindowPresenter {
+class ShownWindows: LoomWindowPresenter {
     private(set) var shown: [LoomPresentedWindow] = []
     func present(_ window: LoomPresentedWindow) { if !shown.contains(where: { $0 === window }) { shown.append(window) } }
     func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func activate(_: LoomPresentedWindow) {}
     func place(_: LoomPresentedWindow, _: CGRect) {}
     func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
     func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
