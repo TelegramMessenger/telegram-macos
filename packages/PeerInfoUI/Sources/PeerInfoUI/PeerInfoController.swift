@@ -1138,7 +1138,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         syncProfileNavigationBar()
 
         _userArguments.openedFromChat = isChat(navigationController?.controller, with: peerId)
-        argumentsAction.add((context.account.postbox.peerView(id: peerId) |> map { ($0.cachedData as? CachedUserData)?.businessHours != nil }
+        argumentsAction.add((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.BusinessHours(id: peerId)) |> map { $0 != nil }
             |> distinctUntilChanged |> mapToSignal { $0 ? clockMinutes() : .complete() } |> deliverOnMainQueue).start(next: { [weak self] minute in
                 self?._userArguments.updateState { $0.businessHoursMinute = minute }
             }))

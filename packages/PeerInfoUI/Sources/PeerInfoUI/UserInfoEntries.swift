@@ -312,13 +312,13 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         let journey = AnalyticsShareJourney(context: origin, entry: .profileContact, source: .peerInfo)
-        let peer = getPeerView(peerId: effectivePeerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue
+        let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: effectivePeerId)) |> deliverOnMainQueue
         shareDisposable.set(origin.preservingPresentation(peer).start(next: { [weak self] peer in
             guard let context = self?.context else {
                 journey.discard()
                 return
             }
-            if let peer = peer as? TelegramUser {
+            if case let .user(peer) = peer {
                 let origin = origin.restricting(peerId: peer.id)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
@@ -385,7 +385,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func addContact() {
         let context = self.context
         let morphSource = rowMorphSource(139)
-        let peerView = getPeerView(peerId: peerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue
+        let peerView = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
         _ = peerView.start(next: { peer in
             if let peer = peer, let modal = LoomScreens.modal("chat.newcontact", context: context, state: ["peerId": .string(String(peer.id.toInt64()))]) {
                 _ = LoomModalMorphContext.withSource(morphSource) { LoomScreens.present(modal, for: context.window) }
@@ -509,7 +509,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     
     func call(_ isVideo: Bool) {
         let context = self.context
-        let peer = getPeerView(peerId: effectivePeerId, postbox: context.account.postbox) |> take(1) |> map {
+        let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: effectivePeerId)) |> map {
             return $0?.id
         } |> filter { $0 != nil } |> map { $0! }
         let call = peer |> deliverOnMainQueue |> mapToSignal { id in Signal<Never, NoError> { _ in ChatNavigationHooks.startPhoneCall(context, id, isVideo) } }
