@@ -16,6 +16,14 @@ fn answers_of_swift() {
 }
 
 #[test]
+fn copied_files_do_not_change_directory_or_web_link_handling() {
+    let data = b"copy\nfile:///tmp/a%20b\nfile:///tmp/dir/\nfile:///tmp/b%2Fc\nhttps://example.org/a";
+    let links = telegram_clipboard_links::links(data, "x-special/gnome-copied-files");
+    assert_eq!(links.files, ["file:///tmp/a%20b", "file:///tmp/dir/"]);
+    assert_eq!(links.web, ["https://example.org/a"]);
+}
+
+#[test]
 fn long_lines_and_lists() {
     let marks = "\u{301}".repeat(1_000_000);
     for start in ["file:///", "http://h.io/", "http://", "http://\u{e9}", "file:///a%2f"] {
