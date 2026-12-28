@@ -5,6 +5,7 @@ import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
+import InputDataUI
 import LoomCore
 import LoomUI
 import Postbox
@@ -48,10 +49,13 @@ extension ChatLoomHistoryList: LoomListHost {
     private func drawnCursor(at point: CGPoint) -> PlatformCursorShape? {
         guard root.window?.contentView?.hitTest(root.convert(point, to: nil))?.isDescendant(of: root) == true,
               let hit = pointerTarget(point) else { return nil }
+        let pointsAtButtons = LoomSkinHost.token("buttonPointer", screen: "chat.screen") == 1
+        if pointsAtButtons, let service = drawnServiceHit(atRoot: point), ![.text, .photo].contains(service.region) { return .pointingHand }
         if let text = hit.row as? ChatCompactTextItem, let index = ChatLoomDrawnRichText.buttonAnchor(at: hit.local, in: hit.registered.anchors),
            text.isRichButtonActionable(index) { return .pointingHand }
         guard let row = hit.row as? any ChatHistoryMessageRow, let content = drawnContent(row, registration: hit.registered, key: hit.key) else { return nil }
-        return ChatLoomDrawnRowInteraction.cursor(at: hit.local, over: content.texts)
+        let cursor = ChatLoomDrawnRowInteraction.cursor(at: hit.local, over: content.texts)
+        return pointsAtButtons && cursor == .arrow && drawnTarget(atRoot: point)?.isPressable(at: hit.local, host: self) == true ? .pointingHand : cursor
     }
 
     func bindInteraction() {
