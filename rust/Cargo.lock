@@ -1040,6 +1040,7 @@ dependencies = [
  "telegram-chat-changes",
  "telegram-chat-position",
  "telegram-clipboard-pictures",
+ "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
  "telegram-document-records",
