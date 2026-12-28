@@ -659,8 +659,9 @@ def collect_libraries(output, programs, own):
     found, used_by = {}, {}
     multiarch = ""
     loader_architectures = {"ld-linux-x86-64.so.2": "x86_64-linux-gnu", "ld-linux-aarch64.so.1": "aarch64-linux-gnu"}
+    environment = {name: value for name, value in os.environ.items() if name != "LD_PRELOAD"}
     for program in (*programs, *own):
-        for line in run("ldd", output / program, capture_output=True, text=True).stdout.splitlines():
+        for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
             if program == programs[0] and name.startswith("/"):
                 loader = Path(name.partition(" (")[0]).name
