@@ -255,3 +255,53 @@ test "leaving during a click cancels its reply even after the page returns" {
     expectCall("navigate.chat", count: 0)
     expectCall("ui.closeModals", count: 0)
 }
+
+test "a typed name lists matching contacts first, then other people, without groups" {
+    set(query: "")
+    set(directory: ["now": 100, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Alice", "presence": ["status": "present", "timestamp": 50]],
+        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 120]]
+    ]])
+    handle("change", args: ["directory"])
+    set(query: "al")
+    handle("change", args: ["query"])
+    set(found: ["query": "al", "complete": true, "peers": [
+        ["id": "7", "title": "Albert", "kind": "user"],
+        ["id": "8", "title": "Alps", "kind": "channel"],
+        ["id": "1", "title": "Alice", "kind": "user"]
+    ]])
+    handle("change", args: ["found"])
+    expect(count(data.items) == 2 && data.items[0].id == "1" && data.items[1].id == "7")
+    handle("moveSelection", args: [1, false])
+    handle("moveSelection", args: [1, false])
+    expect(cursor == "7")
+    set(query: "zz")
+    handle("change", args: ["query"])
+    set(found: ["query": "zz", "complete": true, "peers": []])
+    handle("change", args: ["found"])
+    expect(element("empty").text == "No users found.")
+    set(query: "")
+    handle("change", args: ["query"])
+    expect(count(data.items) == 2 && !element("empty").exists)
+}
+
+test "a found bot or stranger never gets an invented last seen" {
+    set(query: "")
+    set(directory: ["now": 100, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Al", "presence": ["status": "present", "timestamp": 150]]
+    ]])
+    handle("change", args: ["directory"])
+    set(query: "al")
+    handle("change", args: ["query"])
+    set(found: ["query": "al", "complete": true, "peers": [
+        ["id": "1", "title": "Al", "kind": "user", "presence": nil],
+        ["id": "7", "title": "Albert", "kind": "user", "username": "albert", "presence": nil],
+        ["id": "8", "title": "Alan", "kind": "user", "username": "", "presence": nil],
+        ["id": "9", "title": "Alf", "kind": "bot", "username": "alf_bot", "presence": nil]
+    ]])
+    handle("change", args: ["found"])
+    expect(count(data.items) == 4 && shownStatus(data.items[0]).online)
+    expect(shownStatus(data.items[1]).text == "@albert")
+    expect(shownStatus(data.items[2]).text == "")
+    expect(shownStatus(data.items[3]).text == "bot")
+}

@@ -137,6 +137,8 @@ test "contacts in a box start right under the search row and the box buttons clo
     set(width: 364, height: 540, list: "rows", contacts: true, boxed: true)
     expect(element("list.rows").frame.y == 92)
     expect(element("list.rows").frame.height == 448)
+    handle("appeared")
+    expectEvent("focus", count: 1)
     handle("cancel")
     expectCall("ui.open", args: ["contacts.add"])
     handle("primary")

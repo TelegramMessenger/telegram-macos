@@ -130,7 +130,7 @@ final class StoryRevealModelTests: XCTestCase {
         XCTAssertEqual(model.handle(self.event(.none, dy: -12, momentum: .began), tableOffset: 0), .consumed)
         let values = self.glide(model)
         XCTAssertEqual(values.last?.fraction, 0)
-        XCTAssertEqual(values.last?.offset ?? 0, glide.totalDistance - glide.fromFraction * StoryRevealModel.span, accuracy: 0.01)
+        XCTAssertEqual(values.last?.offset ?? 0, glide.distance(at: glide.start + glide.duration) - glide.fromFraction * StoryRevealModel.span, accuracy: 0.01)
         XCTAssertNil(model.glide); XCTAssertEqual(model.presentation, .concealed)
 
         var travel: [CGFloat] = [24] + values.map { (1 - $0.fraction) * StoryRevealModel.span + $0.offset }
@@ -173,8 +173,8 @@ final class StoryRevealModelTests: XCTestCase {
 
         XCTAssertEqual(StoryRevealGlide.timeConstant, 0.4995, accuracy: 0.001)
         let g = StoryRevealGlide(start: 0, fromFraction: 1, fromOffset: 0, speed: 1000)
-        XCTAssertEqual(g.totalDistance, 1000 * StoryRevealGlide.timeConstant * (1 - 15.0 / 1000.0), accuracy: 0.01)
-        XCTAssertEqual(g.tableOffset(at: g.duration), g.totalDistance - StoryRevealModel.span, accuracy: 0.01)
+        XCTAssertEqual(g.distance(at: g.duration), 1000 * StoryRevealGlide.timeConstant * (1 - 15.0 / 1000.0), accuracy: 0.01)
+        XCTAssertEqual(g.tableOffset(at: g.duration), g.distance(at: g.duration) - StoryRevealModel.span, accuracy: 0.01)
         XCTAssertTrue(g.isFinished(at: g.duration))
     }
 
