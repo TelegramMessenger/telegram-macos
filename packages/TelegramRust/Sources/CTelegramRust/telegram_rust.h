@@ -426,6 +426,8 @@ TELEGRAM_RUST_FILL(telegram_duck_wire_framer_feed);
 
 TELEGRAM_RUST_FILL(telegram_png_dimensions);
 TELEGRAM_RUST_ANSWER(telegram_png_pixels);
+TELEGRAM_RUST_FILL(telegram_ico_frame_count);
+TELEGRAM_RUST_ANSWER(telegram_ico_preview);
 TELEGRAM_RUST_ANSWER(telegram_png_encode);
 TELEGRAM_RUST_ANSWER(telegram_deflate);
 TELEGRAM_RUST_RAW_ANSWER(telegram_deflate_code_lengths);
