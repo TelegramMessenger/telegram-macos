@@ -30,6 +30,7 @@ TOOLS = {
 }
 if SYSTEM == "Linux":
     TOOLS["objcopy"] = "install the C toolchain"
+    TOOLS["ldd"] = "install your distribution's glibc utilities"
 NASM = {"Windows": "install it from nasm.us and add its folder to PATH", "Darwin": "run brew install nasm"}.get(SYSTEM, "install the nasm package")
 MACHINES = {0x8664: "x64", 0xAA64: "arm64", 0x14C: "x86"}
 ARCHITECTURES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
