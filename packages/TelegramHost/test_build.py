@@ -1454,7 +1454,9 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.jobs, self.began, self.films, self.commands = 4, [], [], []
         self.machine, self.present = "AMD64", {"git", "swift", "cargo"}
         self.engine = self.root / "engine"
-        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat"):
+        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift",
+                     "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat",
+                     "submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml"):
             self.write(path)
         changed = {"ROOT": self.root, **window_fixture(self.root), "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
