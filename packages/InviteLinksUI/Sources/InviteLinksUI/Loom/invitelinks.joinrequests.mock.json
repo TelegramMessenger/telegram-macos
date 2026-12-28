@@ -116,6 +116,7 @@
     }
   },
   "scenarios": {
+    "wide": {"width": 936},
     "pageEnd": {"libraries": {"app.listDate": {"value": "10:42"}}},
     "channel": {
       "libraries": {
