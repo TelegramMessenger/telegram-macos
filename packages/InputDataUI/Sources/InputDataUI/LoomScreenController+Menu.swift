@@ -208,17 +208,14 @@ public enum LoomMenuDocument {
     static func styled(_ context: LoomUIContext) -> LoomUIContext { LoomSkinHost.menuResolver == nil ? context : LoomSkinHost.style?("ui.menu", context, .bundled) ?? context }
 
     static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, style: LoomMenuPresenter.Style, followsTheme: Bool, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
-        var context = styled(base)
-        var skin = skinState(dark: style.dark)
-        var panel = style
+        var context = styled(base), skin = skinState(dark: style.dark), panel = style
         let levels = NSHashTable<LoomView>.weakObjects()
         if followsTheme {
             context.theme.colors["menuBackground"] = style.fill
             panel.fill = PlatformColor.clear.cgColor
         }
-        var current = document
+        var current = document, prepared: LoomView?
         let rows = skinned(entries)
-        var prepared: LoomView?
         func makeView(_ items: Value) -> LoomView { make(current, context, ["items": items, "skin": skin]) }
         func measuredWidth() -> CGFloat {
             let menu = prepared ?? makeView(.list(rows.map { $0.data }))
@@ -411,7 +408,6 @@ public extension LoomView {
         presenter.anchor(to: presentation.view)
         presenter.onEvent = { name, args in name == "menuRow" && session.rowEvent(args, pick: pick, slide: slide) }
         if let more { presenter.onLoadMore = { [weak session] source in if let session { more(session.levelId(source)) } } }
-        let shown = options?.onShow, closed = options?.onClose
         shownMenuSession = session
         shownMenuPresenters.append(presenter)
         let cleanup = { [weak presenter] in
@@ -427,7 +423,7 @@ public extension LoomView {
         defer { if morph { LoomMenuPanel.motion = motion } }
         let ok = presenter.bindAndShow(
             event: trigger, window: presentation.event.hostWindow ?? presentation.view.hostWindow,
-            onShow: { shown?(); open?() }, onClose: { closed?(); close?() }, onCleanup: cleanup,
+            onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() }, onCleanup: cleanup,
             shouldPick: { index in session.leaves.indices.contains(index) ? session.leaves[index].picks : true },
             onPick: { index in if session.leaves.indices.contains(index) { pick(session.leaves[index]) } },
             onHover: hover.map { hover in { index in if session.leaves.indices.contains(index) { hover(session.leaves[index]) } } }
@@ -455,6 +451,7 @@ public extension PlatformHost {
     }
 }
 
+private weak var returningMenu: PlatformAuxiliaryWindow?
 private extension LoomMenuPresenter {
     func presentSurface(in chrome: LoomDocumentModalView, view: LoomView, entries: [LoomMenuEntry]) {
         guard let anchorRect, let menuFrame, let slot = windows.first?.contentHost?.subhosts.first, let panel = slot as? LoomKeyframeTarget else { return }
@@ -469,7 +466,7 @@ private extension LoomMenuPresenter {
         (settings.rowHeight, settings.rowInset) = (row.height, CGSize(width: row.minX, height: row.minY))
         var menu = LoomSurfaceMenu(source: button, destination: target, destinationRadius: style.cornerRadius, rowCount: rows.count,
                                    reducesMotion: Platform.current.accessibility.reduceMotion, settings: settings)
-        func play(_ root: LoomDocumentModalView, _ layer: LoomKeyframeTarget, _ content: LoomKeyframeTarget?) {
+        func play(_ root: LoomDocumentModalView, completion: (() -> Void)? = nil) {
             var sample = menu, frames = [menu.frame]
             repeat { sample.advance(by: 1.0 / 120); frames.append(sample.frame) } while !sample.isAtRest && frames.count < LoomKeyframes.maxFrames
             let duration = sample.time - menu.time, shapes = frames.map { $0.morph.shape }
@@ -484,16 +481,17 @@ private extension LoomMenuPresenter {
                 "scaleX": shapes.map { $0.size.width / target.width }, "scaleY": shapes.map { $0.size.height / target.height },
                 "maskWidth": [target.width, target.width], "maskHeight": [target.height, target.height],
                 "maskRadius": shapes.map { $0.scale > 0 ? $0.radius / $0.scale : 0 },
-                "opacity": frames.map { $0.showsMenu ? $0.menuOpacity : 0 }
+                "opacity": frames.map { $0.showsMenu ? $0.menuOpacity * min(1, max(0, $0.morph.retention)) : 0 }
             ], duration: duration)
             let ink = LoomKeyframes(values: ["opacity": frames.map { $0.menuContentOpacity }, "scale": frames.map { $0.morph.lensScale },
                                               "blur": frames.map { $0.morph.lensBlur }], duration: duration)
-            let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, maximumBlur: menu.morph.settings.lensBlurRadius, holdsLastFrame: !menu.isPresented)
-            layer.applyKeyframes(motion, options, completion: nil)
-            content?.applyKeyframes(ink, options, completion: nil)
+            let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, maximumBlur: menu.morph.settings.lensBlurRadius, holdsLastFrame: !menu.isPresented, completesWhenCut: true)
+            panel.applyKeyframes(motion, options, completion: completion)
+            view.applyKeyframes(ink, options, completion: nil)
         }
+        returningMenu?.hide()
         menu.open()
-        play(chrome, panel, view)
+        play(chrome)
         let start = ProcessInfo.processInfo.systemUptime, closed = onClose
         func advance() { menu.advance(by: ProcessInfo.processInfo.systemUptime - start - menu.time) }
         view.onHostPrimaryPointer = { [weak view] event, point in
@@ -503,32 +501,34 @@ private extension LoomMenuPresenter {
             let local = hit.map { CGPoint(x: point.x, y: row.midY + CGFloat($0) * row.height) } ?? point
             switch kind {
             case .mouseDown: menu.pointerDown(at: local)
-            case .mouseDragged:
-                view.mouseExited(with: event)
-                menu.pointerMoved(to: local)
+            case .mouseDragged: view.mouseExited(with: event); menu.pointerMoved(to: local)
             case .mouseUp:
-                view.set("selected", .int(-1))
-                view.mouseMoved(with: event)
+                view.set("selected", .int(-1)); view.mouseMoved(with: event)
                 guard let hit, entries[rows[hit]].enabled else { menu.pointerCancelled(); return true }
                 if !entries[rows[hit]].submenu.isEmpty {
-                    menu.pointerCancelled()
-                    view.onEmit?("menuOpen", [.int(rows[hit])])
-                } else {
-                    menu.pointerUp(at: local)
-                    for case let .selected(index) in menu.takeEvents() { view.onEmit?("menuPick", [.int(rows[index])]) }
+                    menu.pointerCancelled(); view.onEmit?("menuOpen", [.int(rows[hit])]); return true
                 }
+                menu.pointerUp(at: local)
+                for case let .selected(index) in menu.takeEvents() { view.onEmit?("menuPick", [.int(rows[index])]) }
                 return true
             default: return false
             }
             view.set("selected", .int(hit == nil ? -1 : menu.highlightedRow.map { rows[$0] } ?? -1))
             return true
         }
-        onClose = { [weak chrome, weak panel, weak view] in
-            view?.onHostPrimaryPointer = nil
-            advance()
-            menu.dismiss()
-            if let chrome, let panel { play(chrome, panel, view) }
-            closed?()
+        onClose = { [weak chrome, weak self] in
+            self?.onClose = nil
+            view.onHostPrimaryPointer = nil
+            defer { closed?() }
+            guard let chrome else { return }
+            advance(); menu.dismiss()
+            guard let window = Platform.current.application.makeAuxiliaryWindow(.effect, contentRect: menuFrame, title: ""),
+                  let host = window.contentHost else { return play(chrome) }
+            host.attachSlot(slot, below: nil)
+            slot.frame = host.bounds
+            (window.owner, returningMenu) = (chrome.loomView.hostWindow, window)
+            play(chrome) { window.owner = nil; window.hide() }
+            window.show(makingKey: false)
         }
     }
 }
