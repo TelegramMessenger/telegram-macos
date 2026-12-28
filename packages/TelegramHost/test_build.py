@@ -62,7 +62,7 @@ def cargo_outputs(folder, run=lambda *_, **__: None):
             target = args[args.index("--target") + 1]
             program = options["cwd"] / "target" / target / "release" / "loom-webkit"
             program.parent.mkdir(parents=True, exist_ok=True)
-            program.touch()
+            program.write_bytes(b"fixture WebKit helper")
             program.chmod(0o755)
         if "--message-format=json-render-diagnostics" not in args:
             return result
@@ -460,7 +460,8 @@ class BuildTests(unittest.TestCase):
 
     def test_helper_is_relinked_only_when_the_app_rust_bridge_is_newer(self):
         program = self.output / build.PROGRAM("PhotoService")
-        program.touch(0o755)
+        program.write_bytes(b"fixture service helper")
+        program.chmod(0o755)
         bridge = self.root / "rust/app/build" / stamp.NAME
         self.write("rust/app/build/" + stamp.NAME, "one")
         newer = int(program.stat().st_mtime) + 10
