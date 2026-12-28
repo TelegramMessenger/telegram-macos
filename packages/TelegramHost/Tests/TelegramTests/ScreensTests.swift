@@ -75,6 +75,22 @@ final class ScreensTests: XCTestCase {
         return page
     }
 
+    func testEscapeAndArrowCycleRetainsChatNavigationSelection() throws {
+        let result = try run([
+            "--sample", folder.path,
+            "--open", "chat.screen", "--peer", "7770002",
+            "--size", "1100x720", "--wait", "6",
+            "--key", "escape", "--key", "down", "--key", "down", "--key", "up",
+            "--wait", "2"
+        ], environment: ["TG_OFFLINE_SEED_MESSAGES": "1"])
+        XCTAssertEqual(result.status, 0, result.log)
+        let row = result.elements.first { $0["id"] as? String == "cp7770002.7770002.-1" }
+        XCTAssertEqual(row?["selected"] as? Bool, true, "chat list selection was lost after Escape and arrow navigation")
+        XCTAssertFalse(result.elements.contains {
+            ($0["id"] as? String == "screen.composer") && (($0["visible"] as? Bool) == true)
+        }, "chat pane remained visible after Escape")
+    }
+
     func testTheKeysOfTheMainWindowOpenTheSwitcherTheAccountsAndTheChats() throws {
         let switcher = "**TAB** or **↑ ↓** to navigate, **⮐** to select, **ESC** to dismiss"
         for keys in [["ctrl+k"], ["ctrl+shift+m"]] { XCTAssertTrue(try afterKeys(keys, showing: switcher).contains(switcher), "\(keys)") }
