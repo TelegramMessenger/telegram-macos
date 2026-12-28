@@ -134,3 +134,14 @@ test "escape clears the music search before the window closes" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "Down and Return send a found track from the search field" {
+    set(showSearch: true, query: "velvet", results: ["query": "velvet", "tracks": [["id": "one", "resource": "r1", "title": "One"], ["id": "two", "resource": "r2", "title": "Two"]]])
+    focus("search")
+    expect(count(foundTracks()) == 2)
+    handle("key", args: ["down", [], false])
+    expect(mark.id == "one")
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["return", [], false])
+    expectCall("ui.publish", args: [["tracks": ["two"]]], count: 1)
+}

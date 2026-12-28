@@ -11,6 +11,7 @@ meta height = 500
 meta returnKey = "sendCurrent"
 meta analytics = "chat.attach.location"
 
+import searchField from "telegram:searchfield"
 import ui
 import locationPicker
 import app
@@ -33,6 +34,7 @@ state requested = nil
 state selected = false
 state focusedUser = false
 state venueRows = []
+state mark = nil
 state venues = ["loading": true, "query": "", "items": []]
 state venueResult = nil from locationPicker.venues(venueLocation(), query, venueReady())
 state choices = ["exact": nil, "city": nil] from locationPicker.storyChoices(isStory() ? selectedLocation() : nil)
@@ -94,6 +96,21 @@ func venueColor(v) {
     ]
     let t = v.type ?? ""
     return v.color ?? (t == "" ? "#008df2" : (colors[t] ?? colors[first(split(t, "/"))] ?? palette[abs(v.colorHash ?? 0) % 9]))
+}
+
+// Only rows that answer the typed text: Return must not send a place that an older search found.
+func resultIds() = focusedField == "search" && venues.query == query && !venues.loading ? map(filterEq(venueRows, "message", "mapLocation"), "id") : []
+
+on key(name, modifiers, repeated) {
+    let hit = searchField.pressResult(name, modifiers, repeated, expanded() ? resultIds() : [], mark, query)
+    if hit == nil {
+        ui.pass()
+    } else if hit.open != nil {
+        emit("requestSend", hit.open)
+    } else if hit.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal(mark.id, hit.edge)
+    }
 }
 
 on showVenues() {
@@ -412,7 +429,7 @@ Surface(role: .card) {
                 }.padding(h: 10, v: 10).frame(height: 50).fillWidth()
                 if count(venueRows) > 0 {
                     for v in venueRows key v.id {
-                        VenueRow(v: v)
+                        Surface(role: searchField.marksResult(mark, query, v.id) ? "selection" : "plain") { VenueRow(v: v) }
                             .id(v.id)
                             .onTap { if v.message == "mapLocation" { emit("requestSend", v.id) } }
                     }
