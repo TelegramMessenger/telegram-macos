@@ -53,10 +53,11 @@ test "only forum creators get the actions and compact layout suppresses them" {
     tap("empty-disable-forum")
     expectEvent("newTopic", args: ["empty"])
     expectCall("peers.setForum", args: ["17", false, true, false])
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true, "compactLayout": true]], "pinned": [], "rest": []])
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true]], "pinned": [], "rest": []])
+    set(minimised: true)
     expect(!element("empty-text").exists && !element("empty-sticker").exists)
     expect(!element("empty-create-topic").exists && !element("empty-disable-forum").exists)
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "isForum": true, "isCreator": true, "hideContent": true]], "pinned": [], "rest": []])
+    set(minimised: false, rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "isForum": true, "isCreator": true, "hideContent": true]], "pinned": [], "rest": []])
     expect(!element("empty-text").exists && !element("empty-sticker").exists)
     expect(element("empty-create-topic").visible && element("empty-disable-forum").visible)
 }
@@ -593,7 +594,7 @@ test "list paging, native file drops and menu actions retain their target" {
 
 test "forum rail avatars stay in the exposed column and topics retain individual actions" {
     set(tokens: ["forumRailWidth": 76, "chatRowHeight": 62, "chatTopicRowHeight": 68, "chatTopicIcon": 22, "chatTopicTextLeading": 44])
-    set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "compact": true, "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
+    set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
     expect(element("avatar-rail").frame.x == 12 && element("avatar-rail").frame.width == 51)
     expect(element("rail").frame.height == 68)
     set(rows: ["width": 270, "head": [], "pinned": [], "rest": [["id": "topic", "kind": "chat", "title": "Lab", "topicIcon": ":0:16478047:0:Lab", "date": "Tue", "badge": "", "typing": "", "tags": [], "text": []]]])
@@ -602,6 +603,35 @@ test "forum rail avatars stay in the exposed column and topics retain individual
     expect(topicDate(["topicYMD": [2026, 3, 2]], "Tue") == "Tue")
     tap("topic")
     expectCall("app.activateRow", args: ["topic", "open"])
+}
+
+test "the rows on the screen take the narrow form and the wide form again without new rows" {
+    set(viewportWidth: 320, rows: ["head": [
+        ["id": "archive", "kind": "archive", "collapsed": true, "title": "Archived Chats", "date": "", "text": [], "ring": "", "peers": [], "stories": [], "swipe": nil]
+    ], "pinned": [], "rest": [
+        ["id": "forum", "kind": "chat", "chatType": "group", "title": "Forum", "avatar": "peer:1", "topicIcon": "", "badge": "", "typing": "", "date": "12:04", "senderName": "Bob", "spoken": "See you at nine",
+         "text": [["text": "See you at nine"]], "tags": [], "forum": true, "topics": true, "chips": [["text": "General"]], "chipsWidth": 200],
+        ["id": "tagged", "kind": "chat", "title": "Tagged", "avatar": "peer:2", "topicIcon": "", "badge": "", "typing": "", "date": "12:03", "text": [["text": "Hello"]],
+         "tags": [["text": "WORK", "color": "accent", "fill": "card", "width": 30]], "miniApp": true, "miniAppTextWidth": 30, "miniAppButton": ["text": "OPEN", "width": 44, "height": 20, "top": 40, "trailing": 9]]
+    ]])
+    expect(element("archive").frame.height == 35)
+    expect(contains(element("forum").text, "General") && !contains(element("forum").text, "See you at nine"))
+    expect(contains(element("tagged").text, "WORK") && element("mini-app-tagged").visible)
+    expect(element("avatar-forum").frame.x == 10)
+    set(minimised: true, viewportWidth: 90)
+    expect(element("archive").frame.height == 70)
+    expect(element("forum").frame.y == element("archive").frame.y + 70 && element("avatar-forum").frame.y == element("archive").frame.y + 80)
+    expect(!contains(element("forum").text, "General") && !contains(element("forum").text, "Forum"))
+    expect(!contains(element("tagged").text, "WORK") && !element("mini-app-tagged").exists)
+    expect(element("forum").frame.height == 70 && element("avatar-forum").frame.width == 50)
+    expect(chatSpoken(openedRow(rows.rest[0], false)) == "Bob, See you at nine, 12:04")
+    tap("forum")
+    expectCall("app.activateRow", args: ["forum", "open"])
+    set(minimised: false, viewportWidth: 320)
+    expect(element("archive").frame.height == 35)
+    expect(element("forum").frame.y == element("archive").frame.y + 35)
+    expect(contains(element("forum").text, "General") && contains(element("tagged").text, "WORK") && element("mini-app-tagged").visible)
+    expect(chatSpoken(openedRow(rows.rest[0], false)) == "12:04")
 }
 
 test "a row says who wrote the last message, its text and its date after the name" {
