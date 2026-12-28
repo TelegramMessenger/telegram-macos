@@ -236,8 +236,8 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
         except (OSError, UnicodeError) as error:
             problems.append(f"cannot read {engine / 'Package.swift'}: {error}")
         else:
-            match = re.search(r'^let servicesPackage = "([^"]+)"$', manifest, re.MULTILINE)
-            services = Path(match[1]) if match else None
+            match = re.search(r'^let servicesPackage = "((?:[^"\\\n]|\\.)+)"$', manifest, re.MULTILINE)
+            services = Path(re.sub(r'\\(["\\])', r'\1', match[1])) if match else None
             expected = (root / "packages/PlatformServices").resolve()
             if services and services.is_absolute() and services.resolve() != expected:
                 problems.append(f"the engine uses {services} but this checkout uses {expected}. "

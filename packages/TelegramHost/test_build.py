@@ -1513,6 +1513,23 @@ class FfmpegPreflightTests(unittest.TestCase):
         manifest.write_text(f'let servicesPackage = "{services.as_posix()}"\n', encoding="utf-8")
         self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
 
+    @unittest.skipIf(sys.platform == "win32", "quotes and backslashes in directory names")
+    def test_escaped_engine_checkout_paths(self):
+        manifest = self.engine / "Package.swift"
+        for name in (r"Release\new", r'Проект \"next"'):
+            with self.subTest(name=name), patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer):
+                checkout = self.root / name
+                self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
+                self.write(checkout / "third-party/widget-sandbox/Package.swift")
+                services = checkout / "packages/PlatformServices"
+                services.mkdir()
+                literal = json.dumps(services.as_posix(), ensure_ascii=False)
+                manifest.write_text(f"let servicesPackage = {literal}\n", encoding="utf-8")
+                requirements.check(checkout, "Darwin", self.engine, [], [])
+                with self.assertRaises(SystemExit) as stopped:
+                    requirements.check(self.root, "Darwin", self.engine, [], [])
+                self.assertIn(f"the engine uses {services} but this checkout uses", str(stopped.exception))
+
     def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
         self.library()
         self.ffmpeg_header()
