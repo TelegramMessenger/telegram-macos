@@ -2,7 +2,8 @@ import Dispatch
 import Foundation
 
 public final class DesktopFilePanels: OpenPanelPhotoPicker {
-    public let choosesFoldersWithFiles = false
+    public var prefersMediaPicker = false
+    public var choosesFoldersWithFiles = false
     private let registry: DesktopFilePanelRegistry
     private let mimeTypeLookup: (String) -> String?
     private let filenameExtensionLookup: (String) -> String?
@@ -12,12 +13,12 @@ public final class DesktopFilePanels: OpenPanelPhotoPicker {
 
     public init(
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
-        observeParentClose: @escaping (AnyObject, @escaping () -> Void) -> PlatformObservation?,
-        mimeType: @escaping (String) -> String?,
-        filenameExtension: @escaping (String) -> String?,
+        observeParentClose: @escaping (AnyObject, @escaping () -> Void) -> PlatformObservation? = { _, _ in nil },
+        mimeType: @escaping (String) -> String? = { _ in nil },
+        filenameExtension: @escaping (String) -> String? = { _ in nil },
         resolveHost: @escaping (PlatformPanelHost) -> PlatformPanelHost = { $0 },
         startOpen: @escaping (PlatformOpenPanelRequest, PlatformPanelHost, DesktopFilePanel<[URL]>) -> Void,
-        startSave: @escaping (PlatformSavePanelRequest, PlatformPanelHost, DesktopFilePanel<URL>) -> Void
+        startSave: @escaping (PlatformSavePanelRequest, PlatformPanelHost, DesktopFilePanel<URL>) -> Void = { _, _, panel in panel.complete(.failed) }
     ) {
         self.registry = DesktopFilePanelRegistry(deliver: deliver, observeParentClose: observeParentClose)
         self.mimeTypeLookup = mimeType
@@ -71,7 +72,7 @@ public final class DesktopFilePanelRegistry {
                                completion: @escaping (PlatformPanelResult<Value>) -> Void,
                                start: (DesktopFilePanel<Value>) -> Void) -> PlatformPanel {
         let panel = DesktopFilePanel<Value> { [weak self, deliver] panel, outcome in
-            self?.forget(panel)
+            self?.lock.withLock { self?.active[ObjectIdentifier(panel)] = nil }
             deliver { completion(outcome) }
         }
         var parent: AnyObject?
@@ -88,10 +89,6 @@ public final class DesktopFilePanelRegistry {
     }
 
     public func isOpen(over window: AnyObject) -> Bool { lock.withLock { active.values.contains { $0.window() === window } } }
-
-    private func forget(_ panel: PlatformPanel) {
-        lock.withLock { active[ObjectIdentifier(panel)] = nil }
-    }
 }
 
 public final class DesktopFilePanel<Value>: PlatformPanel {

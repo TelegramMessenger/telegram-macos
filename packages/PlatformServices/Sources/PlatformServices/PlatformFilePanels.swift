@@ -126,6 +126,7 @@ public final class PlatformFilePhoto: PlatformPhoto {
 }
 
 public protocol PlatformFilePanels: AnyObject {
+    var prefersMediaPicker: Bool { get }
     var choosesFoldersWithFiles: Bool { get }
     func isOpen(over window: AnyObject) -> Bool
     func mimeType(forExtension ext: String) -> String?
@@ -138,6 +139,7 @@ public protocol PlatformFilePanels: AnyObject {
 }
 
 public extension PlatformFilePanels {
+    var prefersMediaPicker: Bool { false }
     var choosesFoldersWithFiles: Bool { true }
     func isOpen(over window: AnyObject) -> Bool { false }
     func mimeType(forExtension ext: String) -> String? { nil }

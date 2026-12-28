@@ -16,31 +16,20 @@ extension TelegramStart {
     public static func prepareClicks(_ report: @escaping (String) -> Void, press: @escaping (CGPoint, Bool) -> Void) {
         let services = ClickServices(base: Platform.headless().workspace)
         services.report = { report("page-effect " + $0) }
-        Platform.install(Platform.headless(workspace: services, filePanels: services, input: WindowInput.start()))
+        let panels = HeadlessFilePanels()
+        panels.onOpen = { services.report("open file panel") }
+        panels.onSave = { services.report("save file panel") }
+        Platform.install(Platform.headless(workspace: services, filePanels: panels, input: WindowInput.start()))
         self.press = press
     }
 }
 
-private final class ClickServices: DesktopWorkspace, PlatformFilePanels {
+private final class ClickServices: DesktopWorkspace {
     var report: (String) -> Void = { _ in }
     override func openURI(_ uri: String) -> Bool { report("external link"); return true }
     override func openLocalFile(_ url: URL) -> Bool { report("file"); return true }
     override func openFile(_ path: String) -> Bool { report("file"); return true }
     override func activateFileViewerSelecting(_ urls: [URL]) { report("file viewer") }
-
-    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
-              completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        report("open file panel")
-        return basePanels.open(request, host: host, willPresent: willPresent, completion: completion)
-    }
-
-    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
-              completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        report("save file panel")
-        return basePanels.save(request, host: host, willPresent: willPresent, completion: completion)
-    }
-
-    private let basePanels = Platform.headless().filePanels
 }
 
 final class StartPages {
