@@ -1,4 +1,4 @@
-use super::budget::Budget;
+use super::budget::{Budget, Hold};
 use super::letters::{Baseline, Family};
 use super::look::Look;
 use super::painter::{DEPTH, Painter, Part, Spot};
@@ -11,7 +11,8 @@ use crate::matrix::Matrix;
 use crate::memory::Memory;
 use crate::number::{Reach, larger, pixels, smaller, starts_number};
 use crate::scan::{byte, is_separator};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
@@ -41,18 +42,59 @@ impl Hash for KeptDashes {
     }
 }
 
-fn share_dashes(dashes: &mut HashSet<KeptDashes>, look: &mut Look, inherited: Option<&Arc<[f64]>>) {
+type KeptDashMap = HashMap<KeptDashes, (usize, Option<Hold>)>;
+
+fn keep_dashes(
+    dashes: &mut KeptDashMap,
+    look: &mut Look,
+    inherited: Option<&Arc<[f64]>>,
+    charge: bool,
+    budget: &mut Budget,
+) -> Result<Option<Arc<[f64]>>, ()> {
     let Some(current) = &mut look.dashes else {
-        return;
+        return Ok(None);
     };
     if inherited.is_some_and(|parent| Arc::ptr_eq(current, parent)) {
+        return Ok(None);
+    }
+    match dashes.entry(KeptDashes(Arc::clone(current))) {
+        Entry::Occupied(mut entry) => {
+            let kept = Arc::clone(&entry.key().0);
+            entry.get_mut().0 += 1;
+            *current = Arc::clone(&kept);
+            Ok(Some(kept))
+        }
+        Entry::Vacant(entry) => {
+            let hold = if charge {
+                let bytes = current.len().saturating_mul(std::mem::size_of::<f64>()).saturating_add(64);
+                Some(budget.hold(bytes).ok_or(())?)
+            } else {
+                None
+            };
+            let kept = Arc::clone(current);
+            entry.insert((1, hold));
+            Ok(Some(kept))
+        }
+    }
+}
+
+fn release_dashes(dashes: &mut KeptDashMap, kept: Option<Arc<[f64]>>) {
+    let Some(arc) = kept else {
         return;
+    };
+    let key = KeptDashes(arc);
+    if let Some((count, _)) = dashes.get_mut(&key) {
+        *count -= 1;
+        if *count == 0 {
+            dashes.remove(&key);
+        }
     }
-    if let Some(kept) = dashes.get(&KeptDashes(Arc::clone(current))) {
-        *current = Arc::clone(&kept.0);
-    } else {
-        dashes.insert(KeptDashes(Arc::clone(current)));
-    }
+}
+
+fn look_reach(look: &Look) -> f32 {
+    let stroke =
+        if look.stroke.is_some_and(|paint| !paint.is_none()) { 2.0 * look.width * look.miter_limit } else { 0.0 };
+    2.0 * look.font_size + stroke
 }
 
 const MOST_LETTERS: usize = 1 << 17;
@@ -110,10 +152,13 @@ pub trait FontReader {
 
 struct KeptOutline {
     contours: Vec<Vec<[f32; 2]>>,
+    points: usize,
+    _hold: Hold,
 }
 
 pub(super) struct TypeCase<'a> {
     reader: Option<&'a dyn FontReader>,
+    rendered_text: bool,
     known: HashMap<FontStyle, Range<usize>>,
     faces: Vec<(FontMetrics, Box<dyn FontFace + 'a>)>,
     outlines: HashMap<(usize, u32, bool), Rc<KeptOutline>>,
@@ -121,11 +166,19 @@ pub(super) struct TypeCase<'a> {
 
 impl<'a> TypeCase<'a> {
     pub fn new(reader: Option<&'a dyn FontReader>) -> Self {
-        Self { reader, known: HashMap::new(), faces: Vec::new(), outlines: HashMap::new() }
+        Self { reader, rendered_text: false, known: HashMap::new(), faces: Vec::new(), outlines: HashMap::new() }
     }
 
     pub fn has_reader(&self) -> bool {
         self.reader.is_some()
+    }
+
+    pub(super) fn note_text(&mut self) {
+        self.rendered_text = true;
+    }
+
+    pub(super) fn has_rendered_text(&self) -> bool {
+        self.rendered_text
     }
 
     fn fonts(&mut self, style: FontStyle) -> Range<usize> {
@@ -171,32 +224,33 @@ impl<'a> TypeCase<'a> {
         self.faces[font].1.kerning(first, second)
     }
 
-    fn outline(&mut self, font: usize, glyph: u32, is_italic: bool) -> Rc<KeptOutline> {
+    fn outline(&mut self, font: usize, glyph: u32, is_italic: bool, budget: &mut Budget) -> Option<Rc<KeptOutline>> {
         let key = (font, glyph, is_italic);
         if let Some(kept) = self.outlines.get(&key) {
-            return Rc::clone(kept);
+            return Some(Rc::clone(kept));
         }
         let (metrics, face) = &self.faces[font];
         let slant: f32 = if is_italic && !metrics.is_italic { 0.25 } else { 0.0 };
-        let contours = face
-            .outline(glyph)
-            .into_iter()
-            .filter(|contour| contour.len() > 3 && contour.len() % 3 == 1)
-            .map(|mut contour| {
-                if slant != 0.0 {
-                    for point in &mut contour {
-                        point[0] += point[1] * slant;
-                    }
-                }
-                contour
-            })
-            .collect();
-        let kept = Rc::new(KeptOutline { contours });
-        if self.outlines.len() >= MOST_OUTLINES {
+        let mut contours: Vec<Vec<[f32; 2]>> =
+            face.outline(glyph).into_iter().filter(|contour| contour.len() > 3 && contour.len() % 3 == 1).collect();
+        let points = contours.iter().try_fold(0usize, |sum, contour| sum.checked_add(contour.len()))?;
+        let bytes = points
+            .checked_mul(std::mem::size_of::<[f32; 2]>())?
+            .checked_add(contours.len().checked_mul(std::mem::size_of::<Vec<[f32; 2]>>())?)?;
+        if self.outlines.len() >= MOST_OUTLINES || !budget.has_room(bytes) {
             self.outlines.clear();
         }
+        let hold = budget.hold(bytes)?;
+        if slant != 0.0 {
+            for contour in &mut contours {
+                for point in contour {
+                    point[0] += point[1] * slant;
+                }
+            }
+        }
+        let kept = Rc::new(KeptOutline { contours, points, _hold: hold });
         self.outlines.insert(key, Rc::clone(&kept));
-        kept
+        Some(kept)
     }
 }
 
@@ -250,7 +304,9 @@ pub(super) struct Line {
     lengths: Vec<LengthAdjust>,
     is_after_space: bool,
     is_left_out: bool,
+    filter_reach: f32,
     bounds: Option<Bounds>,
+    _holds: Vec<Hold>,
 }
 
 impl Line {
@@ -263,7 +319,9 @@ impl Line {
             lengths: Vec::new(),
             is_after_space: true,
             is_left_out: false,
+            filter_reach: 0.0,
             bounds: None,
+            _holds: Vec::new(),
         }
     }
 }
@@ -274,6 +332,7 @@ struct OpenSpan {
     start: usize,
     rise: f32,
     alignment: Option<Baseline>,
+    dashes: Option<Arc<[f64]>>,
     children: Vec<usize>,
     next: usize,
 }
@@ -332,6 +391,7 @@ impl<'a> Painter<'a> {
         if !self.canvas.budget.has_room_aside() || spot.depth == 0 {
             return None;
         }
+        self.fonts.note_text();
         let root = self.path[spot.depth - 1];
         let mut line = Line::new();
         self.gather_text(root, spot, &mut line);
@@ -351,10 +411,9 @@ impl<'a> Painter<'a> {
 
     fn gather_text(&mut self, root: usize, spot: &Spot<'a>, line: &mut Line) {
         let mut open = Vec::new();
-        let mut dashes = HashSet::new();
-        let mut root_look = spot.look.clone();
-        share_dashes(&mut dashes, &mut root_look, None);
-        if let Some(first) = self.open_span(root, root_look, 1.0, None, spot.depth, line) {
+        let mut dashes = KeptDashMap::new();
+        let root_look = spot.look.clone();
+        if let Some(first) = self.open_span(root, root_look, 1.0, None, spot.depth, None, false, &mut dashes, line) {
             open.push(first);
         }
         while let Some(outer) = open.last_mut() {
@@ -365,6 +424,7 @@ impl<'a> Painter<'a> {
                     line.looks.pop();
                     line.fades.pop();
                     line.drops.pop();
+                    release_dashes(&mut dashes, done.dashes);
                 }
                 continue;
             }
@@ -384,25 +444,42 @@ impl<'a> Painter<'a> {
                 let mut look = line.looks[outer_look].clone();
                 look.read(self.tree, &declarations, spot.view);
                 if look.own.is_shown {
-                    share_dashes(&mut dashes, &mut look, line.looks[outer_look].dashes.as_ref());
                     let fade = line.fades[outer_look] * look.own.opacity;
                     let depth = spot.depth + open.len();
                     let parent_info = Some((outer_rise, outer_alignment));
-                    if let Some(inner) = self.open_span(child, look, fade, parent_info, depth, line) {
+                    let parent_dashes = line.looks[outer_look].dashes.clone();
+                    if let Some(inner) = self.open_span(
+                        child,
+                        look,
+                        fade,
+                        parent_info,
+                        depth,
+                        parent_dashes.as_ref(),
+                        true,
+                        &mut dashes,
+                        line,
+                    ) {
                         open.push(inner);
                     }
                 }
             }
         }
+        if !line.is_left_out && !line.letters.is_empty() {
+            line._holds = dashes.into_values().filter_map(|(_, hold)| hold).collect();
+        }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn open_span(
         &mut self,
         index: usize,
-        look: Look,
+        mut look: Look,
         fade: f32,
         outer: Option<(f32, Option<Baseline>)>,
         depth: usize,
+        inherited_dashes: Option<&Arc<[f64]>>,
+        charge_dashes: bool,
+        dashes: &mut KeptDashMap,
         line: &mut Line,
     ) -> Option<OpenSpan> {
         if depth >= DEPTH || look.letters.is_vertical || !self.canvas.budget.allows(WORK_OF_A_SPAN) {
@@ -419,6 +496,11 @@ impl<'a> Painter<'a> {
             }
             children.push(child);
         }
+        let Ok(kept_dashes) = keep_dashes(dashes, &mut look, inherited_dashes, charge_dashes, &mut self.canvas.budget)
+        else {
+            line.is_left_out = true;
+            return None;
+        };
         let alignment = look.letters.alignment.or_else(|| outer.and_then(|(_, alignment)| alignment));
         let font = self.fonts.first_metrics(style_of(&look));
         let shift = look.letters.shift.map(|span| self.tree.text(span));
@@ -427,11 +509,21 @@ impl<'a> Painter<'a> {
         let drop = font.map_or(0.0, |metrics| baseline_drop(alignment.unwrap_or(look.letters.baseline), metrics))
             * look.font_size
             - rise;
+        line.filter_reach = larger(line.filter_reach, look_reach(&look));
         let look_index = line.looks.len();
         line.looks.push(look);
         line.fades.push(fade);
         line.drops.push(drop);
-        Some(OpenSpan { index, look: look_index, start: line.letters.len(), rise, alignment, children, next: 0 })
+        Some(OpenSpan {
+            index,
+            look: look_index,
+            start: line.letters.len(),
+            rise,
+            alignment,
+            dashes: kept_dashes,
+            children,
+            next: 0,
+        })
     }
 
     fn place_span(&mut self, span: &OpenSpan, spot: &Spot<'a>, line: &mut Line) {
@@ -684,22 +776,14 @@ impl<'a> Painter<'a> {
     pub(super) fn text_filter_bounds(&mut self, spot: &Spot<'a>) -> Option<Rect> {
         let line = self.build_line(spot)?;
         let bounds = line.bounds?;
-        let reach = line.looks.iter().fold(0.0_f32, |most, look| {
-            let stroke = if look.stroke.is_some_and(|paint| !paint.is_none()) {
-                2.0 * look.width * look.miter_limit
-            } else {
-                0.0
-            };
-            larger(most, 2.0 * look.font_size + stroke)
-        });
-        let grown = Rect::from(bounds).grown(f64::from(reach));
+        let grown = Rect::from(bounds).grown(f64::from(line.filter_reach));
         let around = Rect::around(grown.corners().map(|point| spot.matrix.point(point)));
         let is_finite = (around.low[0] + around.high[0] + around.low[1] + around.high[1]).is_finite();
         Some(if is_finite { around } else { Rect::EVERYTHING })
     }
 
     pub(super) fn paint_letters(&mut self, part: &Part<'a>) {
-        let Some(line) = part.line.clone() else {
+        let Some(line) = part.line.as_deref() else {
             return;
         };
         self.kept.paints_aside = true;
@@ -712,18 +796,25 @@ impl<'a> Painter<'a> {
                 run.opacity = part.spot.opacity * line.fades[own];
             }
             let inks = self.inks_for_look(&run.look, run.is_clip);
-            self.fill_run_outline(&line, &mut next, &run);
+            let Some(run_hold) = self.fill_run_outline(line, &mut next, &run) else {
+                break;
+            };
             self.paint_inks(&run, &inks, line.bounds, false, 2);
+            drop(run_hold);
+            if self.outline.points.capacity() > 4096 {
+                self.outline = line::Lines::new(Memory::of(0));
+            }
         }
     }
 
-    fn fill_run_outline(&mut self, line: &Line, next: &mut usize, spot: &Spot<'a>) {
+    fn fill_run_outline(&mut self, line: &Line, next: &mut usize, spot: &Spot<'a>) -> Option<Option<Hold>> {
         let own = line.letters[*next].look;
         let look = &spot.look;
         let size = look.font_size;
         let reach = 2.0 * size + 2.0 * look.width * look.miter_limit;
         self.outline.restart(Memory::of(0));
         let mut count = 0;
+        let mut run_hold = None;
         while *next < line.letters.len() && line.letters[*next].look == own && count < LETTERS_OF_A_RUN {
             let letter = &line.letters[*next];
             *next += 1;
@@ -748,11 +839,41 @@ impl<'a> Painter<'a> {
             }
             count += 1;
             let turn = if letter.turn.is_nan() { Matrix::IDENTITY } else { Matrix::rotation(letter.turn) };
-            let kept = self.fonts.outline(font, glyph, look.letters.is_italic);
+            let Some(kept) = self.fonts.outline(font, glyph, look.letters.is_italic, &mut self.canvas.budget) else {
+                self.outline = line::Lines::new(Memory::of(0));
+                return None;
+            };
+            let need_bytes = kept
+                .points
+                .checked_mul(2)
+                .and_then(|add| self.outline.points.len().checked_add(add))
+                .and_then(|points| points.checked_mul(std::mem::size_of::<f32>()))
+                .and_then(|point_bytes| {
+                    self.outline
+                        .paths
+                        .len()
+                        .checked_add(kept.contours.len())
+                        .and_then(|paths| paths.checked_mul(std::mem::size_of::<line::Path>()))
+                        .and_then(|path_bytes| point_bytes.checked_add(path_bytes))
+                });
+            let Some(need_bytes) = need_bytes else {
+                self.canvas.budget.refuse();
+                self.outline = line::Lines::new(Memory::of(0));
+                return None;
+            };
+            if need_bytes > 0 {
+                drop(run_hold.take());
+                let Some(hold) = self.canvas.budget.hold(need_bytes) else {
+                    self.outline = line::Lines::new(Memory::of(0));
+                    return None;
+                };
+                run_hold = Some(hold);
+            }
+            self.outline.points.reserve(kept.points * 2);
+            self.outline.paths.reserve(kept.contours.len());
             let stretch = letter.stretch;
             for contour in &kept.contours {
                 let start = self.outline.points.len();
-                self.outline.points.reserve(contour.len() * 2);
                 for &[px, py] in contour {
                     let (x, y) = turn.point(px * size * stretch, -py * size);
                     self.outline.points.push(place[0] + x);
@@ -762,6 +883,7 @@ impl<'a> Painter<'a> {
                 self.outline.paths.push(line::Path { points: start..end, joints: 0..0, is_closed: true });
             }
         }
+        Some(run_hold)
     }
 }
 
@@ -838,5 +960,68 @@ mod tests {
         );
         let visits = visits_of(format!(r#"<svg viewBox="0 0 8 4"><text>{many}</text></svg>"#), 1000);
         assert!(visits > 0 && visits < 750, "visits={visits}");
+    }
+
+    #[test]
+    fn span_dashes_and_glyph_outlines_stay_within_memory_budget() {
+        let rule = format!("1em{}", " 1".repeat(1022));
+        let build_effect = |spans: String| {
+            let doc = format!(
+                r#"<svg viewBox="0 0 8 4"><style>.d{{stroke-dasharray:{rule}}}</style><text y="1">{spans}</text></svg>"#
+            );
+            let tree = Tree::read(doc.into_bytes()).unwrap();
+            let canvas = Canvas::new([8.0, 4.0], Limits { work: 1 << 20, bytes: 32768 }).unwrap();
+            let mut painter = Painter::for_test(&tree, canvas, &OneFonts);
+            let root = Spot::new(Look::PLAIN, super::super::affine::Affine::IDENTITY, [8.0, 4.0]);
+            let svg_spot = painter.enter(0, &root).unwrap();
+            let text_idx = painter.children(&svg_spot)[0];
+            let text_spot = painter.enter(text_idx, &svg_spot).unwrap();
+            painter.attempt(|p| p.build_line(&text_spot).map(|line| line.looks.len()))
+        };
+        let empty_varied: String = (1..=10).map(|i| format!(r#"<tspan class="d" font-size="{i}"/>"#)).collect();
+        let full_varied: String = (1..=10).map(|i| format!(r#"<tspan class="d" font-size="{i}">a</tspan>"#)).collect();
+        assert_eq!(build_effect(format!("{empty_varied}<tspan>a</tspan>")), Some(2));
+        assert_eq!(build_effect(full_varied), None);
+
+        struct BigFont;
+        impl FontFace for BigFont {
+            fn metrics(&self) -> FontMetrics {
+                FontMetrics { is_italic: false, ascent: 1.0, descent: 0.5, x_height: 0.5 }
+            }
+            fn glyph(&self, s: char) -> Option<u32> {
+                Some(u32::from(s))
+            }
+            fn advance(&self, _: u32) -> f32 {
+                0.0
+            }
+            fn kerning(&self, _: u32, _: u32) -> f32 {
+                0.0
+            }
+            fn outline(&self, _: u32) -> Vec<Vec<[f32; 2]>> {
+                vec![vec![[0.0, 0.0]; 4099]]
+            }
+        }
+        struct BigFonts;
+        impl FontReader for BigFonts {
+            fn fonts(&self, _: FontStyle) -> Vec<Box<dyn FontFace + '_>> {
+                vec![Box::new(BigFont)]
+            }
+        }
+        let check_big = |text: &str, bytes: usize| {
+            let doc = format!(r#"<svg viewBox="0 0 8 4"><text y="1">{text}</text></svg>"#);
+            let tree = Tree::read(doc.into_bytes()).unwrap();
+            let canvas = Canvas::new([8.0, 4.0], Limits { work: 1 << 24, bytes }).unwrap();
+            let mut painter = Painter::for_test(&tree, canvas, &BigFonts);
+            let root = Spot::new(Look::PLAIN, super::super::affine::Affine::IDENTITY, [8.0, 4.0]);
+            let svg_spot = painter.enter(0, &root).unwrap();
+            let text_idx = painter.children(&svg_spot)[0];
+            let text_spot = painter.enter(text_idx, &svg_spot).unwrap();
+            painter.attempt(|p| {
+                let line = p.build_line(&text_spot)?;
+                let mut next = 0;
+                p.fill_run_outline(&line, &mut next, &text_spot).map(|_| p.outline.points.len())
+            })
+        };
+        assert_eq!((check_big("a", 16_384), check_big("aaaaaaaaaa", 131_072)), (None, None));
     }
 }

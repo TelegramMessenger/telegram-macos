@@ -113,10 +113,13 @@ fn letters_share_the_budget_and_take_the_fonts_and_paints_of_their_spans() {
             if s.family == Family::Sans { vec![Box::new(BlockFont)] } else { Vec::new() }
         }
     }
-    let f = r#"<svg viewBox="0 0 4 12" font-size="4"><text y="8" font-family="serif"><tspan font-family="sans-serif">a</tspan></text><text y="8" font-family="serif" baseline-shift="super"><tspan font-family="sans-serif">a</tspan></text></svg>"#;
+    let f = r#"<svg viewBox="0 0 8 12" font-size="4"><text x="0" y="8" font-family="serif"><tspan font-family="sans-serif">a</tspan></text><text x="4" y="8" font-family="serif" baseline-shift="super"><tspan font-family="sans-serif">a</tspan></text></svg>"#;
     let fp = ColorPicture::read(f.as_bytes().to_vec()).unwrap();
     let fi = fp.with_font_reader(&SansOnly).unwrap().image(1.0).unwrap();
-    assert_eq!(&fi.pixels[16..20], &[0, 0, 0, 0]);
+    assert_eq!(
+        (&fi.pixels[160..164], &fi.pixels[240..244], &fi.pixels[48..52]),
+        (&[0, 0, 0, 255][..], &[0, 0, 0, 255][..], &[0, 0, 0, 0][..])
+    );
 
     let l = r#"<svg viewBox="0 0 8 4" font-size="1"><text y="1" textLength="4"><tspan textLength="4"><tspan textLength="4">ab </tspan></tspan></text></svg>"#;
     let lp = ColorPicture::read(l.as_bytes().to_vec()).unwrap();
@@ -148,4 +151,56 @@ fn letters_share_the_budget_and_take_the_fonts_and_paints_of_their_spans() {
     let mut nosize = ColorPicture::read(b"<svg><text y=\"1\">a</text></svg>".to_vec()).unwrap();
     assert_eq!(nosize.measure(), Err(Error::LeftOut));
     assert!(nosize.with_font_reader(&BlockFonts).is_err());
+}
+
+#[test]
+fn markers_filtered_text_and_todhri_compositions_match_swift() {
+    let lim = Limits { work: 6000, bytes: 1 << 20 };
+    let m = r#"<svg viewBox="0 0 6 4"><marker overflow="visible" id="m" markerWidth="1" markerHeight="1"><rect width="1" height="1" fill="red"/></marker><path d="M0 0h.5h.5h.5h.5h.5h2.5" fill="none" marker-mid="url(#m)" marker-end="url(#m)"/></svg>"#;
+    let m0 = ColorPicture::read(m.as_bytes().to_vec()).unwrap();
+    let md = ColorPicture::read(m.replace("<marker", "<defs><text>a</text></defs><marker").into_bytes()).unwrap();
+    let flt = r#"<svg viewBox="0 0 4 24"><text x="1" y="1" font-size="1" rotate="90" textLength="20" lengthAdjust="spacingAndGlyphs" filter="brightness(1)">a<tspan font-size="16"/></text></svg>"#;
+    let flti =
+        ColorPicture::read(flt.as_bytes().to_vec()).unwrap().with_font_reader(&BlockFonts).unwrap().image(1.0).unwrap();
+    struct TodhriFont;
+    impl FontFace for TodhriFont {
+        fn metrics(&self) -> FontMetrics {
+            FontMetrics { is_italic: false, ascent: 1.0, descent: 0.5, x_height: 0.5 }
+        }
+        fn glyph(&self, s: char) -> Option<u32> {
+            matches!(s, '\u{105D2}' | '\u{105DA}' | '\u{105C9}' | '\u{105E4}').then_some(u32::from(s))
+        }
+        fn advance(&self, _: u32) -> f32 {
+            1.0
+        }
+        fn kerning(&self, _: u32, _: u32) -> f32 {
+            0.0
+        }
+        fn outline(&self, g: u32) -> Vec<Vec<[f32; 2]>> {
+            if matches!(g, 0x105C9 | 0x105E4) { BlockFont.outline(u32::from('a')) } else { Vec::new() }
+        }
+    }
+    struct TodhriFonts;
+    impl FontReader for TodhriFonts {
+        fn fonts(&self, _: FontStyle) -> Vec<Box<dyn FontFace + '_>> {
+            vec![Box::new(TodhriFont)]
+        }
+    }
+    let td = ColorPicture::read(
+        br#"<svg viewBox="0 0 2 1" font-size="1"><text y="1">&#x105D2;&#x0307;&#x105DA;&#x0307;</text></svg>"#.to_vec(),
+    )
+    .unwrap()
+    .with_font_reader(&TodhriFonts)
+    .unwrap()
+    .image(1.0)
+    .unwrap();
+    assert_eq!(
+        (
+            &m0.with_font_reader(&BlockFonts).unwrap().image_within(1.0, lim).unwrap().pixels[20..24],
+            &md.with_font_reader(&BlockFonts).unwrap().image_within(1.0, lim).unwrap().pixels[20..24],
+            &flti.pixels[324..328],
+            &td.pixels[0..8],
+        ),
+        (&[0, 0, 255, 255][..], &[0, 0, 255, 255][..], &[0, 0, 0, 255][..], &[0, 0, 0, 255, 0, 0, 0, 255][..],)
+    );
 }

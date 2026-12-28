@@ -218,8 +218,8 @@ impl<'a> Painter<'a> {
     }
 
     fn draw_markers(&mut self, outline: &Lines, user: &Spot<'a>, bounds: Option<Bounds>) {
-        let has_room = |painter: &Self| !painter.fonts.has_reader() || painter.canvas.budget.has_room_aside();
-        if !has_room(self) {
+        let limit_aside = self.fonts.has_rendered_text();
+        if limit_aside && !self.canvas.budget.has_room_aside() {
             return;
         }
         let all = || {
@@ -240,7 +240,9 @@ impl<'a> Painter<'a> {
             for corners in all() {
                 let end = first + corners.count();
                 for index in range.start.max(first)..range.end.min(end) {
-                    if !has_room(self) || !self.canvas.budget.allows(WORK_OF_A_MARKER) {
+                    if limit_aside && !self.canvas.budget.has_room_aside()
+                        || !self.canvas.budget.allows(WORK_OF_A_MARKER)
+                    {
                         return;
                     }
                     let (point, angle) = corners.corner(index - first);
