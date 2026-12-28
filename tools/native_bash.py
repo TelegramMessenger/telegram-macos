@@ -34,3 +34,11 @@ def bridge_bash():
 
 def missing_bash():
     return "native Git Bash or MSYS2 Bash was not found" if sys.platform == "win32" else "bash was not found on PATH"
+
+def wrapper_command(script, *args):
+    if sys.platform == "win32":
+        bash = bridge_bash()
+        if not bash:
+            raise ValueError(missing_bash())
+        return [bash, str(script), *args]
+    return [str(script), *args]
