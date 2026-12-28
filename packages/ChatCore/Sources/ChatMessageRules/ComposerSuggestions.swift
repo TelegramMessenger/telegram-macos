@@ -1,5 +1,5 @@
 import Postbox
-import TelegramCore
+import TelegramCore; import Foundation; import TelegramRust
 
 package enum ComposerSuggestions {
     package static func hashtags(_ recent: [String], query: String) -> [String] {
@@ -17,19 +17,19 @@ package enum ComposerSuggestions {
     }
 
     package static func ordered(_ members: [Peer], latestAuthors: [PeerId], first: PeerId?, title: (Peer) -> String) -> [Peer] {
+        guard !members.isEmpty else { return members }; let recent = Set(latestAuthors), titles = members.map { recent.contains($0.id) ? "" : title($0) }
+        if titles.allSatisfy({ $0.utf8.allSatisfy { $0 < 128 } }) {
+            var input = Data(), result = [Int64](repeating: 0, count: members.count)
+            func put(_ v: Int64) { var word = v.littleEndian; Swift.withUnsafeBytes(of: &word) { input.append(contentsOf: $0) } }
+            put(Int64(members.count)); put(Int64(latestAuthors.count)); put(first == nil ? 0 : 1); put(first?.toInt64() ?? 0); for id in latestAuthors { put(id.toInt64()) }
+            for (index, peer) in members.enumerated() { put(peer.id.toInt64()); put(Int64(titles[index].utf8.count)); input.append(contentsOf: titles[index].utf8) }
+            let status = input.withUnsafeBytes { source in guard let pointer = source.baseAddress else { return UInt32.max }; return telegram_mention_prepared_order(0, pointer, source.count, &result, result.count * 8) }
+            if status == TELEGRAM_RUST_DONE, result.allSatisfy({ members.indices.contains(Int($0)) }) { return result.map { members[Int($0)] } }
+        }
         let places = Dictionary(latestAuthors.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { place, _ in place })
-        var sorted = members.sorted { lhs, rhs in
-            switch (places[lhs.id], places[rhs.id]) {
-            case let (lhsPlace?, rhsPlace?): return lhsPlace < rhsPlace
-            case (nil, _?): return false
-            case (_?, nil): return true
-            case (nil, nil): return title(lhs) < title(rhs)
-            }
-        }
-        if let first, let index = sorted.firstIndex(where: { $0.id == first }) {
-            sorted.insert(sorted.remove(at: index), at: 0)
-        }
-        return sorted
+        var indices = members.indices.sorted { let a = places[members[$0].id] ?? Int.max, b = places[members[$1].id] ?? Int.max; return a == b ? a == Int.max && titles[$0] < titles[$1] : a < b }
+        if let first, let index = indices.firstIndex(where: { members[$0].id == first }) { indices.insert(indices.remove(at: index), at: 0) }
+        return indices.map { members[$0] }
     }
 
     package static func mentions(members: [Peer], recentBots: [(Peer, Double)], pairedBot: Peer?, query: String, account: PeerId, isChannel: Bool, title: (Peer) -> String) -> [Peer] {

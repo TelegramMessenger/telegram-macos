@@ -12,7 +12,7 @@ let albumTargets: [Target] = [
 let messageRules: [Target.Dependency] = [
     "SharedCore", "TelegramContext", "TelegramLinks",
     .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "MessageTypes", package: "ChatModeTypes"),
-    .product(name: "LoomCore", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"),
+    .product(name: "LoomCore", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "TelegramRust", package: "TelegramRust"),
 ]
 
 #if os(macOS)
