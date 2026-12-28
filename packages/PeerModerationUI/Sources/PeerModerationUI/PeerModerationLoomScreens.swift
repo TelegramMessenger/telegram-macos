@@ -291,12 +291,14 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
 }
 
 final class RestrictedMember: LoomBoundLibrary {
+    private let peerId: PeerId, memberId: PeerId
     private let participant: ChannelParticipant?
     private let updated: ((TelegramChatBannedRights) -> Void)?
     private let origin: AnalyticsContext
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer(), let memberId = arguments.peer("memberId") else { return nil }
+        (self.peerId, self.memberId) = (peerId, memberId)
         participant = arguments.native("initialParticipant")
         updated = arguments.native("updated")
         origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
@@ -306,11 +308,23 @@ final class RestrictedMember: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["reference"] = .int(Int(Date().timeIntervalSince1970))
+        screen.libraries = LoomTelegramLibraries.requests { [weak self] _, _, call in self?.currentBan(call) }
         guard let participant else { return }
         if case .member = participant { screen.state["participant"] = "member" } else { screen.state["participant"] = "creator" }
         guard let ban = participant.banInfo else { return }
         screen.state.merge(["banFlags": .int(Int(ban.rights.flags.rawValue)), "banUntil": .int(Int(ban.rights.untilDate)),
                             "bannedBy": ban.restrictedBy.loomValue, "bannedAt": .int(Int(ban.timestamp))]) { $1 }
+    }
+
+    private func currentBan(_ call: LoomCall) {
+        guard peerId.namespace == Namespaces.Peer.CloudChannel else { return call.reply(.record([:])) }
+        guard let context = call.ownerScreen?.account as? any AccountContextProtocol else { return call.reply(.null) }
+        let request = context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: memberId)
+        let work = (pendingToast(request, for: context.hostWindow, cancellable: false) |> deliverOnMainQueue).start(next: { member in
+            guard let member else { return call.reply(.null) }
+            call.reply(.record(member.banInfo.map { ["flags": .int(Int($0.rights.flags.rawValue)), "until": .int(Int($0.rights.untilDate))] } ?? [:]))
+        })
+        call.onCancel { work.dispose() }
     }
 
     func attach(_ screen: LoomScreenController) {
