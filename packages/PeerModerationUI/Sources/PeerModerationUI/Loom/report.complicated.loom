@@ -61,7 +61,7 @@ on primary() {
         if utf16(comment) > 128 || (!page.optional && isEmpty(comment)) {
             ui.shake("comment")
         } else {
-            emit("finish", ["id": page.id, "text": comment])
+            emit("choose", ["id": page.id, "text": comment])
         }
     }
 }
@@ -78,9 +78,15 @@ InfoColumn(bottom: 20, blocks: [
     ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text", "hidden": page.kind != "comment"],
     ["kind": "section", "gap": sectionGap, "hidden": page.kind != "comment", "section": ["rows": [
         ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Report.AdditionText.Placeholder"), "limit": 128, "counter": true, "multiline": true]]]],
-    ["kind": "pill", "id": "send", "title": l10n("Report.Complicated.SendReport"), "gap": sectionGap, "hidden": page.kind != "comment"],
+    ["kind": "send", "gap": sectionGap, "hidden": page.kind != "comment"],
     ["kind": "section", "gap": 10, "hidden": page.kind == "comment", "section": ["id": "options"]]
 ]) {
+    slot custom(b) {
+        ZStack(alignment: .center) {
+            InfoGlassPill(title: choice == nil ? l10n("Report.Complicated.SendReport") : "", id: "send")
+            if choice != nil { ButtonSpinner(color: "accentText", size: 18) }
+        }.fillWidth()
+    }
     slot section(s) {
         PlainHeader(text: upper(heading))
         if count(page.options) > 0 {
@@ -94,4 +100,4 @@ InfoColumn(bottom: 20, blocks: [
         }
         if info != nil { Footer(text: info) }
     }
-}
+}.busy(page.kind == "comment" && choice != nil)
