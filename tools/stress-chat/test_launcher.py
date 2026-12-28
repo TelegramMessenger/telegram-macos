@@ -1,5 +1,6 @@
 import json
 import os
+import plistlib
 import signal
 import tempfile
 import unittest
@@ -67,6 +68,28 @@ class LauncherTests(unittest.TestCase):
             with patch.object(launcher, "ROOT", root), patch("pathlib.Path.home", return_value=root):
                 self.assertEqual(launcher.application(None), app)
                 self.assertEqual(launcher.application(str(binary)), app.resolve())
+
+    def test_live_sampling_uses_xcode_even_with_a_newer_host(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            debug = root / "Library/Developer/Xcode/DerivedData/Telegram-Test/Build/Products/Debug/Telegram.app"
+            host = root / "packages/TelegramHost/.build/arm64-apple-macosx/Products/Release/Telegram gpui.app"
+            for mtime, app in enumerate((debug, host), 1):
+                binary = app / "Contents/MacOS/Telegram"
+                binary.parent.mkdir(parents=True)
+                binary.touch()
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"SOURCE": "DEBUG"}))
+                os.utime(app, (1700000000 + mtime, 1700000000 + mtime))
+            with patch.multiple(launcher, ROOT=root, MAC=True, FARM=None), patch("pathlib.Path.home", return_value=root):
+                self.assertEqual(launcher.application(None), host)
+                for action in ("measure", "glitches"):
+                    args = SimpleNamespace(action=action, app=None, count=300, only=[], without=[], hard=False)
+                    with self.subTest(action=action), patch.object(launcher.fixtures, "history", side_effect=ValueError("reached fixtures")):
+                        with self.assertRaisesRegex(ValueError, "reached fixtures"):
+                            launcher.launch(args, 10)
+                        args.app = str(host)
+                        with self.assertRaisesRegex(ValueError, "Live sampling needs"):
+                            launcher.launch(args, 10)
 
     def test_stale_pid_does_not_stop_another_process(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(launcher, "FARM", None), patch.object(launcher, "CACHE", Path(folder)):
