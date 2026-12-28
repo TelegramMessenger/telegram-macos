@@ -56,3 +56,16 @@ test "a requested direct messages right has a channel switch that turns it off" 
     handle("change", args: ["info"])
     expect(!contains(order(), "manageDirect"))
 }
+
+test "changed rights or a typed title count as unsaved, rights put back do not" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "supergroup", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(!hasDraft())
+    handle("toggle", args: ["pinMessages"])
+    expect(hasDraft())
+    handle("toggle", args: ["pinMessages"])
+    expect(!hasDraft())
+    handle("input", args: ["rank", "Helper"])
+    set(rank: "Helper")
+    expect(hasDraft())
+}
