@@ -20,6 +20,19 @@ class LinuxRequirementsTests(unittest.TestCase):
                     missing = [line for line in str(error.exception).splitlines() if line.startswith("- missing programs:")]
                     self.assertEqual(missing, ["- missing programs: cc, nm"] if system == "Linux" else [])
 
+    def test_linux_nasm_requirement_depends_on_architecture(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"PATH": folder}):
+            for machine, expects_nasm in (("x86_64", True), ("aarch64", False)):
+                for calls, ffmpeg in (((Path(folder, "calls"),), ()), ((), (Path(folder, "ffmpeg"),))):
+                    with self.subTest(machine=machine, calls=bool(calls)), patch.object(
+                        requirements.platform, "machine", return_value=machine
+                    ):
+                        with self.assertRaises(SystemExit) as error:
+                            requirements.check(Path(folder), "Linux", None, calls, ffmpeg)
+                        missing = next(line for line in str(error.exception).splitlines()
+                                       if line.startswith("- missing programs:"))
+                        self.assertEqual("nasm" in missing.partition(": ")[2].split(", "), expects_nasm)
+
     def test_pkg_config_checks_available_libraries_together(self):
         libraries = {"a": ("liba", "a"), "b": ("libb", "b")}
         with patch.object(requirements.shutil, "which", return_value="/bin/tool"), \

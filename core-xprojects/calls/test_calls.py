@@ -166,11 +166,19 @@ class CallsTests(unittest.TestCase):
     def test_names_the_missing_packages(self):
         missing = {"nasm", "ld.lld-18", "qemu-aarch64-static", "qemu-x86_64-static"}
         with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name in missing else name):
-            for arch, packages in (("x64", "install lld-18 nasm$"), ("arm64", "install lld-18 nasm qemu-user-static$")):
+            for arch, packages in (("x64", "install lld-18 nasm$"), ("arm64", "install lld-18 qemu-user-static$")):
                 with self.assertRaisesRegex(SystemExit, packages):
                     calls.check(arch)
         with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name in {"cmake", "gperf", "make"} else name):
             with self.assertRaisesRegex(SystemExit, "install make$"):
+                calls.check("x64", calls.FFMPEG)
+
+    def test_ffmpeg_requires_nasm_only_for_x64(self):
+        missing = {"nasm", "ld.lld-18"}
+        with patch.object(calls.shutil, "which", side_effect=lambda name: None if name in missing else name):
+            with self.assertRaisesRegex(SystemExit, "install lld-18$"):
+                calls.check("arm64", calls.FFMPEG)
+            with self.assertRaisesRegex(SystemExit, "install lld-18 nasm$"):
                 calls.check("x64", calls.FFMPEG)
 
     def test_ffmpeg_cross_preflight_does_not_require_qemu(self):
