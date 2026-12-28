@@ -39,7 +39,6 @@ struct TelegramMediaWebpage {enum Content{case Loaded(Image),pending};struct Ima
 struct InstantPage {let blocks:[InstantPageBlock],media:[String:Media];let url="u",isComplete=true,rtl=false}
 struct InstantPageUrlItem {let url:String,webpageId:String?}
 struct InstantPageMedia {let index:Int,media:Media,webpage:TelegramMediaWebpage,url:InstantPageUrlItem?,caption:RichText?,credit:RichText?}
-struct InstantPageHostedEmbed {let url:String?,html:String?,enableScrolling:Bool}
 struct InstantPageDrawnMedia {
     enum Role:String {case thumbnail,photo,video,cover,map}
     let role:Role,media:Media,autoplay:Bool
@@ -219,7 +218,8 @@ if CommandLine.arguments.last=="bench" {
 
 def swift_source():
     helpers = source.parents[3] / "InstantPageRendering/Sources/InstantPageCore/Article/InstantPageRichTextHelpers.swift"
-    body = helpers.read_text() + "\n" + source.read_text()
+    embed = source.with_name("InstantPageHostedEmbed.swift")
+    body = "\n".join(path.read_text() for path in (helpers, embed, source))
     body = "\n".join(line for line in body.splitlines() if not line.startswith("import "))
     return models + body.replace("package ", "").replace("public func ", "func ") + driver
 
