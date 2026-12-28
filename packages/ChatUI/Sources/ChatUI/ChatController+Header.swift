@@ -135,6 +135,7 @@ extension ChatController {
             }))
             genericView.inputView.updateInterface(with: chatInteraction)
         }
+        genericView.header.applySearchResponder(animated: false)
     }
 
     private func restoreInterface(_ data: ChatHistoryCombinedInitialData) {

@@ -52,9 +52,7 @@ extension ChatController {
            user.restrictionText(context.contentSettings) == nil {
             facts["botForum"] = .record(["managedByUser": .bool(botInfo.flags.contains(.forumManagedByUser))])
             actions["search"] = { [weak self] in
-                self?.chatInteraction.update { current in
-                    current.updatedSearchMode(.init(inSearch: true))
-                }
+                self?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
                 self?.genericView.header.applySearchResponder()
             }
             actions["createTopic"] = { [weak self] in
