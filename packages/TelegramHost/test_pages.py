@@ -813,6 +813,17 @@ final class Host {
         self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
         self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
 
+    def test_voice_chat_pages_share_the_sample_group(self):
+        invitation = pages.request({"id": "calls.joinvoicechat"}, 'state peerId = ""\nstate peer = nil from peers.peer(peerId)')
+        self.assertEqual(invitation["peer"], pages.GROUP)
+        self.assertEqual(invitation["state"]["peerId"], pages.GROUP)
+        for name in ("calls.displayas", "calls.rtmpstart"):
+            with self.subTest(page=name):
+                state = pages.request({"id": name}, "state peerId = 0")["state"]
+                self.assertEqual(state["peerId"], pages.GROUP)
+                self.assertEqual(state["fromPeerId"], pages.USER)
+        self.assertEqual(pages.request({"id": "calls.recent"}, "")["state"]["peerId"], pages.USER)
+
     def test_statistics_pages_use_the_peer_from_their_section(self):
         for name, peer in (("statistics.groups", pages.GROUP), ("channel.statistics", pages.CHANNEL),
                            ("monetization.stars", pages.CHANNEL), ("monetization.withdraw", pages.CHANNEL),
