@@ -18,3 +18,8 @@ test "the hide row clears the channel" {
     tap("hide")
     expectCall("account.setPersonalChannel", args: [""])
 }
+
+test "the empty source renders its create prompt" {
+    scenario("empty")
+    expect(element("empty").frame.height > 0)
+}
