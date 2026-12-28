@@ -22,7 +22,7 @@ final class ArchiverTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         for (name, data) in files { try data.write(to: folder.appendingPathComponent(name)) }
 
-        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: .random(in: 1 ... .max), path: folder.path))
+        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: .random(in: 1 ... .max), path: folder.path, isStagingDirectory: true))
         let archiver = ArchiverContext(), finished = expectation(description: "archive")
         var progress: [Double] = [], archive: URL?
         let disposable = archiver.archive(source, startIfNeeded: true).start(next: { status in

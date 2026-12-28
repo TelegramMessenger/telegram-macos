@@ -1,10 +1,10 @@
 import AccountTestSupport
-import FeatureNavigation
 import ApiCredentials
 import AppAnalytics
 @testable import AppWiring
 @testable import AvatarEditorUI
 import ChatCore
+import ChatHistoryModel
 @testable import ChatListUI
 import ChatModeTypes
 @testable import ChatUI
@@ -431,7 +431,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAFolderIsSentAsAZipOfItsFiles() throws {
-        let folder = Self.folder.appendingPathComponent("Holiday"), texts = ["one.txt": "Море", "two.txt": String(repeating: "sun ", count: 9_000)]
+        let folder = Self.folder.appendingPathComponent("tg_temp_archive_6/Holiday"), texts = ["one.txt": "Море", "two.txt": String(repeating: "sun ", count: 9_000)]
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, text) in texts { try Data(text.utf8).write(to: folder.appendingPathComponent(name)) }
         let (file, hasFailed) = try sent("Holiday.zip", LocalFileArchiveMediaResource(randomId: 6, path: folder.path), "application/zip")
@@ -443,6 +443,7 @@ final class AccountMediaTests: XCTestCase {
         for (name, text) in texts {
             XCTAssertNotNil(bytes.range(of: Data("Holiday/\(name)".utf8)), name)
             XCTAssertNotNil(bytes.range(of: checksum(Data(text.utf8))), name)
+            XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(name)), Data(text.utf8))
         }
     }
 
@@ -472,16 +473,30 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testOnlyTheFolderThatTheAppMadeIsRemovedAndAFolderCanBeReadAgain() throws {
-        let own = Self.folder.appendingPathComponent("Own"), made = Self.folder.appendingPathComponent("tg_temp_archive_16"), resource = LocalFileArchiveMediaResource(randomId: 15, path: own.path)
+        let own = Self.folder.appendingPathComponent("tg_temp_archive_15.mp4"), made = Self.folder.appendingPathComponent("staging")
         for folder in [own, made] {
             try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
+            try Data("text".utf8).write(to: folder.appendingPathComponent("tg_temp_archive_notes.txt"))
         }
+        func attachment(_ container: MediaSenderContainer, named name: String) throws -> MediaResource {
+            let result = Self.outcome(Sender.generateMedia(for: container, account: Self.account, isSecretRelated: false))
+            let file = try XCTUnwrap(result.value?.0 as? TelegramMediaFile)
+            XCTAssertEqual(file.fileName, name)
+            if name.hasSuffix(".zip") { XCTAssertEqual(file.mimeType, "application/zip") }
+            return file.resource
+        }
+        let document = own.appendingPathComponent("tg_temp_archive_notes.txt")
+        _ = try attachment(MediaSenderContainer(path: document.path, isFile: true), named: document.lastPathComponent)
+        _ = try attachment(MediaSenderContainer(path: document.path, isFile: true, fileName: "edited.txt"), named: "edited.txt")
+        let resource = try attachment(MediaSenderContainer(path: own.path), named: "tg_temp_archive_15.mp4.zip")
         XCTAssertNotNil(read(resource).value)
         _ = Self.outcome(box.removeCachedResources([resource.id]))
         XCTAssertNotNil(read(resource).value)
-        XCTAssertNotNil(read(LocalFileArchiveMediaResource(randomId: 16, path: made.path)).value)
-        XCTAssertTrue(Self.files.fileExists(atPath: own.appendingPathComponent("file").path))
+        let staged = try XCTUnwrap(attachment(ArchiverSenderContainer(path: made.path), named: "Telegram Archive.zip") as? LocalFileArchiveMediaResource)
+        let preparation = ArchiverContext()
+        try Self.files.removeItem(at: waitForArchive(staged, in: preparation))
+        XCTAssertNotNil(read(restored(staged)).value)
+        XCTAssertTrue(Self.files.fileExists(atPath: document.path))
         XCTAssertFalse(Self.files.fileExists(atPath: made.path))
     }
 
@@ -661,13 +676,52 @@ final class AccountMediaTests: XCTestCase {
         }).value)
     }
 
-    func testAnArchiveThatWasNotTakenIsGivenAgain() throws {
-        let folder = Self.folder.appendingPathComponent("tg_temp_archive_20"), resource = LocalFileArchiveMediaResource(randomId: 20, path: folder.path)
+    private func waitForArchive(_ resource: LocalFileArchiveMediaResource, in context: ArchiverContext = archiver) throws -> URL {
+        let zip = context.archive(.resource(resource), startIfNeeded: true) |> mapToSignal { status -> Signal<URL, NoError> in
+            guard case let .done(url) = status else { return .complete() }
+            return .single(url)
+        }
+        return try XCTUnwrap(Self.outcome(zip).value)
+    }
+
+    private func replaceStagingFolder(afterPacking id: Int64) throws -> (LocalFileArchiveMediaResource, URL, URL) {
+        let folder = Self.folder.appendingPathComponent("tg_temp_archive_\(id)")
+        let resource = LocalFileArchiveMediaResource(randomId: id, path: folder.path, isStagingDirectory: true)
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
-        XCTAssertEqual(try offered(resource), try offered(resource))
+        let zip = try waitForArchive(resource)
+        try Self.files.moveItem(at: folder, to: Self.folder.appendingPathComponent("packed-\(id)"))
+        try Self.files.createDirectory(at: folder, withIntermediateDirectories: false)
+        let replacement = folder.appendingPathComponent("new")
+        try Data([42]).write(to: replacement)
+        return (resource, zip, replacement)
+    }
+
+    func testAnArchiveThatWasNotTakenIsGivenAgain() throws {
+        let (resource, zip, replacement) = try replaceStagingFolder(afterPacking: 20)
+        XCTAssertEqual(try offered(resource), zip.path)
+        XCTAssertEqual(try offered(resource), zip.path)
         archiver.remove(.resource(resource))
         XCTAssertTrue(Self.wait { temporary("tarchive-20-").isEmpty })
+        guard case .ended = read(resource) else { return XCTFail("reused the staging path after handoff") }
+        XCTAssertEqual(try Data(contentsOf: replacement), Data([42]))
+    }
+
+    private func restored(_ resource: LocalFileArchiveMediaResource) -> LocalFileArchiveMediaResource {
+        let encoder = PostboxEncoder()
+        resource.encode(encoder)
+        return LocalFileArchiveMediaResource(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset()))
+    }
+
+    func testAnArchiveThatDisappearedBeforeSendingDoesNotPackAReplacementFolder() throws {
+        let (resource, zip, replacement) = try replaceStagingFolder(afterPacking: 21)
+        try Self.files.removeItem(at: zip)
+        let restarted = ArchiverContext()
+        XCTAssertEqual(Self.outcome(restarted.fetch(.resource(restored(resource)))).value, .fail(.zipFail))
+        for _ in 0 ..< 2 {
+            guard case .ended = read(resource) else { return XCTFail("repacked the replacement folder") }
+        }
+        XCTAssertEqual(try Data(contentsOf: replacement), Data([42]))
     }
 
     func testWhatHasToBeReadableForAMomentLiesInTheTemporaryFolder() throws {
@@ -845,8 +899,7 @@ final class AccountMediaTests: XCTestCase {
             return record["size"]?.asInt
         }
         XCTAssertEqual(size(), 0)
-        let zip = archiver.archive(.resource(resource), startIfNeeded: true) |> filter { if case .done = $0 { return true } else { return false } }
-        XCTAssertNotNil(Self.outcome(zip).value)
+        _ = try waitForArchive(resource)
         XCTAssertTrue(Self.wait(5) { (size() ?? 0) > 0 })
     }
 

@@ -211,9 +211,7 @@ public enum Sender {
                 let mimeType = resolvedMIMEType(for: container)
                 let attributes = fileAttributes(for: mimeType, path: path, isMedia: isMedia, inCollage: isCollage, fileName: container.fileName)
                 let resource: TelegramMediaResource
-                if path.isDirectory {
-                    resource = LocalFileArchiveMediaResource(randomId: randomId, path: path)
-                } else if PendingVideoRenders.shared.info(for: path) != nil {
+                if PendingVideoRenders.shared.info(for: path) != nil {
                     resource = LocalFileVideoMediaResource(randomId: randomId, path: path)
                 } else {
                     resource = LocalFileReferenceMediaResource(localFilePath: source, randomId: randomId, size: fileSize(source))
@@ -231,7 +229,12 @@ public enum Sender {
             }
 
             let media: Media
-            if container.isFile {
+            if path.isDirectory {
+                let staging = container is ArchiverSenderContainer
+                let resource = LocalFileArchiveMediaResource(randomId: randomId, path: path, isStagingDirectory: staging)
+                let name = staging ? "Telegram Archive" : (container.fileName ?? path.nsstring.lastPathComponent)
+                media = file(mimeType: "application/zip", resource: resource, previews: [], attributes: [.FileName(fileName: name + ".zip")])
+            } else if container.isFile {
                 media = fileMedia(isMedia: false)
             } else {
                 let mimeType = MIMEType(path)
@@ -340,11 +343,7 @@ public enum Sender {
             attrs.append(TelegramMediaFileAttribute.FileName(fileName: name))
             if mime == "image/webp", !isMedia, !inCollage, data.count < 2 * 1024 * 1024, size.width * size.height <= 2560 * 2560 { attrs.append(.Sticker(displayText: "", packReference: nil, maskData: nil)) }
         } else {
-            var displayName = name.contains("tg_temp_archive_") ? "Telegram Archive" : name
-            if path.isDirectory {
-                displayName += ".zip"
-            }
-            attrs.append(.FileName(fileName: displayName))
+            attrs.append(.FileName(fileName: name))
         }
         return attrs
     }
