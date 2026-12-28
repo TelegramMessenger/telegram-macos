@@ -1476,9 +1476,9 @@ public enum StoryViewerLoomLibrary {
             chatSession.toggleSendAs = { [weak interactions = self.interactions] peerId in
                 interactions?.presentation.mediaCall?.call?.setDefaultSendAs(peerId)
             }
-            chatSession.sendAppFile = { [weak self] file, _, _, _, _, _, _ in self?.handleSendStoryFile(file: file, inheritedContext: nil, stickerRequest: nil) }
-            chatSession.sendAppFileWithContext = { [weak self] file, _, _, _, _, _, _, _, inheritedContext in
-                self?.handleSendStoryFile(file: file, inheritedContext: inheritedContext, stickerRequest: nil)
+            chatSession.sendAppFile = { [weak self] file, silent, _, _, _, _, _ in self?.handleSendStoryFile(file: file, silent: silent, inheritedContext: nil, stickerRequest: nil) }
+            chatSession.sendAppFileWithContext = { [weak self] file, silent, _, _, _, _, _, _, inheritedContext in
+                self?.handleSendStoryFile(file: file, silent: silent, inheritedContext: inheritedContext, stickerRequest: nil)
             }
             chatSession.sendCreatedStickerWithAnalytics = { [weak self] file, inheritedContext, stickerRequest in
                 guard let self else { stickerRequest?.end(); return }
@@ -2113,7 +2113,7 @@ public enum StoryViewerLoomLibrary {
             }, onOpenConfirmation: onOpenConfirmation, onCancelConfirmation: onCancelConfirmation, onEnd: onEnd)
         }
 
-        private func handleSendStoryFile(file: TelegramMediaFile, inheritedContext: AnalyticsContext?, stickerRequest: AnalyticsStickerSendRequest?) {
+        private func handleSendStoryFile(file: TelegramMediaFile, silent: Bool = false, inheritedContext: AnalyticsContext?, stickerRequest: AnalyticsStickerSendRequest?) {
             guard !closed, let peerId = interactions.presentation.entryId, let id = interactions.presentation.storyId else {
                 stickerRequest?.end()
                 return
@@ -2131,8 +2131,8 @@ public enum StoryViewerLoomLibrary {
                            onOpenConfirmation: { stickerRequest?.step(.openConfirmation) },
                            onCancelConfirmation: { stickerRequest?.step(.cancelConfirmation); stickerRequest?.cancel() },
                            onEnd: { stickerRequest?.end() }) { origin, finish in
-                let submission = stickerRequest?.commit(scheduled: false, silent: false)
-                _ = origin.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), sendPaidMessageStars: slice?.additionalPeerData.paidMessage, observedResult: { expectedCount, ids in
+                let submission = stickerRequest?.commit(scheduled: false, silent: silent)
+                _ = origin.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), silent: silent, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, observedResult: { expectedCount, ids in
                     submission?.complete {
                         guard expectedCount == 1, ids.count == 1 else { return nil }
                         return ids[0] != nil ? .accepted : .terminalFailure(.enqueueRejected)
