@@ -42,6 +42,24 @@ final class ContextWiringTests: WiringTestCase {
         waitUntil("The banner is freed") { banner == nil }
     }
 
+    func testARunningExportAsksBeforeItIsStopped() throws {
+        let context = try account(), ask = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = ask }
+        var left: [Int] = [], replies: [(Value) -> Void] = []
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
+        XCTAssertFalse(context.sharedContext.asksBeforeStoppingExport(in: window) { left.append(0) }, "nothing runs")
+        startChatExport(context: context, peerId: context.peerId, peerTitle: "", settings: ChatExportSettings(mediaTypes: [], sizeLimit: 0, path: try folder().path, encrypted: false))
+        let page = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
+        page.screen.handle("primary", [])
+        XCTAssertTrue(replies.count == 1 && runningExport.session != nil, "Cancel asks")
+        replies[0](["button": "cancel"])
+        for index in 1...2 { XCTAssertTrue(context.sharedContext.asksBeforeStoppingExport(in: window) { left.append(index) }) }
+        XCTAssertTrue(replies.count == 2 && left.isEmpty && runningExport.session != nil, "one question at a time")
+        replies[1](["button": "ok"])
+        XCTAssertTrue(left == [2] && runningExport.session == nil)
+        XCTAssertFalse(navigation.hasHeader(.additional))
+    }
+
     func testAHiddenChatLeavesTheRecentOnesUntilItIsShownAgain() throws {
         let context = try account()
         var listed: [PeerId] = []

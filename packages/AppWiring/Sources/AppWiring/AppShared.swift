@@ -141,6 +141,8 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         showExportBanner(in: context)
     }
 
+    public func asksBeforeStoppingExport(in window: PlatformWindow, then leave: @escaping () -> Void) -> Bool { ChatExportUI.asksBeforeStoppingExport(in: window, then: leave) }
+
     public func joinConference(_ context: any AccountContextProtocol, _ info: GroupCallInfo, _ reference: InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError> {
         requestOrJoinConferenceCall(context: context, initialInfo: info, reference: reference) |> map { $0 }
     }

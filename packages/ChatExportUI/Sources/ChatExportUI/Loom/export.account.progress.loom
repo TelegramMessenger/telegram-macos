@@ -37,7 +37,9 @@ on change(name) {
 }
 
 on primary() {
-    if !closed {
+    if data.phase != "completed" && data.phase != "failed" {
+        ui.publish("stop")
+    } else if !closed {
         closed = true
         ui.publish("cancel")
         ui.done()
