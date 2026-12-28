@@ -319,7 +319,7 @@ extension ChatHistoryMediaModeTests {
         for isAbove in [true, false] {
             let (chat, requests) = try openLink()
             XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
-            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(!isAbove) } }
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(!isAbove).withUpdatedLargeMedia(true) } }
             chat.chat.chatInteraction.sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == (isAbove ? 1 : 0) }, "\(isAbove)")
         }
