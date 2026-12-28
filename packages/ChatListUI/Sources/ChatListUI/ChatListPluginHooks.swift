@@ -60,9 +60,20 @@ extension ChatListSession {
 
 final class ChatListPluginBadges {
     private var badges: [String: LoomView] = [:]
+    private var updateScheduled = false
 
     deinit {
         for badge in badges.values { badge.removeFromSuperview() }
+    }
+
+    func scheduleUpdate(in body: ChatListLoomBody, context: any AccountContextProtocol) {
+        guard !updateScheduled else { return }
+        updateScheduled = true
+        DispatchQueue.main.async { [weak self, weak body] in
+            guard let self, let body else { return }
+            self.updateScheduled = false
+            self.update(in: body, context: context)
+        }
     }
 
     func update(in body: ChatListLoomBody, context: any AccountContextProtocol) {
