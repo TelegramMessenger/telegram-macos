@@ -149,6 +149,22 @@ class LinuxLibraryTests(unittest.TestCase):
         self.assertFalse(package.system_library("/usr/lib/libc.so.6"))
         self.assertFalse(package.system_library("libswiftCore.so"))
 
+    def test_launcher_uses_only_the_main_programs_multiarch_directories(self):
+        for interpreter, folders in (
+            ("/lib64/ld-linux-x86-64.so.2", ["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu"]),
+            ("/lib/ld-linux-aarch64.so.1", ["/lib/aarch64-linux-gnu", "/usr/lib/aarch64-linux-gnu"]),
+            ("/lib/ld-linux-other.so.1", []),
+        ):
+            with self.subTest(interpreter=interpreter), tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
+                output = Path(scratch)
+                run.side_effect = [
+                    subprocess.CompletedProcess([], 0, f"{interpreter} (0x1234)\n"),
+                    subprocess.CompletedProcess([], 0, "/lib64/ld-linux-x86-64.so.2 => /usr/lib/ld-linux-x86-64.so.2 (0x1234)\n"),
+                ]
+                package.collect_libraries(output, ["App", "Helper"], [])
+                line = next(line for line in (output / "Telegram").read_text().splitlines() if line.startswith("for folder in "))
+                self.assertEqual(line.removeprefix("for folder in ").removesuffix("; do").split(), ["/lib", "/usr/lib", "/lib64", "/usr/lib64", *folders])
+
     def test_library_paths_with_spaces_are_preserved(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run, patch("shutil.copy2") as copy:
             output = Path(scratch)
