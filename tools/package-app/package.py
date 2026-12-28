@@ -107,7 +107,7 @@ forget() {
         /^[[:blank:]]*\[(Default Applications|Added Associations)\][[:space:]]*$/!{x;b;}
         x
         :remove
-        s/([=;])[[:blank:]]*'"$id"'[[:blank:]]*(;|$)/\1/
+        s/([=;])[[:blank:]]*'"$id"'[[:blank:]]*(;|([[:space:]]*)$)/\1\3/
         t changed
         b
         :changed
