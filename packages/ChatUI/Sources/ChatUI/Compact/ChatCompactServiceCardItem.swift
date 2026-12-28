@@ -55,7 +55,7 @@ extension ChatLoomDrawnCard {
     }
 }
 
-class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactActionRow {
+class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactPassiveRow {
     let firstMessage: Message?
     let historyChannelCommentButton: Bool?
     let header: ChatServicePayloads.SuggestpostHeader?
@@ -126,13 +126,5 @@ class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactActionRow {
     override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
-    }
-
-    func allowsEdit(_ message: Message) -> Bool { false }
-    func allowsForward(_ message: Message) -> Bool { false }
-    func reactAction() -> Bool { false }
-
-    var historyRowActions: ChatHistoryRowActions {
-        compactActions(sending: false, isFailed: false, resend: { _ in })
     }
 }

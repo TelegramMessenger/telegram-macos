@@ -387,14 +387,17 @@ extension ChatHistoryMediaModeTests {
 
     func testPhoneDraftWaitsForAnOpenArticle() throws {
         let chat = try openAnna(), interaction = chat.chat.chatInteraction
+        XCTAssertEqual(chat.chat.arrowKeyAction(forward: true), .invoked)
         interaction.setRichTextDraft(InstantPage(blocks: [.paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil), persist: false)
         addTeardownBlock { interaction.setRichTextDraft(nil, persist: false) }
         chat.pause()
         chat.phone(draft("from the phone", at: now))
         chat.click(showing: "")
         XCTAssertEqual(chat.stored()?.text, "from the phone")
+        XCTAssertEqual([chat.chat.arrowKeyAction(forward: true), chat.chat.editOrScrollHistory(command: false)], [.rejected, .rejected])
         interaction.setRichTextDraft(nil, persist: false)
         chat.click(showing: "from the phone")
+        XCTAssertEqual(chat.chat.arrowKeyAction(forward: true), .rejected)
     }
 
     func testMovedCursorAndPinsLeaveAPhoneDraftUntouched() throws {
