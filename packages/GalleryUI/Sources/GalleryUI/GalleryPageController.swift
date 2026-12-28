@@ -207,7 +207,7 @@ public final class GalleryPageController: PageStripSource {
     private var navigationInstalled = false
     private var hasInited = false
     fileprivate let interactions: GalleryInteractions
-    private var isClosing = false
+    private(set) var isClosing = false
     private var afterTransaction: (() -> Void)? = nil
     private var currentPage: GMagnifyView?
     private var morph: LoomEmbeddedScreen?

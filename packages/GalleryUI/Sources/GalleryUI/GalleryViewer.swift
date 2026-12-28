@@ -219,6 +219,7 @@ public class GalleryViewer {
     private let readyDispose = MetaDisposable()
     let isReached = ValuePromise(true)
     private weak var startPhoto: MGalleryItem?
+    private var mainPhotos: [Int: MGalleryItem] = [:]
     private var stickerRequest: (item: MGalleryItem, task: MetaDisposable)?
     private let operationDisposable = MetaDisposable()
     private let saveDisposable = MetaDisposable()
@@ -792,20 +793,46 @@ public class GalleryViewer {
         }
     }
 
-    private func updateMainPhoto(_ item: MGalleryItem?) {
+    func updateMainPhoto(_ item: MGalleryItem?) {
         guard let item, let index = pager.index(for: item),
               case let .photo(_, _, _, reference?, _, _, _, _, _) = item.entry else { return }
-        _ = context.engine.accountData.updatePeerPhotoExisting(reference: reference).start()
+        let turn = (mainPhotos.keys.max() ?? 0) + 1
+        mainPhotos[turn] = item
         _ = pager.merge(with: (deleted: [index], inserted: [(0, item)], updated: []))
         pager.selectedIndex.set(0)
+        whenRefused(context.engine.accountData.updatePeerPhotoExisting(reference: reference) |> map { _ in }) { viewer in
+            viewer.mainPhotos[turn] = nil
+            if viewer.pager.index(for: item) != nil { viewer.putBack(item) }
+        }
     }
 
-    private func deletePhoto(_ item: MGalleryItem?) {
+    private func whenRefused(_ request: Signal<Void, NoError>, undo: @escaping (GalleryViewer) -> Void) {
+        var isDone = false
+        _ = (request |> deliverOnMainQueue).start(next: { isDone = true }, completed: { [weak self, weak context = self.context] in
+            guard !isDone, let context else { return }
+            let viewer = self.flatMap { $0.pager.isClosing ? nil : $0 }
+            viewer.map(undo)
+            LoomAppUI.info(L.unscoped.unknownError, for: viewer?.window ?? context.window)
+        })
+    }
+
+    private func putBack(_ item: MGalleryItem) {
+        func place(_ item: MGalleryItem) -> Int {
+            guard case let .photo(index, _, _, _, _, _, _, _, _) = item.entry else { return 0 }
+            return mainPhotos.filter { $0.value === item }.keys.max().map { -$0 } ?? index
+        }
+        let others = pager.items.filter { $0.stableId != item.stableId }
+        let index = others.firstIndex { place($0) > place(item) } ?? others.count
+        _ = pager.merge(with: (deleted: pager.index(for: item).map { [$0] } ?? [], inserted: [(index, item)], updated: []))
+        pager.selectedIndex.set(pager.currentIndex)
+    }
+
+    func deletePhoto(_ item: MGalleryItem?) {
         guard let item, let index = pager.index(for: item), case let .photo(_, _, photo, reference, _, _, _, _, _) = item.entry else { return }
         if pager.merge(with: (deleted: [index], inserted: [], updated: [])) { close() }
         pager.selectedIndex.set(index)
         let ids = [photo.representations.last, context.myPeer?.largeProfileImage].map { ($0?.resource as? CloudPeerPhotoSizeMediaResource)?.photoId }
-        _ = context.engine.accountData.removeAccountPhoto(reference: ids[0] ?? photo.imageId.id == ids[1] ? nil : reference).start()
+        whenRefused(context.engine.accountData.removeAccountPhoto(reference: ids[0] ?? photo.imageId.id == ids[1] ? nil : reference)) { $0.putBack(item) }
     }
 
     public func showContextMenu(event: PlatformInputEvent, for view: PlatformHost) {
