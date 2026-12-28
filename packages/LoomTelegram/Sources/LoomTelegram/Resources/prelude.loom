@@ -188,12 +188,12 @@ component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail 
     }.frame(height: height).fillWidth()
 }
 component LinkRow(title, id, value = "") {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowValue(text: value); RowNext() }
+    Row(id: id) { RowTitle(text: title).padding(top: 5, bottom: 6); Spacer(); RowValue(text: value); RowNext() }
 }
 component SelectorRow(title, value, id, arrow = true, enabled = true, pending = false) {
     PressRow {
         HStack(spacing: 0) {
-            RowTitle(text: title, enabled: enabled); Spacer()
+            RowTitle(text: title, enabled: enabled).padding(top: 5, bottom: 6); Spacer()
             if pending {
                 RowTrailing(pending: true) { if arrow { RowValue(text: value); RowNext().opacity(enabled ? 1 : 0.7) } else { RowValue(text: value).offset(y: 1) } }
             } else if arrow { RowValue(text: value); RowNext().opacity(enabled ? 1 : 0.7) } else { RowValue(text: value).offset(y: 1) }
@@ -201,7 +201,7 @@ component SelectorRow(title, value, id, arrow = true, enabled = true, pending = 
     }.disabled(!enabled).tapOnPress().onTap { if enabled { emit("select", id) } else { emit("disabled", id) } }.onMenu { if enabled { emit("menu", id) } }.busy(pending).id(id)
 }
 component ActionRow(title, id, color = "accent", enabled = true, pending = false) {
-    Row(id: id, enabled: enabled) { RowTitle(text: title, color: color, enabled: enabled); Spacer(); if pending { RowSpinner() } }.busy(pending)
+    Row(id: id, enabled: enabled) { RowTitle(text: title, color: color, enabled: enabled).padding(top: 5, bottom: 6); Spacer(); if pending { RowSpinner() } }.busy(pending)
 }
 type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, multiline: bool?, event: string?, loading: bool?, pending: bool? }
 type PageSection { id: string?, header: string?, footer: string?, rows: [PageRow]?, hidden: bool?, gap: number?, trailing: number?, tight: bool?, table: bool?, inset: number?, error: string?, bold: bool?, footerId: string?, footerColor: string?, plain: bool? }
@@ -262,7 +262,7 @@ component KitRow(r) {
     } else if r.kind == "link" {
         if r.event == nil { LinkRow(title: r.title, id: r.id, value: r.value ?? "") } else { LinkRow(title: r.title, id: r.id, value: r.value ?? "").onTap { if r.event == "select" { emit("select", r.id) } else if r.event == "toggle" { emit("toggle", r.id) } else { emit("open", r.id) } } }
     } else if r.kind == "value" {
-        if r.event == nil { Row(id: r.id) { RowTitle(text: r.title); Spacer(); RowValue(text: r.value ?? "").lineLimit(1).padding(leading: 16); if r.arrow ?? true { RowNext() } } } else { Row(id: r.id) { RowTitle(text: r.title); Spacer(); RowValue(text: r.value ?? "").lineLimit(1).padding(leading: 16); if r.arrow ?? true { RowNext() } }.onTap { if r.event == "select" { emit("select", r.id) } else if r.event == "toggle" { emit("toggle", r.id) } else { emit("open", r.id) } } }
+        if r.event == nil { Row(id: r.id) { RowTitle(text: r.title).padding(top: 5, bottom: 6); Spacer(); RowValue(text: r.value ?? "").lineLimit(1).padding(leading: 16); if r.arrow ?? true { RowNext() } } } else { Row(id: r.id) { RowTitle(text: r.title).padding(top: 5, bottom: 6); Spacer(); RowValue(text: r.value ?? "").lineLimit(1).padding(leading: 16); if r.arrow ?? true { RowNext() } }.onTap { if r.event == "select" { emit("select", r.id) } else if r.event == "toggle" { emit("toggle", r.id) } else { emit("open", r.id) } } }
     } else if r.kind == "selector" {
         SelectorRow(title: r.title, value: r.value ?? "", id: r.id, arrow: r.arrow ?? true, enabled: r.enabled ?? true, pending: r.pending ?? false)
     } else if r.kind == "action" {
@@ -276,11 +276,11 @@ component KitRow(r) {
     }
 }
 component KitStateAction(title, id, color, enabled, loading, arrow, pending = false) {
-    Row(id: id, enabled: enabled) { RowTitle(text: title, color: color, enabled: enabled); Spacer(); if loading { RowLoading() } if arrow { RowTrailing(pending: pending) { RowNext() } } else if pending { RowSpinner() } }.busy(pending)
+    Row(id: id, enabled: enabled) { RowTitle(text: title, color: color, enabled: enabled).padding(top: 5, bottom: 6); Spacer(); if loading { RowLoading() } if arrow { RowTrailing(pending: pending) { RowNext() } } else if pending { RowSpinner() } }.busy(pending)
 }
 component KitPendingValue(r, value, arrow, link) {
     let pending = r.pending == true
-    Row(id: r.id) { RowTitle(text: r.title); Spacer(); RowTrailing(pending: pending) { if link { RowValue(text: value) } else { RowValue(text: value).lineLimit(1).padding(leading: 16) } if arrow { RowNext() } } }.busy(pending)
+    Row(id: r.id) { RowTitle(text: r.title).padding(top: 5, bottom: 6); Spacer(); RowTrailing(pending: pending) { if link { RowValue(text: value) } else { RowValue(text: value).lineLimit(1).padding(leading: 16) } if arrow { RowNext() } } }.busy(pending)
         .onTap { if r.event == "select" { emit("select", r.id) } else if r.event == "toggle" { emit("toggle", r.id) } else { emit("open", r.id) } }
 }
 component KitPendingCheck(r) {
@@ -532,7 +532,7 @@ component ListRows(items, key = "id", separators = false) {
 component ListRow(item) {
     Row(id: item.id) {
         if item.icon != nil { RowIcon(name: item.icon) }
-        RowTitle(text: item.title)
+        RowTitle(text: item.title).padding(top: 5, bottom: 6)
         Spacer()
         if item.value != nil { RowValue(text: item.value) }
         if item.check != nil { RowCheck(on: item.check) }
@@ -2268,7 +2268,7 @@ component ChoiceContentRow(id, on, height = nil, enabled = true, multiple = fals
 }
 component ChoiceRow(id, title, on, enabled = true, multiple = false, pending = nil, locked = false, mark = "") {
     Row(id: id, enabled: enabled) {
-        RowTitle(text: title, enabled: enabled); Spacer()
+        RowTitle(text: title, enabled: enabled).padding(top: 5, bottom: 6); Spacer()
         if locked { Icon(name: "icon.premiumLockGray").padding(trailing: 10) }
         if mark != "" { if on { Icon(name: mark) } }
         else if pending == nil { RowCheck(on: on) } else { RowTrailing(pending: pending == true) { RowCheck(on: on) } }
