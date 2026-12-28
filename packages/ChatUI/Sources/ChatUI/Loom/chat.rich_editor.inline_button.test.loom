@@ -78,3 +78,12 @@ test "a changed label, link or style counts as unsaved, the button it opened wit
     handle("open", args: ["style.danger"])
     expect(!hasDraft())
 }
+
+test "every action shows only its own field, and the explanation of a fixed action stands below it" {
+    expect(element("url").exists && !element("user").exists && !element("actionNote").exists)
+    set(actionKind: "userProfile")
+    expect(!element("url").exists && element("user").exists && !element("actionNote").exists)
+    set(actionKind: "disabled")
+    expect(!element("url").exists && !element("user").exists)
+    expect(element("label").frame.y < element("action").frame.y && element("action").frame.y < element("actionNote").frame.y)
+}
