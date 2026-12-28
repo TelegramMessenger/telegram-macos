@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::borrow::Cow;
 use telegram_characters::{canonical, cluster_end, extends_the_last};
 use telegram_host_names::to_ascii;
 
@@ -195,7 +196,10 @@ fn file_path_url(path: &str, is_directory: bool) -> String {
     url
 }
 
-fn percent_decoded(text: &str) -> Option<String> {
+fn percent_decoded(text: &str) -> Option<Cow<'_, str>> {
+    if !text.contains('%') {
+        return Some(Cow::Borrowed(text));
+    }
     let mut bytes = text.bytes();
     let mut decoded = Vec::with_capacity(text.len());
     let digit = |byte: u8| char::from(byte).to_digit(16);
@@ -214,7 +218,7 @@ fn percent_decoded(text: &str) -> Option<String> {
             _ => return None,
         }
     }
-    Some(out)
+    Some(Cow::Owned(out))
 }
 
 fn has(text: &str, part: &str) -> bool {
