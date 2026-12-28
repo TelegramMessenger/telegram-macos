@@ -30,9 +30,8 @@ final class StartUpdatesTests: XCTestCase {
     }
 
     func testABuildWithoutAFeedOpensTheSiteForTheDownload() {
-        let previous = Platform.current, workspace = StartNotificationsTests.LockedWorkspace(), window = PortableWindow(size: CGSize(width: 1, height: 1)), updates = StartUpdates([:]) {}
-        Platform.install(Platform.headless(workspace: workspace))
-        defer { Platform.install(previous) }
+        let workspace = StartNotificationsTests.LockedWorkspace(), window = PortableWindow(size: CGSize(width: 1, height: 1)), updates = StartUpdates([:]) {}
+        install(Platform.headless(workspace: workspace))
         installLinks(AppLinks(window: { window }))
         updates.perform(.checkUpdate)
         XCTAssertEqual(workspace.opened, [])

@@ -5,7 +5,7 @@ import struct
 import subprocess
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description="Compare the Rust crate with the Swift code on the same inputs, byte for byte.")
+parser = argparse.ArgumentParser(description="Compare the Rust crate with the Swift code on the same inputs, byte for byte. Requires Git history through abe8be161.")
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="number of random inputs")
 parser.add_argument("--seed", type=int, default=1)
@@ -13,12 +13,12 @@ args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-core = crate.parents[1] / "packages/AssistantStudio/Sources/StudioCore"
+core = "abe8be161dc45d21a405f7cf8e652b3e75714224:packages/AssistantStudio/Sources/StudioCore/"
 rng = random.Random(args.seed)
 
 
 def function(file, head):
-    text = (core / file).read_text(encoding="utf-8")
+    text = subprocess.check_output(["git", "show", core + file], cwd=crate, encoding="utf-8")
     start = text.index(head)
     indent = text[text.rindex("\n", 0, start) + 1: start]
     return text[start: text.index("\n" + indent + "}", start) + len(indent) + 2]

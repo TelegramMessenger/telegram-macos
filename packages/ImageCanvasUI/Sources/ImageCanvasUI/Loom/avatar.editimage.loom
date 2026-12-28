@@ -17,6 +17,7 @@ requires account
 
 import ui
 import imageCanvas
+import keyNames from "telegram:names"
 
 state avatar = false
 state story = false
@@ -275,11 +276,11 @@ component EditorDone() {
 
 component EditorTools() {
     CanvasGlassBar {
-        ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: keyLabel("⌘R"))
+        ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: keyNames.keyHint("⌘R"))
             .onTap { emit("rotate") }
         ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
             .onTap { emit("flip") }
-        ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: keyLabel("⌘D"))
+        ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: keyNames.keyHint("⌘D"))
             .onTap { emit("draw") }
         ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: hasDimensions(), help: "")
             .onTap { emit("tapDimensions") }

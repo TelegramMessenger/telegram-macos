@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs TelegramReadArguments of the app and this crate on the same calls and compares the answers.
+"""Compare calls with the Swift TelegramReadArguments. Requires abe8be161 in local Git history.
 
 python3 compare.py [--cases 500000] [--seed 1] [--bench] [--record]
 """
@@ -14,7 +14,7 @@ import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCES = HERE.parents[1] / "packages/LoomTelegramAPI/Sources/LoomTelegramAPI"
+SOURCES = "abe8be161dc45d21a405f7cf8e652b3e75714224:packages/LoomTelegramAPI/Sources/LoomTelegramAPI/"
 KINDS = re.search(r"kinds!\(([^)]*)\)", (HERE / "src/lib.rs").read_text(encoding="utf-8"))[1].split()
 
 STUBS = r'''import Foundation
@@ -133,10 +133,14 @@ while let line = readLine() {
 '''
 
 
+def source(name):
+    return subprocess.check_output(["git", "show", SOURCES + name], cwd=HERE, encoding="utf-8")
+
+
 def swift_source():
-    arguments = (SOURCES / "TelegramReadArguments.swift").read_text(encoding="utf-8")
+    arguments = source("TelegramReadArguments.swift")
     arguments = re.sub(r"^import .*$", "", arguments, flags=re.M)
-    events = (SOURCES / "TelegramEventStreams.swift").read_text(encoding="utf-8")
+    events = source("TelegramEventStreams.swift")
     sets = re.findall(r"^    public static let (?:messageFilters|callScopes): Set<String> = \[[^\]]*\]$", events, re.M)
     names = ", ".join("." + kind[0].lower() + kind[1:] for kind in KINDS)
     return "\n".join([STUBS, arguments, "public struct TelegramEventFilter {", *sets, "}",

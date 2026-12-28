@@ -3,9 +3,10 @@ import os
 import random
 import struct
 import subprocess
+import tempfile
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description="Give the Swift estimator and the Rust crate the same passcodes and compare level and bits.")
+parser = argparse.ArgumentParser(description="Give the Swift estimator and the Rust crate the same passcodes and compare level and bits. Requires Git history through abe8be161.")
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=200_000, help="generated texts besides the fixed ones and every single letter")
 parser.add_argument("--seed", type=int, default=1)
@@ -14,7 +15,7 @@ args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-source = crate.parents[1] / "packages/FeatureScreensUI/Sources/FeatureScreensUI/Portable/PasscodeStrengthEstimate.swift"
+reference = "abe8be161dc45d21a405f7cf8e652b3e75714224:packages/FeatureScreensUI/Sources/FeatureScreensUI/Portable/PasscodeStrengthEstimate.swift"
 driver = out / "main.swift"
 driver.write_text(r"""import Foundation
 
@@ -30,7 +31,10 @@ while cursor < input.count {
 FileHandle.standardOutput.write(Data(output))
 """, encoding="utf-8")
 swift_program = out / "swift-reference"
-subprocess.run([os.environ.get("SWIFTC", "swiftc"), "-O", "-module-cache-path", out / "modules", source, driver, "-o", swift_program], check=True, cwd=out)
+with tempfile.TemporaryDirectory() as folder:
+    source = Path(folder) / "PasscodeStrengthEstimate.swift"
+    source.write_bytes(subprocess.check_output(["git", "show", reference], cwd=crate))
+    subprocess.run([os.environ.get("SWIFTC", "swiftc"), "-O", "-module-cache-path", out / "modules", source, driver, "-o", swift_program], check=True, cwd=out)
 env = dict(os.environ, CARGO_TARGET_DIR=str(out / "target"), RUSTFLAGS="-C overflow-checks=on")
 subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
 rust_program = out / "target/release/examples/compare"

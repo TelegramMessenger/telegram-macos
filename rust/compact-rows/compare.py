@@ -178,22 +178,21 @@ def main(folder):
     source, swift = folder / "main.swift", folder / "swift"
     source.write_text(SOURCE)
     subprocess.run(["swiftc", "-O", source, "-o", swift], check=True)
-    subprocess.run(["cargo", "build", "--release", "--example", "compare", "-p", "telegram-compact-rows"], cwd=HERE, check=True)
-    rust = HERE.parent / "target/release/examples/compare"
+    rust = ["cargo", "run", "--quiet", "--release", "--example", "compare", "--"]
     if "--bench" in sys.argv:
-        for program in [swift, rust]:
-            subprocess.run([program, "bench"], check=True)
+        for program in ([swift], rust):
+            subprocess.run([*program, "bench"], cwd=HERE, check=True)
         return
     inputs = folder / "inputs"
     count = 200000
     with inputs.open("w") as f:
         f.writelines(cases(count))
-    for program in [swift, rust]:
-        with inputs.open() as f, (folder / program.name).with_suffix(".txt").open("w") as out:
-            subprocess.run([program], stdin=f, stdout=out, check=True)
+    for program, output in [([swift], "swift.txt"), (rust, "rust.txt")]:
+        with inputs.open() as f, (folder / output).open("w") as out:
+            subprocess.run(program, cwd=HERE, stdin=f, stdout=out, check=True)
     differences = 0
     recorded = []
-    with inputs.open() as f, (folder / "swift.txt").open() as s, (folder / "compare.txt").open() as r:
+    with inputs.open() as f, (folder / "swift.txt").open() as s, (folder / "rust.txt").open() as r:
         for i, (case, expected, actual) in enumerate(zip(f, s, r, strict=True)):
             if expected != actual:
                 differences += 1

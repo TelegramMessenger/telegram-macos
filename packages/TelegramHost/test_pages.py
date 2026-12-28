@@ -813,6 +813,17 @@ final class Host {
         self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
         self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
 
+    def test_voice_chat_pages_share_the_sample_group(self):
+        invitation = pages.request({"id": "calls.joinvoicechat"}, 'state peerId = ""\nstate peer = nil from peers.peer(peerId)')
+        self.assertEqual(invitation["peer"], pages.GROUP)
+        self.assertEqual(invitation["state"]["peerId"], pages.GROUP)
+        for name in ("calls.displayas", "calls.rtmpstart"):
+            with self.subTest(page=name):
+                state = pages.request({"id": name}, "state peerId = 0")["state"]
+                self.assertEqual(state["peerId"], pages.GROUP)
+                self.assertEqual(state["fromPeerId"], pages.USER)
+        self.assertEqual(pages.request({"id": "calls.recent"}, "")["state"]["peerId"], pages.USER)
+
     def test_statistics_pages_use_the_peer_from_their_section(self):
         for name, peer in (("statistics.groups", pages.GROUP), ("channel.statistics", pages.CHANNEL),
                            ("monetization.stars", pages.CHANNEL), ("monetization.withdraw", pages.CHANNEL),
@@ -838,6 +849,20 @@ final class Host {
         self.assertEqual(plain["state"]["peerId"], pages.USER)
         self.assertNotIn("postId", plain["state"])
         self.assertNotIn("venue", plain["state"])
+
+    def test_poll_results_uses_the_voted_poll_in_message_lab(self):
+        poll = pages.request({"id": "poll.results", "requires": ["account"]}, 'state peerId = ""\nstate messageId = 0')
+        self.assertEqual(poll["state"]["peerId"], (1 << 32) + 7770300)
+        self.assertEqual(poll["state"]["messageId"], 11)
+        receipt = pages.request({"id": "payments.receipt"}, "state messageId = 0")
+        self.assertNotIn("messageId", receipt["state"])
+        with patch.dict(pages.os.environ, {"TG_OFFLINE_SEED_MESSAGES": "0"}), patch.object(pages.subprocess, "Popen") as launch:
+            launch.return_value.stderr = []
+            for batch, expected in (([receipt, poll], "1"), ([receipt], "0")):
+                program = pages.Program("Telegram", "day", batch, 30)
+                with patch.object(program, "follow", return_value=0):
+                    program.start(batch)
+                self.assertEqual(launch.call_args.kwargs["env"]["TG_OFFLINE_SEED_MESSAGES"], expected)
 
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
@@ -871,10 +896,20 @@ final class Host {
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
 
+    def test_failed_invitation_has_a_channel_and_a_recipient(self):
+        header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}
+        state = pages.request(header, 'state peerId = ""\nstate ids = []')["state"]
+        self.assertEqual(state["peerId"], pages.CHANNEL)
+        self.assertEqual(state["ids"], [pages.USER])
+
     def test_other_invite_pages_and_admin_inputs_keep_their_samples(self):
-        self.assertEqual(pages.request({"id": "invite.privacyLimited"}, "")["state"]["peerId"], pages.USER)
+        preview = pages.request({"id": "invite.joinPreview"}, "")["state"]
+        self.assertEqual(preview["peerId"], pages.USER)
+        self.assertNotIn("ids", preview)
         header = {"id": "channel.admin", "requires": ["account", "peerId", "adminId"]}
-        self.assertEqual(pages.request(header, "")["state"]["adminId"], pages.USER)
+        admin = pages.request(header, "")["state"]
+        self.assertEqual(admin["adminId"], pages.USER)
+        self.assertNotIn("ids", admin)
 
     def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
         sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")

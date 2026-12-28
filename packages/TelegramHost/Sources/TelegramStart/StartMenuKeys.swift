@@ -2,10 +2,11 @@ import InAppSettings
 import LoomSignalBridge
 import PlatformServices
 import Strings
+import TelegramUtils
 
 enum StartMenuKeys {
     static var usual: [KeyboardKey: () -> Void] {
-        var keys: [KeyboardKey: () -> Void] = [.Q: { Platform.current.application.terminate() }, .M: { Platform.current.application.hide() }]
+        var keys: [KeyboardKey: () -> Void] = [.Q: AppQuit.quit, .M: { Platform.current.application.hide() }]
         #if os(macOS)
         keys[.H] = keys[.M]
         #endif

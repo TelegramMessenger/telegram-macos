@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 import launcher
 import measure
@@ -23,6 +24,7 @@ class Row:
     video: bool = False
     x: float = 0
     width: float = 0
+    style: Optional[str] = None
 
 
 @dataclass
@@ -37,12 +39,29 @@ class Frame:
     pixels: bytes = b""
     bounds: tuple = ()
     gesture: str = ""
+    offset: Optional[float] = None
 
 
 def difference(a, b):
     if not a or not b or len(a) != len(b):
         return 0
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+def visible_gap(a, b, c, n):
+    before, after = a.rows[n], c.rows[n]
+    if None in (a.offset, b.offset, c.offset):
+        return min(before.y, after.y) > 0 and max(before.y, after.y) + before.height < b.height and abs(before.y - after.y) < 4
+    if not (0 < before.y < a.height - before.height and 0 < after.y < c.height - after.height):
+        return False
+    top_from_bottom = a.height + a.offset - before.y
+    if abs(c.height + c.offset - after.y - top_from_bottom) >= 4 or abs(after.height - before.height) >= 1:
+        return False
+    top = b.height + b.offset - top_from_bottom
+    bottom = top + before.height
+    if not 0 < top < bottom < b.height:
+        return False
+    return all(min(bottom, row.y + row.height) - max(top, row.y) < 1 for row in b.rows.values())
 
 
 def bubble_follows(a, b, n, pin_motion, anchor_motion):
@@ -103,9 +122,8 @@ class Detector:
         if b.paced and b.time - a.time > 0.025:
             flag("late frame")
         for n in sorted((a.rows.keys() & c.rows.keys()) - b.rows.keys()):
-            previous, later = a.rows[n], c.rows[n]
-            if min(previous.y, later.y) > 0 and max(previous.y, later.y) + previous.height < b.height and abs(previous.y - later.y) < 4:
-                flag("blank row", previous)
+            if visible_gap(a, b, c, n):
+                flag("blank row", a.rows[n])
         common = sorted(a.rows.keys() & b.rows.keys())
         shifts = {}
         growth = 0
@@ -165,7 +183,8 @@ class Detector:
             change = difference(old, now)
             if later and later.patch and change > 42 and difference(now, later.patch) > 42 and difference(old, later.patch) < 8:
                 flag("flash", row)
-            if (not row.video and row.kind not in self.animated) or abs(row.y - old_items[n].y) > 0.5:
+            static_sticker = row.kind == "stickers" and row.style == "static"
+            if static_sticker or (not row.video and row.kind not in self.animated) or abs(row.y - old_items[n].y) > 0.5:
                 self.motion.pop(n, None)
                 continue
             start, initial, last, changes, stopped = self.motion.get(n, (a.time, old, a.time, 0, False))
@@ -206,17 +225,27 @@ def decode(samples, folder, plan):
         def feed():
             with proc.stdin:
                 for sample in samples:
-                    proc.stdin.write((folder / sample[8]["image"]).read_bytes())
+                    name = sample[8]["image"]
+                    data = (folder / name).read_bytes()
+                    if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                        raise ValueError(f"Incomplete JPEG frame: {name}")
+                    proc.stdin.write(data)
         with ThreadPoolExecutor(max_workers=1) as pool:
             writer = pool.submit(feed)
             try:
                 for sample in samples:
                     pixels = proc.stdout.read(WIDTH * HEIGHT)
                     if len(pixels) != WIDTH * HEIGHT:
+                        if writer.done():
+                            writer.result()
                         raise ValueError("ffmpeg did not decode every captured frame")
                     meta = sample[8]
-                    rows = {row[0]: Row(row[0], plan[(row[0] - 1) % len(plan)]["kind"], row[1], row[2],
-                                        patch(pixels, meta["bounds"], row), x=row[3], width=row[5]) for row in meta["rows"]}
+                    rows = {}
+                    for row in meta["rows"]:
+                        message = row[0]
+                        recipe = plan[(message - 1) % len(plan)]
+                        rows[message] = Row(message, recipe["kind"], row[1], row[2], patch(pixels, meta["bounds"], row),
+                                            x=row[3], width=row[5], style=recipe.get("style"))
                     pins = {key: (n, y, anchor) for key, n, y, anchor in meta.get("pins", [])}
                     tiles = {}
                     for row in meta.get("tiles", []):
@@ -226,8 +255,11 @@ def decode(samples, folder, plan):
                         recipe = plan[(message - 1) % len(plan)]
                         key = (message, sum(n == message for n, _ in tiles))
                         tiles[key] = Row(message, recipe["kind"], row[1] + row[4], row[6],
-                                         patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
-                    yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta, pixels, tuple(meta["bounds"]))
+                                         patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False), style=recipe.get("style"))
+                    yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta,
+                                pixels, tuple(meta["bounds"]), offset=meta.get("offset"))
+                if proc.stdout.read(1):
+                    raise ValueError("ffmpeg decoded more frames than the trace contains")
                 writer.result()
             except BaseException:
                 # The writer can block on a pipe that nobody drains, and the pool would wait for it.

@@ -1049,6 +1049,10 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(chat.reach { !chat.navigation.isLocked && chat.presented?.mode == .scheduled }, kind)
             chat.navigation.back(animated: false, checkHandler: false)
         }
+        let chat = try openAnna(30)
+        chat.type("", forwarding: [MessageId(peerId: anna.id, namespace: cloud, id: 999)], in: anna)
+        chat.chat.chatInteraction.sendMessage(false, daily, nil)
+        XCTAssertFalse(chat.reach(within: 2) { chat.presented?.mode == .scheduled })
     }
 
     func testABotCommandLeavesTheTypedTextAndTheForward() throws {
@@ -1450,6 +1454,20 @@ extension ChatHistoryMediaModeTests {
         chat.settle()
         chat.delete(anna, [6])
         XCTAssertTrue(chat.reach { chat.state.selectionState?.selectedIds == [ids[0], ids[2]] })
+    }
+
+    func testCheckedMessagesTakeThePlaceOfTheSelectedText() throws {
+        let chat = try openAnna(30), board = MemoryPasteboard(), platform = Platform.current, list = chat.chat.genericView.loomHistoryList.list
+        let row = try XCTUnwrap(chat.history.list.lazy.compactMap { $0 as? ChatCompactTextItem }.first), text = try XCTUnwrap(list.drawnTarget(for: row)?.selectables.first?.layout)
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(platform); selectManager.removeAll() }
+        text.selectedRange.range = NSMakeRange(0, 1)
+        selectManager.add(range: text.selectedRange.range, layout: text, stableId: row.stableId, index: 0)
+        chat.chat.chatInteraction.update { $0.withSelectionState().withSelectedMessages([27, 28].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }) }
+        chat.settle()
+        XCTAssertFalse(text.hasSelectText)
+        selectManager.copy()
+        XCTAssertTrue(chat.reach { board.string(forType: .string)?.contains("27") == true }, board.string(forType: .string) ?? "")
     }
 
     func testAStickerSendsTheTextAndTheForwardOnlyWhenItGoesNow() throws {

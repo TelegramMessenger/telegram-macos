@@ -18,21 +18,24 @@ import TelegramUtils
 import ThemeTestSupport
 import XCTest
 
-class CommunityAccountTestCase: AccountPageTestCase {
-    fileprivate static var folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
-    fileprivate static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, problem = "the account is not open"
-    fileprivate static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+class OfflineWindowTests: AccountPageTestCase {
+    private(set) static var folder: URL!, window: PortableWindow!
+    private(set) static var context: StartContext?, problem = "the account is not open"
+    private static var libraries: StartLibraries?, account: Disposable?
+
+    class func prepare(_ environment: LoomUIEnvironment) {}
+    class var mainController: LoomScreenHost? { nil }
 
     override class func setUp() {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
+        window = PortableWindow(size: TelegramStart.size)
         StartTheme.install()
-        LoomPictureBackends.current = LoomPictureBackends.current ?? BlankInkBackend()
-        TelegramPeerAvatars.install()
-        installChatListActions()
         do {
-            let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window), main = LoomScreenHost(frame: .zero)
-            (context, libraries, account) = try openOfflineAccount(in: folder, window: window) { environment in InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment }) }
-            self.pages = pages
-            context?.bindings = AccountContextBindings(rootNavigation: { pages }, mainController: { main })
+            (context, libraries, account) = try openOfflineAccount(in: folder, window: window, prepare: prepare)
+            let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
+            context?.bindings = mainController.map { main in
+                AccountContextBindings(rootNavigation: { pages }, mainController: { main })
+            } ?? AccountContextBindings(rootNavigation: { pages })
         } catch {
             problem = "\(error)"
         }
@@ -42,9 +45,21 @@ class CommunityAccountTestCase: AccountPageTestCase {
         LoomModals.closeAll(in: window)
         context?.cleanup()
         account?.dispose()
-        (context, libraries, pages, account) = (nil, nil, nil, nil)
+        (context, libraries, account, window) = (nil, nil, nil, nil)
         try? FileManager.default.removeItem(at: folder)
-        folder = folder.deletingLastPathComponent().appendingPathComponent("telegram-" + UUID().uuidString)
+    }
+}
+
+class CommunityAccountTestCase: OfflineWindowTests {
+    fileprivate static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+
+    override class var mainController: LoomScreenHost? { LoomScreenHost(frame: .zero) }
+    override class func prepare(_ environment: LoomUIEnvironment) {
+        LoomPictureBackends.current = LoomPictureBackends.current ?? BlankInkBackend()
+        TelegramPeerAvatars.install()
+        installChatListActions()
+        let mainWindow: PortableWindow = window
+        InputDataUIHooks.install(mainWindow: { mainWindow }, loomEnvironment: { _ in environment })
     }
 }
 
@@ -81,7 +96,7 @@ final class CommunityPageTests: CommunityAccountTestCase {
         return Self.wait {
             let modal = LoomModals.controllers(in: Self.window).last as? LoomScreenModal
             modal?.close()
-            return [missing, modal?.screen.screenId, (Self.pages?.controller as? LoomScreenController)?.screenId].contains(id)
+            return [missing, modal?.screen.screenId, (Self.context?.bindings.rootNavigation().controller as? LoomScreenController)?.screenId].contains(id)
         }
     }
 
@@ -131,7 +146,7 @@ final class CommunityPageTests: CommunityAccountTestCase {
         XCTAssertTrue(Self.wait { log.last == "topic 5 at 902 openMedia(Optional(75))" })
 
         page.handle("open", [key(Self.topics)])
-        XCTAssertTrue(Self.wait { chatListBinding(Self.pages?.controller)?.mode == .forum(Self.topics, true, false) })
+        XCTAssertTrue(Self.wait { chatListBinding(Self.context?.bindings.rootNavigation().controller)?.mode == .forum(Self.topics, true, false) })
 
         page.handle("globalSearch", ["#lab", "", true])
         for (filter, entry) in [("publicPosts", "lab false"), ("myMessages", "lab true")] {

@@ -138,14 +138,54 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
+    private func setPremium(_ on: Bool, _ context: WiredAccount) {
+        _ = context.engine.account.postbox.transaction { $0.updatePeersInternal([wiringUser(OfflineAccount.ownId, "Owner", "One", flags: on ? .isPremium : [])]) { _, new in new } }.start()
+    }
+
+    func testWithoutPremiumTheContactsSwitchLeavesMessagesAlone() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server)
+        defer {
+            LockdownPreviousPrivacy.clear(account: context.peerId)
+            context.cleanup()
+        }
+        let page = LockdownPage(LoomScreenArguments(account: context)), read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true]))
+        var shown = Value.null, replies = 0
+        func record(_ open: Bool, needPremium: Bool) -> Value { ["voiceCallsEveryone": .bool(open), "groupInvitationsEveryone": .bool(open), "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": .bool(needPremium)] }
+        func set(_ on: Bool) throws {
+            page?.write(try XCTUnwrap(LoomWriteRequest(.setContactsOnly, [.bool(on)])), call: LoomCall(trust: .app, token: LoomCallToken { if case .success = $0 { replies += 1 } }, send: { _, _ in }))
+            waitUntil("The current settings are asked for") { server.requestCount > 15 }
+        }
+        let stop = page?.observe(read, call: LoomCall(trust: .app) { _, _ in }) { shown = $0 }
+        defer { stop?() }
+        waitUntil("The page asks") { server.requestCount > 15 }
+        answerPrivacy(server, [.privacyValueAllowAll])
+        waitUntil("Everything is open") { shown == record(true, needPremium: true) }
+        try set(true)
+        answerPrivacy(server, [.privacyValueAllowAll])
+        waitUntil("Calls and invites are limited, messages aren't") { server.pending.with { $0.map { $0.shortMetadata.description } } == ["account.setPrivacy", "account.setPrivacy"] }
+        answerPrivacy(server, [.privacyValueAllowContacts])
+        waitUntil("The settings are read again") { server.requestCount > 15 }
+        answerPrivacy(server, [.privacyValueAllowContacts])
+        waitUntil("It's finished") { replies == 1 && shown == record(false, needPremium: true) }
+        setPremium(true, context)
+        waitUntil("Now messages can be limited, too") { shown == record(false, needPremium: false) }
+        try set(false)
+        answerPrivacy(server, [.privacyValueDisallowAll])
+        waitUntil("Nothing is left to take back, and that's forgotten") { replies == 2 && LockdownPreviousPrivacy.load(account: context.peerId) == nil }
+        XCTAssertEqual(server.requestCount, 0)
+    }
+
     func testTheContactsSwitchOfLockdownModeAsksFirstAndFinishesInTurn() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server), nobody: [Api.PrivacyRule] = [.privacyValueDisallowAll]
         defer {
             LockdownPreviousPrivacy.clear(account: context.peerId)
             context.cleanup()
         }
+        var allowed = AppConfiguration.defaultValue
+        allowed.data = .dictionary(["new_noncontact_peers_require_premium_without_ownpremium": .bool(true)])
+        _ = context.engine.account.postbox.transaction { [allowed] in $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: PreferencesEntry(allowed)) }.start()
         var page = LockdownPage(LoomScreenArguments(account: context)), shown = Value.null, replies: [Bool] = []
-        let open: Value = ["voiceCallsEveryone": true, "groupInvitationsEveryone": true, "nonContactChatsEverybody": true], read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true])), silent = LoomCall(trust: .app) { _, _ in }
+        let open: Value = ["voiceCallsEveryone": true, "groupInvitationsEveryone": true, "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": false], read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true])), silent = LoomCall(trust: .app) { _, _ in }
         var stop = page?.observe(read, call: silent) { shown = $0 }
         defer { stop?() }
         waitUntil("The page asks") { server.requestCount > 15 }

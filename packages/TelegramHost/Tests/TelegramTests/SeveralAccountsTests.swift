@@ -234,9 +234,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
         addTeardownBlock { context.cleanup() }
-        let usual = Platform.current
-        Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted])))
-        addTeardownBlock { Platform.install(usual) }
+        install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted])))
         InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })
         TelegramPeerAvatars.install()
         installCalls()

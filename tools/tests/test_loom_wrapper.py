@@ -44,9 +44,18 @@ class WrapperToolsTests(unittest.TestCase):
         write_script(path / "cargo", '''
 set -eu
 echo "cargo $*" >&2
+manifest="$3"
 while [ "$1" != --target-dir ]; do shift; done
 mkdir -p "$2"
 cp -R "$HOME/compiler/." "$2"
+case " $* " in *" --message-format=json-render-diagnostics "*) ;; *) exit 0 ;; esac
+python3 - "$manifest" "$2" <<'PY'
+import json, os, sys
+from pathlib import Path
+target = os.getenv("CARGO_BUILD_TARGET") or os.getenv("CONFIGURED_TARGET", "")
+program = Path(sys.argv[2]) / target / "release/loomc"
+print(json.dumps(dict(reason="compiler-artifact", manifest_path=sys.argv[1], executable=str(program.resolve()))))
+PY
 ''')
         return output
 
@@ -83,11 +92,13 @@ fi
             write_script(output / host / "release/loomc", 'echo native')
             env = dict(PATH=str(path), HOME=str(root), CARGO_TARGET_DIR=str(target))
             cli = [str(root / "tools/loom/loom"), "page.loom"]
-            for options, wanted in [({}, "default"), ({"CARGO_BUILD_TARGET": host}, "native")]:
+            for options, wanted in [({}, "default"), ({"CARGO_BUILD_TARGET": host}, "native"),
+                                    ({"CONFIGURED_TARGET": host}, "native")]:
                 for cached in ("0", "1"):
                     result = subprocess.run(cli, env=dict(env, **options, LOOM_CLI_NO_BUILD=cached),
                                             capture_output=True, text=True, check=True)
                     self.assertEqual(result.stdout.strip(), wanted)
+                    self.assertEqual("cargo build" in result.stderr, cached == "0")
 
     def test_checkouts_sharing_a_target_keep_their_own_compilers(self):
         with tempfile.TemporaryDirectory() as folder:

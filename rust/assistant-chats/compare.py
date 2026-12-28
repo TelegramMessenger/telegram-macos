@@ -7,6 +7,8 @@ import random
 import subprocess
 from pathlib import Path
 
+from comparison import replies
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--cases", type=int, default=100000)
@@ -113,16 +115,12 @@ swift = os.environ.get("SWIFTC", "swiftc")
 (out / "AssistantChatList.swift").write_text(source.read_text().replace("package ", ""))
 (out / "main.swift").write_text(DRIVER)
 subprocess.run([swift, "-O", "-module-cache-path", str(out / "modules"), "AssistantChatList.swift", "main.swift", "-o", "swift-chats"], cwd=out, check=True)
-subprocess.run(["cargo", "build", "--release", "--example", "compare"], cwd=crate, check=True)
-target = Path(os.environ.get("CARGO_TARGET_DIR", crate.parent / "target"))
 rng = random.Random(args.seed)
 cases = [case(rng) for _ in range(args.cases)]
-data = "".join(line + "\n" for line in cases)
-expected, answered = [subprocess.run([str(program)], input=data, capture_output=True, text=True, check=True).stdout.splitlines()
-                      for program in (out / "swift-chats", target / "release/examples/compare")]
-assert len(expected) == len(answered) == len(cases), (len(expected), len(answered), len(cases))
+expected, answered = replies(cases, out / "swift-chats", "compare")
 for line, a, b in zip(cases, expected, answered):
-    assert a == b, f"{line}\nSwift: {a}\nRust:  {b}"
+    if a != b:
+        raise SystemExit(f"{line}\nSwift: {a}\nRust:  {b}")
 kinds = [sum(1 for a in expected if test(a.split("|"))) for test in
          (lambda w: w[0].startswith("r"), lambda w: "s" in w[0], lambda w: w[1], lambda w: w[2], lambda w: w[4] != "-1", lambda w: w[5] == "-1")]
 print(f"{len(cases)} cases, seed {args.seed}: no difference (fresh removes {kinds[0]}, starts over {kinds[1]}, spare {kinds[2]}, "
