@@ -106,10 +106,20 @@ fn split_semicolon(text: &str) -> Vec<&str> {
 }
 
 fn normalized(format: &str) -> String {
-    let lower: String = format.chars().flat_map(char::to_lowercase).collect();
-    let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
-    let filtered: String = clusters(&lower).filter(kept).collect();
-    let key = canonical(&filtered).into_owned();
+    let key = if format.is_ascii() {
+        let mut key = String::with_capacity(format.len());
+        for byte in format.bytes() {
+            if byte != b'"' && !char::from(byte).is_whitespace() {
+                key.push(char::from(byte.to_ascii_lowercase()));
+            }
+        }
+        key
+    } else {
+        let lower: String = format.chars().flat_map(char::to_lowercase).collect();
+        let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
+        let filtered: String = clusters(&lower).filter(kept).collect();
+        canonical(&filtered).into_owned()
+    };
     if !has_prefix(&key, "text/") || !clusters(&key).any(|cluster| cluster == ";") {
         return key;
     }
