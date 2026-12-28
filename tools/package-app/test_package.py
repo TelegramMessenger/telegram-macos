@@ -1537,6 +1537,36 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertEqual((own.exists(), other.exists()), (bool(owner), True))
                     own.unlink(missing_ok=True)
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_remove_reads_the_autostart_tryexec_with_spaces_around_equals(self):
+        self.output = self.root / "Telegram for Linux"
+        self.output.mkdir()
+        desktop = json.loads((HOST / "package.json").read_text(encoding="utf-8"))["desktop"]
+        package.add_menu_entry(HOST, desktop, self.output)
+        owned = f"TryExec = {self.output}/Telegram"
+        foreign = "TryExec = /opt/other/Telegram"
+        for label, keys, removed in (
+            ("canonical", f"TryExec={self.output}/Telegram", True),
+            ("spaces", owned, True),
+            ("foreign", foreign, False),
+            ("action", f"{foreign}\n[Desktop Action Other]\n{owned}", False),
+            ("duplicate", f"{owned}\nTryExec=", False),
+            ("duplicate group", f"{owned}\n[Desktop Entry]\n{foreign}", False),
+            ("absent", None, True),
+        ):
+            with self.subTest(entry=label):
+                entry = self.root / "config/autostart" / f"{package.AUTOSTART_ENTRY}.desktop"
+                entry.unlink(missing_ok=True)
+                if keys is not None:
+                    original = f"[Desktop Entry]\n{keys}\n"
+                    self.put(str(entry.relative_to(self.root)), original)
+                result = self.script("add-to-menu", "--remove")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if removed:
+                    self.assertFalse(entry.exists())
+                else:
+                    self.assertEqual(entry.read_text(encoding="utf-8"), original)
+
     def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
         source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
         self.assertEqual(re.search(r'static let name = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
