@@ -5,6 +5,7 @@ meta ready = "data"
 meta titleState = "heading"
 meta navigationTitleState = "heading"
 meta barButtons = "bar"
+meta measureOutsideScrollState = "measuresDirectory"
 
 import searchField from "telegram:searchfield"
 import navigate
@@ -21,6 +22,7 @@ state data = ["ready": false, "isChannel": true, "canAdd": false, "contacts": []
 state now = 0 from time.now(60000)
 state heading = ""
 state editing = false
+state measuresDirectory = profileMediaList == 1
 state query = ""
 state mark = nil
 state adding = ""

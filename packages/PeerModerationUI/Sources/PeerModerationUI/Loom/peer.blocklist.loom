@@ -3,6 +3,7 @@ requires account, peerId
 meta analytics = "peer_info.removed_users"
 meta search = "searching"
 meta barButtons = "bar"
+meta measureOutsideScrollState = "measuresDirectory"
 
 import peers
 import peerInfo from "./peer.presence.loom"
@@ -16,6 +17,7 @@ import "./peer.moderation.shared.loom"
 
 state peerId = ""
 state searching = false
+state measuresDirectory = profileMediaList == 1
 state query = ""
 state editing = false
 state busy = []

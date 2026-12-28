@@ -7,6 +7,7 @@ test "admins keep the fixed add action during inline directory search only" {
     set(searching: true)
     expect(element("add").exists == element("directorySearch").exists)
     expect(element("close").exists == element("directorySearch").exists)
+    expect(!element("directorySearch").exists || element("directorySearch").frame.y >= 56)
 }
 
 test "a search among removed users waits for the server and then names what was not found" {
