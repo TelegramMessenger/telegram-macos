@@ -2,7 +2,6 @@ import LoomCore; import FeatureNavigation; import PlatformServices
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

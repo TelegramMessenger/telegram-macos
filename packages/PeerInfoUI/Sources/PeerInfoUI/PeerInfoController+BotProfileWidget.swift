@@ -1,7 +1,6 @@
 import Foundation
 import InAppSettings
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramScreenBackend
 import TelegramTheme

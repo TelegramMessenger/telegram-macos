@@ -1,12 +1,11 @@
 import XCTest
-import Postbox
 import TelegramCore
 import FeatureNavigation
 import TelegramContext
 @testable import PeerInfoUI
 
 final class PeerInfoUserReportTests: XCTestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
     private func user(_ id: Int64, deleted: Bool = false, bot: Bool = false, flags: UserInfoFlags = []) -> TelegramUser {
         testUser(id: id, firstName: deleted ? nil : "User", botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, flags: flags)
@@ -17,7 +16,7 @@ final class PeerInfoUserReportTests: XCTestCase {
     }
 
     func testSecretChatProfileReportsItsUser() {
-        let secretChatId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(42))
+        let secretChatId = EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(42))
         let target = peerInfoUserReportTarget(user(2), accountPeerId: accountId)
         XCTAssertEqual(target?.namespace, Namespaces.Peer.CloudUser)
         XCTAssertNotEqual(target, secretChatId)
@@ -36,7 +35,7 @@ final class PeerInfoUserReportTests: XCTestCase {
     }
 
     func testReportingAGroupAsksTheServersReportPage() {
-        var reported: PeerId?
+        var reported: EnginePeer.Id?
         AppActions.register(.featureReportContent) { _, input in if case let .peer(id, _) = input.0 { reported = id } }
         defer { AppActions.unregister(.featureReportContent) }
         let group = testChannel(id: 11)
