@@ -400,7 +400,11 @@ def check_test(file, skin, out, profiles):
         env = desktop_environment(skin, file.stem)
         prelude = desktop_prelude(file, profiles)
         code, output = run([runner, "--test", file, "--prelude", prelude, *desktop_strings()], env)
-        return ([f"{skin}/{file.stem}: LoomDesktop test failed\n{output.strip()[-800:]}"] if code else []), {}
+        if not code:
+            return [], {}
+        summary = re.search(r"^\d+ passed, \d+ failed$", output, re.M)
+        detail = output[summary.start():].strip() if summary else output.strip()[-800:]
+        return [f"{skin}/{file.stem}: LoomDesktop test failed\n{detail}"], {}
     env = screen_environment(file)
     code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
     return ([f"{file.stem}: loom test failed\n{output.strip()[-800:]}"] if code else []), {}
