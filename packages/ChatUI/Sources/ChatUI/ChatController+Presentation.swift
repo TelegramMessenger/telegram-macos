@@ -129,11 +129,8 @@ extension ChatController {
             updateCaptureExclusion(peer.id.isSecretChat)
         }
 
-        if let group = oldValue.peer as? TelegramGroup, group.migrationReference == nil, let supergroup = (value.peer as? TelegramGroup)?.migrationReference?.peerId, navigationController?.controller === page {
-            let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(supergroup.toInt64()))]) as! LoomScreenController
-            if let next = ChatController.binding(controller)?.chatInteraction { chatInteraction.giveDraft(to: next) }
-            navigationController?.removeAll()
-            navigationController?.push(controller, false, style: .none)
+        if let group = oldValue.peer as? TelegramGroup, group.migrationReference == nil, let supergroup = (value.peer as? TelegramGroup)?.migrationReference?.peerId {
+            openSupergroup(supergroup)
         }
         if value.formerGroup != oldValue.formerGroup, appliedInitialHistory { chatInteraction.takeDraft() }
 
@@ -155,6 +152,19 @@ extension ChatController {
                 navigationController?.modal?.close()
             }
         }
+    }
+
+    private func openSupergroup(_ peerId: PeerId) {
+        let state = chatInteraction.presentation.recordingState
+        let recording = state?.isRoundVideo == true || chatInteraction.voiceTranscription?.isActive == true ? nil : state
+        guard navigationController?.controller === page, recording != nil || page?.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.openSupergroup(peerId) }) != true else { return }
+        let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController
+        let next = ChatController.binding(controller)?.chatInteraction
+        if let next { chatInteraction.giveDraft(to: next) }
+        chatInteraction.update(animated: false) { $0.withoutRecordingState() }
+        navigationController?.push(controller, false, style: .none, clearStack: true)
+        recording?.autohold = true
+        if let recording { next?.update(animated: false) { $0.withRecordingState(recording) } }
     }
 
     private func applyEditMessageChange(_ messageId: MessageId?) {

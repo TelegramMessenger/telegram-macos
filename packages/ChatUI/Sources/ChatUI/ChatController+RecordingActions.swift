@@ -43,14 +43,12 @@ extension ChatController {
                 }
             }
             
-            if !dictate, let cachedData = chatInteraction.presentation.cachedData as? CachedUserData, let peer = chatInteraction.presentation.mainPeer {
-                if !cachedData.voiceMessagesAvailable {
-                    journey?.fail(.chatPermission)
-                    if let text = ChatSendPresentation.output("recordingPrivacy", fields: ["peer": .string(peer.compactDisplayTitle)])?.asString {
-                        self?.genericView.inputView.showActionTooltip(text)
-                    }
-                    return
+            if !dictate, let cachedData = chatInteraction.presentation.cachedData as? CachedUserData, !cachedData.voiceMessagesAvailable, let peer = chatInteraction.presentation.mainPeer {
+                journey?.fail(.chatPermission)
+                if let text = ChatSendPresentation.output("recordingPrivacy", fields: ["peer": .string(peer.compactDisplayTitle)])?.asString {
+                    self?.genericView.inputView.showActionTooltip(text)
                 }
+                return
             }
             
             if chatInteraction.presentation.recordingState != nil || chatInteraction.presentation.state != .normal {
@@ -58,13 +56,7 @@ extension ChatController {
                 return
             }
             if let peer = chatInteraction.presentation.peer {
-                let flags: TelegramChatBannedRightsFlags
-                switch recordingMode {
-                case .video:
-                    flags = .banSendInstantVideos
-                case .voice:
-                    flags = dictate ? .banSendText : .banSendVoice
-                }
+                let flags: TelegramChatBannedRightsFlags = recordingMode == .video ? .banSendInstantVideos : dictate ? .banSendText : .banSendVoice
                 if let permissionText = permissionText(from: peer, for: flags, cachedData: chatInteraction.presentation.cachedData) {
                     journey?.fail(.chatPermission)
                     LoomAppUI.toast(permissionText, for: context.window)
@@ -113,14 +105,7 @@ extension ChatController {
                 }
                 
                 let checkStars:()->Void = { [weak chatInteraction] in
-                    guard let chatInteraction else {
-                        return
-                    }
-                    if dictate {
-                        invoke()
-                        return
-                    }
-                    
+                    guard let chatInteraction, !dictate else { return invoke() }
                     ChatSendPresentation.confirmSingleMessagePayment(chatInteraction, analyticsContext: analyticsContext, saveAfterSending: true, opened: {
                         journey?.step(.openConfirmation)
                     }, cancel: {
@@ -133,13 +118,8 @@ extension ChatController {
                 }
                 
                 if chatInteraction.presentation.effectiveInput.inputText.isEmpty || dictate {
-                    let request: Signal<Bool, NoError>
-                    switch recordingMode {
-                    case .voice:
-                        request = requestMediaPermission(.audio)
-                    case .video:
-                        request = combineLatest(requestMediaPermission(.video), requestMediaPermission(.audio)) |> map { $0 && $1 }
-                    }
+                    let camera = recordingMode == .video ? requestMediaPermission(.video) : .single(true)
+                    let request = combineLatest(camera, requestMediaPermission(.audio)) |> map { $0 && $1 }
                     let permission: Signal<Bool, NoError> = analyticsContext.preservingPresentation(request |> deliverOnMainQueue)
                     _ = permission.start(next: { access in
                         journey?.permissionResolved(granted: access)
