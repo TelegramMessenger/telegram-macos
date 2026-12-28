@@ -9,8 +9,8 @@ test "overview tiles keep growth, decline, unchanged and hidden metrics" {
         ],
         "charts": [:], "posters": [], "admins": [], "inviters": []
     ])
-    expect(element("overviewTile0").text == "Members 1.2K +200 (20.00%)")
-    expect(element("overviewTile1").text == "Messages 950 -50 (5.00%)")
+    expect(element("overviewTile0").text == "Members 1.2K +200" + replace(" (20.00%)", ".", substring(formatUnits(15, 1), 1, 2)))
+    expect(element("overviewTile1").text == replace("Messages 950 -50 (5.00%)", ".", substring(formatUnits(15, 1), 1, 2)))
     expect(element("overviewTile2").text == "Viewing Members 500")
     expect(!element("overviewTile3").exists)
 }
@@ -29,7 +29,7 @@ test "negative messages stay visible and a zero previous value drops the percent
     ])
     expect(element("overviewTile0").text == "Messages -4 -4")
     expect(element("overviewTile1").text == "Viewing Members 7 +7")
-    expect(element("overviewTile2").text == "Posting Members 2 -3 (60.00%)")
+    expect(element("overviewTile2").text == replace("Posting Members 2 -3 (60.00%)", ".", substring(formatUnits(15, 1), 1, 2)))
     expect(!element("overviewTile3").exists)
 }
 

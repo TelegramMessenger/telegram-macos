@@ -2666,13 +2666,13 @@ test "Managing a channel uses a small editable photo and omits it for limited ad
 test "Affiliate terms drop a whole percent's zero and name months, years or a lifetime" {
     expect(startsWith(affiliateTerms(["commission": 200]), "20%, "))
     expect(startsWith(affiliateTerms(["commission": 100]), "10%, "))
-    expect(startsWith(affiliateTerms(["commission": 1]), "0.1%, "))
-    expect(startsWith(affiliateTerms(["commission": 155]), "15.5%, "))
-    expect(startsWith(affiliateTerms(["commission": 5]), "0.5%, "))
+    expect(startsWith(affiliateTerms(["commission": 1]), replace("0.1%, ", ".", substring(formatUnits(15, 1), 1, 2))))
+    expect(startsWith(affiliateTerms(["commission": 155]), replace("15.5%, ", ".", substring(formatUnits(15, 1), 1, 2))))
+    expect(startsWith(affiliateTerms(["commission": 5]), replace("0.5%, ", ".", substring(formatUnits(15, 1), 1, 2))))
     expect(affiliateTerms(["commission": 100]) == "10%, Lifetime")
-    expect(affiliateTerms(["commission": 125, "programMonths": 1]) == "12.5%, 1 month")
-    expect(affiliateTerms(["commission": 125, "programMonths": 6]) == "12.5%, 6 months")
-    expect(affiliateTerms(["commission": 125, "programMonths": 24]) == "12.5%, 2 years")
+    expect(affiliateTerms(["commission": 125, "programMonths": 1]) == replace("12.5%, 1 month", ".", substring(formatUnits(15, 1), 1, 2)))
+    expect(affiliateTerms(["commission": 125, "programMonths": 6]) == replace("12.5%, 6 months", ".", substring(formatUnits(15, 1), 1, 2)))
+    expect(affiliateTerms(["commission": 125, "programMonths": 24]) == replace("12.5%, 2 years", ".", substring(formatUnits(15, 1), 1, 2)))
 }
 
 test "A person's rows carry their labels, copy titles and warnings" {
@@ -2693,7 +2693,7 @@ test "Blocking names a person and a bot differently" {
 }
 
 test "A bot's balances, affiliate program, permissions and links" {
-    expect(userRowText("stars", ["starsBalance": 12345]).amount == "12,345 Stars" && userRowText("stars", ["starsBalance": 0]).amount == "")
+    expect(userRowText("stars", ["starsBalance": 12345]).amount == formatNumber(12345) + " Stars" && userRowText("stars", ["starsBalance": 0]).amount == "")
     expect(userRowText("ton", ["tonBalance": "1.5"]).amount == "1.5" && userRowText("emoji", [:]).on && !userRowText("geo", ["geo": false]).on)
     expect(userRowText("affiliate", [:]).detail == "Off" && userRowText("affiliate", [:]).icon == "affiliate")
     expect(userRowText("affiliate", ["editing": true, "commission": 100]).icon == nil && userRowText("affiliate", ["commission": 100]).detail == "10%, Lifetime")

@@ -223,7 +223,7 @@ test "a program that has ended delays nothing" {
 test "the rate on the page is the rate that is sent, with its tenth" {
     handle("update", args: ["commission", 0.01])
     expect(permille() == 17)
-    expect(affiliateCommission(permille()) == "1.7%")
+    expect(affiliateCommission(permille()) == replace("1.7%", ".", substring(formatUnits(15, 1), 1, 2)))
     expect(affiliateCommission(100) == "10%" && affiliateCommission(lowest()) == "1%")
     handle("done")
     expectCall("ui.confirmTable", count: 1)
