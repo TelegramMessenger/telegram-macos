@@ -1548,7 +1548,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         if self.chrome.markup != nil {
             guard let markup else { return nil }
             if isList {
-                guard ChatCompactChrome.addMarkup(markup, content: geometry.contentFrame, families: &families, extras: &extras) else { return nil }
+                guard ChatCompactChrome.addMarkup(markup, content: geometry.contentFrame, above: [geometry.reactionsFrame], families: &families, extras: &extras) else { return nil }
             } else {
                 guard ChatCompactChrome.addMarkup(markup, bubble: geometry.bubbleFrame, leading: leading, families: &families, extras: &extras) else { return nil }
             }

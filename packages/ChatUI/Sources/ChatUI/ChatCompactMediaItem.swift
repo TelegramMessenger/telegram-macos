@@ -411,7 +411,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         guard let markup else { return }
         _ = listChrome == nil
             ? ChatCompactChrome.addMarkup(markup, bubble: geometry.bubble, above: [geometry.reactions], leading: leading, families: &bubble.families, extras: &bubble.extras, pressable: true)
-            : ChatCompactChrome.addMarkup(markup, content: geometry.media, above: [geometry.caption], families: &bubble.families, extras: &bubble.extras, pressable: true)
+            : ChatCompactChrome.addMarkup(markup, content: geometry.media, above: [geometry.caption, geometry.reactions], families: &bubble.families, extras: &bubble.extras, pressable: true)
     }
 
     var paidLayout: ChatLoomVisualBubble.Paid? {
