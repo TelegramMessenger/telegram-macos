@@ -53,7 +53,6 @@ final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomBacken
     }
 
     override func deferredStartup() {}
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}
 }
 
 final class OpenedScreen: LoomBoundLibrary {
