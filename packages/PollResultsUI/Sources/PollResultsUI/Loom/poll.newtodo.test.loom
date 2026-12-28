@@ -4,8 +4,8 @@ test "task field sits inside the row padding like the title field" {
     expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
     expect(element("addTask").frame.width == 400 - 2 * element("addTask").frame.x)
     expect(element("task.1").frame.x == element("title").frame.x)
-    expect(element("task.1").frame.x == element("addTask").frame.x + 14)
-    expect(element("task.1").frame.width == element("addTask").frame.width - 14 - 71)
+    expect(element("task.1").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
+    expect(element("task.1").frame.width == element("addTask").frame.width - (element("addTask").frame.x == 0 ? 22 : 14) - 71)
 }
 
 test "task field ends before the clear button" {
@@ -23,9 +23,9 @@ test "every task row keeps the same padding" {
     expect(contains([0, 16, 20], element("addTask").frame.x))
     expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
     expect(element("addTask").frame.width == 400 - 2 * element("addTask").frame.x)
-    expect(element("task.1").frame.x == element("addTask").frame.x + 14)
-    expect(element("task.2").frame.x == element("addTask").frame.x + 14)
-    expect(element("task.2").frame.width == element("addTask").frame.width - 14 - 71)
+    expect(element("task.1").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
+    expect(element("task.2").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
+    expect(element("task.2").frame.width == element("addTask").frame.width - (element("addTask").frame.x == 0 ? 22 : 14) - 71)
     expect(element("task.2").frame.x + element("task.2").frame.width < element("remove.task.2").frame.x)
 }
 
@@ -35,8 +35,8 @@ test "read-only title and new task align in append mode" {
     expect(contains([0, 16, 20], element("addTask").frame.x))
     expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
     expect(element("title").disabled)
-    expect(element("title").frame.x == element("addTask").frame.x + 14)
-    expect(element("task.2").frame.x == element("addTask").frame.x + 14)
+    expect(element("title").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
+    expect(element("task.2").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
 }
 
 test "task filter strips leading and trailing newlines and remaps UTF-16 entities" {

@@ -13,11 +13,13 @@ component TextFieldFrame(focused = false, error = false, composer = false, place
             }.fillWidth().accessibility(placeholder)
         } else if inline {
             slot input("#00000000", placeholder) {}
-            ZStack(alignment: .bottomLeading) {
-                Rect().background("separator").frame(height: 1).fillWidth().hardEdges()
-                Rect().background(error ? "red" : "accent").frame(height: 2).fillWidth().hardEdges()
-                    .scale(x: focused || error ? 1 : 0, y: 1).opacity(focused || error ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
-            }.frame(height: 2).fillWidth().accessibility(role: "none")
+            if !rich {
+                ZStack(alignment: .bottomLeading) {
+                    Rect().background("separator").frame(height: 1).fillWidth().hardEdges()
+                    Rect().background(error ? "red" : "accent").frame(height: 2).fillWidth().hardEdges()
+                        .scale(x: focused || error ? 1 : 0, y: 1).opacity(focused || error ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+                }.frame(height: 2).fillWidth().accessibility(role: "none")
+            }
         } else {
             Rect().frame(height: placeholder != "" ? 22 : 0).opacity(0).accessibility(role: "none")
             ZStack(alignment: .topLeading) {
