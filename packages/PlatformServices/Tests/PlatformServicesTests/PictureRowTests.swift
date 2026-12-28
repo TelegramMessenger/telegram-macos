@@ -69,7 +69,7 @@ final class PictureRowTests: XCTestCase {
         let quarter = AffineTransform(m11: 0, m12: 1, m21: -1, m22: 0, tX: 17, tY: 0), back = AffineTransform(m11: 0, m12: -1, m21: 1, m22: 0, tX: 0, tY: 17)
         let steps: [(String, Step)] = [
             ("nothing", { $0 }), ("fade", fade), ("tone curve", { $0.applying(tone) }), ("tone curve and fade", { fade($0.applying(tone)) }),
-            ("grain", grain), ("adjustments", { $0.applying(.adjustments(values)) }),
+            ("grain", grain), ("adjustments", { $0.applying(.adjustments(values)) }), ("adjustments of the whole picture", { $0.applying(.adjustments(values)).cropped(to: $0.extent) }),
             ("warmth and shadows", { $0.applying(.temperature(neutral: 6500, target: 5200)).applying(.highlightShadow(highlights: 0.7, shadows: 0.4)) }),
             ("moved", { [move] in fade(move(7, -4)($0)) }), ("moved between pixels", { [move] in fade(move(0.25, 0.5)($0)).cropped(to: CGRect(x: 5, y: 3, width: 20, height: 9)) }),
             ("turned", { fade($0.transformed(by: quarter)) }),
@@ -85,7 +85,7 @@ final class PictureRowTests: XCTestCase {
                     for (name, step) in steps {
                         let rows = step(pictures.picture(image)), single = rows.transformed(by: quarter).transformed(by: back), label = "\(name) \(opaque) \(space) \(index)"
                         let frame = rows.extent, size = CGSize(width: 20, height: 9)
-                        for frame in [frame.insetBy(dx: -3, dy: -2), frame.offsetBy(dx: -1, dy: -1), frame.offsetBy(dx: 1, dy: 1)] {
+                        for frame in [frame, frame.insetBy(dx: -3, dy: -2), frame.offsetBy(dx: -1, dy: -1), frame.offsetBy(dx: 1, dy: 1)].dropFirst(name == "nothing" ? 1 : 0) {
                             let result = try bytes(renderer, rows, frame)
                             XCTAssertGreaterThan(Set(result).count, 1, label)
                             XCTAssertEqual(result, try bytes(renderer, single, frame), label)
