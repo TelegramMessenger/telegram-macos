@@ -208,7 +208,11 @@ component Tile(item, corners, g) {
             MediaTileClip(corners: corners) {
                 Picture(name: item.art).frame(width: g.tileWidth - (g.gap ?? 1), height: g.tileHeight)
             }.frame(width: g.tileWidth - (g.gap ?? 1), height: g.tileHeight).id("art.\(item.id)")
-            if item.seconds != nil { StoryGridDuration(text: storyDurationText(item.seconds), live: item.streamable) }
+            if item.seconds != nil {
+                ZStack(alignment: .topLeading) {
+                    StoryGridDuration(text: storyDurationText(item.seconds), live: item.streamable)
+                }.fillWidth().frame(height: g.tileHeight - (viewsText != "" ? 20 : 0)).id("length.\(item.id)")
+            }
         } else {
             TintedLabel(text: l10n("MediaCell.Unsupported"), font: "callout", ink: "listGray", weight: "italic").lineLimit(1)
                 .frame(maxWidth: g.tileWidth - 10).alignSelf(.center)
@@ -217,7 +221,7 @@ component Tile(item, corners, g) {
             MediaInfoStrip {
                 Icon("theme:Icon_ChannelViews:white")
                 Label(text: viewsText, role: .small, tone: .onColor).lineLimit(1)
-            }.alignSelf(.bottomLeading)
+            }.alignSelf(.bottomLeading).id("views.\(item.id)")
         }
         let privacy = tilePrivacy(item)
         if privacy != nil {
