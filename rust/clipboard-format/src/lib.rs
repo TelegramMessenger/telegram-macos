@@ -119,10 +119,14 @@ fn normalized(format: &str) -> String {
         let filtered: String = clusters(&lower).filter(kept).collect();
         canonical(&filtered).into_owned()
     };
-    if !has_prefix(&key, "text/") || !clusters(&key).any(|cluster| cluster == ";") {
+    if !has_prefix(&key, "text/") || !key.contains(';') {
         return key;
     }
-    let parts = split_semicolon(&key);
+    let parts = if key.is_ascii() {
+        key.split(';').filter(|part| !part.is_empty()).collect()
+    } else {
+        split_semicolon(&key)
+    };
     let Some(&base) = parts.first() else {
         return key;
     };
