@@ -216,7 +216,7 @@ def clean_environment(output, known):
     return kept | {
         "LC_ALL": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "315532800", "GIT_CEILING_DIRECTORIES": str(output),
         "CC": known["c"], "CXX": known["cxx"], "LDFLAGS": "-fuse-ld=lld-18", "AR": "llvm-ar-18", "NM": "llvm-nm-18", "RANLIB": "llvm-ranlib-18",
-        "CALLS_OUTPUT": str(output), "CALLS_CXX_LIBRARIES": "-lstdc++",
+        "CALLS_CXX_LIBRARIES": "-lstdc++",
     }
 
 

@@ -125,10 +125,10 @@ class CallsTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "a shell script")
     def test_ffmpeg_finds_the_codecs_that_were_built(self):
         def answer(*question):
-            return subprocess.run([calls.HERE / "pkg-config", *question], env={"CALLS_OUTPUT": "/out", "CALLS_CXX_LIBRARIES": "-lstdc++"}, check=True, capture_output=True, text=True).stdout.strip()
-        self.assertEqual(answer("--cflags", "dav1d >= 0.5.0"), "-I/out/build/dav1d/include")
-        self.assertEqual(answer("--libs", "vpx >= 1.4.0"), "-L/out/lib -lvpx -lm")
-        self.assertEqual(answer("--libs", "openh264"), "-L/out/lib -lopenh264 -lstdc++ -lm")
+            return subprocess.run([calls.HERE / "pkg-config", *question], env={"CALLS_CXX_LIBRARIES": "-lstdc++"}, check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(answer("--cflags", "dav1d >= 0.5.0"), "-I../../build/dav1d/include")
+        self.assertEqual(answer("--libs", "vpx >= 1.4.0"), "-L../../lib -lvpx -lm")
+        self.assertEqual(answer("--libs", "openh264"), "-L../../lib -lopenh264 -lstdc++ -lm")
         self.assertEqual(answer("--cflags", "zlib"), "")
 
     def test_tde2e_preserves_an_apostrophe_in_the_output_path(self):
