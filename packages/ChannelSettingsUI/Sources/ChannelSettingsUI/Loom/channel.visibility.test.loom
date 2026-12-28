@@ -321,12 +321,25 @@ test "a typed link and changed settings count as unsaved until they are saved" {
     handle("toggle", args: ["approve"])
     expect(!hasDraft())
     handle("toggle", args: ["forwarding"])
-    set(busy: "save")
-    expect(!hasDraft())
-    set(busy: "")
     handle("done")
     expectCall("peers.setVisibility", count: 1)
     expect(state("busy") == "" && !hasDraft())
+}
+
+test "a save that is waiting or refused keeps the question before leaving" {
+    scenario("slowRefusal")
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    handle("toggle", args: ["forwarding"])
+    handle("done")
+    expect(state("busy") == "save" && hasDraft())
+    advance(100)
+    expect(state("busy") == "" && hasDraft() && !allowed())
+    expectCall("ui.info", count: 1)
 }
 
 test "a removed or changed public link counts as unsaved" {
