@@ -1,0 +1,5 @@
+state a = true
+VStack {
+    if a { ZStack {}.frame(width: 100, height: 40).backdrop(material: "window", edge: "material").cornerRadius(topLeading: 10).id("a") }
+    if !a { ZStack {}.frame(width: 100, height: 40).backdrop(material: "window").cornerRadius(10).id("b") }
+}

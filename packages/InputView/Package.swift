@@ -17,11 +17,11 @@ if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
 package = Package(
     name: "InputView",
     products: ["ChatInputText", "InputView"].map { .library(name: $0, targets: [$0]) },
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"), .package(name: "Strings", path: "../Strings"), .package(name: "TelegramRust", path: "../TelegramRust")],
+    dependencies: [.package(name: "TelegramHelpers", path: "../TelegramHelpers"), .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"), .package(name: "Strings", path: "../Strings"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: [
         .target(name: "ChatInputText", dependencies: loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore"), rust]),
         .target(name: "InputView", dependencies: ["ChatInputText"] + loom + [sharedCore], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "InputViewTests", dependencies: ["InputView", "ChatInputText"] + loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")], exclude: ["Portable/DateWithTimeTests.swift"]),
+        .testTarget(name: "InputViewTests", dependencies: ["InputView", "ChatInputText", .product(name: "TelegramHelpers", package: "TelegramHelpers")] + loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")], exclude: ["Portable/DateWithTimeTests.swift"]),
     ])
 } else if portableOnly {
 package = Package(name: "InputView", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")], targets: [
@@ -37,6 +37,7 @@ package = Package(
         .library(name: "ChatInputText", targets: ["ChatInputText"]),
     ],
     dependencies: [
+        .package(name: "TelegramHelpers", path: "../TelegramHelpers"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LoomAppKit", path: "../LoomAppKit"),
@@ -56,7 +57,7 @@ package = Package(
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InputViewTests",
-            dependencies: ["InputView", "ChatInputText", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")],
+            dependencies: ["InputView", "ChatInputText", .product(name: "TelegramHelpers", package: "TelegramHelpers"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")],
             exclude: ["Portable/DateWithTimeTests.swift"]),
     ]
 )

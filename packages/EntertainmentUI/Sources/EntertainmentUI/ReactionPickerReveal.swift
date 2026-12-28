@@ -8,8 +8,8 @@ struct ReactionPickerReveal {
     private static let document = try? LoomScreenSource.bundled(id: "entertainment.reactions.popup", bundle: .module).bundledDocument()
     static let duration = makeRuntime()?.value(of: "duration")?.asFiniteDouble ?? 0
 
-    static func makeRuntime() -> LoomRuntime? {
-        document.map { LoomRuntime(document: $0, trust: .app) }
+    static func makeRuntime() -> LoomRule? {
+        document.map { LoomRule(document: $0, trust: .app) }
     }
 
     static func rectValue(_ rect: CGRect) -> Value {
@@ -23,7 +23,7 @@ struct ReactionPickerReveal {
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
-    private let runtime: LoomRuntime
+    private let runtime: LoomRule
     let source: CGRect
 
     init?(source: CGRect, target: CGRect) {
@@ -34,8 +34,7 @@ struct ReactionPickerReveal {
     }
 
     func frame(at elapsed: CFTimeInterval) -> CGRect? {
-        guard runtime.handle("sample", [.double(elapsed)]) else { return nil }
-        return Self.rect(runtime.value(of: "frame"))
+        Self.rect(runtime.run("sample", [.double(elapsed)], reading: "frame"))
     }
 
     static func makeMotion(_ context: any AccountContextProtocol) -> LoomEmbeddedScreen? {

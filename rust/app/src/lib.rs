@@ -31,6 +31,7 @@ mod chat_position;
 mod chat_changes;
 mod photo_editing;
 mod document_text;
+mod drawn_effects;
 mod speech_features;
 mod clipboard_pictures;
 mod windows_clipboard;
@@ -39,6 +40,7 @@ mod sticker;
 mod document_records;
 mod pdf;
 mod open_type;
+mod installed_fonts;
 mod zip_archive;
 mod export_archive;
 
@@ -65,6 +67,9 @@ mod mini_app;
 mod message_search;
 
 mod text_runs;
+mod studio_rank;
+mod compact_stream;
+mod caption_offsets;
 mod agent_markup;
 mod linux_mime;
 mod canvas_strokes;
@@ -95,6 +100,8 @@ mod reveal_plan;
 mod chart_columns;
 mod gift_background;
 mod formulas;
+mod storage_order;
+mod wav_pcm;
 mod draft_format;
 mod draft_marks;
 mod page_tables;
@@ -120,6 +127,7 @@ mod update_feed;
 pub use loom_bridge;
 
 loom_bridge::border! {
+    answer telegram_wav_pcm_decode = wav_pcm::decode;
     answer telegram_movie_start = movie::start;
     answer telegram_movie_media = movie::media;
     answer telegram_movie_space = movie::space;
@@ -225,8 +233,6 @@ loom_bridge::border! {
     answer telegram_draft_shortcuts = draft_edits::shortcuts;
     answer telegram_draft_expand = draft_edits::expand;
     answer telegram_draft_fence = draft_edits::fence;
-    answer telegram_draft_literals = draft_edits::literals;
-    answer telegram_draft_find_shortcuts = draft_edits::find_shortcuts;
 
     answer telegram_draft_blocks = draft_blocks::convert;
     answer telegram_call_open = call_pixels::open;
@@ -238,6 +244,7 @@ loom_bridge::border! {
     answer telegram_message_search_words = message_search::words;
     answer telegram_message_search_analytics = message_search::analytics;
     answer telegram_message_search_rank = message_search::rank;
+    answer telegram_message_search_thread = message_search::thread_tree;
     answer telegram_quote_slices = quote_slices::project;
     answer telegram_selection_copy = selection_copy::copy;
     answer telegram_message_preview = message_preview::page_preview;
@@ -252,6 +259,7 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_document_text_inline_check = document_text::inline_check;
+    fill telegram_wav_pcm_copy = wav_pcm::copy;
     fill telegram_movie_is_format = movie::is_format;
     fill telegram_movie_add = movie::add;
     fill telegram_qr_add = qr::add;
@@ -325,6 +333,12 @@ loom_bridge::border! {
 
     fill telegram_text_runs = text_runs::runs;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
+    fill telegram_studio_rank_scores = studio_rank::map;
+    fill telegram_compact_stream_prefix = compact_stream::map;
+    fill telegram_storage_rows_order = storage_order::map;
+    fill telegram_text_emoji_ranges = text_runs::emoji_ranges;
+    fill telegram_widget_menu_ascii_titles = telegram_widget_render_wire::ascii_menu_title_wire;
+    fill telegram_caption_offsets = caption_offsets::map;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
     fill telegram_message_preview_conceal = message_preview::conceal;

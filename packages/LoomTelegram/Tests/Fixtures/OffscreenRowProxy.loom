@@ -1,0 +1,8 @@
+ScrollView {
+    VStack(spacing: 0) {
+        Rect().frame(width: 100, height: 30).id("proxy").accessibility("Proxy Row", role: "button")
+            .onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
+            .accessibilityAction("Close") { emit("close") }
+        Rect().frame(width: 100, height: 400)
+    }
+}.frame(width: 100, height: 100).id("scroll")

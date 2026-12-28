@@ -9,20 +9,24 @@ import XCTest
 import LoomTelegram
 
 extension MenuPresenterTests {
+    private final class MenuTestWindow: NSWindow, LoomMenuPanel.Viewport { let menuVisibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 900) }
+
     func host() -> (NSWindow, NSView) {
-        let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = MenuTestWindow(contentRect: NSRect(x: 200, y: 200, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
-        window.contentView = view
-        return (window, view)
+        return (window, window.contentView!)
     }
 
-    func click(_ window: NSWindow, _ type: NSEvent.EventType = .rightMouseDown, at point: NSPoint = NSPoint(x: 100, y: 300), eventNumber: Int = 0, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+    func nativeClick(_ window: NSWindow, _ type: NSEvent.EventType = .rightMouseDown, at point: NSPoint = NSPoint(x: 100, y: 300), eventNumber: Int = 0, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
         NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1, pressure: 1)!
     }
-
-    func key(_ code: UInt16, _ chars: String = "", flags: NSEvent.ModifierFlags = [], window: NSWindow) -> NSEvent {
-        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+    func click(_ window: NSWindow, _ type: NSEvent.EventType = .rightMouseDown, at point: NSPoint = NSPoint(x: 100, y: 300), eventNumber: Int = 0, modifiers: NSEvent.ModifierFlags = []) -> LoomInputEvent {
+        let raw = nativeClick(window, type, at: point, eventNumber: eventNumber, modifiers: modifiers)
+        return raw.window != nil ? raw : HostEvent(raw.eventKind, in: window, at: point, number: eventNumber, modifiers: raw.eventModifiers)
+    }
+    func key(_ code: UInt16, _ chars: String = "", flags: NSEvent.ModifierFlags = [], window: NSWindow) -> LoomInputEvent {
+        let raw = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+        return raw.window != nil ? raw : HostEvent(.keyDown, in: window, key: code, characters: chars, modifiers: raw.eventModifiers)
     }
 
     func pump(until done: () -> Bool, timeout: Double = 10) {
@@ -231,7 +235,7 @@ extension MenuPresenterTests {
             XCTAssertEqual(NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: below), parent.windowNumber)
             let sender = position == .beyondHost ? parent : host
             let location = sender.convertPoint(fromScreen: screen)
-            let moved = click(sender, .mouseMoved, at: location)
+            let moved = nativeClick(sender, .mouseMoved, at: location)
             let cg = try XCTUnwrap(moved.cgEvent?.copy())
             cg.type = .scrollWheel
             cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
@@ -243,8 +247,8 @@ extension MenuPresenterTests {
             NSApp.sendEvent(moved)
             NSApp.sendEvent(wheel)
             XCTAssertFalse(menu.isClosed)
-            NSApp.sendEvent(click(sender, .leftMouseDown, at: location))
-            NSApp.sendEvent(click(sender, .leftMouseUp, at: location))
+            NSApp.sendEvent(nativeClick(sender, .leftMouseDown, at: location))
+            NSApp.sendEvent(nativeClick(sender, .leftMouseUp, at: location))
             XCTAssertTrue(menu.isClosed)
             XCTAssertEqual(parent.input.map(\.type), [.mouseMoved, .scrollWheel, .leftMouseDown, .leftMouseUp])
             let receivedWheel = try XCTUnwrap(parent.input.first { $0.type == .scrollWheel })
@@ -423,12 +427,12 @@ extension MenuPresenterTests {
         XCTAssertEqual(backdrop, root.surface.panel.bounds.height)
         XCTAssertTrue(menu.windows.contains { $0 === panel })
         let point = panel.convertPoint(fromScreen: NSPoint(x: stripFrame.minX + 20, y: stripFrame.minY + 60))
-        let inside = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        let inside = click(panel, .leftMouseDown, at: point)
         XCTAssertNotNil(menu.handle(inside))
         XCTAssertFalse(menu.isClosed)
         LoomMenuPresenter.keepOpenOnNextMouseUp(for: strip)
         LoomMenuPresenter.keepOpenOnNextMouseUp(for: view)
-        let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        let up = click(panel, .leftMouseUp, at: point)
         XCTAssertNotNil(menu.handle(up))
         drainMainQueue()
         XCTAssertFalse(menu.isClosed)

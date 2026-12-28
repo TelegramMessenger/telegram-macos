@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import TelegramRust
 import PlatformServices
 
 public typealias WidgetRemoteInput = PlatformRemoteWidgetInput
@@ -194,21 +194,14 @@ public struct WidgetRemoteMenu: Codable, Equatable {
     public static let maxTitle = 256
 
     public static func cleanTitle(_ title: String) -> String {
-        var scalars = String.UnicodeScalarView()
-        var units = 0
+        var scalars = String.UnicodeScalarView(), units = 0
         for scalar in title.unicodeScalars {
             switch scalar.properties.generalCategory {
-            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned:
-                continue
-            default:
-                break
+            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned: continue; default: break
             }
             let width = scalar.utf16.count
-            guard units + width <= maxTitle else {
-                break
-            }
-            units += width
-            scalars.append(scalar)
+            guard units + width <= maxTitle else { break }
+            units += width; scalars.append(scalar)
         }
         return String(scalars)
     }
@@ -231,12 +224,19 @@ public struct WidgetRemoteMenu: Codable, Equatable {
         guard !items.isEmpty, items.count <= WidgetRemoteMenu.maxItems, [x, top, width, height].allSatisfy({ $0.isFinite }), size.width > 0, size.height > 0 else {
             return nil
         }
-        let left = min(max(x, 0), Double(size.width))
-        let upper = min(max(top, 0), Double(size.height))
-        let wide = min(max(width, 0), Double(size.width) - left)
-        let tall = min(max(height, 0), Double(size.height) - upper)
-        let titled = items.map { Item(kind: $0.kind, title: WidgetRemoteMenu.cleanTitle($0.title), enabled: $0.enabled, selected: $0.selected) }
-        return WidgetRemoteMenu(items: titled, x: left, top: upper, width: wide, height: tall)
+        let (left, upper) = (min(max(x, 0), Double(size.width)), min(max(top, 0), Double(size.height)))
+        let (wide, tall) = (min(max(width, 0), Double(size.width) - left), min(max(height, 0), Double(size.height) - upper))
+        if (items.count > 1 || items[0].title.utf8.count > 4), items.allSatisfy({ $0.title.utf8.count <= 4096 && $0.title.utf8.allSatisfy { $0 < 128 } }) {
+            var input: [UInt8] = [], output = [UInt8](repeating: 0, count: items.count * 258); input.reserveCapacity(items.count * 64)
+            for item in items { let n = item.title.utf8.count; input.append(UInt8(truncatingIfNeeded: n)); input.append(UInt8(n >> 8)); input.append(contentsOf: item.title.utf8) }
+            if telegram_widget_menu_ascii_titles(UInt64(items.count), input, input.count, &output, output.count) == TELEGRAM_RUST_DONE {
+                return WidgetRemoteMenu(items: items.enumerated().map { index, item in
+                    let start = 258 * index, n = min(256, Int(output[258 * index]) + Int(output[258 * index + 1]) * 256)
+                    return Item(kind: item.kind, title: String(decoding: output[start + 2..<start + 2 + n], as: UTF8.self), enabled: item.enabled, selected: item.selected)
+                }, x: left, top: upper, width: wide, height: tall)
+            }
+        }
+        return WidgetRemoteMenu(items: items.map { Item(kind: $0.kind, title: Self.cleanTitle($0.title), enabled: $0.enabled, selected: $0.selected) }, x: left, top: upper, width: wide, height: tall)
     }
 
     public func accepts(_ choice: Int) -> Bool {

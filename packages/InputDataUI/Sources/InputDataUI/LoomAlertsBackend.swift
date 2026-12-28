@@ -159,10 +159,10 @@ enum LoomAlertsBackend {
             return .record(["title": .string(row.title), "titleLines": .int(row.titleLineLimit ?? 0), "value": .string(row.value), "color": row.valueColor.map { .string($0.loomValue) } ?? .null, "link": row.link.map(Value.string) ?? .null, "valueLines": .int(row.valueLineLimit ?? 0), "badge": row.badge.map { .string($0.text) } ?? .null, "badgeColor": row.badge?.color.map { .string(ModalAlertData.TableColor.fixed($0).loomValue) } ?? .null, "icon": .string(iconName), "iconLabel": .string(row.icon?.accessibilityLabel ?? "")])
         }
         let source = LoomScreenSource.bundled(id: "alerts.table_footer", bundle: .module)
-        let runtime = (try? source.bundledDocument()).map { LoomRuntime(document: $0, libraries: .standard, trust: .app) }
-        runtime?.handle("prepare", [.list(records), titleColor.map { .string($0.loomValue) } ?? .null])
-        return ModalAlertData.LoomRegion(source: source, state: ["table": runtime?.value(of: "table") ?? .null], height: { proposed in
-            runtime?.handle("measure", [.double(Double(proposed))]); return CGFloat(runtime?.value(of: "measuredHeight")?.asDouble ?? 0)
+        let runtime = (try? source.bundledDocument()).map { LoomRule(document: $0, libraries: .standard, trust: .app) }
+        let table = runtime?.run("prepare", [.list(records), titleColor.map { .string($0.loomValue) } ?? .null], reading: "table")
+        return ModalAlertData.LoomRegion(source: source, state: ["table": table ?? .null], height: { proposed in
+            CGFloat(runtime?.run("measure", [.double(Double(proposed))], reading: "measuredHeight")?.asDouble ?? 0)
         }, images: icons.isEmpty ? nil : FixedImages(icons), onEvent: onEvent)
     }
 

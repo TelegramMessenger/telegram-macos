@@ -17,27 +17,16 @@ private func loadRecoveryDocument() -> Document? {
 }
 
 private func updateKindValue(_ update: CrashRecoveryUpdate) -> Value {
-    let kind: CrashRecoveryUpdateKind
-    switch update {
-    case .appStore: kind = .appStore
-    case .website: kind = .website
-    case .updater: kind = .updater
+    let kind: CrashRecoveryUpdateKind = switch update {
+    case .appStore: .appStore
+    case .website: .website
+    case .updater: .updater
     }
     return .string(CrashRecoveryStateFormatting.kindKey(kind))
 }
 
 private func statusValue(_ state: CrashRecoveryUpdateState) -> Value {
-    let snapshot: CrashRecoveryStatusSnapshot
-    switch state {
-    case .checking: snapshot = .checking
-    case let .downloading(version, current, total): snapshot = .downloading(version: version, current: current, total: total)
-    case let .preparing(version): snapshot = .preparing(version: version)
-    case let .readyToInstall(version): snapshot = .readyToInstall(version: version)
-    case .installing: snapshot = .installing
-    case .upToDate: snapshot = .upToDate
-    case .failed: snapshot = .failed
-    }
-    let fields = CrashRecoveryStateFormatting.statusFields(snapshot) {
+    let fields = CrashRecoveryStateFormatting.statusFields(state) {
         ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)
     }
     var record: [String: Value] = ["kind": .string(fields.kind)]

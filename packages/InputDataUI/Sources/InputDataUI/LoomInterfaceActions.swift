@@ -120,12 +120,12 @@ public enum LoomInterfaceActions {
             LoomAsk.update(owner: LoomScreenController.owner(of: view) ?? view, spec: args[0])
         }
         viewAction("ui.tooltip", count: 2) { view, args, call in
-            let options = args.count > 2 ? args[2] : .null
-            if let anchor = view.popoverAnchor(id: args[0].text) {
-                LoomTooltipCall.show(at: .init(view: anchor, rect: anchor.bounds), text: args[1].text, options: options, call: call)
-            } else if let asked = LoomAsk.anchor(args[0].text, owner: LoomScreenController.owner(of: view) ?? view) {
+            let id = args[0].text, options = args.count > 2 ? args[2] : .null
+            func show(_ anchor: LoomPresentationHost) { LoomTooltipCall.show(at: .init(view: anchor, rect: anchor.bounds), text: args[1].text, options: options, call: call) }
+            if let anchor = view.popoverAnchor(id: id) { show(anchor) }
+            else if let asked = LoomAsk.anchor(id, owner: LoomScreenController.owner(of: view) ?? view) {
                 LoomTooltipCall.show(at: .init(view: asked.view, rect: asked.rect), text: args[1].text, options: options, call: call)
-            }
+            } else { DispatchQueue.main.async { [weak view] in if let anchor = view?.popoverAnchor(id: id) { show(anchor) } } }
         }
         libraries.implementAction("ui.confirmOption") { args, call in
             guard let window = host.window(call), args.count >= 4 else { return }

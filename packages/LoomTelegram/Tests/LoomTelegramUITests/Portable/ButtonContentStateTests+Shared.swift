@@ -21,10 +21,8 @@ final class ButtonContentStateTests: WindowTestCase {
             VStack(alignment: .center) { Rect().frame(width: 91, height: 10); Rect().frame(width: 86, height: 10).id("line") }.pixelCenter("round")
         }
         """, prelude: nil)
-        var byId: [String: Element] = [:]
-        view.runtime.root.forEachDescendant { if !$0.style.id.isEmpty { byId[$0.style.id] = $0 } }
-        XCTAssertEqual(byId["floor"]?.frame.origin, CGPoint(x: 92, y: 12))
-        XCTAssertEqual(byId["round"]?.frame.origin, CGPoint(x: 93, y: 13))
-        XCTAssertEqual(byId["line"]?.frame.minX, 3)
+        XCTAssertEqual(view.element(id: "floor")?.frame.origin, CGPoint(x: 92, y: 12))
+        XCTAssertEqual(view.element(id: "round")?.frame.origin, CGPoint(x: 93, y: 13))
+        XCTAssertEqual(view.element(id: "line")?.frame.minX, 3)
     }
 }

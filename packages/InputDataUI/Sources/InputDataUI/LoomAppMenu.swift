@@ -401,11 +401,7 @@ extension LoomMenuPresenter {
         }
         self.shouldPick = { _, entry in Self.pickId(of: entry).map(shouldPick) ?? false }
         self.onPick = { [weak self] _ in
-            guard let picked = self?.pickedRow, let id = Self.pickId(of: picked.entry) else { return }
-            if let window = picked.content.window, let image = LoomModalMorph.controlImage(picked.content, rect: picked.rect) {
-                LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(picked.content.convert(picked.rect, to: nil)))
-            }
-            onPick(id)
+            if let entry = self?.pickedRow?.entry, let id = Self.pickId(of: entry) { onPick(id) }
         }
         self.onHover = onHover.map { hover in { _, entry in Self.pickId(of: entry).map(hover) } }
         Platform.current.cursor.set(.arrow)

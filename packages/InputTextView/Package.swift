@@ -60,7 +60,7 @@ package = Package(
             dependencies: [
                 "CaptionText",
                 "MessageSelection",
-                "RichTextPasteCore",
+                "RichTextPasteCore", rust,
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),

@@ -141,3 +141,7 @@ test "a chosen step of the cache size slider is saved in gigabytes" {
 test "the kept forever choice reads the same in the menu and in its row" {
     expect(where(keepMenu("groups", 0), "id", 2147483647)[0].title == keepText(2147483647))
 }
+
+test "the share of a category takes the decimal mark of the region" {
+    expect(percentText(1, 8) == replace("12.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && percentText(1, 10000) == replace("<0.1%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}

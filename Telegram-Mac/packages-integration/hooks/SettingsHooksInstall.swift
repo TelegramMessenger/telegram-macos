@@ -1,8 +1,7 @@
-import AppWiring
+import LoomTelegramAPI
 import FeatureScreensUI
 import Foundation
 import LoomCore
-import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import SceneEffects

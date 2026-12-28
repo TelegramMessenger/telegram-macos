@@ -30,7 +30,7 @@ let deps = [
 ]
 let notificationDeps = ["ApiCredentials", "ChatModeTypes", "HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
 let testDeps = [
-    "AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "PlatformServices",
+    "AppAnalytics", "ChatCore", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "PlatformServices",
     "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme",
 ]
 let macPackages = portableOnly ? [] : ["LoomAppKit", "PlatformMac"]
@@ -57,7 +57,6 @@ let screens: [Target] = [
         name: "FeatureScreensUI",
         dependencies: [
             "AdminLogFacts", "AppRecovery", "NotificationsCore",
-            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),

@@ -90,3 +90,19 @@ fn the_first_standard_match_wins_within_the_first_available_family() {
     assert_eq!(choose(4), Some(2));
     assert_eq!(choose(6), Some(4));
 }
+
+#[test]
+fn owned_typeface_catalog_keeps_explicit_order_and_indices() {
+    let catalog = {
+        let regular = String::from("Émoji A");
+        let styled = String::from("Emoji B");
+        let names = [regular.as_str()];
+        let other_names = [styled.as_str()];
+        let faces = [face(&names, &[]), face(&other_names, &["Bold"]), face(&other_names, &[])];
+        Catalog::with_emoji_order(&faces, Some(&["Emoji B", "E\u{301}moji A"])).unwrap().into_owned()
+    };
+    assert_eq!(catalog.named("Émoji A"), Some(0));
+    assert_eq!(catalog.named("Emoji B"), Some(2));
+    assert_eq!(catalog.emoji_indices(), &[2, 0]);
+    assert_eq!(catalog.typeface(Some("AppleColorEmoji"), &[], &[], |i| i != 2).unwrap().primary, 0);
+}

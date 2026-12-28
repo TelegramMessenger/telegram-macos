@@ -16,13 +16,12 @@ public final class PreviewSenderPolicy {
         public func row(of item: Int) -> Int? { parts.firstIndex { $0.contains(item) } }
     }
 
-    private let runtime: LoomRuntime
+    private let runtime: LoomRule
 
-    public init(_ document: Document) { runtime = LoomRuntime(document: document, trust: .app) }
+    public init(_ document: Document) { runtime = LoomRule(document: document, trust: .app) }
 
     private func decide(_ name: String, _ arguments: Value...) -> Value {
-        runtime.handle(name, arguments)
-        return runtime.value(of: "decision") ?? .null
+        runtime.run(name, arguments, reading: "decision") ?? .null
     }
 
     private static func optional(_ height: CGFloat?) -> Value { height.map { .double(Double($0)) } ?? .null }

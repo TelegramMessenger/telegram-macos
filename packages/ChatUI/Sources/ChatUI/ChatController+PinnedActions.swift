@@ -58,7 +58,7 @@ extension ChatController {
                 }
             } else {
                 self.chatInteraction.update({ state in
-                    return state.updatedInterfaceState { $0.withAddedDismissedPinnedIds(state.pinnedMessageId?.others.map { $0 } ?? [] )}
+                    return state.updatedInterfaceState { $0.withAddedDismissedPinnedIds(state.pinnedMessageId?.others ?? [] )}
                 })
                 self.navigationController?.back()
             }

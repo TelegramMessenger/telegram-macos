@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 
 crate = Path(__file__).resolve().parent
+revision = "a12b576316b31f77e4b8670e3c0385fdd161de5f"
+source_path = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramPowerQueries.swift"
 windows_and_whole_hits = {
     63: ("~0301", [1, 3, 4], []),
     64: ("~0307~0323", [1, 2], [2]),
@@ -121,15 +123,20 @@ extension String {
 def build(out, root):
     suffix = ".exe" if os.name == "nt" else ""
     swift, generator, rust = (out / (name + suffix) for name in ("reference", "generate", "compare"))
+    try:
+        original = subprocess.check_output(["git", "show", f"{revision}:{source_path}"], cwd=root)
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"The Swift reference needs Git history through {revision}") from error
+    source = out / "Original.swift"
+    source.write_bytes(original)
     (out / "main.swift").write_text(reference, encoding="utf-8")
     (out / "Shim.swift").write_text(shim, encoding="utf-8")
-    source = root / "packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramPowerQueries.swift"
     flags = ["swiftc", "-O", "-module-cache-path", out / "modules"]
     subprocess.run([*flags, "-parse-as-library", "-module-name", "LoomCore", "-emit-module", "-emit-object",
                     "Shim.swift", "-o", "Shim.o"], cwd=out, check=True)
     checked = out / ("checked" + suffix)
     guarded = out / "Checked.swift"
-    guarded.write_text(checking_borders(source.read_text(encoding="utf-8")), encoding="utf-8")
+    guarded.write_text(checking_borders(original.decode("utf-8")), encoding="utf-8")
     for engine, program in [(source, swift), (guarded, checked)]:
         subprocess.run([*flags, "-whole-module-optimization", "-I", out, engine, "Shim.o", "main.swift", "-o", program],
                        cwd=out, check=True)
@@ -228,6 +235,8 @@ def main():
     parser.add_argument("--count", type=int, default=100000)
     parser.add_argument("--record", action="store_true")
     args = parser.parse_args()
+    if args.count < 0:
+        parser.error("--count must be nonnegative")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     programs = build(out, crate.parents[1])
@@ -236,9 +245,7 @@ def main():
     cases = [line.partition("\t")[0] for line in rows]
     results, changed = compare(programs, cases, stored=True)
     new = [case + "\t" + answer for case, answer in zip(cases, results, strict=True)]
-    if args.record:
-        fixture.write_bytes(("\n".join(new) + "\n").encode())
-    elif new != rows:
+    if not args.record and new != rows:
         raise SystemExit("stored Swift answers changed")
     print(f"{len(cases)} stored answers agree ({changed} Foundation differences)")
     boundary, changed = compare(programs, list(limits()))
@@ -251,6 +258,8 @@ def main():
         _, changed = compare(programs, [next(source) for _ in range(min(args.count - start, 2000))])
         differences += changed
     print(f"{args.count} generated cases agree ({differences} Foundation differences at character boundaries)")
+    if args.record:
+        fixture.write_bytes(("\n".join(new) + "\n").encode())
 
 
 if __name__ == "__main__":

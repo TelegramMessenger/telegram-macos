@@ -106,13 +106,13 @@ if portableOnly {
     let pixels: [Target.Dependency] = [], pixelPackages: [Package.Dependency] = []
     #endif
     package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
-    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")] + portableModules.map { .package(name: $0, path: "../" + $0) } + pixelPackages
+    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")] + portableModules.map { .package(name: $0, path: "../" + $0) } + pixelPackages
     package.targets = [
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUI", package: "Loom", condition: mac)]),
         .target(
             name: "LoomSignalBridge",
             dependencies: ["LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } + ["Colors", "IdentifiedEquatable", "Strings"].map { .product(name: $0, package: "Strings") }
-                + [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SwiftSignalKit", package: "TelegramEngine")] + pixels),
+                + [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SwiftSignalKit", package: "TelegramEngine"), .product(name: "TelegramRust", package: "TelegramRust")] + pixels),
         .testTarget(name: "LoomSignalBridgeTests", dependencies: ["LoomSignalBridge"] + ["LoomCompiler", "LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } + [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices", condition: .when(platforms: [.linux, .windows]))]),
         .target(
             name: "SharedCore",

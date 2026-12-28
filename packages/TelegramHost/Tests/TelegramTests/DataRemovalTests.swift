@@ -1,3 +1,4 @@
+import BuildConfig
 import Foundation
 import PlatformServices
 @testable import TelegramStart
@@ -11,8 +12,14 @@ final class DataRemovalTests: XCTestCase {
         folder = try newFolder()
         try keyring.add(Data([1]), service: DatabaseKey.service, account: "another folder")
         _ = try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }
-        try FileManager.default.createDirectory(at: folder.appendingPathComponent("account-1/postbox"), withIntermediateDirectories: true)
-        for name in ["telegram.folder", "account-1/postbox/db", "wallet.secrets"] { try Data("x".utf8).write(to: folder.appendingPathComponent(name)) }
+        try write("telegram.folder", "account-1/postbox/db", "wallet.secrets")
+    }
+
+    private func write(_ files: String...) throws {
+        for file in files.map(folder.appendingPathComponent) {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: file)
+        }
     }
 
     private func remove() throws { try DataRemoval.remove(folder, secrets: keyring) { warnings.append($0) } }
@@ -44,19 +51,38 @@ final class DataRemovalTests: XCTestCase {
     }
 
     func testTheLoginsOfPagesGoAndTheKeysOfOtherFoldersStay() throws {
-        for file in ["org.telegram.desktop/Web/shared/Cookies", "org.telegram.loom.desktop/Web/Cookies", "org.telegram.loom.desktop/Secrets/key", "another/Web/Cookies", "org.telegram.desktop/secrets-from-org.telegram.loom.desktop"] {
-            try FileManager.default.createDirectory(at: folder.appendingPathComponent(file).deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("x".utf8).write(to: folder.appendingPathComponent(file))
-        }
+        try write("org.telegram.desktop/Web/shared/Cookies", "org.telegram.loom.desktop/Web/Cookies", "org.telegram.loom.desktop/Secrets/key", "another/Web/Cookies", "org.telegram.desktop/secrets-from-org.telegram.loom.desktop")
         for _ in 0 ... 1 { try DataRemoval.removeProgramFolders(in: folder) }
         XCTAssertEqual(try contents().filter { $0.hasPrefix("org") || $0.hasPrefix("another/Web/") }.map { $0.replacingOccurrences(of: "\\", with: "/") }.sorted(), ["another/Web/Cookies", "org.telegram.loom.desktop", "org.telegram.loom.desktop/Secrets", "org.telegram.loom.desktop/Secrets/key"])
     }
 
-    func testThePagesOfAnEarlierLinuxVersionGoAndFilesBesideThemStay() throws {
-        for file in ["telegram/web/shared/cookies", "telegram/another/file"] {
-            try FileManager.default.createDirectory(at: folder.appendingPathComponent(file).deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("x".utf8).write(to: folder.appendingPathComponent(file))
+    func testAnEraseThatWasAskedForTakesTheLoginsOfPagesToo() throws {
+        let home = folder.appendingPathComponent("home"), files = ["home/account", "org.telegram.desktop/Web/pages/Cookies"]
+        for (isAsked, data, left) in [(false, folder, files), (true, nil, [files[1]]), (true, folder, [])] as [(Bool, URL?, [String])] {
+            try files.forEach { try write($0) }
+            if isAsked { XCTAssertTrue(writeLocalWipeMarker(rootPath: home.path)) }
+            try StartFolder.finishErasing(home, secrets: keyring, pagesIn: data)
+            XCTAssertEqual(files.filter { PlatformFiles.kind(folder.appendingPathComponent($0)) == .file }, left)
         }
+    }
+
+    #if os(Windows)
+    func testPagesThatABrowserStillHoldsDoNotKeepTheAccountsAndAreRemovedNextTime() throws {
+        let home = folder.appendingPathComponent("home"), page = "org.telegram.desktop/Web/pages/Cookies"
+        try write("home/account", page)
+        XCTAssertTrue(writeLocalWipeMarker(rootPath: home.path))
+        for _ in 0 ... 1 {
+            try withExtendedLifetime(PlatformFileLock.hold(folder.appendingPathComponent(page).path)) { XCTAssertThrowsError(try StartFolder.finishErasing(home, secrets: keyring, pagesIn: folder, attempts: 2)) }
+            XCTAssertEqual(PlatformFiles.entries(home), [localWipeMarkerName])
+        }
+        try StartFolder.finishErasing(home, secrets: keyring, pagesIn: folder)
+        XCTAssertEqual(PlatformFiles.entries(home), [])
+        XCTAssertEqual(PlatformFiles.kind(folder.appendingPathComponent(page)), .missing)
+    }
+    #endif
+
+    func testThePagesOfAnEarlierLinuxVersionGoAndFilesBesideThemStay() throws {
+        try write("telegram/web/shared/cookies", "telegram/another/file")
         for _ in 0 ... 1 { try DataRemoval.removeEarlierPages(in: folder) }
         XCTAssertEqual(try contents().filter { $0.hasPrefix("telegram/") || $0.hasPrefix("telegram\\") }.count, 2)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("telegram/another"))

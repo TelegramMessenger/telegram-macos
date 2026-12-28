@@ -1,11 +1,11 @@
 test "a rarity has one name or percentage and one color" {
-    expect(giftRarityText(0) == "<0.1%")
-    expect(giftRarityText(3) == "0.3%")
+    expect(giftRarityText(0) == replace("<0.1%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+    expect(giftRarityText(3) == replace("0.3%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(giftRarityText(10) == "1%")
-    expect(giftRarityText(15) == "1.5%")
+    expect(giftRarityText(15) == replace("1.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(giftRarityText(1000) == "100%")
-    expect(giftRarityText(1234) == "123.4%")
-    expect(giftRarityText(999) == "99.9%")
+    expect(giftRarityText(1234) == replace("123.4%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+    expect(giftRarityText(999) == replace("99.9%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(giftRarityText("rare") == "rare")
     expect(giftRarityText(nil) == nil)
     expect(giftRarityColor(0) == nil)
@@ -16,4 +16,8 @@ test "a rarity has one name or percentage and one color" {
     expect(giftRarityColor("epic") == "#af52deff")
     expect(giftRarityColor("legendary") == "#d57e32ff")
     expect(giftRarityColor(nil) == nil)
+}
+
+test "a rarity takes the decimal mark of the region" {
+    expect(giftRarityPercent(15) == replace("1.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && giftRarityPercent(0) == replace("<0.1%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && giftRarityPercent(20) == "2%")
 }

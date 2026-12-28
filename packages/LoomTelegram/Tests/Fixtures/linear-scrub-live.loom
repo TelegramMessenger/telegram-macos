@@ -1,0 +1,3 @@
+state p = 0.1
+state changes = 0
+VStack { Slider(p, lineWidth: 4).linear(["align": "center"]).onChange { p = newValue; changes = changes + 1 }.frame(width: 200, height: 10).id("bar") }

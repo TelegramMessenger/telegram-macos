@@ -12,7 +12,7 @@ private enum WriteResult {
 
 private var sharedData:Atomic<[LottieAnimationEntryKey:Weak<LottieData>]> = Atomic(value: [:])
 
-private let version = 73
+private let version = 74
 
 final class LottieData {
     fileprivate var map = LottieFrameIndex()

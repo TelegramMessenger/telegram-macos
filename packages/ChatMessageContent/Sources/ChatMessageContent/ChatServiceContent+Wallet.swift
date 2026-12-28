@@ -7,6 +7,7 @@ import CurrencyFormat
 import LoomCore
 import TelegramTheme
 import TelegramUtils
+import ChatModeTypes
 
 extension ChatServiceContent {
     mutating func walletText(_ action: TelegramMediaActionType) {

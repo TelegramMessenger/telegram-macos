@@ -153,7 +153,7 @@ def _inspector(owner):
     return info
 
 
-def dev(*args):
+def dev(*args, timeout=130):
     owner = _owner.get()
     info = _inspector(owner)
     env = os.environ.copy()
@@ -164,7 +164,7 @@ def dev(*args):
         env["TGDEV_INFO"] = info["inspector"]
     if owner is not None:
         env["TGDEV_EXPECT_PID"] = str(info["pid"])
-    response = subprocess.run([*cmd, *map(str, args)], capture_output=True, text=True, env=env, timeout=130)
+    response = subprocess.run([*cmd, *map(str, args)], capture_output=True, text=True, env=env, timeout=timeout)
     if owner is not None:
         _inspector(owner)
     if response.returncode:
@@ -172,7 +172,29 @@ def dev(*args):
     return json.loads(response.stdout)
 
 
-def _start_locked(args, rate, profile):
+def isolated(args, rate, profile=None):
+    if profile is None:
+        profile = _new_profile()
+    home = CACHE / "sessions" / profile
+    for part in ("Library/Application Support", "Library/Preferences", "Library/Caches"):
+        (home / part).mkdir(parents=True)
+    peer = (2 << 32) + 7770400 + int(args.channel)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("TG_OFFLINE_SEED", "TGDEV_"))}
+    env.update(TG_ISOLATED_PROFILE=profile, TG_OFFLINE_SEED=str(SEED), TG_OFFLINE_SEED_STRESS=str(args.count),
+               TG_OFFLINE_SEED_STRESS_RATE=str(rate), TG_OFFLINE_SEED_STRESS_PEER=str(peer), TG_OFFLINE_SEED_STRESS_ROOT=str(home),
+               TG_OFFLINE_SEED_STRESS_THEME="night" if args.night else "classic", TG_OFFLINE_SEED_ONLINE="1", TG_RUST_ONLY="1", SWIFT_DETERMINISTIC_HASHING="1")
+    if args.action == "check":
+        env["TG_OFFLINE_SEED_STRESS_GATE"] = str(home / "arrivals")
+        env["TG_LOOM_SOURCE_ROOT"] = ""
+    return profile, home, peer, env
+
+
+def desktop_command(binary, home, profile, peer, night):
+    return [str(binary), "--root", str(home / profile), "--sample", str(SEED), "--open", "chat.screen",
+            "--peer", str(peer), "--night" if night else "--day"]
+
+
+def _start_locked(args, rate, profile, rows=None):
     sampling = args.action in ("glitches", "measure")
     app = application(args.app, sampling=sampling)
     native = MAC and app.suffix == ".app" and "gpui" not in app.name.lower()
@@ -190,17 +212,11 @@ def _start_locked(args, rate, profile):
     utility = "powershell" if os.name == "nt" else "ps"
     if not shutil.which(utility):
         raise ValueError(f"Install {utility} on PATH to identify the isolated app process")
-    rows = fixtures.history(args.count, args.only, args.without, args.hard)
+    if rows is None:
+        rows = fixtures.history(args.count, args.only, args.without, args.hard)
     _stop_locked()
     fixtures.prepare(SEED, rows)
-    home = CACHE / "sessions" / profile
-    for part in ("Library/Application Support", "Library/Preferences", "Library/Caches"):
-        (home / part).mkdir(parents=True)
-    peer = (2 << 32) + 7770400 + int(args.channel)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("TG_OFFLINE_SEED", "TGDEV_"))}
-    env.update(TG_ISOLATED_PROFILE=profile, TG_OFFLINE_SEED=str(SEED), TG_OFFLINE_SEED_STRESS=str(args.count),
-               TG_OFFLINE_SEED_STRESS_RATE=str(rate), TG_OFFLINE_SEED_STRESS_PEER=str(peer), TG_OFFLINE_SEED_STRESS_ROOT=str(home),
-               TG_OFFLINE_SEED_STRESS_THEME="night" if args.night else "classic", TG_OFFLINE_SEED_ONLINE="1", TG_RUST_ONLY="1", SWIFT_DETERMINISTIC_HASHING="1")
+    profile, home, peer, env = isolated(args, rate, profile)
     if args.action == "measure":
         REDRAWS.write_bytes(b"")
         env["TG_RUST_UI_TIMES"] = str(REDRAWS)
@@ -227,7 +243,7 @@ def _start_locked(args, rate, profile):
             command = [str(copy / "Contents/MacOS/Telegram"), "-DevInspectorEnabled", "YES", "-DevInspectorAllowInput", "YES",
                        "-ApplePersistenceIgnoreState", "YES", "-AppleInterfaceStyle", "Dark" if args.night else "Light", "-StressSession", profile]
         else:
-            command = [str(binary), "--root", str(home / profile), "--sample", str(SEED), "--open", "chat.screen", "--peer", str(peer), "--night" if args.night else "--day"]
+            command = desktop_command(binary, home, profile, peer, args.night)
         marker = profile
         with log.open("w") as output:
             process = subprocess.Popen(command, env=env, cwd=CACHE, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
@@ -239,9 +255,9 @@ def _start_locked(args, rate, profile):
     return home, native, peer, pid, marker, log
 
 
-def _launch(args, rate, profile):
+def _launch(args, rate, profile, rows=None):
     with _session_lock():
-        home, native, peer, pid, marker, log = _start_locked(args, rate, profile)
+        home, native, peer, pid, marker, log = _start_locked(args, rate, profile, rows)
     for attempt in range(240):
         if native:
             try:
@@ -270,16 +286,16 @@ def _new_profile():
     return "stress-" + secrets.token_hex(5)
 
 
-def launch(args, rate):
-    return _launch(args, rate, _new_profile())
+def launch(args, rate, rows=None):
+    return _launch(args, rate, _new_profile(), rows)
 
 
 @contextmanager
-def session(args, rate):
+def session(args, rate, rows=None):
     profile = _new_profile()
     token = _owner.set(profile)
     try:
-        yield _launch(args, rate, profile)
+        yield _launch(args, rate, profile, rows)
     finally:
         _owner.reset(token)
         stop(profile)

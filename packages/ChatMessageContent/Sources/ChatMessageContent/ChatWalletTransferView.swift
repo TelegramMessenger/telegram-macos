@@ -594,9 +594,8 @@ private enum ChatWalletTransferPresentation {
 
     static func resolve(_ handler: String, _ arguments: [Value]) -> Value? {
         guard let document else { return nil }
-        let runtime = LoomRuntime(document: document, environment: Language(), trust: .app)
-        guard runtime.handle(handler, arguments) else { return nil }
-        return runtime.value(of: "output")
+        let runtime = LoomRule(document: document, environment: Language(), trust: .app)
+        return runtime.run(handler, arguments, reading: "output")
     }
 
     static func record(_ handler: String, _ arguments: [Value]) -> LoomRecord? {

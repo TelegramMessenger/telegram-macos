@@ -75,6 +75,19 @@ def parse_point(value):
 def target(args, payload):
     if getattr(args, "window", None) is not None:
         payload["window"] = args.window
+    if getattr(args, "node", None):
+        page, path, kind, label = args.node
+        tree = send(dict(payload, cmd="tree", limit=4000, tokens=64000), 10)
+        views = tree.get("loom", [])
+        rows = views[int(page)]["elements"] if page.isdecimal() and int(page) < len(views) else []
+        matches = [r for r in rows if r.get("path") == path and r.get("kind") == kind
+                   and (r.get("text") or r.get("label", "")) == label and r.get("visible", True)
+                   and not r.get("offscreen") and not r.get("disabled")]
+        if len(matches) != 1:
+            sys.exit("tgdev: the visible element changed")
+        x, y, w, h = matches[0]["frame"]
+        payload["point"] = [x + w / 2, y + h / 2]
+        return payload
     if getattr(args, "id", None):
         payload["id"] = args.id
     if getattr(args, "axid", None):
@@ -140,6 +153,10 @@ def main():
     p = command("click", "click an element (needs Allow Input)", element=True)
     p.add_argument("target", nargs="?", help="Loom element id (same as --id)")
     p.add_argument("--right", action="store_true")
+    p.add_argument("--node", nargs=4, metavar=("PAGE", "PATH", "KIND", "LABEL"), help="visible tree element without an id")
+    gesture = p.add_mutually_exclusive_group()
+    gesture.add_argument("--drag", action="store_true", help="move one point between mouse down and up")
+    gesture.add_argument("--hover", action="store_true", help="only move the pointer to the target")
     p.add_argument("--count", type=int)
     p.add_argument("--modifiers", help="e.g. cmd+shift")
     p = command("key", "press a key, e.g. return, escape, cmd+k (needs Allow Input)")
@@ -197,6 +214,8 @@ def main():
             args.id = args.target
         if args.right:
             payload["button"] = "right"
+        if args.drag or args.hover:
+            payload["gesture"] = "drag" if args.drag else "hover"
         if args.count:
             payload["count"] = args.count
         if args.modifiers:

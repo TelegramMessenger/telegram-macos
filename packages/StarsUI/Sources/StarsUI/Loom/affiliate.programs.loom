@@ -5,7 +5,7 @@ meta priority = "medium"
 meta navigationTitleState = "barTitle"
 requires account
 
-import format
+import amounts from "telegram:amounts"
 import navigate
 import peers
 import ui
@@ -85,7 +85,7 @@ on leaveConfirmed() {
 component ProgramRow(program, connected, border) {
     let fee = affiliateCommission(program.commission)
     let term = affiliateDuration(program.months)
-    let bonus = format.percent(program.bonus / 100.0)
+    let bonus = amounts.percent(program.bonus / 100.0, 0)
     AffiliateProgramRow(title: program.title, avatar: program.avatar, fee: fee, term: term, bonus: program.bonus > 0 ? bonus : "", connected: connected, border: border)
         .id(program.id)
         .accessibility(program.title, role: "button", value: (program.bonus > 0 ? fee + " + " + bonus : fee) + ", " + term)

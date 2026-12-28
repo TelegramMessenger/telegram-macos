@@ -6,7 +6,7 @@ ScrollView {
                 Image("peer:\(i)").frame(width: 36, height: 36)
                 VStack(spacing: 1, alignment: .leading) { Text("Peer \(i)").font(size: 14, weight: "medium"); Text("last seen recently").color(.secondary) }.padding(leading: 10)
                 Spacer()
-            }.padding(h: 14).frame(height: 50).onTap { emit("open", i) }
+            }.padding(h: 14).frame(height: 50).id("row\(i)").onTap { emit("open", i) }
         }
     }
 }

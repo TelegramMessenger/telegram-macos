@@ -772,7 +772,7 @@ public class ChatListRowItem: ChatListRow {
             toggleTopicPinned(context: context, peerId: peerId, threadId: threadId)
         case .chat:
             let location: TogglePeerChatPinnedLocation = if case .filter = filter {
-                .filter(filter.folderSharingId)
+                .filter(filter.folderId)
             } else {
                 .group(associatedGroupId._asGroup())
             }
@@ -1046,7 +1046,7 @@ public class ChatListRowItem: ChatListRow {
                     else { ChatListRowItem.previewChat(peerId: peerId, peer: peer, context: context) }
                 case "folder":
                     guard let folderState, let filterId = ChatListRowMenu.argument(id)?.asInt,
-                          let folder = filters.list.first(where: { $0.folderSharingId == filterId }) else { return }
+                          let folder = filters.list.first(where: { $0.folderId == filterId }) else { return }
                     let isIncluded = searchPeerFolderContains(folder, peer: folderState.0, state: folderState.1)
                     if !isIncluded { select(.addToFolder) }
                     applySearchPeerFolderClickUpdate(context: context, filterId: Int32(clamping: filterId), isIncluded: isIncluded, stateSignal: folderStateSignal)
@@ -1154,7 +1154,7 @@ extension ChatListRowItem {
 }
 
 func chatListPinLimit(filter: ChatListFilter, group: EngineChatList.Group) -> PremiumLimitKind {
-    if case .filter = filter { return .pinInFolders(.group(filter.folderSharingId)) }
+    if case .filter = filter { return .pinInFolders(.group(filter.folderId)) }
     if case .archive = group { return .pinInArchive }
     return .pin
 }

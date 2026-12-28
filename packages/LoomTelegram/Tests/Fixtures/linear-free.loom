@@ -1,0 +1,2 @@
+state pb = ["duration": 10, "offset": 2, "speed": 1]
+VStack { Slider(0.3, lineWidth: 2).linear(["ranges": [[0, 1]]]).playback(pb).frame(width: 200, height: 2).id("bar") }

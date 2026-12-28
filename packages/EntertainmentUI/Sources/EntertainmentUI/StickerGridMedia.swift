@@ -721,8 +721,8 @@ private final class StickersPanelCell: LoomSlotLayer {
     private typealias Playback = StickerPlayback<LottiePlayPolicy>
     private static let plans: [StickerPlaybackKey: Playback] = {
         guard let document = try? LoomScreenSource.bundled(id: "entertainment.picker.playback", bundle: .module).bundledDocument() else { return [:] }
-        let runtime = LoomRuntime(document: document, trust: .app)
-        guard runtime.handle("loadStickerPlayback"), let variants = runtime.value(of: "stickerPlaybackVariants")?.asList else { return [:] }
+        let runtime = LoomRule(document: document, trust: .app)
+        guard let variants = runtime.run("loadStickerPlayback", reading: "stickerPlaybackVariants")?.asList else { return [:] }
 
         var plans: [StickerPlaybackKey: Playback] = [:]
         for value in variants {

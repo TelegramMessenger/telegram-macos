@@ -158,10 +158,19 @@ fn span(columns: &[Column], is_inside: impl Fn(&Column) -> bool) -> Range<usize>
 }
 
 pub fn draw_track(track: &Track) -> Option<Image> {
-    if track.states.len() < STATES {
-        return None;
+    let (width, height) = track.canvas.pixels()?;
+    let mut pixels = vec![0; width * height * 4];
+    draw_track_into(track, &mut pixels).then_some(Image { width, height, pixels })
+}
+
+pub fn draw_track_into(track: &Track, pixels: &mut [u8]) -> bool {
+    let Some((count, rows)) = track.canvas.pixels() else {
+        return false;
+    };
+    if track.states.len() < STATES || pixels.len() != count * rows * 4 {
+        return false;
     }
-    let (count, rows) = track.canvas.pixels()?;
+    pixels.fill(0);
     let Canvas { width, height, scale } = track.canvas;
     let ([edge, time, progress, reduced], height) = (track.states[0], height - OVERFLOW * 2.0);
     let [red, green, blue] = track.color;
@@ -184,7 +193,6 @@ pub fn draw_track(track: &Track) -> Option<Image> {
     let mut strips = Strips::new(track, &columns);
     let whole = vec![(0, 0..count)];
     let mut edges = NoiseRow::new(time * 9.0);
-    let mut pixels = vec![0; count * rows * 4];
     for (row, line) in pixels.chunks_exact_mut(count * 4).enumerate() {
         let y = ((rows - row) as f32 - 0.5) / scale - OVERFLOW;
         let beside = (y - height * 0.5).abs();
@@ -233,5 +241,5 @@ pub fn draw_track(track: &Track) -> Option<Image> {
             }
         }
     }
-    Some(Image { width: count, height: rows, pixels })
+    true
 }

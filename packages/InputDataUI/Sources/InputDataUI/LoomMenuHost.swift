@@ -65,7 +65,7 @@ public final class LoomMenuHost: ContextMenuSource {
     private struct Key: Hashable { let id: String, bundle: ObjectIdentifier }
 
     private static var screens: [Key: LoomEmbeddedScreen] = [:]
-    private static var readers: [Key: LoomRuntime] = [:]
+    private static var readers: [Key: LoomRule] = [:]
     private static var palette: (colors: ColorPalette, context: LoomUIContext)?
 
     @discardableResult
@@ -111,8 +111,7 @@ public final class LoomMenuHost: ContextMenuSource {
     }
 
     public static func evaluate(_ id: String, bundle: Bundle, handler: String, arguments: [Value], slot: String = "result") -> Value? {
-        guard let runtime = runtime(id, bundle: bundle), runtime.handle(handler, arguments) else { return nil }
-        return runtime.value(of: slot)
+        runtime(id, bundle: bundle)?.run(handler, arguments, reading: slot)
     }
 
     public static func items(_ id: String, bundle: Bundle, data: Value, handler: String = "menu", custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
@@ -223,14 +222,14 @@ public final class LoomMenuHost: ContextMenuSource {
 
     static let itemKeys: Set<String> = ["title", "id", "destructive", "icon", "key", "wrap", "tail", "subtitle", "checked", "enabled", "lock", "items", "separator", "custom", "full", "loadMore", "betterInside", "omitEmpty"]
 
-    private static func runtime(_ id: String, bundle: Bundle) -> LoomRuntime? {
+    private static func runtime(_ id: String, bundle: Bundle) -> LoomRule? {
         let key = Key(id: id, bundle: ObjectIdentifier(bundle))
         #if !DEBUG
         if let runtime = readers[key] { return runtime }
         #endif
         guard let latest = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument() else { return nil }
         if let runtime = readers[key], runtime.document == latest { return runtime }
-        let runtime = LoomRuntime(document: latest, environment: LoomStrings.shared, trust: .app)
+        let runtime = LoomRule(document: latest, environment: LoomStrings.shared, trust: .app)
         readers[key] = runtime
         return runtime
     }

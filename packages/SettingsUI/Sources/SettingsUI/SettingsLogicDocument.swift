@@ -9,9 +9,6 @@ struct SettingsLogicDocument {
     }
 
     func run(_ event: String, _ args: [Value], libraries: LoomLibraries = LoomLibraries(), result: String) -> Value {
-        guard let document else { return .null }
-        let runtime = LoomRuntime(document: document, environment: LoomStrings.shared, libraries: libraries, trust: .app)
-        runtime.handle(event, args)
-        return runtime.value(of: result) ?? .null
+        document.flatMap { LoomRule(document: $0, environment: LoomStrings.shared, libraries: libraries, trust: .app).run(event, args, reading: result) } ?? .null
     }
 }

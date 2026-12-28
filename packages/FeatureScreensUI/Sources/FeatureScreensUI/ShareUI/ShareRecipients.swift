@@ -133,9 +133,9 @@ extension ShareHost {
                 guard let self else { return }
                 filtersById = [0: .allChats]
                 let records: [Value] = ShareAITargets.tabs(filters.list, hasTargets: hasTargets).map { tab in
-                    self.filtersById[tab.sidebarId] = tab
-                    guard case let .filter(_, title, _, _) = tab else { return .record(["id": .int(Int(tab.sidebarId))]) }
-                    return .record(["id": .int(Int(tab.sidebarId)), "title": .string(title.text), "entities": ChatTextRecords.records(title.entities, associatedMedia: [:]), "animated": .bool(title.enableAnimations)])
+                    self.filtersById[tab.folderId] = tab
+                    guard case let .filter(_, title, _, _) = tab else { return .record(["id": .int(Int(tab.folderId))]) }
+                    return .record(["id": .int(Int(tab.folderId)), "title": .string(title.text), "entities": ChatTextRecords.records(title.entities, associatedMedia: [:]), "animated": .bool(title.enableAnimations)])
                 }
                 emit(.record(["ready": .bool(true), "folders": .list(records)]))
             }).dispose

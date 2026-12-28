@@ -166,7 +166,7 @@ on inviteToCall(f) {
 on memberChange(f) {
     let selfChange = first(f.members).id == f.authorId
     let text = selfChange ? f.adding ? l10n("Chat.Service.Group.AddedSelf", f.author) : l10n("Chat.Service.Group.RemovedSelf", f.author)
-        : f.adding ? l10n("Chat.Service.Group.AddedMembers1", f.author, "") : l10n("Chat.Service.Group.RemovedMembers1", f.author, "")
+        : f.adding ? l10n("Chat.Service.Group.AddedMembers1", f.author, f.names) : l10n("Chat.Service.Group.RemovedMembers1", f.author, f.names)
     output = ["text": text, "members": selfChange ? [] : linkedMembers(f.members)]
 }
 

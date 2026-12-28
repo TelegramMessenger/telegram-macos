@@ -39,7 +39,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
         let previousData = stateValue.with { $0.filterData }
         let data = f(previousData)
-        let selectsAnotherFolder = previousData.filter.folderSharingId != data.filter.folderSharingId
+        let selectsAnotherFolder = previousData.filter.folderId != data.filter.folderId
 
         if !ChatListAgentsFolder.isAgents(data.filter), chatListFolderSelectionIsLocked(data, selectsAnotherFolder: selectsAnotherFolder, isPremium: context.isPremium, freeLimit: context.premiumLimits.value(.folders, premium: false)) {
             AppActions.perform(.featureShowPremiumLimit, context, (.folders, nil))
@@ -49,7 +49,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         if selectsAnotherFolder { loomRows?.cancelSelection() }
         let changedPage = selectsAnotherFolder && folderPager?.activate(data.filter) == true
         if selectsAnotherFolder, let loomRows {
-            _ = activeLoomPreparation.swap((data.filter.folderSharingId, loomRows.preparation))
+            _ = activeLoomPreparation.swap((data.filter.folderId, loomRows.preparation))
         }
 
         var changedFolder = false
@@ -57,8 +57,14 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
         changeState { previous in
             var current = f(previous.filterData)
-            if previous.filterData.filter.folderSharingId != current.filter.folderSharingId {
-                current = current.withUpdatedRequest(.Initial(max(Int(context.window.frame.height / 70) + 3, 12), nil), removeAnimation: false).withUpdatedIsTop(true)
+            if previous.filterData.filter.folderId != current.filter.folderId {
+                let page = changedPage ? loomRows?.shownPagingSnapshot : nil
+                let request: ChatListIndexRequest = switch page?.query.request {
+                case let .Index(index, _): .Index(index, nil)
+                case let .Initial(count, _): .Initial(count, nil)
+                case nil: .Initial(max(Int(context.window.frame.height / ChatListLoomRows.rowHeight) + 3, 12), nil)
+                }
+                current = current.withUpdatedRequest(request, removeAnimation: false).withUpdatedIsTop(page?.list.hasLater != true)
                 changedFolder = true
             }
             if chatListFolderUpdatesPollId(for: previous.filterData.filter) != chatListFolderUpdatesPollId(for: current.filter) {
@@ -84,7 +90,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         page?.barTitle = self.defaultBarTitle
     }
 
-    private let hasLater = Atomic<Bool?>(value: nil)
     private let first = Atomic(value:true)
     private let animated = Atomic(value: false)
     private let subscriptions = DisposableSet()
@@ -121,7 +126,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                                 subscriptions: subContext, nextGroup: animateGroupNextTransition)
         let initialSize = self.atomicSize
         let context = self.context
-        let hasLater = self.hasLater
         let scrollUp = self.first
         let animated = self.animated
         let activeLoomPreparation = self.activeLoomPreparation
@@ -132,10 +136,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
         let list = feed.entries(for: filterSignal) |> mapToQueue { value, entries, state -> Signal<Void, NoError> in
             let filterData = value.1
-            let folderId = filterData.filter.folderSharingId
+            let folderId = filterData.filter.folderId
             guard let active = activeLoomPreparation.with({ $0 }), active.folderId == folderId else { return .complete() }
             let update = value.0
-            _ = hasLater.swap(update.list.hasLater)
             let transition = resolveChatListScrollTransition(
                 ignoreFlags: scrollUp.swap(false),
                 layoutUpdated: previousLayout.swap(context.layout) != context.layout,
@@ -200,7 +203,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }, createTopic: {
             if case let .forum(peerId, _, _) = mode { context.openCreateForumTopic(peerId) }
         }, applySharedFolderUpdates: { [weak self] updates in
-            if let filter = self?.filterValue.filter, filter.folderSharingId == updates.folderId {
+            if let filter = self?.filterValue.filter, filter.folderId == updates.folderId {
                 LoomScreens.present("folder.sharing", context: context, native: ["content": JoinCloudFolderMode.joinChats(updates: updates, content: updates.chatFolderLinkContents, filter: filter)])
             }
         }, openStory: { initialId, singlePeer, isHidden in
@@ -267,7 +270,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             let request = ChatListIndexRequest.Initial(max(Int(height / ChatListLoomRows.rowHeight) + 3, 12), nil)
             let prepared = feed.entries(for: .single(FilterData(filter: filter, request: request)), preview: true)
             |> mapToQueue { [weak preparation = body.preparation] value, entries, _ -> Signal<Void, NoError> in
-                let folderId = filter.folderSharingId
+                let folderId = filter.folderId
                 let snapshot = ChatListPagingSnapshot(query: value.1.query, list: value.0.list)
                 preparation?.prepare(entries.reversed(), width: initialSize.with { $0 }.width, folderId: folderId, pagingSnapshot: snapshot, animated: false, makeItem: makeLoomItem)
                 return .single(Void())
@@ -293,15 +296,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func handleRequestMore(direction: ScrollDirection, view: EngineChatList) {
+        let (index, isTop) = nextChatListPageRequest(direction: direction, view: view)
+        guard let index, filterValue.request != .Index(index, nil) else { return }
         loomRows?.closeIdleReveal()
-        let (messageIndex, isTop) = nextChatListPageRequest(direction: direction, view: view)
-        if let messageIndex {
-            _ = animated.swap(false)
-            if let timestamp = state?.filterData.requestTimestamp, timestamp + 0.5 > PlatformClock.now { return }
-            updateFilter { $0.withUpdatedRequest(.Index(messageIndex, nil), removeAnimation: true).withUpdatedIsTop(isTop) }
-        } else {
-            updateFilter { $0.withUpdatedIsTop(isTop) }
-        }
+        _ = animated.swap(false)
+        updateFilter { $0.withUpdatedRequest(.Index(index, nil), removeAnimation: true).withUpdatedIsTop(isTop) }
     }
 
     private func setupFilterSubscription() {
@@ -312,7 +311,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             subscriptions.add(combineLatest(filterView, filterBadges).start(next: { [weak self] filters, badges in
                 var shouldBack = false
                 self?.updateFilter { current in
-                    let updated = filters.list.first { $0.folderSharingId == filterId }
+                    let updated = filters.list.first { $0.folderId == filterId }
                     if updated == nil { shouldBack = true }
                     return current.withUpdatedFilter(updated).withUpdatedBadges(badges).withUpdatedTabs([])
                 }
@@ -330,7 +329,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             subscriptions.add(combineLatest(filterView, filterBadges, hasAgents).start(next: { [weak self] filters, badges, hasAgents in
                 let tabs = ChatListAgentsFolder.tabs(filters.list, hasAgents: hasAgents && !filters.sidebar)
                 self?.updateFilter { current in
-                    let updated = first ? nil : tabs.first { $0.folderSharingId == current.filter.folderSharingId }
+                    let updated = first ? nil : tabs.first { $0.folderId == current.filter.folderId }
                     return current.withUpdatedTabs(tabs).withUpdatedSidebar(filters.sidebar).withUpdatedShowTags(filters.showTags).withUpdatedFilter(updated).withUpdatedBadges(badges)
                 }
                 first = false
@@ -492,6 +491,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             previous.onScrolledAway = nil
             previous.onLiveScrollEnd = nil
             previous.onLoadMore = nil
+            previous.onMissedPage = nil
             previous.makeItem = nil
             loomRows.copyNavigationSelection(from: previous)
         }
@@ -500,7 +500,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         self.storyRevealBody = loomRows
         loomRows.rowActions = rowActions
         loomRows.makeItem = makeLoomItem
-        _ = activeLoomPreparation.swap((filter.folderSharingId, loomRows.preparation))
+        _ = activeLoomPreparation.swap((filter.folderId, loomRows.preparation))
         loomRows.screen.loomView?.allowsRevealDirection = { [weak self] direction in
             guard let self, self.context.layout != .minimisize else { return false }
             return direction < 0 || self.mode.isPlain && self.mode.groupId != .archive && !self.mode.isForum
@@ -541,13 +541,14 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         loomRows.onScrolled = { [weak self] in self?.processScroll() }
         loomRows.onScrolledAway = { [weak self] in self?.pane.scrolledAway = $0 }
         loomRows.onLiveScrollEnd = { [weak self] in self?.storyRevealDidEndLiveScroll() }
-        loomRows.loadBlockedUntil = { [weak self] in
-            self?.state.map { $0.filterData.requestTimestamp + 0.5 }
+        loomRows.onMissedPage = { [weak self] missed, shown in
+            guard let self, self.filterValue.query == missed else { return }
+            self.updateFilter { $0.withUpdatedRequest(shown.request, removeAnimation: true) }
         }
         loomRows.onLoadMore = { [weak self] direction in
             guard let self,
                   let snapshot = self.loomRows?.shownPagingSnapshot,
-                  snapshot.query == self.stateValue.with({ $0.filterData.query }) else {
+                  snapshot.query == self.filterValue.query else {
                 return
             }
             self.handleRequestMore(direction: direction, view: snapshot.list)
@@ -558,7 +559,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         loomRows?.flush()
         readyOnce()
         guard let loomRows, page?.isOnScreen == true else { return }
-        let preloads = switch mode { case .plain, .folder: hasLater.with { $0 == false }; default: false }
+        let snapshot = loomRows.shownPagingSnapshot
+        if let snapshot, !snapshot.list.isLoading, !snapshot.list.hasLater, !filterValue.isTop, snapshot.query == filterValue.query {
+            updateFilter { $0.withUpdatedIsTop(true) }
+        }
+        let preloads = switch mode { case .plain, .folder: snapshot?.list.hasLater == false; default: false }
         context.account.viewTracker.chatListPreloadItems.set(.single(preloads ? Set(loomRows.preload) : []) |> delay(0.2, queue: prepareQueue))
     }
 
@@ -578,10 +583,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     public override func scrollup(force: Bool = false) {
-        let later = hasLater.with { $0 }
+        let later = loomRows?.shownPagingSnapshot?.list.hasLater
         switch commands.decide("scrollUp", .string(mode.shellMode), .bool(force), .bool(hasSearchSection),
                                .bool(loomRows?.isAtTop ?? true), later.map(Value.bool) ?? .null).text {
-        case "scroll": loomRows?.scrollToTop()
+        case "scroll" where later != true: loomRows?.scrollToTop()
         case "cancel":
             changeState {
                 $0.clearSearchTags()
@@ -589,7 +594,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }
             pane.searchView.change(state: .None, true)
         case "back": navigationController?.back()
-        case "reload":
+        case "scroll", "reload":
             _ = first.swap(true)
             updateFilter { $0.withUpdatedRequest(.Initial(50, .up(true)), removeAnimation: true).withUpdatedIsTop(true) }
         case "stories":
@@ -720,11 +725,12 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             guard let self else { return }
             guard !filters.isEmpty, filters.list.indices.contains(index) else { self.openShortcut(index); return }
             let filter = filters.list[index]
-            if self.filterValue.filter != filter {
+            let reselected = self.filterValue.filter.folderId == filter.folderId
+            if !reselected {
                 Analytics.shared.send(AnalyticsEvents.chatListFolderSelect(folderKind: filter == .allChats ? .allChats : .custom, via: .shortcut))
             }
-            self.context.mainShell?.selectChatFilter(filter.folderSharingId)
-            self.scrollup(force: true)
+            self.context.mainShell?.selectChatFilter(filter.folderId)
+            if reselected { self.scrollup(force: true) }
         })
     }
 

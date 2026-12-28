@@ -16,13 +16,13 @@ extension ColorStripTests {
 
     func frames(_ view: LoomView, width: CGFloat, height: CGFloat) -> [CGRect] {
         var out: [CGRect] = []
-        func visit(_ l: CALayer, _ origin: CGPoint) {
+        func visit(_ l: CALayer) {
             if l.isHidden || l.opacity == 0 { return }
-            let f = CGRect(x: origin.x + l.frame.minX, y: origin.y + l.frame.minY, width: l.frame.width, height: l.frame.height)
+            let f = l.convert(l.bounds, to: view.layer)
             if f.width == width && f.height == height { out.append(f) }
-            for s in l.sublayers ?? [] { visit(s, f.origin) }
+            for s in l.sublayers ?? [] { visit(s) }
         }
-        for s in view.layer?.sublayers ?? [] { visit(s, .zero) }
+        for s in view.layer?.sublayers ?? [] { visit(s) }
         return out.sorted { $0.minX < $1.minX }
     }
 
@@ -33,7 +33,7 @@ extension ColorStripTests {
         XCTAssertEqual(swatches.map(\.minX), [10, 45, 80])
         let ring = try XCTUnwrap(frames(view, width: 26, height: 26).first)
         XCTAssertEqual(ring, CGRect(x: 47, y: 6, width: 26, height: 26))
-        let fieldLayer = try XCTUnwrap(view.element(id: "strip.hex")?.parent?.parent?.renderObject as? LoomLayer)
+        let fieldLayer = try XCTUnwrap(view.attachmentLayers(id: "strip.hex").first?.superlayer)
         let field = fieldLayer.convert(fieldLayer.bounds, to: view.layer)
         XCTAssertEqual(field, CGRect(x: 120, y: 4, width: 350 - 100 - 30 - 40, height: 30))
         XCTAssertTrue(frames(view, width: 30, height: 30).contains { $0.minX == 310 && $0.minY == 4 }, "add button 10 pt from the right")
@@ -47,7 +47,7 @@ extension ColorStripTests {
         XCTAssertNotNil(frames(view, width: 350 - 135 - 30, height: 30).first, "the field takes the add button's place")
         XCTAssertFalse(frames(view, width: 30, height: 30).contains { $0.minX == 310 })
         XCTAssertTrue(frames(view, width: 30, height: 30).contains { $0.minX == 305 }, "close button 5 pt inside the field's right end")
-        let field = try XCTUnwrap(view.element(id: "strip.hex")?.parent?.parent?.renderObject as? LoomLayer)
+        let field = try XCTUnwrap(view.attachmentLayers(id: "strip.hex").first?.superlayer)
         let move = try XCTUnwrap(field.animation(forKey: "bounds") as? CABasicAnimation)
         XCTAssertEqual(move.duration, 0.2)
         XCTAssertEqual(move.timingFunction, CAMediaTimingFunction(name: .easeInEaseOut))

@@ -1,3 +1,4 @@
+import TelegramUtils
 import ChatCore; import AIAssistantUI
 import AppWiring
 import AssistantStudio
@@ -25,7 +26,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
-import TelegramUtils
 import PlatformServices
 
 extension TelegramLoomPlugins {

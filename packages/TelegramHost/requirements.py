@@ -237,7 +237,6 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     if calls_needed:
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
-    # SwiftPM compiles CallsMediaIsolation audio directly on macOS, even without a call_engine build.
     if (system == "Darwin" or calls_needed) and "submodules/tg_owt" not in missing:
         if not (root / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h").is_file():
             missing.append("submodules/tg_owt")

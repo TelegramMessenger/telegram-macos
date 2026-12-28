@@ -70,9 +70,9 @@ public struct ChatServiceContent {
 
     private mutating func dispatch(_ action: TelegramMediaActionType) {
         switch action {
-        case .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .joinedViaCommunity, .communityChanged, .groupCreatorChange:
+        case .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .joinedViaCommunity, .communityChanged, .groupCreatorChange, .groupCreated:
             memberText(action)
-        case .groupCreated, .photoUpdated, .titleUpdated, .customText, .pinnedMessageUpdated, .channelMigratedFromGroup, .groupMigratedToChannel, .messageAutoremoveTimeoutUpdated, .historyScreenshot, .setChatTheme, .suggestedProfilePhoto, .setChatWallpaper, .setSameChatWallpaper, .copyProtectionToggle, .copyProtectionRequest, .geoProximityReached:
+        case .photoUpdated, .titleUpdated, .customText, .pinnedMessageUpdated, .channelMigratedFromGroup, .groupMigratedToChannel, .messageAutoremoveTimeoutUpdated, .historyScreenshot, .setChatTheme, .suggestedProfilePhoto, .setChatWallpaper, .setSameChatWallpaper, .copyProtectionToggle, .copyProtectionRequest, .geoProximityReached:
             chatText(action)
         case .botDomainAccessGranted, .botAppAccessGranted, .botSentSecureValues, .attachMenuBotAllowed, .requestedPeer, .webViewData, .gameScore, .botInvite, .managedBotCreated:
             botText(action)

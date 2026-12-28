@@ -3,7 +3,7 @@ import Foundation
 @testable import LoomAudio
 import LoomAudioPayload
 import LoomCompiler
-import LoomCore
+@testable import LoomCore
 import LoomTools
 import LoomTelegram
 @testable import LoomUI
@@ -22,14 +22,15 @@ final class AudioPluginTests: XCTestCase {
     }
 
     func view(_ source: String, trust: LoomTrust = .app, size: CGSize = CGSize(width: 400, height: 400), sounds: LoomAudioAssetSource? = nil) throws -> (LoomView, LoomAudioPlugin) {
-        let doc = try LoomCompiler.compile(source)
-        let v = LoomView(document: doc, frame: CGRect(origin: .zero, size: size), trust: trust)
+        let v = try LoomView(document: LoomCompiler.compile(source), frame: CGRect(origin: .zero, size: size), trust: trust)
         v.sounds = sounds
         v.startSources()
         v.updateNow()
         let p = try XCTUnwrap(v.plugin(LoomAudioPlugin.self))
         return (v, p)
     }
+
+    private func press(_ view: LoomView, _ key: String) { _ = view.runtime.handle("key", [.string(key)]); view.updateNow() }
 
     func pump(_ p: LoomAudioPlugin, seconds: Double) {
         for _ in 0..<Int(seconds * 100) {
@@ -58,13 +59,11 @@ final class AudioPluginTests: XCTestCase {
         VStack { Text("a").sound("builtin:hit", trigger: hits) }
         """)
         XCTAssertEqual(p2.session.stats.plays, 0)
-        _ = v2.runtime.handle("key", [.string("a")])
-        v2.updateNow()
+        press(v2, "a")
         XCTAssertEqual(p2.session.stats.plays, 1)
         v2.updateNow()
         XCTAssertEqual(p2.session.stats.plays, 1)
-        _ = v2.runtime.handle("key", [.string("a")])
-        v2.updateNow()
+        press(v2, "a")
         XCTAssertEqual(p2.session.stats.plays, 2)
         _ = v
     }
@@ -77,8 +76,7 @@ final class AudioPluginTests: XCTestCase {
         """)
         XCTAssertEqual(p.session.stats.plays, 0)
         for _ in 0..<3 {
-            _ = v.runtime.handle("key", [.string("space")])
-            v.updateNow()
+            press(v, "space")
         }
         XCTAssertEqual(p.session.stats.plays, 3)
         XCTAssertEqual(p.session.activeVoices, 2)
@@ -92,7 +90,12 @@ final class AudioPluginTests: XCTestCase {
         on key(code) { if code == "a" { running = !running } else { speed = 2 } }
         Rect().frame(width: 40, height: 40).sound("builtin:engine", loop: true, playing: running, pitch: speed).id("car")
         """)
-        XCTAssertTrue(p.session.isPlaying(try XCTUnwrap(p.emitters.values.first).key))
+        func emitter() throws -> String {
+            var reply = try XCTUnwrap(v.rustPage?.observe([.string("audioEmitter"), .string("car")]))
+            return try XCTUnwrap(reply.text())
+        }
+        let key = try emitter()
+        XCTAssertTrue(p.session.isPlaying(key))
         let voice = try XCTUnwrap(p.session.voices.first { $0.active })
         XCTAssertTrue(voice.spatial)
         XCTAssertTrue(voice.loop)
@@ -103,7 +106,8 @@ final class AudioPluginTests: XCTestCase {
         v.dispatch("key", [.string("a")])
         v.updateNow()
         pump(p, seconds: 0.2)
-        XCTAssertFalse(p.session.isPlaying(try XCTUnwrap(p.emitters.values.first).key))
+        XCTAssertEqual(try emitter(), key)
+        XCTAssertFalse(p.session.isPlaying(key))
     }
 
     func testRemovedEmitterStopsItsLoop() throws {
@@ -113,8 +117,7 @@ final class AudioPluginTests: XCTestCase {
         VStack { if show { Rect().frame(width: 20, height: 20).sound("builtin:hum", loop: true) } }
         """)
         XCTAssertEqual(p.session.activeVoices, 1)
-        _ = v.runtime.handle("key", [.string("x")])
-        v.updateNow()
+        press(v, "x")
         XCTAssertTrue(p.emitters.isEmpty)
         pump(p, seconds: 0.2)
         XCTAssertEqual(p.session.activeVoices, 0)
@@ -128,8 +131,7 @@ final class AudioPluginTests: XCTestCase {
         """)
         XCTAssertEqual(p.session.currentMusic, "builtin:blip")
         XCTAssertEqual(p.session.settings.music, 0.7, accuracy: 1e-6)
-        _ = v.runtime.handle("key", [.string("x")])
-        v.updateNow()
+        press(v, "x")
         XCTAssertEqual(p.session.currentMusic, "builtin:coin")
         XCTAssertNotNil(p.session.musicFade)
         pump(p, seconds: 0.6)
@@ -156,8 +158,7 @@ final class AudioPluginTests: XCTestCase {
         Text("\\(d) \\(playing)")
         """)
         func key(_ k: String) {
-            _ = v.runtime.handle("key", [.string(k)])
-            v.updateNow()
+            press(v, k)
         }
         key("p")
         XCTAssertEqual(p.session.stats.plays, 1)
@@ -306,16 +307,15 @@ final class AudioPluginTests: XCTestCase {
         }.frame(width: 400, height: 400).audio(range: 400)
         """)
         p.tick()
-        let physics = try XCTUnwrap(v.plugin(LoomPhysicsPlugin.self))
-        XCTAssertTrue(physics.spatialContains(v.element(withId: "ball")!))
-        let pos = try XCTUnwrap(p.position(of: v.element(withId: "ball")!))
+        XCTAssertNotNil(v.plugin(LoomPhysicsPlugin.self))
+        var body = try XCTUnwrap(v.rustPage?.observe([.string("bodyDisplacement"), .string("ball")]))
+        let pos = try XCTUnwrap(p.session.voices.first { $0.active }?.position)
+        XCTAssertEqual(370 + (try XCTUnwrap(body.double())), Double(pos.x), accuracy: 0.01)
         XCTAssertEqual(pos.x, 370, accuracy: 2)
         XCTAssertGreaterThan(p.session.voices.first { $0.active }!.player.pan, 0.5)
-        _ = v.runtime.handle("key", [.string("p")])
-        v.updateNow()
+        press(v, "p")
         XCTAssertTrue(p.session.paused)
-        _ = v.runtime.handle("key", [.string("p")])
-        v.updateNow()
+        press(v, "p")
         XCTAssertFalse(p.session.paused)
     }
 
@@ -334,7 +334,7 @@ final class AudioPluginTests: XCTestCase {
         XCTAssertTrue(voice.is3D)
         XCTAssertEqual((voice.player as? LoomAudioNodePlayer)?.node.renderingAlgorithm, .HRTFHQ)
         XCTAssertEqual(voice.player.position.x, 4, accuracy: 0.01)
-        let listener = try XCTUnwrap(scene.spatialListener())
+        let listener = p.session.listener3D
         XCTAssertEqual(listener.position.z, 10, accuracy: 0.01)
         XCTAssertEqual(listener.forward.z, -1, accuracy: 0.01)
         XCTAssertEqual((p.session.graph as? LoomAudioNodeGraph)?.environment?.listenerPosition.z ?? 0, 10, accuracy: 0.01)

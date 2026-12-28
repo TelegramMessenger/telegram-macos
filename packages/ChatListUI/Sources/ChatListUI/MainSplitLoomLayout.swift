@@ -3,29 +3,13 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
-final class MainLayoutReply: LoomRuntimeDelegate {
-    private let event: String
-    private var value: Value = .null
-
-    private init(event: String) { self.event = event }
-
+enum MainLayoutReply {
     static func read(_ document: Document, _ handler: String, _ arguments: [Value], event: String) -> Value {
-        let reply = MainLayoutReply(event: event)
-        #if DEBUG
-        let runtime = LoomDiagnostics().withRecording { LoomRuntime(document: document, trust: .app) }
-        #else
-        let runtime = LoomRuntime(document: document, trust: .app)
-        #endif
-        runtime.delegate = reply
-        guard runtime.handle(handler, arguments) else { return .null }
-        return reply.value
+        let rule = LoomRule(document: document, trust: .app)
+        var value: Value = .null
+        rule.onEmit = { name, args in if name == event { value = args.first ?? .null } }
+        return rule.handle(handler, arguments) ? value : .null
     }
-
-    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
-        if name == event { value = args.first ?? .null }
-    }
-
-    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 }
 
 public struct MainSplitLoomLayout: Equatable {

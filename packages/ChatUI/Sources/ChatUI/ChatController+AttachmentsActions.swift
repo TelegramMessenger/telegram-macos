@@ -65,7 +65,9 @@ extension ChatController {
 
     private func openAttachmentFiles(_ picker: ChatAttachmentPicker) {
         let asMedia = picker != .files && picker != .folders
-        let exts: [String]? = picker == .photos ? FeatureFilePanelsHooks.photoExts : picker == .videos ? MediaFileKinds.filmExtensions : picker == .folders ? [] : nil
+        let media = picker == .photosAndVideos && Platform.current.filePanels.prefersMediaPicker
+        let exts: [String]? = media ? FeatureFilePanelsHooks.mediaExts : picker == .photos ? FeatureFilePanelsHooks.photoExts
+            : picker == .videos ? MediaFileKinds.filmExtensions : picker == .folders ? [] : nil
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         guard let window else { return }
         let journey = chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: asMedia && picker != .media ? .attachPhotoVideo : .attachFile, mode: asMedia ? .media : .file, source: analyticsScreen)

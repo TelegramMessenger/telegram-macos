@@ -34,13 +34,7 @@ final class RasterSpaceTests: XCTestCase {
         theme.images = { $0 == "icon.orange" ? orange : $0 == "icon.grey" ? grey : nil }
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        if let space { window.colorSpace = space }
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        return mountTestView(view, windows: &windows, space: space)
     }
 
     private func all(_ view: LoomView, _ match: (Element) -> Bool) -> [Element] {
@@ -49,8 +43,8 @@ final class RasterSpaceTests: XCTestCase {
 
     func testTextIsRasterisedInTheWindowColourSpace() throws {
         let view = try makeView("Screen { Text(\"Grey text\").color(.secondary) }", space: .displayP3)
-        let text = try XCTUnwrap(element(view) { $0.kind == .text }?.renderObject as? TextLayer)
-        XCTAssertTrue(text.rasterSpace == CGColorSpace(name: CGColorSpace.displayP3)!)
+        let text = try XCTUnwrap(glyphs(view).first)
+        XCTAssertTrue(view.renderSpace == CGColorSpace(name: CGColorSpace.displayP3)!)
         let image = try XCTUnwrap(text.contents.map { $0 as! CGImage })
         XCTAssertEqual(image.colorSpace?.name, CGColorSpace.displayP3)
         XCTAssertEqual(image.bitsPerComponent, 8)
@@ -58,13 +52,13 @@ final class RasterSpaceTests: XCTestCase {
 
     func testColourSpaceChangeRerendersText() throws {
         let view = try makeView("Screen { Text(\"Grey text\").color(.secondary) }", space: .sRGB)
-        let text = try XCTUnwrap(element(view) { $0.kind == .text })
-        XCTAssertEqual((text.renderObject as? TextLayer).flatMap { $0.contents.map { ($0 as! CGImage).colorSpace?.name } } ?? nil, CGColorSpace.sRGB)
+        let text = try XCTUnwrap(glyphs(view).first)
+        XCTAssertEqual(text.contents.flatMap { ($0 as! CGImage).colorSpace?.name }, CGColorSpace.sRGB)
         view.window?.colorSpace = .displayP3
         view.viewDidChangeBackingProperties()
         view.updateNow()
-        let layer = try XCTUnwrap(text.renderObject as? TextLayer)
-        XCTAssertEqual(layer.contents.map { ($0 as! CGImage).colorSpace?.name } ?? nil, CGColorSpace.displayP3)
+        let layer = try XCTUnwrap(glyphs(view).first)
+        XCTAssertEqual(layer.contents.flatMap { ($0 as! CGImage).colorSpace?.name }, CGColorSpace.displayP3)
     }
 
     func testChromaticRowIconsAreDeepAndOtherIconsAreUntouched() throws {
@@ -120,7 +114,7 @@ final class RasterSpaceTests: XCTestCase {
         let view = try makeView("""
         Screen { VStack { Text("Reset").color(.red); Text("Plain").color(.text); Text("See [the link](https://t.me)").markdown() } }
         """)
-        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
+        let texts = glyphs(view)
         XCTAssertEqual(texts.count, 3)
         let colored = try XCTUnwrap(texts.first), plain = try XCTUnwrap(texts.dropFirst().first), link = try XCTUnwrap(texts.dropFirst(2).first)
         let live = colored.sublayers?.compactMap { $0 as? LiveTextLayer } ?? []
@@ -138,10 +132,10 @@ final class RasterSpaceTests: XCTestCase {
         state red = true
         Screen { Text("Reset").color(red ? "red" : "text") }
         """)
-        let text = try XCTUnwrap(all(view) { $0.kind == .text }.first)
-        XCTAssertTrue((text.renderObject as? TextLayer)?.sublayers?.contains { $0 is LiveTextLayer } == true)
+        let text = try XCTUnwrap(glyphs(view).first)
+        XCTAssertTrue(text.sublayers?.contains { $0 is LiveTextLayer } == true)
         view.setAndUpdate("red", .bool(false))
-        let layer = try XCTUnwrap(text.renderObject as? TextLayer)
+        let layer = try XCTUnwrap(glyphs(view).first)
         XCTAssertTrue(layer.sublayers?.contains { $0 is LiveTextLayer } != true)
         XCTAssertNotNil(layer.contents)
     }
@@ -149,7 +143,7 @@ final class RasterSpaceTests: XCTestCase {
         let view = try makeView("""
         Screen { Card { Row(id: "a") { RowIcon(name: "icon.orange"); RowTitle(text: "Reset", color: "red") } } }
         """, space: .sRGB)
-        let text = try XCTUnwrap(all(view) { $0.kind == .text }.first?.renderObject as? TextLayer)
+        let text = try XCTUnwrap(glyphs(view).first)
         XCTAssertTrue(text.sublayers?.contains { $0 is LiveTextLayer } != true)
         XCTAssertNotNil(text.contents)
         let icon = try XCTUnwrap(all(view) { $0.style.mask == LoomRasterSpace.thumb }.first?.renderObject as? ImageLayer)
@@ -165,15 +159,11 @@ final class RasterSpaceTests: XCTestCase {
         let doc = try LoomCompiler.compile("Screen { Text(\"Grey text\").color(.secondary).id(\"t\") }", prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         view.updateNow()
-        let before = try XCTUnwrap(element(view) { $0.style.id == "t" }?.renderObject as? TextLayer)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.colorSpace = .sRGB
-        windows.append(window)
-        window.contentView = view
+        let before = try XCTUnwrap(view.attachmentLayers(id: "t").first)
+        _ = mountTestView(view, windows: &windows, sRGB: true)
         view.viewDidChangeBackingProperties()
         view.updateNow()
-        XCTAssertTrue(element(view) { $0.style.id == "t" }?.renderObject === before)
+        XCTAssertTrue(view.attachmentLayers(id: "t").first === before)
     }
 
     func testColouredTextWithInlineEmojiDrawsLiveWithItsEmojiLayer() throws {
@@ -183,7 +173,7 @@ final class RasterSpaceTests: XCTestCase {
             Text(spans: [["text": "x", "emoji": "1"], ["text": " 100", "color": "#d2720bff"]])
         } }
         """)
-        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
+        let texts = glyphs(view)
         XCTAssertEqual(texts.count, 2)
         let colored = try XCTUnwrap(texts.first), plain = try XCTUnwrap(texts.dropFirst().first)
         XCTAssertEqual(colored.sublayers?.filter { $0 is LiveTextLayer }.count, 1)
@@ -209,7 +199,7 @@ final class RasterSpaceTests: XCTestCase {
             Text(" 100").color("#d2720bff")
         } }
         """, space: .sRGB)
-        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
+        let texts = glyphs(view)
         let colored = try XCTUnwrap(texts.first), plain = try XCTUnwrap(texts.dropFirst().first)
         XCTAssertEqual(colored.sublayers?.filter { $0 is LiveTextLayer }.count, 1)
         XCTAssertTrue(plain.sublayers?.contains { $0 is LiveTextLayer } != true)
@@ -217,37 +207,38 @@ final class RasterSpaceTests: XCTestCase {
     func testLiveTextStoreCoversOnlyItsTextWithTheSamePixels() throws {
         let view = try makeView("""
         Screen { VStack(spacing: 0) {
-            Text("Reset").color(.red).padding(h: 14, v: 12).fillWidth()
-            Text("Reset").color(.red).textAlign(.center).padding(h: 14, v: 12).fillWidth()
-            Text("Reset").color(.red).textAlign(.end).padding(h: 13.5, v: 12).fillWidth()
-            Text("Summarize unread messages and include sources, then keep going for a second line").color(.red).padding(h: 14, v: 12).fillWidth()
+            Text("Reset").color(.red).padding(h: 14, v: 12).fillWidth().id("text0")
+            Text("Reset").color(.red).textAlign(.center).padding(h: 14, v: 12).fillWidth().id("text1")
+            Text("Reset").color(.red).textAlign(.end).padding(h: 13.5, v: 12).fillWidth().id("text2")
+            Text("Summarize unread messages and include sources, then keep going for a second line").color(.red).padding(h: 14, v: 12).fillWidth().id("text3")
         } }
         """)
         view.renderer.scale = 2
         view.forceFullRender()
-        let texts = all(view) { $0.kind == .text }.compactMap { view.attachmentLayer(for: $0) as? TextLayer }
+        let texts = glyphs(view)
         XCTAssertEqual(texts.count, 4)
         let before = snapshot(view)
         let o = TextLayer.outset
         var references: [CALayer] = []
-        for t in texts {
+        for (index, t) in texts.enumerated() {
             let live = try XCTUnwrap(t.sublayers?.first { $0 is LiveTextLayer } as? LiveTextLayer)
-            let box = try XCTUnwrap(t.box)
-            XCTAssertLessThan(live.bounds.height, t.bounds.height - 16)
+            let box = try XCTUnwrap(live.box)
+            let padded = try XCTUnwrap(view.rustPage?.rect(of: "text\(index)", skipHidden: false))
+            XCTAssertLessThan(live.bounds.height, padded.height - 16)
             XCTAssertLessThanOrEqual(live.bounds.width, box.size.width + 2 * o.width + 2)
             XCTAssertEqual(live.frame, live.frame.integral)
             XCTAssertNil(t.contents)
-            let at = TextLayer.origin(box, bounds: t.bounds, inset: t.inset, align: t.align)
+            let at = TextLayer.origin(box, bounds: t.bounds, inset: live.inset, align: live.align)
             let full = LiveTextLayer()
             full.box = box
             full.color = live.color
             full.contentsScale = live.contentsScale
-            full.frame = t.bounds.insetBy(dx: -o.width, dy: -o.height)
-            full.offset = CGPoint(x: at.x + o.width, y: at.y + o.height)
+            full.frame = t.convert(padded, from: view.rustPage?.snapshotPlanes?.main).insetBy(dx: -o.width, dy: -o.height)
+            full.offset = CGPoint(x: at.x - full.frame.minX, y: at.y - full.frame.minY)
             t.addSublayer(full)
             references.append(full)
             live.isHidden = true
-            full.prepareContents(space: t.rasterSpace)
+            full.prepareContents(space: view.renderSpace)
         }
         XCTAssertEqual(before, snapshot(view))
         references.forEach { $0.isHidden = true }

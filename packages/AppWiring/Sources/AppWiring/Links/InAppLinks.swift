@@ -1,4 +1,4 @@
-import ChatCore; import LoomUI
+import ChatCore; import LoomUI; import ChatUI
 import PlatformServices
 import Foundation
 import TelegramCore

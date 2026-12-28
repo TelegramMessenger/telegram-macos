@@ -216,7 +216,7 @@ class LauncherTests(unittest.TestCase):
             state, inspector = cache / "running.json", cache / "inspector.json"
             inspector.write_text(json.dumps(dict(pid=43, socket=str(cache / "unused"), token="test")))
 
-            def opened(args, rate, profile):
+            def opened(args, rate, profile, rows=None):
                 state.write_text(json.dumps(dict(session=profile, pid=42, native=True, inspector=str(inspector))))
                 return 42
 

@@ -37,6 +37,12 @@ test "a whole number pasted into the number field is split too" {
     type("phoneNumber", "+7 999 000-00-00")
     expect(state("code") == "+7" && state("number") == "9990000000")
     expect(state("country").id == "RU")
+
+    set(number: "", shownNumber: "")
+    type("phoneNumber", " +49 151 12345678")
+    expect(state("country").id == "DE")
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+4915112345678"])
 }
 
 test "a code and a number typed with the digits of another keyboard are read" {
@@ -271,4 +277,35 @@ test "Next accepts a full international number without a country list" {
     focus("phoneNumber")
     key("return")
     expectCall("auth.submitPhone", args: ["+4930123456"])
+}
+
+test "a short phone page scrolls to the sign-in options" {
+    scenario("short")
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset > 0)
+    expect(element("passkey").frame.y + element("passkey").frame.height <= element("phone-scroll").frame.height)
+    tap("qr")
+    expectCall("auth.useQr")
+}
+
+test "typing on a short phone page switches from sign-in options to Next" {
+    scenario("short")
+    type("phoneNumber", "501234567")
+    expect(!showsQr() && canSubmit())
+}
+
+test "a short phone page scrolls to Next and submits the edited number" {
+    scenario("shortTyped")
+    type("phoneNumber", "1234567")
+    expect(state("code") == "+971" && state("number") == "50 123 4567")
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset > 0)
+    expect(element("next").frame.y + element("next").frame.height <= element("phone-scroll").frame.height)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+97150 123 4567"])
+}
+
+test "a tall phone page needs no scrolling" {
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset == 0)
 }

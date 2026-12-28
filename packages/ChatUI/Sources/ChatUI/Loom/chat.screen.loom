@@ -989,9 +989,11 @@ component SenderPhotos() {
     if photoPage != nil {
         let page = photoFacts()
         for photo in slice(senderPhotos, 0, 60) key photo.id {
+            let x = photoX(photo, page, photoLine(), nil)
+            let dx = photoMoves == nil ? 0 : photoX(photo, page, photoLine(), photoMoves) - x
             ZStack(alignment: .topLeading) {
-                FloatingPhoto(photo: photo, page: page, x: photoX(photo, page, photoLine(), photoMoves), settling: photoSettles, loading: senderLoading)
-            }.frame(width: s.w, height: page.size).transition(photosEntering ? "" : "none")
+                FloatingPhoto(photo: photo, page: page, x: dx, settling: photoSettles, loading: senderLoading)
+            }.frame(width: page.size, height: page.size).margin(leading: x).transition(photosEntering ? "" : "none")
                 .rowPin(id: photo.id, from: photo.first, to: photo.last, line: photoRise, edge: .bottom, top: photoInset, bottom: photoGap(photo.row, page))
         }
     }

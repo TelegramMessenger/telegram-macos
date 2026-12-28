@@ -7,14 +7,6 @@ import Strings
 import AppAnalytics
 import LockdownDialogs
 
-public enum CrashRecoveryUpdateState: Equatable {
-    case checking
-    case downloading(version: String, current: Int, total: Int)
-    case preparing(version: String)
-    case readyToInstall(version: String)
-    case installing, upToDate, failed
-}
-
 public struct CrashRecoveryUpdater {
     public let state: Signal<CrashRecoveryUpdateState, NoError>, check: () -> Void, install: () -> Void
     public init(state: Signal<CrashRecoveryUpdateState, NoError>, check: @escaping () -> Void, install: @escaping () -> Void) {
@@ -56,15 +48,14 @@ public final class CrashRecoveryWindowController {
     private var completion: ((CrashRecoveryResult) -> Void)?
     public var content: LoomView { view.loomView }
 
-    public convenience init?(in window: DialogWindow, completion: @escaping (CrashRecoveryResult) -> Void) {
-        self.init(update: .website, palette: presentation.colors, host: window)
+    public convenience init?(in window: DialogWindow, update: CrashRecoveryUpdate, completion: @escaping (CrashRecoveryResult) -> Void) {
+        self.init(update: update, palette: presentation.colors, host: window)
         self.completion = completion
     }
 
     private let update: CrashRecoveryUpdate, window: DialogWindow, view: CrashRecoveryView
-    private let disposable = MetaDisposable()
+    private let disposable = MetaDisposable(), waiting = Atomic<CrashRecoveryUpdateState?>(value: nil)
     private var state: CrashRecoveryUpdateState = .checking
-    private var pendingState: CrashRecoveryUpdateState?
     private var openedExternal = false, confirmingReset = false
     private var result: CrashRecoveryResult = .continueLaunch
     init?(update: CrashRecoveryUpdate, palette: ColorPalette, host: DialogWindow? = nil) {
@@ -94,8 +85,13 @@ public final class CrashRecoveryWindowController {
         }
         render(animated: false)
         if case let .updater(updater) = update {
-            disposable.set(updater.state.start(next: { [weak self] state in
-                RunLoop.main.perform(inModes: [.common]) { self?.enqueue(state) }
+            disposable.set(updater.state.start(next: { [weak self, waiting] state in
+                guard waiting.swap(state) == nil else { return }
+                RunLoop.main.perform(inModes: [.common]) {
+                    guard let state = waiting.swap(nil), let self, self.state != state else { return }
+                    self.state = state
+                    self.render(animated: true)
+                }
             }))
             updater.check()
         }
@@ -136,18 +132,6 @@ public final class CrashRecoveryWindowController {
         window.removeAllHandlers(for: self)
     }
 
-    private func enqueue(_ state: CrashRecoveryUpdateState) {
-        let scheduled = pendingState != nil
-        pendingState = state
-        guard !scheduled else { return }
-        RunLoop.main.perform(inModes: [.common]) { [weak self] in
-            guard let self, let pendingState = self.pendingState else { return }
-            self.pendingState = nil
-            guard self.state != pendingState else { return }
-            self.state = pendingState
-            self.render(animated: true)
-        }
-    }
     private func render(animated: Bool) { view.update(update: update, state: state, openedExternal: openedExternal, animated: animated) }
     private var externalURL: URL {
         if case .appStore = update { return appStoreURL }

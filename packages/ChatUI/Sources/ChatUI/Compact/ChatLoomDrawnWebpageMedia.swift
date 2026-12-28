@@ -511,24 +511,6 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
         Self.live.add(self)
     }
 
-    init(standalone video: TelegramMediaFile, context: any AccountContextProtocol, corners: LoomImageOptions) {
-        self.kind = "svideo"
-        self.token = ""
-        self.index = nil
-        self.cornersOverride = corners
-        self.corners = corners
-        file = video
-        super.init()
-        let reference = FileMediaReference.standalone(media: video)
-        fetchDisposable.set(freeMediaFileInteractiveFetched(context: context, fileReference: reference).start())
-        statusDisposable.set((context.account.postbox.mediaBox.resourceStatus(video.resource) |> deliverOnMainQueue).start(next: { [weak self] status in
-            if case .Local = status {
-                self?.makePlayer(reference, context: context)
-            }
-        }))
-        Self.live.add(self)
-    }
-
     deinit {
         statusDisposable.dispose()
         playerStatusDisposable.dispose()
@@ -636,7 +618,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
         surface.layer.opacity = 0
         surface.bounds = CGRect(origin: .zero, size: size)
         let player = MediaPlayer(postbox: context.account.postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(file.resource), streamable: file.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
-        player.actionAtEnd = kind == "video" || kind == "gvideo" || kind == "rvideo" || kind == "svideo" || kind == "round" ? .loop(nil) : .stop
+        player.actionAtEnd = kind == "video" || kind == "gvideo" || kind == "rvideo" || kind == "round" ? .loop(nil) : .stop
         layer.addSublayer(surface.layer)
         player.attachPlayerSurface(surface)
         self.player = player

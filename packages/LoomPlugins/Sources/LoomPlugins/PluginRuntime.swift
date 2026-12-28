@@ -1400,15 +1400,15 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         let started = ProcessInfo.processInfo.systemUptime
         let locale = owner?.appLocale() ?? .current
         let environment = PluginBackgroundEnvironment(texts: package.texts(locale: locale), locale: locale)
-        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["context": context.value(allows)],
-                                  lazy: false, libraries: libraries(), trust: package.trust)
+        let input = context.value(allows)
+        guard let runtime = LoomHeadlessPage.open(document: document, environment: environment, initialState: ["context": input],
+                                                  lazy: false, libraries: libraries(), trust: package.trust, defaultAwaitTimeout: 2) else { return cancel() }
         headless = runtime
         self.runtime = runtime
-        runtime.defaultAwaitTimeout = 2
         runtime.delegate = self
         recordContext()
         runtime.activateSources()
-        runtime.handle("invoke", [context.value(allows)])
+        runtime.handle("invoke", [input])
         _ = runtime.flush()
         check(milliseconds: (ProcessInfo.processInfo.systemUptime - started) * 1000, strict: true)
         if pendingReads.isEmpty, runtime.pendingAwaitCount == 0 { cancel() }
@@ -1449,9 +1449,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         done?()
     }
 
-    public func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
-        recordEvent(name, args)
-    }
+    public func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { recordEvent(name, args) }
 
     private func recordEvent(_ name: String, _ args: [Value]) {
         recentEvents.append(LoomPluginEvent(time: Date(), name: name, args: args))

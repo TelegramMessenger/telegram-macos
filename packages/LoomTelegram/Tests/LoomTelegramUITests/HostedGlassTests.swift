@@ -29,13 +29,12 @@ final class HostedGlassTests: XCTestCase {
         return try mountTestView(testView(source, 300, 200, context: context), windows: &windows)
     }
 
-    private func element(_ view: LoomView, id: String) -> Element? { view.element(id: id) }
     private func slot(_ view: LoomView, _ id: String) throws -> LoomHostedGlassSlot {
         try XCTUnwrap(view.glassLayer(id: id)?.surface?.hostedGlass)
     }
     func testPlacementClippingPinningHitTestingAndSpecs() throws {
         let view = try makeView("VStack { ZStack { Text(\"Hi\") }.frame(width: 120, height: 40).glass(radius: 999).id(\"g\") }")
-        let layer = try XCTUnwrap(element(view, id: "g")?.renderObject as? LoomLayer), sl = try slot(view, "g")
+        let layer = try XCTUnwrap(view.glassLayer(id: "g")), sl = try slot(view, "g")
         XCTAssertNil(layer.surface?.glass)
         let host = try XCTUnwrap(made[0].view.superview)
         XCTAssertTrue(host.superview === view && host.layer === sl.layer && layer.sublayers?.first === sl.layer)
@@ -51,7 +50,7 @@ final class HostedGlassTests: XCTestCase {
         XCTAssertTrue(sl.layer?.superlayer === layer && other.superview === view)
 
         let clipped = try makeView("VStack { ZStack { Text(\"Hi\") }.frame(width: 154, height: 40).glass(radius: 20, clip: true).id(\"c\") ImageButton(image: \"x\", width: 40, height: 40).glass(radius: 999).id(\"b\") }")
-        let cl = try XCTUnwrap(element(clipped, id: "c")?.renderObject as? LoomLayer), ch = try XCTUnwrap(cl.surface?.hostedGlass?.layer)
+        let cl = try XCTUnwrap(clipped.glassLayer(id: "c")), ch = try XCTUnwrap(cl.surface?.hostedGlass?.layer)
         XCTAssertTrue(ch.masksToBounds && ch.cornerRadius == 20 && !cl.masksToBounds)
         XCTAssertFalse(try XCTUnwrap(slot(clipped, "b").layer).masksToBounds)
 
@@ -72,7 +71,7 @@ final class HostedGlassTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(made.last?.specs.last?.tint?.components)[2], 0.3, accuracy: 0.000001)
 
         let noFac = try makeView("VStack { ZStack {}.frame(width: 120, height: 40).glass(radius: 999).id(\"g\") }", factory: false)
-        let nl = try XCTUnwrap(element(noFac, id: "g")?.renderObject as? LoomLayer)
+        let nl = try XCTUnwrap(noFac.glassLayer(id: "g"))
         XCTAssertTrue(nl.surface?.hostedGlass == nil && nl.surface?.glass != nil)
         XCTAssertEqual(LoomPipelineHost.glassTint(LoomGlassSpecPolicy(["tint": [0.25, 0.5, 0.75]], cornerRadius: 0, darkTheme: false, backgroundLightness: 1), theme: .light)?.components ?? [], [0.25, 0.5, 0.75, 1])
 
@@ -156,7 +155,7 @@ final class HostedGlassTests: XCTestCase {
 
     func testInteractivePressStretchComposeAndNonInteractive() throws {
         let view = try makeView("VStack(spacing: 0) { ZStack {}.frame(width: 40, height: 40).glass(radius: 999, interactive: true).pressScale(1.03).onTap { }.id(\"g\") }")
-        let e = try XCTUnwrap(element(view, id: "g")), layer = try XCTUnwrap(e.renderObject as? LoomLayer)
+        let e = try XCTUnwrap(view.element(id: "g")), layer = try XCTUnwrap(view.glassLayer(id: "g"))
         let c = CGPoint(x: e.frame.midX, y: e.frame.midY)
         view.mouseDown(with: glassEvent(view, .leftMouseDown, c))
         XCTAssertEqual(try XCTUnwrap(layer.pressTransform).m11, 1.1, accuracy: 0.0001)
@@ -171,15 +170,16 @@ final class HostedGlassTests: XCTestCase {
         XCTAssertTrue(layer.pressTransform == nil && CATransform3DIsIdentity(layer.transform))
 
         let comp = try makeView("state s = 1\nVStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 999, interactive: true).scale(s).id(\"g\") }")
-        let cl = try XCTUnwrap(element(comp, id: "g")?.renderObject as? LoomLayer)
+        let cl = try XCTUnwrap(comp.glassLayer(id: "g"))
         LoomGlassTouch.apply(cl, CATransform3DMakeScale(1.1, 1.1, 1), spring: nil)
         comp.runtime.set("s", .double(2)); comp.updateNow()
-        XCTAssertEqual(cl.transform.m11, 2.2, accuracy: 0.0001)
+        comp.rustPage?.flushPendingSync()
+        XCTAssertEqual(cl.convert(cl.bounds, to: comp.layer).width / 40, 2.2, accuracy: 0.0001)
         LoomGlassTouch.apply(cl, nil, spring: nil)
-        XCTAssertEqual(cl.transform.m11, 2, accuracy: 0.0001)
+        XCTAssertEqual(cl.convert(cl.bounds, to: comp.layer).width / 40, 2, accuracy: 0.0001)
 
         let plain = try makeView("VStack(spacing: 0) { ZStack {}.frame(width: 40, height: 40).glass(radius: 999).pressScale(1.03).onTap { }.id(\"g\") }")
-        let pe = try XCTUnwrap(element(plain, id: "g")), pl = try XCTUnwrap(pe.renderObject as? LoomLayer)
+        let pe = try XCTUnwrap(plain.element(id: "g")), pl = try XCTUnwrap(plain.glassLayer(id: "g"))
         plain.mouseDown(with: glassEvent(plain, .leftMouseDown, CGPoint(x: pe.frame.midX, y: pe.frame.midY)))
         XCTAssertNil(pl.pressTransform)
         plain.mouseUp(with: glassEvent(plain, .leftMouseUp, CGPoint(x: pe.frame.midX, y: pe.frame.midY)))

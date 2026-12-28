@@ -1,0 +1,2 @@
+state p = 0.004
+VStack { Slider(p, lineWidth: 5).linear(["align": "center", "round": true, "minimum": true, "fetching": 0.9, "preview": 0.7, "previewColor": "#ff0000", "ranges": [[0, 0.5]]]).frame(width: 201, height: 12).padding(leading: 10, trailing: 10).id("bar") }

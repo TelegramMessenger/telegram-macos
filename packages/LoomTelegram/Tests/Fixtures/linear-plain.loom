@@ -1,0 +1,2 @@
+state p = 0.5
+VStack { Slider(p, lineWidth: 3).frame(width: 200, height: 20).id("bar") }

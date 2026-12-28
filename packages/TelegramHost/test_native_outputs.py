@@ -63,6 +63,41 @@ class NativeOutputTests(unittest.TestCase):
         self.settled(lambda: unchanged.footprint(outputs))
         unchanged.finish(self.record, before, outputs, self.program)
 
+    def test_windows_cached_media_needs_the_runtime_dll_as_well_as_the_import_library(self):
+        with patch.object(build, "SYSTEM", "Windows"), patch.object(build.stamp, "digest", return_value="sources"):
+            for script, name, sources, _ in build.MEDIA_LIBRARIES:
+                with self.subTest(name=name):
+                    inside = "windows" if name == "tinyasr" else ""
+                    folder = (self.root / "core-xprojects" / script).parent / "build" / inside
+                    folder.mkdir(parents=True)
+                    library, runtime = folder / (name + ".lib"), folder / (name + ".dll")
+                    library.touch()
+                    runtime.touch()
+                    build.stamp.finish(folder, "sources")
+                    self.assertTrue(build.rust_library(script, name, sources, inside=inside, build=False))
+                    later = (folder / build.stamp.NAME).stat().st_mtime_ns + 2_000_000_000
+                    os.utime(runtime, ns=(later, later))
+                    self.assertFalse(build.rust_library(script, name, sources, inside=inside, build=False))
+                    runtime.unlink()
+                    self.assertFalse(build.rust_library(script, name, sources, inside=inside, build=False))
+                    with patch.object(build, "bash", side_effect=lambda *_: runtime.write_bytes(b"rebuilt")) as rebuild:
+                        build.rust_library(script, name, sources, inside=inside)
+                        rebuild.assert_called_once_with(script)
+                    build.place(runtime, self.scratch)
+                    self.assertEqual((self.scratch / runtime.name).read_bytes(), b"rebuilt")
+                    self.assertTrue(build.rust_library(script, name, sources, inside=inside, build=False))
+
+    def test_static_rust_libraries_do_not_need_a_runtime_dll(self):
+        with patch.object(build.stamp, "digest", return_value="sources"):
+            for system, script, name, filename in (("Windows", build.BRIDGE[0], "loom_bridge", "loom_bridge.lib"),
+                                                   ("Linux", "tlottie/build.sh", "tlottie", "libtlottie.a")):
+                with self.subTest(system=system), patch.object(build, "SYSTEM", system):
+                    folder = (self.root / "core-xprojects" / script).parent.resolve() / "build"
+                    folder.mkdir(parents=True)
+                    (folder / filename).touch()
+                    build.stamp.finish(folder, "sources")
+                    self.assertTrue(build.rust_library(script, name, "", build=False))
+
     def test_window_metadata_filters_native_mac_and_linux_dependencies(self):
         (self.window / "Cargo.lock").write_text("locked")
         build.WINDOW_WITH_APP.parent.mkdir()

@@ -50,3 +50,15 @@ fn grouping_appends_and_codes_keep_their_spelling() {
     assert_eq!(currency("\u{17f}ek").format(1999, false), "19,99 kr");
     assert_eq!(currency("руб").format(1999, false), "19.99 руб");
 }
+
+#[test]
+fn grouping_preserves_the_prefix_and_all_twenty_digits() {
+    let mut text = String::from("€ ");
+    append_grouped_unsigned_integer(u64::MAX, " ", &mut text);
+    assert_eq!(text, "€ 18 446 744 073 709 551 615");
+    for (amount, expected) in [(0, "0"), (999, "999"), (1000, "1,000"), (1000000, "1,000,000")] {
+        text.clear();
+        append_grouped_unsigned_integer(amount, ",", &mut text);
+        assert_eq!(text, expected);
+    }
+}

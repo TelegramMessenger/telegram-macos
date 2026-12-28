@@ -14,7 +14,7 @@ test "empty" {
 test "one download" {
     handle("update", args: [["mode": "active", "count": 1, "loaded": 1024, "total": 4096], 2, true])
     expect(state("title") == "1 Files")
-    expect(state("status") == "1.0 KB / 4 KB")
+    expect(state("status") == replace("1.0 KB / 4 KB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(state("progress") == 0.25)
     expect(state("downloading") == true)
     expect(state("scale") == 2)
@@ -27,7 +27,7 @@ test "one download" {
 test "multiple downloads" {
     handle("update", args: [["mode": "active", "count": 4, "loaded": 1572864, "total": 2097152], 2, true])
     expect(state("title") == "4 Files")
-    expect(state("status") == "1.5 MB / 2 MB")
+    expect(state("status") == replace("1.5 MB / 2 MB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(state("progress") == 0.75)
     expect(state("downloading") == true)
     expect(state("scale") == 2)
@@ -85,9 +85,9 @@ test "an active download cancels the unseen timer" {
 
 test "unseen media sum and whole-unit progress decimals" {
     handle("update", args: [["mode": "unseen", "count": 3, "sizes": [1024, 512, 0]], 2, false])
-    expect(state("status") == "1.5 KB")
+    expect(state("status") == replace("1.5 KB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     handle("update", args: [["mode": "active", "count": 1, "loaded": 1048576, "total": 2097152], 2, false])
-    expect(state("status") == "1.0 MB / 2 MB")
+    expect(state("status") == replace("1.0 MB / 2 MB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
 }
 
 test "countdown and toast replacement" {

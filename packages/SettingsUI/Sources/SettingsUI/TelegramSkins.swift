@@ -391,7 +391,7 @@ public final class TelegramSkins {
                                            isLocked: { LoomScreenResolver.lockedScreen?($0) == true }, isProtected: LoomSkinPolicy.isProtected,
                                            replacement: { replacements[$0] }, failed: { package.failures[$0] != nil },
                                            official: prelude != nil && protectedPrelude === prelude)
-        return RuntimeSkin(package: package, skin: skin, variants: variants(package), implemented: Set(compiled.implementations?.keys.map { $0 } ?? []), icons: package.iconSet(), themes: themeStyles(package))
+        return RuntimeSkin(package: package, skin: skin, variants: variants(package), implemented: compiled.implementations.map { Set($0.keys) } ?? [], icons: package.iconSet(), themes: themeStyles(package))
     }
 
     private func prepareSwitch(_ runtime: RuntimeSkin?, ticket: Progress, apply: @escaping (Bool, (() -> Void)?) -> Void) {

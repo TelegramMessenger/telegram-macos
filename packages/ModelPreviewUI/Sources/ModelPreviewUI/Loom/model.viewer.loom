@@ -107,7 +107,7 @@ ZStack(alignment: .topLeading) {
     if showsInfo {
         ModelDetailsPanel {
             Label(text: title == "" ? l10n("Model.ViewerModalController.Model") : title, role: .headline).lineLimit(1)
-            InfoLine(title: l10n("Model.ViewerModalController.Size"), value: sizes.regional(bytes))
+            InfoLine(title: l10n("Model.ViewerModalController.Size"), value: sizes.text(bytes))
             if format != nil {
                 InfoLine(title: l10n("Model.ViewerModalController.Format"), value: upper(format))
             }

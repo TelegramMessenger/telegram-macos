@@ -63,6 +63,18 @@
     }
   },
   "scenarios": {
+    "short": {
+      "height": 360
+    },
+    "shortTyped": {
+      "height": 360,
+      "state": {
+        "typed": true,
+        "edited": true,
+        "number": "50",
+        "shownNumber": "50"
+      }
+    },
     "rtl": {
       "direction": "rtl"
     },

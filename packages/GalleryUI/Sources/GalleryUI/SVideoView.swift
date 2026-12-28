@@ -11,12 +11,10 @@ import InputDataUI
 
 final class SVideoAdsArguments {
     let removeAd: (Message, Bool, Bool) -> Void
-    let maybeNext: (Message) -> Void
     let markAsSeen: (Message) -> Void
     let invoke: (Message) -> Void
-    init(removeAd: @escaping (Message, Bool, Bool) -> Void, maybeNext: @escaping (Message) -> Void, markAsSeen: @escaping (Message) -> Void, invoke: @escaping (Message) -> Void) {
+    init(removeAd: @escaping (Message, Bool, Bool) -> Void, markAsSeen: @escaping (Message) -> Void, invoke: @escaping (Message) -> Void) {
         self.removeAd = removeAd
-        self.maybeNext = maybeNext
         self.markAsSeen = markAsSeen
         self.invoke = invoke
     }
@@ -29,7 +27,6 @@ struct SVideoInteractions {
     let volume: (Float) -> Void
     let toggleFullScreen: () -> Void
     let togglePictureInPicture: () -> Void
-    let closePictureInPicture: () -> Void
     let setBaseRate: (Double) -> Void
     let pause: () -> Void
     let play: () -> Void
@@ -68,6 +65,7 @@ public class SVideoView: LoomHostView {
     private let videoPlayback: GalleryVideoPlayback?
     private var overlayController: LoomScreenHost?
     private var controlsMouseTracking = false
+    private var isInFullScreen = false
 
     var rotation = GalleryVideoRotation() { didSet { updateLayout(size: frame.size) } }
     var interactions: SVideoInteractions? { didSet { videoPlayback?.interactions = interactions } }
@@ -94,25 +92,20 @@ public class SVideoView: LoomHostView {
     }
 
     func trackControlsMouse(_ event: PlatformInputEvent) -> Bool {
+        let loomView = videoPlayback?.loomView
         switch event.kind {
         case .mouseDown:
             controlsMouseTracking = false
-            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, let library = videoPlayback, !library.isPipMode, let loomView = library.loomView, containsControls(at: event.locationInWindow) else { return false }
+            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, videoPlayback?.isPipMode == false, loomView != nil, containsControls(at: event.locationInWindow) else { return false }
             controlsMouseTracking = true
-            loomView.deliver(event)
-            return true
-        case .mouseDragged:
-            guard controlsMouseTracking, let loomView = videoPlayback?.loomView else { return false }
-            loomView.deliver(event)
-            return true
-        case .mouseUp:
-            guard controlsMouseTracking else { return false }
-            controlsMouseTracking = false
-            videoPlayback?.loomView?.deliver(event)
-            return true
+        case .mouseDragged, .mouseUp:
+            guard controlsMouseTracking, event.kind == .mouseUp || loomView != nil else { return false }
+            controlsMouseTracking = event.kind == .mouseDragged
         default:
             return false
         }
+        loomView?.deliver(event)
+        return true
     }
 
     public var mouseDownIncontrols: Bool { videoPlayback?.isScrubbing ?? false }
@@ -195,10 +188,11 @@ public class SVideoView: LoomHostView {
     func setPipMode(_ isPipMode: Bool) { videoPlayback?.setPipMode(isPipMode) }
     public func set(isInPictureInPicture: Bool) { videoPlayback?.setStyle(.isPip, enabled: isInPictureInPicture) }
 
-    private var isInFullScreen = false
-
     public func set(isInFullScreen: Bool) {
         self.isInFullScreen = isInFullScreen
+        for overlay in [overlayPreview, frameStepOverlay] {
+            overlay?.layer?.contentsGravity = isInFullScreen ? .resizeAspect : .resize
+        }
         videoPlayback?.setStyle(.isFullscreen, enabled: isInFullScreen)
         background = isInFullScreen ? .black : .clear
     }
@@ -210,20 +204,19 @@ public class SVideoView: LoomHostView {
 
     private func makeMediaOverlay(background: PlatformColor? = nil) -> LoomPresentationHost {
         let overlay = LoomPresentationHost(frame: playerVisualFrame)
+        overlay.layer?.contentsGravity = isInFullScreen ? .resizeAspect : .resize
         overlay.layer?.masksToBounds = true
         addSubview(overlay, positioned: .above, relativeTo: mediaPlayer.view)
         if let background { overlay.background = background.cgColor }
         return overlay
     }
 
-    public func showScrubblerPreviewIfNeeded(live: Bool) {
-        guard live else { return }
-        if overlayPreview == nil { overlayPreview = makeMediaOverlay(background: theme.colors.blackTransparent) }
-        videoPlayback?.hidePreview()
-    }
-
-    func setCurrentScrubblingState(_ state: MediaPlayerFramePreviewResult?, live: Bool) {
-        guard case let .image(image)? = state else { return }
+    func setCurrentScrubblingState(_ state: MediaPlayerFramePreviewResult, live: Bool) {
+        if live {
+            if overlayPreview == nil { overlayPreview = makeMediaOverlay(background: theme.colors.blackTransparent) }
+            videoPlayback?.hidePreview()
+        }
+        guard case let .image(image) = state else { return }
         let previewImage = rotation.preview(image)
         if live {
             overlayPreview?.layer?.contents = previewImage

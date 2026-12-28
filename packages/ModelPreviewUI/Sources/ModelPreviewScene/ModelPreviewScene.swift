@@ -91,11 +91,10 @@ public final class ModelPreviewScene {
         let width = (size.width * scale).rounded(), height = (size.height * scale).rounded()
         guard width >= 1, height >= 1, width * height <= 67_108_864 else { return nil }
         let assets = ModelPreviewAssets(), model = assets.show(self, isWireframe: isWireframe, orbit: orbit, pixelsHigh: height)
-        let runtime = LoomRuntime(document: document, initialState: [
+        guard let scene = LoomHeadlessPage.open(document: document, initialState: [
             "width": .double(Double(size.width)), "height": .double(Double(size.height)), "model": model, "camera": camera(orbit),
             "look": .string("\(lighting)"), "dark": .bool(isDark), "angle": angle,
-        ], trust: .app)
-        guard let scene = runtime.root else { return nil }
+        ], trust: .app)?.root else { return nil }
         let driver = SceneDriver3D(trust: .app, models: assets)
         driver.sync(scene, viewport: size)
         return driver.draw(width: Int(width), height: Int(height)) ? (Int(width), Int(height), driver.pixels) : nil
