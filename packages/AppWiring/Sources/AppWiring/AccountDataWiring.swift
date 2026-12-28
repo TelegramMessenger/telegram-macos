@@ -1,37 +1,21 @@
 import AppAnalytics
-import BusinessUI
-import CallsUI
 import ChatInputText
 import ChatListUI
-import ChatModeTypes
 import ChatUI
-import DataUsageUI
-import FeatureNavigation
-import FeatureScreensUI
-import Foundation
-import FoundationUtils
 import HiddenChats
-import ImageDecodeXPC
 import InputDataUI
 import LockdownDialogs
 import LoomCore
 import LoomUI
-import NewsUI
-import PlatformServices
-import PollResultsUI
 import Postbox
 import StarsUI
 import SwiftSignalKit
-import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMedia
 import TelegramMediaImages
 import TelegramScreenBackend
-import TelegramTheme
 import TelegramUtils
-import UniqueGiftBackground
 import WebAppUI
 
 public extension HiddenChatsVisibility {
@@ -94,27 +78,7 @@ public extension LoomAppDataAccountHooks {
             guard call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: account).isPrivate else { return }
             HiddenChatsEntry.shared.deleteCurrentSpace?(account)
         }
-        savedChatChanged = { [weak context] action, peerId in
-            guard let context else { return }
-            if action == .unhideSaved {
-                let hidden = HiddenChatsContext.context(for: context.account)
-                guard hidden.current.privatePeerIds?.contains(peerId) == true else { return }
-                _ = hidden.unhide([peerId]).startStandalone()
-            } else if action == .deleteSaved { AppActions.perform(.chatCloseDeletedSavedChat, context, peerId.toInt64()) }
-        }
-        presentAvatarVideo = { video, call in guard let screen = call.ownerScreen else { return }; LoomMediaPlayerLayer.attach(source: video.source, resourceId: video.resource.id.stringRepresentation, makePlayer: { let ref: MediaResourceReference = PeerReference(video.peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource); let p = MediaPlayer(postbox: account.postbox, userLocation: .peer(video.peer.id), userContentType: .avatar, reference: ref, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true); p.actionAtEnd = .loop(nil); if let ts = video.startTimestamp { p.seek(timestamp: ts) }; return p }, to: screen, current: screen.layers) { screen.layers = $0 } }
-        openStarTransaction = { [weak context] peerId, peer, tx, id, fromElement, call in guard let context, let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx]) else { return }; let view = call.origin as? LoomView; LoomScreens.present(modal, for: view?.handlerWindow ?? context.window, source: fromElement ? (view.map { .element(id, in: $0) } ?? .automatic) : .automatic) }
         restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
-        savedDialogs = {
-            let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
-            return combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue
-            |> map { update, visibility in (visibility.apply(to: update.list), visibility.isPrivate, ChatListRowItem.dialogClock) }
-        }
-        dialogFields = { [weak context] item in
-            guard let context else { return [:] }
-            return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
-                                                renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
-        }
         presentImages = { images, call in
             guard let screen = call.ownerScreen else { return }
             let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })

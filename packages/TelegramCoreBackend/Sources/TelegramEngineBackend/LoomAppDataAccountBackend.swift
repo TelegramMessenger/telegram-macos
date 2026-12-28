@@ -81,20 +81,15 @@ public struct LoomAppDataAccountHooks {
     public var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
     public var confirmClearHistory: (PeerId, LoomCall, @escaping (Bool) -> Void) -> Void = { Self.unset("confirmClearHistory", $1); $2(false) }
     func dialogs(_ call: LoomCall) -> LoomDialogWindow? { hostObject("dialogs", call) as? LoomDialogWindow }
-    public var savedDialogs: () -> Signal<(EngineChatList, Bool, Value), NoError> = { .complete() }
-    public var dialogFields: (EngineChatList.Item) -> LoomRecord = { _ in [:] }
     public var walletBalance: () -> Signal<Int64?, NoError> = { .single(nil) }
     public typealias Discovery = (recent: () -> [PeerId], avatars: ([(Account, Peer, Bool)], LoomCall) -> Void, icon: (String, Int32, Bool) -> TelegramMediaFile)
     public var discovery: Discovery?
-    public var savedChatChanged: (LoomAppDataAction, PeerId) -> Void = { _, _ in }
     public var previewEmojiPack: (StickerPackReference, Bool, @escaping () -> Void) -> Void = { _, _, _ in }
     public var createSupergroup: (String, LoomCall, @escaping (PeerId) -> Void) -> Void = { _, call, _ in Self.unset("createSupergroup", call) }
     public var restrictGiftResaleToStars: () -> Bool = { false }
     public enum MemberList: Equatable { case admins, banned(String), restricted }
     public typealias MemberPage = (participants: [RenderedChannelParticipant], loading: Bool, more: Bool)
     public var members: ((PeerId, MemberList, Int) -> Signal<MemberPage, NoError>)?
-    public var presentAvatarVideo: (LoomAppDataAvatarVideo, LoomCall) -> Void = { _, _ in }
-    public var openStarTransaction: (PeerId, EnginePeer?, StarsContext.State.Transaction, String, Bool, LoomCall) -> Void = { Self.unset("openStarTransaction", $5) }
     public var analytics: (LoomCall) -> () -> AnyObject? = { _ in { nil } }
     public weak var context: (any LoomBackendContext)?
     public var features: (any LoomBackendFeatures)?
@@ -208,7 +203,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if let peers = native as? [Peer], !peers.isEmpty { hooks.present(peers, call) }
         if let files = native as? [TelegramMediaFile], !files.isEmpty { hooks.presentStickers(files, call) }
         if let images = native as? LoomAppDataImages, !images.isEmpty { hooks.presentImages(images, call) }
-        if let video = native as? LoomAppDataAvatarVideo { hooks.presentAvatarVideo(video, call) }
         if let accounts = native as? [(Account, Peer, Bool)], !accounts.isEmpty { hooks.discovery?.avatars(accounts, call) }
         if let natives = native as? LoomAppDataNatives { natives.items.forEach { present($0, for: call) } }
     }
@@ -306,11 +300,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
             }
         case .audioPlaylistSavedIds: return engine.peers.savedMusicIds() |> deliverOnMainQueue |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .string(String($0)) })) }
-        case .savedDialogs: return hooks.savedDialogs() |> map { [fields = hooks.dialogFields] list, isPrivate, clock in
-                let rows = list.items.map { Value.record(fields($0)) }, peers = list.items.compactMap { $0.renderedPeer.peer?._asPeer() }
-                return LoomAppDataUpdate(["ready": true, "items": .list(rows), "accountPeerId": .peerKey(accountPeerId),
-                                          "privateSpace": .bool(isPrivate), "clock": clock], native: peers)
-            }
         case .savedSearch(let query):
             guard !query.isEmpty else { return .single(LoomAppDataUpdate(["query": "", "items": []])) }
             let result = engine.messages.searchLocalSavedMessagesPeers(peerId: accountPeerId, query: query, indexNameMapping: [:])
@@ -1214,10 +1203,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }.startStandalone()
         case let .dismissUpdates(folderId):
             if let id = folderId.flatMap(Int32.init(exactly:)) { _ = engine.peers.hideChatFolderUpdates(folderId: id).startStandalone() }
-        case .unhideSaved(let inputId), .deleteSaved(let inputId):
-            guard hooks.context?.isFrozen == false, let id = peerId(inputId) else { return }
-            if action == .deleteSaved { _ = engine.peers.removeForumChannelThread(id: engine.account.peerId, threadId: id.toInt64()).startStandalone() }
-            hooks.savedChatChanged(action, id)
         case .reorderSaved(let values):
             guard hooks.context?.isFrozen == false else { return }
             let order = values.compactMap { Int64($0.text) }, ids = Set(order)
