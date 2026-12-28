@@ -1020,8 +1020,8 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
             return
         }
         let signal = chatMessageFileStatus(context: context, message: message, file: file)
-        statusDisposable.set((combineLatest(signal, context.account.postbox.mediaBox.resourceData(file.resource)) |> deliverOnResourceQueue |> map { status, resource -> AVGifData? in
-            if resource.complete { return AVGifData.dataFrom(resource.storagePath) }
+        statusDisposable.set((combineLatest(signal, context.engine.resources.data(resource: EngineMediaResource(file.resource))) |> deliverOnResourceQueue |> map { status, resource -> AVGifData? in
+            if resource.isComplete { return AVGifData.dataFrom(resource.storagePath) }
             return status == .Local ? AVGifData.dataFrom((file.resource as? LocalFileReferenceMediaResource)?.localFilePath) : nil
         } |> deliverOnMainQueue).start(next: { [weak self] in self?.data = $0 }))
     }
