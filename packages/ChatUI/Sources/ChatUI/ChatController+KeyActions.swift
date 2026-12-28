@@ -56,7 +56,8 @@ extension ChatController {
             "reply": .bool(state.interfaceState.replyMessageId != nil), "empty": .bool(state.interfaceState.inputState.inputText.isEmpty)
         ])?.asString {
         case "textSelection": selectManager.removeAll()
-        case "sidebar": chatInteraction.toggleSidebar()
+        case "sidebar":
+            if context.bindings.entertainment()?.escapeKeyAction() != .invoked { chatInteraction.toggleSidebar() }
         case "transcription": chatInteraction.voiceTranscription?.perform(.edit)
         case "theme": themeSelector?.handle("cancel")
         case "botMenu": chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = false } }
