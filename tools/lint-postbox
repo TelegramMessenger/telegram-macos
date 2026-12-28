@@ -14,9 +14,22 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from swift_masking import mask_source
+
 ROOT = Path(__file__).resolve().parents[1]
-IMPORT = re.compile(r"(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+|(?:public|package|internal|private|fileprivate)[ \t]+)*"
-                    r"import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?Postbox\b", re.M)
+IMPORT = re.compile(r"(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\)[ \t]*|[ \t]+)|(?:public|package|internal|private|fileprivate)[ \t]+)*"
+                    r"import\b\s*(?:(?:typealias|struct|class|enum|protocol|let|var|func)\b\s*)?"
+                    r"(?:Postbox|`Postbox`)(?=[ \t]*(?:[.;]|$))", re.M)
+
+
+def imports_postbox(text):
+    last = text.rfind("Postbox")
+    if last < 0:
+        return False
+    end = text.find("\n", last)
+    prefix = text if end < 0 else text[:end]
+    return IMPORT.search(mask_source(prefix.removeprefix("\ufeff"))) is not None
 
 
 def unit(path):
@@ -31,7 +44,7 @@ def importing(root):
     found = defaultdict(list)
     for path in sorted(set(listed.decode().split("\0")) - {""}):
         file = root / path
-        if file.is_file() and IMPORT.search(file.read_text(errors="replace")):
+        if file.is_file() and imports_postbox(file.read_text(encoding="utf-8", errors="replace")):
             found[unit(path)].append(path)
     return found
 
