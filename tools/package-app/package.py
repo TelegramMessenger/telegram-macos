@@ -70,7 +70,8 @@ BEGIN
 END
 """
 LAUNCHER = """#!/bin/sh
-here=$(dirname "$(readlink -f "$0")")
+launcher=$(readlink -f "$0") || exit 1
+here=${launcher%/*}
 [ -x "$here/add-to-menu" ] && "$here/add-to-menu" --moved >/dev/null 2>&1
 for folder in /lib /usr/lib /lib64 /usr/lib64 @MULTIARCH@; do
     [ -e "$folder/libasound.so.2" ] && exec "$here/@PROGRAM@" "$@"
@@ -82,6 +83,7 @@ set -e
 script=$(readlink -f "$0")
 here=${script%/*}
 if [ "$(printf '%s' "$here" | LC_ALL=C tr -cd '\001-\010\012-\037\177' | wc -c)" -ne 0 ]; then
+    [ "${1-}" != --remove ] || exit 0
     echo 'The folder name contains an unsupported control character' >&2; exit 1
 fi
 icon=$(printf '%s' "$here" | sed 's/\\/\\\\/g; s/\t/\\t/g')
@@ -165,7 +167,8 @@ OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.d
 AUTOSTART_ENTRY = "org.telegram.Autostart"
 FILES = "package-files"
 UNINSTALL = r"""#!/bin/sh
-here=$(dirname "$(readlink -f "$0")")
+script=$(readlink -f "$0") || exit 1
+here=${script%/*}
 case $#${1-} in
     0 | 1--remove-data) ;;
     *) echo 'Usage: uninstall [--remove-data]' >&2; exit 2 ;;
