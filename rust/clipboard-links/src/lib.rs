@@ -23,6 +23,13 @@ fn clusters(text: &str) -> impl Iterator<Item = &str> {
 }
 
 fn is_mozilla(format: &str) -> bool {
+    if format.is_ascii() {
+        return format
+            .bytes()
+            .filter(|&byte| byte != b'"' && !char::from(byte).is_whitespace())
+            .map(|byte| byte.to_ascii_lowercase())
+            .eq(MOZILLA.bytes());
+    }
     let lower: String = format.chars().flat_map(char::to_lowercase).collect();
     let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
     canonical(&clusters(&lower).filter(kept).collect::<String>()) == MOZILLA
