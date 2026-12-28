@@ -1,13 +1,12 @@
 import XCTest
 import Foundation
-import Postbox
 import TelegramCore
 import InputView
 import InputDataUI
 @testable import PollResultsUI
 
 final class AnonymousPollOptionsTests: XCTestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
     private func modes(anonymous: Bool) -> [NewPollMode] {
         [.normal(anonymous: anonymous), .multiple(anonymous: anonymous), .quiz(anonymous: anonymous)]

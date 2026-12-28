@@ -1,6 +1,5 @@
 import XCTest
 import LoomCore
-import Postbox
 import TelegramCore
 @testable import PollResultsUI
 
