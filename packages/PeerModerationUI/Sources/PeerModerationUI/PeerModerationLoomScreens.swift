@@ -206,8 +206,12 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .setMembersHidden(key, hidden) = action.fields, backend.peerId(key) == peerId, account === backend.engine.account else { return false }
+        let window = (call.ownerScreen?.account as? any AccountContextProtocol)?.hostWindow
         backend.whenVisible(peerId) { [engine = backend.engine, peerId] in
-            _ = engine.peers.updateChannelMembersHidden(peerId: peerId, value: hidden).startStandalone()
+            let request = engine.confirmed(engine.peers.updateChannelMembersHidden(peerId: peerId, value: hidden), in: peerId) { _, cached in
+                (cached as? CachedChannelData)?.membersHidden.knownValue?.value == hidden
+            }
+            _ = (request |> deliverOnMainQueue).startStandalone(next: { if !$0, let window { LoomAppUI.info(L.unscoped.unknownError, for: window) } })
         }
         return true
     }

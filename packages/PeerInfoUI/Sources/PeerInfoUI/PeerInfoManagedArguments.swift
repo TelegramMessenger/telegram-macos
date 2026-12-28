@@ -162,7 +162,12 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         if let flags = draft?.signatureFlags {
             requests.append(engine.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: flags.contains(.messagesShouldHaveSignatures), profilesEnabled: flags.contains(.messagesShouldHaveProfiles)) |> castError(UpdateError.self) |> ignoreValues)
         }
-        if let enabled = draft?.autoTranslate { requests.append(engine.toggleAutoTranslation(peerId: peerId, enabled: enabled) |> castError(UpdateError.self)) }
+        if let enabled = draft?.autoTranslate {
+            let request = context.engine.confirmed(engine.toggleAutoTranslation(peerId: peerId, enabled: enabled), in: peerId) { peer, _ in
+                (peer as? TelegramChannel)?.flags.contains(.autoTranslateEnabled) == enabled
+            }
+            requests.append(request |> castError(UpdateError.self) |> mapToSignal { $0 ? .complete() : .fail(.generic) })
+        }
         updateState { $0.savingData = true }
         submitEdits(requests, of: draft?.texts ?? [:], controller: controller) { [weak self] in self?.updateState { $0.savingData = false } }
         return true
