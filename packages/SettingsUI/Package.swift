@@ -103,7 +103,6 @@ package = Package(
             dependencies: [
                 .product(name: "LoomUI", package: "Loom"),
                 "AccountResetSupport", "SettingsRules", "SettingsUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
-                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomPlugins", package: "LoomPlugins"),
                 .product(name: "LoomStore", package: "LoomStore"),
@@ -115,7 +114,7 @@ package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),

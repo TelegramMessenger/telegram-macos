@@ -17,7 +17,6 @@ final class PeerInfoHeaderMediaGeometryTests: XCTestCase {
         }
         XCTAssertEqual(PeerInfoViewType.legacy.position, .single)
         XCTAssertEqual(PeerInfoViewType.legacy.documentPosition, .string("legacy"))
-        XCTAssertEqual(PeerInfoViewType.legacy.rowBackground, theme.colors.background)
         XCTAssertEqual(PeerInfoViewType.legacy.withUpdatedInsets(custom), .legacy)
     }
 

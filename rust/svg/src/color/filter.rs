@@ -73,6 +73,7 @@ struct Plan {
 }
 
 impl<'a> Painter<'a> {
+    #[inline(never)]
     pub(super) fn paint_filter(&mut self, part: &Part<'a>) {
         let Some(span) = part.spot.look.own.filter else {
             return;
@@ -108,6 +109,7 @@ impl<'a> Painter<'a> {
         self.canvas.budget.leave_out();
     }
 
+    #[inline(never)]
     fn filter_layer(&mut self, specs: &[Spec], spot: &Spot<'a>, small: bool) -> Option<Filter> {
         let mut local = spot.clone();
         local.matrix = Affine::IDENTITY;

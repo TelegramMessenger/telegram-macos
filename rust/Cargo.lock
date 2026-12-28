@@ -70,6 +70,7 @@ dependencies = [
  "loom-terrain-particles",
  "loom-text-tools",
  "loom-tiled-import",
+ "loom-tools",
  "loom-vectors",
  "loom-wire-bytes",
 ]
@@ -129,6 +130,14 @@ name = "loom-mini-app-rules"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+]
+
+[[package]]
+name = "loom-mockups"
+version = "0.1.0"
+dependencies = [
+ "loom-compiler",
+ "loom-strings",
 ]
 
 [[package]]
@@ -307,6 +316,7 @@ dependencies = [
  "loom-code-editor",
  "loom-compiler",
  "loom-gltf",
+ "loom-mockups",
  "loom-model-payload",
  "loom-numbers",
  "loom-regex",

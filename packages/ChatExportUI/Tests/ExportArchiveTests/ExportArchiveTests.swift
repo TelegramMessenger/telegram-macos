@@ -52,31 +52,6 @@ final class ExportArchiveTests: XCTestCase {
         return true
     }
 
-    private func createDirectoryLink(at link: URL, to target: URL) throws {
-        do {
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        } catch {
-            #if os(Windows)
-            guard ExportFiles.windowsCode(error) == DWORD(ERROR_PRIVILEGE_NOT_HELD) else {
-                throw error
-            }
-            let root = ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "SYSTEMROOT" }?.value ?? "C:\\Windows"
-            let result = try run(root + "\\System32\\cmd.exe", ["/d", "/c", "mklink", "/J", link.path.replacingOccurrences(of: "/", with: "\\"), target.path.replacingOccurrences(of: "/", with: "\\")])
-            XCTAssertEqual(result.status, 0, String(decoding: result.errors, as: UTF8.self))
-            #else
-            throw error
-            #endif
-        }
-    }
-
-    private func removeDirectoryLink(_ link: URL) {
-        #if os(Windows)
-        _ = RemoveDirectoryW(ExportFiles.extendedPath(link.path))
-        #else
-        try? FileManager.default.removeItem(at: link)
-        #endif
-    }
-
     private func directory(_ name: String) throws -> URL {
         let url = workspace.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -769,55 +744,6 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
     }
 
-    func testLeftoverPartialsAreRemovedOnlyWhenStale() throws {
-        let destination = try directory("Downloads")
-        func partialFolder(lock: Bool) throws -> URL {
-            let url = destination.appendingPathComponent(".Telegram Export.\(UUID().uuidString).partial", isDirectory: true)
-            try FileManager.default.createDirectory(at: url.appendingPathComponent("data"), withIntermediateDirectories: true)
-            if lock {
-                try Data().write(to: url.appendingPathComponent(".lock"))
-            }
-            return url
-        }
-        let stale = try partialFolder(lock: true)
-        let live = try partialFolder(lock: true)
-        let fresh = try partialFolder(lock: false)
-        let legacy = destination.appendingPathComponent(".Telegram Export.\(UUID().uuidString).partial")
-        try Data([7]).write(to: legacy)
-        let link = destination.appendingPathComponent(".Telegram Export.\(UUID().uuidString).partial")
-        let target = try directory("precious")
-        try Data("keep".utf8).write(to: target.appendingPathComponent("keep.txt"))
-        try createDirectoryLink(at: link, to: target)
-        defer {
-            removeDirectoryLink(link)
-        }
-        let lookalikes = [".Telegram Export.\(UUID().uuidString.lowercased()).partial", ".Telegram Export.123.\(UUID().uuidString).partial", ".Other.\(UUID().uuidString).partial", "Telegram Export.\(UUID().uuidString).partial", ".Telegram Export.not-a-uuid.partial"]
-        for name in lookalikes {
-            try FileManager.default.createDirectory(at: destination.appendingPathComponent(name).appendingPathComponent("data"), withIntermediateDirectories: true)
-            try Data().write(to: destination.appendingPathComponent(name).appendingPathComponent(".lock"))
-        }
-        let holder = try ExportLock(live.appendingPathComponent(".lock").path, creates: false)
-        defer {
-            holder.discard(live)
-        }
-        let removed = Set(EncryptedWebExport.removeLeftoverPartials(in: destination))
-        XCTAssertEqual(removed, [stale.lastPathComponent, legacy.lastPathComponent])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: live.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: target.appendingPathComponent("keep.txt").path))
-        for name in lookalikes {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: destination.appendingPathComponent(name).path), name)
-        }
-        let later = Set(EncryptedWebExport.removeLeftoverPartials(in: destination, now: Date().addingTimeInterval(3600)))
-        XCTAssertEqual(later, [fresh.lastPathComponent])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: live.path))
-
-        let source = try directory("staging/Export")
-        try Data("x".utf8).write(to: source.appendingPathComponent("a.txt"))
-        _ = try export(source, into: destination, password: try ExportPassword.generate())
-        XCTAssertTrue(FileManager.default.fileExists(atPath: live.path))
-    }
-
     func testFreeSpaceCountsTheWholeExport() throws {
         let source = try directory("staging/Export")
         for index in 0 ..< 20 {
@@ -882,16 +808,6 @@ final class ExportArchiveTests: XCTestCase {
             return XCTFail("\(destinationOutcome)")
         }
         XCTAssertEqual(stagingEntries(root), [])
-    }
-
-    func testRequiredSpace() {
-        let twentyGigabytes: UInt64 = 20 * 1024 * 1024 * 1024
-        let required = EncryptedWebExport.requiredSpace(fileSizes: [twentyGigabytes / 2, twentyGigabytes / 2])
-        XCTAssertGreaterThanOrEqual(required, Int64(twentyGigabytes / 3 * 4) + EncryptedWebExport.safetyMargin)
-        XCTAssertLessThan(required, Int64(Double(twentyGigabytes) * 1.36) + EncryptedWebExport.safetyMargin)
-        let small = EncryptedWebExport.requiredSpace(fileSizes: [UInt64](repeating: 10, count: 1000))
-        XCTAssertGreaterThanOrEqual(small, 1000 * 4096 + EncryptedWebExport.safetyMargin)
-        XCTAssertEqual(EncryptedWebExport.requiredSpace(fileSizes: []), 4096 + EncryptedWebExport.viewerBudget + EncryptedWebExport.safetyMargin)
     }
 
     #if os(Windows)

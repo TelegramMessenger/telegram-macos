@@ -278,10 +278,7 @@ impl<'a> Painter<'a> {
     }
 
     fn draw(&mut self, index: usize, parent: &Spot<'a>) {
-        let Some(spot) = self.enter(index, parent) else {
-            return;
-        };
-        let mut part = self.part(index, spot);
+        let Some(mut part) = self.part(index, parent) else { return };
         if part.count > 0 {
             self.draw_part(&mut part);
         } else if !part.spot.is_clip
@@ -295,7 +292,9 @@ impl<'a> Painter<'a> {
         self.release(part);
     }
 
-    fn part(&mut self, index: usize, spot: Spot<'a>) -> Part<'a> {
+    #[inline(never)]
+    fn part(&mut self, index: usize, parent: &Spot<'a>) -> Option<Part<'a>> {
+        let spot = self.enter(index, parent)?;
         let children = self.children(&spot);
         let mut part = Part {
             spot,
@@ -318,7 +317,7 @@ impl<'a> Painter<'a> {
             part.spot.opacity *= own.opacity;
             part.blend = own.blend;
         }
-        part
+        Some(part)
     }
 
     pub(super) fn inks_for_look(&self, look: &Look, is_clip: bool) -> Vec<Ink> {
@@ -437,8 +436,7 @@ impl<'a> Painter<'a> {
         let mut local = part.clone();
         local.veils.clear();
         let spot = &mut local.spot;
-        spot.window = spot.window.map(|corners| corners.map(|point| window.point(point)));
-        spot.context = spot.context.as_deref().map(|context| Rc::new(context.moved_by(&window)));
+        spot.move_window(window);
         (spot.opacity, spot.is_masked, spot.veil, spot.matrix) = (1.0, false, None, matrix);
         child.paint_all(&mut local);
         child.release(local);
@@ -541,6 +539,7 @@ impl<'a> Painter<'a> {
         cover(part, veil)
     }
 
+    #[inline(never)]
     fn cut(&mut self, part: &mut Part<'a>) -> bool {
         if (part.spot.is_clip || part.spot.look.own.filter.is_none()) && !self.cut_window(part) {
             return false;
@@ -885,6 +884,7 @@ impl<'a> Painter<'a> {
         }
     }
 
+    #[inline(never)]
     fn paint_shape(&mut self, part: &Part<'a>) {
         let spot = &part.spot;
         let look = &spot.look;

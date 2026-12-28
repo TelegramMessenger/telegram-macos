@@ -37,9 +37,9 @@ final class StarsLoomScreensTests: XCTestCase {
         context.libraries = libraries
         let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 340, height: 300), trust: .app)
         view.updateNow()
-        let card = try XCTUnwrap(view.elements(where: { $0.style.id == "previewCard" }).first)
-        let ribbon = try XCTUnwrap(card.children.first { $0.style.id == "previewRibbon" })
-        XCTAssertEqual(ribbon.frame.minX, 162, accuracy: 0.5)
+        let card = try XCTUnwrap(view.element(id: "previewCard"))
+        let ribbon = try XCTUnwrap(view.elements(in: card.style.id, where: { $0.style.id == "previewRibbon" }).first)
+        XCTAssertEqual(ribbon.frame.minX - ribbon.style.offsetX, 162, accuracy: 0.5)
         XCTAssertEqual(ribbon.frame.width, 58, accuracy: 0.5)
     }
 }

@@ -47,24 +47,24 @@ enum UITestBootstrap {
         #if os(macOS)
         let flags = NSEvent.ModifierFlags(rawValue: modifiers.rawValue), number = window?.windowNumber ?? 0
         let types: [PlatformEventKind: NSEvent.EventType] = [.rightMouseDown: .rightMouseDown, .mouseMoved: .mouseMoved, .mouseDragged: .leftMouseDragged, .mouseUp: .leftMouseUp]
-        guard let key else { return NSEvent.mouseEvent(with: types[kind] ?? .leftMouseDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
-        return NSEvent.keyEvent(with: .keyDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: key.rawValue)!
+        let event: NSEvent
+        if let key { event = WindowBoundEvent.keyEvent(with: .keyDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: key.rawValue)! }
+        else { event = WindowBoundEvent.mouseEvent(with: types[kind] ?? .leftMouseDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        if number <= 0 { (event as? WindowBoundEvent)?.host = window as? NSWindow }
+        return event
         #else
         return DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, characters: text, charactersIgnoringModifiers: text, keyPress: key?.rawValue, modifiers: .holding(modifiers), location: point)
         #endif
     }
 
-    static func mouse(_ kind: PlatformEventKind, at point: CGPoint, in window: Window) {
-        window.mouse(kind, at: point)
-    }
+    static func mouse(_ kind: PlatformEventKind, at point: CGPoint, in window: Window) { window.mouse(kind, at: point) }
 
     static func press(_ key: KeyboardKey, _ text: String = "", _ modifiers: PlatformModifierFlags = [], in window: Window) {
         let event = event(.keyDown, in: window, key: key, text, modifiers)
         #if os(macOS)
-        NSApp.sendEvent(event.native()!)
-        #else
-        window.sendEvent(event)
+        if window.windowNumber > 0 { NSApp.sendEvent(event.native()!); return }
         #endif
+        window.sendEvent(event)
     }
 
     static func copy(in window: Window) {

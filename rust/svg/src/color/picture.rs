@@ -155,6 +155,7 @@ impl<'a> Painter<'a> {
         })
     }
 
+    #[inline(never)]
     pub(super) fn paint_picture(&mut self, index: usize, spot: &Spot) {
         let Some(rect) = self.picture_rect(index, spot) else {
             return;

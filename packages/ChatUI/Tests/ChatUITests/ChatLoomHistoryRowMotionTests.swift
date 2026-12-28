@@ -1,7 +1,7 @@
 import AppKit
 import LoomCore
 import LoomTelegram
-import LoomUI
+@testable import LoomUI
 import XCTest
 @testable import ChatUI
 import LoomCompiler
@@ -28,7 +28,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
 
     private func targets(_ view: LoomView, root: CALayer, presented: Bool, range: ClosedRange<Int> = 1 ... 6) -> [AnyHashable: LoomRowMotion.Target] {
         var result: [AnyHashable: LoomRowMotion.Target] = [:]
-        for id in range { if let el = view.element(id: "m\(id)") { result[AnyHashable(id)] = LoomRowMotion.drawnTarget(of: el, view: view, root: root, presented: presented) } }
+        for id in range { if let el = view.element(id: "m\(id)") { result[AnyHashable(id)] = LoomRowMotion.drawnTarget(of: el, view: view, root: root, presented: presented, shownBy: view.captureLayers(of: el)) } }
         return result
     }
 
@@ -102,7 +102,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
             followView.structuralAnimation = 0.2; followView.setScrollPosition(nil)
             XCTAssertEqual(scroll.scrollOffset.y, b, accuracy: 0.5)
             var change = ChatLoomHistoryMotion(slides: true, fadeIn: [31]); change.follows = true; change.anchor = held.key.asInt.map { AnyHashable($0) }
-            motion.end(change, view: followView, targets: { v, r in v.element(id: "m31").flatMap { LoomRowMotion.drawnTarget(of: $0, view: v, root: r, presented: false) }.map { [AnyHashable(31): $0] } ?? [:] })
+            motion.end(change, view: followView, targets: { v, r in v.element(id: "m31").flatMap { LoomRowMotion.drawnTarget(of: $0, view: v, root: r, presented: false, shownBy: v.captureLayers(of: $0)) }.map { [AnyHashable(31): $0] } ?? [:] })
             followView.scroll(scroll, toOffset: scroll.maxScrollOffset, animated: true, duration: LoomRowMotion.Policy.chatHistory.duration, timing: .curve(.easeOut))
             CATransaction.commit()
             XCTAssertTrue(abs(scroll.scrollOffset.y - (b + 40)) <= 0.5 && abs((slide() ?? 0) - 40) <= 0.5)

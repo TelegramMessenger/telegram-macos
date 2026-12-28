@@ -122,6 +122,10 @@ let package = Package(name: "X", targets: [.target(name: "X", dependencies: list
         package = evaluate('let package = Package(name: "X", targets: [.target(name: "Old")])\npackage.targets = [.target(name: "A"), .target(name: "B")]\n')["package"]
         self.assertEqual([target.arg("name") for target in package.arg("targets").values()], ["A", "B"])
 
+    def test_a_target_removed_by_name_is_gone(self):
+        package = evaluate('let package = Package(name: "X", targets: [.target(name: "A"), .target(name: "B")])\npackage.targets.removeAll { $0.name == "A" }\n')["package"]
+        self.assertEqual([target.arg("name") for target in package.arg("targets").values()], ["B"])
+
     def test_unsupported_statements_are_errors(self):
         for text in ('for target in package.targets { target.dependencies.append("X") }\n',
                      '#if canImport(Foundation)\nlet x = 1\n#endif\n',

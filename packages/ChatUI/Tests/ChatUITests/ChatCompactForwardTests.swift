@@ -1,16 +1,6 @@
-import Foundation
 import ChatCore
-import ChatHistoryModel
-import ChatModeTypes
 import HostedRows
-import InputView
-import LoomUI
-import Postbox
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
-import LoomCore; import FoundationUtils; import Colors
-import XCTest
 @testable import ChatUI
 
 final class ChatCompactForwardPhotoTests: XCTestCase {

@@ -38,6 +38,7 @@ pub use letters::{Baseline, Family, LetterLook};
 pub use look::{Look, Own};
 pub use paint::{Ink, Paint, Reference};
 pub use picture::{PictureReader, PreparedTexture};
+pub use tint::parse as parse_tint;
 pub use text::{FontFace, FontMetrics, FontReader, FontStyle};
 pub use tint::Tint;
 pub use tree::{Declaration, Element, Span, Tree};

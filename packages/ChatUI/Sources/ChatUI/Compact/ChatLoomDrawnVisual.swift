@@ -433,7 +433,8 @@ struct ChatLoomVisualBubble {
         let autoremove = parent.autoremoveAttribute
         var lite = file.map { $0.isAnimated ? isLite(.gif) : isLite(.video) } ?? false
         #if DEBUG || SAMPLE_ACCOUNT
-        if OfflineAccountSeed.stressPlaying(parent.id) { lite = false }
+        let lab = OfflineAccountSeed.stressPlaying(parent.id)
+        if lab { lite = false }
         #endif
         let isSensitive = context.isSensitive(parent)
         let isSpoiler = (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed
@@ -508,7 +509,7 @@ struct ChatLoomVisualBubble {
             }
         }
         #if DEBUG || SAMPLE_ACCOUNT
-        if file != nil, OfflineAccountSeed.stressPlaying(parent.id), !secret, !isSpoiler {
+        if file != nil, lab, !secret, !isSpoiler {
             autoplay = true
             status = current
         }
@@ -518,7 +519,7 @@ struct ChatLoomVisualBubble {
         if lite, autoplay, store.isPlaying(playerSource) { removeProgress = true }
         if image != nil, !secret, case .Local? = status?.display { removeProgress = true }
         #if DEBUG || SAMPLE_ACCOUNT
-        if OfflineAccountSeed.stressPlaying(parent.id), case .Fetching? = current?.authentic { removeProgress = false }
+        if lab, case .Fetching? = current?.authentic { removeProgress = false }
         #endif
         let sentGrouped = grouped && (parent.flags.contains(.Sending) || parent.flags.contains(.Unsent))
         let diameter = grouped ? groupedProgressDiameter : singleProgressDiameter
@@ -574,8 +575,7 @@ struct ChatLoomVisualBubble {
         }
 
         #if DEBUG || SAMPLE_ACCOUNT
-        let lab = OfflineAccountSeed.stressPlaying(parent.id)
-        if image != nil, let status, let bytes = OfflineAccountSeed.stressPhotoBytes(parent.id) {
+        if lab, image != nil, let status, let bytes = OfflineAccountSeed.stressPhotoBytes(parent.id) {
             switch status.authentic {
             case .Fetching, .Paused:
                 cell.accessory = photoTransfer(parent, status: status.authentic, width: size.width - 10, bytes: bytes)
@@ -595,7 +595,11 @@ struct ChatLoomVisualBubble {
                 return accessoryBadge(file: file, parent: parent, status: status.authentic, width: size.width - 10, controls: isStreamable,
                                       compact: isCompact, player: player, buffering: isBuffering)
             }
-            cell.accessory = accessory(cell.player.map { store.playerBadge($0.source, runs: !file.isAnimated, badge) } ?? badge(nil))
+            var runs = !file.isAnimated
+            #if DEBUG || SAMPLE_ACCOUNT
+            if lab { runs = true }
+            #endif
+            cell.accessory = accessory(cell.player.map { store.playerBadge($0.source, runs: runs, badge) } ?? badge(nil))
         }
 
         if isSpoiler, isSensitive {

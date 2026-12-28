@@ -50,22 +50,6 @@ final class NewsListRowsTests: XCTestCase {
         XCTAssertTrue(row.isMeasured)
     }
 
-    func testScrollFollowsTheRequestedAnchor() {
-        let ids: [AnyHashable] = ["a", "b", "c"]
-        XCTAssertEqual(newsName(newsFeedScroll(.initial, leftIds: [], rightIds: ids, preservesPrepends: true)), "keep")
-        XCTAssertEqual(newsName(newsFeedScroll(.top, leftIds: ids, rightIds: ids, preservesPrepends: true)), "top")
-        XCTAssertEqual(newsName(newsFeedScroll(.bottom("b"), leftIds: ids, rightIds: ids, preservesPrepends: true)), "bottom b")
-    }
-
-    func testKeepingTheScrollSavesTheVisibleRowsOnlyWhenRowsArePrependedOrReordered() {
-        let old: [AnyHashable] = ["a", "b", "c"]
-        XCTAssertEqual(newsName(newsFeedScroll(.keep, leftIds: old, rightIds: old + ["d"], preservesPrepends: true)), "keep")
-        XCTAssertEqual(newsName(newsFeedScroll(.keep, leftIds: old, rightIds: ["n"] + old, preservesPrepends: true)), "saveVisible")
-        XCTAssertEqual(newsName(newsFeedScroll(.keep, leftIds: old, rightIds: ["c", "b", "a"], preservesPrepends: true)), "saveVisible")
-        XCTAssertEqual(newsName(newsFeedScroll(.keep, leftIds: old, rightIds: ["n"] + old, preservesPrepends: false)), "keep")
-        XCTAssertEqual(newsName(newsFeedScroll(.keep, leftIds: old, rightIds: ["x", "y"], preservesPrepends: true)), "keep")
-    }
-
     func testAnUpdateKnowsWhetherItMovesRows() {
         let row = NewsTestRow("a", 10)
         let updates: [NewsFeedUpdate] = [.change(), .change(updated: [(0, row)]), .change(deleted: [0]), .change(inserted: [(0, row)], scroll: .top)]

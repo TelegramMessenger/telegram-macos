@@ -176,7 +176,7 @@ enum ChatCompactChrome {
     }
 
     static func hasTopicLink(_ message: Message, renderType: ChatItemRenderType, itemType: ChatItemType, interaction: ChatInteraction) -> Bool {
-        guard message.associatedThreadInfo != nil,
+        guard message.associatedThreadInfo != nil, message.threadId != 1 || message.flags.contains(.Incoming),
               interaction.mode == .history || (interaction.mode == .preview && interaction.chatLocation.threadId == nil),
               let peer = message.peers[message.id.peerId], peerIsChannelForum(peer),
               !peer.displayForumAsTabs(splitState: interaction.interactionContext.layout) else { return false }

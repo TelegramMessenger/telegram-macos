@@ -10,6 +10,7 @@ fail() { echo "error: $1" >&2; exit 1; }
 build() {
     local kind="$1"
     shift
+    if [ "${LOOM_DEVELOPER_CLI:-}" = 1 ]; then set -- --features developer-cli "$@"; fi
     cargo rustc --manifest-path "$APP/Cargo.toml" --target-dir "$TARGETS" --package telegram-rust --lib --crate-type "$kind" --release --locked --offline --quiet "$@" || fail "the Rust library of Telegram didn't build"
 }
 
@@ -17,10 +18,12 @@ command -v cargo > /dev/null || fail "Telegram has parts in Rust and cargo is mi
 
 cd "$APP"
 libraries=()
-output="$APP/build/libloom_bridge.a"
+output_dir="$APP/build"
+if [ "${LOOM_DEVELOPER_CLI:-}" = 1 ]; then output_dir="${LOOM_RUST_LIBRARY:?missing Rust CLI library folder}"; fi
+output="$output_dir/libloom_bridge.a"
 case "$(uname -s)" in
     Darwin)
-        output="$APP/build/libloom_bridge.dylib"
+        output="$output_dir/libloom_bridge.dylib"
         for architecture in ${*:-${ARCHS:-$(uname -m)}}; do
             case "$architecture" in
                 arm64) target=aarch64-apple-darwin; oldest=11.0 ;;
@@ -56,10 +59,10 @@ print(archive)
         libraries=("${archive%.a}.functions.a")
         bash "$APP/../../core-xprojects/keep-c-functions.sh" "$archive" "${libraries[0]}" '^(loom|telegram)_'
         ;;
-    *) build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$APP/build/loom_bridge.lib" ;;
+    *) build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$output_dir/loom_bridge.lib" ;;
 esac
 
-mkdir -p "$APP/build"
+mkdir -p "$output_dir"
 made="$(mktemp "$output.XXXXXX")"
 trap 'rm -f "$made"' EXIT
 if [ "${#libraries[@]}" = 1 ]; then cp "${libraries[0]}" "$made"; else lipo -create "${libraries[@]}" -output "$made"; fi

@@ -21,12 +21,16 @@ pub(super) struct Context<'a> {
     bounds: Option<Bounds>,
 }
 
-impl<'a> Context<'a> {
-    pub(super) fn moved_by(&self, matrix: &Affine) -> Self {
-        let mut user = self.user.clone();
-        user.matrix = user.matrix.followed_by(matrix);
-        user.context = user.context.as_deref().map(|context| Rc::new(context.moved_by(matrix)));
-        Self { user, bounds: self.bounds }
+impl Spot<'_> {
+    pub(super) fn move_window(&mut self, window: Affine) {
+        self.window = self.window.map(|corners| corners.map(|point| window.point(point)));
+        let mut next = &mut self.context;
+        while let Some(context) = next {
+            let user = &mut Rc::make_mut(context).user;
+            user.matrix = user.matrix.followed_by(&window);
+            user.window = user.window.map(|corners| corners.map(|point| window.point(point)));
+            next = &mut user.context;
+        }
     }
 }
 

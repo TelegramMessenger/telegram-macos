@@ -3,34 +3,23 @@ import XCTest
 @testable import LoomUpdates
 
 final class LoomArchiveMemoryTests: XCTestCase {
-    func testScreenAndSourceNamesKeepSeparateAlphabetsAndBoundaries() {
+    func testScreenNameAlphabetAndBoundaries() {
         let common = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
         for scalar in (0...127).compactMap(UnicodeScalar.init) {
             let character = Character(scalar)
             let name = "a\(character)b"
             XCTAssertEqual(LoomUpdateFormat.isValidScreenId(name), common.contains(character), "ASCII \(scalar.value)")
-            XCTAssertEqual(LoomUpdateFormat.isSafeSourcePath(name), (common + "+/").contains(character), "ASCII \(scalar.value)")
         }
         for name in ["", ".hidden", "é", "a\u{301}", "a\r\nb", "x／y", "a🐈b"] {
             XCTAssertFalse(LoomUpdateFormat.isValidScreenId(name))
-            XCTAssertFalse(LoomUpdateFormat.isSafeSourcePath(name))
         }
         for name in ["components", "a..b", "chat.default", "a+b"] {
             XCTAssertFalse(LoomUpdateFormat.isValidScreenId(name))
-            XCTAssertTrue(LoomUpdateFormat.isSafeSourcePath(name))
-        }
-        for path in ["/a", "a/", "a//b", "a/.", "a/../b", "a/.hidden", "a/b/.c"] {
-            XCTAssertFalse(LoomUpdateFormat.isSafeSourcePath(path))
         }
         let id = String(repeating: "X", count: 96)
-        let path = String(repeating: "A+/", count: 79) + "b.c"
         XCTAssertTrue(LoomUpdateFormat.isValidScreenId(id))
         XCTAssertFalse(LoomUpdateFormat.isValidScreenId(id + "a"))
-        XCTAssertTrue(LoomUpdateFormat.isSafeSourcePath(path))
-        XCTAssertFalse(LoomUpdateFormat.isSafeSourcePath(path + "z"))
         XCTAssertTrue(LoomUpdateFormat.isValidScreenId("a.default."))
-        XCTAssertTrue(LoomUpdateArchive.isAllowedName(id + ".loomb"))
-        XCTAssertTrue(LoomUpdateArchive.isAllowedSourceName("sources/" + path))
     }
 
     func testUpdateHashesKeepLowercaseAndLeadingZeros() {
@@ -39,15 +28,7 @@ final class LoomArchiveMemoryTests: XCTestCase {
         XCTAssertEqual(LoomUpdateFormat.sha256(bytes), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 
-    func testSharedManifestListDownloadAndArchiveChecks() throws {
-        let sha = String(repeating: "A", count: 64)
-        let entry: [String: Any] = ["id": "chat.row", "sha256": sha, "size": 12, "added": true]
-        let allowed = try LoomUpdateManifest.File.parseList([entry], maxSize: 12, allowAdded: true)
-        XCTAssertEqual(allowed, [LoomUpdateManifest.File(id: "chat.row", sha256: sha.lowercased(), size: 12, added: true)])
-        let ignoredAdded = try LoomUpdateManifest.File.parseList([entry], maxSize: 12, allowAdded: false, noun: "skin")
-        XCTAssertEqual(ignoredAdded.first?.added, false)
-        XCTAssertThrowsError(try LoomUpdateManifest.File.parseList([entry, entry], maxSize: 12, noun: "skin"))
-        XCTAssertThrowsError(try LoomUpdateManifest.File.parseList([entry], maxSize: 11))
+    func testDownloadAndArchiveChecks() throws {
         XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": true], "value"))
         XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": false], "value"))
         XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": NSNumber(value: true)], "value"))

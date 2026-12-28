@@ -40,13 +40,15 @@ def main(swift, build, key, *args):
         os.replace(fresh.name, stamp)
     modules = root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/modules"
     command = list(args)
-    check = command[0] == "check"
-    if check:
+    if command[0] in {"fuzz", "fuzz-run", "fuzz-input"}:
+        return subprocess.run([rust, *command]).returncode
+    host_command = command[0] in {"check", "lsp"}
+    if host_command:
         if "--repo" not in command:
             command.extend(["--repo", root])
     elif "--modules" not in command:
         command.extend(["--modules", modules])
-    use_host = check or any(flag in args for flag in ("--prelude-telegram", "--host-prelude", "--prelude", "--library"))
+    use_host = host_command or any(flag in args for flag in ("--prelude-telegram", "--host-prelude", "--prelude", "--library"))
     with tempfile.TemporaryDirectory(dir=build) as scratch:
         if use_host and "--profile" not in args:
             profile = Path(build) / ("profile-" + key)

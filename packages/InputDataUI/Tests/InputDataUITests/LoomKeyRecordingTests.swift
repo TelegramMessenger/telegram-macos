@@ -11,16 +11,15 @@ final class LoomKeyRecordingTests: XCTestCase {
     override class func setUp() { UITestBootstrap.install() }
 
     func testKeysStayWithTheirWindowTheFieldWithTheCaretAndACoveringModal() throws {
-        let window = UITestBootstrap.window(800, 600), other = UITestBootstrap.window(800, 600)
+        let window = UITestBootstrap.window(800, 600, key: true), other = UITestBootstrap.window(800, 600)
         for host in [window, other] { host.orderFront(nil) }
         defer { LoomModals.closeAll(in: window); window.close(); other.close() }
         func key(_ host: Window) -> PlatformInputEvent { UITestBootstrap.event(.keyDown, in: host, key: .A, "a") }
-        let screens = try (0..<7).map { _ in try LoomScreenController(source, environment: environment) }
-        let page = screens[0], screen = screens[1], band = try XCTUnwrap(LoomSearchBand(environment: environment))
+        let screens = try (0..<7).map { _ in try LoomScreenController(source, environment: environment) }, page = screens[0], screen = screens[1]
+        let band = try XCTUnwrap(LoomSearchBand(environment: environment))
         let sections = ScreenSections(Array(screens[3...]), selected: 0, frame: page.view.bounds), view = sections.pager.view
         func tab() -> Int { UITestBootstrap.press(.Tab, "\t", in: window); return sections.pager.selectedIndex }
-        page.view.addSubview(view)
-        for host in [page.view, band.view] { window.contentView?.addSubview(host) }
+        page.view.addSubview(view); [page.view, band.view].forEach { window.contentView?.addSubview($0) }
         sections.appear(false, on: page); XCTAssertEqual(tab(), 1); XCTAssertTrue(window.makeFirstResponder(band.view)); XCTAssertEqual(tab(), 1, "a control outside the page keeps Tab")
         XCTAssertFalse(LoomModals.recordsKey(key(other), for: view))
         band.focus(); XCTAssertEqual(tab(), 1)

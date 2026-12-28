@@ -18,6 +18,7 @@ FARM = os.environ.get("FW_LANE") and os.environ.get("LANE_DIR")
 CACHE = Path(FARM) if FARM else Path(os.environ.get("STRESS_CHAT_CACHE", ROOT / ".build/stress-chat")).resolve()
 STATE = CACHE / "running.json"
 SEED = CACHE / "seed"
+REDRAWS = CACHE / "rust-draws.tsv"
 MAC = sys.platform == "darwin"
 
 
@@ -26,6 +27,8 @@ def application(given):
         path = Path(given).expanduser().resolve()
         if not path.exists():
             raise ValueError(f"App not found at {path}")
+        if MAC and path.name == "Telegram" and path.parent.name == "MacOS" and path.parents[2].suffix == ".app":
+            return path.parents[2]
         return path
     if FARM:
         path = CACHE.parent / "dd/Build/Products/Debug/Telegram.app"
@@ -34,12 +37,20 @@ def application(given):
     paths = []
     if MAC:
         paths.extend((Path.home() / "Library/Developer/Xcode/DerivedData").glob("Telegram*/Build/Products/Debug/Telegram.app"))
-    name = "Telegram.exe" if os.name == "nt" else "Telegram gpui.app" if MAC else "Telegram"
+    name = "Telegram gpui.app" if MAC else "Telegram.exe" if os.name == "nt" else "Telegram"
+    products = ROOT / "packages/TelegramHost/.build"
     for config in ("debug", "release"):
-        paths.extend((ROOT / "packages/TelegramHost/.build").glob(f"*/{config}/{name}"))
+        paths.extend(products.glob(f"*/{config}/{name}"))
+        paths.extend(products.glob(f"{config}/{name}"))
+        paths.extend(products.glob(f"*/Products/{config.capitalize()}/{name}"))
     if not paths:
-        raise ValueError("No app found. Build Telegram in Xcode (Debug) or run python3 packages/TelegramHost/build.py --configuration debug, then pass --app PATH")
+        raise ValueError("No app found. Build Telegram in Xcode (Debug) or run python3 packages/TelegramHost/build.py --engine FOLDER, then pass --app PATH")
     return max(paths, key=lambda path: path.stat().st_mtime)
+
+
+def opened(root, peer):
+    marker = root / "stress-peer"
+    return marker.is_file() and marker.read_bytes() == str(peer).encode()
 
 
 def process_command(pid):
@@ -47,7 +58,7 @@ def process_command(pid):
         cmd = ["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"]
     else:
         cmd = ["ps", "-ww", "-p", str(pid), "-o", "command="]
-    return subprocess.run(cmd, text=True, capture_output=True).stdout
+    return subprocess.run(cmd, text=True, errors="replace", capture_output=True).stdout
 
 
 def stop():
@@ -106,12 +117,15 @@ def launch(args, rate):
         raise ValueError(f"Expected the Telegram executable at {binary}")
     if args.action in ("glitches", "measure") and not native:
         raise ValueError("The TelegramHost app supports open. Live sampling needs the Mac Xcode Debug app")
-    if native and app.resolve() == (CACHE / "Telegram.app").resolve():
+    if native and FARM and app.resolve() == (CACHE / "Telegram.app").resolve():
         raise ValueError("Pass the original build, outside the lab cache")
     if native and plistlib.loads((app / "Contents/Info.plist").read_bytes()).get("SOURCE") != "DEBUG":
         raise ValueError("An isolated Mac profile needs a Debug build or SAMPLE_ACCOUNT build with SOURCE=DEBUG")
     if FARM and (CACHE / "app.pid").exists() and not STATE.exists():
         raise ValueError("A different app already owns this fw slot")
+    utility = "powershell" if os.name == "nt" else "ps"
+    if not shutil.which(utility):
+        raise ValueError(f"Install {utility} on PATH to identify the isolated app process")
     rows = fixtures.history(args.count, args.only, args.without, args.hard)
     stop()
     fixtures.prepare(SEED, rows)
@@ -124,6 +138,12 @@ def launch(args, rate):
     env.update(TG_ISOLATED_PROFILE=profile, TG_OFFLINE_SEED=str(SEED), TG_OFFLINE_SEED_STRESS=str(args.count),
                TG_OFFLINE_SEED_STRESS_RATE=str(rate), TG_OFFLINE_SEED_STRESS_PEER=str(peer), TG_OFFLINE_SEED_STRESS_ROOT=str(home),
                TG_OFFLINE_SEED_STRESS_THEME="night" if args.night else "classic", TG_OFFLINE_SEED_ONLINE="1", TG_RUST_ONLY="1", SWIFT_DETERMINISTIC_HASHING="1")
+    if args.action == "measure":
+        REDRAWS.write_bytes(b"")
+        env["TG_RUST_UI_TIMES"] = str(REDRAWS)
+    if getattr(args, "frames", None):
+        env["TG_OFFLINE_SEED_STRESS_FRAMES"] = str(args.frames)
+        env["TG_OFFLINE_SEED_STRESS_DRAFT"] = fixtures.CONTENT["text"]["draft"]
     log = CACHE / "app.log"
     if FARM and native:
         if app.resolve() != (CACHE.parent / "dd/Build/Products/Debug/Telegram.app").resolve():
@@ -135,7 +155,7 @@ def launch(args, rate):
         if native:
             sys.path.insert(0, str(ROOT / "tools/render-compare"))
             import apps
-            copy = CACHE / "Telegram.app"
+            copy = home / "Telegram.app"
             missing = [tool for tool in ("codesign", "xcrun") if not shutil.which(tool)]
             if missing:
                 raise ValueError("Install the Xcode command line tools for " + ", ".join(missing))
@@ -152,8 +172,12 @@ def launch(args, rate):
     inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
     STATE.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
     for attempt in range(240):
-        text = log.read_text(errors="replace")
-        if "StressChat: seeded" in text and ("StressChat: opened" if native else "switched to the offline account") in text:
+        if native:
+            text = log.read_text(errors="replace")
+            ready = "StressChat: seeded" in text and f"StressChat: opened {peer}" in text
+        else:
+            ready = opened(home / profile, peer)
+        if ready:
             print(f"Stress {'Channel' if args.channel else 'Lab'} · {args.count} messages · rate {rate} · PID {pid} · {log}", flush=True)
             return pid
         if attempt % 8 == 0 and marker not in process_command(pid):

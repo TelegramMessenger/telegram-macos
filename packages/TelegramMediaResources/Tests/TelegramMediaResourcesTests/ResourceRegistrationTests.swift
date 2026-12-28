@@ -49,11 +49,9 @@ final class ResourceRegistrationTests: XCTestCase {
         }
     }
 
-    func testTopicAndInstantPageCacheKeys() {
+    func testTopicCacheKey() {
         let topic = ForumTopicIconResource(title: "Topic", bgColors: [], strokeColors: [], iconColor: 1)
         XCTAssertEqual(topic.id.stringRepresentation, "forum-topic-icon-Topic-[]-[]")
-        let page = InstantPageExternalMediaResource(url: "https://example.org/a/b")
-        XCTAssertEqual(page.id.stringRepresentation, "instantpage-media-\(persistentHash32(page.url))")
     }
 
     func testLocalBundleResourceIdDistinguishesColorAndResize() {

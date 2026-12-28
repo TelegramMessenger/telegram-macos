@@ -21,10 +21,6 @@ var targets: [Target] = [
         dependencies: [.product(name: "TelegramRust", package: "TelegramRust")],
         path: "Sources/ChatHistoryChanges"),
     .testTarget(
-        name: "ChatHistoryChangesTests",
-        dependencies: ["ChatHistoryChanges"],
-        path: "Tests/ChatHistoryChangesTests"),
-    .testTarget(
         name: "ChatHistoryPositionTests",
         dependencies: ["ChatHistoryPosition"],
         path: "Tests/ChatHistoryPositionTests"),

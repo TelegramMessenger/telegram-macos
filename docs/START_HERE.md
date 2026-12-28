@@ -270,6 +270,12 @@ The owner's rule: in Release, new code is never slower or heavier than what it r
 
 ### Measuring
 
+| [Stress chat](stress-chat.md) in an isolated Debug build | Command |
+|---|---|
+| Scroll through generated messages | `tools/stress-chat/stress-chat open --rate 10` |
+| Capture visible glitches on Mac | `tools/stress-chat/stress-chat glitches --output captures` |
+| Compare the same load at rates 0, 10 and 100 on Mac | `tools/stress-chat/stress-chat measure --compare old.json --output new.json` |
+
 - **Release builds, repeated runs.** Measure in Release, never Debug, and compare repeated runs on low load.
 - **Profiling a commit:** record a scroll or screen open with `xcrun xctrace record --template 'Time Profiler' --output <scratchpad>/x.trace --attach <pid>` against an isolated app run (`TG_ISOLATED_PROFILE=<name>`), and inspect what runs under `CA::Transaction::commit()`: drawing, image conversion, layout of hosted views.
 - **Memory:** attach `leaks <pid> --outputGraph=<file>.memgraph` and `footprint <pid>` against an isolated run (`TG_ISOLATED_PROFILE=<name>`) before and after closing the screen to verify the 100 MB budget and zero leaks. [swift/MemoryAndLifetimes.md](swift/MemoryAndLifetimes.md) covers retain cycles and lifetimes.

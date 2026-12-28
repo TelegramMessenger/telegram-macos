@@ -72,6 +72,18 @@ Release builds also import CoreGraphics into every Swift module (`-import-module
 The same file adds a library search path to the two build tools that compile Loom documents, `loom-screens` and `loom-plans`. Xcode 27.2 puts their frameworks next to them in an `install` build and in `PackageFrameworks` in a plain `build`; without the path they stop with "Library not loaded" and every Loom resource folder is missing.
 
 
+### Optimized Loom in a Mac Debug build
+
+For a local Debug build with both LoomCore and LoomUI at `-O`, pass the [Loom Debug configuration](../buildbox/loom-debug.xcconfig) to the launcher. Set `DD` to your usual DerivedData folder.
+
+```sh
+scripts/xcodebuild-debug.sh -xcconfig buildbox/loom-debug.xcconfig \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$DD" \
+  MACOSX_DEPLOYMENT_TARGET=12.0 -showBuildTimingSummary build
+```
+
+LoomUI compiles in automatic batches. Swift can type-check and optimize several batches at once and publish the module while compilation continues. With whole-module optimization, `-num-threads` parallelizes only the LLVM stage. LoomCore keeps whole-module optimization because batching both targets increased p95 frame time in the chat-fling comparison. Other targets inherit their own settings. The first switch can rebuild dependent targets, so warm the build before timing an edit.
+
 ## 2. Patterns that work here
 
 Each change removes one cause. Measure before and after, and say in the commit which scenario got faster or which edges went away.

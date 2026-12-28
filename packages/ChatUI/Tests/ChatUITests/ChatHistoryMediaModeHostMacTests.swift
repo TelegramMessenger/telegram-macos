@@ -23,19 +23,19 @@ extension ChatHistoryMediaModeTests {
         let pending = try sendRow(Namespaces.Message.Local, 1, [.Unsent], false), confirmed = try sendRow(Namespaces.Message.Cloud, 2, [], true), updated = try sendRow(Namespaces.Message.Cloud, 2, [], true, edited: true)
         let flightList = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
         flightList.set(newestFirst: [pending], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
-        let fKey = flightList.key(for: pending)
-        flightList.set(newestFirst: [confirmed], animated: false)
+        let fKey = flightList.key(for: pending); flightList.set(newestFirst: [confirmed], animated: false)
         func flightLayers() throws -> [CALayer] {
-            let row = try XCTUnwrap(flightList.realizedRowElement(key: fKey))
+            _ = try XCTUnwrap(flightList.realizedRowElement(key: fKey))
             guard case let .record(rec)? = flightList.drawnRows.registration(for: fKey)?.value else { return [] }
             let sent = try XCTUnwrap(rec["state"]?.asString), read = try XCTUnwrap(rec["read"]?.asString)
-            var found: [String: CALayer] = [:]
-            row.forEachDescendant { part in
-                guard let layer = part.renderObject as? CALayer else { return }
-                if case let .record(span)? = part.style.spans.asList?.first, span["text"]?.asString == "test" { found["body"] = layer }
-                else if part.style.image == sent || part.style.image == read { found[part.style.image] = layer }
+            return try ["body", sent, read].map { name in
+                let part = try XCTUnwrap(flightList.realizedRowPart(key: fKey, last: true) { part in
+                    if name != "body" { return part.style.image == name }
+                    guard case let .record(span)? = part.style.spans.asList?.first else { return false }
+                    return span["text"]?.asString == "test"
+                }, name)
+                return try XCTUnwrap(flightList.root.attachmentLayer(for: part), name)
             }
-            return try ["body", sent, read].map { try XCTUnwrap(found[$0], $0) }
         }
         let landed = try flightLayers()
         flightList.set(newestFirst: [updated], animated: false, morphing: [updated.stableId])
@@ -47,11 +47,10 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnInlineStickerStartsAtItsPlace() throws {
-        let context = try sharedCardAccount()
-        let eWin = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
-        eWin.isReleasedWhenClosed = false; defer { eWin.close() }
+        let context = try sharedCardAccount(), sFrame = CGRect(x: 42, y: 18, width: 16, height: 16)
+        let eWin = UITestBootstrap.window(size: NSSize(width: 200, height: 100), deferred: false)
         let eView = NSView(frame: NSRect(origin: .zero, size: eWin.frame.size)); eView.wantsLayer = true; eWin.contentView = eView
-        let sFrame = CGRect(x: 42, y: 18, width: 16, height: 16)
+        let renderer = offscreenRenderer(for: eWin); defer { withExtendedLifetime(renderer) { eWin.close() } }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, emoji: .init(fileId: 1, file: nil, emoji: ""), size: sFrame.size, playPolicy: .playCount(2), checkStatus: true)
         sticker.frame = sFrame; try XCTUnwrap(eView.layer).addSublayer(sticker)
@@ -131,19 +130,13 @@ extension ChatHistoryMediaModeTests {
 
     func testHistoryWindowPointer() throws {
         applyMacEnglishStrings()
-        let old = LoomRustPage.isOn, previous = ProcessInfo.processInfo.environment["TG_RUST_UI"]
-        defer { LoomRustPage.isOn = old; if let previous { setenv("TG_RUST_UI", previous, 1) } else { unsetenv("TG_RUST_UI") } }
-        for rust in [false, true] {
-            setenv("TG_RUST_UI", rust ? "1" : "0", 1)
-            LoomRustPage.isOn = rust
-            try historyPointer(rust)
-        }
+        for width: CGFloat in [460, 540] { try historyPointer(width) }
     }
 
-    private func historyPointer(_ rust: Bool) throws {
+    private func historyPointer(_ width: CGFloat) throws {
         let base = try sharedCardAccount(), chat = try resizeConversation(id: 1862, title: "History")
         let context = LoomMediaTestContext(account: base.account, accountManager: base.accountManager)
-        let interaction = ChatInteraction(chatLocation: .peer(chat.groupId), context: context, mode: .history), size = CGSize(width: 460, height: 1500)
+        let interaction = ChatInteraction(chatLocation: .peer(chat.groupId), context: context, mode: .history), size = CGSize(width: width, height: 1500)
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
         let window = UITestBootstrap.pointerWindow(size: size), model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: size))
         let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
@@ -186,6 +179,12 @@ extension ChatHistoryMediaModeTests {
         for item in media { for i in item.messages.indices { item.visualCell(i).parameters.showMedia = { actions.append("media \($0.id.id)") } } }
         let emit = view.onEmit, pinEmit = pins.onEmit, missing = LoomScreenConfiguration.missingScreen, menu = LoomAppMenuHooks.customPresenter
         defer { LoomScreenConfiguration.missingScreen = missing; LoomAppMenuHooks.customPresenter = menu }
+        let oldBinding = LoomScreenConfiguration.missingLibrary
+        defer { LoomScreenConfiguration.missingLibrary = oldBinding }
+        LoomScreenConfiguration.missingLibrary = { message in
+            XCTAssertEqual(message, "share.modal is bound to FeatureScreensUI.ShareHost, which is not a LoomBoundLibrary")
+            actions.append(String(message.prefix { !$0.isWhitespace }))
+        }
         LoomScreenConfiguration.missingScreen = { actions.append($0) }
         let item = try XCTUnwrap(rows.first { ($0 as? ChatCompactTextItem)?.message?.id == text.id }), messageKey = list.key(for: item)
         let dateKey = String(list.key(for: try XCTUnwrap(rows.first { $0 is ChatLoomHistoryDateItem })))
@@ -206,7 +205,7 @@ extension ChatHistoryMediaModeTests {
         }
         settle()
         let scroll = try XCTUnwrap(list.scrollElement)
-        for stage in ["initial", "scroll", "older", "awake"] {
+        for stage in ["initial", "scroll", "older", "resync"] {
             XCTAssertTrue(window.makeFirstResponder(view))
             if stage == "scroll" {
                 let before = view.visualScrollOffset(of: scroll)
@@ -220,14 +219,14 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(model.count, count + 30)
             }
             settle()
-            if stage == "awake" { view.wakeSwiftLayout() }
-            let tag = "rust=\(rust) \(stage)"
-            XCTAssertEqual(view.rustPage?.isLive == true, rust, tag)
-            XCTAssertEqual(view.rustDeferredLayout, rust && stage != "awake", tag)
+            if stage == "resync" { view.rustPage?.sync(.update); settle() }
+            let tag = "width=\(width) \(stage)"
+            XCTAssertTrue(view.rustPage?.isLive == true, tag)
+            XCTAssertTrue(view.rustDeferredLayout, tag)
             let measures = view.layoutMeasures
             func send(_ kind: PlatformEventKind, _ point: CGPoint, _ name: String, clicks: Int = 1) {
                 window.mouse(kind, at: view.convert(point, to: nil), clicks: clicks)
-                if rust && stage != "awake" { XCTAssertTrue(view.rustDeferredLayout && pins.rustDeferredLayout && view.layoutMeasures == measures, "\(tag) \(name) \(kind)") }
+                XCTAssertTrue(view.rustDeferredLayout && pins.rustDeferredLayout && view.layoutMeasures == measures, "\(tag) \(name) \(kind)")
             }
             func click(_ frame: CGRect, _ expected: String, clicks: Int = 1) {
                 let point = CGPoint(x: frame.midX, y: frame.midY)

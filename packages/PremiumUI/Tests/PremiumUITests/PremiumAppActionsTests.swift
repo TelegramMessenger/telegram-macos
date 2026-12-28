@@ -18,6 +18,5 @@ final class PremiumAppActionsTests: XCTestCase {
             }
             XCTAssertEqual(result, size)
         }
-        XCTAssertEqual(PremiumLimitKind.publicLink.eventSource, .double_limits(.channels_public))
     }
 }

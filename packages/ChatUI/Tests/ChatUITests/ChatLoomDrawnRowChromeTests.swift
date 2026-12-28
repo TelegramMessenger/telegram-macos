@@ -1,12 +1,6 @@
 @testable import ChatUI
 import ChatCore; import Postbox; import TelegramCore
-import Colors
-import Foundation
-import InlineStickerLayer
 import InputTextView
-import InputView
-import LoomCore; import LoomUI
-import XCTest
 
 func text(_ string: String) -> TelegramTextLayout {
     TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)
@@ -44,7 +38,7 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
             func regions(hovered: Bool) -> [ChatLoomTextBubble.Region: CGRect] {
                 view.runtime.set("h", .bool(hovered)); view.updateNow()
                 var found: [ChatLoomTextBubble.Region: CGRect] = [:]
-                view.runtime.root.forEachDescendant { element in ChatLoomDrawnRowChrome.region(id: element.style.id, key: 7).map { found[$0] = view.rect(of: element) } }
+                for element in view.elements(where: { !$0.style.id.isEmpty }, limit: .max) { ChatLoomDrawnRowChrome.region(id: element.style.id, key: 7).map { found[$0] = view.rect(of: element) } }
                 return found
             }
             XCTAssertEqual(Set(regions(hovered: false).keys), [.senderName, .adminBadge, .comments])

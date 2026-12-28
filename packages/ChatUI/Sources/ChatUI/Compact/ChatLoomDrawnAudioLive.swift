@@ -61,6 +61,9 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let status = MetaDisposable(), fetch = MetaDisposable(), open = MetaDisposable()
         var roundDownloadProgress = RoundDownloadProgress.absent
         var eventIndex = 0
+        #if DEBUG || SAMPLE_ACCOUNT
+        var previewState: APState?
+        #endif
 
         init(id: String, key: Int, prefix: String, kind: ChatLoomDrawnAudio.Kind, item: ChatHistoryMessageRow, parameters: ChatMediaLayoutParameters, message: Message, file: TelegramMediaFile) {
             self.id = id
@@ -292,6 +295,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         var fields = record(kind: entry.kind, parameters: entry.parameters, item: item, message: entry.message, file: entry.file,
                             roundCompletionTime: entry.roundDownloadProgress.completionTime)
         fields["g"] = .string(entry.prefix)
+        #if DEBUG || SAMPLE_ACCOUNT
+        if let preview = entry.previewState, songState(entry.message, file: entry.file) == nil {
+            fields["playback"] = .value(Self.playbackFacts(preview).map(Value.record) ?? .null)
+        }
+        #endif
         if entry.eventIndex > 0 { fields["eventIndex"] = .number(CGFloat(entry.eventIndex)) }
         if scrubbing?.id == entry.id { fields["sc"] = .bool(true) }
         guard let owner else { return }
@@ -717,11 +725,27 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         if players.count >= 512 { players.removeAll(keepingCapacity: true) }
         players[source] = entry.message.id
         let playerSize = size.width > 0 && size.height > 0 ? size : compact.geometry.media.size
-        return ChatLoomRoundVideoLayer(source: source, context: context, message: entry.message, file: entry.file, size: playerSize, protected: entry.parameters.isProtected, mirror: output, ticks: layout?.events.map(\.pts) ?? []) { [weak self] index in
+        let layer = ChatLoomRoundVideoLayer(source: source, context: context, message: entry.message, file: entry.file, size: playerSize, protected: entry.parameters.isProtected, mirror: output, ticks: layout?.events.map(\.pts) ?? []) { [weak self] index in
             guard let self, let entry = self.entry(stableId: id), entry.eventIndex != index else { return }
             entry.eventIndex = index
             self.refresh(entry)
         }
+        #if DEBUG || SAMPLE_ACCOUNT
+        if OfflineAccountSeed.stressPlaying(entry.message.id) {
+            layer.previewLink = LoomScreenFrames.shared.link(maxFps: 12) { [weak self, weak layer] _ in
+                guard let self, let entry = self.entry(stableId: id), let layer, layer.isPlayable,
+                      let ticks = layer.player.controlTimebase?.ticks(timescale: 1000) else { return }
+                let duration = Double(entry.file.videoDuration)
+                guard duration > 0 else { return }
+                let time = max(0, Double(ticks) / 1000).truncatingRemainder(dividingBy: duration)
+                let state = APState.playing(current: time, duration: duration, progress: time / duration)
+                guard entry.previewState != state else { return }
+                entry.previewState = state
+                self.refresh(entry)
+            }
+        }
+        #endif
+        return layer
     }
 
     private func drawn(_ key: Int) -> ChatLoomDrawnAudio? {
@@ -955,6 +979,9 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
 
     private let thumb = LoomImageLoad()
     fileprivate let player: GIFPlayerSurface
+    #if DEBUG || SAMPLE_ACCOUNT
+    fileprivate var previewLink: LoomFrameLink?
+    #endif
     private let mirror: GIFPlayerMirror?
     private let context: any AccountContextProtocol
     private let message: Message
@@ -1005,6 +1032,9 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
     }
 
     fileprivate func stop() {
+        #if DEBUG || SAMPLE_ACCOUNT
+        previewLink?.invalidate()
+        #endif
         statusDisposable.dispose()
         player.set(data: nil)
         if controlled { thumb.clear() }
@@ -1036,8 +1066,11 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
         guard !controlled else { return }
         let audio = APController.current(context)
         let timebase = audio?.currentSong?.stableId == .message(message) ? audio?.timebase : nil
-        let next = RoundVideoPlayback(data: data, clock: timebase, playable: isPlayable,
-                                      autoplay: !isLite(.video) || containsPointer(exposed: false))
+        var autoplay = !isLite(.video) || containsPointer(exposed: false)
+        #if DEBUG || SAMPLE_ACCOUNT
+        if OfflineAccountSeed.stressPlaying(message.id) { autoplay = true }
+        #endif
+        let next = RoundVideoPlayback(data: data, clock: timebase, playable: isPlayable, autoplay: autoplay)
         player.set(data: next.data, timebase: timebase)
         if next.needsReset(after: playback, forced: forceTimebaseReset) {
             player.reset(with: timebase)
@@ -1074,6 +1107,6 @@ enum ChatLoomLiveRows {
             if first == values { return }
         }
         view.set(name, .record(LoomRecord(values)))
-        view.updateNow()
+        view.updateNow(movingRows: view.structuralAnimation)
     }
 }

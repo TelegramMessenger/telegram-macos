@@ -20,8 +20,7 @@ final class ChatWalletCommentCaptionTests: XCTestCase {
 
     func testEncryptedCommentKeepsItsMeasuresAndHidesTheWholeText() throws {
         let color = PlatformColor(red: 1, green: 0.5, blue: 0, alpha: 0.4)
-        let data = transfer(comment: "ignored", encrypted: true, color: color)
-        let caption = try XCTUnwrap(data.captionLayout)
+        let data = transfer(comment: "ignored", encrypted: true, color: color), caption = try XCTUnwrap(data.captionLayout)
         XCTAssertEqual(caption.attributedString.string, "Encrypted comment")
         let line = LoomCoreTextBackend.Label("Encrypted comment", font: .normal(13)).line, ink = line.width - line.trailingWhitespace
         XCTAssertEqual(caption.layoutSize, CGSize(width: ceil(ink), height: 16))
@@ -33,6 +32,7 @@ final class ChatWalletCommentCaptionTests: XCTestCase {
         XCTAssertEqual(host.spoilers.count, 1)
         XCTAssertEqual(host.spoilers[0].range, NSRange(location: 0, length: caption.attributedString.length))
         XCTAssertEqual(host.spoilers[0].rect.minX, caption.drawnOrigins[0].x, accuracy: 0.01)
+        XCTAssertEqual(host.spoilers[0].rect.maxX, caption.drawnOrigins[0].x + ink, accuracy: 0.01)
         XCTAssertEqual(host.spoilers[0].rect.minY, 0)
         XCTAssertEqual(host.spoilers[0].rect.width, ink, accuracy: 0.01)
         #if canImport(CoreText)
