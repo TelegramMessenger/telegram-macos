@@ -3,6 +3,7 @@ import PlatformServices
 
 final class MacPasteboard: PlatformPasteboard {
     static let general = MacPasteboard(.general)
+    var temporaryDropRoot: URL? { FileManager.default.temporaryDirectory }
     fileprivate let pasteboard: NSPasteboard
 
     init(_ pasteboard: NSPasteboard) {
@@ -73,11 +74,6 @@ final class MacPasteboard: PlatformPasteboard {
             _ = setData(tiff, forType: .tiff)
         }
         return true
-    }
-
-    func writeFileURLs(_ urls: [URL]) -> Bool {
-        pasteboard.clearContents()
-        return pasteboard.writeObjects(urls.map { $0 as NSURL })
     }
 
     func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
