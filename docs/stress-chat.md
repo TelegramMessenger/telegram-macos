@@ -13,7 +13,7 @@ tools/stress-chat/stress-chat open --app PATH --hard
 tools/stress-chat/stress-chat stop
 ```
 
-Scroll in the message pane with the wheel or trackpad. Each start resets the profile. Stress Lab and Stress Channel each start with 300 messages. The ticker requests ten batches per second and skips ticks while a write is pending. Rate 0 freezes updates. Hard mode requests rate 100 and combines video albums with captions, spoilers, replies, keyboards and paid reactions. Use `--help` for the filter names. Add or remove one kind per run to isolate a problem.
+Scroll in the message pane with the wheel or trackpad. Each start resets the profile. Stress Lab and Stress Channel each start with 300 messages. The ticker requests ten batches per second and skips ticks while a write is pending. Rate 0 freezes updates. Hard mode combines video albums with captions, spoilers, replies, keyboards and paid reactions, and defaults to rate 100 unless you set `--rate` explicitly. For example, `--hard --rate 0` keeps the hard history but freezes updates. Use `--help` for the filter names. Add or remove one kind per run to isolate a problem.
 
 Paid items start locked. Use `open --only purchased` or `open --only selfdestruct` to exercise capture protection separately. The renderer can refuse to draw these items in a captured window.
 
