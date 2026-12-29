@@ -92,7 +92,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(messages: [EngineRawMessage], resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(messages: [EngineRawMessage], resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, loading: Bool, query: String) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -124,10 +124,9 @@ final class PeerMediaListPresentation {
         }
 
         var fields = chrome.baseRecord
-        fields["ready"] = .bool(ready)
+        fields["ready"] = .bool(true)
         fields["loading"] = .bool(loading)
-        fields["mode"] = .string(provider)
-        fields["search"] = .list([.string(search.request), .bool(search.state == .Focus), .bool(search.responder)])
+        fields["query"] = .string(query)
         fields["timeDifference"] = .double(context.timeDifference)
         fields["rows"] = .list(rows)
         fields["selecting"] = .bool(interface.presentation.isSelecting)

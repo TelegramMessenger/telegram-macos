@@ -111,7 +111,6 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
     }
 
     private var mode: ChatMode { PeerMediaHistorySupport.chatMode(threadInfo: threadInfo) }
-    private var provider: String { searchState.request.isEmpty ? "history" : "search" }
 
     private func subscribe(update: @escaping (Value) -> Void) -> () -> Void {
         let detach = attach(update)
@@ -203,8 +202,10 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
     private func receive(_ next: PeerMediaUpdate, batch prepared: PeerMediaListBatch?) {
         let changedSearch = !loaded || self.data.searchState != next.searchState
         loaded = true
-        if provider == "history", next.updateType != .loading { waitingForHistory = false }
-        if provider == "history", waitingForHistory, next.updateType == .loading { return }
+        if waitingForHistory, searchState.request.isEmpty {
+            guard next.updateType != .loading else { return }
+            waitingForHistory = false
+        }
         page.measure(view, messages: indexed)
         self.data = next
         let batch = prepared ?? PeerMediaListBatch(next, tags: tags, timeDifference: context.timeDifference)
@@ -222,11 +223,11 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
             count.set(requestedCount)
             return
         }
-        guard self.provider == provider, loaded, data.updateType != .loading else { return }
+        guard loaded, data.updateType != .loading else { return }
         switch provider {
-        case "search":
+        case "search" where !searchState.request.isEmpty:
             searchLoadMore.putNext(())
-        case "history":
+        case "history" where searchState.request.isEmpty:
             guard !waitingForHistory, data.earlierId != nil else { return }
             waitingForHistory = true
             requestedCount += batch
@@ -296,8 +297,8 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
     private func publish() {
         guard loaded else { return }
         update?(presentation.record(messages: items, resource: { self.resources[$0]?.state }, onStage: onStage,
-            interface: chatInteraction, theme: presentedTheme, profile: themeOverride, ready: loaded,
-            loading: data.updateType == .loading, provider: provider, search: searchState))
+            interface: chatInteraction, theme: presentedTheme, profile: themeOverride,
+            loading: data.updateType == .loading, query: searchState.request))
     }
 
     private func isUnsent(_ flags: EngineMessage.Flags) -> Bool {

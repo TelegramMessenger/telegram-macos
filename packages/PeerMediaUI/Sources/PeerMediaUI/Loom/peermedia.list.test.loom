@@ -491,6 +491,15 @@ test "list initial and following requests use the viewport height" {
     expect(batch == 48)
 }
 
+test "paging follows the query when a search is cleared" {
+    set(session: "list", data: ["ready": true, "loading": false, "query": "harbour", "rows": []])
+    expect(contains(element("searchEmpty").text, "harbour"))
+    expectCall("media.page", args: ["list", "search"], count: 1)
+    set(data: [...data, "query": ""])
+    expect(element("historyEmpty").exists)
+    expectCall("media.page", args: ["list", "history"], count: 1)
+}
+
 test "equal-time expanded items retain separate stable keys" {
     set(mediaIndex: ["a": ["messageId": 1, "month": 1], "b": ["messageId": 1, "month": 1], "c": ["messageId": 2, "month": 1]],
         data: ["ready": true, "rows": [

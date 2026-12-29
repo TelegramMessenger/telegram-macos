@@ -19,7 +19,7 @@ import "./peermedia.track.loom"
 
 state session = ""
 state appLocale = nil from app.locale()
-state data = ["ready": false, "rows": [], "mode": "history", "loading": true, "search": nil, "selecting": false] from media.shared(session)
+state data = ["ready": false, "rows": [], "query": "", "loading": true, "selecting": false] from media.shared(session)
 state audio = ["id": "", "playing": false] from media.audio()
 state reduceMotion = false from motion.reduced()
 state width = 600
@@ -31,7 +31,8 @@ state window = nil
 state menuRow = ""
 state menuLink = ""
 
-func query() = data.search[0] ?? (data.mode == "search" ? "search" : "")
+func searchText() = data.query ?? data.search[0]
+func query() = searchText() ?? (data.mode == "search" ? "search" : "")
 
 func restore() {
     window = mediaWindow(window, query(), data.loading, viewport, data.rows, nil)
@@ -48,7 +49,7 @@ on appear() {
 on loadMore(id) {
     if data.ready && !data.loading {
         batch = max(1, floor(height / 50)) * 3
-        media.page(session, data.mode)
+        media.page(session, query() == "" ? "history" : "search")
     }
 }
 
@@ -430,7 +431,7 @@ ScrollView {
         }
     } else {
         if listPhase() == "noResults" {
-            SearchEmpty(query: data.search[0]).id("searchEmpty")
+            SearchEmpty(query: searchText()).id("searchEmpty")
         } else if listPhase() == "loading" {
             SkeletonRows()
         } else {
@@ -444,5 +445,5 @@ ScrollView {
         }
     }
 }.fillHeight().id("shared")
-    .loadMore(threshold: data.mode == "history" ? 150 : 1500, loading: data.loading, token: [data.kind, query(), count(data.rows), last(data.rows).id])
+    .loadMore(threshold: query() == "" ? 150 : 1500, loading: data.loading, token: [data.kind, query(), count(data.rows), last(data.rows).id])
     .onChange(of: [data.kind == "link" ? width : 0, query(), data.loading, count(data.rows), first(data.rows).id, last(data.rows).id]) { restore() }
