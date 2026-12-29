@@ -2,7 +2,6 @@ import Strings
 import Foundation
 import LoomUI
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import FoundationUtils
 import TelegramUtils
@@ -13,7 +12,7 @@ import TelegramMediaResources
 import MessageTypes
 
 public enum APEntryId: Hashable {
-    case message(Message)
+    case message(EngineRawMessage)
     case id(AnyHashable)
 
     public func hash(into hasher: inout Hasher) {
@@ -32,13 +31,13 @@ public enum APEntryId: Hashable {
     }
 }
 
-public func audioMessageFile(_ message: Message) -> TelegramMediaFile? {
+public func audioMessageFile(_ message: EngineRawMessage) -> TelegramMediaFile? {
     let media = message.anyMedia
     if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content { return content.file }
     return media as? TelegramMediaFile
 }
 
-public func expandSharedMusicMessages(_ messages: [Message]) -> [Message] {
+public func expandSharedMusicMessages(_ messages: [EngineRawMessage]) -> [EngineRawMessage] {
     expandSharedMediaMessages(messages, where: sharedMediaPredicate(for: .music))
 }
 
@@ -213,7 +212,7 @@ public final class APSongItem: APItem {
 }
 
 public enum APEntry: ValueComparable, ValueEquatable {
-    case song(Message)
+    case song(EngineRawMessage)
     case single(APSingleWrapper)
     case savedMusic(FileMediaReference, Int32)
 
@@ -233,21 +232,21 @@ public enum APEntry: ValueComparable, ValueEquatable {
         }
     }
 
-    public var index: MessageIndex {
+    public var index: EngineMessage.Index {
         switch self {
-        case let .song(message): return MessageIndex(message)
-        case let .savedMusic(_, index): return MessageIndex(id: MessageId(peerId: PeerId(0), namespace: 0, id: index), timestamp: 0)
+        case let .song(message): return EngineMessage.Index(message)
+        case let .savedMusic(_, index): return EngineMessage.Index(id: EngineMessage.Id(peerId: EnginePeer.Id(0), namespace: 0, id: index), timestamp: 0)
         case .single: return .absoluteLowerBound()
         }
     }
 
     public func isEqual(to wrapper: APSingleWrapper) -> Bool { stableId == (wrapper.id.base as? APEntryId ?? .id(wrapper.id)) }
-    public func isEqual(to message: Message) -> Bool { stableId == .message(message) }
+    public func isEqual(to message: EngineRawMessage) -> Bool { stableId == .message(message) }
     public func isEqual(to file: TelegramMediaFile) -> Bool {
         if case .single = self { return false }
         return self.file?.fileId.id == file.fileId.id
     }
-    public func isEqual(to id: MessageId) -> Bool {
+    public func isEqual(to id: EngineMessage.Id) -> Bool {
         switch self {
         case let .song(message): return message.id == id
         case let .savedMusic(reference, _): return mapInt64ToInt32(reference.media.fileId.id) == id.id
