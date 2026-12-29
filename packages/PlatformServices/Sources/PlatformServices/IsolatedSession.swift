@@ -21,6 +21,7 @@ final class IsolatedSession {
 
     struct Candidate {
         let generation: UInt64
+        let frameID: UInt64
         let requestID: UInt64
         let operation: IsolatedOperation
         let request: IsolatedMessage
@@ -133,7 +134,7 @@ final class IsolatedSession {
                     $0.detail = UInt64(header.detail)
                 }
                 if let request = requests[id] {
-                    return Candidate(generation: generation, requestID: header.requestID, operation: request.operation,
+                    return Candidate(generation: generation, frameID: header.requestID, requestID: id, operation: request.operation,
                                      request: request.message, reply: frame.message)
                 }
             } catch {
@@ -145,8 +146,11 @@ final class IsolatedSession {
     }
 
     func settle(_ candidate: Candidate, isValid: Bool, now: TimeInterval) {
-        let isAnswered = ask(.settle, id: candidate.requestID, flag: isValid, now) { $0.generation = candidate.generation }
-        if isAnswered != 0 { arrived.append(candidate.reply) }
+        let mayHavePendingSend = state.effects != 0
+        let isAnswered = ask(.settle, id: candidate.frameID, flag: isValid, now) { $0.generation = candidate.generation }
+        guard isAnswered != 0 else { return }
+        if !mayHavePendingSend { requests[candidate.requestID] = nil }
+        arrived.append(candidate.reply)
     }
 
     func disconnect(generation: UInt64, culprits: Set<UInt64> = [], now: TimeInterval) {
