@@ -11,14 +11,14 @@ public extension LinuxMicrophoneBus {
 }
 
 final class LinuxMicrophone: PlatformMicrophone {
-    let sampleRate = 48000
+    let sampleRate: Int
     private let queue: DispatchQueue
     private let lock = NSLock()
     private var handler: ((PlatformMicrophoneEvent) -> Void)?
     private var recording: PlatformObservation?
 
     init(bus: LinuxMicrophoneBus, device: UInt32?, queue: DispatchQueue, handler: @escaping (PlatformMicrophoneEvent) -> Void) throws {
-        (self.queue, self.handler) = (queue, handler)
+        (self.queue, self.handler, self.sampleRate) = (queue, handler, bus.sampleRate)
         let recording = try bus.record(device: device) { [weak self] event in
             queue.async { [weak self] in self?.deliver(event) }
         }

@@ -5,8 +5,7 @@ import XCTest
 
 final class LinuxMicrophoneTests: XCTestCase {
     private final class FakeBus: LinuxMicrophoneBus, PlatformObservation {
-        var asked: [UInt32?] = []
-        var closed = 0
+        var (sampleRate, asked, closed) = (48_000, [UInt32?](), 0)
         var refusal: PlatformMicrophoneError?
         var beforeReturn: (() -> Void)?
         var early: [PlatformMicrophoneEvent] = []
@@ -55,17 +54,21 @@ final class LinuxMicrophoneTests: XCTestCase {
         XCTAssertEqual(bus.asked, [nil])
         XCTAssertEqual(microphone.sampleRate, 48000)
         XCTAssertEqual(delivered(), [])
-        microphone.stop()
-        microphone.stop()
+        microphone.stop(); microphone.stop()
         XCTAssertEqual(bus.closed, 1)
+    }
+
+    func testTheSampleRateComesFromTheBus() throws {
+        bus.sampleRate = 16_000
+        let microphone = try start(); defer { microphone.stop() }
+        XCTAssertEqual(microphone.sampleRate, 16_000)
     }
 
     func testTheHostGivesTheMicrophoneOnce() throws {
         LinuxCaptureDevices.hostMicrophone = bus
         defer { LinuxCaptureDevices.hostMicrophone = nil }
         try start(nil, LinuxCaptureDevices()).stop()
-        XCTAssertEqual(bus.asked, [nil])
-        XCTAssertEqual(bus.closed, 1)
+        XCTAssertEqual(bus.asked, [nil]); XCTAssertEqual(bus.closed, 1)
     }
 
     func testAChosenMicrophoneIsNeverReplacedByTheDefault() throws {
@@ -110,8 +113,7 @@ final class LinuxMicrophoneTests: XCTestCase {
         [.sound([1, 0]), .sound([2, 0]), .lost, .sound([3, 0]), .lost].forEach(bus.send)
         XCTAssertEqual(delivered(), [.sound([1, 0]), .sound([2, 0]), .lost])
         XCTAssertEqual(bus.closed, 1)
-        microphone.stop()
-        XCTAssertEqual(bus.closed, 1)
+        microphone.stop(); XCTAssertEqual(bus.closed, 1)
     }
 
     func testARefusalIsThrownAndNothingArrives() {
@@ -127,12 +129,10 @@ final class LinuxMicrophoneTests: XCTestCase {
     func testAMicrophoneLostWhileItStartsIsClosed() throws {
         bus.beforeReturn = { [queue] in queue.sync {} }
         bus.early = [.sound([1, 0]), .lost]
-        var microphone: PlatformMicrophone? = try start()
-        XCTAssertNotNil(microphone)
+        var microphone: PlatformMicrophone? = try start(); XCTAssertNotNil(microphone)
         XCTAssertEqual(delivered(), bus.early)
         withExtendedLifetime(microphone) { XCTAssertEqual(bus.closed, 1) }
-        microphone = nil
-        XCTAssertEqual(bus.closed, 1)
+        microphone = nil; XCTAssertEqual(bus.closed, 1)
     }
 
     func testStoppingInACallbackDropsWhatIsStillQueued() throws {
@@ -151,8 +151,7 @@ final class LinuxMicrophoneTests: XCTestCase {
     }
 
     func testReleasingTheMicrophoneStopsIt() throws {
-        var microphone: PlatformMicrophone? = try start()
-        XCTAssertNotNil(microphone)
+        var microphone: PlatformMicrophone? = try start(); XCTAssertNotNil(microphone)
         microphone = nil
         bus.send(.sound([1, 0]))
         XCTAssertEqual(delivered(), [])
