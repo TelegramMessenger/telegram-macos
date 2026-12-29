@@ -57,9 +57,7 @@ final class ChatBottomPanelStateTests: XCTestCase {
 
     private func sending(_ text: String, _ groups: [Int64?] = [], slow: Bool = true) -> ChatPresentationInterfaceState {
         let messages = groups.enumerated().map { index, group in
-            EngineRawMessage(stableId: UInt32(index), stableVersion: 0, id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), globallyUniqueId: nil, groupingKey: group,
-                    groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [],
-                    peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            chatTestMessage(Int32(index + 1), in: groupId, stableId: UInt32(index), group: group)
         }
         return state(channel()) { $0.slowMode = slow ? SlowMode() : nil }.updatedInterfaceState {
             $0.withUpdatedInputState(ChatTextInputState(inputText: text)).withUpdatedForwardMessageIds(messages.map(\.id)).withUpdatedForwardMessages(messages)

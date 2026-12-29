@@ -58,18 +58,23 @@ public enum ChatMessageEntities {
 
     public static func originalHashtag(_ shown: String, in message: EngineMessage) -> String {
         func counts(_ text: String, _ entities: [MessageTextEntity]) -> [String: Int] {
-            Dictionary(grouping: entities.filter { entity in entity.type == .Hashtag && entity.range.lowerBound >= 0 && entity.range.upperBound <= text.utf16.count && !entities.contains { other in other.type == .Spoiler && other.range.overlaps(entity.range) } }, by: { (text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) }).mapValues(\.count)
+            let spoilers = entities.filter { $0.type == .Spoiler }
+            return entities.reduce(into: [:]) { counts, tag in
+                guard tag.type == .Hashtag, tag.range.lowerBound >= 0, tag.range.upperBound <= text.utf16.count,
+                      !spoilers.contains(where: { $0.range.overlaps(tag.range) }) else { return }
+                counts[(text as NSString).substring(with: NSRange(tag.range)), default: 0] += 1
+            }
         }
         let original = counts(message.text, message.textEntitiesAttribute?.entities ?? [])
+        guard original[shown] == nil else { return shown }
         var resolved: String?
         for case let translation as TranslationMessageAttribute in message.attributes {
             let translated = counts(translation.text, translation.entities)
-            guard let shownTranslated = translated[shown], shownTranslated > 0 else { continue }
-            if min(original[shown, default: 0], shownTranslated) == shownTranslated { resolved = resolved ?? shown; continue }
-            let candidates = original.filter { $0.value > translated[$0.key, default: 0] }.keys
-            guard candidates.count == 1, original.values.reduce(0, +) == translated.values.reduce(0, +), let candidate = candidates.first else { return shown }
-            if candidate != shown, original[shown, default: 0] > 0 { return shown }
-            resolved = resolved.map { $0 == candidate ? $0 : shown } ?? candidate
+            guard translated[shown] != nil else { continue }
+            let candidates = original.filter { $0.value > translated[$0.key, default: 0] }
+            guard candidates.count == 1, let candidate = candidates.keys.first, resolved == nil || resolved == candidate,
+                  original.values.reduce(0, +) == translated.values.reduce(0, +) else { return shown }
+            resolved = candidate
         }
         return resolved ?? shown
     }
