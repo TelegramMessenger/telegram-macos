@@ -234,7 +234,7 @@ def ffmpeg_ready():
 
 def copy_swift_runtime(output):
     architecture, folders = swift_target()
-    copy_swift_libraries(output, architecture, [*folders, *os.get_exec_path()])
+    copy_swift_libraries(output, architecture, [*folders, *os.get_exec_path()], copy=place_helper_file)
 
 
 def native_stamps(manifests, asked=()):

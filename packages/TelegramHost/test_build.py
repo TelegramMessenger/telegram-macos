@@ -952,6 +952,24 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(list(self.ready.rglob(file.parent.name))), 1)
         self.assertEqual(self.helpers(), [])
 
+    def test_windows_reuses_swift_runtime_but_repairs_same_size_edits(self):
+        import package
+
+        self.write("runtime/swiftCore.dll", "core")
+        self.write("runtime/Foundation.dll", "data")
+        target = self.output / "Foundation.dll"
+        with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "swift_target", return_value=("x64", [self.root / "runtime"])), patch.object(package, "architecture_of", return_value="x64"):
+            build.copy_swift_runtime(self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.copy_swift_runtime(self.output)
+                copy.assert_not_called()
+                before = target.stat()
+                target.write_bytes(b"edit")
+                os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.copy_swift_runtime(self.output)
+                copy.assert_called_once()
+            self.assertEqual(target.read_bytes(), b"data")
+
     def test_windows_skips_identical_bundle_files_but_repairs_same_size_edits(self):
         self.shared_windows_build()
         asset = self.output / "Photos_PhotoCore.resources/asset.txt"
