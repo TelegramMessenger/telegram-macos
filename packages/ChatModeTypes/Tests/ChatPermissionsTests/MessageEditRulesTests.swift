@@ -1,12 +1,11 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatPermissions
 
 final class MessageEditRulesTests: XCTestCase {
     private let interval: Int32 = 1000
 
-    private func canEdit(_ message: Message, after seconds: Int32 = 10, isAnimatedEmoji: Bool = false, ignorePoll: Bool = false) -> Bool {
+    private func canEdit(_ message: EngineRawMessage, after seconds: Int32 = 10, isAnimatedEmoji: Bool = false, ignorePoll: Bool = false) -> Bool {
         canEditMessage(EngineMessage(message), media: message.media.first.map(EngineMedia.init), isAnimatedEmoji: isAnimatedEmoji, accountPeerId: me.id, timestamp: message.timestamp + seconds, interval: interval, ignorePoll: ignorePoll)
     }
 
@@ -18,8 +17,8 @@ final class MessageEditRulesTests: XCTestCase {
     }
 
     func testMessagesThatNeverChange() {
-        let forward = MessageForwardInfo(author: friend, source: nil, sourceMessageId: nil, date: 0, authorSignature: nil, psaType: nil, flags: [])
-        let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .terminated, messageAutoremoveTimeout: nil)
+        let forward = EngineMessage.ForwardInfo(author: friend, source: nil, sourceMessageId: nil, date: 0, authorSignature: nil, psaType: nil, flags: [])
+        let secret = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .terminated, messageAutoremoveTimeout: nil)
         XCTAssertFalse(canEdit(testMessage(in: friend, forward: forward)))
         XCTAssertFalse(canEdit(testMessage(in: secret)))
         XCTAssertFalse(canEdit(testMessage(in: friend, flags: .Unsent)))
@@ -33,7 +32,7 @@ final class MessageEditRulesTests: XCTestCase {
     func testMediaWithoutACaptionIsFixed() {
         let sticker = TelegramMediaFileAttribute.Sticker(displayText: "a", packReference: nil, maskData: nil)
         let animated = testFile("application/x-tgsticker", [.FileName(fileName: "telegram-animoji.tgs"), sticker])
-        let fixed: [Media] = [testFile("image/webp", [sticker]), animated, TelegramMediaDice(emoji: "d"), TelegramMediaAction(action: .pinnedMessageUpdated),
+        let fixed: [EngineRawMedia] = [testFile("image/webp", [sticker]), animated, TelegramMediaDice(emoji: "d"), TelegramMediaAction(action: .pinnedMessageUpdated),
                               TelegramMediaContact(firstName: "A", lastName: "", phoneNumber: "1", peerId: nil, vCardData: nil), TelegramMediaMap(latitude: 0, longitude: 0, heading: nil, accuracyRadius: nil, venue: nil)]
         for media in fixed { XCTAssertFalse(canEdit(testMessage(in: friend, media: [media])), "\(type(of: media))") }
         XCTAssertTrue(canEdit(testMessage(in: friend, media: [animated]), isAnimatedEmoji: true), "a large emoji is a text")
@@ -42,7 +41,7 @@ final class MessageEditRulesTests: XCTestCase {
 
     func testAPollCanOnlyBeStopped() {
         let results = TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false)
-        let poll = TelegramMediaPoll(pollId: MediaId(namespace: 0, id: 4), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "", textEntities: [], options: [], correctAnswers: nil, results: results, isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: 0, id: 4), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "", textEntities: [], options: [], correctAnswers: nil, results: results, isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         XCTAssertFalse(canEdit(testMessage(in: friend, media: [poll])))
         XCTAssertTrue(canEdit(testMessage(in: friend, media: [poll]), ignorePoll: true))
     }
