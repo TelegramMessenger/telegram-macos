@@ -17,11 +17,17 @@ state button = [:]
 state value = ""
 state placeholder = ""
 state base = nil
+state openedValue = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func displayNumber(n) = n == nil ? "" : (format.number(n) ?? str(n))
 func fieldLimit() = count(displayNumber(99999))
+func hasDraft() = openedValue != nil && value != openedValue
 
-on appear() { value = displayNumber(base) }
+on appear() {
+    value = displayNumber(base)
+    openedValue = value
+}
 
 on input(id, raw) {
     let parsed = text.number(raw)

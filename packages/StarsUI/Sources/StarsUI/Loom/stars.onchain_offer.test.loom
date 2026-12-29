@@ -27,3 +27,11 @@ test "an offer in grams takes the digits of another keyboard" {
     handle("input", args: ["amount", "۲,۶ TON"])
     expect(state("amountText") == "2,6")
 }
+
+test "a typed offer counts as unsaved until the field is empty" {
+    expectCall("ui.unsaved", args: [false], count: 1)
+    handle("input", args: ["amount", "2.5"])
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("input", args: ["amount", ""])
+    expectCall("ui.unsaved", args: [false], count: 2)
+}

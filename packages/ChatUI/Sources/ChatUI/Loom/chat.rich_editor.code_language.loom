@@ -10,6 +10,12 @@ meta analytics = "chat.rich_editor.code_language"
 import ui
 
 state language = ""
+state openedLanguage = nil
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = openedLanguage != nil && language != openedLanguage
+
+on appear() { openedLanguage = language }
 
 on submit(id) {
     if id == "language" { emit("primary") }
