@@ -164,6 +164,39 @@ from unittest.mock import patch
 
 
 class LintLibrariesRegressionTests(unittest.TestCase):
+    def test_sparse_checkout_is_not_a_library_deletion(self):
+        repo = Repo(self)
+        first = "packages/A/Sources/ALoomLibrary.swift"
+        second = "packages/B/Sources/BLoomLibrary.swift"
+        generated = "packages/Generated/Generated/XLoomLibrary.swift"
+        repo.write(first, "let first = 1\n" * 2)
+        repo.write(second, "let second = 2\n" * 5)
+        repo.write(generated, "let generated = 3\n" * 9)
+        code, out = repo.run("--update-baseline")
+        self.assertEqual(code, 0, out)
+        baseline = repo.root / lint.BASELINE
+        original = baseline.read_bytes()
+        self.assertEqual(set(json.loads(original)["files"]), {first, second})
+        repo.commit()
+        repo.git("sparse-checkout", "init", "--cone")
+        repo.git("sparse-checkout", "set", "packages/A", "tools")
+        self.assertFalse((repo.root / second).exists())
+        for args in (("--ci",), ("--update-baseline",), ("--json",)):
+            with self.subTest(args=args):
+                code, out = repo.run(*args)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("sparse checkout", out)
+                self.assertIn(second, out)
+                self.assertEqual(baseline.read_bytes(), original)
+        repo.git("sparse-checkout", "set", "packages/A", "packages/B", "tools")
+        self.assertFalse((repo.root / generated).exists())
+        self.assertEqual(repo.run("--ci")[0], 0)
+        self.assertEqual(repo.run("--update-baseline")[0], 0)
+        self.assertEqual(json.loads(baseline.read_bytes()), json.loads(original))
+        (repo.root / second).unlink()
+        self.assertEqual(repo.run("--update-baseline")[0], 0)
+        self.assertEqual(json.loads(baseline.read_bytes())["files"], {first: {"lines": 2}})
+
     @staticmethod
     def _load():
         tool = Path(__file__).resolve().parents[1] / "lint-libraries"
