@@ -22,7 +22,11 @@ package func requestedPaymentMethod(provider: String, params: String) -> (String
         }
         
         var additionalFields: PaymentsPaymentMethodAdditionalFields = []
-        for (key, field) in [("need_cardholder_name", PaymentsPaymentMethodAdditionalFields.cardholderName), ("need_country", .country), ("need_zip", .zipCode)] where (nativeParams[key] as? NSNumber)?.boolValue == true {
+        for (key, field) in [
+            ("need_cardholder_name", PaymentsPaymentMethodAdditionalFields.cardholderName),
+            ("need_country", .country),
+            ("need_zip", .zipCode)
+        ] where (nativeParams[key] as? NSNumber)?.boolValue == true {
             additionalFields.insert(field)
         }
         
@@ -33,7 +37,8 @@ package func requestedPaymentMethod(provider: String, params: String) -> (String
         }
         
         var customTokenizeUrl: String?
-        if let url = URL(string: publishableKey), url.scheme?.lowercased() == "https", let host = url.host?.lowercased(), host == "smart-glocal.com" || host.hasSuffix(".smart-glocal.com") {
+        if let url = URL(string: publishableKey), url.scheme?.lowercased() == "https",
+           let host = url.host?.lowercased(), host == "smart-glocal.com" || host.hasSuffix(".smart-glocal.com") {
             customTokenizeUrl = publishableKey
         }
         return (publishableKey, [], .smartglocal(customTokenizeUrl))
