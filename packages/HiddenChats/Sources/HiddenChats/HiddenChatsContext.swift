@@ -18,10 +18,10 @@ public final class HiddenChatsContext {
     public static func context(for account: Account) -> HiddenChatsContext {
         HiddenChatsContext.lock.lock()
         defer { HiddenChatsContext.lock.unlock() }
-        if let existing = HiddenChatsContext.contexts[account.id], existing.postbox === account.postbox {
+        if let existing = HiddenChatsContext.contexts[account.id], existing.engine.account === account {
             return existing
         }
-        let context = HiddenChatsContext(accountId: account.id, userId: account.peerId, postbox: account.postbox, account: account)
+        let context = HiddenChatsContext(accountId: account.id, userId: account.peerId, engine: TelegramEngine(account: account), account: account)
         HiddenChatsContext.contexts[account.id] = context
         return context
     }
@@ -102,7 +102,7 @@ public final class HiddenChatsContext {
             HiddenChatsEntry.shared.refreshSlotFiles()
         }
     }
-    private let postbox: Postbox
+    private let engine: TelegramEngine
     private let hiddenValue = Atomic<Set<EnginePeer.Id>?>(value: nil)
     private let mainSessionsValue = Atomic<[EnginePeer.Id: [HiddenChatsMainSession]]>(value: [:])
     private let releasedValue = Atomic<Set<EnginePeer.Id>>(value: [])
@@ -120,34 +120,38 @@ public final class HiddenChatsContext {
     private let associatedDisposable = MetaDisposable()
 
     private static func linkedPeers(account: Account?, peerIds: Set<EnginePeer.Id>) -> Signal<[EnginePeer.Id: Set<EnginePeer.Id>], NoError> {
-        guard let account = account else {
-            return .single([:])
-        }
-        let watched = peerIds.filter { $0.namespace == Namespaces.Peer.CloudGroup || $0.namespace == Namespaces.Peer.CloudChannel }
-        if watched.isEmpty {
-            return .single([:])
-        }
-        return combineLatest(watched.map { peerId -> Signal<(EnginePeer.Id, EnginePeer.Id?), NoError> in
-            return account.viewTracker.peerView(peerId, updateData: peerId.namespace == Namespaces.Peer.CloudChannel)
-            |> map { view -> (EnginePeer.Id, EnginePeer.Id?) in
-                if let group = view.peers[peerId] as? TelegramGroup {
-                    return (peerId, group.migrationReference?.peerId)
-                }
-                if let cachedData = view.cachedData as? CachedChannelData, case let .known(linked) = cachedData.linkedDiscussionPeerId {
-                    return (peerId, linked)
-                }
-                return (peerId, nil)
-            }
-            |> distinctUntilChanged(isEqual: { $0.0 == $1.0 && $0.1 == $1.1 })
-        })
-        |> map { pairs -> [EnginePeer.Id: Set<EnginePeer.Id>] in
+        guard let account = account else { return .single([:]) }
+        let groups = peerIds.filter { $0.namespace == Namespaces.Peer.CloudGroup }
+        let channels = peerIds.filter { $0.namespace == Namespaces.Peer.CloudChannel }
+        let watched = groups.union(channels)
+        if watched.isEmpty { return .single([:]) }
+        let engine = TelegramEngine(account: account)
+        let data = engine.data.subscribe(
+            EngineDataMap(groups.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }),
+            EngineDataMap(channels.map { TelegramEngine.EngineData.Item.Peer.LinkedDiscussionPeerId(id: $0) })
+        )
+        |> map { groupPeers, discussionIds -> [EnginePeer.Id: Set<EnginePeer.Id>] in
             var result: [EnginePeer.Id: Set<EnginePeer.Id>] = [:]
-            for (peerId, linked) in pairs {
-                if let linked = linked {
-                    result[peerId, default: []].insert(linked)
+            for (peerId, peer) in groupPeers {
+                if case let .legacyGroup(group)? = peer, let migrated = group.migrationReference?.peerId {
+                    result[peerId, default: []].insert(migrated)
+                }
+            }
+            for (peerId, linked) in discussionIds {
+                if case let .known(id?) = linked {
+                    result[peerId, default: []].insert(id)
                 }
             }
             return result
+        }
+        |> distinctUntilChanged
+        return Signal { subscriber in
+            let disposable = DisposableSet()
+            for peerId in watched {
+                disposable.add(engine.peers.keepPeerUpdated(id: peerId, forceUpdate: true).start())
+            }
+            disposable.add(data.start(next: subscriber.putNext, completed: subscriber.putCompletion))
+            return disposable
         }
     }
 
@@ -163,11 +167,11 @@ public final class HiddenChatsContext {
 
     public let visibility: Signal<HiddenChatsVisibility, NoError>
 
-    init(accountId: AccountRecordId, userId: EnginePeer.Id, postbox: Postbox, account: Account?) {
+    init(accountId: AccountRecordId, userId: EnginePeer.Id, engine: TelegramEngine, account: Account?) {
         self.accountId = accountId
         self.userId = userId
-        self.postbox = postbox
-        self.settingsPromise.set(HiddenChatsStorage.settings(postbox: postbox, userId: userId))
+        self.engine = engine
+        self.settingsPromise.set(HiddenChatsStorage.settings(engine: engine, userId: userId))
         let settings = self.settingsPromise.get()
         if let cached = HiddenChatsStorage.cachedSettings(userId: userId) {
             _ = self.mainMessageIdsValue.swap(Dictionary(grouping: cached.mainMessageIds, by: { $0.peerId }).mapValues { Set($0) })
@@ -186,7 +190,7 @@ public final class HiddenChatsContext {
                 return .single([:])
             }
             let key: PostboxViewKey = .associatedPeerIds(peerIds: watched)
-            let secretChats = postbox.combinedView(keys: [key])
+            let secretChats = engine.account.postbox.combinedView(keys: [key])
             |> map { views -> [EnginePeer.Id: Set<EnginePeer.Id>] in
                 return (views.views[key] as? AssociatedPeerIdsView)?.associatedPeerIds ?? [:]
             }
@@ -238,7 +242,7 @@ public final class HiddenChatsContext {
         if visibility.isPrivate || visibility.hiddenPeerIds.isEmpty {
             return .single(.unaffected)
         }
-        let postbox = self.postbox
+        let postbox = self.engine.account.postbox
         let peerIds = visibility.hiddenPeerIds
         let unreadItems = peerIds.map { UnreadMessageCountsItem.peer(id: $0, handleThreads: true) } + [UnreadMessageCountsItem.total(nil)]
         return postbox.unreadMessageCountsView(items: unreadItems)
@@ -263,15 +267,11 @@ public final class HiddenChatsContext {
     }
 
     public func hasUnread(peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
-        let postbox = self.postbox
-        return postbox.unreadMessageCountsView(items: [.peer(id: peerId, handleThreads: true)])
-        |> take(1)
-        |> mapToSignal { unread -> Signal<Bool, NoError> in
-            return postbox.transaction { transaction -> Bool in
-                let messages = unread.count(for: .peer(id: peerId, handleThreads: true)) ?? 0
-                return messages > 0 || (transaction.getCombinedPeerReadState(peerId)?.markedUnread ?? false)
-            }
-        }
+        return self.engine.data.get(
+            TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: peerId, handleThreads: true),
+            TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId)
+        )
+        |> map { $0 > 0 || $1.markedUnread }
     }
 
     public func historyFloor(for peerId: EnginePeer.Id, now: Int32) -> Int32? {
@@ -290,16 +290,13 @@ public final class HiddenChatsContext {
         }
     }
 
-    public func mainMessages(peerId: EnginePeer.Id) -> Signal<[Message], NoError> {
+    public func mainMessages(peerId: EnginePeer.Id) -> Signal<[EngineMessage], NoError> {
         let ids = self.mainMessageIdsValue.with { $0[peerId] } ?? []
         if ids.isEmpty {
             return .single([])
         }
-        let key: PostboxViewKey = .messages(ids)
-        return self.postbox.combinedView(keys: [key])
-        |> map { views -> [Message] in
-            return Array(((views.views[key] as? MessagesView)?.messages ?? [:]).values)
-        }
+        return self.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: ids))
+        |> map { Array($0.values) }
     }
 
     public func noteMainMessages(_ messageIds: [EngineMessage.Id]) {
@@ -317,7 +314,7 @@ public final class HiddenChatsContext {
             return noted
         }
         if !fresh.isEmpty {
-            _ = HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.recordingMainMessages(fresh) }).start()
+            _ = HiddenChatsStorage.update(engine: self.engine, userId: self.userId, { $0.recordingMainMessages(fresh) }).start()
         }
     }
 
@@ -372,7 +369,7 @@ public final class HiddenChatsContext {
     }
 
     private func writeMainSession(_ session: HiddenChatsMainSession) {
-        _ = HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.recordingMainSession(session) }).start()
+        _ = HiddenChatsStorage.update(engine: self.engine, userId: self.userId, { $0.recordingMainSession(session) }).start()
     }
 
     public func releaseFromMain(_ peerId: EnginePeer.Id) -> Signal<Never, NoError> {
@@ -388,12 +385,12 @@ public final class HiddenChatsContext {
             released.insert(peerId)
             return released
         }
-        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.releasing(peerId) })
+        return HiddenChatsStorage.update(engine: self.engine, userId: self.userId, { $0.releasing(peerId) })
     }
 
     public func closeMainSessions(at timestamp: Int32) {
         _ = self.privateEnteredAt.swap(timestamp)
-        _ = HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.closingMainSessions(at: timestamp) }).start()
+        _ = HiddenChatsStorage.update(engine: self.engine, userId: self.userId, { $0.closingMainSessions(at: timestamp) }).start()
     }
 
     public var currentIfLoaded: HiddenChatsVisibility? {
@@ -477,7 +474,7 @@ public final class HiddenChatsContext {
         } else {
             HiddenChatsEntry.shared.refreshSlotFiles()
         }
-        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.removing(Array(current.peerIds)) })
+        return HiddenChatsStorage.update(engine: self.engine, userId: self.userId, { $0.removing(Array(current.peerIds)) })
     }
 
     public func hide(_ peerIds: [EnginePeer.Id]) -> Signal<Never, HiddenChatsError> {
@@ -510,7 +507,7 @@ public final class HiddenChatsContext {
         }
         self.privatePromise.set(stored)
         HiddenChatsEntry.shared.refreshSlotFiles()
-        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, settings) |> castError(HiddenChatsError.self)
+        return HiddenChatsStorage.update(engine: self.engine, userId: self.userId, settings) |> castError(HiddenChatsError.self)
     }
 
     private static func encode(_ peerIds: Set<EnginePeer.Id>) -> Data {
