@@ -55,7 +55,7 @@ extension TelegramEngine {
             var unread: [PeerId: UnreadSearchBadge] = [:]
             for peerView in peerViews {
                 if let count = counts[peerView.peerId], count > 0 {
-                    unread[peerView.peerId] = searchUnreadBadge(count: Int32(count), settings: peerView.notificationSettings, peer: peerViewMainPeer(peerView), defaults: defaults, serverNow: serverNow)
+                    unread[peerView.peerId] = searchUnreadBadge(count: Int32(count), settings: peerView.notificationSettings as? TelegramPeerNotificationSettings, peer: peerViewMainPeer(peerView), defaults: defaults, serverNow: serverNow)
                 }
             }
             return unread
@@ -108,8 +108,8 @@ extension TelegramEngine {
 private func searchPeerFolderFacts(_ transaction: Transaction, peer: Peer, peerId: PeerId, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> (notificationPeerId: PeerId, isMuted: Bool, chatIndex: (PeerGroupId, ChatListIndex)?, folders: SearchPeerFolderState) {
     let chatIndex = transaction.getPeerChatListIndex(peerId)
     let notificationPeerId = searchPeerNotificationPeerId(EnginePeer(peer))
-    let settings = transaction.getPeerNotificationSettings(id: notificationPeerId)
-    let isMuted = PeerMuteRules.isMuted(settings, peer: peer, global: transaction.getGlobalNotificationSettings(), serverNow: timestamp)
+    let settings = transaction.getPeerNotificationSettings(id: notificationPeerId) as? TelegramPeerNotificationSettings
+    let isMuted = PeerMuteRules.isMuted(settings, byDefault: !transaction.getGlobalNotificationSettings().defaultIncludePeer(peer), serverNow: timestamp)
     let mentionCount = transaction.getMessageCounterStats(MessageCounterKey(peerId: peerId, threadId: nil, kind: .mention))?.count ?? 0
     let folders = SearchPeerFolderState(
         groupId: chatIndex?.0 ?? transaction.getPeerChatListInclusion(peerId).groupId,
@@ -122,6 +122,6 @@ private func searchPeerFolderFacts(_ transaction: Transaction, peer: Peer, peerI
     return (notificationPeerId, isMuted, chatIndex, folders)
 }
 
-func searchUnreadBadge(count: Int32, settings: PeerNotificationSettings?, peer: Peer?, defaults: PeerMuteRules.Defaults, serverNow: Int32) -> UnreadSearchBadge {
+func searchUnreadBadge(count: Int32, settings: TelegramPeerNotificationSettings?, peer: Peer?, defaults: PeerMuteRules.Defaults, serverNow: Int32) -> UnreadSearchBadge {
     PeerMuteRules.isMuted(settings, peer: peer, defaults: defaults, serverNow: serverNow) ? .muted(count) : .unmuted(count)
 }
