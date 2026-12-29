@@ -544,7 +544,7 @@ final class ChatInputRecordingPanel {
         }
         layoutFloatingControls(motion)
         push()
-        if recorder.canPause, !isTranscribing { showPauseTooltip() }
+        if recorder.canPause, !isTranscribing, (recorder as? ChatRecordingAudioState)?.isResting != true { showPauseTooltip() }
     }
 
     private func beginTranscription() {

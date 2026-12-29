@@ -29,7 +29,7 @@ class MediaRecorderTestCase: XCTestCase {
 
     func started(_ path: String) -> ManagedAudioRecorder {
         let recorder = ManagedAudioRecorder(liveUploading: nil, path: path)
-        recorder.start()
+        recorder.perform { $0.start() }
         _ = first(recorder.previewData())
         return recorder
     }
