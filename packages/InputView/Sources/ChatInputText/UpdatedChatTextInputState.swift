@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramRust
 
@@ -217,11 +216,11 @@ public struct Updated_ChatTextInputState: Equatable {
 }
 
 extension Updated_ChatTextInputState {
-    public static func animated(_ file: TelegramMediaFile, text: String, info: ItemCollectionId? = nil) -> Updated_ChatTextInputState {
+    public static func animated(_ file: TelegramMediaFile, text: String, info: EngineItemCollectionId? = nil) -> Updated_ChatTextInputState {
         Updated_ChatTextInputState(string: text, attributes: [.animated(0 ..< text.utf16.count, text, file.fileId.id, file, info)])
     }
 
-    public static func animated(_ fileId: Int64, text: String, info: ItemCollectionId? = nil) -> Updated_ChatTextInputState {
+    public static func animated(_ fileId: Int64, text: String, info: EngineItemCollectionId? = nil) -> Updated_ChatTextInputState {
         Updated_ChatTextInputState(string: text, attributes: [.animated(0 ..< text.utf16.count, text, fileId, nil, info)])
     }
 

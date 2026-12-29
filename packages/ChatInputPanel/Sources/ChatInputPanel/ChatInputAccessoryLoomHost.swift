@@ -1,6 +1,6 @@
 import ChatCore
 import Foundation
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import InlineStickerLayer
@@ -109,7 +109,7 @@ final class ChatInputAccessoryProvider {
     func update(with state: ChatPresentationInterfaceState, context: any AccountContextProtocol, animated: Bool) {
         guard let chatInteraction else { return }
         let interface = state.interfaceState
-        func id(_ value: MessageId) -> Value { [.string(String(value.peerId.toInt64())), .int(Int(value.namespace)), .int(Int(value.id))] }
+        func id(_ value: EngineMessage.Id) -> Value { [.string(String(value.peerId.toInt64())), .int(Int(value.namespace)), .int(Int(value.id))] }
         guard let policy, policy.handle("selectPanel", [[
             "mode": .string(ChatInputView.stateKind(state.state)), "suggested": .bool(interface.suggestPost != nil),
             "url": state.urlPreview.map { .string($0.0) } ?? .null, "disabledURL": interface.effectiveComposeDisableUrlPreview.map(Value.string) ?? .null,

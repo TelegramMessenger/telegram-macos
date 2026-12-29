@@ -1,12 +1,11 @@
 import Foundation
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatInputPanel
 
 final class ChatRichTextProfileButtonTests: XCTestCase {
     func testProfileActionPreservesPeerThroughDocumentEncoding() throws {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(0x123456789))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0x123456789))
         let action = buttonAction(from: .openUserProfile(peerId: peerId))
         let saved = try JSONEncoder().encode(action)
         let restored = try JSONDecoder().decode(type(of: action), from: saved)
@@ -20,7 +19,7 @@ final class ChatRichTextProfileButtonTests: XCTestCase {
     }
 
     func testProfileActionForNonUserPeerIsDisabled() throws {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(12345))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(12345))
         let saved = try JSONSerialization.data(withJSONObject: [
             "type": "userProfile", "value": peerId.toInt64()
         ])
@@ -29,8 +28,8 @@ final class ChatRichTextProfileButtonTests: XCTestCase {
     }
 
     func testPreviouslySavedOpaqueProfileActionStillOpensOriginalPeer() throws {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(0x123456789))
-        let encoder = PostboxEncoder()
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0x123456789))
+        let encoder = EnginePostboxEncoder()
         ReplyMarkupButtonAction.openUserProfile(peerId: peerId).encode(encoder)
         let saved = try JSONSerialization.data(withJSONObject: [
             "type": "unsupported",

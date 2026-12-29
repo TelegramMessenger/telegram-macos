@@ -7,7 +7,6 @@ import ImageDecodeXPC
 import DocumentXPC
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramUtils

@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import FoundationUtils
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramContext
 import InputDataUI
@@ -71,7 +70,7 @@ public final class ChatInputSendAsModel {
 
     public func attach(to document: ChatInputDocumentHost) { screen.attach(to: document, role: "sendas") }
 
-    public func update(_ peers: [SendAsPeer], currentPeerId: PeerId, chatInteraction: ChatInteraction, animated: Bool, photoSize: CGFloat = 34) {
+    public func update(_ peers: [SendAsPeer], currentPeerId: EnginePeer.Id, chatInteraction: ChatInteraction, animated: Bool, photoSize: CGFloat = 34) {
         self.peers = peers
         self.chatInteraction = chatInteraction
         if let selected = peers.first(where: { $0.peer.id == currentPeerId }) { avatars.update([selected.peer._asPeer()]) }
