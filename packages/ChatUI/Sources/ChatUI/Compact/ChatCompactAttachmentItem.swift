@@ -7,7 +7,6 @@ import FoundationUtils
 import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -63,8 +62,8 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
         var leading = false
     }
 
-    let attachment: Message
-    var parent: Message { attachment }
+    let attachment: EngineRawMessage
+    var parent: EngineRawMessage { attachment }
     let file: TelegramMediaFile
     let kind: ChatLoomDrawnAudio.Kind
     let listChrome: ChatCompactChrome.List?
@@ -148,7 +147,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
         }
     }
 
-    private static func transcription(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    private static func transcription(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                                       grayText: PlatformColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData? {
         if entry.additionalData.usesLocalVoiceTranscription {
             return .local(EngineMessage(message), entry: entry, interaction: interaction, theme: presentation, grayText: grayText, incoming: incoming, bubbled: bubbled)
@@ -175,7 +174,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
                      timedWords: words, preview: explicit == nil && query == nil)
     }
 
-    static func transcript(_ text: String, color: PlatformColor, message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func transcript(_ text: String, color: PlatformColor, message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                                   incoming: Bool, bubbled: Bool, query: String? = nil) -> ChatMediaVoiceLayoutParameters.Transcript {
         let mayItems = !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
         let interactions = TextViewInteractions()
@@ -207,7 +206,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
     }
 
     private init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                  attachment: Message, file: TelegramMediaFile, media: Media, isRead: Bool, itemType: ChatItemType) {
+                  attachment: EngineRawMessage, file: TelegramMediaFile, media: Media, isRead: Bool, itemType: ChatItemType) {
         let context = interaction.interactionContext
         let bubbled = entry.renderType == .bubble
         let incoming = attachment.isIncoming(context.account, bubbled)
