@@ -727,8 +727,71 @@ def native_builds(engine):
     return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", ROOT / "rust/app/build", ROOT / "rust/target", *ROOT.glob("core-xprojects/*/build")]
 
 
-def inputs(options, engine, scratch):
+def native_override():
+    """The linker search directory can live outside either source tree."""
+    value = os.environ.get("CLIENT_NATIVE_LIBRARY")
+    if value is None:
+        return None
+    try:
+        folder = (PACKAGE / value).resolve()
+    except (OSError, RuntimeError):
+        return False
+    names = {"Linux": ("libclient_native.so", "libclient_native.a"),
+             "Darwin": ("libclient_native.dylib", "libclient_native.a"),
+             "Windows": ("client_native.lib", "libclient_native.a")}[SYSTEM]
+    def metadata(info):
+        return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+    files = []
+    for name in names:
+        file = folder / name
+        try:
+            with file.open("rb") as archive:
+                before = metadata(os.fstat(archive.fileno()))
+                digest = hashlib.sha256()
+                for block in iter(lambda: archive.read(1024 * 1024), b""):
+                    digest.update(block)
+                if metadata(os.fstat(archive.fileno())) != before:
+                    return False
+            if metadata(file.stat()) != before:
+                return False
+            files.append([str(file.resolve()), before, digest.hexdigest()])
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+    return [str(folder), files] if files else False
+
+
+def override_changed(record, current):
+    """SwiftPM does not track files found by -L/-l as incremental link inputs."""
+    try:
+        previous = json.loads(record.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        previous = None
+    except (OSError, ValueError):
+        previous = False
+    return current is False or previous != current
+
+
+def record_override(record, current):
+    if current is None:
+        record.unlink(missing_ok=True)
+    else:
+        pending = record.with_suffix(".tmp")
+        pending.write_text(json.dumps(current), encoding="utf-8")
+        pending.replace(record)
+
+
+_UNREAD_OVERRIDE = object()
+
+
+def inputs(options, engine, scratch, override=_UNREAD_OVERRIDE):
+    if override is _UNREAD_OVERRIDE:
+        override = native_override()
     settings = [str(scratch), options.configuration, options.sample_account]
+    if override is not None:
+        settings.append(override)
     services = options.services.resolve() if options.services else None
     if SYSTEM == "Darwin" and services:
         services = (services / XPC_SERVICES).resolve()
@@ -737,8 +800,9 @@ def inputs(options, engine, scratch):
     excluded = [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")]
     with ThreadPoolExecutor(max_workers=2) as pool:
         versions = pool.map(lambda tool: run(tool, "--version", output=subprocess.PIPE), ("swift", "rustc"))
-        return unchanged.inputs(sources, excluded, *settings,
-                                compilers=versions, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app", engine / "cache"])
+        fingerprint = unchanged.inputs(sources, excluded, *settings,
+                                      compilers=versions, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app", engine / "cache"])
+        return fingerprint if override is not False else None
 
 
 def main():
@@ -782,8 +846,9 @@ def build_client(options, engine, scratch):
     helpers, last = scratch / "helpers", scratch / "last-build.json"
     if SYSTEM == "Darwin":
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
+    override = native_override()
     if not options.test:
-        before = inputs(options, engine, scratch)
+        before = inputs(options, engine, scratch, override)
         if ((program := unchanged.program(last, before))
                 and helpers_can_run(helpers, Path(program).parent)
                 and (SYSTEM != "Linux" or speech_library(build=False))):
@@ -822,9 +887,32 @@ def build_client(options, engine, scratch):
         flags += ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
+    native_record = scratch / f"client-native-{options.configuration}.json"
+    test_record = scratch / f"client-native-tests-{options.configuration}.json"
+    relink = override_changed(native_record, override)
+    relink_tests = options.test and override_changed(test_record, override)
     with short_folder(scratch) as short:
+        if relink or relink_tests:
+            target = products(options.configuration, *short, **folders)
+            if relink:
+                (target / PROGRAM("Telegram")).unlink(missing_ok=True)
+            if relink_tests:
+                tests = target / "TelegramHostPackageTests.xctest"
+                if tests.is_dir():
+                    tests = tests / "Contents/MacOS/TelegramHostPackageTests"
+                tests.unlink(missing_ok=True)
+                if SYSTEM == "Windows":
+                    (target / "TelegramHostPackageTests.xctest.exe").unlink(missing_ok=True)
         build_app("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
+    if override is not None and native_override() != override:
+        # A concurrent replacement must not certify this build's link inputs.
+        override = False
+        before = None
+    if (output / PROGRAM("Telegram")).is_file():
+        record_override(native_record, override)
+    if options.test:
+        record_override(test_record, override)
     if SYSTEM != "Darwin":
         if options.only_app:
             place_helpers(output, helpers)
