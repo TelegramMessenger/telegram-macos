@@ -758,54 +758,41 @@ public final class MediaPlayer {
     }
 
     public func play() {
-        contextRef.with {
-            $0.play()
-        }
+        contextRef.with { $0.play() }
     }
 
     public func playOnceWithSound(playAndRecord: Bool) {
-        contextRef.with {
-            $0.playOnceWithSound(playAndRecord: playAndRecord)
-        }
+        contextRef.with { $0.playOnceWithSound(playAndRecord: playAndRecord) }
     }
-    
+
     public func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
-        contextRef.with {
-            $0.setSoundEnabled(value, playAndRecord: playAndRecord)
-        }
+        contextRef.with { $0.setSoundEnabled(value, playAndRecord: playAndRecord) }
     }
-    
+
     public func pause() {
-        contextRef.with { context in
-            context.pause()
-        }
+        contextRef.with { $0.pause() }
     }
-    
+
     public func togglePlayPause() {
-        contextRef.with { context in
-            context.togglePlayPause()
-        }
+        contextRef.with { $0.togglePlayPause() }
     }
-    
+
     public func setVolume(_ volume: Float) {
-        contextRef.with { context in
-            context.setVolume(volume)
-        }
+        contextRef.with { $0.setVolume(volume) }
     }
-    
-    public func seek(timestamp: Double, play: Bool? = nil) {
-        contextRef.with { context in
-            context.seek(timestamp: timestamp, play: play)
-        }
+
+    public func seek(timestamp: Double) {
+        seek(timestamp: timestamp, play: nil)
     }
-    
-    
+
+    public func seek(timestamp: Double, play: Bool?) {
+        contextRef.with { $0.seek(timestamp: timestamp, play: play) }
+    }
+
     public func setBaseRate(_ baseRate: Double) {
-        contextRef.with { context in
-            context.setBaseRate(baseRate)
-        }
+        contextRef.with { $0.setBaseRate(baseRate) }
     }
-    
+
     public func attachPlayerView(_ node: MediaPlayerView) {
         self.attachPlayerSurface(node.surface)
     }

@@ -340,6 +340,10 @@ public final class MediaPlayerView: LoomHostView {
     public var preventsCapture: Bool { get { surface.preventsCapture } set { surface.preventsCapture = newValue } }
     #endif
 
+    public func setVideoLayerGravity(_ gravity: VideoGravity) {
+        setVideoGravity(gravity)
+    }
+
     public func setVideoGravity(_ gravity: VideoGravity) {
         self.surface.setVideoLayerGravity(gravity)
     }
@@ -390,8 +394,11 @@ public final class MediaPlayerView: LoomHostView {
     #endif
 
     public func updateLayout() {
-        self.surface.bounds = self.bounds
-        self.surface.updateLayout()
+        if self.surface.bounds != self.bounds {
+            self.surface.bounds = self.bounds
+        } else {
+            self.surface.updateLayout()
+        }
     }
 
     public func reset(removeImage: Bool = false) {
