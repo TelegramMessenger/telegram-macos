@@ -1120,6 +1120,7 @@ dependencies = [
  "telegram-language-model",
  "telegram-link-parts",
  "telegram-linux-mime",
+ "telegram-lottie-chroma",
  "telegram-lottie-request",
  "telegram-localized-format",
  "telegram-markdown-article",
