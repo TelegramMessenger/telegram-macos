@@ -12,19 +12,7 @@ final class BrowserEmojiPermissionAction {
         case permissions, prompt, saving, granting, finished
     }
 
-    private final class Request: BrowserPageRequest<Phase> {
-        private let context: any AccountContextProtocol
-        private let bot: EnginePeer
-        private let completion: (String) -> Void
-        private let finished: (Request) -> Void
-
-        init(context: any AccountContextProtocol, bot: EnginePeer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void, finished: @escaping (Request) -> Void) {
-            self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
-            super.init(window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished)
-        }
-
-        override func requestDidFinish() { finished(self) }
-
+    private final class Request: BrowserBotRequest<Phase, (String) -> Void> {
         private func finish(_ status: String, newlyAllowed: Bool = false, openPremium: Bool = false) {
             finish { window in
                 if newlyAllowed {
@@ -107,7 +95,7 @@ final class BrowserEmojiPermissionAction {
 
     func open(context: any AccountContextProtocol, bot: EnginePeer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void) {
         BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
-            Request(context: context, bot: bot, window: window, canPresent: canPresent, completion: completion, finished: finished)
+            Request(context: context, bot: bot, window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished, completion: completion, finished: finished)
         }?.start()
     }
 

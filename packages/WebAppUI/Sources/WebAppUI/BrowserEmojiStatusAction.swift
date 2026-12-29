@@ -11,31 +11,17 @@ final class BrowserEmojiStatusAction {
     typealias Failure = MiniAppEmojiStatusParameters.Failure
     typealias Parameters = MiniAppEmojiStatusParameters
 
-    static func parse(parsed data: MiniAppPayload?, timestamp: Int32) -> Result<Parameters, Failure> {
-        MiniAppBridgeRules.parseEmojiStatus(parsed: data, timestamp: timestamp)
-    }
-
-    static func parse(_ data: [String: Any]?, timestamp: Int32) -> Result<Parameters, Failure> {
-        MiniAppBridgeRules.parseEmojiStatus(data, timestamp: timestamp)
-    }
-
     private enum Phase {
         case loading, prompt, applying, settings, finished
     }
 
-    private final class Request: BrowserPageRequest<Phase> {
-        private let context: any AccountContextProtocol
-        private let bot: EnginePeer
+    private final class Request: BrowserBotRequest<Phase, (Failure?) -> Void> {
         private let parameters: Parameters
-        private let completion: (Failure?) -> Void
-        private let finished: (Request) -> Void
 
-        init(context: any AccountContextProtocol, bot: EnginePeer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void, finished: @escaping (Request) -> Void) {
-            self.parameters = parameters; self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
-            super.init(window: window, canPresent: canPresent, phase: .loading, terminalPhase: .finished)
+        init(context: any AccountContextProtocol, bot: EnginePeer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void, finished: @escaping (AnyObject) -> Void) {
+            self.parameters = parameters
+            super.init(context: context, bot: bot, window: window, canPresent: canPresent, phase: .loading, terminalPhase: .finished, completion: completion, finished: finished)
         }
-
-        override func requestDidFinish() { finished(self) }
 
         private func finish(_ error: Failure?, openPremium: Bool = false) {
             finish { window in
