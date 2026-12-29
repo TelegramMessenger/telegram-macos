@@ -392,20 +392,23 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
     }
 
-    func testARecordingGoesToItsChatAfterTheChatWasLeft() throws {
-        let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6), chat = try openAnna(30), media = Promise<[MediaSenderContainer]>()
-        let file = try smallFile()
-        weak var left = chat.chat
-        chat.type("abc", replyingTo: replied, in: anna)
-        chat.chat.chatInteraction.submitRecording(media.get(), analyticsContext: chat.chat.chatInteraction.captureAnalyticsContext(), request: nil)
-        chat.close()
-        XCTAssertTrue(chat.reach { left == nil })
-        media.set(.single([MediaSenderContainer(path: file.path, isFile: true)]))
-        XCTAssertTrue(chat.reach { chat.write { $0.getTopPeerMessageIndex(peerId: anna.id, namespace: Namespaces.Message.Local) } != nil })
-        chat.open(anna)
-        XCTAssertEqual(chat.sent.map { $0.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first }, [replied])
-        XCTAssertEqual(chat.text, "abc")
-        XCTAssertNil(chat.state.interfaceState.replyMessageId)
+    func testARecordingGoesToItsChatAndTakesOnlyItsOwnReply() throws {
+        let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6), other = MessageId(peerId: anna.id, namespace: cloud, id: 7)
+        for (leaves, next) in [(true, nil), (true, other), (false, nil), (false, other)] as [(Bool, MessageId?)] {
+            let chat = try openAnna(30), media = Promise<[MediaSenderContainer]>(), file = try smallFile()
+            weak var left = chat.chat
+            chat.type("abc", replyingTo: replied, in: anna)
+            chat.chat.chatInteraction.submitRecording(media.get(), analyticsContext: chat.chat.chatInteraction.captureAnalyticsContext(), request: nil)
+            if let next { chat.type("abc", replyingTo: next, in: anna) }
+            if leaves { chat.close() }
+            XCTAssertTrue(chat.reach { !leaves || left == nil })
+            media.set(.single([MediaSenderContainer(path: file.path, isFile: true)]))
+            XCTAssertTrue(chat.reach { chat.write { $0.getTopPeerMessageIndex(peerId: anna.id, namespace: Namespaces.Message.Local) } != nil })
+            if leaves { chat.open(anna) } else { chat.assertReachesAndSettles { chat.sent.count == 1 && chat.chat.nextTransaction.with { $0 == nil } } }
+            XCTAssertEqual(chat.sent.map { $0.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first }, [replied])
+            XCTAssertEqual(chat.text, "abc")
+            XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, next)
+        }
     }
 
     func testARecordingThatIsNotSentKeepsTheReply() throws {

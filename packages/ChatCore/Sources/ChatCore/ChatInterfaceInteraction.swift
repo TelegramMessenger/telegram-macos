@@ -456,7 +456,7 @@ public final class ChatInteraction {
     private weak var heir: ChatInteraction?
     private var drafts = DraftSaves(stored: SavedDraft())
     private let startBotDisposable:MetaDisposable = MetaDisposable()
-    private var isStartingBot = false, pendingRecordings = 0
+    private var isStartingBot = false, pendingReplies: [UUID: EngineMessageReplySubject] = [:]
     private let requestSessionId:MetaDisposable = MetaDisposable()
     public let editDisposable = MetaDisposable()
     
@@ -491,11 +491,11 @@ public final class ChatInteraction {
     }
 
     public func submitRecording(_ media: Signal<[MediaSenderContainer], NoError>, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
-        let schedule = recordingSchedule
+        let schedule = recordingSchedule, id = UUID()
         recordingSchedule = nil
         let send = pendingRecordingSend?() ?? { [weak self] in self?.sendRecordingMediaObserved($0, analyticsContext: $1, request: $2, schedule: $3) ?? $2?.end() }
-        pendingRecordings += 1
-        _ = (media |> deliverOnMainQueue).start(next: { send($0, analyticsContext, request, schedule) }, completed: { [weak self] in self?.pendingRecordings -= 1 })
+        pendingReplies[id] = presentation.interfaceState.replyMessageId
+        _ = (media |> deliverOnMainQueue).start(next: { send($0, analyticsContext, request, schedule) }, completed: { [weak self] in self?.pendingReplies[id] = nil })
     }
     
     private let _presentation: Atomic<ChatPresentationInterfaceState>
@@ -1674,7 +1674,7 @@ public final class ChatInteraction {
     }
 
     private func finishSession() {
-        if pendingRecordings > 0 { update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } } }
+        if let reply = presentation.interfaceState.replyMessageId, pendingReplies.values.contains(reply) { update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } } }
         if isRestored, storesDraft { saveState() }
         cancelMessageWaits()
         composerUpdates.dispose()

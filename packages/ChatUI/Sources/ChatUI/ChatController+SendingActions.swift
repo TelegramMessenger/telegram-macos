@@ -106,8 +106,8 @@ extension ChatController {
         }
 
         let afterSentTransition: (ChatInterfaceState?) -> Void = { _afterSentTransition(true, true, $0) }
-        func clearWhenSent(_ controller: ChatController, sentOffer: Bool = false, atDate: Date?) {
-            _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, sentOffer, nil) } }
+        func clearWhenSent(_ controller: ChatController, sentOffer: Bool = false, sent: ChatInterfaceState? = nil, atDate: Date?) {
+            _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, sentOffer, sent) } }
             if atDate != nil { DispatchQueue.main.async { [weak controller] in controller?.nextTransaction.swap(nil)?() } }
         }
 
@@ -744,22 +744,14 @@ extension ChatController {
         }
 
         let sendPlainText: (String, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] text, inheritedContext, request in
-            guard let strongSelf = self, strongSelf.chatInteraction.presentation.peer != nil else {
-                request?.end()
-                return
-            }
+            guard let strongSelf = self, strongSelf.chatInteraction.presentation.peer != nil else { request?.end(); return }
             let analyticsContext = (inheritedContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
-            guard strongSelf.canSend() else {
-                request?.fail(.chatPermission)
-                return
-            }
-            switch strongSelf.mode {
-            case .history, .thread:
-                if customChatContents != nil { request?.end() }
-            default:
-                request?.end()
+            guard strongSelf.canSend() else { request?.fail(.chatPermission); return }
+            switch mode {
+            case .history, .thread: break
+            default: request?.end()
             }
             let input = ChatTextInputState(inputText: text)
             confirmChatPaidMessages(strongSelf.chatInteraction, count: chatPaidMessageTextCount(input), analyticsContext: analyticsContext, invoke: {
@@ -861,7 +853,7 @@ extension ChatController {
                     resultGroup?.end()
                     scrollAfterSend()
                 })
-                if let self { clearWhenSent(self, atDate: atDate) }
+                if let self { clearWhenSent(self, sent: target.state, atDate: atDate) }
             }
             switch mode {
             case .scheduled where schedule == nil:
@@ -1168,10 +1160,10 @@ func chatSendMenuItems(facts: [String: Value], actions: [String: () -> Void]) ->
     })
 }
 
-private typealias SendTarget = (reply: EngineMessageReplySubject?, thread: Int64?, stars: StarsAmount?)
+private typealias SendTarget = (state: ChatInterfaceState, reply: EngineMessageReplySubject?, thread: Int64?, stars: StarsAmount?)
 
 extension ChatInteraction {
-    fileprivate var sendTarget: SendTarget { (replySubject, sendingThread(), presentation.sendPaidMessageStars) }
+    fileprivate var sendTarget: SendTarget { (presentation.interfaceState, replySubject, sendingThread(), presentation.sendPaidMessageStars) }
 
     fileprivate func sendingThread(forwarding: Bool = false) -> Int64? {
         chatLocation.threadId ?? (forwarding ? presentation.interfaceState.replyMessage?.threadId : nil) ?? (presentation.threadedBot ? Message.newTopicThreadId : nil)
