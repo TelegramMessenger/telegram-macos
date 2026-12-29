@@ -8,7 +8,6 @@ import InputView
 import FoundationUtils
 import TelegramCore
 import OnDeviceSpeech
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -23,7 +22,7 @@ enum ChatInputAttachMenu {
     static let buttonSize: CGFloat = 40
     static let collapsedHeight: CGFloat = buttonSize
 
-    static func pollFacts(peer: Peer, mainPeer: Peer?, accountPeerId: PeerId, cachedData: CachedPeerData?) -> LoomRecord {
+    static func pollFacts(peer: EngineRawPeer, mainPeer: EngineRawPeer?, accountPeerId: EnginePeer.Id, cachedData: EngineCachedPeerData?) -> LoomRecord {
         LoomRecord([
             "saved": .bool(peer.id == accountPeerId), "group": .bool(peer.isGroup),
             "supergroup": .bool(peer.isSupergroup), "monoforum": .bool(peer.isMonoForum),

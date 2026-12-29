@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import TelegramCore
-import Postbox
+import TelegramEngineBackend
 import SwiftSignalKit
 import InAppSettings
 import Strings
@@ -231,20 +231,16 @@ private let emojiSwapQueue = Queue(name: "EmojiSwapSuggestions", qos: .utility)
 
 private extension TelegramEngine {
     func emojiSwapCandidates(_ query: String) -> Signal<([StickerPackItem], [StickerPackItem], RecentUsedEmoji), NoError> {
-        let installed = account.postbox.transaction { transaction in
-            transaction.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .exact(ValueBoxKey(query)))
-                .compactMap { $0 as? StickerPackItem }
-        }
         let featured = account.viewTracker.featuredEmojiPacks() |> map { $0.flatMap(\.topItems) }
-        return combineLatest(queue: emojiSwapQueue, installed, featured, recentUsedEmoji(postbox: account.postbox))
+        return combineLatest(queue: emojiSwapQueue, loomReadInstalledEmoji(exactly: query), featured, recentUsedEmoji(postbox: account.postbox))
     }
 }
 
-private func swapIdentity(_ id: MediaId) -> Value {
+private func swapIdentity(_ id: EngineMedia.Id) -> Value {
     .string("\(id.namespace):\(id.id)")
 }
 
-public func InputSwapSuggestionsPanelItems(_ query: String, peerId: PeerId, context: any AccountContextProtocol, ignorePremium: Bool = false) -> Signal<[TelegramMediaFile], NoError> {
+public func InputSwapSuggestionsPanelItems(_ query: String, peerId: EnginePeer.Id, context: any AccountContextProtocol, ignorePremium: Bool = false) -> Signal<[TelegramMediaFile], NoError> {
     guard let source = LoomScreenRegistry.entry("input.swap.suggestions")?.source,
           let document = try? source.bundledDocument() else { return .single([]) }
     let runtime = LoomRule(document: document, trust: .app)
