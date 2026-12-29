@@ -795,8 +795,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         return pages.tags[pages.container.pager.selectedIndex].searchTags(state.peerTag?.id, hashtag: state.hashtag)
     }
 
-    public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false) ->Void {
-
+    public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false, cancelled: @escaping () -> Void = {}) {
         let navigation = context.bindings.rootNavigation()
         let selectionStyle: ViewControllerStyle? = (instantSelection || context.layout != .single) ? ViewControllerStyle.none : nil
 
@@ -811,18 +810,11 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics, navigationStyle: selectionStyle)
             } else if mode.isSavedMessages {
                 _ = (ForumUI.openSavedMessages(peerId.toInt64(), context: context, messageId: messageId, initialAction: initialAction, navigationStyle: selectionStyle) |> take(1)).start()
-            } else {
-                let focused = messageId.map {
-                    AppActions.perform(.chatFocusMessage, context, (peerId, .init(messageId: $0, string: nil), true, false)) == true
-                } ?? false
-                if !focused {
-                    let animated = context.layout == .single || (forceAnimated && !instantSelection)
-                    context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: addition, animated: animated, style: animated ? .push : ViewControllerStyle.none, instant: instantSelection)
-                }
+            } else if messageId.flatMap({ AppActions.perform(.chatFocusMessage, context, (peerId, .init(messageId: $0, string: nil), true, false)) }) != true {
+                let animated = context.layout == .single || (forceAnimated && !instantSelection)
+                context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: addition, animated: animated, style: animated ? .push : ViewControllerStyle.none, instant: instantSelection, cancelled: cancelled)
             }
-            if !wasCurrentPage {
-                navigationController?.back(animated: !instantSelection)
-            }
+            if !wasCurrentPage { navigationController?.back(animated: !instantSelection) }
         case let .chatId(.forum(threadId), peerId, _):
             _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId, navigationStyle: selectionStyle) |> take(1)).start()
         case let .groupId(groupId):
@@ -858,9 +850,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         case .systemDeprecated, .sharedFolderUpdated, .empty, .loading, .space, .suspicious, .custom, .auction, .birthdays, .grace:
             break
         }
-        if close {
-            self.pane.searchView.cancel(!instantSelection)
-        }
+        if close { pane.searchView.cancel(!instantSelection) }
     }
 
     private var activeLoomSearch: ChatListSearchSession<Context>? {

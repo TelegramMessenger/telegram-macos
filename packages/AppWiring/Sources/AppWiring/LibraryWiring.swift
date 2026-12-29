@@ -616,7 +616,7 @@ public enum AppLibrary {
             confirmLockdownChatNavigation(context: context, peerId: id, cancelled: restore) {
                 if let owner = AppActions.perform(.featureExternalContext, context, id) ?? nil, owner !== context { restore() }
                 else { context.bindings.rootNavigation().restoreOnRefusal(restore) }
-                context.openChat(.peer(id))
+                context.openChat(.peer(id), cancelled: restore)
             }
         }
         libraries.implementAsync("navigate.lockdownMessage") { args, call in

@@ -10,6 +10,7 @@ import FeatureNavigation
 import Foundation
 import HiddenChats
 import InputDataUI
+import LockdownMode
 import LoomCore
 import LoomNavigation
 import LoomTelegramAPI
@@ -469,6 +470,22 @@ final class AccountPagesTests: AccountPageTestCase {
                 XCTAssertEqual(rows.selectedKey, shown)
                 XCTAssertEqual(context.openChatLocation?.peerId, Self.group)
                 page.leavingQuestion = nil
+                let enabled = LockdownMode.isEnabled, rule = LockdownMode.rule(for: .nonContactChats)
+                defer {
+                    LockdownMode.isEnabled = enabled
+                    LockdownMode.setRule(rule, for: .nonContactChats)
+                    try? edit { $0.replaceContactPeerIds([Self.alice, Self.bob]) }
+                }
+                try edit { $0.replaceContactPeerIds([Self.bob]) }
+                LockdownMode.setRule(.ask, for: .nonContactChats)
+                LockdownMode.isEnabled = true
+                for _ in 0..<2 {
+                    rows.onOpen?(key)
+                    XCTAssertEqual(rows.selectedKey, key)
+                    try press("close", in: opened("alerts.lockdown_confirm"))
+                    XCTAssertTrue(Self.wait { !LoomModals.has(in: Self.start.window) && rows.selectedKey == shown })
+                    XCTAssertEqual(context.openChatLocation?.peerId, Self.group)
+                }
             }
             rows.onOpen?(key)
             XCTAssertEqual(rows.selectedKey, key)

@@ -13,11 +13,11 @@ public func confirmLockdownChatNavigation(context: any AccountContextProtocol, p
         return (page.pageSession as? any ChatPane)?.chatLocation.peerId == peerId
     }
     guard !isOpen else { return open() }
-    authorizeLockdownChat(context: context, peerId: peerId, scope: .extended) { $0 ? open() : cancelled() }
+    confirmLockdownChat(context: context, peerId: peerId, scope: .extended, cancelled: cancelled, open: open)
 }
 
-public func confirmLockdownChat(context: any AccountContextProtocol, peerId: EnginePeer.Id, scope: LockdownMode.Scope = .baseline, open: @escaping () -> Void) {
-    authorizeLockdownChat(context: context, peerId: peerId, scope: scope) { if $0 { open() } }
+public func confirmLockdownChat(context: any AccountContextProtocol, peerId: EnginePeer.Id, scope: LockdownMode.Scope = .baseline, cancelled: @escaping () -> Void = {}, open: @escaping () -> Void) {
+    authorizeLockdownChat(context: context, peerId: peerId, scope: scope) { $0 ? open() : cancelled() }
 }
 
 public func confirmLockdownChatSignal(context: any AccountContextProtocol, peerId: EnginePeer.Id, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {
@@ -29,14 +29,11 @@ func authorizeLockdownChat(context: any AccountContextProtocol, peerId: EnginePe
     guard peerId != context.peerId, LockdownMode.requiresChatAuthorization(scope: scope) else { return completion(true) }
     guard peerId.namespace == Namespaces.Peer.SecretChat || peerId.namespace == Namespaces.Peer.CloudUser else { return completion(true) }
     guard let readPeer = LockdownDialogsHooks.peerAndContact else { return completion(false) }
-    if peerId.namespace == Namespaces.Peer.SecretChat {
-        _ = (readPeer(context.engine, peerId) |> deliverOnMainQueue).startStandalone(next: { peer, _ in
-            guard case let .secretChat(chat)? = peer else { return completion(false) }
-            authorizeLockdownChat(context: context, peerId: chat.regularPeerId, scope: scope, completion: completion)
-        })
-        return
-    }
     _ = (readPeer(context.engine, peerId) |> deliverOnMainQueue).startStandalone(next: { peer, isContact in
+        if peerId.namespace == Namespaces.Peer.SecretChat {
+            guard case let .secretChat(chat)? = peer else { return completion(false) }
+            return authorizeLockdownChat(context: context, peerId: chat.regularPeerId, scope: scope, completion: completion)
+        }
         let isBot = peer?._asPeer().isBot == true
         let category: LockdownMode.Category = isBot ? .bots : .nonContactChats
         if isContact && !isBot { return completion(true) }

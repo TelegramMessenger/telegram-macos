@@ -384,7 +384,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         let isNew = retry ?? (loomRows.selectedKey != key)
         let navigation = context.bindings.rootNavigation()
-        navigation.restoreOnRefusal { [weak self] in self?.changeSelection(self?.context.openChatLocation) }
+        let restore = { [weak self] in
+            guard let self, self.loomRows?.selectedKey == key else { return }
+            self.changeSelection(self.context.openChatLocation)
+        }
+        navigation.restoreOnRefusal(restore)
         if let page = navigation.controller as? LoomScreenController, page.leavingQuestion?(false) != nil {
             if canHighlight(row) { loomRows.select(key) }
             if page.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.selectRow(key, byClick: byClick, retry: isNew)?() }) { return {} }
@@ -404,13 +408,13 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         if byClick, row.isForum || (row.peerId == context.peerId && row.displayAsTopics) {
             if row.isTopic { loomRows.select(key) }
             if !row.isForum { loomRows.pulseFocus(key) }
-            return { self.open(with: row.entryId, openAsTopics: row.displayAsTopics) }
+            return { self.open(with: row.entryId, openAsTopics: row.displayAsTopics, cancelled: restore) }
         }
         loomRows.select(key)
         return {
             if !isNew, !(row.isForum && !row.isTopic), AppActions.perform(.chatHandleReselect, self.context, true) == true { return }
             let action: ChatInitialAction? = if case let .ad(info) = row.pinnedType { .ad(info.promoInfo.content) } else { nil }
-            self.open(with: row.entryId, initialAction: action, openAsTopics: row.displayAsTopics, instantSelection: true)
+            self.open(with: row.entryId, initialAction: action, openAsTopics: row.displayAsTopics, instantSelection: true, cancelled: restore)
         }
     }
 
@@ -695,10 +699,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                       !self.hasSearchSection, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return .rejected }
                 let page = key == .PageUp || key == .PageDown ? rows.visiblePage(in: view) : 0
                 guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page), .bool(rows.highlightedKey != nil), .bool(view.firstScroll()?.scrollOffset.y ?? 0 <= 0)).asInt else { return .rejected }
-                rows.moveHighlight(step, in: view) { id in
-                    guard let item = rows.item(for: id, makeItem: makeLoomItem) else { return false }
-                    return self.canHighlight(item)
-                }
+                rows.moveHighlight(step, in: view) { rows.item(for: $0, makeItem: makeLoomItem).map(self.canHighlight) ?? false }
                 return .invoked
             }
         }
@@ -714,17 +715,14 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let keys = rows.order
         let leading = keys.prefix { !rows.isChatRow($0) || rows.isHiddenRow($0) }.count
         guard let i = commands.decide("shortcut", .int(index), .int(leading)).asInt, keys.indices.contains(i) else { return }
-        if !rows.consumeShortcutForReveal(on: keys[i]) {
-            openLoomRow(keys[i])
-            if let view = rows.screen.loomView { ChatListKeyboardSelection.reveal(keys[i], in: view, topInset: pane.navigationHeight) }
-        }
+        let key = keys[i]
+        guard !rows.consumeShortcutForReveal(on: key) else { return }
+        openLoomRow(key)
+        if let view = rows.screen.loomView { ChatListKeyboardSelection.reveal(key, in: view, topInset: pane.navigationHeight) }
     }
 
     public func openChat(_ index: Int, force: Bool = false) {
-        if commands.decide("directShortcut", .string(mode.shellMode), .bool(force)).isTruthy {
-            openShortcut(index)
-            return
-        }
+        if commands.decide("directShortcut", .string(mode.shellMode), .bool(force)).isTruthy { return openShortcut(index) }
         _ = (chatListFilterPreferences(engine: context.engine) |> deliverOnMainQueue |> take(1)).start(next: { [weak self] filters in
             guard let self else { return }
             guard !filters.isEmpty, filters.list.indices.contains(index) else { self.openShortcut(index); return }
