@@ -1,5 +1,6 @@
 import ui
 import "./wallet.gram-format.loom"
+import dates from "telegram:dates"
 
 func saleErrorText(code, text) {
     let keys = [
@@ -17,7 +18,7 @@ func saleErrorText(code, text) {
 
 func noticeAmount(r) = gramAmount(r.amount, r.decimal, r.grouping, 9)
 func noticeGrams(r) = l10n("TonAmountFormat.Gram", noticeAmount(r))
-func noticeDeadline(r) = r.zone == nil ? formatDate(r.until, "MMMMdjm") : formatDate(r.until, "MMMMdjm", r.locale, r.zone)
+func noticeDeadline(r) = dates.dateWithoutYearParts(dateParts(r.until, r.zone), r.locale)
 
 func info(text) = ["style": "info", "text": text]
 func toast(title, text) = ["style": "toast", "title": title, "text": text]
