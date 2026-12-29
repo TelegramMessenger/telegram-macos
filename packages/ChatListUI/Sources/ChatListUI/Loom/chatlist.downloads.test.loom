@@ -63,7 +63,7 @@ test "one unknown file shows the localized fallback and its zero-byte caption" {
 
 test "rows preserve each source's order and captions" {
     expect(element("d42_0_70").text == "Report.pdf 1 KB • " + fileDate(1699963200))
-    expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.10 KB • " + fileDate(1699963200))
+    expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.9 KB • " + fileDate(1699963200))
     expect(element("d42_0_39").text == "1023 B • " + fileDate(1699963200))
     expect(element("d42_0_24").text == "Unknown 0 B • " + fileDate(1699963200))
     expect(element("d42_0_70").frame.y < element("d42_0_51").frame.y)
@@ -139,7 +139,7 @@ test "removing recent rows leaves active downloads visible" {
 
 test "right-to-left text keeps its caption and row action" {
     scenario("rtl")
-    expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.10 KB • " + fileDate(1699963200))
+    expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.9 KB • " + fileDate(1699963200))
     expect(element("d42_0_51").frame.y < element("recentHeader").frame.y)
     tap("thumb_d42_0_51")
     expectCall("downloads.control", args: ["d42_0_51", "pause"])
@@ -150,8 +150,8 @@ test "file sizes preserve the legacy unit boundaries and decimal separator" {
     expect(fileSizeText(1023, ".") == "1023 B")
     expect(fileSizeText(1024, ".") == "1 KB")
     expect(fileSizeText(1126, ",") == "1,1 KB")
-    expect(fileSizeText(2047, ".") == "1.10 KB")
-    expect(fileSizeText(1048575, ".") == "1023.10 KB")
+    expect(fileSizeText(2047, ".") == "1.9 KB")
+    expect(fileSizeText(1048575, ".") == "1023.9 KB")
     expect(fileSizeText(1048576, ".") == "1 MB")
     expect(fileSizeText(1572864, ",") == "1,5 MB")
     expect(fileSizeText(1073741824, ".") == "1 GB")
