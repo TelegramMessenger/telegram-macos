@@ -8,9 +8,13 @@ test "sale errors name their reason, pass the server's text through and fall bac
 }
 
 test "amounts and the deadline are written with the wallet's separators" {
-    expect(giftNotice("offerFunded", ["amount": 1500000000, "until": 1733000000, "decimal": ",", "grouping": " ", "locale": "en_US", "zone": "UTC"]).text == "1,5 Gram held until November 30 at 8:53 PM.")
+    expect(giftNotice("offerFunded", ["amount": 1500000000, "until": 1733000000, "decimal": ",", "grouping": " ", "locale": "en_US", "zone": "UTC"]).text == "1,5 Gram held until Nov 30 at 8:53 PM.")
     expect(giftNotice("insufficientBalance", ["amount": 12345000000001, "decimal": ".", "grouping": ","]).text == "Your Wallet needs at least 12,345.000000001 TON for this action.")
     expect(giftNotice("useEarnings", ["amount": 2000000000, "decimal": ".", "grouping": ","]).password == "Enter your Two-Step Verification password to move 2 Gram to your Wallet.")
+}
+
+test "the deadline names the month in the language of Telegram, with the clock of the region" {
+    expect(giftNotice("offerFunded", ["amount": 1500000000, "until": 1733000000, "decimal": ",", "grouping": " ", "locale": "ru_RU", "zone": "UTC"]).text == "1,5 Gram held until Nov 30 at 20:53.")
 }
 
 test "every notice keeps its surface" {
