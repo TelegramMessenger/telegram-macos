@@ -660,6 +660,23 @@ final class LinkParsingTests: XCTestCase {
         for (url, expected) in [("tg://socks?server=localhost&port=bad", true), ("tg://socks?server=localhost&port=2147483648", true), ("tg://proxy?server=localhost&port=443&secret=invalid", false), ("https://t.me/socks?server=localhost&port=1080", false)] {
             let (settings, matched) = proxySettings(from: url); XCTAssertNil(settings, url); XCTAssertEqual(matched, expected, url)
         }
+        let (upperSocks, upperSocksMatched) = proxySettings(from: "tg://SOCKS?server=Example.COM&port=1080&user=Alice&pass=Secret")
+        XCTAssertTrue(upperSocksMatched)
+        XCTAssertEqual(upperSocks?.host, "Example.COM")
+        XCTAssertEqual(upperSocks?.port, 1080)
+        guard case .socks5("Alice", "Secret")? = upperSocks?.connection else { return XCTFail("Expected SOCKS5 settings") }
+        let (upperMtp, upperMtpMatched) = proxySettings(from: "TG://PROXY?server=localhost&port=443&secret=\(secret)")
+        XCTAssertTrue(upperMtpMatched)
+        guard case .mtp? = upperMtp?.connection else { return XCTFail("Expected MTProto settings") }
+        for (url, expected) in [
+            "TG://socks?server=localhost&port=bad": true,
+            "tg://SOCKS?server=localhost&port=bad": true,
+            "tg://PROXY?server=localhost&port=443&secret=invalid": false,
+        ] {
+            let (settings, matched) = proxySettings(from: url)
+            XCTAssertNil(settings, url)
+            XCTAssertEqual(matched, expected, url)
+        }
     }
 
     func testWalletTransferDataAndMissingContext() {
