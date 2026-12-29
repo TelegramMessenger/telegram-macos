@@ -255,6 +255,30 @@ test "account overview groups editable values in order" {
     expect(!element("logout").exists)
 }
 
+test "a reverted bio follows the next profile before saving a name" {
+    set(layout: 0, about: "Analyst")
+    handle("input", args: ["about", "Analyst"])
+    expect(hasDraft())
+    set(about: "Mathematician")
+    handle("input", args: ["about", "Mathematician"])
+    expect(!hasDraft())
+    set(profile: ["firstName": "Ada", "lastName": "Lovelace", "cachedProfile": ["about": "Writer"], "premium": false, "defaultAboutLimit": 32])
+    handle("change", args: ["profile"])
+    set(layout: 0, lastName: "Byron")
+    expect(about == "Writer" && acceptedAbout == "Writer")
+    handle("done")
+    expectCall("account.updateProfile", args: ["Ada", "Byron", nil], count: 1)
+}
+
+test "restoring the overview bio cancels its pending write" {
+    set(layout: 1)
+    handle("input", args: ["about", "Analyst"])
+    handle("input", args: ["about", "Mathematician"])
+    advance(1100)
+    handle("willDisappear")
+    expectCall("account.updateProfile", count: 0)
+}
+
 test "submitting a bio saves only the latest draft and stays in the overview" {
     set(layout: 1)
     handle("input", args: ["about", "An"])
