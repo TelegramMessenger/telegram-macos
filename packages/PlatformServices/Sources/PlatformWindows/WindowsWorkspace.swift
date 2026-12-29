@@ -38,6 +38,10 @@ public final class WindowsWorkspace: DesktopWorkspace {
 
     public override func openLocalFile(_ url: URL) -> Bool { WindowsFilePath.windowsPath(from: url).map(shell.openFile) ?? false }
     public override func openURI(_ uri: String) -> Bool { shell.openURI(uri) }
+    public override func openDocumentOrReveal(_ file: URL) {
+        DispatchQueue.global(qos: .userInitiated).async { super.openDocumentOrReveal(file) }
+    }
+
     public override func openDocument(_ file: URL) -> Bool { !". ".contains(file.lastPathComponent.suffix(1)) && downloadMark?.isMarked(file) == true && super.openDocument(file) }
 
     private static let settings: [PlatformSettingsPage: String] = [
