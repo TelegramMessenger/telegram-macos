@@ -185,6 +185,10 @@ TELEGRAM_RUST_ANSWER(telegram_document_text_markdown);
 TELEGRAM_RUST_ANSWER(telegram_document_text_prepare);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html_blocks);
 TELEGRAM_RUST_ANSWER(telegram_document_text_encode_link);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_open);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_mono);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_stereo);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_finish);
 TELEGRAM_RUST_FILL(telegram_speech_waveform_from_bitstream);
 TELEGRAM_RUST_FILL(telegram_speech_waveform_make_bitstream);
 uint32_t telegram_speech_waveform_peaks(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -651,5 +655,33 @@ typedef struct { double omega, damping, a, b, c; } TelegramMorphSpringInput;
 typedef struct { double x, v; } TelegramMorphSpringState;
 
 TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
+
+typedef struct {
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
+    uint32_t d;
+} TelegramCaptionWireQuad;
+
+typedef struct {
+    uint64_t session;
+    int64_t stream;
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
+    uint32_t payload_offset;
+    uint32_t payload_length;
+    uint32_t reserved;
+} TelegramCaptionWireRequestPacket;
+
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_samples);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_samples);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_events);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_events);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_take_quads);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_request);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_request);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_reply);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_reply);
 
 #endif

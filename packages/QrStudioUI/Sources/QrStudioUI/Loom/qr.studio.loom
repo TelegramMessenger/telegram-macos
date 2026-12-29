@@ -353,11 +353,11 @@ on issue(timer, revoke, restore, generation) {
         if data.codeRemoveFee { requestLink(data.codeExpires, false) }
     } else if generation == tokenGeneration {
         requesting = false
-        if result == nil || (timer && result.expires == nil) {
-            if (timer ? expiring : permanent) == nil {
-                app.animateCard("restore")
-                emit("showToast", "somethingWentWrong")
-            }
+        let refused = result == nil || (timer && result.expires == nil)
+        if refused {
+            let missing = (timer ? expiring : permanent) == nil
+            if missing { app.animateCard("restore") }
+            if missing || revoke { emit("showToast", "somethingWentWrong") }
         } else if timer {
             if expiring == nil || expiring.token != result.token || expiring.expires != result.expires {
                 expiring = result
@@ -367,6 +367,7 @@ on issue(timer, revoke, restore, generation) {
             permanent = result
             renderLink(nil)
         }
+        if revoke && !refused { emit("showToast", "codeReset") }
     }
 }
 
@@ -569,7 +570,7 @@ func runCodeAction(action) {
     if action != "restore" && !revoking {
         requestLink(timer, action == "renew")
     }
-    emit("showToast", toastKind)
+    if action != "renew" { emit("showToast", toastKind) }
 }
 
 on showToast(kind) {

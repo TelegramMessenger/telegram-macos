@@ -155,8 +155,8 @@ def speech_library(*, build=True):
     return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build, cargo_tree=cargo_tree)
 
 
-def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str) -> Path:
-    messages = run(*command, "--message-format=json-render-diagnostics", cwd=folder, output=subprocess.PIPE)
+def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str, *flags: str) -> Path:
+    messages = run(*command, "--message-format=json-render-diagnostics", *flags, cwd=folder, output=subprocess.PIPE)
     libraries = set()
     for line in messages.splitlines():
         if not line.startswith("{"):
@@ -172,12 +172,11 @@ def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path,
     return library.parent
 
 
-def engine_library(engine: Path, jobs: int) -> Path | None:
+def engine_library(engine: Path, jobs: int) -> Path:
     native = engine / "native"
     command = ["cargo", "build", "--release", "--jobs", jobs, "--target-dir", native / "target"]
-    if SYSTEM == "Linux":
-        return cargo_library(command, native, native / "Cargo.toml", "libclient_native.a")
-    run(*command, cwd=native)
+    filename = "client_native.lib" if SYSTEM == "Windows" else "libclient_native.a"
+    return cargo_library(command, native, native / "Cargo.toml", filename)
 
 
 def window_library(jobs: int) -> Path:
@@ -188,10 +187,8 @@ def window_library(jobs: int) -> Path:
     target = ["--filter-platform", requested or "host-tuple"] if filter_platform else []
     run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, *target, cwd=WINDOW, output=subprocess.DEVNULL)
     command = ["cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent]
-    if SYSTEM != "Linux":
-        run(*command, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
-        return LIBRARY
-    return cargo_library(command, WINDOW, WINDOW_WITH_APP, "libloom_gpui.so")
+    filename = {"Linux": "libloom_gpui.so", "Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib"}[SYSTEM]
+    return cargo_library(command, WINDOW, WINDOW_WITH_APP, filename, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []))
 
 
 def forget_older(program):
@@ -622,12 +619,27 @@ def build_webkit(output: Path, jobs: int) -> None:
         place(program, output)
 
 
-def files(engine):
-    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll"), *(ROOT / "core-xprojects" / name for name in ("loom-media/build/loom_media.dll", "tinyasr/build/windows/tinyasr.dll", "tlottie/build/tlottie.dll"))] if SYSTEM == "Windows" else [])
+def files(library, native_library):
+    if SYSTEM != "Windows":
+        return resources()
+    calls = call_engine()
+    return resources() + [
+        library / "loom_gpui.dll", calls / "call_engine.dll", calls / "call_media.dll", *native_library.glob("*.dll"),
+        *(ROOT / "core-xprojects" / name for name in ("loom-media/build/loom_media.dll", "tinyasr/build/windows/tinyasr.dll", "tlottie/build/tlottie.dll")),
+    ]
 
 
-def place_resources(engine, output):
-    current = files(engine)
+def package_files(output):
+    names = json.loads((output / "host-dlls.json").read_text(encoding="utf-8"))
+    if not isinstance(names, list) or "loom_gpui.dll" not in names or not all(
+        isinstance(name, str) and Path(name).name == name and name.lower().endswith(".dll") for name in names
+    ):
+        sys.exit(f"Invalid DLL list in {output}")
+    return resources() + [output / name for name in names]
+
+
+def place_resources(library, native_library, output):
+    current = files(library, native_library)
     if SYSTEM != "Windows":
         names = {path.name for path in current}
         directory = ROOT / "Resources"
@@ -646,6 +658,9 @@ def place_resources(engine, output):
                 link.unlink()
     for path in current:
         place(path, output)
+    if SYSTEM == "Windows":
+        names = [file.name for file in current if file.suffix.lower() == ".dll"]
+        (output / "host-dlls.json").write_text(json.dumps(names), encoding="utf-8")
 
 
 def place(file, output):
@@ -787,7 +802,7 @@ def build_client(options, engine, scratch):
         rust_library(*BRIDGE)
     flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
     if SYSTEM == "Windows":
-        shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")
+        shutil.copyfile(library / "loom_gpui.dll.lib", library / "loom_gpui.lib")
         flags += ["-Xlinker", windows_resource(PACKAGE, scratch, information)]
     elif SYSTEM == "Darwin":
         flags += [*mac.FLAGS, "-Xlinker", "-rpath", "-Xlinker", ROOT / "rust/app/build"]
@@ -805,7 +820,7 @@ def build_client(options, engine, scratch):
             before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
-    place_resources(engine, output)
+    place_resources(library, native_library, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
         copy_zoneinfo(output)
@@ -814,7 +829,7 @@ def build_client(options, engine, scratch):
     if options.test:
         with short_folder(scratch) as short:
             run("swift", "test", "--skip-build", *short, *flags, **folders)
-    program = mac.bundle(ROOT, output, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
+    program = mac.bundle(ROOT, output, library, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
     if not options.test:
         outputs = [output, *native_builds(engine), OFFICIAL_SKINS]
         if SYSTEM != "Darwin":

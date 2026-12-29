@@ -1,20 +1,20 @@
 import argparse
 import base64
 import hashlib
-import os
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 from itertools import islice
 from pathlib import Path
 from random import Random
 from statistics import median
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+sys.dont_write_bytecode = True
+from compare import EXE, HERE, ROOT, swift_packages
+
 RECORD = HERE / "tests" / "jpeg-swift.txt"
-SUFFIX = ".exe" if os.name == "nt" else ""
 
 
 def word(value):
@@ -126,7 +126,7 @@ def build(folder, swift, debug):
         "cargo", "build", "--locked", "--example", "jpeg", "--manifest-path", HERE / "Cargo.toml",
         "--target-dir", target, *flags,
     ], check=True)
-    rust = target / ("debug" if debug else "release") / "examples" / ("jpeg" + SUFFIX)
+    rust = target / ("debug" if debug else "release") / "examples" / ("jpeg" + EXE)
     if not swift:
         return rust, None
     source = swift.read_text(encoding="utf-8")
@@ -134,8 +134,8 @@ def build(folder, swift, debug):
         source = source.split("### JPEG reference", 1)[1].split("~~~swift\n", 1)[1].split("~~~", 1)[0]
     main = folder / "main.swift"
     main.write_text(source, encoding="utf-8")
-    ref = folder / ("swift-jpeg" + SUFFIX)
-    pdf = ROOT / "packages" / "DocumentXPC" / "Sources" / "DocumentPDF"
+    ref = folder / ("swift-jpeg" + EXE)
+    pdf = swift_packages(folder) / "DocumentXPC/Sources/DocumentPDF"
     subprocess.run([
         "swiftc", "-O", "-wmo", "-j", "4", pdf / "PDFBudget.swift", pdf / "PDFJPEG.swift", main, "-o", ref,
     ], check=True)

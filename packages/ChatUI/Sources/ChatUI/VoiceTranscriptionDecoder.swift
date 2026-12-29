@@ -1,6 +1,7 @@
 import Foundation
 import MediaDecodeXPC
 import TelegramMedia
+import TelegramRust
 
 @available(macOS 10.15, *)
 enum VoiceTranscriptionDecoder {
@@ -29,15 +30,13 @@ enum VoiceTranscriptionDecoder {
             }
             switch result {
             case .success(.none):
-                resampler?.finish(into: &samples)
+                if let resampler, !resampler.finish(into: &samples) { return nil }
                 guard !samples.isEmpty else { return nil }
                 prefix?.offer(samples, complete: true)
                 return samples
             case let .success(.audio(frame)):
-                guard let mono = mono(frame) else { return nil }
-                if resampler == nil { resampler = SpeechResampler(from: Int(frame.sampleRate)) }
-                guard resampler?.rate == Int(frame.sampleRate) else { return nil }
-                resampler?.append(mono, into: &samples)
+                if resampler == nil { resampler = SpeechResampler(from: frame.sampleRate) }
+                guard let resampler, resampler.rate == frame.sampleRate, resampler.append(frame, into: &samples) else { return nil }
                 prefix?.offer(samples, complete: false)
             case .success(.video), .failure:
                 return nil
@@ -46,31 +45,19 @@ enum VoiceTranscriptionDecoder {
         return nil
     }
 
-    private static func mono(_ frame: MediaDecodeAudioFrame) -> [Float]? {
-        let source = [UInt8](frame.data), channels = Int(frame.channels), count = Int(frame.sampleCount)
-        guard count > 0, channels > 0, frame.sampleRate > 0, source.count == count * channels * 2 else { return nil }
-        return (0 ..< count).map { index in
-            (0 ..< channels).reduce(Float(0)) { sum, channel in
-                let offset = (index * channels + channel) * 2
-                return sum + Float(Int16(bitPattern: UInt16(source[offset]) | UInt16(source[offset + 1]) << 8))
-            } / (32_768 * Float(channels))
-        }
-    }
 }
 
-struct SpeechResampler {
+private final class SpeechResampler {
     let rate: Int
-    private let up: Int, down: Int, reach: Int
-    private let phases: [[Float]]
-    private var input: [Float]
-    private var position = 0, received = 0, produced = 0
+    private let id: UInt64
 
-    init(from rate: Int, to target: Int = 16_000) {
+    init?(from rate: Int) {
+        guard (8_000...192_000).contains(rate) else { return nil }
+        let target = 16_000
         var (a, b) = (rate, target)
         while b != 0 { (a, b) = (b, a % b) }
         let up = target / a, down = rate / a, cutoff = min(1, Double(up) / Double(down)), reach = Int((16 / cutoff).rounded(.up))
-        (self.rate, self.up, self.down, self.reach) = (rate, up, down, reach)
-        phases = (0 ..< up).map { phase in
+        let phases: [Float] = (0 ..< up).flatMap { phase in
             let taps = (0 ..< reach * 2).map { tap -> Double in
                 let distance = Double(tap - reach + 1) - Double(phase) / Double(up), angle = Double.pi * distance * cutoff
                 return (angle == 0 ? 1 : sin(angle) / angle) * (0.5 + 0.5 * cos(Double.pi * distance / Double(reach)))
@@ -78,29 +65,30 @@ struct SpeechResampler {
             let gain = taps.reduce(0, +)
             return taps.map { Float($0 / gain) }
         }
-        input = Array(repeating: 0, count: reach - 1)
+        guard let id = telegram_voice_transcription_open(UInt64(rate), phases, phases.count * 4).object else { return nil }
+        (self.rate, self.id) = (rate, id)
     }
 
-    mutating func append(_ samples: [Float], into output: inout [Float]) {
-        received += samples.count
-        write(samples, until: .max, into: &output)
+    deinit { _ = loom_bridge_free(id) }
+
+    func append(_ frame: MediaDecodeAudioFrame, into output: inout [Float]) -> Bool {
+        guard (1...2).contains(frame.channels), frame.sampleCount > 0, frame.data.count <= 1 << 20, frame.sampleCount <= frame.data.count / (frame.channels * 2), frame.data.count == frame.sampleCount * frame.channels * 2 else { return false }
+        let input = [UInt8](frame.data)
+        let answer = frame.channels == 1 ? telegram_voice_transcription_mono(id, input, input.count) : telegram_voice_transcription_stereo(id, input, input.count)
+        return receive(answer, into: &output)
     }
 
-    mutating func finish(into output: inout [Float]) {
-        write(Array(repeating: 0, count: reach + 1), until: (received * up + down - 1) / down, into: &output)
+    func finish(into output: inout [Float]) -> Bool {
+        receive(telegram_voice_transcription_finish(id, [], 0), into: &output)
     }
 
-    private mutating func write(_ samples: [Float], until limit: Int, into output: inout [Float]) {
-        input += samples
-        while produced < limit, position / up + reach * 2 <= input.count {
-            let start = position / up, taps = phases[position % up]
-            var sum: Float = 0
-            for tap in 0 ..< taps.count { sum += taps[tap] * input[start + tap] }
-            output.append(sum)
-            (position, produced) = (position + down, produced + 1)
-        }
-        let used = min(position / up, input.count)
-        input.removeFirst(used)
-        position -= used * up
+    private func receive(_ answer: TelegramRustAnswer, into output: inout [Float]) -> Bool {
+        guard let object = answer.object else { return false }
+        defer { _ = loom_bridge_free(object) }
+        guard answer.length % 4 == 0 else { return false }
+        var values = [Float](repeating: 0, count: answer.length / 4)
+        guard loom_bridge_read(object, &values, answer.length) else { return false }
+        output += values
+        return true
     }
 }

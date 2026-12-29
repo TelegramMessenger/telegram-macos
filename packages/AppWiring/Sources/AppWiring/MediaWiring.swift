@@ -505,6 +505,7 @@ final class LoomAudioObserver: APDelegate {
         publish()
     }
 
+    func playbackDidChange(for controller: APController, animated: Bool) { publish() }
     private func publish() {
         let value = LoomAudioObserver.record(controller)
         guard value != last else { return }
@@ -513,10 +514,4 @@ final class LoomAudioObserver: APDelegate {
         timestamped["changedAt"] = .double(ProcessInfo.processInfo.systemUptime)
         update(.record(timestamped))
     }
-
-    func songDidChanged(song: APSongItem, for controller: APController, animated: Bool) { publish() }
-    func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) { publish() }
-    func songDidStopPlaying(song: APSongItem, for controller: APController, animated: Bool) { publish() }
-    func playerDidChangedTimebase(song: APSongItem, for controller: APController, animated: Bool) {}
-    func audioDidCompleteQueue(for controller: APController, animated: Bool) { publish() }
 }

@@ -150,6 +150,7 @@ telegram-storage-usage = { path = "../storage-usage" }
 telegram-widget-render-wire = { path = "../widget-render-wire" }
 
 telegram-caption-offsets = { path = "../caption-offsets" }
+telegram-caption-wire = { path = "../caption-wire" }
 telegram-installed-fonts = { path = "../installed-fonts" }
 telegram-wav-pcm = { path = "../wav-pcm" }
 telegram-clipboard-format = { path = "../clipboard-format" }

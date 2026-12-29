@@ -62,6 +62,29 @@ test "a refused bid gives the button back and shows the server's message" {
     expectCall("ui.toast", count: 1)
 }
 
+test "a typed bid counts as unsaved until it is put back, also while it is being sent" {
+    set(custom: true, customText: "700", data: ["round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
+    handle("appear")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("input", args: ["customAmount", "1255"])
+    expectCall("ui.unsaved", args: [true])
+    handle("appear")
+    expect(hasDraft())
+    set(submitting: true)
+    expect(hasDraft())
+    set(submitting: false)
+    handle("input", args: ["customAmount", "700"])
+    expect(!hasDraft())
+}
+
+test "the slider of a bid has nothing unsaved" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7", "balance": 600, "top": []])
+    handle("appear")
+    handle("change", args: ["data"])
+    handle("sliderWheel", args: [0.25])
+    expect(!hasDraft())
+}
+
 test "the bought gifts link opens the list once and comes back" {
     scenario("acquired")
     expect(!sweeping("acquired"))

@@ -7,18 +7,6 @@ public final class MediaPlaybackStoredState: Codable {
     public init(timestamp: Double) {
         self.timestamp = timestamp
     }
-    
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-        self.timestamp = try container.decode(Double.self, forKey: "timestamp")
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encode(self.timestamp, forKey: "timestamp")
-    }
 }
 
 public func updateMediaPlaybackStoredStateInteractively(engine: TelegramEngine, messageId: EngineMessage.Id, state: MediaPlaybackStoredState?) -> Signal<Never, NoError> {

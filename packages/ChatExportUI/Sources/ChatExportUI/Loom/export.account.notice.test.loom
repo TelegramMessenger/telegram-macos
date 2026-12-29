@@ -30,6 +30,7 @@ test "every export failure has its own text" {
     expect(failureText(["kind": "copyRestricted"]) == "Sorry, copying from this chat is disabled.")
     expect(failureText(["kind": "unverified"]) == "Could not check this chat")
     expect(failureText(["kind": "folder"]) == "Could not create export folder")
+    expect(failureText(["kind": "chats"]) == "Couldn't load all chats, so nothing was exported. Check your connection and try again.")
     expect(failureText(["kind": "history"]) == "Could not load message history")
     expect(failureText(["kind": "pagination"]) == "Message history pagination did not advance")
     expect(failureText(["kind": "stagingDiskFull"]) == "Your Mac's disk is full, so the export couldn't be prepared. Free up some space and try again.")

@@ -45,10 +45,11 @@ func menuItem(item, action, title, icon, destructive) = [
 ]
 
 on menu(item) {
+    let selected = data.editing && item.picked
     ui.menu("menuPicked", [
         menuItem(item, "preview", "StorageUsage.Message.Context.Preview", "menu_open_with", false),
         menuItem(item, "show", "StorageUsage.Message.Context.ShowInChat", "menu_show_message", false),
-        menuItem(item, "select", "StorageUsage.Message.Context.Select", "menu_select_messages", false),
+        menuItem(item, selected ? "deselect" : "select", selected ? "AudioPicker.Deselect" : "StorageUsage.Message.Context.Select", "menu_select_messages", false),
         ["separator": true],
         menuItem(item, "clear", "StorageUsage.Message.Context.Delete", "menu_delete", true)
     ])
@@ -71,6 +72,8 @@ on menuPicked(item) {
         storageMedia.showInChat(item.message)
     } else if item.action == "select" {
         storageMedia.select(item.message, "select")
+    } else if item.action == "deselect" {
+        storageMedia.select(item.message, "toggle")
     } else if item.action == "clear" {
         pendingClear = item.message
         ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))

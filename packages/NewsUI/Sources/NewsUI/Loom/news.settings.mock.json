@@ -12,8 +12,8 @@
     }
   },
   "scenarios": {
-    "refused": {"libraries": {"newsSettings.setArchive": {"error": "failed"}, "newsSettings.setTranslation": {"error": "failed"}, "newsSettings.setFolders": {"error": "failed"}}},
-    "slow": {"libraries": {"newsSettings.setArchive": {"delayMs": 1000, "value": null}, "newsSettings.setTranslation": {"delayMs": 1000, "value": null}, "newsSettings.setFolders": {"delayMs": 1000, "value": null}}},
+    "refused": {"libraries": {"newsSettings.setArchive": {"error": "failed"}, "newsSettings.setTranslation": {"error": "failed"}}},
+    "slow": {"libraries": {"newsSettings.setArchive": {"delayMs": 1000, "value": null}, "newsSettings.setTranslation": {"delayMs": 1000, "value": null}}},
     "slowRefused": {"libraries": {"newsSettings.setTranslation": {"delayMs": 1000, "error": "failed"}}},
     "full": {
       "state": {
