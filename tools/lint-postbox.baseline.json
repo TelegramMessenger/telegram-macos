@@ -20,7 +20,7 @@
  "packages/ChatUI:tests": 11,
  "packages/DataUsageUI:tests": 1,
  "packages/EmojiCatalog:tests": 1,
- "packages/FeatureScreensUI": 7,
+ "packages/FeatureScreensUI": 5,
  "packages/FeatureScreensUI:tests": 4,
  "packages/GalleryUI": 6,
  "packages/GalleryUI:tests": 1,

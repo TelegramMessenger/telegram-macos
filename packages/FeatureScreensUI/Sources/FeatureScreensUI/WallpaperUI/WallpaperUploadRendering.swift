@@ -1,7 +1,6 @@
 import FoundationUtils; import LoomCore
 import Foundation
 import ImageDecodeXPC
-import Postbox
 import SwiftSignalKit
 import LoomUI; import Colors
 import TelegramCore
@@ -43,9 +42,9 @@ enum WallpaperUploadRendering {
 
     static func cropWallpaperIfNeeded(_ wallpaper: Wallpaper, account: Account, rect: NSRect) -> Signal<Wallpaper, NoError> {
         Signal { subscriber in
-            let box = account.postbox.mediaBox
+            let resources = TelegramEngine(account: account).resources
             func image(_ path: String) -> LoomPixelImage? {
-                MediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0, displayColorSpace: .displayP3) }
+                EngineMediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0, displayColorSpace: .displayP3) }
             }
             func save(_ image: LoomPixelImage, size: CGSize) -> Disposable {
                 putToTemp(image: image, compress: false).start(next: { path in
@@ -65,11 +64,11 @@ enum WallpaperUploadRendering {
             switch wallpaper {
             case let .image(images, _):
                 guard let largest = largestImageRepresentation(images) else { return EmptyDisposable }
-                source = image(box.resourceStoragePath(largest.resource))
+                source = image(resources.resourceStoragePath(resource: EngineMediaResource(largest.resource)))
                 dimensions = largest.dimensions.size
                 size = rect.size.fitted(NSMakeSize(customWallpaperMaxPixelSide, customWallpaperMaxPixelSide))
             case let .file(_, file, _, false, _):
-                source = box.completedResourceStoragePath(file.resource).flatMap(image)
+                source = resources.completedResourceStoragePath(id: EngineMediaResource.Id(file.resource.id)).flatMap(image)
                 dimensions = file.dimensions?.size ?? WallpaperDimensions
                 size = WallpaperDimensions.aspectFitted(dimensions)
             default:
