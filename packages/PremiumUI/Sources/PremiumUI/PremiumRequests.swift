@@ -95,10 +95,10 @@ extension PremiumBoardingSession: LoomPageBackend {
                     guard let file = files[status.fileId],
                           let reference = file.attributes.lazy.compactMap({ if case let .CustomEmoji(_, _, _, pack) = $0 { pack } else { nil } }).first else { return .single((peer, nil)) }
                     if isDefaultStatusesPackId(reference) { return .single((peer, (nil, file.fileId.id))) }
-                    return engine.stickers.loadedStickerPack(reference: reference, forceActualized: false) |> mapToSignal { pack in
-                        guard case let .result(info, items, _) = pack else { return .complete() }
-                        return .single((peer, (info._parse(), (items.first?.file._parse() ?? file).fileId.id)))
-                    } |> take(1)
+                    return engine.stickers.loadedStickerPack(reference: reference, forceActualized: false) |> map { pack in
+                        guard case let .result(info, items, _) = pack else { return (peer, (nil, file.fileId.id)) }
+                        return (peer, (info._parse(), (items.first?.file._parse() ?? file).fileId.id))
+                    }
                 }
             }
         case let .gift(from, to, _, _, _): return engine.data.get(EngineItem.Peer.Peer(id: from == context.peerId ? to : from)) |> map { ($0, nil) }
