@@ -3,10 +3,7 @@
   "height": 40,
   "state": {
     "content": {
-      "title": "Open Channel",
-      "spans": [{"text": "Open Channel", "size": 13, "weight": "medium", "color": "#ffffff"}],
-      "width": 90,
-      "height": 16
+      "title": "Open Channel"
     }
   }
 }
