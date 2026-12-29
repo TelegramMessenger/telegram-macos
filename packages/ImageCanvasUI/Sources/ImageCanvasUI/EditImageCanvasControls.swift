@@ -222,7 +222,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         window = next
         guard let next else { return }
         let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.screen?.loomView.map { !$0.isHiddenOrHasHiddenAncestor && $0.handleTaking("windowShortcut", [.string(name), .bool(shift)]) } == true }
-        let bindings: [(KeyboardKey, String, PlatformModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
+        let bindings: [(KeyboardKey, String, PlatformModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.ForwardDelete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
         for (key, name, flags) in bindings {
             next.set(key, flags, with: self, priority: .modal) { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }
         }
