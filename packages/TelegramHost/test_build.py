@@ -2955,5 +2955,42 @@ class LinkedSourcesTests(unittest.TestCase):
         self.assertEqual(manifests, sorted([root.resolve() / "Package.swift", dep.resolve() / "Package.swift"]))
 
 
+class SwiftTempDirectoryTests(unittest.TestCase):
+    def test_scoped_fallback_and_cleanup(self):
+        real = tempfile.TemporaryDirectory
+        used = []
+        def temporary(*args, **kwargs):
+            used.append(kwargs["dir"])
+            if kwargs["dir"] == "/tmp":
+                raise PermissionError("unavailable")
+            return real(*args, **kwargs)
+        captured = []
+        def run(command, **kwargs):
+            captured.append(kwargs["env"]["TMPDIR"])
+            self.assertTrue(Path(captured[-1]).is_dir())
+            return subprocess.CompletedProcess(command, 0, stdout="ok")
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
+            self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
+        self.assertEqual(used, ["/tmp", "/var/tmp"])
+        self.assertTrue(captured[0].startswith("/var/tmp/"))
+        self.assertFalse(Path(captured[0]).exists())
+
+    def test_no_ascii_directory_reports_failure(self):
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=PermissionError), patch.object(build.subprocess, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "neither /tmp nor /var/tmp"):
+                build.run("swift", "--version", TMPDIR="/путь")
+            run.assert_not_called()
+
+    def test_ascii_tmpdir_and_other_commands_are_preserved(self):
+        captured = []
+        def run(command, **kwargs):
+            captured.append(kwargs["env"]["TMPDIR"])
+            return subprocess.CompletedProcess(command, 0, stdout="ok")
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.subprocess, "run", side_effect=run):
+            build.run("swift", "--version", TMPDIR="/var/tmp")
+            build.run("python", "--version", TMPDIR="/путь")
+        self.assertEqual(captured, ["/var/tmp", "/путь"])
+
+
 if __name__ == "__main__":
     unittest.main()

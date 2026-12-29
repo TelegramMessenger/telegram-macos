@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from functools import cache
 from pathlib import Path
 
@@ -60,7 +60,17 @@ def run(*command, cwd=PACKAGE, output=None, **environment):
     env = os.environ | environment
     if SYSTEM == "Windows" and command[0] == "swift" and not env.get("PYTHON") and sys.executable:
         env["PYTHON"] = sys.executable
-    return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
+    with ExitStack() as stack:
+        if SYSTEM == "Linux" and Path(command[0]).name in ("swift", "swiftc") and env.get("TMPDIR") and not env["TMPDIR"].isascii():
+            for parent in ("/tmp", "/var/tmp"):
+                try:
+                    env["TMPDIR"] = stack.enter_context(tempfile.TemporaryDirectory(prefix="telegram-swift-", dir=parent))
+                    break
+                except OSError:
+                    continue
+            else:
+                sys.exit("Swift needs an ASCII temporary directory, but neither /tmp nor /var/tmp is available")
+        return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
 
 
 def architecture():
