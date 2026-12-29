@@ -14,6 +14,7 @@ import InAppSettings
 @testable import InlineStickerLayer
 @testable import InlineStickers
 import InputDataUI
+import InputTextView
 import InstantPageRendering
 import Localization
 import LoomCore; import LoomUI
@@ -22,6 +23,7 @@ import Postbox; import SwiftSignalKit
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
 import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import InputView
+import ThemeSettings
 import XCTest
 @testable import ChatUI
 
@@ -111,6 +113,33 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
                     XCTAssertEqual(ChatInputAccessoryThumbs.key(reply)?.hasSuffix(isCovered ? ":s" : ":p"), true)
                     XCTAssertEqual([tile.isSpoiler, tile.isSensitive], [isCovered, message === adult && !allowed])
                 }
+            }
+        }
+    }
+
+    func testACodeBlockTakesItsColorsFromTheThemeOfTheChat() throws {
+        let helpers = HeadlessIsolatedHelpers(), platform = Platform.current
+        helpers.handle("CodeHighlightService") { _, answer in answer(.reply(Data([0, 0, 0, 0, 3, 0, 0, 0, 25, 0, 0, 0]))) }
+        Platform.install(Platform.headless(isolatedHelpers: helpers))
+        defer { Platform.install(platform) }
+        try cardContext { context, peer, interaction in
+            var known = CodeSyntaxCache(), loaded = 0
+            interaction.interactionEnqueueCodeSyntax = { key, look in
+                guard !known.touch(key) else { return }
+                CodeSyntax.syntax(code: key.code, language: key.language, theme: look) { result in DispatchQueue.main.async { known.insert(.init(highlight: result), for: key); loaded += 1 } }
+            }
+            let message = cardMessage(chat: peer, media: []).withUpdatedText("let a").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [.init(range: 0 ..< 5, type: .Pre(language: "swift"))])]), isIncoming = message.isIncoming(context.account, true)
+            for (count, palette) in [whitePalette, dayClassicPalette, nightAccentPalette].enumerated() {
+                let look = generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
+                func spans() throws -> ChatTextSpans {
+                    try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(codeSyntaxData: known.values))), interaction: interaction, presentation: look, channelCommentButton: nil)).textSpans
+                }
+                _ = try spans()
+                runMain { loaded > count }
+                let shown = try spans(), word = try XCTUnwrap(LoomCaptionContent(shown.captionSpans()).runs.first?.ink)
+                XCTAssertEqual(PlatformColor(word).hexString, generateSyntaxThemeParams(look, bubbled: true, isIncoming: isIncoming)["keyword"]?.hexString, palette.name)
+                XCTAssertEqual(shown.blockStyle?.codeColors.main.hexString, look.chat.bubble(isIncoming, true).activity.hexString, palette.name)
+                XCTAssertEqual(shown.blockStyle?.isDark, look.colors.isDark, palette.name)
             }
         }
     }

@@ -62,8 +62,8 @@ do {
     checks += 1
 }
 print("\(checks) app color/geometry checks passed")
-let instantPalette = SyntaxterTheme(dark: false, textColor: .black, textFont: font, italicFont: font, mediumFont: font, themeKeys: ["function": .red, "regex": .blue, "string": .green, "keyword": .orange])
-let chatPalette = SyntaxterTheme(dark: false, textColor: .black, textFont: font, italicFont: font, mediumFont: font, themeKeys: ["function-definition": .red, "string": .green, "keyword": .orange])
+let instantPalette = SyntaxterTheme(colors: ["function": .red, "regex": .blue, "string": .green, "keyword": .orange])
+let chatPalette = SyntaxterTheme(colors: ["function-definition": .red, "string": .green, "keyword": .orange])
 precondition(instantPalette.color(for: .functionDefinition) == .red)
 precondition(instantPalette.color(for: .regex) == .blue)
 precondition(chatPalette.color(for: .function) == .red)

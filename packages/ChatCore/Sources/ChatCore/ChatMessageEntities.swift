@@ -41,17 +41,17 @@ private func openCalendarWithEvent(date: Date, title: String) {
 
 public enum ChatMessageEntities {
     public static func caption(_ text: String, entities: [MessageTextEntity], context: any AccountContextProtocol, fontSize: CGFloat,
-                               textColor: PlatformColor = theme.colors.text, linkColor: PlatformColor = theme.colors.link,
-                               code: PlatformColor = theme.colors.monospacedCode, pre: PlatformColor = theme.colors.monospacedPre,
-                               underlineLinks: Bool = false, isDark: Bool = theme.colors.isDark,
+                               look: TelegramPresentationTheme = theme, textColor: PlatformColor? = nil, linkColor: PlatformColor? = nil,
+                               code: PlatformColor? = nil, pre: PlatformColor? = nil, underlineLinks: Bool = false,
                                openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = { _, _, _, _ in },
                                hashtag: @escaping (String) -> Void = { _ in }) -> ChatTextSpans {
-        let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, false).activity,
-                                          pre: pre, isDark: theme.colors.isDark, separatesParagraphs: false, syntax: { text, range, language in
-            codeSyntaxColors(text, range, language, isDark: isDark, textColor: textColor, fontSize: fontSize)
+        let textColor = textColor ?? look.colors.text
+        let blocks = ChatTextSpans.Blocks(quote: .init(main: look.colors.accent), code: look.chat.bubble(false, false).activity,
+                                          pre: pre ?? look.colors.monospacedPre, isDark: look.colors.isDark, separatesParagraphs: false, syntax: { text, range, language in
+            codeSyntaxColors(text, range, language, look: look)
         })
         return entitySpans(text, entities: entities, message: nil, context: context, fontSize: fontSize, textColor: textColor,
-                           linkColor: linkColor, codeColor: code, emoji: .embedded([:]), blocks: blocks, underlineLinks: underlineLinks) { type, text in
+                           linkColor: linkColor ?? look.colors.link, codeColor: code ?? look.colors.monospacedCode, emoji: .embedded([:]), blocks: blocks, underlineLinks: underlineLinks) { type, text in
             linkValue(type, text: text, message: nil, context: context, openInfo: openInfo, botCommand: { _ in }, hashtag: hashtag,
                       applyProxy: { _ in }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: true)
         }

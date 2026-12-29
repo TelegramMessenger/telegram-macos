@@ -171,8 +171,7 @@ final class RichTextEditorCoordinator {
     static func installSyntaxHighlighter(on editor: RichTextEditorView,
                                                 theme: @escaping () -> TelegramPresentationTheme) {
         editor.registerSyntaxHighlighter { language, code, completion in
-            let theme = theme()
-            let colors = SyntaxterTheme(dark: theme.colors.isDark, textColor: theme.colors.text, fontSize: 14, themeKeys: generateSyntaxThemeParams(theme, bubbled: false, isIncoming: false))
+            let colors = SyntaxterTheme(colors: generateSyntaxThemeParams(theme(), bubbled: false, isIncoming: false))
             CodeSyntax.syntax(code: code, language: language, theme: colors) { highlighted in
                 DispatchQueue.main.async { completion(highlighted.map { $0.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) } }) }
             }

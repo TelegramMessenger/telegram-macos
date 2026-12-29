@@ -6,11 +6,9 @@ import CodeHighlightXPC
 @testable import InstantPageCore
 
 final class CodeSyntaxTests: XCTestCase {
-    private let font = LoomFont.systemFont(ofSize: 13)
-    private lazy var theme = SyntaxterTheme(
-        dark: false, textColor: .black, textFont: font, italicFont: font, mediumFont: font,
-        themeKeys: ["function-definition": PlatformColor(0xff0000), "string": PlatformColor(0x00ff00),
-                    "keyword": PlatformColor(0xff8000), "comment": PlatformColor(white: 0.5, alpha: 1)])
+    private let theme = SyntaxterTheme(
+        colors: ["function-definition": PlatformColor(0xff0000), "string": PlatformColor(0x00ff00),
+                 "keyword": PlatformColor(0xff8000), "comment": PlatformColor(white: 0.5, alpha: 1)])
 
     func testHighlightCompletionMatchesTheDisplayedLanguageLabel() {
         let code = "let answer = 42"

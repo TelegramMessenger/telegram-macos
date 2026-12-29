@@ -73,7 +73,7 @@ final class StoryStreamRowFactory {
 
         let (text, entities) = fixingUndefinedEmojies(message.text.isEmpty ? " " : message.text.fullTrimmed.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "), entities: message.entities)
         let value = ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: 13,
-                                                textColor: darkAppearance.colors.text, linkColor: darkAppearance.colors.accent, isDark: true)
+                                                look: darkAppearance, linkColor: darkAppearance.colors.accent)
         let content = LoomCaptionContent(value.captionSpans(playOnce: true))
 
         let title = peerName(message).prefixWithDots(20, mode: .middle)
