@@ -244,7 +244,7 @@ on send() {
     if ready && pending == "" {
         if creating() && initialSender != "" && privacy.sendAs != senderId() {
             ui.info(l10n("UnknownError"))
-        } else if creating() && !captionFits(captionLimit()) {
+        } else if posting() && !captionFits(captionLimit()) {
             ui.info(l10n("Story.PrivacyModalController.CaptionLimit_other", captionLimit()))
         } else if posting() && personal() && contains(["friends", "selected"], privacy.selected) && count(members(privacy.selected)) == 0 {
             emit("editAudience", privacy.selected)
