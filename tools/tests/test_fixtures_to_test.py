@@ -113,20 +113,29 @@ class RenderTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
+    def output_file(self, text=""):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name, "demo.test.loom")
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
     def test_check_without_output_rejects_stale_tests(self):
         result = self.run_script("--check", "demo", "--loom", "false", stdin='{"fn":"f","result":999}\n')
         self.assertEqual(result.returncode, 2)
         self.assertIn("--out", result.stderr)
 
     def test_check_requires_matching_tests_and_a_successful_runner(self):
+        path = self.output_file()
+
         def check():
-            return converter.check("demo", "f", {"expect(f())": ["case"]}, "loom")
+            return converter.check("demo", path, "f", {"expect(f())": ["case"]}, "loom")
 
         for tests, code, message in [
             ([], 0, "no tests matched"),
             ([{"name": "other f fixtures 1"}], 0, "f fixtures 1"),
             ([{"name": "f fixtures 1"}], 1, "runner failed"),
-            ([{"name": "f fixtures 1"}], 0, None),
+            ([{"name": "f fixtures 1", "file": path}], 0, None),
         ]:
             with self.subTest(tests=tests, code=code):
                 result = subprocess.CompletedProcess([], code, json.dumps({"tests": tests}), "runner failed" if code else "")
@@ -140,11 +149,12 @@ class CommandTests(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *arguments], input=stdin, capture_output=True, text=True)
 
     def test_check_requires_each_generated_batch(self):
-        report = {"tests": [{"name": "f fixtures 1"}, {"name": "other f fixtures 2"}]}
+        path = self.output_file()
+        report = {"tests": [{"name": "f fixtures 1", "file": path}, {"name": "other f fixtures 2"}]}
         result = subprocess.CompletedProcess([], 0, json.dumps(report), "")
         with mock.patch.object(converter.subprocess, "run", return_value=result):
             with self.assertRaisesRegex(converter.FixtureError, "f fixtures 2"):
-                converter.check("demo", "f", {"expect(f())": ["first", "second"]}, "loom", per_test=1)
+                converter.check("demo", path, "f", {"expect(f())": ["first", "second"]}, "loom", per_test=1)
 
     def test_check_decodes_the_loom_report_as_utf8(self):
         error = "expected 東京, got Привет"
@@ -161,6 +171,28 @@ class CommandTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("FAIL first (demo.test.loom:2): " + error, result.stdout.decode("utf-8"))
+
+    def test_check_requires_each_batch_to_come_from_the_output_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "old").mkdir()
+            (root / "old/page.test.loom").touch()
+            for path, code in [("old/page.test.loom", 2), ("missing.test.loom", 2), (None, 2),
+                               ("old/../page.test.loom", 0)]:
+                with self.subTest(path=path):
+                    tests = [{"name": "f fixtures 1", "file": "page.test.loom"},
+                             {"name": "f fixtures 2", "file": path}]
+                    (root / "test").write_text(f"print({json.dumps({'tests': tests})!r})\n", encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, "-B", str(SCRIPT), "--out", "page.test.loom", "--check", "page",
+                         "--per-test", "1", "--loom", sys.executable],
+                        cwd=root, input='{"fn":"f","result":1}\n' * 2, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    if code:
+                        self.assertIn("f fixtures 2", result.stderr)
+                        self.assertIn("page.test.loom", result.stderr)
+                        self.assertNotIn("passed", result.stdout)
 
     def test_invalid_unicode_does_not_truncate_existing_tests(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -224,28 +256,29 @@ class CommandTests(unittest.TestCase):
         self.assertIn("line breaks", result.stderr)
 
     def test_check_skips_braces_in_stdout_preamble(self):
-        stdout = 'building {demo}\n{"tests":[{"name":"f fixtures 1"}]}'
+        path = self.output_file()
+        stdout = 'building {demo}\n' + json.dumps({"tests": [{"name": "f fixtures 1", "file": path}]})
         result = subprocess.CompletedProcess([], 0, stdout, "")
         with mock.patch.object(converter.subprocess, "run", return_value=result):
-            self.assertEqual(converter.check("demo", "f", {"x": ["A"]}, "loom"), 0)
+            self.assertEqual(converter.check("demo", path, "f", {"x": ["A"]}, "loom"), 0)
 
     def test_check_attributes_duplicate_expectations_to_the_failing_batch_only(self):
         import io
         cases = [{"fn": "f", "args": [], "result": 1, "name": n, "where": "x"} for n in "AB"]
         src, lines = converter.render(cases, "f", 1, None)
+        path = self.output_file(src)
         report = {
             "tests": [
-                {"name": "f fixtures 1", "file": "d", "line": 2, "error": "oops"},
-                {"name": "f fixtures 2"},
+                {"name": "f fixtures 1", "file": path, "line": 2, "error": "oops"},
+                {"name": "f fixtures 2", "file": path},
             ]
         }
         result = subprocess.CompletedProcess([], 1, json.dumps(report), "")
         out = io.StringIO()
         with mock.patch.object(converter.subprocess, "run", return_value=result), \
-                mock.patch("builtins.open", mock.mock_open(read_data=src)), \
                 mock.patch.object(sys, "stdout", out):
-            self.assertEqual(converter.check("demo", "f", lines, "loom", 1), 1)
-        self.assertIn("FAIL A (d:2): oops", out.getvalue())
+            self.assertEqual(converter.check("demo", path, "f", lines, "loom", 1), 1)
+        self.assertIn("FAIL A (demo.test.loom:2): oops", out.getvalue())
         self.assertNotIn("A, B", out.getvalue())
 
 
