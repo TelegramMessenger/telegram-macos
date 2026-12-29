@@ -552,7 +552,7 @@ while not Path("release").exists() and time.monotonic() < deadline:
             self.assertEqual(probe.read_bytes(), expected)
         (self.root / "release").touch()
         stdout, stderr = process.communicate(timeout=6)
-        self.assertEqual((self.root / "stopping").read_text(), str(signum))
+        self.assertEqual((self.root / "stopping").read_text(), str(int(signum)))
         self.assertTrue((self.root / "builder-done").exists())
         self.assertEqual((self.root / "observed-at-stop").read_bytes(), expected)
         self.assertEqual(probe.read_bytes(), original if external_edit is None else external_edit)

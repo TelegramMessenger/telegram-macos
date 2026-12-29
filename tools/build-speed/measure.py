@@ -119,15 +119,17 @@ class Cancellation:
                 except subprocess.TimeoutExpired:
                     pass
 
-            try:
-                os.killpg(child.pid, self.signum)
-            except ProcessLookupError:
-                pass
-            time.sleep(1)
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            for signum in (self.signum, signal.SIGKILL):
+                try:
+                    os.killpg(child.pid, signum)
+                except ProcessLookupError:
+                    break
+                except PermissionError:
+                    if sys.platform != "darwin" or child.poll() is None:
+                        raise
+                    break
+                if signum != signal.SIGKILL:
+                    time.sleep(1)
             child.wait()
         self.check()
 
