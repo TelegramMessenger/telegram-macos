@@ -8,7 +8,6 @@ import PlatformServices
 
 public enum AppScenes {
     private static var pictures: [String: LoomPixelImage?] = [:]
-
     public static func install() { Loom3D.modelLoader = load }
 
     public static func load(_ name: String, completion: @escaping (Data?) -> Void) {
