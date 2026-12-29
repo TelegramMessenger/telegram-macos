@@ -142,8 +142,8 @@ on input(id, text) {
             bioJob.cancel()
             bioJob = after(1) { emit("saveBio") }
         }
-        aboutEdited = true
         acceptedAbout = layout == 1 ? about : text
+        aboutEdited = savingBio || submitted != nil || !data.aboutKnown || acceptedAbout != data.about
     }
 }
 
