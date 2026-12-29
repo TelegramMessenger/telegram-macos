@@ -74,7 +74,7 @@ func paidAvailable() = data.kind == "channel" && data.gigagroup != true && data.
 func slowAfterBoosts() = data.kind == "group" || (deferChanges && data.kind == "channel" && data.gigagroup != true)
 func boostsVisible() = sendRestricted(deferChanges ? slowSeconds() : data.kind == "channel" ? data.slowMode ?? 0 : 0)
 func kickedText() = (data.kickedCount ?? 0) > 0 ? str(data.kickedCount) : ""
-func commissionText() = str((data.commissionPermille ?? 850) / 10) + "%"
+func commissionText() = amounts.percentArgument(l10n("ChannelPermission.PaidMessages.Setup.Info"), (data.commissionPermille ?? 850) / 10)
 func paidMessageUsd(stars) = amounts.dollars((stars ?? 0) * 0.013 * (data.commissionPermille ?? 850) / 1000)
 func restrictionText(banFlags) = join(map(bannedKinds(banFlags, data.defaultFlags), kind => restrictionTitle(kind)), ", ")
 func exception(id) = find(data.exceptions ?? [], e => e.id == id)
