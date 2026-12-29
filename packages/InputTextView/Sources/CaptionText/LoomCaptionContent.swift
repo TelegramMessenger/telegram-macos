@@ -1,7 +1,7 @@
 import Foundation
+import FoundationUtils
 import LoomCore
 import LoomUI
-import TelegramUtils
 
 public struct LoomCaptionContent {
     public struct Link {
