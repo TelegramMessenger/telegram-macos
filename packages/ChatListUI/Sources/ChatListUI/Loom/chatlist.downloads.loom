@@ -4,6 +4,7 @@ meta background = "clear"
 meta acceptsFocus = false
 meta ready = "data"
 meta barHeight = 0
+meta heightState = "viewportHeight"
 meta host = "ChatListUI.DownloadResources"
 requires account
 
@@ -17,6 +18,7 @@ import names from "telegram:names"
 state data = ["ready": false, "active": [], "recent": []] from downloads.items()
 state locale = nil from app.locale()
 state menuFor = ""
+state viewportHeight = 480
 
 func downloadControl(status, canResume) =
     status == "fetching" ? "pause" :
@@ -106,8 +108,12 @@ component FileRow(f, captionTop, canShow = f.status == "local" && !f.copyProtect
 ScrollView {
     List(spacing: 0) {
         let captionTop = captionOffset()
+        let active = matchingRows(data.active)
         let recent = matchingRows(data.recent)
-        for f in matchingRows(data.active) key f.id { FileRow(f: f, captionTop: captionTop) }
+        if data.ready && trim(data.query ?? "") != "" && count(active) + count(recent) == 0 {
+            ZStack { SearchEmpty(query: data.query) }.frame(height: viewportHeight).fillWidth().id("searchEmpty")
+        }
+        for f in active key f.id { FileRow(f: f, captionTop: captionTop) }
         if count(recent) > 0 {
             SurfaceBand(height: 20) {
                 Label(text: l10n("DownloadsManager.Recently"), role: .callout, tone: .secondary).lineLimit(1)
