@@ -209,7 +209,7 @@ def measure(args):
         raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
     output = report_path(args.output, args.compare)
     output.parent.mkdir(parents=True, exist_ok=True)
-    rates = [100] if args.hard else [args.rate] if args.rate is not None else [0, 10, 100]
+    rates = launcher.rates(args, [0, 10, 100])
     actions = ("rest", "up", "down")
     if args.compare:
         for rate in rates:
