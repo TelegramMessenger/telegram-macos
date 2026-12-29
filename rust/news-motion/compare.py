@@ -86,7 +86,13 @@ def inputs():
 def main():
     cases = list(inputs())
     def run(cmd):
-        return subprocess.check_output(cmd, cwd=HERE, input="\n".join(cases)+"\n", text=True).splitlines()
+        output = subprocess.check_output(cmd, cwd=HERE, input="\n".join(cases)+"\n", text=True)
+        if not output.endswith("\n"):
+            sys.exit(f"{cmd[0]}: missing final newline in replies")
+        replies = output.splitlines()
+        if len(replies) != len(cases):
+            sys.exit(f"{cmd[0]}: expected {len(cases)} replies, got {len(replies)}")
+        return replies
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "main.swift"
         path.write_text(sources() + DRIVER)
@@ -97,8 +103,6 @@ def main():
         order, expected[i] = expected[i].rsplit(" ", 1)
         cases[i] += " " + order
     actual = run(["cargo", "run", "--quiet", "--release", "--example", "compare"])
-    if len(cases) != len(expected) or len(cases) != len(actual):
-        sys.exit("Missing answers")
     diff = [i for i in range(len(cases)) if actual[i] != expected[i]]
     for i in diff[:3]:
         print(cases[i], expected[i], actual[i])
