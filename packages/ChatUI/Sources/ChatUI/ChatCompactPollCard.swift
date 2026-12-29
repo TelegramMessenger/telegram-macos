@@ -100,7 +100,7 @@ struct ChatCompactPollCard {
         }
 
         var rules: ChatPollRules {
-            ChatPollRules(poll, vote: .init(picked: identifiers, isSending: isLoading), isPending: ChatPollActions.isPending(message), isBotQuiz: isBotQuiz)
+            ChatPollRules(poll, vote: .init(picked: identifiers, isSending: isLoading), isPending: ChatPollActions.isPending(scheduled: message.isScheduledMessage, flags: message.flags), isBotQuiz: isBotQuiz)
         }
     }
 
@@ -157,7 +157,7 @@ struct ChatCompactPollCard {
         let grayColor = bubble.grayText
         let isClosed = poll.isClosed
         let state = entry.additionalData.pollStateData
-        let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(message), isBotQuiz: isBotQuiz)
+        let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(scheduled: message.isScheduledMessage, flags: message.flags), isBotQuiz: isBotQuiz)
         let options = rules.options.map { option in
             OptionSource(option: option.source, name: ChatCardText(option.text, color: textColor, font: .normal(.text), entities: option.source.entities,
                                                                    associatedMedia: message.associatedMedia),

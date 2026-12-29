@@ -483,7 +483,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         case let .gift(card):
             guard anchor == "giveaway:gift" || anchor == "giveaway:action", let message = firstMessage else { return false }
             let source = card.source
-            ChatGiveawayGiftLink.open(message: message, action: source.action, slug: source.slug, fromGiveaway: source.fromGiveaway, days: source.days,
+            ChatGiveawayGiftLink.open(message: EngineMessage(message), action: source.action, slug: source.slug, fromGiveaway: source.fromGiveaway, days: source.days,
                                       unclaimed: source.unclaimed, context: context)
             return true
         case let .ad(card):
@@ -518,14 +518,14 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 guard parts.count >= 3, let identifier = Data(base64Encoded: parts[2]),
                       card.options.contains(where: { $0.source.option.opaqueIdentifier == identifier }) else { return false }
                 if parts.count == 3 {
-                    ChatPollActions.perform(rules.tap(identifier), message: card.source.message, interaction: chatInteraction)
+                    ChatPollActions.perform(rules.tap(identifier), messageId: card.source.message.id, interaction: chatInteraction)
                     return true
                 }
                 return parts.count == 4 && parts[3] == "media" && card.openOptionMedia(identifier, interaction: chatInteraction)
             case "action", "voters":
                 if let action = card.source.actionText, card.source.actionEnabled,
                    parts[1] == "action" || action != L.chat.pollSubmitVote {
-                    ChatPollActions.perform(rules.button, message: card.source.message, interaction: chatInteraction)
+                    ChatPollActions.perform(rules.button, messageId: card.source.message.id, interaction: chatInteraction)
                 }
                 return true
             default:
