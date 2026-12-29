@@ -3,7 +3,6 @@ import ChatCore
 import ChatHistoryModel
 import Localization
 import ChatModeTypes
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -17,7 +16,7 @@ enum ChatCompactForward {
 
     final class Source {
         let text: ChatTextSpans
-        let photo: (peer: Peer, range: NSRange)?
+        let photo: (peer: EngineRawPeer, range: NSRange)?
         let line: String?
         let heading: ChatHostSelectableText?
         let lineColor: PlatformColor?
@@ -25,7 +24,7 @@ enum ChatCompactForward {
         let hasLink: Bool
         let psa: Bool
 
-        init(text: ChatTextSpans, photo: (peer: Peer, range: NSRange)? = nil, line: String? = nil,
+        init(text: ChatTextSpans, photo: (peer: EngineRawPeer, range: NSRange)? = nil, line: String? = nil,
              heading: ChatHostSelectableText? = nil, lineColor: PlatformColor? = nil, isList: Bool = false, hasLink: Bool = false, psa: Bool = false) {
             self.psa = psa
             self.text = text
@@ -83,7 +82,7 @@ enum ChatCompactForward {
             source.photo == nil ? .null : ChatHistoryStatus.size(photoOffset.map { CGSize(width: $0.x, height: $0.y) })
         }
 
-        func appendPhoto(_ frame: CGRect?, message: Message?, to chrome: inout ChatLoomDrawnRowChrome) {
+        func appendPhoto(_ frame: CGRect?, message: EngineRawMessage?, to chrome: inout ChatLoomDrawnRowChrome) {
             guard let photo = source.photo, let frame else { return }
             chrome.avatars.append((peer: photo.peer, message: message, name: ChatLoomDrawnChromeAvatars.name(photo.peer, message: message),
                                         frame: frame))
@@ -91,7 +90,7 @@ enum ChatCompactForward {
             chrome.families.insert(.avatars)
         }
 
-        func append(message: Message?, authorHeight: CGFloat?, bubble: CGRect, incoming: Bool, families: inout ChatLoomBubbleFamilies,
+        func append(message: EngineRawMessage?, authorHeight: CGFloat?, bubble: CGRect, incoming: Bool, families: inout ChatLoomBubbleFamilies,
                     extras: inout ChatLoomTextBubble.Extras, chrome: inout ChatLoomDrawnRowChrome) -> Bool {
             let (frame, photo, _) = place(authorHeight: authorHeight, bubble: bubble, incoming: incoming)
             guard ChatLoomTextBubble.valid(frame), let used = ChatLoomTextBubble.textFamilies(text) else { return false }
@@ -107,7 +106,7 @@ enum ChatCompactForward {
             return true
         }
 
-        func append(message: Message?, authorHeight: CGFloat?, bubble: CGRect, rowHeight: CGFloat, incoming: Bool, suffix: String,
+        func append(message: EngineRawMessage?, authorHeight: CGFloat?, bubble: CGRect, rowHeight: CGFloat, incoming: Bool, suffix: String,
                     to chrome: inout ChatLoomDrawnRowChrome) {
             let (frame, photo, plan) = place(authorHeight: authorHeight, bubble: bubble, incoming: incoming, rowHeight: rowHeight)
             chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: frame.size, origin: frame.origin)))
@@ -123,7 +122,7 @@ enum ChatCompactForward {
             }
         }
 
-        fileprivate func append(message: Message?, account: Account?, author: ChatCompactChrome.Header?, bubble: CGRect, incoming: Bool, suffix: String,
+        fileprivate func append(message: EngineRawMessage?, account: Account?, author: ChatCompactChrome.Header?, bubble: CGRect, incoming: Bool, suffix: String,
                                 to card: inout ChatLoomDrawnChrome) {
             let (frame, photo, _) = place(authorHeight: author?.height, bubble: bubble, incoming: incoming)
             card.extras.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: frame.size, origin: frame.origin)))
@@ -145,7 +144,7 @@ enum ChatCompactForward {
         return false
     }
 
-    static func showsMusicForward(_ message: Message) -> Bool {
+    static func showsMusicForward(_ message: EngineRawMessage) -> Bool {
         guard let info = message.forwardInfo, let source = info.source, source.isChannel else { return false }
         return info.author?.id == source.id
     }
@@ -158,13 +157,13 @@ enum ChatCompactForward {
         })
     }
 
-    static func supports(_ message: Message, psa: Bool = false) -> Bool {
+    static func supports(_ message: EngineRawMessage, psa: Bool = false) -> Bool {
         guard let forward = message.forwardInfo else { return true }
         let hasTitle = !forward.authorTitle.isEmpty || (forward.source?.isChannel == true && !forward.source!.displayTitle.isEmpty)
         return !message.isImported && (psa || forward.psaType == nil) && hasTitle
     }
 
-    static func supportsHiddenName(_ message: Message) -> Bool {
+    static func supportsHiddenName(_ message: EngineRawMessage) -> Bool {
         guard let forward = message.forwardInfo else { return true }
         if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
             return false
@@ -172,11 +171,11 @@ enum ChatCompactForward {
         return isHidden(forward) && forward.sourceMessageId == nil && supports(message)
     }
 
-    static func isHidden(_ forward: MessageForwardInfo) -> Bool {
+    static func isHidden(_ forward: EngineMessage.ForwardInfo) -> Bool {
         forward.author == nil && forward.source == nil
     }
 
-    static func source(_ message: Message, presentation: TelegramPresentationTheme, incoming: Bool, hasBubble: Bool = true) -> Source? {
+    static func source(_ message: EngineRawMessage, presentation: TelegramPresentationTheme, incoming: Bool, hasBubble: Bool = true) -> Source? {
         guard let name = message.forwardInfo?.authorSignature, supportsHiddenName(message) else { return nil }
         let color = !hasBubble ? presentation.colors.grayText : incoming ? presentation.chat.bubble(true, true).link : presentation.chat.bubble(false, true).grayText
         let accent = hasBubble && accentHeader
@@ -190,7 +189,7 @@ enum ChatCompactForward {
         incoming ? presentation.colors.chatReplyTitleBubble_incoming : presentation.colors.chatReplyTitleBubble_outgoing
     }
 
-    static func source(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction,
+    static func source(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction,
                        presentation: TelegramPresentationTheme, incoming: Bool, hasBubble: Bool = true) -> Source? {
         if let story = story(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming) {
             return story
@@ -261,7 +260,7 @@ enum ChatCompactForward {
         }
         let accent = hasBubble && forward.psaType == nil && accentHeader
         let color = forward.psaType != nil ? linkColor : !hasBubble ? presentation.colors.grayText : accent ? accentInk(presentation, incoming: incoming) : incoming ? linkColor : presentation.chat.bubble(false, true).grayText
-        var photo: (peer: Peer, range: NSRange)?
+        var photo: (peer: EngineRawPeer, range: NSRange)?
         var styles: [(range: NSRange, color: PlatformColor?, font: LoomFont?, link: Any?)] = []
         let range = string.nsstring.range(of: forward.psaType != nil ? title : name)
         if range.location != NSNotFound {
@@ -279,7 +278,7 @@ enum ChatCompactForward {
         return Source(text: text, photo: photo, hasLink: link != nil && range.location != NSNotFound, psa: forward.psaType != nil)
     }
 
-    static func story(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction,
+    static func story(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction,
                       presentation: TelegramPresentationTheme, incoming: Bool) -> Source? {
         guard let story = message.media.first as? TelegramMediaStory, !story.isMention, !message.isExpiredStory,
               let author = message.peers[story.storyId.peerId] else { return nil }
@@ -319,7 +318,7 @@ enum ChatCompactForward {
         return nil
     }
 
-    static func accessibility(_ message: Message, accountPeerId: PeerId? = nil) -> ChatMessageAccessibility.Forward? {
+    static func accessibility(_ message: EngineRawMessage, accountPeerId: EnginePeer.Id? = nil) -> ChatMessageAccessibility.Forward? {
         guard let forward = message.forwardInfo else { return nil }
         if let author = forward.author {
             return author.id == accountPeerId ? .you : .from(author.displayTitle)
@@ -327,7 +326,7 @@ enum ChatCompactForward {
         return forward.authorSignature.map { .from($0) }
     }
 
-    static func canShare(_ message: Message, incoming: Bool, interaction: ChatInteraction) -> Bool {
+    static func canShare(_ message: EngineRawMessage, incoming: Bool, interaction: ChatInteraction) -> Bool {
         guard !message.isScheduledMessage, incoming, let forward = message.forwardInfo,
               !message.isCopyProtected(cachedData: interaction.presentation.cachedData) else { return false }
         for peer in [message.chatPeer(interaction.interactionContext.peerId), message.author, forward.author, forward.source] {
@@ -343,7 +342,7 @@ enum ChatCompactForward {
 }
 
 extension ChatLoomDrawnChrome {
-    mutating func addForward(_ header: ChatCompactForward.Header, message: Message?, account: Account?, author: ChatCompactChrome.Header?,
+    mutating func addForward(_ header: ChatCompactForward.Header, message: EngineRawMessage?, account: Account?, author: ChatCompactChrome.Header?,
                              bubble: CGRect, incoming: Bool, suffix: String) {
         header.append(message: message, account: account, author: author, bubble: bubble, incoming: incoming, suffix: suffix, to: &self)
     }

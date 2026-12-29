@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "saveDeadline": {"libraries": {"peers.setHistoryVisible": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "visible": {
       "state": {
         "history": {"visible": true}
@@ -20,7 +21,7 @@
     "saveSucceeds": {
       "libraries": {
         "peers.setHistoryVisible": {
-          "value": true
+          "value": null
         }
       }
     },
@@ -60,7 +61,7 @@
       "state": {"history": {"visible": false}},
       "libraries": {
         "peers.setHistoryVisible": {
-          "value": true
+          "value": null
         }
       },
       "actions": [

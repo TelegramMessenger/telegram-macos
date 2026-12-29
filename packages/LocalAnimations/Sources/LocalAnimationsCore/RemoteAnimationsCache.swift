@@ -33,7 +33,7 @@ public final class RemoteAnimationsCache {
 
     func prepareDirectory() -> Bool {
         let files = Platform.current.regularFiles
-        try? FileManager.default.createDirectory(atPath: (self.directory as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(atPath: self.directory.pathWithSingleSlashes.deletingLastPathComponent, withIntermediateDirectories: true)
         guard files.createPrivateDirectory(self.directory) || files.isOwnedDirectory(self.directory) else { return false }
         chmod(self.directory, 0o700)
         return true

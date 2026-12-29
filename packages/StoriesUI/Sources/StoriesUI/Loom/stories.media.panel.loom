@@ -51,8 +51,8 @@ on pinSelection() {
         let next = withSelection(data.pinnedIds, selection)
         if count(next) > data.pinLimit {
             ui.toast(l10n("StoryMedia.Tooltip.Limit_other", data.pinLimit))
-        } else {
-            pinCount = count(selection)
+        } else if count(next) > count(data.pinnedIds) {
+            pinCount = count(next) - count(data.pinnedIds)
             stories.mediaSetPinned("pinned", next, selection)
         }
     }

@@ -12,7 +12,6 @@ import TelegramMedia
 
 import InputDataUI
 import LockdownDialogs
-import InlineStickerLayer
 import ChatHistoryModel
 import AppAnalytics
 import HiddenChats

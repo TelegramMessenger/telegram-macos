@@ -997,7 +997,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
     private func viewWillAppear() {
         _userArguments?.setEmojiPermissionRequestsActive(true)
-        LoomShareArtwork.preload(context.engine, peer: peer)
+        LoomShareArtwork.preload(context.engine, peer: EnginePeer(peer))
         if !pushedManagement && initialState == .Edit && state != .Edit { update(with: initialState) }
     }
 

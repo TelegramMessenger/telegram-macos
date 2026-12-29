@@ -104,6 +104,10 @@ on startPlayback() {
     else { emit("play", rangeStart) }
 }
 
+on playbackEnded() {
+    if !closed && !paused { emit("play", rangeStart) }
+}
+
 on play(position) {
     paused = false
     seeking = false

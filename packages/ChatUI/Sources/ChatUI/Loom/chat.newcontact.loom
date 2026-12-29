@@ -15,6 +15,8 @@ import typedName from "telegram:typedName"
 import people from "telegram:people"
 import peers
 import ui
+import time
+import "telegram:refusals"
 
 state peerId = ""
 state person = nil from peers.peer(peerId)
@@ -78,16 +80,18 @@ on primary() {
             submitted = ["first": firstName, "last": lastName, "note": note]
             saving = true
             button = ["loading": true]
+            var reply = nil
             try {
-                await contacts.add(peerId, name.first, name.last, phoneNumber(), note, canSharePhone() && sharePhone, noteEntities)
+                reply = await race(contacts.add(peerId, name.first, name.last, phoneNumber(), note, canSharePhone() && sharePhone, noteEntities), time.sleep(saveReplyTimeout))
+            } catch err { reply = err }
+            let outcome = saveReplyOutcome(reply)
+            if outcome.saved {
                 ui.success(2)
                 ui.done()
-            } catch err {
-                if err != "cancelled" {
-                    saving = false
-                    button = ["loading": false]
-                    ui.info(l10n("Error.AnError"))
-                }
+            } else if outcome.showError {
+                saving = false
+                button = ["loading": false]
+                ui.info(l10n("Error.AnError"))
             }
         }
     }

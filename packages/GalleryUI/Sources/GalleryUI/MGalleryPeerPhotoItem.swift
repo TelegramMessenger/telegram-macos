@@ -33,9 +33,8 @@ class MGalleryPeerPhotoItem: MGalleryItem {
     }
 
     override func load() {
-        let context = self.context
-        let media = self.media
-        let entry = self.entry
+        guard let displayRepresentation else { return }
+
         let magnify = self.magnify.get()
 
         let sizeValue: Signal<NSSize, NoError> = size.get() |> mapToSignal { size in
@@ -56,20 +55,19 @@ class MGalleryPeerPhotoItem: MGalleryItem {
                 }
         }
 
-        if let representation = displayRepresentation {
-            bindResourcePath(representation.resource, extension: kMediaImageExt)
-        }
+        bindResourcePath(displayRepresentation.resource, extension: kMediaImageExt)
         image.set(result |> deliverOnMainQueue)
         fetch()
     }
 
     override func export(for window: PlatformWindow) -> MediaExport? {
-        displayRepresentation.map { _ in
-            MediaExport(entry.peerPhotoResource(), location: entry.resourceUserLocation, from: context.account.postbox, for: window)
+        media.representations.last.map {
+            MediaExport(entry.peerPhotoResource($0.resource), location: entry.resourceUserLocation, from: context.account.postbox, for: window)
         }
     }
 
     override func fetch() {
-        fetching.set(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: entry.resourceUserLocation, userContentType: .image, reference: entry.peerPhotoResource()).start())
+        guard let displayRepresentation else { return }
+        fetching.set(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: entry.resourceUserLocation, userContentType: .image, reference: entry.peerPhotoResource(displayRepresentation.resource)).start())
     }
 }

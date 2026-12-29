@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import ChatHistoryModel
 import ChatMessageContent
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -56,7 +55,7 @@ extension ChatLoomDrawnCard {
 }
 
 class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactPassiveRow {
-    let firstMessage: Message?
+    let firstMessage: EngineRawMessage?
     let historyChannelCommentButton: Bool?
     let header: ChatServicePayloads.SuggestpostHeader?
     let itemType: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
@@ -78,7 +77,7 @@ class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactPassiveRow 
                                           header: header, channelCommentButton: channelCommentButton)
     }
 
-    init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
          header: ChatServicePayloads.SuggestpostHeader?, channelCommentButton: Bool?) {
         self.firstMessage = message
         self.header = header

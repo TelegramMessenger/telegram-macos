@@ -56,9 +56,9 @@ final class PeerMediaTab: LoomBoundLibrary {
             configuration = history.driver.configuration(search: history.search)
         } else if let interaction: ChatInteraction = arguments.native("interaction"), let tags: EngineMessage.Tags = arguments.native("tags") {
             if arguments.id == "peermedia.photos" {
-                configuration = photosTab(context, interaction, arguments.native("thread"), peerId, tags, embedded, theme)
+                configuration = PeerMediaPhotosHistory(context, peerId, arguments.native("thread"), tags, interaction, embedded, theme, origin).configuration()
             } else {
-                configuration = listTab(context, peerId, arguments.native("thread"), tags, interaction, theme, origin)
+                configuration = PeerMediaListSource(context, peerId, arguments.native("thread"), tags, interaction, embedded, theme, origin).configuration()
             }
         }
         if configuration == nil { return nil }

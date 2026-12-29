@@ -47,10 +47,20 @@ final class LinuxWebViewsTests: XCTestCase {
             return answer
         }
 
-        func show(_ url: String) {
-            send(.address(url))
+        func enter(_ url: String) {
             _ = ask(url)
             reach(.started, url)
+        }
+
+        func fail(_ event: LinuxWebEvent, _ url: String) {
+            send(.address(url))
+            send(event)
+            reach(.finished, url)
+        }
+
+        func show(_ url: String) {
+            send(.address(url))
+            enter(url)
             reach(.committed, url)
             reach(.finished, url)
         }
@@ -85,6 +95,13 @@ final class LinuxWebViewsTests: XCTestCase {
         let browser = Browser()
         browser.page.show(address)
         _ = browser.take()
+        return browser
+    }
+
+    private func starting(_ url: String, showing current: String? = nil) -> Browser {
+        let browser = current.map(self.browser(showing:)) ?? Browser()
+        _ = browser.load(url)
+        browser.page.enter(url)
         return browser
     }
 
@@ -137,6 +154,18 @@ final class LinuxWebViewsTests: XCTestCase {
         }
     }
 
+    func testAStartedNavigationClearsAPendingLoadWhenItsAddressChangesForm() {
+        for (asked, address) in forms {
+            let browser = browser(showing: one)
+            _ = browser.load(two)
+            _ = browser.page.ask(asked)
+            browser.page.reach(.started, address)
+            XCTAssertEqual(browser.view.url?.absoluteString, asked, asked)
+            browser.page.send(.address(three))
+            XCTAssertEqual(browser.view.url?.absoluteString, three, asked)
+        }
+    }
+
     func testAnUnknownWayToWriteAnAddressNeverHoldsTheAddressBack() {
         let browser = browser(showing: one)
         let load = browser.load("https://bot.test/~a")
@@ -151,8 +180,7 @@ final class LinuxWebViewsTests: XCTestCase {
         let browser = Browser(), target = "https://www.bot.test/?user=1"
         let load = browser.load("https://bot.test?user=1")
         browser.page.send(.address("https://bot.test/?user=1"))
-        _ = browser.page.ask("https://bot.test/?user=1")
-        browser.page.reach(.started, "https://bot.test/?user=1")
+        browser.page.enter("https://bot.test/?user=1")
         browser.page.send(.address(target))
         _ = browser.page.ask(target)
         browser.page.reach(.redirected, target)
@@ -181,8 +209,7 @@ final class LinuxWebViewsTests: XCTestCase {
         _ = browser.page.ask(two, isLink: true)
         browser.page.reach(.started, one)
         _ = browser.take()
-        browser.page.send(.failed(.hostNotFound))
-        browser.page.reach(.finished, one)
+        browser.page.fail(.failed(.hostNotFound), one)
         XCTAssertEqual(browser.take(), ["address \(one)", "failed hostNotFound"])
     }
 
@@ -196,8 +223,7 @@ final class LinuxWebViewsTests: XCTestCase {
         XCTAssertEqual(browser.view.url?.absoluteString, two)
         browser.page.reach(.committed, two)
         XCTAssertTrue(browser.loads.last! === load)
-        _ = browser.page.ask(three)
-        browser.page.reach(.started, three)
+        browser.page.enter(three)
         browser.page.reach(.committed, three)
         XCTAssertFalse(browser.loads.last! === load)
     }
@@ -222,8 +248,7 @@ final class LinuxWebViewsTests: XCTestCase {
         browser.page.send(.address(two))
         browser.page.send(.history)
         browser.page.send(.history)
-        _ = browser.page.ask(two)
-        browser.page.reach(.started, two)
+        browser.page.enter(two)
         XCTAssertEqual(browser.take(), ["address \(two)", "back true", "decide \(two) mainFrame", "started"])
     }
 
@@ -242,8 +267,7 @@ final class LinuxWebViewsTests: XCTestCase {
                 XCTAssertEqual(post(origin), shown, "\(back) \(end)")
                 XCTAssertNil(post("https://b.test"))
                 if end != "early stop" {
-                    _ = browser.page.ask(back)
-                    browser.page.reach(.started, back)
+                    browser.page.enter(back)
                     XCTAssertNil(post("https://b.test"))
                 }
                 if end != "fail" { browser.view.stopLoading() }
@@ -291,8 +315,7 @@ final class LinuxWebViewsTests: XCTestCase {
     func testARedirectIsAskedAboutAndKeepsTheToken() {
         let browser = Browser()
         let load = browser.load(one)
-        _ = browser.page.ask(one)
-        browser.page.reach(.started, one)
+        browser.page.enter(one)
         _ = browser.take()
         browser.page.send(.address(three))
         XCTAssertEqual(browser.page.ask(three).values, [true])
@@ -304,17 +327,12 @@ final class LinuxWebViewsTests: XCTestCase {
     }
 
     func testARefusedRedirectIsInterruptedOnce() {
-        let browser = browser(showing: one)
-        _ = browser.load(two)
-        _ = browser.page.ask(two)
-        browser.page.reach(.started, two)
+        let browser = starting(two, showing: one)
         browser.page.send(.address(three))
         _ = browser.take()
         browser.answer = { _ in false }
         XCTAssertEqual(browser.page.ask(three).values, [false])
-        browser.page.send(.address(one))
-        browser.page.send(interrupted)
-        browser.page.reach(.finished, one)
+        browser.page.fail(interrupted, one)
         XCTAssertEqual(browser.take(), ["decide \(three) mainFrame", "address \(one)", "failed interrupted"])
     }
 
@@ -364,60 +382,41 @@ final class LinuxWebViewsTests: XCTestCase {
     }
 
     func testStopBringsTheOldAddressBackAndCancels() {
-        let browser = browser(showing: one)
-        _ = browser.load(two)
-        _ = browser.page.ask(two)
-        browser.page.reach(.started, two)
+        let browser = starting(two, showing: one)
         _ = browser.take()
         browser.view.stopLoading()
-        browser.page.send(.address(one))
-        browser.page.send(cancelled)
-        browser.page.reach(.finished, one)
+        browser.page.fail(cancelled, one)
         XCTAssertEqual(browser.take(), ["address \(one)", "failed cancelled"])
     }
 
     func testStoppingAnOpenRedirectQuestionCancelsTheLoad() {
-        let browser = browser(showing: one)
-        _ = browser.load(two)
-        _ = browser.page.ask(two)
-        browser.page.reach(.started, two)
+        let browser = starting(two, showing: one)
         browser.answer = { _ in nil }
         browser.page.send(.address(three))
         let answer = browser.page.ask(three)
         _ = browser.take()
         browser.view.stopLoading()
         XCTAssertEqual(answer.values, [false])
-        browser.page.send(.address(one))
-        browser.page.send(interrupted)
-        browser.page.reach(.finished, one)
+        browser.page.fail(interrupted, one)
         XCTAssertEqual(browser.take(), ["address \(one)", "failed cancelled"])
     }
 
     func testStoppingAShownPageKeepsItsAddress() {
-        let browser = Browser()
-        _ = browser.load(one)
-        _ = browser.page.ask(one)
-        browser.page.reach(.started, one)
+        let browser = starting(one)
         browser.page.reach(.committed, one)
         _ = browser.take()
         browser.view.stopLoading()
-        browser.page.send(cancelled)
-        browser.page.reach(.finished, one)
+        browser.page.fail(cancelled, one)
         XCTAssertEqual(browser.take(), ["failed cancelled shown"])
         XCTAssertEqual(browser.view.url?.absoluteString, one)
     }
 
     func testASecondLoadCancelsTheFirst() {
-        let browser = browser(showing: three)
-        _ = browser.load(one)
-        _ = browser.page.ask(one)
-        browser.page.reach(.started, one)
+        let browser = starting(one, showing: three)
         _ = browser.take()
         let second = browser.load(two)
-        browser.page.send(cancelled)
-        browser.page.reach(.finished, two)
-        _ = browser.page.ask(two)
-        browser.page.reach(.started, two)
+        browser.page.fail(cancelled, two)
+        browser.page.enter(two)
         browser.page.reach(.committed, two)
         XCTAssertEqual(browser.take(), ["address \(two)", "failed cancelled", "decide \(two) mainFrame", "started", "committed", "resized"])
         XCTAssertTrue(browser.loads.last! === second)

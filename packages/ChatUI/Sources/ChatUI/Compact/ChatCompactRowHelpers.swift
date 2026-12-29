@@ -5,7 +5,6 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
-import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices; import FoundationUtils
 import InputView
@@ -14,7 +13,7 @@ import TelegramCore
 import TelegramTheme
 
 enum ChatCompactRowHelpers {
-    static func addStatus(_ status: ChatCompactChrome.Header.Status, frame: CGRect, message: Message?, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
+    static func addStatus(_ status: ChatCompactChrome.Header.Status, frame: CGRect, message: EngineRawMessage?, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
         guard ChatLoomTextBubble.valid(frame) else { return false }
         if let image = status.image {
             var rect = CGRect(origin: .zero, size: frame.size).focus(image.backingSize)
@@ -29,11 +28,11 @@ enum ChatCompactRowHelpers {
         return true
     }
 
-    static func mediaProtected(_ message: Message, cachedData: CachedPeerData?) -> Bool {
+    static func mediaProtected(_ message: EngineRawMessage, cachedData: EngineCachedPeerData?) -> Bool {
         message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData)
     }
 
-    static func mediaRevision(_ id: MediaId?) -> String {
+    static func mediaRevision(_ id: EngineMedia.Id?) -> String {
         id.map { "\($0.namespace)_\($0.id)" } ?? "none"
     }
 
@@ -48,18 +47,18 @@ enum ChatCompactRowHelpers {
         return result!
     }
 
-    static func admitsServiceCard(_ message: Message) -> Bool {
+    static func admitsServiceCard(_ message: EngineRawMessage) -> Bool {
         message.forwardInfo == nil && message.adAttribute == nil && !message.hasHTMLContent
             && !message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
             && message.activeEphemeralReplacementMessage == nil && message.scheduleRepeatPeriod == nil
     }
 
-    static func mediaEligible(_ message: Message, data: ChatHistoryEntryData, interaction: ChatInteraction, allowsPrivateContent: Bool = false, allowsViewOnce: Bool = false) -> Bool {
+    static func mediaEligible(_ message: EngineRawMessage, data: ChatHistoryEntryData, interaction: ChatInteraction, allowsPrivateContent: Bool = false, allowsViewOnce: Bool = false) -> Bool {
         message.media.count == 1 && ChatCompactForward.supports(message)
             && admitsMedia(message, data: data, interaction: interaction, allowsPrivateContent: allowsPrivateContent, allowsViewOnce: allowsViewOnce)
     }
 
-    static func admitsMedia(_ message: Message, data: ChatHistoryEntryData, interaction: ChatInteraction, allowsPrivateContent: Bool, allowsViewOnce: Bool = false) -> Bool {
+    static func admitsMedia(_ message: EngineRawMessage, data: ChatHistoryEntryData, interaction: ChatInteraction, allowsPrivateContent: Bool, allowsViewOnce: Bool = false) -> Bool {
         !interaction.isMemberTagPreview && !data.isFakeMessage
             && (message.autoclearTimeout == nil || allowsViewOnce)
             && (allowsPrivateContent || message.activeEphemeralReplacementMessage == nil)

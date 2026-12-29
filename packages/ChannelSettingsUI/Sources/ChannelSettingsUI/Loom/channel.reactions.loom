@@ -17,6 +17,8 @@ import navigate
 import peers
 import stickers
 import ui
+import time
+import "telegram:refusals"
 
 state peerId = ""
 state allowed = nil
@@ -252,16 +254,20 @@ on primary() {
         setSaving(true)
         try { await ui.request(["closePicker"]) } catch _ {}
         let own = ["allowed": chosen(), "maxReactionCount": reactionLimit(), "starsAllowed": paidSetting(enabled ? selected() : [])]
+        var reply = nil
         try {
             await ui.request(["opened", opened.allowed, maximum == opened.maximum ? reactionLimit() : nil, opened.paid])
-            await peers.setReactions(peerId, own)
+            reply = await race(peers.setReactions(peerId, own), time.sleep(saveReplyTimeout))
+        } catch err { reply = err }
+        let outcome = saveReplyOutcome(reply)
+        if outcome.saved {
             canSave = true
             ui.toast(l10n("ChannelReactions.Success"))
             ui.done()
-        } catch err {
+        } else {
             setSaving(false)
-            if err == "boostRequired" { navigate.boost(peerId, "reactions") }
-            if err == "failed" { ui.info(l10n("UnknownError")) }
+            if reply == "boostRequired" { navigate.boost(peerId, "reactions") }
+            else if reply == true || reply == "failed" { ui.info(l10n("UnknownError")) }
         }
     }
 }

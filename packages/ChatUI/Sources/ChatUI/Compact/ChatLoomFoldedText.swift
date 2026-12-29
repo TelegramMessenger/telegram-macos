@@ -1,6 +1,6 @@
 import Colors
 import Foundation
-import InlineStickerLayer
+import InlineText
 import InputView
 import ChatModeTypes
 

@@ -889,24 +889,10 @@ public class GalleryViewer {
     }
 
     private func saveToDownloads(_ item: MGalleryItem) {
-        if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
-        guard !isItemProtected(item) else { return }
-        let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
-        let isReady = item.realStatus |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] status -> Signal<Void, NoError> in
-            guard let self else { return .complete() }
-            if case .Local = status { return item.path.get() |> take(1) |> map { _ in } }
-            self.controls.notice(isPhoto ? "waitDownloadPhoto" : "waitDownloadVideo")
-            return .complete()
-        }
-        operationDisposable.set((isReady |> deliverOnMainQueue).start(next: { [weak self] in
-            guard let self else { return }
-            if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
+        let save: (TelegramMediaFile) -> Void = { [weak self] file in
+            guard let self, !self.isItemProtected(item) else { return }
+            if let original = item.entry.file, lockdownFileRule(original, scope: .extended) == .never { return }
             let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
-            let photo = (item as? MGalleryPhotoItem)?.media ?? (item as? MGalleryPeerPhotoItem)?.media
-            let file = item.entry.file ?? (item as? MGalleryGIFItem)?.media ?? photo.map {
-                TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: $0.representations.last!.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
-            }
-            guard let file else { return }
             let (context, window) = (self.context, self.window)
             let reveal: () -> Void = { [weak self] in
                 showInFinder(file, account: context.account)
@@ -915,7 +901,19 @@ public class GalleryViewer {
             _ = saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
                 LoomAppUI.toast(L.unscoped.unknownError, for: window)
             }).start()
-        }))
+        }
+        guard let file = item.entry.file ?? (item as? MGalleryGIFItem)?.media else {
+            operationDisposable.set(item.export(for: window)?.fetchPhoto { resource in
+                save(TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: []))
+            })
+            return
+        }
+        let ready = item.realStatus |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] status -> Signal<String, NoError> in
+            if case .Local = status { return item.path.get() |> take(1) }
+            self?.controls.notice(item is MGalleryPhotoItem ? "waitDownloadPhoto" : "waitDownloadVideo")
+            return .complete()
+        }
+        operationDisposable.set((ready |> deliverOnMainQueue).start(next: { _ in save(file) }))
     }
 
     public func showMessage() {
