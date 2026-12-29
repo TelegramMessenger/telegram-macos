@@ -103,6 +103,7 @@ on remove(id) {
 }
 
 async func runBanAction(key, target, action) {
+    if !data.canBan { return }
     busy = busy + [key]
     try {
         if action == "addMember" { await peers.addMembers(peerId, [target]) }
@@ -122,7 +123,7 @@ on returnToGroup(id) {
 }
 
 on add() {
-    if !waiting("add") && !waiting("pick") {
+    if data.canBan && !waiting("add") && !waiting("pick") {
         busy = busy + ["pick"]
         ui.pickMember("picked_member", peerId, l10n("Channel.Blacklist.SelectNewUserTitle"))
     }
@@ -142,7 +143,7 @@ on open(id) {
 }
 
 on menu(id) {
-    if idle(id) { ui.menu("picked", menuItems(peer(id))) }
+    if data.canBan && idle(id) { ui.menu("picked", menuItems(peer(id))) }
 }
 
 on picked(choice) {
