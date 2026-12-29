@@ -95,6 +95,7 @@ state s = [
     "hasCollage": false,
     "collageReady": false,
     "collageRows": [2, 2],
+    "collageClips": [],
     "collageTileCount": 0,
     "collageTotalCount": 0,
     "collageButtonEnabled": true,
@@ -145,11 +146,12 @@ on change(name) {
     if name == "s" && (s.editingSoundtrack == true) != (soundtrackBefore != nil) {
         soundtrackBefore = soundtrackBefore == nil ? soundtrackChoices() : nil
     }
-    if name == "s" && creatorMode() != "collageEdit" {
-        clipBefore = nil
-        clipMoved = false
+    if name == "s" && creatorMode() != "collageEdit" { clipBefore = nil }
+    if name == "s" && !s.isEditingCollageFromEditor {
+        collageBefore = nil
+    } else if name == "s" && collageBefore == nil && count(s.collageClips) > 0 {
+        collageBefore = s.collageClips
     }
-    if name == "s" && !s.isEditingCollageFromEditor { collageChanged = false }
 }
 func collageRowsKey() = join(map(s.collageRows, rows => str(rows)), "-")
 state enhanceShown = false
@@ -159,8 +161,8 @@ state curveChannel = 0
 state adjustmentsBefore = nil
 state soundtrackBefore = nil
 state clipBefore = nil
-state clipMoved = false
-state collageChanged = false
+state framingBefore = nil
+state collageBefore = nil
 
 on windowSize(width, height) {
     let available = min(790, max(360, height - 28))
@@ -291,6 +293,7 @@ on insetSelection(selection) {
 
 on collageGuides(guides) {
     collageGuides = guides
+    framingBefore = guides.framing == nil ? nil : framingBefore ?? guides.framing
 }
 
 on cameraReady() {
@@ -378,13 +381,8 @@ on cancelClipEdit() {
 
 on dropClipEdit() { ui.publish(["finishCollageTileEdit", false]) }
 
-on keepClipEdit() {
-    collageChanged = collageChanged || clipChanged()
-    ui.publish(["finishCollageTileEdit", true])
-}
-
 on cancelCollageEdit() {
-    if collageChanged {
+    if collageChanged() {
         ui.confirm("dropCollageEdit", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
     } else {
         emit("dropCollageEdit")
@@ -503,17 +501,7 @@ on dualInsetMenu(id) {
     }
 }
 
-on stageGesture(input) {
-    let stage = creationPreview(rootW(), rootH(), trimEditor())
-    let tiles = collageGuides == nil ? [] : collageTileFrames(collageGuides.rows, stage.w, stage.h)
-    let tile = tileAt(tiles, input.x - stage.x, input.y - stage.y)
-    clipMoved = clipMoved || creatorMode() == "collageEdit" && tile != nil && tile == collageGuides.trim
-    if creatorMode() == "collage" && tile != nil && input.kind == "drag" && input.ended {
-        let target = tileAt(tiles, input.x + input.dx - stage.x, input.y + input.dy - stage.y)
-        collageChanged = collageChanged || target != nil && target != tile
-    }
-    ui.publish(["stageInput", input])
-}
+on stageGesture(input) { ui.publish(["stageInput", input]) }
 
 on trimPointer(id, phase, value) {
     touchClip(id)
@@ -578,7 +566,7 @@ on key(name) {
         } else if s.editingSoundtrack {
             ui.publish(["finishSoundtrackEdit", true])
         } else if creatorMode() == "collageEdit" {
-            emit("keepClipEdit")
+            ui.publish(["finishCollageTileEdit", true])
         } else if creatorCollageReady() && !s.busy && creatorMode() == "collage" {
             ui.publish(["finishCollage"])
         } else if s.hasCanvas {
@@ -970,7 +958,10 @@ func trimChoices(timeline, volume) {
 }
 func soundtrackChoices() = trimChoices(audioTimelineT, s.soundtrackVolume)
 func clipChoices() = trimChoices(collageTimelineT, s.collageTileVolume)
-func clipChanged() = clipMoved || clipBefore != nil && clipChoices() != clipBefore
+func numbersDiffer(now, before) = any(range(count(now)), i => abs(now[i] - before[i]) > 0.005)
+func clipChanged() = clipBefore != nil && clipChoices() != clipBefore || framingBefore != nil && numbersDiffer(collageGuides.framing, framingBefore)
+func collageChanged() = collageBefore != nil && (count(s.collageClips) != count(collageBefore)
+    || any(range(count(collageBefore)), i => s.collageClips[i].file != collageBefore[i].file || numbersDiffer(s.collageClips[i].values, collageBefore[i].values)))
 func touchClip(id) {
     if clipBefore == nil && (id == "collageTimeline" || id == "collageClipVolume") { clipBefore = clipChoices() }
 }
@@ -1342,7 +1333,7 @@ ZStack(alignment: .topLeading) {
         }
 
         DoneIconButton(size: iconSize).margin(leading: collageDoneX, top: bottom + 10.0).id("collageTrimDone").onTap {
-            emit("keepClipEdit")
+            ui.publish(["finishCollageTileEdit", true])
         }
 
         if s.editingVideoTile {

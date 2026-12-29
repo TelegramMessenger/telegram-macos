@@ -488,7 +488,8 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     }
 
     private func publishCollageGuides() {
-        let guides = collage?.guides(filled: collageCount, trim: collageTrimIndex, dragTarget: collageDragTarget) ?? .null
+        let framing = collageTrimIndex.map { collageLayers[$0] }.map { $0.framing.constrained(imageSize: $0.mediaSize, in: $0.bounds.size) }
+        let guides = collage?.guides(filled: collageCount, trim: collageTrimIndex, dragTarget: collageDragTarget, framing: framing) ?? .null
         guard guides != publishedCollageGuides else { return }
         publishedCollageGuides = guides
         session?.publishCollageGuides(guides)
@@ -1221,6 +1222,7 @@ private final class StoryCreationSession {
             "dualReady": .bool(dualReady), "canChooseMedia": .bool(canChooseMedia), "canPhotosPicker": .bool(canPhotosPicker), "drafts": .list(draftRecords),
             "editingCollageTile": .bool(tile != nil), "editingAudibleTile": .bool(tile?.hasAudio == true),
             "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(tile?.playbackVolume ?? 1)),
+            "collageClips": .list(collageTiles.map { .record(["file": .string($0.file.url.path), "values": .list([Double($0.playbackVolume), $0.range?.lowerBound ?? 0, $0.range?.upperBound ?? 0].map(Value.double) + $0.framing.values)]) }),
             "isPlaying": .bool(isPlayingVideoOrAudio), "isMuted": .bool(adjustments.muted == true), "period": .int(storyPeriod),
             "captionHeight": .double(Double(captionHeight)), "hasVideoNote": .bool(note != nil), "isDualVideoNote": .bool(note?.timing.dualVideo != nil),
             "dualInsetVisible": .bool(note?.timing.dualVideo?.showsInset == true), "noteRecording": .bool(noteRecording),
@@ -3298,16 +3300,12 @@ private final class StoryCreationSession {
 
     func setCollageClipVolume(_ value: Float) {
         collageTileEdit?.tile.volume = value
-        if let edit = collageTileEdit {
-            stageLayer.updateCollageVolume(edit.tile.playbackVolume)
-        }
+        if let edit = collageTileEdit { stageLayer.updateCollageVolume(edit.tile.playbackVolume) }
         publishState()
     }
 
     func finishCollageTileEdit(apply: Bool) {
-        if apply, let edit = collageTileEdit {
-            collageTiles[edit.index] = edit.tile
-        }
+        if apply, let edit = collageTileEdit { collageTiles[edit.index] = edit.tile }
         collageTileEdit = nil
         collageTilePlaying = false
         collageThumbnails.set(nil)
