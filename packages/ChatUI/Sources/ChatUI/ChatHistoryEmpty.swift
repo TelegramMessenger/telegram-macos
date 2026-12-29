@@ -4,9 +4,11 @@ import LoomUI
 import PlatformServices
 
 final class ChatHistoryEmpty {
+    private enum State { case hidden, shown, leaving }
     private unowned let pins: ChatHistoryPins
     private var shown = false
     private var sent: Value = .null
+    private var state: State = .hidden
     var card: (any ChatHistoryEmptyCard)? {
         didSet {
             oldValue?.changed = nil
@@ -17,16 +19,16 @@ final class ChatHistoryEmpty {
 
     init(_ pins: ChatHistoryPins) { self.pins = pins }
 
-    private func facts(over view: LoomView) -> Value {
-        card?.facts(width: view.bounds.width, view: view) ?? .null
-    }
+    private func facts(over view: LoomView) -> Value { card?.facts(width: view.bounds.width, view: view) ?? .null }
 
     func show(_ shown: Bool, animated: Bool) {
         self.shown = shown
         guard let view = pins.view else { return }
         let kind = shown ? card?.kind : nil
+        if kind == nil, state == .hidden || (state == .leaving && animated) { return }
+        state = kind != nil ? .shown : animated ? .leaving : .hidden
         sent = kind == nil ? .null : facts(over: view)
-        send("historyEmpty", [kind.map(Value.string) ?? .null, sent, .bool(animated), .double(PlatformClock.now)])
+        pins.send("historyEmpty", [kind.map(Value.string) ?? .null, sent, .bool(animated), .double(PlatformClock.now)], always: true)
     }
 
     func update() {
@@ -34,17 +36,8 @@ final class ChatHistoryEmpty {
         let next = facts(over: view)
         guard next != sent else { return }
         sent = next
-        send("emptyFacts", [next])
+        pins.send("emptyFacts", [next], always: true)
     }
 
-    private func send(_ name: String, _ arguments: [Value]) {
-        guard let view = pins.view else { return }
-        view.dispatch(name, arguments)
-        if !view.isUpdating { view.updateNow() }
-    }
-
-    func perform(_ name: String, _ arguments: [Value]) -> Bool {
-        guard let view = pins.view else { return false }
-        return card?.perform(name, arguments, over: view) == true
-    }
+    func perform(_ name: String, _ arguments: [Value]) -> Bool { pins.view.map { card?.perform(name, arguments, over: $0) == true } ?? false }
 }
