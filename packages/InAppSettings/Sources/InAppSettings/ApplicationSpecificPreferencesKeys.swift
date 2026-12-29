@@ -31,11 +31,17 @@ func readObservedSetting<View, Setting: Decodable>(_ signal: Signal<View, NoErro
     return signal |> map { entries($0)[key]?.get(Setting.self) ?? initial() }
 }
 
-public extension Postbox {
+public extension TelegramEngine {
     internal func observeSetting<Setting: Decodable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting) -> Signal<Setting, NoError> {
-        return readObservedSetting(preferencesView(keys: [key]), key: key, default: initial(), entries: { $0.values })
+        return data.subscribe(EngineData.Item.Configuration.ApplicationSpecificPreference(key: key)) |> map { $0?.get(Setting.self) ?? initial() }
     }
 
+    func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
+        return preferences.update(id: key) { EnginePreferencesEntry(f($0?.get(Setting.self) ?? initial())) } |> map { _ -> Void in } |> then(.single(()))
+    }
+}
+
+public extension Postbox {
     func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
         return transaction { transaction in
             transaction.updatePreferencesEntry(key: key) { PreferencesEntry(f($0?.get(Setting.self) ?? initial())) }

@@ -56,7 +56,6 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     override open var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> {
         combineLatest(super.recentlyUserPeerIds, hiddenChats.visibility) |> map { peerIds, visibility in peerIds.filter { visibility.isVisible($0) } }
     }
-    public var visibleRecentlyPeerUsed: [EnginePeer.Id] { recentlyPeerUsed.filter(hiddenChats.current.isVisible) }
 
     override public init(engine: TelegramEngine, sharedContext: Shared, window: PlatformWindow, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil,
                          walletAvailability: ValuePromise<Bool>? = nil, configurationChanged: @escaping (AppConfiguration) -> Void = { _ in }) {

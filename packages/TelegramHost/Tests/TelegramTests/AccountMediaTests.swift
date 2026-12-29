@@ -517,6 +517,14 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: long + " :smile!")), 3)
     }
 
+    func testALongCommentGoesInPartsLikeATextFromTheChat() throws {
+        StartChat.install(StartChatWindows.make())
+        let share = ShareLinkObject(showAccount(), link: "https://t.me/sample"), comment = ChatTextInputState(inputText: String(repeating: "note ", count: 1000))
+        let sent = try XCTUnwrap(Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: comment, sendPaidMessageStars: [:], analyticsContext: nil)).value?.first)
+        XCTAssertEqual(sent.status, .accepted)
+        XCTAssertEqual(sent.content.messageIds.count, 3)
+    }
+
     func testPicturesSentAsFilesGetTheirPreview() throws {
         try needs("ImageDecodeService")
         for (name, type, picture, size) in [("sea.jpg", "image/jpeg", Self.photo, CGSize(width: 64, height: 36)), ("wave.gif", "image/gif", Self.gif, CGSize(width: 6, height: 3))] {

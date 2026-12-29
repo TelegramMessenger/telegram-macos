@@ -369,7 +369,7 @@ extension PlatformFiles {
     }
 
     public static func synchronize(_ directory: URL) -> Bool {
-        let descriptor = open(directory.path, O_RDONLY | O_CLOEXEC)
+        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { return false }
         defer { close(descriptor) }
         return flush(descriptor)
@@ -395,7 +395,7 @@ extension PlatformFiles {
     }
 
     private static func keepFromCleaners(_ folder: URL) {
-        let descriptor = open(folder.path, O_RDONLY | O_CLOEXEC)
+        let descriptor = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         if descriptor >= 0 { _ = flock(descriptor, LOCK_SH | LOCK_NB) }
     }
 

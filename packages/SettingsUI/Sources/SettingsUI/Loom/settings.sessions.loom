@@ -20,8 +20,10 @@ state data = ["loading": true, "sessions": [], "deviceModel": nil, "ttlDays": 0,
 state now = 0 from time.now(60000, hasOtherSessions())
 state titleState = shared.emptyTitleScramble
 state titleTimer = nil
+state listTimedOut = false from ui.after(listLoadDelay())
 
 func isLoaded() = !(isEmpty(data.sessions) && data.loading)
+func listLoadDelay() = isLoaded() ? 0 : 20
 func currentSession() = first(data.sessions, s => s.current)
 func currentTitle(s) = data.deviceModel ?? s.deviceModel
 func nonCurrentSessions() = sortBy(filter(data.sessions, s => !s.current), s => -s.activityDate)
@@ -197,54 +199,64 @@ component SessionSkeletonRow(titleWidth, appWidth, locationWidth, id) {
     }.padding(h: rowInset, top: 12, bottom: 12).frame(minHeight: 75).fillWidth().accessibility(role: "none").id(id)
 }
 
-SettingsPage(sections: [
-    ["id": "currentHeader"],
-    ["gap": 0, "tight": true, "footer": isLoaded() && !hasOtherSessions() ? nil : l10n("Sessions.TerminateDescription"), "rows": [
-        ["kind": "current", "id": "current", "hidden": isLoaded() && currentSession() == nil],
-        ["kind": "action", "id": "terminateOthers", "hidden": isLoaded() && !hasOtherSessions(), "title": l10n("Sessions.TerminateOthers"), "color": "red", "enabled": isLoaded(), "pending": busy == "terminateOthers"]]],
-    ["id": "incomplete", "hidden": !isLoaded() || !hasOtherSessions() || count(incompleteSessions()) == 0, "header": l10n("RecentSessions.IncompleteAttemptHeader"), "tight": true, "footer": l10n("RecentSessions.IncompleteAttemptDesc")],
-    ["id": "others", "hidden": !showOthers(), "header": l10n("Sessions.ActiveSessionsHeader"), "tight": true],
-    ["hidden": !showTtl(), "header": l10n("RecentSessions.TTL.Header"), "tight": true, "rows": [
-        ["kind": "ttlLoading", "id": "ttl", "hidden": isLoaded()],
-        ["kind": "selector", "id": "ttl", "title": l10n("RecentSessions.TTL.Text"), "value": ttlText(data.ttlDays), "hidden": !isLoaded(), "pending": busy == "ttl"]]]
-]) {
-    slot row(r) {
-        if r.kind == "current" {
-            if !isLoaded() {
-                SessionSkeletonRow(titleWidth: 136, appWidth: 196, locationWidth: 128, id: "session-skeleton-current")
+component SessionsSettings() {
+    SettingsPage(sections: [
+        ["id": "currentHeader"],
+        ["gap": 0, "tight": true, "footer": isLoaded() && !hasOtherSessions() ? nil : l10n("Sessions.TerminateDescription"), "rows": [
+            ["kind": "current", "id": "current", "hidden": isLoaded() && currentSession() == nil],
+            ["kind": "action", "id": "terminateOthers", "hidden": isLoaded() && !hasOtherSessions(), "title": l10n("Sessions.TerminateOthers"), "color": "red", "enabled": isLoaded(), "pending": busy == "terminateOthers"]]],
+        ["id": "incomplete", "hidden": !isLoaded() || !hasOtherSessions() || count(incompleteSessions()) == 0, "header": l10n("RecentSessions.IncompleteAttemptHeader"), "tight": true, "footer": l10n("RecentSessions.IncompleteAttemptDesc")],
+        ["id": "others", "hidden": !showOthers(), "header": l10n("Sessions.ActiveSessionsHeader"), "tight": true],
+        ["hidden": !showTtl(), "header": l10n("RecentSessions.TTL.Header"), "tight": true, "rows": [
+            ["kind": "ttlLoading", "id": "ttl", "hidden": isLoaded()],
+            ["kind": "selector", "id": "ttl", "title": l10n("RecentSessions.TTL.Text"), "value": ttlText(data.ttlDays), "hidden": !isLoaded(), "pending": busy == "ttl"]]]
+    ]) {
+        slot row(r) {
+            if r.kind == "current" {
+                if !isLoaded() {
+                    SessionSkeletonRow(titleWidth: 136, appWidth: 196, locationWidth: 128, id: "session-skeleton-current")
+                } else {
+                    SessionRow(s: currentSession())
+                }
             } else {
-                SessionRow(s: currentSession())
+                Row(id: "ttl", enabled: false) {
+                    RowTitle(text: l10n("RecentSessions.TTL.Text"))
+                    Spacer()
+                    ShimmerBlock(radius: 6).frame(width: 60, height: 13)
+                    RowNext()
+                }
             }
-        } else {
-            Row(id: "ttl", enabled: false) {
-                RowTitle(text: l10n("RecentSessions.TTL.Text"))
-                Spacer()
-                ShimmerBlock(radius: 6).frame(width: 60, height: 13)
-                RowNext()
+        }
+        slot section(sec) {
+            if sec.id == "currentHeader" {
+                HStack(spacing: 0, alignment: .bottom) {
+                    ListSectionCaption(text: l10n("Sessions.CurrentSessionHeader")).lineLimit(1)
+                    Spacer()
+                    Label(text: l10n("RecentSessions.Controller.Rename"), role: groupedDevices ? "row" : "badge", tone: .accent).lineLimit(1)
+                        .opacity(isLoaded() ? 1 : 0.4)
+                        .pressOpacity(0.7).onTap { if isLoaded() { app.presentModal("sessions.renamedevice", ["name": data.customName ?? "", "limit": data.limit ?? 32], "currentTitle") } }.accessibility(role: "button").id("rename")
+                }.padding(leading: groupedDevices ? 22 : headerInset, top: groupedDevices ? 15 : 0, bottom: groupedDevices ? 13 : 5, trailing: groupedDevices ? 22 : headerInset).fillWidth()
+            } else if sec.id == "incomplete" {
+                SessionsCard(list: incompleteSessions(), loadToken: count(otherSessions()))
+            } else if !isLoaded() {
+                Card {
+                    SessionSkeletonRow(titleWidth: 124, appWidth: 184, locationWidth: 116, id: "session-skeleton-0")
+                    RowSeparator()
+                    SessionSkeletonRow(titleWidth: 152, appWidth: 204, locationWidth: 132, id: "session-skeleton-1")
+                    RowSeparator()
+                    SessionSkeletonRow(titleWidth: 112, appWidth: 172, locationWidth: 108, id: "session-skeleton-2")
+                }
+            } else if count(otherSessions()) > 0 {
+                SessionsCard(list: otherSessions(), loadToken: count(otherSessions()))
             }
         }
     }
-    slot section(sec) {
-        if sec.id == "currentHeader" {
-            HStack(spacing: 0, alignment: .bottom) {
-                ListSectionCaption(text: l10n("Sessions.CurrentSessionHeader")).lineLimit(1)
-                Spacer()
-                Label(text: l10n("RecentSessions.Controller.Rename"), role: groupedDevices ? "row" : "badge", tone: .accent).lineLimit(1)
-                    .opacity(isLoaded() ? 1 : 0.4)
-                    .pressOpacity(0.7).onTap { if isLoaded() { app.presentModal("sessions.renamedevice", ["name": data.customName ?? "", "limit": data.limit ?? 32], "currentTitle") } }.accessibility(role: "button").id("rename")
-            }.padding(leading: groupedDevices ? 22 : headerInset, top: groupedDevices ? 15 : 0, bottom: groupedDevices ? 13 : 5, trailing: groupedDevices ? 22 : headerInset).fillWidth()
-        } else if sec.id == "incomplete" {
-            SessionsCard(list: incompleteSessions(), loadToken: count(otherSessions()))
-        } else if !isLoaded() {
-            Card {
-                SessionSkeletonRow(titleWidth: 124, appWidth: 184, locationWidth: 116, id: "session-skeleton-0")
-                RowSeparator()
-                SessionSkeletonRow(titleWidth: 152, appWidth: 204, locationWidth: 132, id: "session-skeleton-1")
-                RowSeparator()
-                SessionSkeletonRow(titleWidth: 112, appWidth: 172, locationWidth: 108, id: "session-skeleton-2")
-            }
-        } else if count(otherSessions()) > 0 {
-            SessionsCard(list: otherSessions(), loadToken: count(otherSessions()))
-        }
+}
+
+if listTimedOut && !isLoaded() {
+    FillScreen {
+        EmptyState(text: l10n("Login.ConnectionError.Info"), header: l10n("Login.ConnectionError.Header")).id("sessions-list-error")
     }
+} else {
+    SessionsSettings()
 }

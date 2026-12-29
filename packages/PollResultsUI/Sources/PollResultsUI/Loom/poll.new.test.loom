@@ -275,13 +275,13 @@ test "quiz hint waits for the radio buttons and skips a dismissed quiz" {
 
 test "Only a loaded map shows the centered location pin" {
     scenario("tall")
-    set(attachments: ["opt_1": ["type": "other", "isLocation": true, "hasThumbnail": false, "image": "media:pending"]])
+    set(attachments: ["opt_1": ["isFile": false, "isLocation": true, "hasThumbnail": false, "image": "media:pending"]])
     expect(!element("pin.opt_1").exists)
-    set(attachments: ["opt_1": ["type": "other", "isLocation": true, "hasThumbnail": true, "image": "media:map"]])
+    set(attachments: ["opt_1": ["isFile": false, "isLocation": true, "hasThumbnail": true, "image": "media:map"]])
     expect(element("pin.opt_1").frame.width == 10)
     expect(element("pin.opt_1").frame.x == element("attach.opt_1").frame.x + 7)
     expect(element("pin.opt_1").frame.y == element("attach.opt_1").frame.y + 7)
-    set(attachments: ["opt_1": ["type": "other", "isLocation": false, "hasThumbnail": true, "image": "media:photo"]])
+    set(attachments: ["opt_1": ["isFile": false, "isLocation": false, "hasThumbnail": true, "image": "media:photo"]])
     expect(!element("pin.opt_1").exists)
 }
 
@@ -323,7 +323,7 @@ test "attachment and duration controls open their menus" {
 
 test "uploading stickers and photos keep their attachment targets" {
     scenario("tall")
-    set(attachments: ["opt_1": ["type": "sticker", "image": "media:sticker", "uploading": true, "progress": 0.3], "opt_2": ["type": "photo", "image": "media:photo", "uploading": true, "progress": 0.7]])
+    set(attachments: ["opt_1": ["isSticker": true, "image": "media:sticker", "uploading": true, "progress": 0.3], "opt_2": ["isFile": false, "image": "media:photo", "uploading": true, "progress": 0.7]])
     expect(element("attach.opt_1").frame.width == 24 && element("attach.opt_1").frame.height == 24)
     expect(element("attach.opt_2").frame.width == 24 && element("attach.opt_2").frame.height == 24)
     tap("attach.opt_1")
@@ -344,7 +344,7 @@ test "delete removes the empty option that has the keyboard and keeps the others
 
 test "Backspace keeps an answer with a sticker until the sticker is removed" {
     handle("fieldInput", args: ["opt_1", "Pizza", []])
-    set(attachments: ["opt_2": ["type": "sticker", "image": "media:sticker"]])
+    set(attachments: ["opt_2": ["isSticker": true, "image": "media:sticker"]])
     handle("fieldKey", args: ["delete", "opt_2"])
     expect(count(state("options")) == 2 && state("options")[1].id == "opt_2")
     expectCall("messages.removePollMedia", count: 0)
@@ -356,7 +356,7 @@ test "Backspace keeps an answer with a sticker until the sticker is removed" {
 
 test "Backspace keeps quiz answers with media, including an upload in progress" {
     handle("toggleQuiz")
-    set(attachments: ["opt_1": ["type": "video", "uploading": true], "opt_2": ["type": "other", "isLocation": true]])
+    set(attachments: ["opt_1": ["isVideo": true, "uploading": true], "opt_2": ["isFile": false, "isLocation": true]])
     handle("fieldKey", args: ["delete", "opt_1"])
     handle("fieldKey", args: ["delete", "opt_2"])
     expect(count(state("options")) == 2)
@@ -375,7 +375,7 @@ test "prepared media starts an upload for the original draft slot" {
 }
 
 test "removing an uploading attachment cancels only its own slot" {
-    set(attachments: ["opt_1": ["uploading": true, "progress": 0.5, "type": "file"]])
+    set(attachments: ["opt_1": ["uploading": true, "progress": 0.5, "isFile": true]])
     tap("attach.opt_1")
     handle("attachPicked", args: ["delete"])
     expectCall("messages.removePollMedia", args: ["opt_1"], count: 1)
@@ -403,7 +403,7 @@ test "offscreen quiz options have no hint anchor" {
 test "ordinary polls omit hidden quiz details and do not wait for their upload" {
     scenario("channelQuiz")
     handle("fieldInput", args: ["explanation", "Because A", [["type": "bold", "offset": 0, "length": 7]]])
-    set(attachments: ["solution": ["type": "file", "uploading": true]])
+    set(attachments: ["solution": ["isFile": true, "uploading": true]])
     handle("primary")
     expectCall("messages.rewritePoll", count: 0)
     tap("quiz")
@@ -425,6 +425,57 @@ test "multiple choice polls still wait for option uploads" {
     expectCall("messages.rewritePoll", count: 1)
 }
 
+test "poll settings alone count as unsaved until put back" {
+    expect(!hasDraft())
+    tap("multipleChoice")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    tap("multipleChoice")
+    expect(!hasDraft())
+
+    handle("toggleLimitDuration")
+    handle("deadlinePicked", args: [3600])
+    expect(hasDraft())
+    handle("toggleLimitDuration")
+    expect(!hasDraft())
+
+    set(preset: ["isChannel": true, "isQuiz": nil])
+    handle("open", args: ["restrictToSubscribers"])
+    expect(hasDraft())
+    handle("open", args: ["restrictToSubscribers"])
+    expect(!hasDraft())
+    handle("toggleLimitByCountry")
+    handle("countriesPicked", args: [[["id": "RO", "name": "Romania"]]])
+    expect(hasDraft())
+    handle("toggleLimitByCountry")
+    expect(!hasDraft())
+}
+
+test "removing the only sticker keeps the discard prompt for changed poll settings" {
+    tap("multipleChoice")
+    tap("attach.opt_1")
+    handle("attachPicked", args: ["sticker"])
+    set(attachments: ["opt_1": ["isSticker": true, "isFile": true, "image": "media:sticker"]])
+    tap("attach.opt_1")
+    handle("attachPicked", args: ["delete"])
+    expectCall("messages.removePollMedia", args: ["opt_1"], count: 1)
+    set(attachments: [:])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    expectCall("ui.unsaved", args: [false], count: 1)
+    tap("multipleChoice")
+    expect(!hasDraft())
+    expectCall("ui.unsaved", args: [false], count: 2)
+}
+
+test "a preset quiz is unchanged until a correct answer is selected" {
+    set(preset: ["isChannel": false, "isQuiz": true])
+    handle("appear")
+    expect(!hasDraft())
+    handle("selectQuiz", args: ["opt_1"])
+    expect(hasDraft())
+}
+
 test "a quiz with only an explanation counts as unsaved" {
     handle("toggleQuiz")
     handle("fieldInput", args: ["explanation", "Because A", []])
@@ -432,12 +483,12 @@ test "a quiz with only an explanation counts as unsaved" {
 }
 
 test "a poll with only an attachment counts as unsaved" {
-    set(attachments: ["description": ["type": "photo", "image": "media:photo"]])
+    set(attachments: ["description": ["isFile": false, "image": "media:photo"]])
     expect(hasDraft())
 }
 
 test "an attachment of a hidden quiz explanation doesn't count as unsaved" {
-    set(attachments: ["solution": ["type": "photo", "image": "media:photo"]])
+    set(attachments: ["solution": ["isFile": false, "image": "media:photo"]])
     expect(!hasDraft())
     handle("close")
     expectCall("ui.done", count: 1)
@@ -466,7 +517,7 @@ test "an attachment needs an answer even when other options are filled" {
     handle("addOption")
     handle("addOption")
     expect(state("button").enabled)
-    set(attachments: ["opt_4": ["type": "sticker", "image": "media:sticker"]])
+    set(attachments: ["opt_4": ["isSticker": true, "image": "media:sticker"]])
     handle("change", args: ["attachments"])
     expect(!state("button").enabled)
     handle("fieldInput", args: ["opt_4", "  ", []])
@@ -483,11 +534,11 @@ test "an attachment needs an answer even when other options are filled" {
 }
 
 test "removing the attachment makes the blank row optional again" {
-    set(attachments: ["opt_2": ["type": "other", "image": "media:photo"]])
+    set(attachments: ["opt_2": ["isFile": false, "image": "media:photo"]])
     handle("fieldInput", args: ["question", "When?", []])
     handle("fieldInput", args: ["opt_1", "Today", []])
     expect(!canSubmit())
-    set(attachments: ["description": ["type": "file"]])
+    set(attachments: ["description": ["isFile": true]])
     handle("change", args: ["attachments"])
     expect(state("button").enabled)
     handle("returnPressed")
@@ -498,7 +549,7 @@ test "adding a single answer with an attachment still works" {
     scenario("addOption")
     handle("appear")
     expect(element("opt_1").exists)
-    set(attachments: ["opt_1": ["type": "sticker", "image": "media:sticker"]])
+    set(attachments: ["opt_1": ["isSticker": true, "image": "media:sticker"]])
     type("opt_1", "Maybe")
     expect(state("button").enabled)
     handle("returnPressed")
@@ -511,7 +562,7 @@ test "a late rewrite cannot send media added after the poll was submitted" {
     handle("fieldInput", args: ["opt_1", "Park", []])
     handle("fieldInput", args: ["opt_2", "Lake", []])
     handle("primary")
-    set(attachments: ["opt_1": ["type": "other", "image": "media:opt_1_1", "isLocation": true, "uploading": false]])
+    set(attachments: ["opt_1": ["isFile": false, "image": "media:opt_1_1", "isLocation": true, "uploading": false]])
     handle("change", args: ["attachments"])
     handle("rewriteFinished", args: [nil])
     expectCall("messages.sendPoll", count: 0)
@@ -544,10 +595,22 @@ test "changing the correct answer invalidates a pending quiz rewrite" {
     expect(state("options")[1].selected)
 }
 
+test "a sticker takes precedence over video and a video needs no file preview" {
+    expect(previewType(["isFile": true, "isSticker": true, "isVideo": true, "image": ""]) == "sticker")
+    expect(previewType(["isFile": true, "isVideo": true, "hasFilePreview": false]) == "video")
+}
+
+test "a file without a preview falls back to the attachment button" {
+    expect(previewType(["isFile": true, "hasFilePreview": true]) == "file")
+    expect(previewType(["isFile": true, "hasFilePreview": false]) == "icon")
+    expect(previewType(["hasThumbnail": true]) == "thumb")
+    expect(previewType([:]) == "icon")
+}
+
 test "poll attachment labels distinguish a location from a photo before and after loading" {
-    expect(previewLabel(previewType(["type": "other", "isLocation": true, "hasThumbnail": false])) == "Location")
-    expect(previewLabel(previewType(["type": "other", "isLocation": true, "hasThumbnail": true])) == "Location")
-    expect(previewLabel(previewType(["type": "other", "isLocation": false, "hasThumbnail": true])) == "Photo")
+    expect(previewLabel(previewType(["isFile": false, "isLocation": true, "hasThumbnail": false])) == "Location")
+    expect(previewLabel(previewType(["isFile": false, "isLocation": true, "hasThumbnail": true])) == "Location")
+    expect(previewLabel(previewType(["isFile": false, "isLocation": false, "hasThumbnail": true])) == "Photo")
 }
 
 test "the buttons beside a poll field say what they do and for which field" {

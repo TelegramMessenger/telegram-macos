@@ -79,4 +79,4 @@ ListPage(items: rows(), query: $query, match: searched, placeholder: l10n("Searc
     slot row(x) {
         Surface(role: searchField.marksResult(mark, query, x.id) ? "selection" : "plain") { ListRow(item: x) }
     }
-}
+}.onChange(of: query) { mark = nil }

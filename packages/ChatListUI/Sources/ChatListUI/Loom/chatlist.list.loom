@@ -316,6 +316,37 @@ component MeasuredTopicPreview(chat, active, fade, animated, reveal) {
     }
 }
 
+component DenseTopicLine(chat, active, spans, index) {
+    let height = ceil(text.size("0", 13)[1])
+    let above = index == 0 ? 3 : 0
+    ZStack(alignment: .topLeading) {
+        ChatListRichText(spans: spans, role: topicRole(chat, active), active: active, smooth: smoothText).lineLimit(2)
+            .frame(maxWidth: chat.chipsWidth).offset(y: above - index * height).accessibility(role: "none")
+    }.frame(height: height + above, alignment: .topLeading).clip().margin(top: index * tokens.chatRowTopicPitch - above)
+}
+
+component DenseTopics(chat, active) {
+    let block = chat.chipsBlockPlate
+    ZStack(alignment: .topLeading) {
+        if block != nil && !active {
+            let lines = map(block.lines, line => line[0] == 0 ? line : [tokens.chatRowTopicPitch, line[1], line[2]])
+            let last = lines[count(lines) - 1]
+            ChatListTopicChip(lines: lines, width: block.width, height: last[0] + last[2]).flipsForRightToLeft()
+                .margin(leading: -5, top: -3).id("topic-plate-" + chat.id)
+        }
+        DenseTopicLine(chat: chat, active: active, spans: active || !(chat.chipsBlock ?? false) ? chat.chipsActive ?? chat.chips : chat.chips, index: 0)
+        DenseTopicLine(chat: chat, active: active, spans: active ? chat.chipsActive ?? chat.chips : chat.chips, index: 1)
+        if count(chat.chipsMore) > 0 {
+            ChatListRichText(spans: active ? chat.chipsMoreActive : chat.chipsMore, role: .topicsCompact, active: active, smooth: smoothText)
+                .lineLimit(1).textAlign(.natural).frame(maxWidth: chat.chipsMoreWidth).margin(leading: chat.chipsMoreX).accessibility(role: "none")
+        }
+        if block != nil {
+            HitArea(width: block.width, height: block.hitHeight + 2).margin(leading: -5, top: -3)
+                .onTap { emit("topic", chat.id) }.onLongPress {}.id("topic-preview-" + chat.id).accessibility(role: "none")
+        }
+    }
+}
+
 component ChatPreview(chat, active, topicsActive, hasTags, sender, hasSender = false) {
     if chat.typing != "" {
         let kind = chat.activity.kind ?? 1
@@ -652,7 +683,8 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                                 if denseTopics {
                                     HStack(spacing: 6, alignment: .top) {
                                         ZStack(alignment: .topLeading) {
-                                            if chat.chipsBlockPlate == nil { ChatPreview(chat: chat, active: active, topicsActive: topicsActive && active, hasTags: false, sender: []) }
+                                            if tokens.chatRowTopicPitch != nil { DenseTopics(chat: chat, active: topicsActive && active) }
+                                            else if chat.chipsBlockPlate == nil { ChatPreview(chat: chat, active: active, topicsActive: topicsActive && active, hasTags: false, sender: []) }
                                         }.grow()
                                         if showBadges { ChatBadges(chat: chat, active: active, unread: unread, dense: true).priority(1) }
                                     }.frame(height: 40).fillWidth()
@@ -699,7 +731,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                             for tag in slice(chat.tagLayout == nil ? chat.tags : fittingTags(chat.tags, chat.tagLayout), 0, 8) { ChatTag(tag: tag, active: active) }
                         }.margin(leading: textLeading, top: rowHeight - 20).offset(x: foldingShift(side)).opacity(1 - fold)
                     }
-                    if denseTopics && chat.chipsBlockPlate != nil {
+                    if denseTopics && chat.chipsBlockPlate != nil && tokens.chatRowTopicPitch == nil {
                         ZStack(alignment: .topLeading) {
                             MeasuredTopicPreview(chat: chat, active: topicsActive && active, fade: 1 - fold, animated: false, reveal: "")
                         }.offset(x: textLeading - chat.inset, y: denseTopicsTop(rowHeight) - 27).fillWidth().fillHeight()

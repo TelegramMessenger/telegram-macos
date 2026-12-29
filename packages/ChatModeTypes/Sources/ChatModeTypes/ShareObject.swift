@@ -85,5 +85,5 @@ open class ShareObject {
 open class ShareChatPicker: ShareObject {
     public override var hasFolders: Bool { false }
     public override var hasCaptionView: Bool { false }
-    public override var blockCaptionView: Bool { true }
+    open override var blockCaptionView: Bool { true }
 }

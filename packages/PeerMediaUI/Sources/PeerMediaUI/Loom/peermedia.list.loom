@@ -31,6 +31,10 @@ state window = nil
 state menuRow = ""
 state menuLink = ""
 
+func listSelecting() = data.selected != nil || data.selecting == true
+func listSelected(row) = data.selected != nil ? data.selected[row.id] == true : row.selected == true
+func listTinted() = data.tinted ?? (data.colors != nil)
+
 func searchText() = data.query ?? data.search[0]
 func query() = searchText() ?? (data.mode == "search" ? "search" : "")
 
@@ -54,7 +58,11 @@ on loadMore(id) {
 }
 
 on audioNotQueued(id) { ui.publish(["action": "startAudio", "id": id]) }
-on rowMenu(action) { ui.publish(["action": "messageAction", "id": menuRow, "choice": action]) }
+on rowMenu(action) {
+    if mediaMessageCommand(action, false) || action == "select" || action == "save" || action == "finder" {
+        ui.publish(["action": "messageAction", "id": menuRow, "choice": action])
+    }
+}
 on linkMenu(action) { if action == "copy" { ui.copy(menuLink) } }
 
 func cardFill() = data.colors.background ?? "card"
@@ -116,6 +124,7 @@ func unsent(row) = row.uploadFlags == data.unsentFlag
 
 func menuItems(row) {
     let save = canSave(row)
+    let removable = mediaCanDelete(row)
     return filter([
         save ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
         save && row.complete ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
@@ -123,8 +132,8 @@ func menuItems(row) {
         ["title": l10n("Message.Context.Select"), "id": "select", "icon": "menu_select_messages"],
         row.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
         ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
-        row.canDelete ? ["separator": true] : nil,
-        row.canDelete ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
+        removable ? ["separator": true] : nil,
+        removable ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
     ], item => item != nil)
 }
 
@@ -149,7 +158,7 @@ component MediaThumb(row) {
             if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
                 VoiceStatusDisc(state: row.status == "fetching" ? "fetching" : (row.status == "local" ? (audio.id == row.id && audio.playing ? "icon" : "play") : "remote"),
                     progress: row.progress, offset: row.status == "local" ? [1, 0] : [0, 0],
-                    ink: row.instantVideo ? "#ffffff" : voiceInk(), fill: row.instantVideo ? data.instantBackground : voiceFill(), tinted: data.tinted == true)
+                    ink: row.instantVideo ? "#ffffff" : voiceInk(), fill: row.instantVideo ? data.instantBackground : voiceFill(), tinted: listTinted())
             }
             if audio.id == row.id && audio.playing {
                 Spacer().frame(width: 0, height: 0).id("playing_\(row.id)")
@@ -158,7 +167,7 @@ component MediaThumb(row) {
             PlayingBars(playing: audio.playing).id("playing_\(row.id)")
         }
     }.frame(width: 40, height: 40).id("thumb_\(row.id)").onTap {
-        if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
+        if listSelecting() { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
         else {
             if row.kind == "file" { pressFile(row) }
             if row.kind == "music" { media.playOrPause(row.id) }
@@ -174,13 +183,13 @@ component FileText(row) {
         if row.status == "local" && row.complete && canSave(row) {
             TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link")
                 .lineLimit(1).margin(top: fileCaptionTop()).id("finder_\(row.id)").onTap {
-                    if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
+                    if listSelecting() { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
                     else { ui.publish(["action": "messageAction", "id": row.id, "choice": "finder"]) }
                 }
         } else {
             HStack(spacing: row.status == "" ? 0 : 2, alignment: .top) {
                 if row.status != "" && row.status != "local" {
-                    PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: accentInk(), tinted: data.tinted == true).margin(top: 25).id("fileAction_" + row.id)
+                    PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: accentInk(), tinted: listTinted()).margin(top: 25).id("fileAction_" + row.id)
                 }
                 TintedLabel(text: row.subtitle, font: 12.5, ink: secondaryInk())
                     .lineLimit(1).margin(top: fileCaptionTop())
@@ -233,7 +242,8 @@ func listMonth(items, top, index) {
 }
 
 func listRows(raw) {
-    let rows = mediaIndex[first(raw).id] == nil ? raw : reduce(mediaMonths(raw, mediaIndex), [], (result, items, i) => result + listMonth(items, i == 0, mediaIndex))
+    let index = data.index ?? mediaIndex
+    let rows = index[first(raw).id] == nil ? raw : reduce(mediaMonths(raw, index), [], (result, items, i) => result + listMonth(items, i == 0, index))
     return profileMediaList == 1 && any(rows, row => row.kind == "link" && row.postedAt != nil) ? linkDirectory(rows) : rows
 }
 
@@ -253,7 +263,7 @@ func leadsToMessage(row) = row.kind == "link" && first(row.links) == nil && !row
 func openSharedLink(row, tapped) {
     let link = tapped ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)
     let preview = tapped == nil || count(row.links) == 1 || matchesPage(link, row.pageURL)
-    if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
+    if listSelecting() { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
     else if row.instant && preview { ui.publish(["action": "instant", "id": row.id]) }
     else if link.webURL != nil { navigate.link(link.webURL) }
     else { ui.publish(link != nil ? ["action": "openLink", "id": row.id, "url": link.url] : ["action": "messageAction", "id": row.id, "choice": "goto"]) }
@@ -272,8 +282,8 @@ func pressVoice(row) {
 }
 
 component LinkPreviewText(row, spans) {
-    TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3).selectable(!data.selecting && !row.copyProtected).onLink {
-        if !data.selecting { ui.publish(["action": "openLink", "id": row.id, "url": previewTarget(row, url)]) }
+    TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3).selectable(!listSelecting() && !row.copyProtected).onLink {
+        if !listSelecting() { ui.publish(["action": "openLink", "id": row.id, "url": previewTarget(row, url)]) }
     }
 }
 
@@ -283,12 +293,12 @@ component MediaText(row) {
             let spans = row.directory ? [] : row.spans ?? previewSpans(row, linkInk())
             if leadsToMessage(row) && !row.directory { TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3) } else if row.directory {
                 if row.headline != "" { TintedLabel(text: row.headline, font: 14, ink: "text", weight: "semibold").lineLimit(1).frame(height: 19) }
-                if row.snippet != "" { TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!data.selecting && !row.copyProtected).id("snippet_" + row.id) }
+                if row.snippet != "" { TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!listSelecting() && !row.copyProtected).id("snippet_" + row.id) }
             } else if count(spans) > 0 && row.copyProtected {
                 LinkPreviewText(row: row, spans: spans).onMenu { menuRow = row.id; ui.menu("rowMenu", menuItems(row)) }
             } else if count(spans) > 0 { LinkPreviewText(row: row, spans: spans) }
             ZStack(alignment: .topLeading) {
-                if row.instant { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: data.tinted == true).margin(top: 6).id("instant_" + row.id) }
+                if row.instant { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: listTinted()).margin(top: 6).id("instant_" + row.id) }
                 VStack(spacing: 0, alignment: .leading) {
                     for link in row.links key link.id {
                         TintedLabel(text: row.directory ? link.label ?? link.url : link.url, font: row.directory ? 14 : 13, ink: row.directory ? "accent" : linkInk()).lineLimit(1).truncation(.middle).id("link_\(row.id)_\(link.id)")
@@ -333,29 +343,29 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
         HStack(alignment: .top, spacing: 10) {
             MediaThumb(row: row)
             MediaText(row: row)
-        }.padding(leading: data.selecting ? 50 : 14, trailing: 14, top: 12, bottom: 12).fillWidth()
-        if data.selecting {
+        }.padding(leading: listSelecting() ? 50 : 14, trailing: 14, top: 12, bottom: 12).fillWidth()
+        if listSelecting() {
             HStack {
-                MediaSelection(selected: row.selected)
+                MediaSelection(selected: listSelected(row))
                 Spacer()
             }.padding(leading: 14).fillHeight()
         }
         if rowBorder(row.position, data.plain == true, row.hasNext) {
             if row.kind == "file" {
-                ColorFill(color: borderInk()) {}.frame(height: data.hairline).margin(leading: data.selecting ? 100 : 64).fillWidth()
+                ColorFill(color: borderInk()) {}.frame(height: data.hairline).margin(leading: listSelecting() ? 100 : 64).fillWidth()
             } else {
-                ColorFill(color: borderInk()) {}.frame(height: data.hairline).padding(leading: data.selecting ? 100 : 64).fillWidth()
+                ColorFill(color: borderInk()) {}.frame(height: data.hairline).padding(leading: listSelecting() ? 100 : 64).fillWidth()
             }
         }
         if row.kind == "file" && row.status == "fetching" {
             HStack(spacing: 0) {
                 RoundedFill(color: accentInk(), radius: 2) {}.frame(width: "\(row.progress * 100)%", height: 4).animation(duration: 0.2, curve: "linear")
                 Spacer()
-            }.padding(leading: data.selecting ? 100 : 64, trailing: 14).fillWidth()
+            }.padding(leading: listSelecting() ? 100 : 64, trailing: 14).fillWidth()
         }
     }
         .clip().id(row.id).onTap {
-        if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
+        if listSelecting() { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
         else {
             if row.kind == "file" { pressFile(row) }
             if row.kind == "music" { media.playOrPause(row.id) }
@@ -368,14 +378,14 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
     }
 }
 
-component MediaRow(row, announceAudio = row.kind != "link" && !data.selecting && row.title != "") {
+component MediaRow(row, announceAudio = row.kind != "link" && !listSelecting() && row.title != "") {
     if row.directory {
         VStack(spacing: 0, alignment: .leading) {
             if row.day != "" {
                 TintedLabel(text: row.day, font: 14, ink: "text", weight: "semibold").lineLimit(1).padding(leading: 15).frame(height: 39).id("day_" + row.id)
             }
             HStack(spacing: 13, alignment: .top) {
-                if data.selecting { MediaSelection(selected: row.selected) }
+                if listSelecting() { MediaSelection(selected: listSelected(row)) }
                 ProfileLinkTile(initial: row.letter, thumbnail: row.thumb).id("thumb_" + row.id)
                 MediaText(row: row)
             }.padding(leading: 15, trailing: 15, top: 7, bottom: 6).fillWidth().id(row.id)
@@ -385,11 +395,11 @@ component MediaRow(row, announceAudio = row.kind != "link" && !data.selecting &&
     } else if row.kind == "file" {
         MediaRowBody(row: row)
             .accessibility(row.title, role: "button", value: row.subtitle)
-            .accessibilityAction(row.status == "local" && row.complete && canSave(row) && !data.selecting ? l10n("Context.ShowInFinder") : "") {
-                if row.status == "local" && row.complete && canSave(row) && !data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "finder"]) }
+            .accessibilityAction(row.status == "local" && row.complete && canSave(row) && !listSelecting() ? l10n("Context.ShowInFinder") : "") {
+                if row.status == "local" && row.complete && canSave(row) && !listSelecting() { ui.publish(["action": "messageAction", "id": row.id, "choice": "finder"]) }
             }
             .onAccessibilityPress {
-                if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
+                if listSelecting() { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
                 else { pressFile(row) }
             }
     } else {
@@ -419,7 +429,7 @@ ScrollView {
         List(spacing: 0) {
             for row in listRows(data.rows) key row.id {
                 if row.kind == "date" {
-                    MediaMonthHeader(text: sectionTitle(row), ink: sectionInk(), fill: data.tinted == true ? "clear" : "background@0.8", tinted: data.tinted == true, language: data.locale ?? appLocale.language ?? "").id(row.id).sticky("fixed")
+                    MediaMonthHeader(text: sectionTitle(row), ink: sectionInk(), fill: listTinted() ? "clear" : "background@0.8", tinted: listTinted(), language: data.locale ?? appLocale.language ?? "").id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Surface(role: "plain") {}.frame(height: 1).fillWidth().id(row.id) }
                     else {
@@ -436,7 +446,7 @@ ScrollView {
             SkeletonRows()
         } else {
             if data.ready {
-                ColorFill(color: data.tinted == true ? "clear" : "background") {
+                ColorFill(color: listTinted() ? "clear" : "background") {
                     Icon(name: data.emptyIcon).frame(width: data.emptyWidth, height: data.emptyHeight).offset(y: -data.emptyHeight / 2)
                     TintedLabel(text: emptyText(data.kind), font: 15, ink: secondaryInk()).textAlign(.center).padding(h: 30)
                     .offset(y: 25)

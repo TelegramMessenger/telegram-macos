@@ -6,7 +6,6 @@ public struct VideoRecorderPreviewCommand {
     public let trimRange: Range<Double>?
     public let seekTo: Double
     public let play: Bool
-    public init(trimRange: Range<Double>?, seekTo: Double, play: Bool) { (self.trimRange, self.seekTo, self.play) = (trimRange, seekTo, play) }
 }
 
 public enum VideoRecordingStatus<Thumbnail: AnyObject>: ValueEquatable {

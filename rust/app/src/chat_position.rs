@@ -1,17 +1,16 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
 use telegram_chat_position::{
-    AdapterRequest, Anchor, ChangeLocation, Decision, DecisionAnchor, EdgeClamp, FocusRect,
-    HighlightCommand, HighlightKind, HighlightRequest, HighlightStart, HistoryOrder, HistoryRef,
-    HoldKind, HoldRelease, InsertPoint, InstantReason, Intent, IntentId, IntentKind, Jump,
-    JumpPlacement, JumpTarget, Line, Lines, ModeKind, ModeSummary, Motion, MotionCurve,
-    MotionPolicy, NavigationCommand, NavigationEnd, NavigationEndReason, NavigationRetarget,
-    NavigationStart, NavigationStyle, Opening, OpeningPlacement, PageDirection, PinFollow,
-    PinTarget, PixelScale, Placement, PlacementFrame, PositionConfiguration, PositionEngine,
-    PositionEvent, PositionTime, PositionTransaction, PresentedPoint, RowFlags, RowGeometry,
-    RowHit, RowKey, RowOp, RowSpec, ScreenAnchor, Snapshot, TargetResolution, TimerKind,
-    TimerRequest, ToNewest, ToNewestReason, TransactionAnimation, TransactionCause, UserInputKind,
-    WindowEdges, WindowTarget,
+    AdapterRequest, Anchor, ChangeLocation, Decision, DecisionAnchor, FocusRect, HighlightCommand,
+    HighlightKind, HighlightRequest, HighlightStart, HistoryOrder, HistoryRef, HoldKind,
+    HoldRelease, InsertPoint, InstantReason, Intent, IntentId, IntentKind, Jump, JumpPlacement,
+    JumpTarget, Lines, ModeKind, ModeSummary, Motion, MotionCurve, MotionPolicy, NavigationCommand,
+    NavigationEnd, NavigationEndReason, NavigationRetarget, NavigationStart, NavigationStyle,
+    Opening, OpeningPlacement, PageDirection, PinFollow, PixelScale, Placement,
+    PositionConfiguration, PositionEngine, PositionEvent, PositionTime, PositionTransaction,
+    PresentedPoint, RowFlags, RowHit, RowKey, RowOp, RowSpec, ScreenAnchor, Snapshot,
+    TargetResolution, TimerKind, TimerRequest, ToNewest, ToNewestReason, TransactionAnimation,
+    TransactionCause, UserInputKind, WindowEdges, WindowTarget,
 };
 
 const MAX_ITEMS: usize = 1 << 22;
@@ -510,57 +509,6 @@ impl<'a> Reader<'a> {
             _ => None,
         }
     }
-
-    fn anchor(&mut self) -> Option<Anchor> {
-        let key = RowKey::new(self.i64()?);
-        let point_px = self.i64()?;
-        let line = match self.u64()? {
-            0 => Line::Top,
-            1 => Line::Mid,
-            2 => Line::Bottom,
-            _ => return None,
-        };
-        let distance_px = self.i64()?;
-        Some(Anchor::new(key, point_px, line, distance_px))
-    }
-
-    fn placement(&mut self) -> Option<Placement> {
-        match self.u64()? {
-            0 => Some(Placement::NewestEdge),
-            1 => Some(Placement::OldestEdge),
-            2 => Some(Placement::Top {
-                key: RowKey::new(self.i64()?),
-                gap_px: self.i64()?,
-            }),
-            3 => Some(Placement::Bottom {
-                key: RowKey::new(self.i64()?),
-                gap_px: self.i64()?,
-            }),
-            4 => Some(Placement::Center(RowKey::new(self.i64()?))),
-            5 => Some(Placement::Rect(
-                RowKey::new(self.i64()?),
-                self.focus_rect()?,
-            )),
-            6 => Some(Placement::MinimalVisible(RowKey::new(self.i64()?))),
-            7 => Some(Placement::Keep(RowKey::new(self.i64()?))),
-            _ => None,
-        }
-    }
-
-    fn placement_frame(&mut self) -> Option<PlacementFrame> {
-        let lines = self.lines()?;
-        let offset_px = self.i64()?;
-        let bottom_slack_px = self.i64()?;
-        let pin = PinTarget::new(self.i64()?);
-        let scan_limit = usize::try_from(self.u64()?).ok()?;
-        Some(PlacementFrame::new(
-            lines,
-            offset_px,
-            bottom_slack_px,
-            pin,
-            scan_limit,
-        ))
-    }
 }
 
 fn push_curve(out: &mut Vec<u64>, curve: MotionCurve) {
@@ -985,30 +933,6 @@ fn flush_overflow(overflow: &mut Vec<u64>, output: &mut [u8]) -> bool {
     true
 }
 
-fn write_hit(chunks: &mut [[u8; 8]], hit: Option<RowHit>) -> bool {
-    if chunks.len() != 7 {
-        return false;
-    }
-    let Some(hit) = hit else {
-        chunks[0] = 0u64.to_ne_bytes();
-        return true;
-    };
-    let packed = (hit.order().minor as u32 as u64) | ((hit.flags().raw_value() as u64) << 32);
-    let words = [
-        1u64,
-        hit.key().raw() as u64,
-        hit.index() as u64,
-        hit.top_px() as u64,
-        hit.height_px() as u64,
-        hit.order().major as u64,
-        packed,
-    ];
-    for (place, word) in chunks.iter_mut().zip(words) {
-        *place = word.to_ne_bytes();
-    }
-    true
-}
-
 fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     keep(
         |_| 0,
@@ -1253,504 +1177,26 @@ fn engine_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     }
 }
 
-fn geometry(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || {
-            let mut reader = Reader::new(input)?;
-            match reader.u64()? {
-                0 => {
-                    let capacity = usize::try_from(reader.u64()?).ok()?;
-                    if !reader.is_empty() || capacity > MAX_ITEMS {
-                        return None;
-                    }
-                    Some(Mutex::new(RowGeometry::with_capacity(capacity)))
-                }
-                1 => {
-                    if !reader.is_empty() {
-                        return None;
-                    }
-                    let kept = find::<Mutex<RowGeometry>>(id)?;
-                    let cloned = kept.lock().ok()?.clone();
-                    Some(Mutex::new(cloned))
-                }
-                2 => {
-                    if !reader.is_empty() {
-                        return None;
-                    }
-                    let kept = find::<Mutex<EngineBox>>(id)?;
-                    let cloned = kept.lock().ok()?.engine.geometry().clone();
-                    Some(Mutex::new(cloned))
-                }
-                _ => None,
-            }
-        },
+fn map_location(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let Some(mut reader) = Reader::new(input) else {
+        return false;
+    };
+    let (Some(location), Some(point), Some(old_height), Some(new_height)) =
+        (reader.location(), reader.i64(), reader.i64(), reader.i64())
+    else {
+        return false;
+    };
+    if !reader.is_empty() {
+        return false;
+    }
+    write_words(
+        output,
+        &[location.map(point, old_height, new_height) as u64],
     )
-}
-
-fn geom_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(mut reader) = Reader::new(input) else {
-        return false;
-    };
-    let Some(op) = reader.u64() else {
-        return false;
-    };
-    if op == 20 {
-        let Some(location) = reader.location() else {
-            return false;
-        };
-        let (Some(point), Some(old_h), Some(new_h)) = (reader.i64(), reader.i64(), reader.i64())
-        else {
-            return false;
-        };
-        if !reader.is_empty() {
-            return false;
-        }
-        return write_words(output, &[location.map(point, old_h, new_h) as u64]);
-    }
-    if op == 21 {
-        let Some(location) = reader.location() else {
-            return false;
-        };
-        let (Some(member_off), Some(point), Some(run_h), Some(new_h)) =
-            (reader.i64(), reader.i64(), reader.i64(), reader.i64())
-        else {
-            return false;
-        };
-        if !reader.is_empty() {
-            return false;
-        }
-        return write_words(
-            output,
-            &[location.map_into_regroup(member_off, point, run_h, new_h) as u64],
-        );
-    }
-    let Some(kept) = find::<Mutex<RowGeometry>>(id) else {
-        return false;
-    };
-    let Ok(geometry) = kept.lock() else {
-        return false;
-    };
-    let (chunks, []) = output.as_chunks_mut::<8>() else {
-        return false;
-    };
-    match op {
-        0 => {
-            if !reader.is_empty() {
-                return false;
-            }
-            write_words(
-                output,
-                &[geometry.count() as u64, geometry.total_px() as u64],
-            )
-        }
-        1 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            write_words(output, &[u64::from(geometry.contains(RowKey::new(key)))])
-        }
-        2 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            write_hit(chunks, geometry.hit(RowKey::new(key)))
-        }
-        3 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            match geometry.top_px(RowKey::new(key)) {
-                Some(v) => write_words(output, &[1, v as u64]),
-                None => write_words(output, &[0, 0]),
-            }
-        }
-        4 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            match geometry.height_px(RowKey::new(key)) {
-                Some(v) => write_words(output, &[1, v as u64]),
-                None => write_words(output, &[0, 0]),
-            }
-        }
-        5 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            match geometry.order(RowKey::new(key)) {
-                Some(order) => {
-                    write_words(output, &[1, order.major as u64, order.minor as i64 as u64])
-                }
-                None => write_words(output, &[0, 0, 0]),
-            }
-        }
-        6 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            match geometry.index(RowKey::new(key)) {
-                Some(i) => write_words(output, &[1, i as u64]),
-                None => write_words(output, &[0, 0]),
-            }
-        }
-        7 => {
-            let Some(y) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            write_hit(chunks, geometry.row_at(y))
-        }
-        8 => {
-            if !reader.is_empty() {
-                return false;
-            }
-            write_hit(chunks, geometry.first())
-        }
-        9 => {
-            if !reader.is_empty() {
-                return false;
-            }
-            write_hit(chunks, geometry.last())
-        }
-        10 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let probe = RowHit::new(
-                RowKey::new(key),
-                0,
-                0,
-                0,
-                RowFlags::EMPTY,
-                HistoryOrder::default(),
-            );
-            write_hit(chunks, geometry.next(&probe))
-        }
-        11 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let probe = RowHit::new(
-                RowKey::new(key),
-                0,
-                0,
-                0,
-                RowFlags::EMPTY,
-                HistoryOrder::default(),
-            );
-            write_hit(chunks, geometry.previous(&probe))
-        }
-        12 => {
-            let (Some(y), Some(limit_raw)) = (reader.i64(), reader.i64()) else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let limit = usize::try_from(limit_raw).unwrap_or(0);
-            write_hit(chunks, geometry.first_reading_anchor(y, limit))
-        }
-        13 => {
-            let Some(limit_raw) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let limit = usize::try_from(limit_raw).unwrap_or(0);
-            write_hit(chunks, geometry.last_pin_target(limit))
-        }
-        14 => {
-            let (Some(major), Some(minor_raw)) = (reader.i64(), reader.i64()) else {
-                return false;
-            };
-            let Ok(minor) = i32::try_from(minor_raw) else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            write_hit(
-                chunks,
-                geometry.lower_bound(HistoryOrder::new(major, minor)),
-            )
-        }
-        15 => {
-            let Some(frame) = reader.placement_frame() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let range = geometry.scroll_range(frame);
-            write_words(output, &[*range.start() as u64, *range.end() as u64])
-        }
-        16 => {
-            let Some(frame) = reader.placement_frame() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            write_words(output, &[geometry.pin_offset(frame) as u64])
-        }
-        17 => {
-            let (Some(anchor), Some(lines)) = (reader.anchor(), reader.lines()) else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            match geometry.solve(anchor, lines) {
-                Some(offset) => write_words(output, &[1, offset as u64]),
-                None => write_words(output, &[0, 0]),
-            }
-        }
-        18 => {
-            let (Some(anchor), Some(offset), Some(lines)) =
-                (reader.anchor(), reader.i64(), reader.lines())
-            else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let rebased = geometry.rebase(anchor, offset, lines);
-            write_words(
-                output,
-                &[
-                    rebased.key.raw() as u64,
-                    rebased.point_px as u64,
-                    rebased.line as u64,
-                    rebased.distance_px as u64,
-                ],
-            )
-        }
-        19 => {
-            let (Some(placement), Some(frame)) = (reader.placement(), reader.placement_frame())
-            else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            match geometry.place(placement, frame) {
-                None => write_words(output, &[0, 0, 0, 0, 0, 0, 0, 0]),
-                Some(result) => {
-                    let (has_landing, key, point, line, dist) = match result.landing {
-                        None => (0u64, 0u64, 0u64, 0u64, 0u64),
-                        Some(a) => (
-                            1,
-                            a.key.raw() as u64,
-                            a.point_px as u64,
-                            a.line as u64,
-                            a.distance_px as u64,
-                        ),
-                    };
-                    let clamp = match result.clamp {
-                        None => 0u64,
-                        Some(EdgeClamp::Newest) => 1,
-                        Some(EdgeClamp::Oldest) => 2,
-                    };
-                    write_words(
-                        output,
-                        &[
-                            1,
-                            result.offset_px as u64,
-                            has_landing,
-                            key,
-                            point,
-                            line,
-                            dist,
-                            clamp,
-                        ],
-                    )
-                }
-            }
-        }
-        _ => false,
-    }
-}
-
-fn geom_mutate(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(mut reader) = Reader::new(input) else {
-        return false;
-    };
-    let Some(op) = reader.u64() else {
-        return false;
-    };
-    let Some(kept) = find::<Mutex<RowGeometry>>(id) else {
-        return false;
-    };
-    let Ok(mut geometry) = kept.lock() else {
-        return false;
-    };
-    match op {
-        0 => {
-            let Some(raw_at) = reader.i64() else {
-                return false;
-            };
-            let Some(rows) = reader.row_specs() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let at =
-                isize::try_from(raw_at).unwrap_or(if raw_at < 0 { isize::MIN } else { isize::MAX });
-            let (chunks, []) = output.as_chunks_mut::<8>() else {
-                return false;
-            };
-            if chunks.len() == 1 {
-                let inserted = geometry.insert(&rows, at);
-                chunks[0] = (inserted as u64).to_ne_bytes();
-                return true;
-            }
-            if chunks.len() != 1 + rows.len() {
-                return false;
-            }
-            let mut accepted = Vec::with_capacity(rows.len());
-            let inserted =
-                geometry.insert_with(&rows, at, |spec| accepted.push(spec.key.raw() as u64));
-            chunks[0] = (inserted as u64).to_ne_bytes();
-            for (place, key) in chunks[1..1 + accepted.len()].iter_mut().zip(accepted) {
-                *place = key.to_ne_bytes();
-            }
-            true
-        }
-        1 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let (chunks, []) = output.as_chunks_mut::<8>() else {
-                return false;
-            };
-            write_hit(chunks, geometry.remove(RowKey::new(key)))
-        }
-        2 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() || !output.is_empty() {
-                return false;
-            }
-            geometry.remove_single(RowKey::new(key));
-            true
-        }
-        3 => {
-            let (Some(lower_raw), Some(upper_raw)) = (reader.i64(), reader.i64()) else {
-                return false;
-            };
-            if !reader.is_empty() || !output.is_empty() {
-                return false;
-            }
-            let clamp_isize =
-                |v: i64| isize::try_from(v).unwrap_or(if v < 0 { isize::MIN } else { isize::MAX });
-            geometry.remove_range(clamp_isize(lower_raw)..clamp_isize(upper_raw));
-            true
-        }
-        4 => {
-            let (Some(key), Some(height)) = (reader.i64(), reader.i64()) else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            match geometry.replace_height(RowKey::new(key), height) {
-                Some((old, new)) => write_words(output, &[1, old as u64, new as u64]),
-                None => write_words(output, &[0, 0, 0]),
-            }
-        }
-        5 => {
-            let (Some(key), Some(flags_raw)) = (reader.i64(), reader.u64()) else {
-                return false;
-            };
-            let Ok(flags) = u8::try_from(flags_raw) else {
-                return false;
-            };
-            if !reader.is_empty() || !output.is_empty() {
-                return false;
-            }
-            geometry.set_flags(RowKey::new(key), RowFlags::from_raw(flags));
-            true
-        }
-        6 => {
-            let (Some(key), Some(to)) = (reader.i64(), reader.i64()) else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            write_words(
-                output,
-                &[u64::from(
-                    geometry.rename(RowKey::new(key), RowKey::new(to)),
-                )],
-            )
-        }
-        7 => {
-            let Some(rows) = reader.row_specs() else {
-                return false;
-            };
-            if !reader.is_empty() || !output.is_empty() {
-                return false;
-            }
-            geometry.replace_all(&rows);
-            true
-        }
-        8 => {
-            let (Some(from_raw), Some(to_raw)) = (reader.i64(), reader.i64()) else {
-                return false;
-            };
-            let (Some(from), Some(to)) = (
-                PixelScale::try_from_factor(from_raw),
-                PixelScale::try_from_factor(to_raw),
-            ) else {
-                return false;
-            };
-            if !reader.is_empty() || !output.is_empty() {
-                return false;
-            }
-            geometry.rescale(from, to);
-            true
-        }
-        _ => false,
-    }
 }
 
 loom_bridge::border! {
     answer telegram_chat_position_open = open;
-    answer telegram_chat_position_geometry = geometry;
 }
 
 loom_bridge::border! {
@@ -1758,8 +1204,7 @@ loom_bridge::border! {
     fill telegram_chat_position_handle = handle;
     fill telegram_chat_position_take = take;
     fill telegram_chat_position_engine_query = engine_query;
-    fill telegram_chat_position_geom_query = geom_query;
-    fill telegram_chat_position_geom_mutate = geom_mutate;
+    fill telegram_chat_position_map_location = map_location;
 }
 
 #[cfg(test)]
@@ -1824,16 +1269,14 @@ mod tests {
         assert!(take(id, &[], &mut vec![0u8; needed * 8]));
         assert!(!take(id, &[], &mut vec![0u8; needed * 8]));
 
-        assert!(kept(geometry(0, &bytes(&[0, MAX_ITEMS as u64 + 1]))).is_none());
-        assert!(kept(geometry(u64::MAX, &bytes(&[1]))).is_none());
-        let gid = kept(geometry(0, &bytes(&[0, 16]))).unwrap();
-        assert!(!geom_query(gid, &bytes(&[99]), &mut out[..8]));
-        assert!(!geom_mutate(gid, &bytes(&[99]), &mut []));
-        assert!(!geom_mutate(gid, &bytes(&[0, 0, 100]), &mut out[..8]));
+        assert!(!map_location(0, &bytes(&[99, 0, 0, 0]), &mut out[..8]));
+        assert!(!map_location(0, &bytes(&[0, 0, 0]), &mut out[..8]));
+        assert!(!map_location(0, &bytes(&[0, 0, 0, 0, 0]), &mut out[..8]));
+        assert!(!map_location(0, &bytes(&[0, 0, 0, 0]), &mut out[..16]));
     }
 
     #[test]
-    fn engine_and_geometry_round_trip_and_overflow_works() {
+    fn engine_round_trip_and_overflow_works() {
         let id = kept(open(0, &bytes(&open_words(2)))).unwrap();
         let mut minted = vec![0u8; 8];
         assert!(engine_query(id, &bytes(&[0]), &mut minted));
@@ -1877,10 +1320,15 @@ mod tests {
         assert_eq!(u64::from_ne_bytes(top[..8].try_into().unwrap()), 1);
         assert_eq!(u64::from_ne_bytes(top[8..16].try_into().unwrap()), 100);
 
-        let gid = kept(geometry(id, &bytes(&[2]))).unwrap();
-        let mut count = vec![0u8; 16];
-        assert!(geom_query(gid, &bytes(&[0]), &mut count));
-        assert_eq!(u64::from_ne_bytes(count[..8].try_into().unwrap()), 2);
-        assert_eq!(u64::from_ne_bytes(count[8..16].try_into().unwrap()), 220);
+        let mut rows = vec![0u8; 13 * 8];
+        assert!(engine_query(
+            id,
+            &bytes(&[3, 0, i64::MAX as u64, 0, 0]),
+            &mut rows
+        ));
+        assert_eq!(
+            rows,
+            bytes(&[2, 10, 0, 0, 100, 10, 0, 20, 1, 100, 120, 20, 0])
+        );
     }
 }

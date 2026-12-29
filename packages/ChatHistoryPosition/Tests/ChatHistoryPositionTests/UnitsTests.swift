@@ -56,6 +56,10 @@ final class UnitsTests: XCTestCase {
         for (input, expected): (Int64, Int64) in [(0, 1), (-5, 1), (64, 64), (1_000, 64), (.max, 64)] {
             XCTAssertEqual(PixelScale(factor: input).factor, expected)
         }
+        let one = PixelScale(factor: 1), three = PixelScale(factor: 3)
+        for (from, input, to, expected): (PixelScale, Px, PixelScale, Px) in [(.two, 3, one, 2), (.two, -3, one, -2), (.two, 5, three, 8), (three, 4, one, 1), (three, 5, one, 2)] {
+            XCTAssertEqual(from.rescale(input, to: to), expected)
+        }
     }
 
     func testRowSpecHeightClampingAndMutation() {
@@ -71,9 +75,9 @@ final class UnitsTests: XCTestCase {
         XCTAssertEqual(spec.heightPx, maxHeight)
         var rows = [RowSpec(key: RowKey(1), heightPx: 10, order: HistoryOrder(major: 1)), RowSpec(key: RowKey(2), heightPx: 20, order: HistoryOrder(major: 2))]
         rows[0].heightPx = Px(UInt32.max) + 1; rows[1].heightPx = -1
-        var geometry = RowGeometry()
-        geometry.insert(rows, at: 0)
-        XCTAssertEqual(geometry.totalPx, rows[0].heightPx + rows[1].heightPx)
+        let engine = PositionEngine(lines: lines)
+        _ = engine.openFixture(rows, initialLines: lines)
+        XCTAssertEqual(engine.rows.last?.bottomPx, rows[0].heightPx + rows[1].heightPx)
     }
 
     func testDecodingValidatesPixelScaleAndRowSpecBounds() throws {

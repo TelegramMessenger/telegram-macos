@@ -1187,3 +1187,12 @@ test "only small drift on the same run preserves the progress animation" {
     handle("playback", args: [2, true, 10, 3.1, false, ["duration": 10, "begin": 101, "offset": 3.1, "speed": 1, "seek": 1]])
     expect(clock == ["duration": 10, "begin": 101, "offset": 3.1, "speed": 1, "seek": 1])
 }
+
+test "Right to left, the stickers of a story stay where its author put them" {
+    scenario("rtl")
+    expect(element("area").frame.x == 40 && element("weather").frame.x == 160 && element("weather2").frame.x == 100)
+    expect(element("weather.emoji").frame.x < 220 && element("weather2.emoji").frame.x < 170)
+    expect(element("authorButton").frame.x > 100)
+    tap("area")
+    expectEvent("area")
+}

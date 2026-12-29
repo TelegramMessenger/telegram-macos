@@ -179,12 +179,7 @@ public final class VoiceRecorder {
 
     private func replaceStore(with trimmed: Data) -> Bool {
         let file = VoiceFile(path: self.file.path, data: trimmed)
-        guard !trimmed.isEmpty, let encoder = self.codec.encoder(continuing: file) else {
-            return false
-        }
-        do {
-            try trimmed.write(to: URL(fileURLWithPath: file.path), options: .atomic)
-        } catch {
+        guard !trimmed.isEmpty, let encoder = self.codec.encoder(continuing: file), file.replace(with: trimmed) else {
             return false
         }
         self.file = file

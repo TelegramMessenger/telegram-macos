@@ -114,6 +114,24 @@ test "missing-bytes HLS variants do not change the saved height" {
     ]])
 }
 
+test "original quality follows changes in account premium without replacing the item" {
+    scenario("premiumAccount")
+    set(data: ["id": "clip", "qualities": ["originalBytes": 2048, "variants": []]])
+    expect(saveItem(data).items[0].id.quality == -1)
+    expect(saveItem(["id": "clip", "qualities": ["premium": false, "originalBytes": 2048]]).id.action == "save")
+    expect(saveItem(["id": "clip", "qualities": ["variants": []]]).id.action == "save")
+    set(premium: false)
+    expect(saveItem(data).id.action == "save" && saveItem(data).id.quality == nil)
+    set(premium: true)
+    expect(saveItem(data).items[0].id.quality == -1)
+}
+
+test "missing account reply leaves original quality out and keeps sized variants" {
+    set(data: ["id": "clip", "qualities": ["originalBytes": 2048, "variants": [["height": 720, "bytes": 512]]]])
+    expect(count(saveItem(data).items) == 1)
+    expect(saveItem(data).items[0].id.quality == 720)
+}
+
 test "saving a downloaded quality says so and a click on the notice reveals that file" {
     scenario("downloaded")
     handle("menuPicked", args: [["action": "save", "message": "v1", "quality": 240]])
@@ -481,4 +499,29 @@ test "resizing shared photos keeps the same visible tile when the measured frame
     set(scrollY: 192, width: 700)
     advance(1)
     expectCall("scroll.to", args: ["line.p12", "top", false, 6], count: 1)
+}
+
+test "grid menus omit save on copy-protected or processing files and delete on expanded media" {
+    set(data: ["id": "photo", "forward": true, "delete": true, "hasImage": true, "rich": false])
+    expect(count(photoMenu(data)) == 5)
+    expect(photoMenu(data)[0].id.action == "forward" && photoMenu(data)[1].id.action == "showMessage")
+    expect(photoMenu(data)[2].id.action == "save" && photoMenu(data)[3].separator && photoMenu(data)[4].id.action == "delete")
+    expect(count(photoMenu([...data, "rich": true])) == 3)
+    expect(count(photoMenu([...data, "delete": false])) == 3)
+    expect(count(photoMenu([...data, "copyProtected": true])) == 4)
+    expect(count(photoMenu([...data, "processing": true])) == 4)
+    expect(!photoCanSave([...data, "hasImage": false]))
+    expect(photoCanSave([...data, "hasImage": false, "hasFile": true]))
+}
+
+test "grid menu actions keep the picked message and ignore list-only commands" {
+    handle("menuPicked", args: [["action": "forward", "message": "a"]])
+    handle("menuPicked", args: [["action": "showMessage", "message": "b"]])
+    handle("menuPicked", args: [["action": "delete", "message": "c"]])
+    handle("menuPicked", args: [["action": "goto", "message": "d"]])
+    handle("menuPicked", args: [["action": "select", "message": "e"]])
+    expectCall("ui.publish", args: [["action": "forward", "id": "a"]], count: 1)
+    expectCall("ui.publish", args: [["action": "showMessage", "id": "b"]], count: 1)
+    expectCall("ui.publish", args: [["action": "delete", "id": "c"]], count: 1)
+    expectCall("ui.publish", count: 3)
 }

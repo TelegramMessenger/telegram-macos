@@ -80,3 +80,16 @@ scenario "pinnedGap" {
 scenario "rtl" {
     direction("rtl")
 }
+
+scenario "pinReorderReplies" {
+    state(panel: ["selectedId": 1, "items": [
+        ["id": 1, "label": "Plans", "pinnedIndex": 0],
+        ["id": 12, "label": "Notes", "pinnedIndex": 1]
+    ]])
+    library("chats.setPinnedTopics", ["sequence": [
+        ["delayMs": 1500, "error": "failed"],
+        ["delayMs": 100, "value": nil],
+        ["delayMs": 100, "error": "cancelled"],
+        ["delayMs": 100, "error": "hidden"]
+    ]])
+}

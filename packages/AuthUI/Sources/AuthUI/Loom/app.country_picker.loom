@@ -94,4 +94,4 @@ Screen {
             }
         }
     }
-}
+}.onChange(of: query) { mark = nil }

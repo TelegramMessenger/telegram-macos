@@ -50,6 +50,7 @@ def summarize(groups):
     redraws = {}
     ids = set()
     window_size = None
+    headless = None
     for group in groups:
         samples = group["samples"]
         if not samples or len(samples[0]) < 9 or not samples[0][8].get("loom"):
@@ -63,6 +64,10 @@ def summarize(groups):
             redraws[name] = redraws.get(name, 0) + value - samples[0][8]["loom"][name]
         for sample in samples:
             meta = sample[8]
+            source = bool(meta.get("headless"))
+            if headless is not None and source != headless:
+                raise ValueError("Sampler source changed during measurement. Use only one frame sampler for the whole run")
+            headless = source
             ids.update(visible_ids(meta))
             size = meta.get("bounds", [])[4:6]
             if window_size is not None and size != window_size:
@@ -72,7 +77,7 @@ def summarize(groups):
         raise ValueError("No fresh presentation samples. Keep the chat visible during the run")
     intervals.sort()
     numbers = {f"p{p}_ms": round(intervals[math.ceil(len(intervals) * p / 100) - 1], 2) for p in (50, 95, 99)}
-    numbers.update(source="headless sampler" if samples[0][8].get("headless") else "presentation sampler",
+    numbers.update(source="headless sampler" if headless else "presentation sampler",
                    dropped_120hz=sum(max(0, round(delta * 0.12) - 1) for delta in intervals), intervals=len(intervals),
                    sampler_p95_ms=round(sorted(ticks)[math.ceil(len(ticks) * 0.95) - 1], 2),
                    min_id=min(ids, default=None), max_id=max(ids, default=None), loom=redraws)

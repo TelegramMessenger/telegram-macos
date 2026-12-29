@@ -104,7 +104,7 @@ final class LinesPagesMotionTests: XCTestCase {
         var spread = burst; spread.coalescesPerFrame = false
         let a = EngineHarness.runChecked(burst), b = EngineHarness.runChecked(spread)
         XCTAssertEqual(a.engine.offsetPx, b.engine.offsetPx)
-        XCTAssertEqual(a.engine.geometry.totalPx, b.engine.geometry.totalPx)
+        XCTAssertEqual(a.engine.rows, b.engine.rows)
         XCTAssertEqual(a.result.sample(79)?.rows.map(\.presentedTopPt), b.result.sample(79)?.rows.map(\.presentedTopPt))
     }
 }

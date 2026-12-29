@@ -146,11 +146,12 @@ static bool MVRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width,
     OSType format = CVPixelBufferGetPixelFormatType(buffer);
     bool alpha = format == MVAlphaPlanarFormat;
     bool packed = format == kCVPixelFormatType_32BGRA || (softwareVP9 && format == kCVPixelFormatType_32ARGB);
-    if (!packed && format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange && format != kCVPixelFormatType_420YpCbCr8BiPlanarFullRange && !alpha) return false;
+    if (sourceWidth == 0 || sourceHeight == 0 || (!packed && format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange && format != kCVPixelFormatType_420YpCbCr8BiPlanarFullRange && !alpha)) return false;
     vImage_Buffer target = { output, height, width, bytesPerRow };
     if (packed) {
+        size_t sourceRowBytes;
         void *bytes = CVPixelBufferGetBaseAddress(buffer);
-        if (CVPixelBufferGetBytesPerRow(buffer) < sourceWidth * 4 || !bytes) return false;
+        if (__builtin_mul_overflow(sourceWidth, (size_t)4, &sourceRowBytes) || CVPixelBufferGetBytesPerRow(buffer) < sourceRowBytes || !bytes) return false;
         vImage_Buffer source = { bytes, sourceHeight, sourceWidth, CVPixelBufferGetBytesPerRow(buffer) };
         return vImageScale_ARGB8888(&source, &target, NULL, kvImageDoNotTile) == kvImageNoError;
     }
@@ -167,11 +168,11 @@ static bool MVRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width,
     vImage_Buffer y = { yBytes, sourceHeight, sourceWidth, CVPixelBufferGetBytesPerRowOfPlane(buffer, 0) };
     vImage_Buffer uv = { uvBytes, (sourceHeight + 1) / 2, (sourceWidth + 1) / 2, CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) };
     if (width == sourceWidth && height == sourceHeight) return MVConvertWebM(buffer, &y, &uv, &target, conversion, alpha, unpremultiply, sourceWidth, sourceHeight);
-    size_t intermediateLength;
-    if (__builtin_mul_overflow(sourceWidth * 4, sourceHeight, &intermediateLength)) return false;
+    size_t sourceRowBytes, intermediateLength;
+    if (__builtin_mul_overflow(sourceWidth, (size_t)4, &sourceRowBytes) || __builtin_mul_overflow(sourceRowBytes, sourceHeight, &intermediateLength)) return false;
     uint8_t *intermediate = calloc(intermediateLength, 1);
     if (!intermediate) return false;
-    vImage_Buffer converted = { intermediate, sourceHeight, sourceWidth, sourceWidth * 4 };
+    vImage_Buffer converted = { intermediate, sourceHeight, sourceWidth, sourceRowBytes };
     bool rendered = MVConvertWebM(buffer, &y, &uv, &converted, conversion, alpha, unpremultiply, sourceWidth, sourceHeight) && vImageScale_ARGB8888(&converted, &target, NULL, kvImageDoNotTile) == kvImageNoError;
     free(intermediate);
     return rendered;
@@ -188,5 +189,7 @@ CFDataRef MVPixelBufferCreateWebM(CVPixelBufferRef buffer, size_t width, size_t 
         free(output);
         return NULL;
     }
-    return CFDataCreateWithBytesNoCopy(NULL, output, (CFIndex)length, kCFAllocatorMalloc);
+    CFDataRef data = CFDataCreateWithBytesNoCopy(NULL, output, (CFIndex)length, kCFAllocatorMalloc);
+    if (!data) free(output);
+    return data;
 }

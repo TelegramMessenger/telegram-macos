@@ -32,7 +32,7 @@ public enum CommunityLoomScreens {
     }
 }
 
-private func communityViewSnapshot(context: any AccountContextProtocol, communityId: EnginePeer.Id, refresh: Bool, editing: Bool = false) -> Signal<CommunityViewSnapshot, NoError> {
+func communityViewSnapshot(context: any AccountContextProtocol, communityId: EnginePeer.Id, refresh: Bool, editing: Bool = false) -> Signal<CommunityViewSnapshot, NoError> {
     if refresh { context.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId) }
     let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: communityId))
     let cached = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: communityId)) |> map { $0 as? CachedCommunityData }
@@ -43,8 +43,8 @@ private func communityViewSnapshot(context: any AccountContextProtocol, communit
         let counts = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.ParticipantCount.init)))
         let defaults = context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map(PeerMuteRules.Defaults.init)
         let previews: Signal<[EnginePeer.Id: CommunityViewPreview], NoError> = editing ? .single([:]) : combineLatest(ids.map { id -> Signal<CommunityViewPreview, NoError> in
-            let muted = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)), defaults) |> map { chat, defaults in
-                PeerMuteRules.isMuted(PeerMuteRules.state(chat.1.muteState), inherited: defaults.isMuted(chat.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
+            let muted = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), context.engine.storedPeerNotificationSettings([id]), defaults) |> map { peer, settings, defaults in
+                PeerMuteRules.isMuted(settings[id], peer: peer?._asPeer(), defaults: defaults, serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
             }
             return combineLatest(context.engine.loomReadCommunityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
                 |> map { CommunityViewPreview(messages: $0, readCounters: $1, isMuted: $2, unseen: $3) }
@@ -93,6 +93,12 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         case let .admins(_, limit):
             values = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), context.peerChannelMemberCategoriesContextsManager.members(id, .admins, limit), backend.hooks.visibility)
                 |> map { LoomAppDataUpdate(Self.admins($0, $1, limit, $2.isVisible, backend)) } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
+        case let .memberCount(inputId):
+            guard let target = backend.peerId(inputId) else { return nil }
+            return (backend.visible(target, Signal { [engine = backend.engine] subscriber in
+                engine.account.viewTracker.forceUpdateCachedPeerData(peerId: target)
+                return (engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.ParticipantCount(id: target)) |> distinctUntilChanged).start(next: { subscriber.putNext(LoomAppDataUpdate($0.map(Value.int) ?? .null)) })
+            }) |> deliverOnMainQueue).start(next: emit).dispose
         default: return nil
         }
         return (backend.visible(id, values) |> deliverOnMainQueue).start(next: emit).dispose

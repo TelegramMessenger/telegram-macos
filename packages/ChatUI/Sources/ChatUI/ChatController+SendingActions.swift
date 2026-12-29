@@ -170,7 +170,7 @@ extension ChatController {
             if atDate == nil {
                 let pendingEditPresentation = analyticsContext.beginPresentation()
                 let submitted = RefusedEdits.shared.submit(state, in: self.chatInteraction.editPlace, over: presentation.interfaceState)
-                RefusedEdits.shared.keep(submitted, in: context.account.postbox)
+                RefusedEdits.shared.keep(submitted, in: context.engine)
                 self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { result in
                     mediaEditSubmission?.complete {
                         switch result {
@@ -184,7 +184,7 @@ extension ChatController {
                     pendingEditPresentation.end()
                     if case .interrupted = result { return }
                     Queue.mainQueue().async {
-                        guard case .failed = result else { return RefusedEdits.shared.forget(submitted, in: context.account.postbox) }
+                        guard case .failed = result else { return RefusedEdits.shared.forget(submitted, in: context.engine) }
                         guard let isOpen = RefusedEdits.shared.refuse(submitted) else { return }
                         if isOpen {
                             ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
@@ -703,7 +703,7 @@ extension ChatController {
                         _ = (context.engine.messages.setAiComposeChatStyle(peerId: peerId, style: nil) |> deliverOnMainQueue).startStandalone(error: { _ in
                             LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
                         }, completed: {
-                            ChatAIEditorSettings.save(nil, postbox: context.account.postbox, peerId: peerId)
+                            ChatAIEditorSettings.save(nil, engine: context.engine, peerId: peerId)
                             LoomAppUI.toast(L.chat.alwaysUseAIHintOffTitle, for: context.window)
                         })
                     }

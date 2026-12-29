@@ -108,7 +108,7 @@ extension SyntheticPeer {
 }
 
 extension Peer {
-    public var webUrlRestricted: Bool { hasBannedRights([.banEmbedLinks]) }
+    public var webUrlRestricted: Bool { EnginePeer(self).hasBannedRights([.banEmbedLinks]) }
     public var hasVideo: Bool { profileImageRepresentations.first?.hasVideo ?? false }
     public var sendPaidMessageStars: StarsAmount? { (self as? TelegramChannel)?.sendPaidMessageStars }
     public var isCommunity: Bool { self is TelegramCommunity }

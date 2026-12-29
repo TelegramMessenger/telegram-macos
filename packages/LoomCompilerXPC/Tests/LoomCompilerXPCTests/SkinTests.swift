@@ -272,7 +272,7 @@ extension LoomCompilerXPCTests {
         }
         XCTAssertEqual(package.slots["chatList.leading"], "drawer")
         XCTAssertNotNil(package.document("drawer"))
-        for (token, value) in ["chatRowHeight": 62, "chatNameFontSize": 13, "chatListSearchHeight": 35, "chatHeaderSearchFirst": 1] {
+        for (token, value) in ["chatRowHeight": 62, "chatRowTopicPitch": 21, "chatRowTopicIconSpaces": 2, "chatRowTopicIconShift": 0, "chatNameFontSize": 13, "chatListSearchHeight": 35, "chatHeaderSearchFirst": 1] {
             XCTAssertEqual(package.style?.tokens?[token], value, token)
         }
         XCTAssertEqual(package.style?.sidebarWidth, 328)

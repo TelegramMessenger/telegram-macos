@@ -123,7 +123,7 @@ struct ChatHeaderTitleAvatarSpec {
     }
 
     static func plain(_ peer: EnginePeer) -> ChatHeaderTitleAvatarSpec {
-        ChatHeaderTitleAvatarSpec(peer: peer, representation: peer.smallProfileImage, nameColor: peer._asPeer().namePeerColor, letters: peerDisplayLetters(peer._asPeer()), disableForum: true)
+        ChatHeaderTitleAvatarSpec(peer: peer, representation: peer.smallProfileImage, nameColor: peer.namePeerColor, letters: peerDisplayLetters(peer._asPeer()), disableForum: true)
     }
 }
 
@@ -281,7 +281,7 @@ extension ChatHeaderTitleLoomView {
             return .icon("saved")
         }
         if peer.isMonoForum, let main = monoforumPeer?._asPeer() {
-            return .peer(ChatHeaderTitleAvatarSpec(peer: peer, representation: main.smallProfileImage, nameColor: main.namePeerColor, letters: peerDisplayLetters(main), disableForum: !main.groupAccess.canManageDirect))
+            return .peer(ChatHeaderTitleAvatarSpec(peer: peer, representation: main.smallProfileImage, nameColor: EnginePeer(main).namePeerColor, letters: peerDisplayLetters(main), disableForum: !main.groupAccess.canManageDirect))
         }
         return .peer(.plain(peer))
     }

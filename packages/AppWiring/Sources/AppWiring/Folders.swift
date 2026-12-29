@@ -49,6 +49,6 @@ public extension AppAccountContext {
     func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
         let items = categories.map { ShareAdditionItem(peer: $0, status: "") }
         let additional = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: L.chatList.addTopSeparator, bottomSeparator: L.chatList.addBottomSeparator)
-        LoomScreens.present("share.modal", context: self, native: ["share": SelectCallbackObject(self, defaultSelectedIds: defaultSelectedIds, additionTopItems: additional, limit: limit, limitReachedText: limitReachedText, callback: callback)], window: window)
+        LoomScreens.present("share.modal", context: self, native: ["share": ChatSelection(self, .folder, selected: defaultSelectedIds, additional: additional, limit: limit, limitText: limitReachedText) { ids, _ in callback(ids) }], window: window)
     }
 }

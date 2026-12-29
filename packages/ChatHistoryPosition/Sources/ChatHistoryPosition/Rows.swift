@@ -25,17 +25,13 @@ public struct RowFlags: OptionSet, Hashable, Codable {
     public static let readingExcluded: RowFlags = [.notAnchorable, .dateHeader, .unreadDivider]
 }
 
-public struct HistoryOrder: Hashable, Comparable, Codable {
+public struct HistoryOrder: Hashable, Codable {
     public var major: Int64
     public var minor: Int32
 
     public init(major: Int64, minor: Int32 = 0) {
         self.major = major
         self.minor = minor
-    }
-
-    public static func < (a: HistoryOrder, b: HistoryOrder) -> Bool {
-        (a.major, a.minor) < (b.major, b.minor)
     }
 }
 
