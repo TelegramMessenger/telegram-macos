@@ -39,12 +39,7 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOrig
     let storyRequest = MetaDisposable()
     lazy var bot: Promise<EnginePeer.Id??> = {
         let bot = Promise<EnginePeer.Id??>()
-        bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByName(name: "foursquare", referrer: nil) |> mapToSignal { result -> Signal<EnginePeer.Id??, NoError> in
-            switch result {
-            case .progress: .never()
-            case let .result(peer): .single(.some(peer?.id))
-            }
-        }))
+        bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByNameOnce("foursquare") |> map { .some($0?.id) }))
         return bot
     }()
     private weak var mapView: LocationMapControl?
@@ -92,8 +87,7 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOrig
             if let venueId = fields["venue"].flatMap({ $0 == .null ? nil : $0.text }) {
                 guard let v = venues[venueId] else { return }
                 picked = (v.latitude, v.longitude, v.venue)
-            } else if case let .record(point)? = fields["location"], let latitude = point["latitude"]?.asDouble, let longitude = point["longitude"]?.asDouble,
-                      let c = PlatformCoordinate(latitude: latitude, longitude: longitude) { picked = (c.latitude, c.longitude, nil) } else { return }
+            } else if let c = fields["location"].flatMap(locationPoint) { picked = (c.latitude, c.longitude, nil) } else { return }
             select(TelegramMediaMap(latitude: picked.latitude, longitude: picked.longitude, heading: nil, accuracyRadius: nil, venue: picked.venue, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil))
         case "story":
             guard let story, let r = storyResult, let title = fields["title"]?.asString else { return }
