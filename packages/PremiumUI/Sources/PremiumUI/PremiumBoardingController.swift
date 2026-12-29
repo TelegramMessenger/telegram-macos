@@ -5,10 +5,9 @@ import InAppSettings
 import FeatureNavigation
 import InputDataUI
 import LoomCore
-import PlatformServices; import Colors
+import PlatformServices
 import LoomTelegram
 import LoomUI
-import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -39,13 +38,14 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.environment = environment.map { Self.periodEnvironment($0, presentation: presentation) }
         screen.state.merge([
-            "hostStyle": hostStyleRecord(),
+            "canPay": .bool(canMakePayment),
+            "hostPremiumColor": .string(LoomColorHex.clampedSRGB(presentation.colors.premium)),
+            "hostDim": .string(LoomColorHex.clampedSRGB(presentation.colors.blackTransparent)),
             "openInitialFeature": .bool(openFeatures),
         ]) { $1 }
         screen.meta["analytics"] = .string(Self.analytics(source).rawValue)
         if source == .business_standalone {
             screen.meta["presentation"] = "push"
-            screen.title = L.premiumBoarding.businessTelegramBusiness
         }
         if case let .limitedGift(gift) = source { screen.stickers = [gift.file] }
         screen.libraries = LoomTelegramLibraries.requests { [self] in handle($0, args: $1, call: $2) }
@@ -96,23 +96,9 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         presented?.end()
     }
 
-    private func hostStyleRecord() -> Value {
-        let colors = presentation.colors
-        return .record([
-            "canPay": .bool(canMakePayment),
-            "premiumColor": .string(LoomColorHex.clampedSRGB(colors.premium)),
-            "monochrome": .bool(colors.parent.isMonochrome),
-            "dim": .string(LoomColorHex.clampedSRGB(colors.blackTransparent)),
-        ])
-    }
-
     public func attach(_ screen: LoomScreenController) {
         if screen.hostModal != nil { screen.adoptAnalytics(analyticsContext) }
         self.screen = screen
-        disposables.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
-            guard let self else { return }
-            self.screen?.set("hostStyle", self.hostStyleRecord())
-        }))
     }
 
     func receive(_ promo: PremiumPromoConfiguration, _ stickers: [TelegramMediaFile], _ products: [InAppPurchaseProduct]) {
@@ -190,7 +176,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         }
         guard let controller = LoomScreens.controller("premium.features", context: context,
             state: ["feature": .string(feature.value.rawValue), "offerButton": element.embedState],
-            native: ["theme": presentation, "stickers": stickers, "configuration": premiumConfiguration, "size": element.frame.size, "back": feature.back, "accept": accept]) as? LoomScreenController else { return nil }
+            native: ["stickers": stickers, "configuration": premiumConfiguration, "size": element.frame.size, "back": feature.back, "accept": accept]) as? LoomScreenController else { return nil }
         controller.analyticsContext = analyticsContext
         pageController = controller
         DispatchQueue.main.async { [weak self, weak controller] in
