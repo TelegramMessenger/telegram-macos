@@ -31,6 +31,7 @@ package struct HTMLMultiplayerLink: Equatable {
 }
 
 package struct HTMLMultiplayerConnection {
+    private static let actionNames = ["raid": "attack", "reset": "rematch"]
     static let pendingLimit = 8
     static let pingInterval: TimeInterval = 5
 
@@ -80,7 +81,9 @@ package struct HTMLMultiplayerConnection {
             return nil
         }
         var action = action
-        if let name = (action["type"] as? String).flatMap({ ["raid": "attack", "reset": "rematch"][$0] }) { action["type"] = name }
+        if let type = action["type"] as? String, let name = Self.actionNames[type] {
+            action["type"] = name
+        }
         action["requestId"] = id
         pending[id] = action
         return action
