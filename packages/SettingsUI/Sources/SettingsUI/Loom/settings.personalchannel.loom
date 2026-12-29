@@ -12,7 +12,7 @@ import peers
 import time
 import ui
 import counts from "telegram:counts"
-import "./settings.profileSave.shared.loom"
+import "telegram:refusals"
 
 state data = ["ready": true, "channels": [], "selected": ""] from account.personalChannels()
 state resolvedPeers = [] from peers.get(map(filter(data.channels, c => needsPeer(c)), "id"))
@@ -33,9 +33,9 @@ on pick(id) {
         saving = id
         var reply = nil
         try {
-            reply = await race(account.setPersonalChannel(id), time.sleep(profileSaveTimeout))
+            reply = await race(account.setPersonalChannel(id), time.sleep(saveReplyTimeout))
         } catch err { reply = err }
-        let outcome = profileSaveOutcome(reply)
+        let outcome = saveReplyOutcome(reply)
         if outcome.saved {
             ui.toast(l10n("PersonalChannel.Tooltip.Updated"))
             ui.done()

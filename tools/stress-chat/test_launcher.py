@@ -291,6 +291,28 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(sent, [signal.SIGTERM, forced] if exits_after == 2 else [signal.SIGTERM])
                 self.assertFalse(state.exists())
 
+    def test_failed_readiness_check_stops_the_published_app(self):
+        for failure, expected in ((KeyboardInterrupt(), KeyboardInterrupt), (OSError("cannot read stress-peer"), SystemExit)):
+            with self.subTest(failure=type(failure).__name__), tempfile.TemporaryDirectory() as folder:
+                cache = Path(folder)
+                state = cache / "running.json"
+                started = {}
+
+                def fail(root, peer):
+                    started.update(json.loads(state.read_text()))
+                    self.assertIn(started["marker"], launcher.process_command(started["pid"]))
+                    raise failure
+
+                with patch.multiple(launcher, FARM=None, CACHE=cache, STATE=state, SEED=cache / "seed", opened=fail):
+                    try:
+                        with self.assertRaises(expected):
+                            run_cli(["open", "--app", sys.executable, "--count", "12", "--rate", "0"])
+                        self.assertNotIn(started["marker"], launcher.process_command(started["pid"]))
+                        self.assertFalse(state.exists())
+                        self.assertFalse((cache / "sessions" / started["session"]).exists())
+                    finally:
+                        launcher.stop()
+
     def test_pending_open_cannot_stop_its_replacement(self):
         ctx = multiprocessing.get_context("spawn")
         probing, resume = ctx.Event(), ctx.Event()

@@ -5,6 +5,7 @@ meta host = "SettingsUI.AccountPrivacySession"
 requires account
 
 import amounts from "telegram:amounts"
+import casing from "telegram:casing"
 import globalAutoremove
 import account
 import app
@@ -75,9 +76,9 @@ func hasEmail() = data.emailPattern != nil && !contains(data.emailPattern, " ")
 func sensitiveOn() = sensitiveChoice ?? data.sensitiveOverride ?? data.sensitiveContentEnabled ?? false
 func secretPreview() = secretChoice ?? data.secretPreview
 func duration(seconds, monthsOnly) = monthsOnly && seconds >= 30 * 86400 ? l10nPlural("Timer.Months", floor(seconds / (30 * 86400))) : timer.timerPeriod(seconds)
-func monthText(n) = groupedSecurity && n == 1 ? lower(l10n("AutoremoveMessages.Month1")) : l10n("Timer.Months_other", n)
-func weekText(n) = n == 1 ? lower(l10n("AutoremoveMessages.Week1")) : l10n("Timer.Weeks_other", n)
-func dayText(n) = n == 1 ? lower(l10n("AutoremoveMessages.Day1")) : l10n("Timer.Days_other", n)
+func monthText(n) = groupedSecurity && n == 1 ? casing.small(l10n("AutoremoveMessages.Month1"), locale.language) : l10n("Timer.Months_other", n)
+func weekText(n) = n == 1 ? casing.small(l10n("AutoremoveMessages.Week1"), locale.language) : l10n("Timer.Weeks_other", n)
+func dayText(n) = n == 1 ? casing.small(l10n("AutoremoveMessages.Day1"), locale.language) : l10n("Timer.Days_other", n)
 func accountDuration(seconds) {
     let days = floor(seconds / 86400)
     if !groupedSecurity { return duration(seconds, true) }
@@ -93,7 +94,7 @@ func globalTimer() {
     if days < 7 { return dayText(days) }
     if days < 30 { return weekText(floor(days / 7)) + (days % 7 == 0 ? "" : " " + dayText(days % 7)) }
     if days <= 341 { return monthText(floor(days / 30)) }
-    return years == 1 ? lower(l10n("Giveaway.PaymentOptions.Year")) : l10n("Timer.Years_other", years)
+    return years == 1 ? casing.small(l10n("Giveaway.PaymentOptions.Year"), locale.language) : l10n("Timer.Years_other", years)
 }
 func extraSuffix(rule) = (rule.premium ? ", " + l10n("PrivacySettings.PremiumUsers") : "") + (rule.bots ? ", " + l10n("PrivacySettings.Gifts.EnableForBots") : "")
 func nobodyText(rule) = rule.allowed == nil

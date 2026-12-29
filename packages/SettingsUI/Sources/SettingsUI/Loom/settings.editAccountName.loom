@@ -13,7 +13,7 @@ import account
 import time
 import typedName from "telegram:typedName"
 import ui
-import "./settings.profileSave.shared.loom"
+import "telegram:refusals"
 
 state firstName = ""
 state lastName = ""
@@ -45,9 +45,9 @@ on primary() {
     saving = true
     var reply = nil
     try {
-        reply = await race(account.updateProfile(name.first != original.first ? name.first : nil, lastChanged ? name.last : nil, nil), time.sleep(profileSaveTimeout))
+        reply = await race(account.updateProfile(name.first != original.first ? name.first : nil, lastChanged ? name.last : nil, nil), time.sleep(saveReplyTimeout))
     } catch err { reply = err }
-    let outcome = profileSaveOutcome(reply)
+    let outcome = saveReplyOutcome(reply)
     if outcome.saved {
         ui.done(["firstName": name.first, "lastName": name.last])
     } else {
