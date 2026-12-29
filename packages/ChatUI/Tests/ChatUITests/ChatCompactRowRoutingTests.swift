@@ -105,7 +105,7 @@ extension ChatHistoryMediaModeTests {
             }
             XCTAssertEqual(joined, [5, 5, 7, 7, 8, 8])
             XCTAssertTrue(rows(.phoneCall(callId: 1, discardReason: .busy, duration: nil, isVideo: false)).allSatisfy { $0 is ChatCompactCardItem })
-            XCTAssertTrue(rows(.copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true)).allSatisfy { $0 is ChatHistoryContentFallbackItem })
+            XCTAssertTrue(rows(.copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true)).allSatisfy { $0 is ChatCompactActionCardItem })
             XCTAssertTrue(rows(.photoUpdated(image: localTestPhoto(8))).first is ChatCompactPhotoUpdateItem)
         }
     }

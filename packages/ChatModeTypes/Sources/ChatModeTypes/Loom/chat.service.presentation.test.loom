@@ -85,13 +85,13 @@ test "copy protection expires only past the deadline unless explicitly expired" 
     handle("copyRequest", args: [["expired": true, "timestamp": 1000, "period": 200, "now": 1199]])
     expect(state("output") == "Sharing request has expired")
     handle("copyProtection", args: [["byAccount": true, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
-    expect(state("output").text == "You would like to disable sharing" && state("output").name == "You")
+    expect(state("output").text == "You would like to disable sharing" && state("output").name == "You" && state("output").request == nil)
     handle("copyProtection", args: [["author": "Ada", "disabled": false, "expired": false, "timestamp": 1000, "period": 200, "now": 1199]])
-    expect(state("output").text == "Ada would like to enable sharing" && state("output").name == "Ada")
+    expect(state("output").text == "Ada would like to enable sharing" && state("output").name == "Ada" && state("output").request == false)
     handle("copyProtection", args: [["author": "Ada", "disabled": true, "expired": true, "timestamp": 1000, "period": 200, "now": 1199]])
-    expect(state("output").text == "Sharing request has expired" && state("output").name == nil)
+    expect(state("output").text == "Sharing request has expired" && state("output").name == nil && state("output").request == nil)
     handle("copyProtection", args: [["byAccount": true, "disabled": false, "author": "Ada"]])
-    expect(state("output").text == "You enabled sharing in this chat" && state("output").name == "You")
+    expect(state("output").text == "You enabled sharing in this chat" && state("output").name == "You" && state("output").request == nil)
 }
 
 test "a finished call has no join action and scheduled calls keep the author marker" {

@@ -60,8 +60,8 @@ public extension AccountContextProtocol {
             }
         }
     }
-    func setCopyProtection(_ enabled: Bool, in peerId: EnginePeer.Id) -> Signal<CopyProtectionResult, Void> {
-        engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> map(Optional.some) |> then(.single(nil)) |> take(1)
+    func setCopyProtection(_ enabled: Bool, in peerId: EnginePeer.Id, answering request: EngineMessage.Id? = nil) -> Signal<CopyProtectionResult, Void> {
+        engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled, requestMessageId: request) |> map(Optional.some) |> then(.single(nil)) |> take(1)
         |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }
     }
     func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: EnginePeer.Id) -> Signal<Never, Void> {
