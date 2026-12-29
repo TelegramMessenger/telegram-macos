@@ -1,6 +1,7 @@
 {"width": 720, "height": 580, "state": {"windowWidth": 740, "windowHeight": 600, "backingScale": 2, "renderWidth": 640, "renderHeight": 360, "videoDuration": 12, "caption": "Drag to trim, tap to choose a cover", "filmstrip": {"revision": 1, "count": 8}, "playhead": 0.3, "rangeStart": 0.1, "rangeEnd": 0.7},
   "scenarios": {
     "paused": {"state": {"paused": true, "still": 0.4, "preview": "settled", "previewRevision": 1}},
-    "flash": {"state": {"preview": "flash", "previewRevision": 2, "crop": {"x": 120, "y": 40, "side": 200}}}
+    "flash": {"state": {"preview": "flash", "previewRevision": 2, "crop": {"x": 120, "y": 40, "side": 200}}},
+    "rtl": {"direction": "rtl", "state": {"crop": {"x": 40, "y": 40, "side": 200}, "still": 0.2, "preview": "settled", "previewRevision": 3}}
   }
 }
