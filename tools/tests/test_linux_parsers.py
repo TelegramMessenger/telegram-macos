@@ -465,6 +465,9 @@ class SubmoduleTests(unittest.TestCase):
     def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
         cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
                  (["AlbumGeometryTests"], True), (["DraftSavesTests"], False),
+                 (["ChatCompactRulesTests"], True),
+                 (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "1"], False),
+                 (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "2"], True),
                  (["BoundedMemoryTests"], False), (["UpdateDeltaTests"], True), (["WalletBackupEnvelopesTests"], False),
                  (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "1"], True),
                  (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], False),
