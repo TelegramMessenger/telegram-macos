@@ -14,3 +14,13 @@ test "a paid gift turns the pill into Close" {
     expect(state("button").loading == false)
     expect(state("button").title == "Premium.Gift.Sent.Close")
 }
+
+test "Escape closes an opened feature before the window" {
+    set(openedPerk: "stories")
+    key("escape")
+    expect(openedPerk == "" && !element("perk-sheet").exists)
+    expectCall("ui.publish", args: ["perkClosed"], count: 1)
+    expectCall("ui.pass", count: 0)
+    key("escape")
+    expectCall("ui.pass", count: 1)
+}
