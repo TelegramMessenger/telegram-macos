@@ -23,17 +23,6 @@ public enum ChatMessageEligibility {
         return message.media.first is TelegramMediaGiveawayResults
     }
 
-    static func effectiveCommentMessage(_ entry: ChatHistoryEntry) -> EngineMessage? {
-        switch entry {
-        case let .MessageEntry(message, _, _, _, _, _, _):
-            return EngineMessage(message)
-        case let .groupedPhotos(entries, groupInfo: _):
-            return entries.first?.message.map(EngineMessage.init)
-        default:
-            return nil
-        }
-    }
-
     public static func hasChannelCommentButton(for message: EngineMessage?, discussionGroupId: CachedChannelData.LinkedDiscussionPeerId) -> Bool {
         guard let message, let peer = message.peers[message.id.peerId] as? TelegramChannel,
               case let .broadcast(info) = peer.info, info.flags.contains(.hasDiscussionGroup) else {

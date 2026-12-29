@@ -14,10 +14,6 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         saveEffects()
     }
 
-    private func makeUser(_ id: EnginePeer.Id, name: String = "Alice", botFlags: BotUserInfoFlags = []) -> TelegramUser {
-        TelegramUser(id: id, accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: botFlags.isEmpty ? nil : BotUserInfo(flags: botFlags, inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    }
-
     private func makeChannel(_ id: EnginePeer.Id, broadcast: Bool = true, participation: TelegramChannelParticipationStatus = .member, creationDate: Int32 = 1005, restriction: PeerAccessRestrictionInfo? = nil) -> TelegramChannel {
         TelegramChannel(id: id, accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: creationDate, version: 0, participationStatus: participation, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: [], restrictionInfo: restriction, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
@@ -257,7 +253,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         XCTAssertEqual(idx.timestamp, Int32(chatDateId(for: albumDay[2].message.timestamp)))
         XCTAssertEqual(data.additionData.isRevealed, true)
 
-        let alice = makeUser(peerId)
+        let alice = makeChatTestUser(id: peerId, firstName: "Alice")
         let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let g1 = EngineMessage.GroupInfo(stableId: 10), g2 = EngineMessage.GroupInfo(stableId: 20)
         let day1: Int32 = 1_700_006_400, day2 = day1 + 90_000
@@ -314,7 +310,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         XCTAssertEqual(messageEntries([orphanTodo, linkedTodo]).compactMap { $0.message?.id.id }, [3])
         XCTAssertEqual(messageEntries([orphanTodo, linkedTodo], topicCreatorId: accountId).compactMap { $0.message?.id.id }, [2, 3])
 
-        let alice = makeUser(peerId, name: "Alice"), me = makeUser(accountId, name: "Me")
+        let alice = makeChatTestUser(id: peerId, firstName: "Alice"), me = makeChatTestUser(id: accountId, firstName: "Me")
         let peers: [EnginePeer.Id: EngineRawPeer] = [peerId: alice, accountId: me]
         let rankCases: [(CachedChannelAdminRank?, EnginePeer.Id?, String?, String?, AdminBadgeType)] = [
             (.admin("Mod"), nil, nil, "Mod", .admin), (.admin(nil), nil, nil, nil, .admin),
@@ -366,7 +362,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         XCTAssertEqual(d0.walletFiatRate, rate); XCTAssertNil(withData[1].additionalData.walletFiatRate)
         XCTAssertEqual(try XCTUnwrap(withData[0].message?.attributes.first as? ReplyThreadMessageAttribute).maxReadMessageId, 9)
 
-        let bot = makeUser(peerId, name: "Bot", botFlags: [.hasForum, .forumManagedByUser])
+        let bot = makeChatTestUser(id: peerId, firstName: "Bot", botInfo: BotUserInfo(flags: [.hasForum, .forumManagedByUser], inlinePlaceholder: nil))
         let synRows = messageEntries([makeEntry(1, author: bot, peers: [peerId: bot])], location: .peer(peerId), addRepliesHeader: true, addWelcomeMessagesHeader: true, addTopThreadInset: 16, peer: bot, peerStatus: PeerStatusSettings(flags: [], phoneCountry: "US"))
         XCTAssertTrue(synRows.contains { if case .topThreadInset(16, _, _) = $0 { return true }; return false })
         XCTAssertTrue(synRows.contains { if case .repliesHeader = $0 { return true }; return false })
