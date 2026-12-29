@@ -496,6 +496,15 @@ test "deleting the selected custom style in its editor returns to the original d
     expectCall("translate.deleteStyle", count: 0)
 }
 
+test "a refused language can be retried with Always Use on" {
+    scenario("style")
+    handle("restore", args: ["translate", "es", false, nil])
+    handle("pickTo", args: ["lang:de"])
+    handle("alwaysUseFailed")
+    handle("pickTo", args: ["lang:de"])
+    expectCall("translate.save", args: ["translate", "de", "", false], count: 2)
+}
+
 test "a deleted style leaves the list only when Telegram agrees" {
     scenario("style")
     handle("stylesLoaded", args: [[["id": "custom_5", "title": "Pirate", "fileId": "7", "isCustom": true, "isAuthor": true, "slug": "pirate", "authorId": ""]]])
