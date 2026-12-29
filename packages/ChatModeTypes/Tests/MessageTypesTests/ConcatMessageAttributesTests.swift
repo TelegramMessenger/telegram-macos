@@ -9,9 +9,7 @@ final class ConcatMessageAttributesTests: XCTestCase {
             MessageTextEntity(range: 0..<5, type: .Bold),
             MessageTextEntity(range: 5..<10, type: .Bold),
         ]
-        XCTAssertEqual(concatMessageAttributes(input), [
-            MessageTextEntity(range: 0..<20, type: .Bold),
-        ])
+        XCTAssertEqual(concatMessageAttributes(input), [MessageTextEntity(range: 0..<20, type: .Bold)])
     }
 
     func testMergesInterleavedSameWeightPayloadEntities() {
@@ -41,6 +39,7 @@ final class ConcatMessageAttributesTests: XCTestCase {
         XCTAssertTrue(merged.contains(MessageTextEntity(range: 0..<4, type: .FormattedDate(format: .relative, date: 100))))
         XCTAssertTrue(merged.contains(MessageTextEntity(range: 2..<4, type: .FormattedDate(format: .relative, date: 200))))
         XCTAssertEqual(merged.count, 8)
+        XCTAssertEqual(concatMessageAttributes(input + input + input), merged)
     }
 
     func testPreservesNonMergeableTypesAndDisjointRanges() {
