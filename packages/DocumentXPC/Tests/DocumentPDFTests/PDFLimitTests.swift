@@ -126,6 +126,12 @@ final class PDFLimitTests: XCTestCase {
         let shades = "/Shading<</S<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 1 1]/Function 6 0 R>>>>", part = "<</FunctionType 3/Domain[0 1]/Encode 5 0 R/Bounds"
         let parts = [("[\(String(repeating: "0 ", count: 1 << 19))]", nil as [UInt8]?), ("\(part)[\(String(repeating: "0 ", count: 399))]/Functions[\(String(repeating: "7 0 R ", count: 400))]>>", nil), ("\(part)[]/Functions[8 0 R]>>", nil), ("<</FunctionType 2/Domain[0 1]/N 1>>", nil)]
         try checkRest(PDFSample.file("/S sh" + rest, resources: shades, parts))
+        let head = String(repeating: "a", count: 127)
+        for (body, expected) in [("\(head)#42#43\(name.dropFirst())", head + "B"), ("\(head)x#42rest", head + "x"), ("\(head)#C3#A9", head + "\u{FFFD}")] {
+            var lexer = PDFLexer(Array("/\(body) 1".utf8))
+            XCTAssertEqual(lexer.next()?.name, expected)
+            XCTAssertEqual(lexer.next()?.integer, 1)
+        }
     }
 
     func testFormsThatDrawThemselvesAreDrawnOnce() throws {
