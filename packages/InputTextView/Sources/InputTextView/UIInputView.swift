@@ -282,20 +282,20 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             row.documentSubmenu = menu
             return row
         }
-        func title(_ kind: PlatformTextCommand.Kind) -> String {
-            switch kind {
-            case let .correction(word): return word
-            case .ignoreSpelling: return L.richTextEditor.menuIgnoreSpelling
-            case .learnSpelling: return L.richTextEditor.menuLearnSpelling
-            case .cut: return L.richTextEditor.menuCut
-            case .copy: return L.richTextEditor.menuCopy
-            case .paste: return L.richTextEditor.menuPaste
-            case .selectAll: return L.richTextEditor.menuSelectAll
-            case .checkSpelling: return L.generalSettings.spellingCheckWhileTyping
-            }
-        }
         let edits = commands.flatMap { command -> [ContextMenuItem] in
-            let row = ContextMenuItem(title(command.kind), handler: command.perform, state: command.kind == .checkSpelling(isOn: true) ? .on : nil)
+            let title: String = switch command.kind {
+            case let .correction(word): word
+            case .ignoreSpelling: L.richTextEditor.menuIgnoreSpelling
+            case .learnSpelling: L.richTextEditor.menuLearnSpelling
+            case .cut: L.richTextEditor.menuCut
+            case .copy: L.richTextEditor.menuCopy
+            case .paste: L.richTextEditor.menuPaste
+            case .selectAll: L.richTextEditor.menuSelectAll
+            case .checkSpelling: L.generalSettings.spellingCheckWhileTyping
+            case .correctSpelling: L.generalSettings.spellingCheckSpellingAutomatically
+            }
+            let checked = command.kind == .checkSpelling(isOn: true) || command.kind == .correctSpelling(isOn: true)
+            let row = ContextMenuItem(title, handler: command.perform, state: checked ? .on : nil)
             switch command.kind {
             case .ignoreSpelling, .checkSpelling: return [ContextMenuItem.separator(), row]
             case .learnSpelling: return [row, ContextMenuItem.separator()]
