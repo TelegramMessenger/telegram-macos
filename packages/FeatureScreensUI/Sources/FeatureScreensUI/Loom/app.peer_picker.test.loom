@@ -402,3 +402,14 @@ test "escape clears the people search before the window closes" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "ticked people count as unsaved until they are unticked" {
+    set(initialized: true, initData: ["ready": true, "limit": 3, "selected": []], list: ["ready": true, "items": [
+        ["kind": "peer", "id": "peer:10", "peerId": "10", "shortTitle": "Alice", "title": "Alice", "avatar": "peer:10", "enabled": true]
+    ]])
+    expect(!picksChanged())
+    handle("togglePeer", args: ["10"])
+    expect(picksChanged())
+    handle("togglePeer", args: ["10"])
+    expect(!picksChanged())
+}

@@ -138,6 +138,8 @@ func paneKey() = paneScope() + ":" + str(shownFolder)
 func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 
 func hasDraft() = !submitting && trim(comment) != "" && (comment != givenComment || count(commentEntities) > 0)
+func picksChanged() = alwaysEnableDone && !submitting && !inDestination() && defaultsApplied
+    && (count(tokens) != count(defaultsData.selected) || any(defaultsData.selected, t => pickedIds[t.id] != true))
 
 on appear() {
     givenComment = comment
@@ -210,7 +212,7 @@ on popDest() {
 on dismissTapped() {
     if inDestination() {
         emit("popDest")
-    } else if hasDraft() {
+    } else if hasDraft() || picksChanged() {
         ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
     } else {
         ui.done(false)

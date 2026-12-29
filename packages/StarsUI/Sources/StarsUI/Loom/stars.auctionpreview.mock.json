@@ -6,6 +6,8 @@
     "unopened": {"libraries": {"navigate.giftAuction": {"error": "failed"}}},
     "gone": {"libraries": {"navigate.giftAuction": {"error": "notExists"}}},
     "done": {"state": {}},
+    "prepared": {"libraries": {"gifts.prepareUpgrade": {"value": true}, "gifts.acquired": {"value": [{"round": 1}, {"round": 2}]}}},
+    "refused": {"libraries": {"gifts.prepareUpgrade": {"value": false}, "gifts.acquired": {"value": []}}},
     "japanese": {"strings": {"Format.TimeoutShort.day": "日", "Format.TimeoutShort.hour": "時間", "Format.TimeoutShort.minute": "分"}}
   },
   "width": 340,

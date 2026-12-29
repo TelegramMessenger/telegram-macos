@@ -3,6 +3,7 @@ import io
 import os
 import subprocess
 import shlex
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -39,6 +40,53 @@ class CallsTests(unittest.TestCase):
             member.size = 5
             contents.addfile(member, io.BytesIO(b"int a"))
         return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and all(shutil.which(tool) for tool in ("cmake", "pkg-config", "cc", "ar")), "Linux calls toolchain required")
+    def test_link_system_libraries_from_pkg_config_prefix(self):
+        version = subprocess.check_output(["cmake", "--version"], text=True).split()[2]
+        if tuple(map(int, version.split(".")[:2])) < (3, 25):
+            self.skipTest("CMake 3.25 required")
+        sdk = self.folder / "calls sdk"
+        sdk.mkdir()
+        optional = self.folder / "optional"
+        optional.mkdir()
+        bundled = self.folder / "lib"
+        bundled.mkdir()
+        libraries = {"gio-unix-2.0": "gio-2.0 gobject-2.0 glib-2.0", "gbm": "gbm", "libdrm": "drm"}
+        modules = "alsa libpulse libpipewire-0.3 egl gl x11 xcomposite xdamage xext xfixes xrandr xtst"
+        for module in [*modules.split(), *libraries]:
+            directory = sdk if module in libraries else optional
+            names = libraries.get(module, module).split()
+            flags = " ".join(f"-l{name}" for name in names)
+            (self.folder / f"{module}.pc").write_text(
+                f"Name: {module}\nDescription: {module}\nVersion: 1\nLibs: -L{shlex.quote(str(directory))} {flags}\n"
+            )
+        (self.folder / "main.c").write_text("int buffer(void); int codec(void); int main(void) { return buffer() + codec(); }")
+        for directory, name, symbol in ((sdk, "gbm", "buffer"), (bundled, "opus", "codec")):
+            subprocess.run(["cc", "-shared", "-x", "c", "-", "-o", f"lib{name}.so"], cwd=directory,
+                           input=f"int {symbol}(void) {{ return 0; }}", text=True, check=True)
+        for name in ("gio-2.0", "gobject-2.0", "glib-2.0", "drm", "z", "opus"):
+            subprocess.run(["ar", "rcs", f"lib{name}.a"], cwd=sdk, check=True)
+        subprocess.run(["ar", "rcs", "libgbm.a"], cwd=optional, check=True)
+        (self.folder / "CMakeLists.txt").write_text(f"""
+cmake_minimum_required(VERSION 3.25)
+project(test_calls C)
+set(CALLS_OUTPUT "${{CMAKE_CURRENT_SOURCE_DIR}}")
+include("{calls.HERE}/linux.cmake")
+add_executable(probe main.c)
+add_library(call_engine SHARED main.c)
+foreach(target probe call_engine)
+    target_link_directories(${{target}} PRIVATE ${{CALLS_OUTPUT}}/lib)
+    target_link_options(${{target}} PRIVATE -Wl,-z,defs)
+    target_link_libraries(${{target}} PRIVATE opus ${{platform_libraries}})
+endforeach()
+""")
+        environment = dict(os.environ, PKG_CONFIG_LIBDIR=str(self.folder), PKG_CONFIG_PATH="")
+        environment.pop("LIBRARY_PATH", None)
+        environment.pop("PKG_CONFIG_SYSROOT_DIR", None)
+        for args in (["-S", ".", "-B", "build"], ["--build", "build"]):
+            result = subprocess.run(["cmake", *args], cwd=self.folder, env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_version_and_checksum_come_from_the_script_for_macos(self):
         script = self.folder / "build.sh"

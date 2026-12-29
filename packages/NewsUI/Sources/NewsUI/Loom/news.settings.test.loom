@@ -19,14 +19,10 @@ test "enabling translation removes only the default language from saved exceptio
     expectCall("newsSettings.setTranslation", args: ["en", ["ru", "de"]], count: 1)
 }
 
-test "applies folder and language picks from pushed pages" {
-    handle("folders", args: [[2]])
-    expectCall("newsSettings.setFolders", args: [[2]])
+test "applies the language picked on its page" {
     set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": "en", "doNotTranslate": ["de", "fr"]])
     handle("translateTo", args: [["de"]])
     expectCall("newsSettings.setTranslation", args: ["de", ["fr"]])
-    handle("doNotTranslate", args: [["it"]])
-    expectCall("newsSettings.setTranslation", args: ["en", ["it"]])
 }
 
 test "lists chosen interests, opens the editor and switches the view" {
@@ -59,11 +55,11 @@ test "replays Swift settings and keeps folder order and translation exceptions" 
     handle("toggle", args: ["archive"])
     expectCall("newsSettings.setArchive", args: [true])
     handle("select", args: ["folders"])
-    expectCall("ui.push", args: ["news.settings.folders", ["folders": [], "selected": [7, 2]], "folders"])
+    expectCall("ui.push", args: ["news.settings.folders", ["folders": [], "selected": [7, 2]]])
     handle("select", args: ["translateTo"])
     expectCall("ui.push", args: ["news.settings.language", ["selected": ["de"], "multiple": false, "excluded": []], "translateTo"])
     handle("select", args: ["doNotTranslate"])
-    expectCall("ui.push", args: ["news.settings.language", ["selected": ["ru", "ja"], "multiple": true, "excluded": ["de"]], "doNotTranslate"])
+    expectCall("ui.push", args: ["news.settings.language", ["selected": ["ru", "ja"], "multiple": true, "excluded": ["de"]]])
     handle("toggle", args: ["translate"])
     expectCall("newsSettings.setTranslation", args: [nil, ["ru", "ja"]])
     set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "forYouTranslateToLanguage": "", "forYouDoNotTranslateLanguages": ["fr"]])
@@ -98,9 +94,8 @@ test "Return presses Done" {
 test "a refused choice is said" {
     scenario("refused")
     tap("archive")
-    handle("folders", args: [[2]])
-    handle("doNotTranslate", args: [["it"]])
-    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 3)
+    handle("translateTo", args: [["de"]])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
 }
 
 test "one choice is saved at a time" {

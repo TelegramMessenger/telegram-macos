@@ -11,20 +11,11 @@ public struct CaptionCall: Equatable {
     }
 
     public init?(_ operation: CaptionOperation, _ data: Data) {
-        guard data.count <= operation.maximumCallBytes,
-              let call = IsolatedReader.read(data, { reader in
-                  CaptionCall(session: try reader.integer(in: 1 ... .max), request: try CaptionRequest.read(operation, from: &reader))
-              }), call.request.isValid else { return nil }
-        self = call
+        guard let (session, request) = CaptionRequest.decode(operation, data, hasSession: true) else { return nil }
+        (self.session, self.request) = (session, request)
     }
 
-    public func encode() -> Data? {
-        guard request.isValid else { return nil }
-        return IsolatedWriter.write {
-            $0.put(session)
-            request.write(to: &$0)
-        }
-    }
+    public func encode() -> Data? { request.encode(session: session) }
 
     public func accepts(_ reply: Data) -> Bool { CaptionReply(reply, answering: request) != nil }
 }

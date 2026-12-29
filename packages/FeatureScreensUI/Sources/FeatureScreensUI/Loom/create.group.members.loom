@@ -36,6 +36,8 @@ state counter = ""
 
 func isSelected(peerId) = selectedMap[peerId] == true
 func selectedIds() = map(selected, s => s.peerId)
+func picksChanged() = initialized && picksDiffer(selected, initialSelected(initData.selected, initialPeers))
+state unsaved = false from ui.unsaved(picksChanged())
 func maxSupergroup() = limits?.maxSupergroupMembers ?? 0
 func effectiveLimit() = (limits?.maxGroupMembers ?? 0) > 0 ? limits.maxGroupMembers : initData.limit
 func barFor() = ["title": "Compose.Next", "enabled": initData.ready]

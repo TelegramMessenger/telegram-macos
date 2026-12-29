@@ -8,3 +8,11 @@ test "a price takes the digits of another keyboard and refuses letters" {
     expect(state("price") == "10000")
     expectCall("ui.shake", args: ["price"], count: 1)
 }
+
+test "a typed price counts as unsaved until the field is empty again" {
+    expect(!hasDraft())
+    handle("input", args: ["price", "250"])
+    expect(hasDraft())
+    handle("input", args: ["price", ""])
+    expect(!hasDraft())
+}

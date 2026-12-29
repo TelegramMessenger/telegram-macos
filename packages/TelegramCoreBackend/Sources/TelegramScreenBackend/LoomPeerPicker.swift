@@ -476,7 +476,7 @@ final class PeerPickerSession: LoomBoundLibrary {
 public enum LoomPeerPicker {
     public static func close(in window: PlatformWindow) {
         for case let modal as LoomScreenModal in LoomModals.controllers(in: window) where modal.screen.screenId == "app.peer_picker" {
-            modal.close()
+            modal.closeDirectly()
         }
     }
 

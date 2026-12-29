@@ -3,7 +3,6 @@ import Foundation
 import InputDataUI
 import LoomCore
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -59,10 +58,10 @@ public enum ChatExportLoomScreens {
 
 public final class ChatExportScreen: LoomBoundLibrary {
     private let context: any AccountContextProtocol
-    private let peer: Peer
+    private let peer: EnginePeer
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard !presentRunningExport(), let context = arguments.context, let peer: Peer = arguments.native("peer") else { return nil }
+        guard !presentRunningExport(), let context = arguments.context, let peer: EnginePeer = arguments.native("peer") else { return nil }
         (self.context, self.peer) = (context, peer)
     }
 
@@ -72,6 +71,6 @@ public final class ChatExportScreen: LoomBoundLibrary {
 
     public func finish(_ result: Value) {
         guard case let .record(result) = result, let settings = ChatExportLoomScreens.settings(result) else { return }
-        startChatExport(context: context, peerId: peer.id, peerTitle: peer.chatTitle(for: context.peerId), settings: settings)
+        startChatExport(context: context, peerId: peer.id, peerTitle: peer._asPeer().chatTitle(for: context.peerId), settings: settings)
     }
 }

@@ -14,3 +14,12 @@ test "typing updates the name" {
     type("name", "Desk")
     expect(state("name") == "Desk")
 }
+test "a typed name counts as unsaved until it is put back" {
+    scenario("named")
+    handle("appear")
+    expect(!hasDraft())
+    type("name", " 2")
+    expect(hasDraft())
+    set(name: "Work laptop")
+    expect(!hasDraft())
+}

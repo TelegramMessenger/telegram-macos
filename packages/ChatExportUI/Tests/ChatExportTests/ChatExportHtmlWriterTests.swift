@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatExport
@@ -16,7 +15,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         let directory = try makeExportDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "A & <B>", initials: "<A>", subtitle: "2 \"people\"", messagesPerPage: 2)
         let timestamp: Int32 = 1_700_000_000
-        let author = PeerId(1)
+        let author = EnginePeer.Id(1)
         var message = ExportMessageModel(
             id: 1, timestamp: timestamp, authorId: author, authorName: "{{title}} & <A>",
             colorIndex: 1, initials: "<A>", textHtml: "<b>Rendered text</b>", forwardedFrom: "B & C",
@@ -131,7 +130,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     func testAPollSaysWhetherItIsAnonymous() throws {
         for (publicity, details) in [(TelegramMediaPollPublicity.anonymous, "Anonymous poll"), (.public, "Poll")] {
             let poll = TelegramMediaPoll(
-                pollId: MediaId(namespace: 0, id: 1), publicity: publicity, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [],
+                pollId: EngineMedia.Id(namespace: 0, id: 1), publicity: publicity, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [],
                 options: [], correctAnswers: nil,
                 results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
                 isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0
@@ -145,7 +144,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         let todo = TelegramMediaTodo(
             flags: [], text: "Trip <b>&", textEntities: [],
             items: [.init(text: "Book <b>&", entities: [], id: 5), .init(text: "Pack", entities: [], id: 9)],
-            completions: [.init(id: 5, date: 0, completedBy: PeerId(1))]
+            completions: [.init(id: 5, date: 0, completedBy: EnginePeer.Id(1))]
         )
         let media = ExportMediaRender.checklist(todo)
         let page = try String(decoding: exportedPage(textHtml: "", media: [media]), as: UTF8.self)
@@ -160,16 +159,16 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testMediaWithoutAnExporterLeavesAPlaceholder() throws {
-        let messageId = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
-        let media: [Media] = [
-            TelegramMediaPaidContent(amount: 50, extendedMedia: [.preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: nil)]),
-            TelegramMediaStory(storyId: StoryId(peerId: PeerId(1), id: 1), isMention: false),
-            TelegramMediaGiveaway(flags: [], channelPeerIds: [], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
-            TelegramMediaGiveawayResults(flags: [], launchMessageId: messageId, additionalChannelsCount: 0, winnersPeerIds: [], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
-            TelegramMediaGame(gameId: 1, accessHash: 1, name: "cars", title: "Cars", description: "Race", image: nil, file: nil),
-            TelegramMediaWidget(width: 0, height: 0, payload: Data()),
-            TelegramMediaExpiredContent(data: .image),
-            TelegramMediaUnsupported(),
+        let messageId = EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: 1)
+        let media: [EngineMedia] = [
+            .paidContent(TelegramMediaPaidContent(amount: 50, extendedMedia: [.preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: nil)])),
+            .story(TelegramMediaStory(storyId: EngineStoryId(peerId: EnginePeer.Id(1), id: 1), isMention: false)),
+            .giveaway(TelegramMediaGiveaway(flags: [], channelPeerIds: [], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil)),
+            .giveawayResults(TelegramMediaGiveawayResults(flags: [], launchMessageId: messageId, additionalChannelsCount: 0, winnersPeerIds: [], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil)),
+            .game(TelegramMediaGame(gameId: 1, accessHash: 1, name: "cars", title: "Cars", description: "Race", image: nil, file: nil)),
+            .widget(TelegramMediaWidget(width: 0, height: 0, payload: Data())),
+            .expiredContent(TelegramMediaExpiredContent(data: .image)),
+            .unsupported(TelegramMediaUnsupported()),
         ]
         let placeholders = media.map(chatExportPlaceholder)
         let objects = placeholders.compactMap { render -> NSDictionary? in
@@ -379,10 +378,10 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testReplyToAnotherChatDoesNotLinkToAMessageOfThisChat() throws {
-        let chat = PeerId(1)
-        let other = PeerId(2)
+        let chat = EnginePeer.Id(1)
+        let other = EnginePeer.Id(2)
         for target in [chat, other] {
-            let replyTo = MessageId(peerId: target, namespace: Namespaces.Message.Cloud, id: 20)
+            let replyTo = EngineMessage.Id(peerId: target, namespace: Namespaces.Message.Cloud, id: 20)
             let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Chat")
             try writer.begin()
             try writer.appendMessage(ExportMessageModel(id: 21, timestamp: 1_700_000_000, authorName: "A", initials: "A", textHtml: "Reply", replyToId: replyTo.id, replyToPeerId: chatExportReplyPeerId(replyTo, in: chat)))
@@ -394,17 +393,17 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testSameMessageNumberBeforeAndAfterTheGroupUpgradeStaysDistinct() {
-        let supergroup = PeerId(1)
-        let group = PeerId(2)
-        let current = MessageId(peerId: supergroup, namespace: Namespaces.Message.Cloud, id: 20)
-        let migrated = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: 20)
+        let supergroup = EnginePeer.Id(1)
+        let group = EnginePeer.Id(2)
+        let current = EngineMessage.Id(peerId: supergroup, namespace: Namespaces.Message.Cloud, id: 20)
+        let migrated = EngineMessage.Id(peerId: group, namespace: Namespaces.Message.Cloud, id: 20)
         XCTAssertEqual(chatExportMessageId(current, in: supergroup), 20)
         XCTAssertEqual(chatExportMessageId(migrated, in: supergroup), -20)
     }
 
     func testJsonPeerIdsAreTelegramIds() {
-        let user = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_000_000_000))
-        let channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(1_234_567_890))
+        let user = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7_000_000_000))
+        let channel = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(1_234_567_890))
         XCTAssertEqual(chatExportPeerId(user), 7_000_000_000)
         XCTAssertEqual(chatExportPeerId(channel), 1_234_567_890)
         let mention = MessageTextEntity(range: 0 ..< 3, type: .TextMention(peerId: user))
@@ -413,17 +412,17 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testExportKeepsTheAuthorSignatureAndInlineBot() throws {
-        let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7))
+        let botId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7))
         let bot = TelegramUser(id: botId, accessHash: nil, firstName: "Bot", lastName: nil, username: "gif", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let attributes: [MessageAttribute] = [InlineBotMessageAttribute(peerId: botId, title: nil), AuthorSignatureMessageAttribute(signature: "Editor")]
-        let viaBot = chatExportViaBot(attributes, peers: SimpleDictionary([botId: bot]))
+        let attributes: [EngineMessage.Attribute] = [InlineBotMessageAttribute(peerId: botId, title: nil), AuthorSignatureMessageAttribute(signature: "Editor")]
+        let viaBot = chatExportViaBot(attributes, peers: EngineSimpleDictionary([botId: bot]))
         XCTAssertEqual(viaBot, "gif")
         XCTAssertEqual(chatExportSignature(attributes), "Editor")
 
         let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Chat")
         try writer.begin()
         for (index, via) in [nil, viaBot].enumerated() {
-            try writer.appendMessage(ExportMessageModel(id: Int32(index + 1), timestamp: 1_700_000_000, authorId: PeerId(1), authorName: "A", initials: "A", textHtml: "Text", viaBot: via))
+            try writer.appendMessage(ExportMessageModel(id: Int32(index + 1), timestamp: 1_700_000_000, authorId: EnginePeer.Id(1), authorName: "A", initials: "A", textHtml: "Text", viaBot: via))
         }
         let html = try String(contentsOf: writer.finish(), encoding: .utf8)
         XCTAssertTrue(html.contains("via @gif"))
