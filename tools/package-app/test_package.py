@@ -790,6 +790,26 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux desktop resources")
+    def test_linux_desktop_files_are_checked_before_build(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            app = object.__new__(package.App)
+            app.tree, app.source_data = root, []
+            app.desktop = {"entry": "telegram.desktop", "icon": "logo.png"}
+            entry = root / app.desktop["entry"]
+            icon = root / app.desktop["icon"]
+            entry.write_text("[Desktop Entry]\n")
+            with self.assertRaisesRegex(SystemExit, "desktop icon is not a file"):
+                app.check_source_data()
+            icon.write_bytes(b"icon")
+            app.check_source_data()
+            entry.unlink()
+            with self.assertRaisesRegex(SystemExit, "desktop entry is not a file"):
+                app.check_source_data()
+            app.desktop = None
+            app.check_source_data()
+
     def test_localization_directory_is_rejected_before_collection(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
