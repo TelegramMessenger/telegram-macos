@@ -32,6 +32,15 @@ test "sharing includes the pattern settings and skips missing files" {
     expectCall("wallpaperPreview.rotate", args: [nil])
 }
 
+test "Apply leaves an incomplete wallpaper color open" {
+    set(data: [...data, "argb": [4278190080]])
+    handle("toggleColor")
+    set(hexText: "#FF00")
+    handle("apply")
+    expectCall("wallpaperPreview.apply", count: 0)
+    expectCall("ui.shake", args: ["colors.hex"], count: 1)
+}
+
 test "applying a wallpaper closes only the picker and preview in this window" {
     handle("apply")
     expectCall("wallpaperPreview.apply", args: [false])
