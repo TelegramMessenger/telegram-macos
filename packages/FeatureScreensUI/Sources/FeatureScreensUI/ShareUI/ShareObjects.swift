@@ -113,7 +113,6 @@ public class SelectCallbackObject: ShareCallbackObject {
         self.limitReachedText = limitReachedText
         super.init(context, excludePeerIds: excludePeerIds, defaultSelectedIds: defaultSelectedIds, additionTopItems: additionTopItems, limit: limit, callback: callback)
     }
-
     public override var hasFolders: Bool { false }
     public override var hasCaptionView: Bool { false }
     public override var blockCaptionView: Bool { true }
@@ -136,17 +135,12 @@ public class SharefilterCallbackObject: ShareChatPicker {
         (self.callback, self.limits) = (callback, limits)
         super.init(context)
     }
-
     public override var multipleSelection: Bool { false }
 
     public override func perform(to peerIds: [EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [EnginePeer.Id: StarsAmount] = [:]) -> Signal<Never, String> {
         peerIds.first.map { callback($0, threadId) |> castError(String.self) } ?? .complete()
     }
-
-    public override func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? {
-        peer.id == context.peerId ? nil : super.statusString(peer, presence: presence, autoDeletion: autoDeletion)
-    }
-
+    public override func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? { peer.id == context.peerId ? nil : super.statusString(peer, presence: presence, autoDeletion: autoDeletion) }
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
         guard canSendMessagesToPeer(.init(peer)) else { return false }
         return [(peer.isBot, "bots"), (peer.isUser && !peer.isBot, "users"), (peer.isChannel, "channels"), (peer.isGroup || peer.isSupergroup || peer.isGigagroup, "groups")].allSatisfy { !$0.0 || limits.contains($0.1) }
@@ -185,7 +179,6 @@ public class ShareChatContextResult: ShareDeliveryObject {
         if peerId.namespace == Namespaces.Peer.SecretChat, case .widget = preparedMessage.result.message { return false }
         return true
     }
-
     public override var messagesCount: Int { 1 }
     public override var hasCaptionView: Bool { false }
     public override var multipleSelection: Bool { false }
@@ -213,11 +206,9 @@ public class ShareChatContextResult: ShareDeliveryObject {
 public class ShareLinkObject: ShareDeliveryObject {
     public let link: String, text: String?
     public init(_ context: any AccountContextProtocol, link: String, text: String? = nil, defaultSelectedIds: Set<EnginePeer.Id> = []) {
-        self.link = link
-        self.text = text
+        (self.link, self.text) = (link, text)
         super.init(context, defaultSelectedIds: defaultSelectedIds)
     }
-
     public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { true }
     public override func shareLink() -> Signal<Bool, NoError> { .single(copyToPasteboard(link)) }
@@ -239,7 +230,6 @@ public class ShareContactObject: ShareDeliveryObject {
         self.media = TelegramMediaContact(firstName: user.firstName ?? "", lastName: user.lastName ?? "", phoneNumber: user.phone ?? "", peerId: user.id, vCardData: nil)
         super.init(context)
     }
-
     public override var messagesCount: Int { 1 }
     public override func possibilityPerformTo(_ peer: Peer) -> Bool { !excludePeerIds.contains(peer.id) && peer.canSendMessage(media: media) }
     override var analyticsRestrictedPeerIds: [EnginePeer.Id] { [user.id] }
@@ -272,12 +262,10 @@ public class ShareCallbackPeerTypesObject: ShareCallbackObject {
         self.peerTypes = peerTypes
         super.init(context, limit: 1, callback: callback)
     }
-
     public override var hasFolders: Bool { false }
     public override var hasCaptionView: Bool { false }
     public override var blockCaptionView: Bool { true }
     public override var multipleSelection: Bool { false }
-
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
         guard !peerTypes.isEmpty else { return super.possibilityPerformTo(peer) }
         return [(peer.isUser, ReplyMarkupButtonAction.PeerTypes.users), (peer.isGroup || peer.isSupergroup || peer.isGigagroup, .groups), (peer.isChannel, .channels), (peer.isBot, .bots)].contains { $0.0 && peerTypes.contains($0.1) } && canSendMessagesToPeer(.init(peer))
@@ -294,13 +282,11 @@ public class ShareMessageObject: ShareDeliveryObject {
     public init(_ context: any AccountContextProtocol, _ message: Message, _ groupMessages: [Message] = []) {
         self.messageIds = groupMessages.isEmpty ? [message.id] : groupMessages.map(\.id)
         self.message = message
-        let forwardChannel = message.forwardInfo?.author as? TelegramChannel
-        let peer = forwardChannel ?? (coreMessageMainPeer(message) as? TelegramChannel)
+        let forwardChannel = message.forwardInfo?.author as? TelegramChannel, peer = forwardChannel ?? (coreMessageMainPeer(message) as? TelegramChannel)
         let messageId = forwardChannel != nil ? (message.forwardInfo?.sourceMessageId ?? message.id) : message.id
         if let peer, let address = peer.username, case .broadcast = peer.info { self.link = context.meUrlPrefix + address + "/\(messageId.id)" } else { self.link = nil }
         super.init(context)
     }
-
     public override func shareLink() -> Signal<Bool, NoError> {
         guard let link else { return .single(false) }
         return context.engine.messages.exportMessageLink(peerId: messageIds[0].peerId, messageId: messageIds[0]) |> take(1) |> deliverOnMainQueue |> map { [weak self] valueLink in
@@ -309,50 +295,32 @@ public class ShareMessageObject: ShareDeliveryObject {
             return true
         }
     }
-
     override var analyticsRestrictedPeerIds: [EnginePeer.Id] { [message.id.peerId] + messageIds.map(\.peerId) }
     override func performWithResults(to peerIds: [EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [EnginePeer.Id: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
         forwardBatch(messageIds, with: comment, to: peerIds, threadId: threadId, sendPaidMessageStars: sendPaidMessageStars, origin: sharingAnalyticsContext(analyticsContext))
     }
-
-    public override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        (!peer.isSecretChat || !message.attributes.contains(where: { $0 is RichTextMessageAttribute })) && peer.accepts(message)
-    }
+    public override func possibilityPerformTo(_ peer: Peer) -> Bool { (!peer.isSecretChat || !message.attributes.contains(where: { $0 is RichTextMessageAttribute })) && peer.accepts(message) }
 }
 
 public final class ShareImageObject: ShareDeliveryObject {
-    private let image: Data?
-    private let link: String?
-    public let initialComment: String
-    public let previewImage: LoomPixelImage?
-    private let attachment: Media?
+    private let image: Data?, link: String?, attachment: Media?
+    public let initialComment: String, previewImage: LoomPixelImage?
 
     init(_ context: any AccountContextProtocol, image: Data, link: String) {
-        self.image = image
+        (self.image, self.link, initialComment, previewImage) = (image, link, "", nil)
         attachment = Sender.PreparedImage.attachment(for: nil)
-        self.link = link
-        initialComment = ""
-        previewImage = nil
         super.init(context)
     }
 
     public init(_ context: any AccountContextProtocol, png: Data?, caption: String, preview: LoomPixelImage?, selected: EnginePeer.Id?) {
-        image = png
+        (image, link, initialComment, previewImage) = (png, nil, caption, preview)
         attachment = png == nil ? nil : Sender.PreparedImage.attachment(for: preview)
-        link = nil
-        initialComment = caption
-        previewImage = preview
         super.init(context, defaultSelectedIds: selected.map { [$0] } ?? [])
     }
-
     public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { link?.isEmpty == false }
     public override func shareLink() -> Signal<Bool, NoError> { .single(copyToPasteboard(link)) }
-
-    public override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        guard !excludePeerIds.contains(peer.id), peer.id.namespace != Namespaces.Peer.SecretChat else { return false }
-        return peer.canSendMessage(false, media: attachment)
-    }
+    public override func possibilityPerformTo(_ peer: Peer) -> Bool { !excludePeerIds.contains(peer.id) && peer.id.namespace != Namespaces.Peer.SecretChat && peer.canSendMessage(false, media: attachment) }
 
     private func separateTextCount(_ comment: ChatTextInputState?) -> Int {
         guard let comment, image == nil || link != nil else { return 0 }
@@ -388,16 +356,11 @@ public final class ShareImageObject: ShareDeliveryObject {
 public class ShareStoryObject: ShareObject {
     private let media: Media, _hasLink: Bool, storyId: EngineStoryId, repostAction: () -> Void
     public init(_ context: any AccountContextProtocol, media: Media, hasLink: Bool, storyId: EngineStoryId, additionTopItems: ShareAdditionItems?, repostAction: @escaping () -> Void) {
-        self.media = media
-        self._hasLink = hasLink
-        self.storyId = storyId
-        self.repostAction = repostAction
+        (self.media, _hasLink, self.storyId, self.repostAction) = (media, hasLink, storyId, repostAction)
         super.init(context, additionTopItems: additionTopItems)
     }
-
     public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { _hasLink }
-
     public override func shareLink() -> Signal<Bool, NoError> {
         guard _hasLink else { return .single(false) }
         return context.engine.messages.exportStoryLink(peerId: storyId.peerId, id: storyId.id) |> take(1) |> deliverOnMainQueue |> map(copyToPasteboard)
@@ -418,10 +381,7 @@ public class ShareStoryObject: ShareObject {
             }
         } |> ignoreValues
     }
-
-    public override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        !peer.isSecretChat && peer.canSendMessage(media: media)
-    }
+    public override func possibilityPerformTo(_ peer: Peer) -> Bool { !peer.isSecretChat && peer.canSendMessage(media: media) }
 }
 
 public final class ReplyForwardMessageObject: ShareObject {
@@ -431,7 +391,6 @@ public final class ReplyForwardMessageObject: ShareObject {
         (self.subject, self.message) = (subject, message)
         super.init(context)
     }
-
     public override var messagesCount: Int { 1 }
     public override var multipleSelection: Bool { false }
     public override var mutableSelection: Bool { false }
@@ -464,25 +423,19 @@ public final class ForwardMessagesObject: ShareObject, ChatHistoryForwardMessage
         (self.messages, self.options, self.chosen, self.album, self.getMessages) = (messages, options, chosen, album, getMessages)
         super.init(context)
     }
-
     public override var messagesCount: Int { messages.count }
     public override var multipleSelection: Bool { false }
     public override var searchPlaceholderKey: String { "ShareModal.Search.ForwardPlaceholder" }
     var sendsDirectly: Bool { scheduleDate != nil || withoutSound }
     private var containsRichText: Bool { messages.contains { $0.attributes.contains { $0 is RichTextMessageAttribute } } }
     static func pollForwardError(for messages: [Message], to peers: [Peer]) -> String? { peers.contains(where: \.isChannel) && messages.contains(where: { ($0.media.first as? TelegramMediaPoll)?.publicity == .public }) ? L.poll.forwardError : nil }
-
-    public override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        (!peer.isSecretChat || !containsRichText) && !excludePeerIds.contains(peer.id) && messages.allSatisfy { peer.accepts($0) }
-    }
+    public override func possibilityPerformTo(_ peer: Peer) -> Bool { (!peer.isSecretChat || !containsRichText) && !excludePeerIds.contains(peer.id) && messages.allSatisfy { peer.accepts($0) } }
 
     public override func perform(to peerIds: [EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [EnginePeer.Id: StarsAmount] = [:]) -> Signal<Never, String> {
         performObserved(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars) |> ignoreValues
     }
 
-    public func chatHistoryPerformObserved(to peerId: EnginePeer.Id, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> {
-        performObserved(to: [peerId], threadId: threadId)
-    }
+    public func chatHistoryPerformObserved(to peerId: EnginePeer.Id, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> { performObserved(to: [peerId], threadId: threadId) }
 
     public func performObserved(to peerIds: [EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [EnginePeer.Id: StarsAmount] = [:]) -> Signal<ChatHistoryForwardResult, String> {
         let origin = shareAnalyticsContext(context, inherited: forwardingAnalyticsContext, restricting: peerIds)
@@ -546,8 +499,7 @@ public final class ForwardMessagesObject: ShareObject, ChatHistoryForwardMessage
 }
 
 func shareAIContent(_ share: ShareObject) -> ShareAIContent? {
-    if let share = share as? ForwardMessagesObject, !share.messageIds.isEmpty { return .messages(share.messageIds) }
-    if let share = share as? ShareMessageObject, !share.messageIds.isEmpty { return .messages(share.messageIds) }
+    if let ids = (share as? ForwardMessagesObject)?.messageIds ?? (share as? ShareMessageObject)?.messageIds, !ids.isEmpty { return .messages(ids) }
     if let share = share as? ShareLinkObject {
         let text = [share.text, share.link].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
         return text.isEmpty ? nil : .text(text)
@@ -556,9 +508,6 @@ func shareAIContent(_ share: ShareObject) -> ShareAIContent? {
 }
 
 func canDisplaySharePeer(_ peer: Peer, share: ShareObject) -> Bool {
-    peer.isCommunity ? (share.selectTopics || share.canSelectCommunity) : share.possibilityPerformTo(peer)
-}
-
-func canOfferSavedMessages(_ selfPeer: Peer, share: ShareObject) -> Bool {
-    !share.excludePeerIds.contains(selfPeer.id) && canDisplaySharePeer(selfPeer, share: share)
+    if peer.id == share.context.peerId && share.excludePeerIds.contains(peer.id) { return false }
+    return peer.isCommunity ? (share.selectTopics || share.canSelectCommunity) : share.possibilityPerformTo(peer)
 }
