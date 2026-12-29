@@ -32,10 +32,12 @@ on primary() {
     let name = typedName.person(first, last)
     invalid = name.first == ""
     if invalid { ui.focus("firstName"); return }
-    if name == typedName.person(firstName, lastName) { ui.done(); return }
+    let original = typedName.person(firstName, lastName)
+    if name == original { ui.done(); return }
+    let lastChanged = name.last != original.last || trim(first) == ""
     saving = true
     try {
-        await account.updateProfile(name.first, name.last, nil)
+        await account.updateProfile(name.first != original.first ? name.first : nil, lastChanged ? name.last : nil, nil)
         ui.done(["firstName": name.first, "lastName": name.last])
     } catch err {
         saving = false

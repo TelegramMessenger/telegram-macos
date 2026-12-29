@@ -9,7 +9,7 @@ public struct VideoMessageMachine {
     }
 
     public enum Event: Equatable {
-        case start, ready, prepared
+        case start, restore([Take]), ready, prepared
         case elapsed(Double)
         case ended(seconds: Double), joined(Int, Take?)
         case pause, resume(path: String), trim(Range<Double>, path: String), stop, cancel
@@ -34,25 +34,39 @@ public struct VideoMessageMachine {
     public private(set) var result: Take?
     public private(set) var files: [String]
     private let original: String
-    private var segments: [Take] = []
+    public private(set) var segments: [Take] = []
     private var current: Double = 0
     private var currentPath: String
     private var writer = Writer.none, join = Join.none, joins = 0
-    private var hasDevice = true, reached = false, isCut = false
+    private var hasDevice = true, isOpen = false, isReady = false, reached = false, isCut = false
 
     public init(path: String) { (original, currentPath, files) = (path, path, [path]) }
 
     public var completed: Double { segments.reduce(0) { $0 + $1.seconds } }
     public var total: Double { completed + current }
     public var isOriginalTake: Bool { currentPath == original && (result?.path ?? original) == original }
+    public var isEnding: Bool { if case .none = writer { return false } else { return phase == .pausing } }
     public var isTrimming: Bool { if case .trim = join { return true } else { return false } }
 
     public mutating func handle(_ event: Event) -> [Effect] {
         switch (event, phase) {
         case (.start, .idle):
-            return enter(.starting) + [.openCapture]
+            return open()
+        case let (.restore(takes), .idle) where !takes.isEmpty && takes.allSatisfy { $0.seconds.isFinite && $0.seconds > 0 }:
+            (phase, segments, files) = (.pausing, takes, takes.map(\.path))
+            reached = completed >= Self.limit
+            return compose()
         case (.ready, .starting):
-            return begin(original)
+            isReady = true
+            return begin(currentPath)
+        case (.ready, .pausing), (.ready, .paused):
+            isReady = true
+        case (.pause, .starting) where !segments.isEmpty:
+            phase = .pausing
+            return compose()
+        case (.deviceLost, .starting) where !segments.isEmpty, (.failure, .starting) where !segments.isEmpty:
+            (hasDevice, phase) = (false, .pausing)
+            return compose()
         case (.prepared, _):
             defer { if case .preparing = writer { writer = .running } }
             guard case .endingOncePrepared = writer else { return [] }
@@ -78,7 +92,10 @@ public struct VideoMessageMachine {
         case let (.resume(path), .paused) where hasDevice && !reached:
             let joined = result.map { [$0.path] } ?? []
             (result, join) = (nil, .none)
-            return [.abandonJoin] + drop(joined.filter { !segments.map(\.path).contains($0) }) + begin(path)
+            let dropped = [.abandonJoin] + drop(joined.filter { !segments.map(\.path).contains($0) })
+            guard !isReady else { return dropped + begin(path) }
+            currentPath = path
+            return dropped + open()
         case let (.trim(range, path), .paused):
             guard let result, range.lowerBound >= 0, range.lowerBound < range.upperBound, range.upperBound <= result.seconds else { return [] }
             return startJoin([result.path], range: range, path: path)
@@ -103,6 +120,11 @@ public struct VideoMessageMachine {
     private mutating func enter(_ phase: Phase) -> [Effect] {
         self.phase = phase
         return [.publish(phase)]
+    }
+
+    private mutating func open() -> [Effect] {
+        defer { isOpen = true }
+        return enter(.starting) + (isOpen ? [] : [.openCapture])
     }
 
     private mutating func begin(_ path: String) -> [Effect] {
@@ -155,6 +177,7 @@ public struct VideoMessageMachine {
         switch join {
         case .segments(id):
             join = .none
+            if !isOpen && valid == nil { return discard(as: .failed) }
             return valid.map { settle($0) } ?? keepSegment()
         case .trim(id):
             join = .none
@@ -198,6 +221,8 @@ public struct VideoMessageMachine {
             return stopping + end()
         case .pausing:
             return stopping
+        case .starting where completed >= Self.shortest:
+            return stopping + compose()
         case .paused where completed >= Self.shortest:
             return stopping + [.abandonJoin] + (result.map { settle($0) } ?? discard(as: .failed))
         default:

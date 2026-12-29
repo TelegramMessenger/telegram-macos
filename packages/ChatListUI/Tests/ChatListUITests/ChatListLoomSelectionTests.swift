@@ -13,7 +13,7 @@ import LoomCompiler
 final class ChatListLoomSelectionTests: XCTestCase {
     func testUploadProgressKeepsTheMountedActivityIndicator() throws {
         TestTheme.scaledOnce
-        let peer = ChatListLoomBench.sampleUsers(1)[0]
+        let peer = EnginePeer(ChatListLoomBench.sampleUsers(1)[0])
         let list = try KeyboardList(selected: 1, height: 280), view = list.view
         func show(_ input: PeerInputActivity?) { list.show(input, of: peer) }
         show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))

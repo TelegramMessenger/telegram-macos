@@ -20,13 +20,6 @@ final class VoiceMessageTests: MediaRecorderTestCase {
         super.tearDown()
     }
 
-    private func samples(in path: String) throws -> [Int16] {
-        let reader = try XCTUnwrap(RecordedOpusReader(path: path))
-        var buffer = [Int16](repeating: 0, count: voiceFrameSamples * 8), samples: [Int16] = []
-        while case let count = reader.read(&buffer), count > 0 { samples += buffer.prefix(count) }
-        return samples
-    }
-
     private func strength(_ samples: ArraySlice<Int16>, _ frequency: Double) -> Double {
         var real = 0.0, imaginary = 0.0
         for (index, sample) in samples.enumerated() {
@@ -50,8 +43,9 @@ final class VoiceMessageTests: MediaRecorderTestCase {
             XCTAssertEqual(file.prefix(4), Data("OggS".utf8))
             XCTAssertNotNil(file.range(of: Data("OpusHead".utf8), in: 0 ..< 64))
             XCTAssertLessThan(file.count, 8000, "30 kbit/s, not raw sound")
-            let played = try samples(in: path)
+            let played = samples(in: path)
             XCTAssertEqual(Double(played.count) / 48000, 1, accuracy: 0.001)
+            guard played.count >= 43200 else { return XCTFail("Incomplete recording") }
             XCTAssertGreaterThan(strength(played[4800 ..< 43200], 440), 7000)
             XCTAssertLessThan(strength(played[4800 ..< 43200], 1000), 100)
         }
@@ -60,16 +54,16 @@ final class VoiceMessageTests: MediaRecorderTestCase {
     func testPauseTrimAndGoingOnGiveOneMessage() throws {
         let path = temporaryPath(), recorder = started(path)
         devices.opened[0].playTone(seconds: 1, amplitude: 8000)
-        recorder.pause()
+        recorder.perform { $0.pause() }
         XCTAssertEqual(try XCTUnwrap(first(recorder.previewData())).duration, 1, accuracy: 0.001)
-        XCTAssertTrue(first(recorder.applyTrim(0.25 ..< 0.75)))
-        recorder.resume()
+        XCTAssertTrue(first(recorder.query(false) { $0.applyTrim(0.25 ..< 0.75) }))
+        recorder.perform { $0.resume() }
         _ = first(recorder.previewData())
         XCTAssertEqual(devices.opened.map(\.isStopped), [true, false])
         devices.opened[1].playTone(seconds: 0.5, amplitude: 8000)
         let voice = try XCTUnwrap(first(recorder.takenRecordedData(notStored: { _, _ in XCTFail("stored") })))
         XCTAssertEqual(voice.duration, 1, accuracy: 0.001)
-        XCTAssertEqual(try samples(in: path).count, 48000)
+        XCTAssertEqual(samples(in: path).count, 48000)
         XCTAssertNotNil(voice.waveform)
     }
 
@@ -77,9 +71,9 @@ final class VoiceMessageTests: MediaRecorderTestCase {
         let recorder = started(temporaryPath()), id = UUID()
         devices.opened[0].playTone(seconds: 0.2, amplitude: 8000)
         var heard = Data()
-        XCTAssertFalse(try XCTUnwrap(first(recorder.beginPCMTap(id: id) { heard.append($0) })).isEmpty)
+        XCTAssertFalse(try XCTUnwrap(first(recorder.query(nil) { $0.beginPCMTap(id: id) { heard.append($0) } })).isEmpty)
         devices.opened[0].playTone(seconds: 1, amplitude: 8000)
-        heard.append(first(recorder.finishPCMTap(id: id)))
+        heard.append(first(recorder.query(Data()) { $0.endPCMTap(id: id) }))
         XCTAssertEqual(Double(heard.count) / 96000, 1, accuracy: 0.021)
     }
 
@@ -92,12 +86,12 @@ final class VoiceMessageTests: MediaRecorderTestCase {
         guard case let .interrupted(problem, duration)? = states.last else { return XCTFail("\(states)") }
         XCTAssertEqual(problem, .microphone)
         XCTAssertEqual(duration, 1, accuracy: 0.021)
-        recorder.resume()
+        recorder.perform { $0.resume() }
         XCTAssertEqual(try XCTUnwrap(first(recorder.previewData())).duration, 1, accuracy: 0.021)
-        XCTAssertTrue(first(recorder.applyTrim(0.25 ..< 0.75)))
+        XCTAssertTrue(first(recorder.query(false) { $0.applyTrim(0.25 ..< 0.75) }))
         let voice = try XCTUnwrap(first(recorder.takenRecordedData(notStored: { _, _ in XCTFail("stored") })))
         XCTAssertGreaterThan(voice.duration, 0.499)
-        XCTAssertEqual(Double(try samples(in: path).count) / 48000, voice.duration, accuracy: 0.001)
+        XCTAssertEqual(Double(samples(in: path).count) / 48000, voice.duration, accuracy: 0.001)
     }
 }
 #endif

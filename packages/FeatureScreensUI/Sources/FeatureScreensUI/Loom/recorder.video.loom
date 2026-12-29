@@ -33,7 +33,7 @@ state closed = false
 state limitPending = false
 state limit = 60
 state status = nil from videoRecorder.status()
-state elapsed = nil from videoRecorder.duration(phase == "recording" && !limitPending && !closed)
+state elapsed = nil from videoRecorder.duration((phase == "recording" || phase == "paused") && !limitPending && !closed)
 state trim = nil from videoRecorder.previewCommands()
 
 func trimBounds(range) = range == nil ? nil : [range.lowerBound, range.upperBound]
