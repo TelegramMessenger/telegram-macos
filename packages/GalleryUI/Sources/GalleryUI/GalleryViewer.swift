@@ -286,16 +286,12 @@ public class GalleryViewer {
             guard let self else { return }
             context.openLink(url, from: self.window, confirm: true, completed: { [weak self] in if $0 { self?.close() } }) { self.openInfo($0, $1, $2, $3) }
         }
-        window.setGalleryKeyHandler({ [weak self] event in
-            guard let self else { return .rejected }
-            if let video = self.pager.selectedItem as? MGalleryVideoItem { video.togglePlayerOrPause(); return .invoked }
-            return self.interactions.dismiss(event)
-        }, with: self, for: .Space)
         window.setGalleryKeyHandler(interactions.dismiss, with: self, for: .Escape)
         window.closeInterceptor = { [weak self] in self?.interactions.close(); return true }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
             (.RightArrow, nil, GalleryPageController.next),
             (.LeftArrow, nil, GalleryPageController.prev),
+            (.Space, nil, { pager in { pager.selectedItem?.togglePlayerOrPause() } }),
             (.F, nil, GalleryPageController.toggleFullScreen),
             (.Minus, nil, GalleryPageController.zoomOut),
             (.Equal, nil, GalleryPageController.zoomIn),
@@ -304,6 +300,8 @@ public class GalleryViewer {
         for (key, modifiers, action) in pagerKeys {
             window.setGalleryKeyHandler({ [weak self] event in
                 guard let self, !((key == .Minus || key == .Equal) && event.modifiers.contains([.command, .option])) else { return .rejected }
+                if key == .Space, !(self.pager.selectedItem is MGalleryVideoItem) { return self.interactions.dismiss(event) }
+                if event.isARepeat && (key == .Space || key == .F) { return .invoked }
                 action(self.pager)(); return .invoked
             }, with: self, for: key, modifierFlags: modifiers)
         }

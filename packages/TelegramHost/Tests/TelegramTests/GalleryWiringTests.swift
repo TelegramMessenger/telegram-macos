@@ -228,7 +228,7 @@ final class GalleryWiringTests: OfflineWindowTests {
                     ask()
                     XCTAssertEqual([main, window].map(LoomModals.has), [false, true])
                     (notices, LockdownMode.isEnabled) = ([], blocks)
-                    window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: key.rawValue, location: .zero))
+                    sendKeyPress(key, in: window)
                     XCTAssertTrue(Self.wait(5) { !LoomModals.has(in: window) })
                     XCTAssertEqual([browser.shown.count - before, viewer == nil ? 1 : 0], [opened, opened])
                     XCTAssertEqual(notices.map { $0 === window }, blocks ? [true] : [])
@@ -244,11 +244,16 @@ final class GalleryWiringTests: OfflineWindowTests {
     func testLeavingFullScreenGivesTheVideoBackToTheViewer() throws {
         try withScreens(screens(PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1))) { screens, context in
             let window = try open(Self.video, context, on: screens), shown = screens.shown.count, films = { window.root.subviews.compactMap { $0 as? SVideoView } }
-            let press = { (key: KeyboardKey) in window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: key.rawValue, location: .zero)) }
-            press(.F)
+            let video = try XCTUnwrap(viewer?.pager.selectedItem as? MGalleryVideoItem)
+            let playing = video.isPlaying
+            for (key, held, expected) in [(KeyboardKey.Space, false, !playing), (.Space, true, !playing), (.Space, false, playing),
+                                          (.F, false, true), (.F, true, true)] {
+                sendKeyPress(key, isARepeat: held, in: window)
+                XCTAssertEqual(key == .Space ? video.isPlaying : video.isFullscreen, expected)
+            }
             XCTAssertEqual([screens.shown.count, window.isFullScreen ? 1 : 0], [shown, 1])
             XCTAssertEqual(films().map(\.frame), [window.root.bounds])
-            press(.Escape)
+            sendKeyPress(.Escape, in: window)
             XCTAssertTrue(films().isEmpty)
             XCTAssertTrue(window.isVisible)
             XCTAssertTrue(closes(window))
