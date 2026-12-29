@@ -2,8 +2,8 @@ import text
 
 let cardAmountFont = ["size": 18, "weight": "semibold", "design": "rounded"]
 let cardFractionFont = ["size": 14, "weight": "semibold", "design": "rounded"]
-let cardNameFont = ["size": 12, "weight": "semibold", "design": "monospaced"]
-let cardAddressFont = ["size": 10, "weight": "regular", "design": "monospaced"]
+let cardNameFont = ["size": 12, "weight": "semibold", "monospaced": true]
+let cardAddressFont = ["size": 10, "weight": "regular", "monospaced": true]
 
 func cardGlyph(c, role, font, shift) {
     let ink = text.ink(c.text, font) ?? [0, 0, 0, 0]
