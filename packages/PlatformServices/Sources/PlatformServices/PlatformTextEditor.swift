@@ -161,7 +161,7 @@ public protocol PlatformTextEditingHost: AnyObject {
 }
 
 public struct PlatformTextCommand {
-    public enum Kind: Equatable { case correction(String), ignoreSpelling, learnSpelling, cut, copy, paste, selectAll, checkSpelling(isOn: Bool) }
+    public enum Kind: Equatable { case correction(String), ignoreSpelling, learnSpelling, cut, copy, paste, selectAll, checkSpelling(isOn: Bool), correctSpelling(isOn: Bool) }
 
     public let kind: Kind
     public let perform: () -> Void
