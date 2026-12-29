@@ -265,13 +265,13 @@ def main():
     expected, actual = run(swift, text_of), run(rust, text_of)
     if len(expected) != len(cases) or len(actual) != len(cases):
         sys.exit(f"answers: {len(cases)} cases, Swift {len(expected)}, Rust {len(actual)}")
-    if args.record:
-        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     different = [index for index, pair in enumerate(zip(expected, actual)) if pair[0] != pair[1]]
     for index in different[:3]:
         print(f"case {cases[index][:500]}\n  Swift {expected[index][:500]}\n  Rust  {actual[index][:500]}")
     taken = sum(answer not in ("none", "no request") for answer in expected)
     print(f"{len(cases)} cases, {taken} accepted, {len(different)} different")
+    if args.record and not different:
+        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     sys.exit(1 if different else 0)
 
 
