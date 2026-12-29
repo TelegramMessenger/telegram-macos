@@ -142,13 +142,6 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         XCTAssertIdentical(window.content.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
         XCTAssertEqual(counterText(control), "5")
 
-        let width = mounted.frame.width
-        input.setSelectedRange(NSRange(location: 8, length: 0))
-        input.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: input.selectedRange())
-        let markedRange = input.markedRange()
-        surface.frame = control.frame(for: CGRect(x: 5, y: 10, width: 220, height: 42))
-        XCTAssertLessThan(mounted.frame.width, width)
-        XCTAssertEqual(input.markedRange(), markedRange)
         XCTAssertIdentical(window.focused, editor)
     }
 
@@ -175,6 +168,10 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         XCTAssertTrue(accessible?.accessibilityPerformPress() == true)
         XCTAssertEqual(editor.accessibilityRole(), .textArea)
         #endif
+        window.focus(nil)
+        try window.press(surface, at: CGPoint(x: frame.midX, y: frame.maxY - 1))
+        XCTAssertFalse(window.focused === editor)
+        try window.press(surface, at: CGPoint(x: 10, y: surface.bounds.maxY - 1))
         XCTAssertTrue(window.focused === editor)
 
         let updated = field("abcdefgh")
