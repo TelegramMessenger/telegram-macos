@@ -178,3 +178,12 @@ test "the balance, the lowest bid and the gifts left are written like the bids b
     expect(contains(element("bidControls").text, formatNumber(1500)))
     expect(giftsLeft() == 2000 && contains(element("bidControls").text, formatNumber(2000)))
 }
+
+test "bought gifts that couldn't be loaded say so instead of an empty list" {
+    scenario("acquired-refused")
+    tap("acquired")
+    expectCall("gifts.acquired", count: 1)
+    expectCall("ui.modal", count: 0)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(state("opening") == "")
+}

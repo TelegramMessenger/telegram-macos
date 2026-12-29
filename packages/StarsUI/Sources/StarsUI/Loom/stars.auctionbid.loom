@@ -223,11 +223,13 @@ on openAcquired(id) {
         opening = id
         try {
             let items = await gifts.acquired(data.giftId)
-            if items != nil {
+            if count(items) > 0 {
                 let gift = ["title": data.giftTitle, "perRound": data.dropSize, "sticker": data.sticker]
                 ui.modal("stars.auction.acquired", ["total": count(items), "gift": gift, "items": items], "", ["stickers": [data.sticker]])
-            }
-        } catch err { }
+            } else { ui.toast(l10n("UnknownError")) }
+        } catch err {
+            if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+        }
         opening = ""
     }
 }
