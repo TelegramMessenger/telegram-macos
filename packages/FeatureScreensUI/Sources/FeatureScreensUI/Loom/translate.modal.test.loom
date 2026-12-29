@@ -347,6 +347,13 @@ test "the default tone and the always-use switch come from the raw style, mode a
     expect(!canToggleAlwaysUse())
 }
 
+test "a second tap during translation keeps the request in flight" {
+    scenario("style")
+    tap("tab_translate")
+    tap("tab_translate")
+    expectCall("translate.request", count: 1)
+}
+
 test "Show More reveals the original in the document and keeps it revealed when the data updates" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
