@@ -18,27 +18,15 @@ final class PlatformShareEntryTests: FolderTestCase {
     }
 
     func testAnEntryOfThatNameThatSomebodyElseMadeIsLeftAlone() throws {
-        try Data("/usr/bin/other --share".utf8).write(to: entry)
-        XCTAssertFalse(write(for: root.appendingPathComponent("moved")))
-        XCTAssertFalse(write(for: root))
-        XCTAssertEqual(try String(contentsOf: entry, encoding: .utf8), "/usr/bin/other --share")
-        try FileManager.default.removeItem(at: entry)
-        XCTAssertFalse(write(for: root), "the choice is made once")
-    }
-
-    func testAnEntryForAnotherProgramWithTheSameNameIsLeftAlone() throws {
-        try Data("/usr/bin/Telegram --share".utf8).write(to: entry)
-        XCTAssertFalse(write(for: root.appendingPathComponent("Telegram")))
-        XCTAssertEqual(try String(contentsOf: entry, encoding: .utf8), "/usr/bin/Telegram --share")
-    }
-
-    func testForeignSameBasenameAfterRelocationIsLeftAlone() throws {
-        let old = root.appendingPathComponent("old/Telegram")
-        let current = root.appendingPathComponent("new/Telegram")
-        try Data(old.path.utf8).write(to: marker)
-        try Data("/usr/bin/Telegram --share".utf8).write(to: entry)
-        XCTAssertFalse(write(for: current))
-        XCTAssertEqual(try String(contentsOf: entry, encoding: .utf8), "/usr/bin/Telegram --share")
+        for text in ["theirs", "/usr/bin/other --share", "/usr/bin/Telegram --share"] {
+            try Data(text.utf8).write(to: entry)
+            let programs = [root.appendingPathComponent("Telegram"), root.appendingPathComponent("new/Telegram"), root.appendingPathComponent("moved"), root]
+            XCTAssertEqual(programs.map(write), [false, false, false, false])
+            XCTAssertEqual(try String(contentsOf: entry, encoding: .utf8), text)
+            try FileManager.default.removeItem(at: entry)
+            XCTAssertFalse(write(for: root), "the choice is made once")
+            try FileManager.default.removeItem(at: marker)
+        }
     }
 
     func testItIsWrittenAgainWhenItsProgramIsGoneAndNotForASecondCopy() throws {
