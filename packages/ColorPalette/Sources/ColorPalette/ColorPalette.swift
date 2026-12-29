@@ -89,32 +89,21 @@ public enum PaletteWallpaper : Equatable {
     case builtin
     case color(PlatformColor)
     public init?(_ string: String) {
+        let lower = string.lowercased()
         switch string {
-        case "none":
-            self = .none
-        case "builtin":
-            self = .builtin
-        default:
-            if string.hasPrefix("t.me/bg/") || string.hasPrefix("https://t.me/bg/") || string.hasPrefix("http://t.me/bg/") {
-                self = .url(string)
-            } else if let color = PlatformColor(hexString: string) {
-                self = .color(color)
-            } else {
-                return nil
-            }
+        case "none": self = .none
+        case "builtin": self = .builtin
+        case _ where ["t.me/bg/", "https://t.me/bg/", "http://t.me/bg/"].contains(where: lower.hasPrefix): self = .url(string)
+        default: if let color = PlatformColor(hexString: string) { self = .color(color) } else { return nil }
         }
     }
-    
+
     public var toString: String {
         switch self {
-        case .builtin:
-            return "builtin"
-        case .none:
-            return "none"
-        case let .color(color):
-            return color.hexString
-        case let .url(string):
-            return string
+        case .builtin: return "builtin"
+        case .none: return "none"
+        case let .color(color): return color.hexString
+        case let .url(string): return string
         }
     }
 }
