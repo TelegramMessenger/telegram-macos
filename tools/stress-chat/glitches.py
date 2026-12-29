@@ -436,7 +436,7 @@ def run(args):
     frames = folder / "frames"
     frames.mkdir()
     args.frames = frames
-    trace = {"groups": [], "count": args.count, "hard": args.hard, "night": args.night, "rate": 100 if args.hard else 10 if args.rate is None else args.rate}
+    trace = {"groups": [], "count": args.count, "hard": args.hard, "night": args.night, "rate": launcher.rates(args, [10])[0]}
     with launcher.session(args, trace["rate"]):
         trace["plan"] = json.loads((launcher.SEED / "stress.json").read_text())["rows"]
         time.sleep(2)
