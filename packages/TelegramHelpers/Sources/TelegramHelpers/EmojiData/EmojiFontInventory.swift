@@ -2,6 +2,24 @@ import Foundation
 import PlatformServices
 import TelegramRust
 
+struct EmojiReply {
+    let bytes: [UInt8]
+    var offset = 0
+    var remaining: Int { bytes.count - offset }
+
+    mutating func word() -> Int? {
+        guard remaining >= 4 else { return nil }
+        defer { offset += 4 }
+        return Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 | Int(bytes[offset + 2]) << 16 | Int(bytes[offset + 3]) << 24
+    }
+
+    mutating func text() -> String? {
+        guard let length = word(), length <= remaining else { return nil }
+        defer { offset += length }
+        return String(decoding: bytes[offset ..< offset + length], as: UTF8.self)
+    }
+}
+
 public struct EmojiFontInventory {
     public let sequences: [String: String]
 
@@ -40,7 +58,7 @@ public struct EmojiFontInventory {
         packed.reserveCapacity(checker.font.glyphCount * 20)
         for glyph in 0 ..< checker.font.glyphCount {
             if let name = checker.font.glyphName(UInt16(glyph)) {
-                appendGlyphName(name, to: &packed)
+                appendText(name, to: &packed)
             }
         }
         for value in sequences(fromPacked: packed, skipSkinTones: skipSkinTones) {
@@ -52,9 +70,9 @@ public struct EmojiFontInventory {
         return EmojiFontInventory(sequences: result)
     }
 
-    private static func appendGlyphName(_ name: String, to output: inout [UInt8]) {
+    static func appendText(_ name: String, to output: inout [UInt8]) {
         let utf8 = name.utf8
-        let length = UInt32(utf8.count)
+        let length = UInt32(clamping: utf8.count)
         output.append(UInt8(truncatingIfNeeded: length))
         output.append(UInt8(truncatingIfNeeded: length >> 8))
         output.append(UInt8(truncatingIfNeeded: length >> 16))
@@ -67,20 +85,14 @@ public struct EmojiFontInventory {
             return []
         }
         var result: [String] = []
-        var offset = 0
-        while offset + 4 <= bytes.count {
-            let length = Int(UInt32(bytes[offset]) | (UInt32(bytes[offset + 1]) << 8) | (UInt32(bytes[offset + 2]) << 16) | (UInt32(bytes[offset + 3]) << 24))
-            offset += 4
-            guard length <= bytes.count - offset else { break }
-            result.append(String(decoding: bytes[offset ..< offset + length], as: UTF8.self))
-            offset += length
-        }
+        var reply = EmojiReply(bytes: bytes)
+        while let value = reply.text() { result.append(value) }
         return result
     }
 
     static func sequence(forGlyphName name: String, skipSkinTones: Bool) -> String? {
         var packed: [UInt8] = []
-        appendGlyphName(name, to: &packed)
+        appendText(name, to: &packed)
         return sequences(fromPacked: packed, skipSkinTones: skipSkinTones).first
     }
 
