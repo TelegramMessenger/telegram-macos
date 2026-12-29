@@ -1072,16 +1072,8 @@ public final class ChatPresentationInterfaceState: Equatable {
 
 public extension ChatPresentationInterfaceState {
     var selectionPeerKind: String {
-        switch peer {
-        case let channel as TelegramChannel:
-            if case .broadcast = channel.info { return "channel" }
-            return "group"
-        case is TelegramGroup:
-            return "group"
-        case let user as TelegramUser where user.botInfo != nil:
-            return "bot"
-        default:
-            return "secret"
-        }
+        guard let peer, peer.isCopyProtected(cachedData: cachedData) else { return "secret" }
+        if peer is TelegramGroup || peer is TelegramChannel { return peer.isChannel ? "channel" : "group" }
+        return peer.isBot ? "bot" : "secret"
     }
 }
