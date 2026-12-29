@@ -570,11 +570,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return engine.data.subscribe(EngineItem.Configuration.App())
             |> map { configuration in LoomAppDataUpdate(LoomAppDataRecords.json(configuration.data?[key], depth: 0)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-        case .emojiGame:
-            return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.EmojiGame()) |> map { game in
-                guard case let .available(info) = game else { return LoomAppDataUpdate(["parameters": [], "previousStake": .null]) }
-                return LoomAppDataUpdate(["parameters": .list(info.parameters.map(Value.integer)), "previousStake": .integer(info.previousStake)])
-            }
         case .stars, .ton:
             let force = if case .stars(true) = requestRead.fields { true } else { false }
             return (read == .stars ? LoomAppDataAccountHooks.balance(hooks.context?.starsContext, force: force) : hooks.ton) |> map { state in
