@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 LOOM = Path(__file__).resolve().parents[1] / "loom"
-TOOLS = ("bash", "sh", "git", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv", "cp", "python3")
+TOOLS = ("bash", "sh", "git", "sed", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv", "cp", "python3")
 
 
 def write_script(path, body):
@@ -226,6 +226,43 @@ fi
                     source.write_text("first\n", encoding="utf-8")
                     self.assertEqual(result.returncode, 3, result.stderr)
                     check_cached()
+
+    def test_only_standalone_rust_test_edits_reuse_the_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            test = root / "rust/widget-wire/tests/request.rs"
+            source = root / "rust/app/src/lib.rs"
+            deps = root / "rust/target/release/libtelegram_rust.d"
+            for file in (test, source, deps):
+                file.parent.mkdir(parents=True, exist_ok=True)
+            (root / "rust/.gitignore").write_text("/target/\n")
+            source.write_text("first")
+            test.write_text("first")
+            deps.write_text(f"bridge: {source}\n")
+            subprocess.run(["git", "add", "--", test, source], cwd=root, check=True)
+
+            def cached(expected):
+                result = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
+                self.assertEqual(result.returncode, expected, result.stderr)
+
+            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            test.write_text("second")
+            cached(0)
+            subprocess.run(["git", "add", "--", test], cwd=root, check=True)
+            cached(0)
+            test.unlink()
+            cached(3)
+            test.symlink_to(source)
+            cached(3)
+            test.unlink()
+            test.write_text("second")
+            source.write_text('include!("../../widget-wire/tests/request.rs");')
+            cached(3)
+            deps.write_text(f"bridge: {source} {test}\n")
+            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            cached(0)
+            test.write_text("third")
+            cached(3)
 
     def test_invalidates_cache_after_edits_and_deletions(self):
         names = ("Words.swift", "Space File.swift", "Слово.swift",
