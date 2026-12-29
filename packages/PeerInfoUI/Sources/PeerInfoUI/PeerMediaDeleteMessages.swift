@@ -3,9 +3,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import LockdownDialogs
-import TelegramTheme
 import ChatModeTypes
-import ChatPermissions
 import InputDataUI
 
 func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: EnginePeer, interactions: ChatInteraction, messageIds: [EngineMessage.Id], disposable: MetaDisposable) {

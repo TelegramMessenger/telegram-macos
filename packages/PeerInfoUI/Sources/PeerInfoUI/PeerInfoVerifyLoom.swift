@@ -2,7 +2,6 @@ import Foundation
 import InputDataUI
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 
 enum PeerInfoVerifyLoom {
     static let source = LoomScreenSource.bundled(id: "peer.info.verify", bundle: .module)

@@ -75,7 +75,7 @@ let screens: [Target] = [
             .product(name: "WindowChrome", package: "LoomAppKit"),
             "PeerInfoUI",
             "PeerInfoRules",
-            "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"),
+            "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
             .product(name: "HostedRows", package: "HostedRows"),

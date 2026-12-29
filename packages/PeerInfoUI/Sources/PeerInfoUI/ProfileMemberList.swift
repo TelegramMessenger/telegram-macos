@@ -12,7 +12,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import Colors
 
 final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrary, LoomAppDataHost {
     private struct Member {
