@@ -143,8 +143,10 @@ extension ChatController {
     private func restoreRecording() {
         let chat = chatInteraction.presentation
         guard chatInteraction.storesDraft, mode != .preview, mode != .scheduled, chat.state == .normal, chat.recordingState == nil,
-              let voice = ChatRecordingAudioState.kept(in: chatLocation, context: context) else { return }
-        chatInteraction.update(animated: false) { $0.withRecordingState(voice) }
+              let recording = ChatRecordingState.kept(in: chatLocation, context: context) else { return }
+        if let video = recording as? ChatRecordingVideoState, !presentVideoRecorder(video, analyticsContext: chatInteraction.captureAnalyticsContext()) { return }
+        recording.restore()
+        chatInteraction.update(animated: false) { $0.withRecordingState(recording) }
     }
 
     private func restoreInterface(_ data: ChatHistoryCombinedInitialData) {
