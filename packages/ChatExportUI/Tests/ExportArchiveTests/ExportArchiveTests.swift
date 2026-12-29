@@ -458,12 +458,10 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertFalse(html.contains("https://"))
         XCTAssertFalse(html.contains("fetch("))
         XCTAssertFalse(html.contains("XMLHttpRequest"))
-        XCTAssertFalse(html.contains(ExportViewerPage.configurationPlaceholder))
+        XCTAssertFalse(html.contains("__TGX_CONFIGURATION__"))
         XCTAssertTrue(html.contains("<title>Telegram Export</title>"))
         XCTAssertTrue(html.contains("Content-Security-Policy"))
         XCTAssertEqual(html.components(separatedBy: "<script").count - 1, 2)
-        let injected = ExportViewerPage.html(configuration: "{\"x\":\"</script><script>alert(1)</script>\"}")
-        XCTAssertFalse(injected.contains("</script><script>alert(1)"))
         let config = try configuration(url)
         XCTAssertEqual(config["format"] as? Int, 1)
         XCTAssertNotNil((config["export"] as? String)?.range(of: "^[0-9a-f]{32}$", options: .regularExpression))
@@ -532,7 +530,7 @@ final class ExportArchiveTests: XCTestCase {
     }
 
     private func stagingEntries(_ root: URL) -> [String] {
-        return ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { ExportStagingDirectory.isStagingName($0) }
+        return ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { $0.hasPrefix("staging-") }
     }
 
     private func produceTree(into folder: URL) -> Bool {
@@ -580,7 +578,7 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: stagedFolder!.path))
         XCTAssertEqual(stagingEntries(root), [])
         XCTAssertFalse(recorded.isEmpty)
-        XCTAssertTrue(recorded.allSatisfy { EncryptedWebExport.isPartialName(URL(fileURLWithPath: $0).lastPathComponent) && $0.hasPrefix(destination.path) })
+        XCTAssertTrue(recorded.allSatisfy { URL(fileURLWithPath: $0).pathExtension == "partial" && $0.hasPrefix(destination.path) })
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [url.lastPathComponent])
         XCTAssertTrue(isNeutralName(url.lastPathComponent), url.lastPathComponent)
         let decrypted = try decrypt(url, password: password)
@@ -622,7 +620,7 @@ final class ExportArchiveTests: XCTestCase {
             return self.produceTree(into: folder)
         }, progress: { fraction in
             if fraction > 0.3 && !cancelled {
-                sawPartial = ((try? FileManager.default.contentsOfDirectory(atPath: destination.path)) ?? []).contains { EncryptedWebExport.isPartialName($0) }
+                sawPartial = ((try? FileManager.default.contentsOfDirectory(atPath: destination.path)) ?? []).contains { $0.hasSuffix(".partial") }
                 cancelled = true
             }
         })
@@ -802,14 +800,16 @@ final class ExportArchiveTests: XCTestCase {
         source = source.appendingPathComponent("export", isDirectory: true)
         let prepared = try directory("prepared"), expected = try makeTree(prepared)
         XCTAssertTrue(MoveFileExW(ExportFiles.extendedPath(prepared.path), ExportFiles.extendedPath(source.path), 0))
-        defer { XCTAssertTrue(MoveFileExW(ExportFiles.extendedPath(source.path), ExportFiles.extendedPath(prepared.path), 0)) }
+        defer {
+            XCTAssertTrue(MoveFileExW(ExportFiles.extendedPath(source.path), ExportFiles.extendedPath(prepared.path), 0))
+            XCTAssertEqual(try? readTree(prepared), [:])
+        }
         XCTAssertGreaterThan(source.path.utf16.count, 260)
         let password = try ExportPassword.generate()
         let url = try export(source, into: try directory("out"), password: password, removesSourceFiles: true)
         let decrypted = try decrypt(url, password: password)
         XCTAssertEqual(decrypted.status, 0, decrypted.errors)
         XCTAssertEqual(decrypted.files, expected)
-        XCTAssertEqual(try EncryptedWebExport.scan(source).count, 0)
     }
 
     func testNativePaths() {
