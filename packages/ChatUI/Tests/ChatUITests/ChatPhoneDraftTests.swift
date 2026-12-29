@@ -147,8 +147,7 @@ private extension OpenChat {
 
     func take(_ draft: SynchronizeableChatInputState, in peerId: PeerId = anna.id) {
         phone(draft, in: peerId)
-        click()
-        expectField(draft.text)
+        click(showing: draft.text)
     }
 }
 
@@ -171,10 +170,11 @@ extension ChatHistoryMediaModeTests {
         return second
     }
 
-    private func makeDirect() throws -> (chat: OpenChat, direct: TelegramChannel, topics: [Int64]) {
+    private func makeDirect(open: Bool = true) throws -> (chat: OpenChat, direct: TelegramChannel, topics: [Int64]) {
         let news = channel(40, .broadcast(.init(flags: [])), .isCreator, linked: 41), direct = channel(41, .group(.init(flags: [])), .isMonoforum, linked: 40)
         let topics = [anna.id.toInt64(), boris.id.toInt64()], chat = try makeChat()
         chat.seed([anna, boris, news, direct], (1 ... 40).map { message($0, in: direct.id, thread: topics[Int($0 % 2)]) })
+        if open { chat.open(direct) }
         return (chat, direct, topics)
     }
 
@@ -322,7 +322,6 @@ extension ChatHistoryMediaModeTests {
 
     func testTextTypedHereSurvivesTheClearingAfterAReturnToTheTopic() throws {
         let (chat, direct, topics) = try makeDirect()
-        chat.open(direct)
         chat.pick(0, of: topics)
         chat.type("typed on the Mac")
         chat.pick(1, of: topics)
@@ -517,7 +516,6 @@ extension ChatHistoryMediaModeTests {
 
     func testStoredTextTypedHereSurvivesTheClearingAndASwitchToAnotherTopic() throws {
         let (chat, direct, topics) = try makeDirect()
-        chat.open(direct)
         chat.pick(0, of: topics)
         chat.typeAndLeave("typed on the Mac")
         chat.phone(nil, in: direct.id, topic: topics[0])
@@ -552,7 +550,6 @@ extension ChatHistoryMediaModeTests {
     func testAnOfferComesBackWithItsTextUntilTheTextIsSent() throws {
         for offer in [nil, offer(500, date: 1_900_000_000)] {
             let (chat, direct, topics) = try makeDirect()
-            chat.open(direct)
             chat.pick(0, of: topics)
             chat.type("a post")
             chat.suggest(offer)
@@ -772,7 +769,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testPhoneDraftSurvivesASwitchToAnotherTopic() throws {
-        let (chat, direct, topics) = try makeDirect()
+        let (chat, direct, topics) = try makeDirect(open: false)
         chat.phone(draft("second", at: longAgo), in: direct.id, topic: topics[1])
         chat.open(direct)
         chat.pick(0, of: topics)
@@ -789,7 +786,6 @@ extension ChatHistoryMediaModeTests {
 
     func testSameTextTypedInTwoTopicsIsStoredInBoth() throws {
         let (chat, direct, topics) = try makeDirect()
-        chat.open(direct)
         for topic in topics.indices {
             chat.pick(topic, of: topics)
             XCTAssertEqual(chat.text, "")
@@ -800,7 +796,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testDraftOfTheLeftTopicStaysOutOfTheNextOne() throws {
-        let (chat, direct, topics) = try makeDirect(), provider = LoomAsk.presentProvider, recording = ChatRecordingState(autohold: true)
+        let (chat, direct, topics) = try makeDirect(open: false), provider = LoomAsk.presentProvider, recording = ChatRecordingState(autohold: true)
         defer { LoomAsk.presentProvider = provider }
         for (topic, text) in zip(topics, ["first", "second"]) { chat.phone(draft(text, at: longAgo), in: direct.id, topic: topic) }
         chat.open(direct)
@@ -826,7 +822,6 @@ extension ChatHistoryMediaModeTests {
 
     func testUnfinishedEditReturnsOnlyToItsOwnTopic() throws {
         let (chat, direct, topics) = try makeDirect()
-        chat.open(direct)
         for (step, id) in [Int32(40), 39, 40, 39].enumerated() {
             chat.pick(step % 2, of: topics)
             XCTAssertEqual(chat.state.interfaceState.editState?.message.id.id, step < 2 ? nil : id)
