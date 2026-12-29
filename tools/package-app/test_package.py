@@ -1282,7 +1282,7 @@ class WholePackageTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name).resolve()
 
-    def pack(self, stop: str, *arguments: str, output: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def pack(self, stop: str, *arguments: str, output: "Path | None" = None) -> subprocess.CompletedProcess[str]:
         command = "import sys, test_package; test_package.packing_run(*sys.argv[1:])"
         return subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", command, str(output or self.root / "new"), stop, *arguments],
                               cwd=Path(__file__).parent, capture_output=True, encoding="utf-8", check=False)
