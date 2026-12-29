@@ -151,7 +151,7 @@ extension ChatController {
             if #available(macOS 10.15, *), let file = voiceFile,
                LocalVoiceTranscript.canOpenOnDevice(in: message, resourceId: file.resource.id.stringRepresentation,
                                                     preferred: strongSelf.uiState.prefersLocalVoiceTranscription, enabled: strongSelf.uiState.useLocalVoiceTranscription) {
-                strongSelf.transcribeVoiceMessageLocally(message, file: file, expand: tap == .expand)
+                strongSelf.transcribeVoiceMessageLocally(EngineMessage(message), file: file, expand: tap == .expand)
                 return
             }
 
