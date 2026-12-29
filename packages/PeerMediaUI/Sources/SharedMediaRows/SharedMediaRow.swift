@@ -9,7 +9,7 @@ import TelegramRust
 public enum SharedMediaRow: String {
     case file, link, music, voice
 
-    public init(_ tags: MessageTags) {
+    public init(_ tags: EngineMessage.Tags) {
         switch tags {
         case .file: self = .file
         case .webPage: self = .link
@@ -28,12 +28,16 @@ public enum SharedMediaRow: String {
         guard !covers.isEmpty else { return message }
         let text = covers.reduce(shown.text) { $0.spoiler(NSRange($1)) }, open = shown.entities.filter { mark in !covers.contains(where: mark.range.overlaps) }
         let bare = message.withUpdatedText(text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: open)]), links = links(bare)
-        guard links.count < Self.links(message).count, case let .Loaded(page)? = message.media.lazy.compactMap({ ($0 as? TelegramMediaWebpage)?.content }).first else { return bare }
+        guard links.count < Self.links(shown).count, case let .Loaded(page)? = message.media.lazy.compactMap({ ($0 as? TelegramMediaWebpage)?.content }).first else { return bare }
         return links.contains { [$0.url, "http://" + $0.url, "https://" + $0.url].contains(page.url) } ? bare : bare.withUpdatedMedia([])
     }
 
     public static func links(_ message: Message) -> [Link] {
-        let shown = message.shownText, utf8 = shown.text.utf8
+        links(message.shownText)
+    }
+
+    private static func links(_ shown: (text: String, entities: [MessageTextEntity])) -> [Link] {
+        let utf8 = shown.text.utf8
         var input: [UInt8] = [], kept: [MessageTextEntity] = []
         input.reserveCapacity(shown.entities.count * 8 + utf8.count)
         for mark in shown.entities {
@@ -72,7 +76,7 @@ public enum SharedMediaRow: String {
     }
 
     public func fields(_ message: Message, _ media: Media?, author: String = "", webURL: (String) -> String? = { _ in nil }) -> [String: Value] {
-        if self == .link { return Self.linkFields(message, media as? TelegramMediaWebpage, webURL) }
+        if self == .link { return Self.linkFields(message.shownText, media as? TelegramMediaWebpage, webURL) }
         guard let file = media as? TelegramMediaFile else { return ["kind": "unsupported"] }
         var fields: [String: Value] = ["kind": .string(rawValue)]
         switch self {
@@ -97,8 +101,8 @@ public enum SharedMediaRow: String {
         return fields
     }
 
-    private static func linkFields(_ message: Message, _ webpage: TelegramMediaWebpage?, _ webURL: (String) -> String?) -> [String: Value] {
-        let links = links(message), text = message.shownText.text
+    private static func linkFields(_ shown: (text: String, entities: [MessageTextEntity]), _ webpage: TelegramMediaWebpage?, _ webURL: (String) -> String?) -> [String: Value] {
+        let links = links(shown), text = shown.text
         var title = "", subtitle = text, initial = "L", address: String?
         if case let .Loaded(page)? = webpage?.content {
             let host = host(page.url) ?? ""

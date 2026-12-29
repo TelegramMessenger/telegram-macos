@@ -21,7 +21,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
     private let chatInteraction: ChatInteraction
     private let browseMore = ValuePipe<String?>(), searchMore = ValuePipe<String?>()
-    private var localIds: [MediaId: Int32] = [:]
+    private var localIds: [EngineMedia.Id: Int32] = [:]
     private var sections: [Section: [String: Message]] = [:]
     private var chosen = [String: TelegramMediaFile]()
 
@@ -75,10 +75,10 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
 
     private func audio(_ id: String) -> TelegramMediaFile? { chosen[id] ?? (message(id)?.media.first as? TelegramMediaFile) }
 
-    private func localMessage(_ file: TelegramMediaFile, tags: MessageTags) -> Message {
+    private func localMessage(_ file: TelegramMediaFile, tags: EngineMessage.Tags) -> Message {
         let id = localIds[file.fileId] ?? Int32(localIds.count + 1)
         localIds[file.fileId] = id
-        let messageId = MessageId(peerId: context.peerId, namespace: Namespaces.Message.Local, id: id)
+        let messageId = EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Local, id: id)
         return Message(stableId: UInt32(id), stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: tags, globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [file], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 

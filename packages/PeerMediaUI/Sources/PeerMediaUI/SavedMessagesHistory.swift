@@ -30,11 +30,11 @@ final class SavedMessagesHistory {
     private var appliedWallpaper: TableBackgroundMode?
     private var query = ""
     private var searchResult: SearchMessagesResultState?
-    private var searchedPolls: [MessageId: TelegramMediaPoll] = [:]
+    private var searchedPolls: [EngineMessage.Id: TelegramMediaPoll] = [:]
 
     init<Context: AccountContextProtocol>(
         context: Context,
-        peerId: PeerId,
+        peerId: EnginePeer.Id,
         isEmbeddedInProfile: Bool,
         profileTheme: Signal<ProfileColors?, NoError>,
         analyticsContext: AnalyticsContext?

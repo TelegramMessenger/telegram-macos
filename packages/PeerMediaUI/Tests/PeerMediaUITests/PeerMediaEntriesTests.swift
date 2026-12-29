@@ -7,16 +7,16 @@ import ChatModeTypes
 @testable import PeerMediaUI
 
 final class PeerMediaEntriesTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
 
     private func makeTimestamp(year: Int, month: Int, day: Int, hour: Int = 12) -> Int32 {
         let components = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current, year: year, month: month, day: day, hour: hour)
         return Int32((components.date ?? Date(timeIntervalSince1970: 1_700_000_000)).timeIntervalSince1970)
     }
 
-    private func makeFileMessage(id: Int32, timestamp: Int32, mimeType: String = "application/pdf", attributes: [TelegramMediaFileAttribute]? = nil, tags: MessageTags = [.file], timer: [MessageAttribute] = []) -> Message {
+    private func makeFileMessage(id: Int32, timestamp: Int32, mimeType: String = "application/pdf", attributes: [TelegramMediaFileAttribute]? = nil, tags: EngineMessage.Tags = [.file], timer: [MessageAttribute] = []) -> Message {
         let file = TelegramMediaFile(
-            fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: Int64(id)),
+            fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: Int64(id)),
             partialReference: nil,
             resource: LocalFileMediaResource(fileId: Int64(id)),
             previewRepresentations: [],
@@ -30,7 +30,7 @@ final class PeerMediaEntriesTests: XCTestCase {
         return Message(
             stableId: UInt32(id),
             stableVersion: 0,
-            id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id),
+            id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id),
             globallyUniqueId: nil,
             groupingKey: nil,
             groupInfo: nil,
@@ -71,7 +71,7 @@ final class PeerMediaEntriesTests: XCTestCase {
     func testSharedListsSkipUnresolvedEmptyHistoryBeforeReplacingRows() {
         let message = makeFileMessage(id: 17, timestamp: 123)
         let entry = MessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
-        for tag: MessageTags in [.file, .webPage, .voiceOrInstantVideo, .music] {
+        for tag: EngineMessage.Tags in [.file, .webPage, .voiceOrInstantVideo, .music] {
             func view(_ entries: [MessageHistoryEntry], loading: Bool) -> MessageHistoryView {
                 return MessageHistoryView(tag: .tag(tag), namespaces: .all, entries: entries, holeEarlier: loading, holeLater: false, isLoading: loading)
             }
@@ -131,7 +131,7 @@ final class PeerMediaEntriesTests: XCTestCase {
         XCTAssertEqual(msgEntry.stableId, AnyHashable(PeerMediaSharedEntryStableId.messageId(msg.id)))
         XCTAssertEqual(msgEntry.message?.id, msg.id)
 
-        let idx = MessageIndex(id: msg.id, timestamp: ts)
+        let idx = EngineMessage.Index(id: msg.id, timestamp: ts)
         let dateEntry = PeerMediaSharedEntry.date(idx)
         XCTAssertEqual(dateEntry.stableId, AnyHashable(PeerMediaSharedEntryStableId.date(idx)))
         XCTAssertNil(dateEntry.message)

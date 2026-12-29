@@ -6,10 +6,10 @@ import ChatModeTypes
 @testable import PeerMediaUI
 
 final class PeerMediaGridLayoutTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
 
     private func message(id: Int32, timestamp: Int32, namespace: Int32 = Namespaces.Message.Cloud) -> Message {
-        return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: self.peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [.photoOrVideo], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return Message(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: self.peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [.photoOrVideo], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testPhotoGridKeepsVisibleTilesWhileTheNextHistoryPageIsLoading() throws {
