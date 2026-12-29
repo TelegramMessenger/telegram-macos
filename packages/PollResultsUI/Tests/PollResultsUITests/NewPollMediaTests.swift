@@ -52,7 +52,13 @@ final class NewPollMediaTests: XCTestCase {
 
     func testAnEditedChecklistKeepsTheMarksOfTheTasksItStillHas() {
         let done = [3, 5, 9].map { TelegramMediaTodo.Completion(id: $0, date: 100, completedBy: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))) }
-        let items = ChecklistScreen.items([["text": "Pack now", "taskId": 3], ["text": "Tickets"]], opened: [3, 5], current: done.map { .init(text: "", entities: [], id: $0.id) }, appends: false)
+        let opened: [Value] = [["text": "Pack", "taskId": 3], ["text": "Food", "taskId": 5]]
+        let server: LoomRecord = ["tasks": .list(opened + [["text": "Water", "taskId": 9]])]
+        let kept: LoomRecord = ["tasks": [["text": "Pack now", "taskId": 3], ["text": "Tickets"]]]
+        let merged = ChecklistScreen.restored(server, kept: kept, opened: ["tasks": .list(opened)], appends: false)
+        let items = ChecklistScreen.items(
+            merged?["tasks"]?.asList ?? [], current: done.map { .init(text: "", entities: [], id: $0.id) }, appends: false
+        )
         XCTAssertEqual(ChecklistScreen.checklist("Trip", items, [:], completions: done).completions, [done[0], done[2]])
         XCTAssertEqual(ChecklistScreen.checklist("Trip", items, [:]).completions, [])
     }

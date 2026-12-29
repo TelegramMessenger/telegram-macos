@@ -27,7 +27,7 @@ import LoomUI
 import LottiePlayer
 import NetworkPrimitives
 import PlatformServices
-import PollResultsUI
+@testable import PollResultsUI
 import Postbox
 @testable import SceneEffects
 import SwiftSignalKit
@@ -356,8 +356,7 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testANewGroupNamesThePeopleTheServerLeftOut() throws {
-        AppData.install(libraries, backend: AppData.backend { nil })
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        installInterface()
         watch("invite.privacyLimited", asModal: true)
         let server = PendingPageServer("create", "getParticipant", "inviteToChannel"), channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(channel, server: server)
         let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Team", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
@@ -525,40 +524,99 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")
     }
 
+    private func openPoll(in peer: PeerId, _ source: ChatPollSource = .new, hidden: Bool = false) throws -> LoomScreenController {
+        let context = try account(), chat = ChatInteraction(chatLocation: .peer(peer), context: context)
+        chat.hiddenChatsFloor = hidden ? 1 : nil
+        let native: [String: Any] = ["interaction": chat, "source": source]
+        let page = try XCTUnwrap(LoomScreens.modal("poll.new", context: context, native: native)).screen
+        installInterface()
+        page.libraries = page.libraries.map(libraries.merged) ?? libraries
+        page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 340, height: 720))
+        return page
+    }
+
+    private func installInterface() {
+        AppData.install(libraries, backend: AppData.backend { nil })
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in
+            (environment.context, nil)
+        }))
+    }
+
+    private func endTheApp(agreed: Bool = false) {
+        AppQuit.isAgreed = agreed
+        NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
+        AppQuit.isAgreed = false
+    }
+
     func testAnUnfinishedPollWaitsInItsChatWhenTheAppEndsWithoutAQuestion() throws {
-        let context = try account(), here = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
-        defer { AppQuit.isAgreed = false }
-        func open(_ peer: PeerId, _ source: ChatPollSource = .new, hidden: Bool = false) throws -> LoomScreenController {
-            let chat = ChatInteraction(chatLocation: .peer(peer), context: context)
-            chat.hiddenChatsFloor = hidden ? 1 : nil
-            let page = try XCTUnwrap(LoomScreens.modal("poll.new", context: context, native: ["interaction": chat, "source": source])).screen
-            page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 340, height: 720))
-            return page
-        }
-        func question(_ peer: PeerId, _ source: ChatPollSource = .new) throws -> Value? { try open(peer, source).slotValue("question") }
+        let account = try account().peerId, group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
+        let bold: Value = [["type": "bold", "offset": 0, "length": 4]]
         func write(hidden: Bool = false, agreed: Bool = false) throws {
-            let page = try open(here, hidden: hidden)
+            let page = try openPoll(in: group, hidden: hidden)
             for (field, text) in [("question", "Where?"), ("opt_1", "Rome"), ("opt_2", "Oslo")] {
-                page.handle("fieldInput", [.string(field), .string(text), [["type": "bold", "offset": 0, "length": 4]]])
+                page.handle("fieldInput", [.string(field), .string(text), bold])
             }
             page.handle("toggleQuiz")
             page.handle("selectQuiz", ["opt_2"])
             page.loomView?.updateNow()
-            AppQuit.isAgreed = agreed
-            NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
+            endTheApp(agreed: agreed)
         }
         try write(hidden: true)
-        XCTAssertEqual(try question(here), "", "a chat opened without its history keeps nothing")
-        try write(agreed: true)
-        XCTAssertEqual(try question(here), "", "the person agreed to lose it")
+        XCTAssertEqual(try openPoll(in: group).slotValue("question"), "", "a chat opened without its history keeps nothing")
         try write()
-        XCTAssertEqual(try question(context.peerId), "")
-        XCTAssertEqual(try question(here, .setup(isQuiz: false)), "")
-        let page = try open(here), entities: Value = [["type": "bold", "offset": 0, "length": 4]]
-        XCTAssertEqual(["question", "questionEntities", "mode", "rightAnswer"].map(page.slotValue), ["Where?", entities, "quiz", "opt_2"])
-        XCTAssertEqual(page.slotValue("options"), [["id": "opt_1", "text": "Rome", "entities": entities, "selected": false], ["id": "opt_2", "text": "Oslo", "entities": entities, "selected": true]])
-        XCTAssertEqual(page.slotValue("button"), ["title": "Modal.Send", "enabled": true, "loading": false])
-        waitUntil("It is offered once") { (try? question(here)) == "" }
+        try write(agreed: true)
+        XCTAssertEqual(try openPoll(in: group).slotValue("question"), "", "the person agreed to lose it")
+        try write()
+        XCTAssertEqual(try openPoll(in: account).slotValue("question"), "")
+        XCTAssertEqual(try openPoll(in: group, .setup(isQuiz: false)).slotValue("question"), "")
+        var page: LoomScreenController? = try openPoll(in: group)
+        XCTAssertEqual(page?.slotValue("question"), "Where?")
+        XCTAssertEqual(page?.slotValue("questionEntities"), bold)
+        XCTAssertEqual(page?.slotValue("mode"), "quiz")
+        XCTAssertEqual(page?.slotValue("rightAnswer"), "opt_2")
+        XCTAssertEqual(page?.slotValue("options"), [
+            ["id": "opt_1", "text": "Rome", "entities": bold, "selected": false],
+            ["id": "opt_2", "text": "Oslo", "entities": bold, "selected": true],
+        ])
+        XCTAssertEqual(page?.slotValue("button"), ["title": "Modal.Send", "enabled": true, "loading": false])
+        let resources = try self.account().engine.resources
+        let kept = EngineMediaResource.Id("poll-draft_\(group.toInt64())_0_new")
+        XCTAssertNotNil(resources.completedResourceStoragePath(id: kept), "a crash now does not lose it")
+        page = nil
+        waitUntil("A poll that was sent or discarded is forgotten") { resources.completedResourceStoragePath(id: kept) == nil }
+    }
+
+    func testTheAttachmentsOfAnUnfinishedPollComeBack() throws {
+        let context = try account(), peer = context.peerId
+        let map = TelegramMediaMap(latitude: 41.9, longitude: 12.5, heading: nil, accuracyRadius: nil, venue: nil)
+        let sticker = makeMediaFile(id: 1, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])
+        let photo = TelegramMediaImage(
+            imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 3), representations: [], immediateThumbnailData: nil,
+            reference: nil, partialReference: nil, flags: []
+        )
+        let media: [String: Media] = ["description": photo, "opt_1": sticker, "opt_2": map, "solution": makeMediaFile(id: 2)]
+        let gone = KeptPoll.PickedFile(path: try folder().path + "/gone.png", isFile: false)
+        let fields: LoomRecord = ["question": "Where?", "limitByCountry": true, "countries": ["IT", "NO"], "limitDuration": true, "deadlineDate": 4_000_000_000]
+        let poll = KeptPoll(fields: fields, media: media, files: ["description": gone])
+        let id = EngineMediaResource.Id("poll-draft_\(peer.toInt64())_0_new")
+        context.engine.resources.storeResourceData(id: id, data: try XCTUnwrap(poll.encoded), synchronous: true)
+        for launch in 1 ... 2 {
+            let page = try openPoll(in: peer), call = LoomCall(origin: try XCTUnwrap(page.loomView), trust: .app) { _, _ in }
+            var found: LoomRecord = [:]
+            let read = try XCTUnwrap(LoomReadRequest(.pollAttachments, []))
+            let stop = context.loomAppData.startScoped(read, for: call) { if case let .record(slots) = $0.value { found = slots } }
+            defer { stop() }
+            func of(_ slot: String, _ name: String) -> Value? {
+                guard case let .record(entry)? = found[slot] else { return nil }
+                return entry[name]
+            }
+            XCTAssertEqual(["description", "opt_1", "opt_2", "solution"].map { of($0, "type") }, ["other", "sticker", "other", "file"], "launch \(launch)")
+            XCTAssertEqual(["description", "opt_1", "opt_2", "solution"].map { of($0, "isLocation") }, [false, false, true, false])
+            XCTAssertEqual(["description", "opt_1", "opt_2", "solution"].map { of($0, "uploading") }, [false, false, false, false])
+            for (name, value) in fields { XCTAssertEqual(page.slotValue(name), value, name) }
+            page.loomView?.updateNow()
+            endTheApp()
+        }
     }
 
     private struct SavedSongs: Codable { let files: [TelegramMediaFile], count: Int32 }
@@ -634,7 +692,7 @@ final class PageWiringTests: WiringTestCase {
         let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
         let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
         defer { context.cleanup() }
-        _ = context.account.postbox.transaction { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
+        _ = context.account.postbox.transaction { [file = makeMediaFile(id: 7)] transaction in
             for (namespace, name) in kinds {
                 let pack = ItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
                 transaction.replaceItemCollectionInfos(namespace: namespace, itemCollectionInfos: [(pack, StickerPackCollectionInfo(id: pack, flags: [], accessHash: 1, title: name, shortName: name, thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 1))])
@@ -684,8 +742,7 @@ final class PageWiringTests: WiringTestCase {
         let article = webPage(url, [.details(title: .plain("More"), blocks: Array(lines[..<9]), expanded: false)] + lines)
         var asked: [[Value]] = [], articles: [InstantPageArticle] = []
         defer { articles = [] }
-        AppData.install(libraries, backend: AppData.backend { nil })
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        installInterface()
         libraries.implementAction("scroll.to") { args, _ in asked.append(args) }
         func open() throws -> (page: LoomScreenController, view: LoomView) {
             articles.append(InstantPageArticle(context: context, url: url, webPage: article))
@@ -988,11 +1045,15 @@ final class PageWiringTests: WiringTestCase {
     }
 
     private func makeCustomEmojiFile(id: Int64, alt: String, pack: StickerPackReference?) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack)], alternativeRepresentations: [])
+        makeMediaFile(id: id, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack)])
     }
 
-    private func makeMediaFile(id: Int64, resource: TelegramMediaResource) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
+    private func makeMediaFile(id: Int64, resource: TelegramMediaResource? = nil, attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
+        TelegramMediaFile(
+            fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource ?? LocalFileMediaResource(fileId: id),
+            previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1,
+            attributes: attributes, alternativeRepresentations: []
+        )
     }
 }
 

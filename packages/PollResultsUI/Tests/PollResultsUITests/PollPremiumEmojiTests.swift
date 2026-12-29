@@ -2,7 +2,7 @@ import XCTest
 import Foundation
 import TelegramCore
 import InputView
-import InputDataUI
+import LoomCore
 @testable import PollResultsUI
 
 final class PollPremiumEmojiTests: XCTestCase {
@@ -37,22 +37,19 @@ final class PollPremiumEmojiTests: XCTestCase {
     }
 
     private func state(_ input: ChatTextInputState) -> NewPollState {
+        let text = input.textInputState()
         return NewPollState(
-            options: [
-                NewPollOption(identifier: "first", textState: input.textInputState(), selected: true),
-                NewPollOption(identifier: "second", textState: input.textInputState(), selected: false)
+            fields: [
+                "mode": "quiz", "isAnonymous": false, "allowAddingOptions": true, "allowRevoting": true, "shuffleOptions": true,
+                "limitDuration": true, "deadlineTimeout": 3600, "hideResults": true, "restrictToSubscribers": true,
             ],
-            mode: .quiz(anonymous: false),
-            quizExplanation: input.textInputState(),
-            textState: input.textInputState(),
-            descriptionState: input.textInputState(),
-            allowAddingOptions: true,
-            allowRevoting: true,
-            shuffleOptions: true,
-            limitDuration: true,
-            deadlineTimeout: 3600,
-            hideResults: true,
-            restrictToSubscribers: true
+            options: [
+                NewPollOption(identifier: "first", textState: text, selected: true),
+                NewPollOption(identifier: "second", textState: text, selected: false),
+            ],
+            quizExplanation: text,
+            textState: text,
+            descriptionState: text
         )
     }
 
@@ -76,7 +73,12 @@ final class PollPremiumEmojiTests: XCTestCase {
     }
 
     func testNonPremiumFlattensAnEmojiThatIsNotKnownToBeFree() {
-        let files = [nil, file(11, premium: false), file(premium: false, custom: false), file(premium: false, namespace: Namespaces.Media.LocalFile)]
+        let files = [
+            nil,
+            file(11, premium: false),
+            file(premium: false, custom: false),
+            file(premium: false, namespace: Namespaces.Media.LocalFile),
+        ]
         for file in files {
             let original = input(file: file)
             let result = pollTextInputForSending(original, isPremium: false)
@@ -122,9 +124,14 @@ final class PollPremiumEmojiTests: XCTestCase {
         let original = input(file: file())
         let prepared = state(original).forSending(isPremium: false)
         let poll = prepared.media(accountPeerId: accountPeerId)
-        let solution = try XCTUnwrap(poll.results.solution), description = prepared.descriptionState.textInputState()
-        XCTAssertEqual(poll.options.count, 2)
-        for (text, entities) in [(poll.text, poll.textEntities), (solution.text, solution.entities), (description.inputText, description.messageTextEntities())] + poll.options.map({ ($0.text, $0.entities) }) {
+        let solution = try XCTUnwrap(poll.results.solution)
+        let description = prepared.descriptionState.textInputState()
+        var parts = poll.options.map { ($0.text, $0.entities) }
+        XCTAssertEqual(parts.count, 2)
+        parts.append((poll.text, poll.textEntities))
+        parts.append((solution.text, solution.entities))
+        parts.append((description.inputText, description.messageTextEntities()))
+        for (text, entities) in parts {
             XCTAssertEqual(text, original.inputText)
             XCTAssertEqual(entities, [MessageTextEntity(range: 3 ..< 9, type: .Bold)])
         }
@@ -141,7 +148,7 @@ final class PollPremiumEmojiTests: XCTestCase {
         let solution = try XCTUnwrap(draft.media(accountPeerId: accountPeerId).results.solution)
         XCTAssertEqual(solution.text, "")
         XCTAssertTrue(solution.media?.isEqual(to: media) == true)
-        draft.mode = .normal(anonymous: false)
+        draft.fields = ["isAnonymous": false]
         XCTAssertNil(draft.media(accountPeerId: accountPeerId).results.solution)
     }
 
@@ -183,7 +190,7 @@ final class PollPremiumEmojiTests: XCTestCase {
         let option = draft.options[0]
         draft.options[0] = NewPollOption(identifier: option.identifier, textState: option.textState, selected: option.selected, media: .init(media: media))
         let prepared = draft.forSending(isPremium: false)
-        XCTAssertEqual(prepared.mode, draft.mode)
+        XCTAssertEqual(prepared.fields, draft.fields)
         XCTAssertEqual(prepared.options.map { $0.identifier }, draft.options.map { $0.identifier })
         XCTAssertEqual(prepared.options.map { $0.selected }, draft.options.map { $0.selected })
         XCTAssertEqual(prepared.options.map { $0.media }, draft.options.map { $0.media })
