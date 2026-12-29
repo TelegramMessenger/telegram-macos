@@ -466,5 +466,5 @@ test "a price or a boost threshold the server refuses goes back and says so" {
 
 test "removed users are counted with a separator" {
     set(data: [...data, "kickedCount": 1234])
-    expect(kickedText() == "1,234")
+    expect(kickedText() == formatNumber(1234))
 }

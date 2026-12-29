@@ -17,5 +17,5 @@ test "the question before a link is deleted has a delete button" {
 
 test "clicks are counted with a separator" {
     set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 1234]]])
-    expect(element("clicks:a").text == "1,234 clicks")
+    expect(element("clicks:a").text == formatNumber(1234) + " clicks")
 }

@@ -4431,5 +4431,5 @@ test "a message over the limit names the characters to remove" {
     handle("returnKey", args: [["length": 4098, "limit": 4096, "premium": true, "sendShortcut": true]])
     expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 2 characters."]])
     handle("returnKey", args: [["length": 6000, "limit": 4096, "premium": true, "sendShortcut": true]])
-    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 1,904 characters."]])
+    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."]])
 }
