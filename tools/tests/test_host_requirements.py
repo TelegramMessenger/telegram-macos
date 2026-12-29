@@ -15,7 +15,7 @@ import requirements
 
 VERSIONS = {"swift": "Swift version 6.4.4 (swift-6.4.4-RELEASE)", "cargo": "cargo 1.96.1"}
 CHECKOUT = ["packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat", "submodules/tg_owt/CMakeLists.txt", "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls/Call.h",
-            "submodules/telegram-ios/submodules/README.md", "submodules/telegram-ios/third-party/mtproto-engine/Cargo.toml", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt",
+            "submodules/telegram-ios/submodules/README.md", "submodules/telegram-ios/third-party/mtproto-engine/Cargo.toml", "submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt",
             "engine/Package.swift", "engine/native/Cargo.toml", *requirements.mac_libraries()]
 
 
@@ -29,12 +29,17 @@ class Requirements(unittest.TestCase):
             (self.root / name).touch()
 
     def check(self, system="Linux", engine="engine", programs=lambda name: name, libraries=lambda name: True, release=None, rebuild=True):
-        def answer(*command):
-            if command[0] == "pkg-config":
-                return "" if libraries(command[-1]) else None
-            return VERSIONS.get(command[0])
+        def run(command, **options):
+            if command[:2] == ["pkg-config", "--exists"]:
+                return subprocess.CompletedProcess(command, 0 if all(map(libraries, command[2:])) else 1)
+            if command[0] == "swift" and command[-1] == "dump-package":
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            if len(command) == 2 and command[0] in ("swift", "cargo") and command[1] == "--version":
+                version = VERSIONS.get(command[0])
+                return subprocess.CompletedProcess(command, 0 if version is not None else 1, stdout=version)
+            raise AssertionError(command)
 
-        with mock.patch.object(requirements.shutil, "which", programs), mock.patch.object(requirements, "answer", answer), mock.patch.object(requirements, "distribution", lambda: release or {}):
+        with mock.patch.object(requirements.shutil, "which", programs), mock.patch.object(requirements.subprocess, "run", run), mock.patch.object(requirements, "distribution", lambda: release or {}):
             try:
                 calls, ffmpeg = ([self.root / "calls"], [self.root / "ffmpeg"]) if rebuild else ([], [])
                 requirements.check(self.root, system, self.root / engine, calls, ffmpeg)
@@ -47,7 +52,7 @@ class Requirements(unittest.TestCase):
             self.assertEqual(self.check(system), "")
 
     def test_everything_that_is_missing_is_named_at_once(self):
-        message = self.check(engine="nowhere", programs=lambda name: None, libraries=lambda name: False)
+        message = self.check(engine="nowhere", programs=lambda name: None, libraries=lambda name: False, release={"ID": "ubuntu"})
         for part in ("git is not on PATH", "swift is not on PATH", "cargo is not on PATH", "rustup is not on PATH", "cc, ", "clang-18", "gperf", "pkg-config", "libxkbcommon-x11-dev", "libxtst-dev", "the engine is not staged"):
             self.assertIn(part, message)
 
