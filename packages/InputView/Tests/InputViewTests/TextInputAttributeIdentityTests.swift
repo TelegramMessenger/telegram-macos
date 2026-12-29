@@ -4,7 +4,6 @@ import LoomAppKit
 import Colors
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InputView
@@ -28,7 +27,7 @@ final class TextInputAttributeIdentityTests: XCTestCase {
     }
 
     private func mentions(in string: String, _ ranges: [NSRange], sharing: Bool = false) -> [NSRange] {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7))
         let shared = ChatTextInputTextMentionAttribute(peerId: peer)
         let view = detachedEditor()
         view.textStorage.setAttributedString(NSAttributedString(string: string))

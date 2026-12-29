@@ -2,7 +2,6 @@ import LoomCore
 import ChatHistoryModel
 import Foundation
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia

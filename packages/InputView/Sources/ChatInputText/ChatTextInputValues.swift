@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 
 public struct TextInputTextUrlAttribute: Hashable {
@@ -47,13 +46,13 @@ public final class TextInputTextCustomEmojiAttribute: Hashable, Codable {
         case emoji
     }
 
-    public let collectionId: ItemCollectionId?
+    public let collectionId: EngineItemCollectionId?
     public let fileId: Int64
     public let file: TelegramMediaFile?
     public let emoji: String
     public let color: PlatformColor?
 
-    public init(collectionId: ItemCollectionId? = nil, fileId: Int64, file: TelegramMediaFile?, emoji: String, color: PlatformColor? = nil) {
+    public init(collectionId: EngineItemCollectionId? = nil, fileId: Int64, file: TelegramMediaFile?, emoji: String, color: PlatformColor? = nil) {
         self.collectionId = collectionId
         self.fileId = fileId
         self.file = file
@@ -63,7 +62,7 @@ public final class TextInputTextCustomEmojiAttribute: Hashable, Codable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.collectionId = try container.decodeIfPresent(ItemCollectionId.self, forKey: .collectionId)
+        self.collectionId = try container.decodeIfPresent(EngineItemCollectionId.self, forKey: .collectionId)
         self.fileId = try container.decode(Int64.self, forKey: .fileId)
         self.file = try container.decodeIfPresent(TelegramMediaFile.self, forKey: .file)
         self.emoji = try container.decode(String.self, forKey: .emoji)
@@ -92,9 +91,9 @@ public protocol EmbeddedCustomEmojiAttributeValue {
 }
 
 public final class ChatTextInputTextMentionAttribute: Hashable {
-    public let peerId: PeerId
+    public let peerId: EnginePeer.Id
 
-    public init(peerId: PeerId) { self.peerId = peerId }
+    public init(peerId: EnginePeer.Id) { self.peerId = peerId }
 
     public static func == (lhs: ChatTextInputTextMentionAttribute, rhs: ChatTextInputTextMentionAttribute) -> Bool { lhs === rhs }
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }

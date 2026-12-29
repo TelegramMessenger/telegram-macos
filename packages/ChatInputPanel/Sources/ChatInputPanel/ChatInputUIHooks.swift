@@ -1,7 +1,6 @@
 import Foundation
 import AppAnalytics
 import ChatCore
-import Postbox
 import TelegramCore
 import TelegramContext
 import RichTextEditorCore
@@ -13,7 +12,7 @@ public enum ChatInputAppActions {
         return current.withPresentation { body(current) }
     }
 
-    public static func presentTranslation(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ draft: ChatTextInputState, alwaysUsePeerId: PeerId?, analyticsContext: AnalyticsContext, onUse: @escaping (ChatTextInputState) -> Void, onSend: @escaping (ChatTextInputState) -> Void, source: LoomModalSource) {
+    public static func presentTranslation(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ draft: ChatTextInputState, alwaysUsePeerId: EnginePeer.Id?, analyticsContext: AnalyticsContext, onUse: @escaping (ChatTextInputState) -> Void, onSend: @escaping (ChatTextInputState) -> Void, source: LoomModalSource) {
         withPresentation(context, analyticsContext) { origin in
             func guarded(_ callback: @escaping (ChatTextInputState) -> Void) -> (ChatTextInputState) -> Void {
                 { translated in

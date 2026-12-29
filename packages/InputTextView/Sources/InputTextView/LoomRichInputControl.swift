@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices; import FoundationUtils; import Colors; import InAppSettings
-import Postbox; import TelegramCore
+import TelegramCore
 import InputView
 import TelegramContext
 import TelegramTheme
@@ -146,7 +146,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     public var focusTarget: LoomFocusTarget? { textView.responder }
 
     func pasteReaction(_ pasteboard: PlatformPasteboard) -> Bool {
-        guard reactions, let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) else { return false }
+        guard reactions, let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? EngineAdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) else { return false }
         guard textView.allowsInput(decoded.inputText) else { return true }
         textView.insertText(decoded.unique(isPremium: true).textInputState())
         return true

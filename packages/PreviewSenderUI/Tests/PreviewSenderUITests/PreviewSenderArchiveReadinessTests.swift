@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramMediaImages
 import TelegramMediaResources
@@ -32,8 +31,8 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
             let resource = LocalFileArchiveMediaResource(randomId: Int64(path.hashValue), path: path)
             readiness.observe([resource], files: files)
             let deadline = Date().addingTimeInterval(seconds)
-            while readiness.state(resource.id) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            return readiness.state(resource.id) == .ready
+            while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            return readiness.state(resource) == .ready
         }
         XCTAssertFalse(ready(both.path, files, within: 0.3))
         XCTAssertNil(started.with { $0[both.path] })
@@ -63,8 +62,8 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
             defer { readiness.dispose() }
             readiness.observe([resource], files: files)
             let deadline = Date().addingTimeInterval(10)
-            while readiness.state(resource.id) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            XCTAssertEqual(readiness.state(resource.id), .ready)
+            while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            XCTAssertEqual(readiness.state(resource), .ready)
             let entries = try manager.contentsOfDirectory(at: URL(fileURLWithPath: archive.path), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
             let contents = entries.compactMap { (try? Data(contentsOf: $0)) ?? (try? Data(contentsOf: $0.appendingPathComponent("inside"))) }
             XCTAssertEqual(entries.count, files.count)
@@ -81,11 +80,11 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         for (files, answer, expected) in [([missing], .ready, .failed), ([], .failed, .failed), ([], .tooLarge, .tooLarge)] as [([URL], PreviewSenderArchiveState, PreviewSenderArchiveState)] {
             let readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(answer) })
             defer { readiness.dispose() }
-            XCTAssertEqual(readiness.state(resource.id), .waiting)
+            XCTAssertEqual(readiness.state(resource), .waiting)
             readiness.observe([resource], files: files)
             let deadline = Date().addingTimeInterval(10)
-            while readiness.state(resource.id) == .waiting, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            XCTAssertEqual(readiness.state(resource.id), expected)
+            while readiness.state(resource) == .waiting, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            XCTAssertEqual(readiness.state(resource), expected)
         }
     }
 
@@ -101,9 +100,9 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         readiness.retryFinished = { finished += 1 }
         func settle(_ state: PreviewSenderArchiveState) {
             let deadline = Date().addingTimeInterval(10)
-            while readiness.state(resource.id) != state, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            while readiness.state(resource) != state, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-            XCTAssertEqual(readiness.state(resource.id), state)
+            XCTAssertEqual(readiness.state(resource), state)
         }
         func counts() -> [Int] { [tries.with { $0 }, removed.with { $0 }, finished] }
 
@@ -118,7 +117,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         _ = answer.swap(.tooLarge)
         XCTAssertTrue(readiness.retry())
         XCTAssertTrue(readiness.retry(), "a second click waits for the same try")
-        XCTAssertEqual(readiness.state(resource.id), .waiting)
+        XCTAssertEqual(readiness.state(resource), .waiting)
         settle(.tooLarge)
         XCTAssertFalse(readiness.isRetrying)
         XCTAssertFalse(readiness.retry(), "the held send shows the new reason")
@@ -137,25 +136,26 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
     }
 
     func testANewTryEndsWithTheFinishedArchiveOrTheFirstFailureAndNotWhilePacking() {
-        var pipes: [MediaResourceId: ValuePipe<PreviewSenderArchiveState>] = [:]
+        var pipes: [Int64: ValuePipe<PreviewSenderArchiveState>] = [:]
         let resources = (1 ... 2).map { LocalFileArchiveMediaResource(randomId: $0, path: "/tmp/archive-try-\($0)") }
-        for resource in resources { pipes[resource.id] = ValuePipe() }
+        for resource in resources { pipes[resource.randomId] = ValuePipe() }
         let signals = pipes.mapValues { $0.signal() }
         for (end, isFirstEnough) in [(PreviewSenderArchiveState.failed, true), (.tooLarge, true), (.ready, false)] {
-            let readiness = PreviewSenderArchiveReadiness(archive: { signals[$0.id]! })
+            let readiness = PreviewSenderArchiveReadiness(archive: { signals[$0.randomId]! })
             defer { readiness.dispose() }
             var finished = 0
             readiness.retryFinished = { finished += 1 }
             func send(_ states: [PreviewSenderArchiveState]) {
                 let deadline = Date().addingTimeInterval(10)
                 repeat {
-                    for (resource, state) in zip(resources, states) { pipes[resource.id]!.putNext(state) }
+                    for (resource, state) in zip(resources, states) { pipes[resource.randomId]!.putNext(state) }
                     RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-                } while resources.map({ readiness.state($0.id) }) != states && Date() < deadline
-                XCTAssertEqual(resources.map { readiness.state($0.id) }, states)
+                } while resources.map(readiness.state) != states && Date() < deadline
+                XCTAssertEqual(resources.map(readiness.state), states)
             }
             readiness.observe(resources)
             send([.failed, .waiting])
+            XCTAssertEqual(readiness.state(LocalFileArchiveMediaResource(randomId: 1, path: "/tmp/archive-try-1")), .failed)
             readiness.failureShown()
             XCTAssertTrue(readiness.retry())
             for states in [[.waiting, .waiting], [.packing, .waiting], [.packing, .packing]] as [[PreviewSenderArchiveState]] {
@@ -184,8 +184,8 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         defer { readiness.dispose() }
         readiness.observe([resource], files: files)
         let deadline = Date().addingTimeInterval(10)
-        while readiness.state(resource.id) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        XCTAssertEqual(readiness.state(resource.id), .ready)
+        while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertEqual(readiness.state(resource), .ready)
         for name in ["folder", "file", "absolute"] { try manager.removeItem(at: picked.appendingPathComponent(name)) }
         for name in ["folder/1.jpg", "file", "absolute/1.jpg"] {
             XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: archive.path + "/" + name)), Data("photo".utf8), name)
@@ -208,7 +208,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
                         subscriber.putNext(state)
                         if last && tick.isMultiple(of: 125) {
                             DispatchQueue.main.async {
-                                XCTAssertEqual(readiness.state(archive.id), state)
+                                XCTAssertEqual(readiness.state(archive), state)
                                 _ = reads.modify { $0 + 1 }
                             }
                         }
@@ -223,12 +223,12 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         readiness.observe(resources)
 
         let deadline = Date().addingTimeInterval(60)
-        while finishedArchives.with({ $0 }) < resources.count || reads.with({ $0 }) < 160 || !resources.allSatisfy({ readiness.state($0.id) == .ready }), Date() < deadline {
-            _ = resources.map { readiness.state($0.id) }
+        while finishedArchives.with({ $0 }) < resources.count || reads.with({ $0 }) < 160 || !resources.allSatisfy({ readiness.state($0) == .ready }), Date() < deadline {
+            _ = resources.map(readiness.state)
             RunLoop.main.run(until: Date())
         }
         XCTAssertEqual(finishedArchives.with { $0 }, resources.count)
-        XCTAssertTrue(resources.allSatisfy { readiness.state($0.id) == .ready })
+        XCTAssertTrue(resources.allSatisfy { readiness.state($0) == .ready })
         XCTAssertEqual(reads.with { $0 }, 160)
         readiness.dispose()
     }

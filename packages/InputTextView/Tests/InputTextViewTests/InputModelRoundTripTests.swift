@@ -1,13 +1,12 @@
 import Foundation
 import InputView
 import FoundationUtils; import Colors
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InputTextView
 
 final class InputModelRoundTripTests: InputEditorTestCase {
-    private static let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(77))
+    private static let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(77))
     private static let date = MessageTextEntityType.FormattedDate(format: .full(timeFormat: .short, dateFormat: .short, dayOfWeek: false), date: 1_700_000_000)
 
     private struct Sample {
