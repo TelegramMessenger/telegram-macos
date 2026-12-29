@@ -54,9 +54,7 @@ private final class LoomRichInputCounter {
         view.setFrameOrigin(frame.origin)
     }
 
-    private var frame: CGRect {
-        CGRect(origin: origin, size: size).insetBy(dx: -ink.width, dy: -ink.height)
-    }
+    private var frame: CGRect { CGRect(origin: origin, size: size).insetBy(dx: -ink.width, dy: -ink.height) }
 }
 
 public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, LoomFocusProvider {
@@ -88,8 +86,10 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         }
         surface.onFrameSizeChange = { [weak self] _, _ in self?.layoutSubviews() }
         surface.onWindowChange = { [weak self] _ in self?.attachContext() }
-        surface.onHostPrimaryPointer = { [weak self] _, point in
-            self.map { point.y > $0.textView.scrollView.frame.maxY && $0.textView.focus() } ?? false
+        surface.onHostPrimaryPointer = { [weak self] event, point in
+            guard event.eventKind == .primaryDown, let self else { return false }
+            let frame = textView.scrollView.frame
+            return point.y >= frame.maxY && (surfaceEmoji == nil || point.x < frame.maxX) && textView.focus()
         }
         surface.onEmit = { [weak self, weak surface] name, arguments in
             guard name == "rich-input-emoji", let surface else { return }
