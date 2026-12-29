@@ -11,6 +11,7 @@ open class MediaSenderContainer : ValueEquatable {
     public let isOneTime: Bool
     public let fileName: String?
     private let fileOwner: AnyObject?
+    public var isWanted: () -> Bool = { true }
     public init(path:String, caption:String = "", isFile:Bool = false, isOneTime: Bool = false, fileName: String? = nil, fileOwner: AnyObject? = nil) {
         self.path = path
         self.caption = caption

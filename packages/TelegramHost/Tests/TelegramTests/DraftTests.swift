@@ -140,12 +140,29 @@ final class DraftTests: XCTestCase {
             recording.keep(in: secret, context: context, until: .now() + 10)
             XCTAssertNil(ChatRecordingState.kept(in: secret, context: context))
         }
-        for (media, isKept) in [(Signal<[MediaSenderContainer], NoError>.single([]), false), (.never(), true)] {
-            interaction.update { $0.withRecordingState(film()) }
+        func submit(_ recording: ChatRecordingState, _ media: Signal<[MediaSenderContainer], NoError>) {
+            interaction.update { $0.withRecordingState(recording) }
             MediaRecorderHooks.setPendingRecording(interaction, media, Analytics.shared.unresolvedContext(), nil)
             MediaRecorderHooks.clearRecordingState(interaction)
-            end()
-            XCTAssertEqual(ChatRecordingState.kept(in: .peer(friend), context: context) != nil, isKept)
+        }
+        func sentOne(_ name: String) -> Signal<[MediaSenderContainer], NoError> { .single([MediaSenderContainer(path: folder.path, caption: name)]) }
+        submit(film(), .single([]))
+        submit(film(), sentOne("sent before the end"))
+        XCTAssertTrue(wait { messages(context, "sent before the end") == 2 })
+        end()
+        XCTAssertNil(ChatRecordingState.kept(in: .peer(friend), context: context))
+        let first = film(), second = film()
+        first.isOneTime = false
+        submit(first, sentOne("kept instead"))
+        submit(second, .never())
+        end()
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(messages(context, "kept instead"), 0)
+        for isOneTime in [false, true] {
+            let kept = try XCTUnwrap(ChatRecordingState.kept(in: .peer(friend), context: context))
+            XCTAssertEqual(kept.isOneTime, isOneTime)
+            kept.restore()
+            XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context)?.isOneTime != isOneTime })
         }
         interaction.update { $0.withRecordingState(film()) }
         end()

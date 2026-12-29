@@ -57,6 +57,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         XCTAssertEqual(states.last, .paused(duration: 0.15))
         next.consumePCM(bytes([-5]))
         XCTAssertEqual(codec.samples(try XCTUnwrap(next.takeData()).path), [Int16](repeating: 100, count: 2400) + [Int16](repeating: 9000, count: 4800) + [-5])
+        XCTAssertNotNil(next.finished(nil))
         XCTAssertNil(recorder("empty").finished(nil))
     }
 
