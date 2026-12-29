@@ -69,3 +69,32 @@ test "changed rights or a typed title count as unsaved, rights put back do not" 
     set(rank: "Helper")
     expect(hasDraft())
 }
+
+test "a bot gets only the rights that the window shows" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(!element("banUsers").exists && !element("pinMessages").exists && !hasDraft())
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", args: ["", "17", true, ["changeInfo", "deleteMessages", "inviteUsers"], nil])
+}
+
+test "a group shows the story rights that a bot asks for" {
+    set(adminId: "17", requestedRights: "post_stories+post_messages", info: ["ready": true, "admin": ["id": "17"], "kind": "supergroup", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(current() == ["postStories"] && onCount("stories") == 1)
+    tap("stories")
+    tap("postStories")
+    expect(current() == [] && hasDraft())
+    set(info: ["ready": true, "admin": ["id": "17"], "kind": "forum", "creator": true])
+    handle("change", args: ["info"])
+    expect(element("stories").exists)
+}
+
+test "a title is asked for in a group and not in a channel" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(!element("rank").exists)
+    set(info: ["ready": true, "admin": ["id": "17"], "kind": "group", "creator": true])
+    handle("change", args: ["info"])
+    expect(element("rank").exists)
+}

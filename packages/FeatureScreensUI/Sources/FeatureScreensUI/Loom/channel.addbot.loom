@@ -67,13 +67,14 @@ func groups() = ["messages": ["postMessages", "editMessages", "deleteMessages"],
 func order() = setup.kind == "channel"
     ? ["changeInfo", "messages", "stories"] + (contains(setup.rights, "manageDirect") ? ["manageDirect"] : []) + ["inviteUsers", "manageCalls", "manageWelcomeMessages", "addAdmins"]
     : setup.kind == "forum"
-    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageTopics", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"]
+    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageTopics", "stories", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"]
     : setup.kind == "supergroup"
-    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"]
+    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "stories", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"]
     : ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "manageCalls", "manageWelcomeMessages", "pinMessages", "anonymous", "addAdmins"]
 
 func mayGrant(m) = setup.creator || contains(setup.allowed, m)
-func current() = filter(rights ?? setup.rights, m => mayGrant(m))
+func offered(list) = filter(list, m => mayGrant(m) && any(order(), k => contains(members(k), m)))
+func current() = offered(rights ?? setup.rights)
 func rightTitle(id) = permissionTitle(id, setup.isGroup, setup.inviteRestricted, true)
 func members(k) = groups()[k] ?? [k]
 func isGroupRow(k) = groups()[k] != nil
@@ -85,7 +86,7 @@ func without(ms) = filter(current(), r => !contains(ms, r))
 func isExpanded(k) = contains(expanded, k)
 func groupOf(k) = find(keys(groups()), g => contains(groups()[g], k))
 
-func rightsChanged() = count(current()) != count(filter(setup.rights, m => mayGrant(m))) || any(current(), m => !contains(setup.rights, m))
+func rightsChanged() = count(current()) != count(offered(setup.rights)) || any(current(), m => !contains(setup.rights, m))
 func hasDraft() = setup.ready && phase != "closed" && (!isAdmin || (rankTyped && rank != "") || (rights != nil && rightsChanged()))
 
 func primaryButton() = ["title": isAdmin ? "Channel.AddBot.Button.Admin" : "Channel.AddBot.Button.Member", "loading": phase == "adding" || phase == "closed"]
@@ -207,7 +208,7 @@ FormPage(sections: [
     ["id": "bot", "gap": sectionGap],
     ["hidden": !setup.ready || !setup.isGroup, "rows": [["kind": "switch", "id": "admin", "title": l10n("Channel.AddBot.AdminRights"), "on": isAdmin]]],
     ["id": "rights", "hidden": !setup.ready || !isAdmin],
-    ["hidden": !setup.ready || !isAdmin, "rows": [["kind": "input", "id": "rank", "value": $rank, "placeholder": l10n("Channel.AddBot.CustomTitle"), "limit": 16]]]
+    ["hidden": !setup.ready || !isAdmin || !setup.isGroup, "rows": [["kind": "input", "id": "rank", "value": $rank, "placeholder": l10n("Channel.AddBot.CustomTitle"), "limit": 16]]]
 ]) {
     slot section(s) {
         if s.id == "bot" {
