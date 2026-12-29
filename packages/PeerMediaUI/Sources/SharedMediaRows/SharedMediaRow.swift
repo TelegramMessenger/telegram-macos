@@ -101,21 +101,11 @@ public enum SharedMediaRow: String {
 
     public static func linkFields(_ row: (text: String, links: [Link], webpage: TelegramMediaWebpage?), webURL: (String) -> String? = { _ in nil }) -> [String: Value] {
         let (text, links, webpage) = row
-        var title = "", subtitle = text, initial = "L", address: String?
-        if case let .Loaded(page)? = webpage?.content {
-            let host = host(page.url) ?? ""
-            address = page.url
-            title = page.title ?? page.websiteName ?? host
-            subtitle = page.text ?? ""
-            initial = String((host.isEmpty ? page.url : host).prefix(1))
-        } else if let link = links.first {
-            let host = link.isEmail ? nil : host(link.url)
-            title = host ?? link.url
-            subtitle = text == link.url ? "" : text
-            initial = host.map { String($0.prefix(1)) } ?? "L"
-        }
+        let page: TelegramMediaWebpageLoadedContent? = if case let .Loaded(content)? = webpage?.content { content } else { nil }
+        let address = page?.url ?? links.first.flatMap { $0.isEmail ? nil : $0.url }
         let records: [Value] = links.enumerated().map { ["id": .int($0), "url": .string($1.url), "label": .string($1.label), "webURL": webURL($1.url).map(Value.string) ?? .null] }
-        return ["kind": "link", "message": .string(text), "hasPage": .bool(address != nil), "pageURL": address.map(Value.string) ?? .null,
-                "title": .string(title), "subtitle": .string(subtitle), "initial": .string(initial), "links": .list(records)]
+        return ["kind": "link", "message": .string(text), "links": .list(records), "host": address.flatMap(host).map(Value.string) ?? .null,
+                "hasPage": .bool(page != nil), "pageURL": (page?.url).map(Value.string) ?? .null, "site": page?.websiteName.map(Value.string) ?? .null,
+                "pageTitle": page?.title.map(Value.string) ?? .null, "pageText": page?.text.map(Value.string) ?? .null]
     }
 }
