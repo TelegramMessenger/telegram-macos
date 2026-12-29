@@ -23,6 +23,7 @@ import app
 import dates from "telegram:dates"
 import format
 import "./feature.shared.loom"
+import app
 import share
 import text
 import ui
@@ -83,6 +84,7 @@ state ready = false
 state highlighted = ""
 state highlightIndex = 0
 state sendsNow = false
+state appLocale = nil from app.locale()
 
 state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
@@ -565,8 +567,8 @@ component ShareListRow(row, metrics = nil) {
     if row.kind == "separator" {
         Surface(role: .surface) {
             HStack(spacing: 0) {
-                let title = row.section == "popular" ? upper(l10n("Search.Separator.Popular"))
-                    : row.section == "recent" ? upper(l10n("Search.Separator.Recent")) : row.title
+                let title = row.section == "popular" ? capitals(l10n("Search.Separator.Popular"), appLocale.language)
+                    : row.section == "recent" ? capitals(l10n("Search.Separator.Recent"), appLocale.language) : row.title
                 Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
                 Spacer()
             }.pixelCenter().padding(h: 10).frame(height: 20).fillWidth()

@@ -1,4 +1,4 @@
-component MediaMonthHeader(text, ink, fill, tinted = false, grid = false) {
+component MediaMonthHeader(text, ink, fill, tinted = false, grid = false, language = "") {
     HStack(spacing: 0) {
         if grid {
             Text(text).font(size: 13, weight: "semibold").color(tinted ? ink : "text").lineLimit(1)

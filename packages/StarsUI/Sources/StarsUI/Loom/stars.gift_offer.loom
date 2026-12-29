@@ -8,6 +8,7 @@ meta closable = "canClose"
 meta analytics = "gifts.offer"
 requires account
 
+import app
 import account
 import format
 import gifts
@@ -42,6 +43,7 @@ state sending = false
 state canClose = true
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
+state appLocale = nil from app.locale()
 
 func hasDraft() = !sending && opened != nil && opened != [amountText, currency, duration]
 
@@ -205,7 +207,7 @@ Screen {
         }.justify(.center).pixelCenter("round").fillWidth().busy(sending)
     }
     Spacer().frame(height: 10)
-    Header(text: currency == "TON" ? upper(l10n("StarGift.OnchainOffer.GramsToOffer")) : l10n("StarGift.Offer.StarsToOffer")).id("amountHeader")
+    Header(text: currency == "TON" ? capitals(l10n("StarGift.OnchainOffer.GramsToOffer"), appLocale.language) : l10n("StarGift.Offer.StarsToOffer")).id("amountHeader")
     GiftOfferAmountFrame {
         let value = amount(amountText, currency) ?? 0
         let estimate = fiatEstimate(units(value, currency), rate(currency))

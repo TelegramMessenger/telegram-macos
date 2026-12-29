@@ -8285,7 +8285,7 @@
     "ChatListSearchSectionBar": {
       "family": "chatList", "version": 1, "protected": false,
       "summary": "The full-width section separator bar in chat list search: a horizontal row with 10 point side padding on the surface fill at the given height. It draws the section title as given (the built-in look uppercases it); the content slot holds what follows the title, such as its optional button. The caller owns the id, actions and accessibility.",
-      "parameters": ["height", "title = \"\"", "smooth = false"],
+      "parameters": ["height", "title = \"\"", "smooth = false", "language = \"\""],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: 30, title: \"Recent\""
     },
@@ -8618,7 +8618,7 @@
     "MediaMonthHeader": {
       "family": "list", "version": 1, "protected": false,
       "summary": "Month heading with its full row height and margins for a shared media grid or list. The caller owns the row ID and sticky behaviour.",
-      "parameters": ["text", "ink", "fill", "tinted = false", "grid = false"],
+      "parameters": ["text", "ink", "fill", "tinted = false", "grid = false", "language = \"\""],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "text: \"November 2026\", ink: \"secondary\", fill: \"clear\", tinted: false, grid: true"
     },
