@@ -1440,11 +1440,11 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.loomReorderStickerPacks(namespace: namespace, ids: ids))
         case .removeArchivedStickerPack(let inputKind, let inputId):
             guard let namespace = Self.archivedNamespaces[inputKind], let id = Int64(inputId) else { return call.fail("invalid") }
-            let archived = engine.stickers.archivedStickerPacks(namespace: namespace) |> castError(Void.self) |> map { packs in packs.first(where: { $0.info.id.id == id })?.info }
+            let archived = engine.stickers.archivedStickerPacks(namespace: namespace) |> take(1) |> castError(Void.self) |> map { packs in packs.first(where: { $0.info.id.id == id })?.info }
             let known = stickerPackInfos.with { $0[id]?.info }.map { Signal<StickerPackCollectionInfo?, Void>.single($0) }
             complete(call, (known ?? archived) |> mapToSignal { [engine, archivedRefresh] info -> Signal<Void, Void> in
                 guard let info else { return .fail(Void()) }
-                let removal = engine.stickers.removeArchivedStickerPack(info: info) |> castError(Void.self) |> afterCompleted { archivedRefresh.set(true) }
+                let removal = engine.stickers.removeArchivedStickerPack(info: info) |> filter { _ in false } |> castError(Void.self) |> afterCompleted { archivedRefresh.set(true) }
                 return removal |> then(archived |> mapToSignal { $0 == nil ? .complete() : .fail(Void()) })
             })
         case .setGroupStickerPack(let inputPeerId, let inputId):

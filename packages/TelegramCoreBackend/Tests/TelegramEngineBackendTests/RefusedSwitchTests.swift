@@ -8,7 +8,6 @@ import TelegramCore
 @testable import TelegramEngineBackend
 import XCTest
 
-/// Refuses every change, and then tells of the channel that the switch is off and of the archive that sticker pack 19 is in it.
 private final class RefusingServer: OfflineServer {
     override func add(_ request: NetworkEngineRequest) -> Disposable {
         func words(_ values: UInt32...) -> Data { values.withUnsafeBytes { Data($0) } }
