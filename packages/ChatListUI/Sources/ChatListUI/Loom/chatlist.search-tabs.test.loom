@@ -305,3 +305,12 @@ test "Tab skips a download tab with no loaded page and tracks a loaded one" {
     handle("moveTab", args: [false, ["-4", "-2", "-1"], 0])
     expectEvent("selectPage", args: [1], count: 3)
 }
+
+test "a search without directory pages shows no directory tabs" {
+    handle("configureTabs", args: [["selected": "-4", "pages": ["-4", "256", "512", "8", "4", "16", "128", "2", "-7", "-6", "-5"]]])
+    expect(count(titles()) == 8)
+    expect(count(where(titles(), "id", "-2")) == 0)
+    expect(count(where(titles(), "id", "-1")) == 0)
+    expect(count(where(titles(), "id", "0")) == 0)
+    expect(state("selected") == "-4")
+}

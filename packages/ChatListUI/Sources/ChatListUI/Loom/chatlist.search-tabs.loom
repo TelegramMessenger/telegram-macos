@@ -92,8 +92,8 @@ on configureTabs(input) {
     ] : regularTabs(input)
     topics = input.selected == "-4"
     resultsTop = resultInset()
-    tabs = items
-    selected = any(items, item => item.id == input.selected) ? input.selected : ""
+    tabs = input.pages == nil ? items : filter(items, item => contains(input.pages, item.id))
+    selected = any(tabs, item => item.id == input.selected) ? input.selected : ""
 }
 
 on moveTab(backwards, pages, page) {
