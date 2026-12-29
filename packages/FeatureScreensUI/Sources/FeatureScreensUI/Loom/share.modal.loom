@@ -663,7 +663,7 @@ Surface(role: .card) { VStack(spacing: 0) {
     ZStack(alignment: .topLeading) {
         for pane in [paneKey()] key pane {
             ScrollView(offset: $listTop) {
-                if items.ready && count(listRows()) == 0 {
+                if items.ready && paneScope() == destinationScope() && (inDestination() || items.query == nil || items.query == usernames.searched(query)) && count(listRows()) == 0 {
                     VStack(spacing: 8) {
                         Spacer()
                         Media("lottie:duck_empty:once").frame(width: 120, height: 120)
