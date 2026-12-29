@@ -498,14 +498,20 @@ def check_package(output, programs):
     for program in programs:
         checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
         lines = checked.stdout.splitlines()
-        for line in (*lines, *checked.stderr.splitlines()):
-            if re.fullmatch(r"(?:undefined symbol: .+\s+\(.+\)|.+: version [`'][^']+' not found \(required by .+\))", line.strip()):
-                sys.exit(f"{program} has unresolved library symbols: {line.strip()}")
+        resolved = []
         for line in lines:
             name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
             if not arrow:
                 found = name
-            if found == "not found" or found.startswith("/") and not Path(found).resolve().is_relative_to(output) and not system_library(name):
+            if found == "not found":
+                sys.exit(f"{program} needs {name}, which was not found")
+            if found.startswith("/"):
+                resolved.append((name, found))
+        for line in (*lines, *checked.stderr.splitlines()):
+            if re.fullmatch(r"(?:undefined symbol: .+\s+\(.+\)|.+: version [`'][^']+' not found \(required by .+\))", line.strip()):
+                sys.exit(f"{program} has unresolved library symbols: {line.strip()}")
+        for name, found in resolved:
+            if not Path(found).resolve().is_relative_to(output) and not system_library(name):
                 sys.exit(f"{program} would load {name} from {found}, which is outside the package")
 
 
