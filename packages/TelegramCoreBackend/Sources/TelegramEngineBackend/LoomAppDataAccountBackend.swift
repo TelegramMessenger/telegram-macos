@@ -66,7 +66,6 @@ public struct LoomAppDataAccountHooks {
     public var restrictGiftResaleToStars: () -> Bool = { false }
     public enum MemberList: Equatable { case admins, banned(String), restricted }
     public typealias MemberPage = (participants: [RenderedChannelParticipant], loading: Bool, more: Bool)
-    public var members: ((PeerId, MemberList, Int) -> Signal<MemberPage, NoError>)?
     public var analytics: (LoomCall) -> () -> AnyObject? = { _ in { nil } }
     public weak var context: (any AccountContextProtocol)?
     public var features: (any LoomBackendFeatures)?
@@ -529,8 +528,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             })
         case .banned(let peer, _, let limit), .restricted(let peer, let limit):
             let query = if case let .banned(_, text, _) = requestRead.fields { text } else { "" }
-            guard let id = peerId(.string(peer)), let members = hooks.members else { return nil }
-            return visible(id, combineLatest(members(id, read == .restricted ? .restricted : .banned(query), limit), hooks.visibility)
+            guard let id = peerId(.string(peer)), let manager = hooks.context?.peerChannelMemberCategoriesContextsManager else { return nil }
+            return visible(id, combineLatest(manager.members(id, read == .restricted ? .restricted : .banned(query), limit), hooks.visibility)
             |> map { page, visibility in LoomAppDataUpdate(records.banned(page, limit: limit, visible: visibility.isVisible)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value }))
         case .forum(let inputId), .permissions(let inputId): return visiblePeer(inputId) { id in
