@@ -128,12 +128,12 @@ func channelInfoEntries<Context: AccountContextProtocol>(
     view: EngineRawPeerView, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData, inviteLinksCount: Int32,
     joinRequestsCount: Int32, availableReactions: AvailableReactions?, stories: PeerExpiringStoryListContext.State?,
     revenueState: StarsRevenueStatsContextState?, tonRevenueState: StarsRevenueStatsContextState?, mutedByDefault: Bool,
-    resolveMainPeer: (EngineRawPeerView, any AccountContextProtocol) -> EngineRawPeer? = { peerInfoMainPeer($0, context: $1) }
+    resolveMainPeer: (EngineRawPeer?, any AccountContextProtocol) -> EngineRawPeer? = { peerInfoMainPeer($0, context: $1) }
 ) -> [PeerInfoEntry] {
     let arguments = arguments as! ChannelInfoArguments<Context>
     let state = arguments.state as! PeerInfoManagedState
     let draft = state.editingState
-    let channel = resolveMainPeer(view, arguments.context) as? TelegramChannel
+    let channel = resolveMainPeer(peerViewMainPeer(view), arguments.context) as? TelegramChannel
     let flags: TelegramChannelBroadcastFlags, directMessages: Bool
     if case let .broadcast(info)? = channel?.info {
         (flags, directMessages) = (draft?.signatureFlags ?? info.flags, channel?.linkedMonoforumId != nil && info.flags.contains(.hasMonoforum))

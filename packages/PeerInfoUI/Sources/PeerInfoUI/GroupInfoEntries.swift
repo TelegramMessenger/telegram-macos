@@ -218,9 +218,9 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
 func groupInfoEntries<Context: AccountContextProtocol>(
     view: EngineRawPeerView, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData, inviteLinksCount: Int32,
     joinRequestsCount: Int32, availableReactions: AvailableReactions?, revenueState: StarsRevenueStatsContextState?,
-    mutedByDefault: Bool, resolveMainPeer: (EngineRawPeerView, any AccountContextProtocol) -> EngineRawPeer? = { peerInfoMainPeer($0, context: $1) }
+    mutedByDefault: Bool, resolveMainPeer: (EngineRawPeer?, any AccountContextProtocol) -> EngineRawPeer? = { peerInfoMainPeer($0, context: $1) }
 ) -> [PeerInfoEntry] {
-    guard let group = resolveMainPeer(view, arguments.context), let arguments = arguments as? GroupInfoArguments<Context>,
+    guard let group = resolveMainPeer(peerViewMainPeer(view), arguments.context), let arguments = arguments as? GroupInfoArguments<Context>,
           let state = arguments.state as? PeerInfoManagedState else { return [] }
     let basic = group as? TelegramGroup
     let channel = group as? TelegramChannel
