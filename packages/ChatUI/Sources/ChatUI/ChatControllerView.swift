@@ -226,7 +226,7 @@ public final class ChatControllerView: ChatInputDelegate {
         updateLayout()
     }
 
-    private var isPlaced: Bool {
+    var isPlaced: Bool {
         guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts) else { return false }
         return plan.keys.allSatisfy { plan[$0] == placed.screen[$0] }
     }

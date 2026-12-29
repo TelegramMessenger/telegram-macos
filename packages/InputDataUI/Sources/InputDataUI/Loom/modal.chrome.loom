@@ -52,7 +52,7 @@ state immediateDismiss = false
 
 on present(steps, layer) {
     moves = openMotion(steps, layer, run() + 1)
-    if layer != nil {
+    if layer != nil || morphing {
         dimMotion = dimTrack(moves.dim)
     }
 }
@@ -137,6 +137,8 @@ func move(n, done, dim, box, chrome, content) = ["n": n, "done": done, "dim": di
 
 func openMotion(steps, layer, n) = layer != nil
     ? move(n, "box", fade(layer, "cubic-bezier(0, 0.55, 0.45, 1)", 0, 1), fade(layer, "linear", 0, 1), still(), still())
+    : morphing
+    ? move(n, "chrome", fade(motionStyle.fade, motionStyle.dimCurve, 0, 1), still(), fade(motionStyle.fade, "linear", 1, 1), still())
     : move(n, "chrome", still(), count(steps) == 0 ? still() : boxOpen(steps), fade(motionStyle.fade, motionStyle.dimCurve, 0, 1), still())
 
 func closeMotion(kind, layer, n) = immediateDismiss

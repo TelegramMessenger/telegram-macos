@@ -52,6 +52,11 @@ test "saved messages leads the search results when its name starts with the quer
     expect(count(listItems()) == 2 && listItems()[0].id == "3")
 }
 
+test "Pasting Saved Messages tolerates surrounding whitespace" {
+    expect(savedMatch(" Saved Messages "))
+    expect(!savedMatch("   "))
+}
+
 test "status marks follow the peer's badges" {
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil,
         "peers": [["id": "5", "peerId": "5", "title": "Scam", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": true, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": true],
@@ -130,6 +135,13 @@ test "topics list the newest first and filter by title" {
     expect(count(visibleTopics()) == 1 && visibleTopics()[0].id == "1")
 }
 
+test "A retained peer cannot open for the next name" {
+    set(query: "ann", list: ["ready": true, "query": "ann", "complete": true, "recent": [], "peers": [["id": "1", "peerId": "1", "title": "Ann"]]])
+    handle("queryChanged", args: ["bob"])
+    handle("pick", args: ["1", "peers"])
+    expectCall("navigate.pushChat", count: 0)
+}
+
 test "a pasted link searches for the person in it" {
     handle("queryChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")
@@ -168,6 +180,15 @@ test "Return opens the chat chosen with Down when more matches arrive" {
     handle("change", args: ["list"])
     handle("key", args: ["return"])
     expectCall("navigate.pushChat", args: ["2", "al"])
+}
+
+test "Return survives an empty local answer before a public match" {
+    set(query: "bob", list: ["ready": true, "query": "bob", "complete": false, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    handle("key", args: ["return"])
+    set(list: [...list, "complete": true, "peers": [["id": "2", "peerId": "2", "title": "Bob"]]])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", args: ["2", "bob"], count: 1)
 }
 
 test "Quick Search starts at the first match for a new query or a missing chat" {

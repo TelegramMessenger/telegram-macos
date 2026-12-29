@@ -38,16 +38,14 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["selfGift"] = .bool(peerId == context.peerId)
-        (screen.layers, screen.images) = (cards.layers(stillPolicy: .framesCount(1)), cards.images)
+        (screen.layers, screen.images) = (cards.gridLayers, cards.images)
     }
 
     public func attach(_ screen: LoomScreenController) {
         stickers = screen.stickerFiles
         screen.hostModal?.onAppear = { modal in
-            guard let view = modal.screen.loomView else { return }
-            view.claimsHitBeforeSubviews = { _ in true }
-            view.pacesHostedStartsWhileScrolling = true
-            view.prioritizesScrollFrames = true
+            GiftCardsLoom.prepareGrid(modal)
+            modal.screen.loomView?.claimsHitBeforeSubviews = { _ in true }
         }
     }
 
@@ -60,7 +58,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
         let jobs = DisposableSet()
         let recipient = engine.data.subscribe(Recipient.Peer(id: id), Recipient.Birthday(id: id), Recipient.DisallowedGifts(id: id))
         let state = combineLatest(recipient, engine.payments.cachedStarGifts(), owned.state, appearanceSignal |> map { _ in () })
-        var cached: [StarGift.Gift] = []
+        var cached: [StarGift.Gift]?
         jobs.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: id).startStrict())
         jobs.add(engine.payments.keepStarGiftsUpdated().startStrict())
         jobs.add((state |> deliverOnMainQueue).start(next: { [self] recipient, gifts, ownedState, _ in
@@ -69,7 +67,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
             if let gifts { cached = gifts.compactMap { if case let .generic(gift) = $0 { return gift } else { return nil } } }
             available.removeAll(keepingCapacity: true)
             transferable.removeAll(keepingCapacity: true)
-            let rows = cached.compactMap { gift -> Value? in
+            let rows = (cached ?? []).compactMap { gift -> Value? in
                 let item = "stars.\(gift.id)"
                 guard available[item] == nil, case let .record(cardRecord) = card(item, .initialize(gift)) else { return nil }
                 available[item] = gift
@@ -87,7 +85,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
                 "birthMonth": .optionalInt(recipient.1?.month), "birthDay": .optionalInt(recipient.1?.day),
                 "rejectsAll": .bool(denied == .All), "noPremium": .bool(denied.contains(.premium)),
                 "noLimited": .bool(denied.contains(.limited)), "noUnlimited": .bool(denied.contains(.unlimited)), "noUnique": .bool(denied.contains(.unique)),
-                "products": .list(products), "gifts": .list(rows), "collectibles": .list(collectibles)]))
+                "products": .list(products), "gifts": cached == nil ? .null : .list(rows), "collectibles": .list(collectibles)]))
         }))
         return { [weak self] in
             jobs.dispose()

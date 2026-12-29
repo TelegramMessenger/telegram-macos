@@ -18,16 +18,10 @@ fail() { echo "$1" >&2; exit 1; }
 [ -f "$MANIFEST" ] || fail "loom_media is missing. Check out the submodule first: git submodule update --init -- packages/Loom"
 command -v cargo >/dev/null || fail "cargo was not found. loom_media is a Rust library; install Rust 1.88 or newer from https://rustup.rs"
 
-TARGET_ARGS=()
-ARTIFACTS="$BUILD_DIR/cargo"
-if [ "$(uname -s)" = Linux ]; then
-    HOST_TARGET="$(cargo -vV | sed -n 's/^host: //p')"
-    [ -n "$HOST_TARGET" ] || fail "Could not determine the native Linux target from cargo -vV"
-    TARGET_ARGS=(--target "$HOST_TARGET")
-    ARTIFACTS="$ARTIFACTS/$HOST_TARGET"
-fi
-
-cargo build --release --locked --lib --manifest-path "$MANIFEST" --target-dir "$BUILD_DIR/cargo" "${TARGET_ARGS[@]}"
+HOST_TARGET="$(cargo -vV | sed -n 's/^host: \([[:alnum:]_.-]*\)[[:space:]]*$/\1/p')"
+[ -n "$HOST_TARGET" ] || fail "Could not determine the native target from cargo -vV"
+ARTIFACTS="$BUILD_DIR/cargo/$HOST_TARGET"
+cargo build --release --locked --lib --manifest-path "$MANIFEST" --target-dir "$BUILD_DIR/cargo" --target "$HOST_TARGET"
 for file in "${FILES[@]}"; do
     cp "$ARTIFACTS/release/${file%:*}" "$BUILD_DIR/${file#*:}"
 done

@@ -153,6 +153,28 @@ class SettingsTabsTests(unittest.TestCase):
         wait_for(lambda: screen("widget.emptychat") and not inspect("screens")["modals"])
         self.assertEqual(inspect("screens")["navigation"]["depth"], 1)
 
+    def check_repeated_result(self, query, result_id, destination):
+        click(self.window, wait_for(lambda: items(self.window).get("data")))
+        wait_for(lambda: screen("settings.data_storage"))
+        depth = inspect("screens")["navigation"]["depth"]
+        click(self.window, wait_for(lambda: items(self.window).get("search")))
+        inspect("type", window=self.window, text=query)
+        for _ in range(2):
+            click(self.window, wait_for(lambda: items(self.window).get(str(result_id))))
+            wait_for(lambda: screen(destination))
+            time.sleep(0.45)
+        self.assertEqual(inspect("screens")["navigation"]["depth"], depth + 1)
+        inspect("back", window=self.window)
+        wait_for(lambda: screen("settings.data_storage"))
+        inspect("key", window=self.window, key="escape")
+        wait_for(lambda: "data" in items(self.window))
+
+    def test_opening_power_saving_twice_needs_only_one_back(self):
+        self.check_repeated_result("power", 16 << 32, "settings.litemode")  # general(0)
+
+    def test_opening_network_usage_twice_needs_only_one_back(self):
+        self.check_repeated_result("network", (8 << 32) | 4, "settings.network_usage")  # data(4)
+
     def test_switch_from_privacy(self):
         click(self.window, wait_for(lambda: items(self.window).get("privacy")))
         wait_for(lambda: screen("settings.privacy"))

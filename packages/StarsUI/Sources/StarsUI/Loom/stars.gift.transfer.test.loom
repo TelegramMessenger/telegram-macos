@@ -48,6 +48,13 @@ test "a person who can receive a gift has the mark and the spoken word of the ac
     expect(transferPeer(["id": "9", "title": "Ivan"], false, false).mark.badge == "")
 }
 
+test "An unavailable recipient explains why confirmation did not open" {
+    set(confirming: true)
+    handle("recipientUnavailable")
+    expect(!confirming)
+    expectCall("ui.info", count: 1)
+}
+
 test "a pasted link offers the person in it" {
     set(recipients: ["ready": true, "frequent": [], "contacts": []], query: "https://t.me/ada")
     expectCall("peers.searchPublic", args: ["@ada"], count: 1)
@@ -55,6 +62,18 @@ test "a pasted link offers the person in it" {
     expect(element("search.3").exists)
     tap("search.3")
     expectCall("ui.publish", args: ["3"], count: 1)
+}
+
+test "Clearing a recipient search forgets the second match" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []])
+    focus("search")
+    type("search", "an")
+    set(search: ["query": "an", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Ann"], ["id": "5", "kind": "user", "title": "Anna"]]])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    set(query: "")
+    set(query: "an")
+    expect(mark == nil)
 }
 
 test "escape clears the recipient search before the window closes" {

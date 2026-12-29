@@ -128,6 +128,20 @@ test "An offer in Stars is the number typed, and the minimum waits for the butto
     expectCall("ui.done", args: [["currency": "XTR", "amount": 5, "nanos": 0, "date": nil]], count: 1)
 }
 
+test "An Arabic decimal stays a decimal in a TON proposal" {
+    set(currency: "TON")
+    handle("input", args: ["٢٫٥"])
+    expect(nanotons == 2500000000 && amountText == "2.5")
+}
+
+test "A grouped decimal quote pastes back as the same TON amount" {
+    set(currency: "TON")
+    handle("input", args: ["1,250.75"])
+    expect(nanotons == 1250750000000)
+    handle("input", args: ["1.250,75"])
+    expect(nanotons == 1250750000000)
+}
+
 test "An offer in TON takes two decimals after a point or a comma" {
     set(currency: "TON", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 90000000000000])
     type("price", "2")
@@ -154,6 +168,16 @@ test "A counteroffer below the minimum that nobody touched goes out as it came" 
     handle("appear")
     handle("primary")
     expectCall("ui.done", args: [["currency": "TON", "amount": 500000000, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "A Stars correction survives a trip to TON and back" {
+    set(mode: "new", currency: "XTR")
+    handle("input", args: ["125.5"])
+    handle("select", args: ["currency", 1])
+    handle("select", args: ["currency", 0])
+    expect(fractional && amountText == "125.5")
+    handle("select", args: ["currency", 0])
+    expect(fractional && amountText == "125.5")
 }
 
 test "An offer fills the field with plain digits and writes the button as the region does" {

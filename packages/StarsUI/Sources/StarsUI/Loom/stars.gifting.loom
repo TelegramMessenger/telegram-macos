@@ -28,6 +28,7 @@ state selfGift = false
 state birthday = false
 state titleKey = "Gifting.Title"
 state catalog = ["ready": false] from gifts.catalog()
+state catalogTimedOut = false from ui.after(catalogTimeout)
 state starFunds = nil from account.stars()
 state premium = false from account.isPremium()
 state filterId = "all"
@@ -39,6 +40,7 @@ state checking = ""
 state closing = false
 
 let introPeerMarker = "{gifting-peer}"
+let catalogTimeout = 20
 
 func literalName(name) = reduce(["\\", "[", "]", "(", ")", "*", "_", "-"], name, (text, mark) => replace(text, mark, "\\" + mark))
 func intro(template) = map(markdown.spans(template, ["base": ["weight": "regular"], "link": [:]]), s => [...s, "text": replace(s.text, introPeerMarker, catalog.peerName)])
@@ -63,7 +65,7 @@ func catalogGifts(tab) {
 
 func visibleGifts() = filterId == "mine" ? catalog.collectibles : catalogGifts(filterId)
 func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (any(catalog.gifts ?? [], g => g.resale) ? ["resale"] : [])
-func gift(id) = find(catalog.gifts, g => g.key == id && allowed(g))
+func gift(id) = find(catalog.gifts ?? [], g => g.key == id && allowed(g))
 func collectible(id) = find(catalog.collectibles, g => g.key == id)
 func tabTitle(id) = id == "mine" ? l10n("Gifting.MyGifts") : id == "resale" ? l10n("Gifting.StarGift.Label.Collectibles") : l10n("Gifting.StarGift.All")
 
@@ -287,6 +289,9 @@ FillScreen(bottom: 10, surface: "list") {
                     }
                 }.frame(width: tile * 3 + 20).margin(leading: 16)
                 Spacer().frame(height: 10)
+            } else if filterId == "all" && catalog.gifts == nil && catalogTimedOut {
+                EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info"))
+                    .padding(top: 16, bottom: 10).aboveNatives().id("catalog-connection")
             }
         }
     }

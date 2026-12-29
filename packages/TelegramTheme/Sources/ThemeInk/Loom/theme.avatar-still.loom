@@ -36,6 +36,6 @@ component Sticker() {
 
 ZStack(alignment: .topLeading) {
     AvatarBackground(colors: map(stops, rgb => colors.filteredHex(rgb, nil)), side: width, pattern: backdrop)
-        .scale(x: 1, y: (label == nil ? 1 : -1) * height / width).offset(y: (height - width) / 2)
+        .scale(x: 1, y: height / width).offset(y: (height - width) / 2)
     if label != nil { Monogram() } else if source != "" { Sticker() }
 }.frame(width: width, height: height)
