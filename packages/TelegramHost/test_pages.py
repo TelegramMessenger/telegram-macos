@@ -969,6 +969,13 @@ final class Host {
         self.assertNotIn("text", control["state"])
         self.assertNotIn("toLang", control["state"])
 
+    def test_chat_switcher_gets_the_sample_chat_ids_as_strings(self):
+        header = {"id": "chat.switcher", "requires": ["account", "ids"]}
+        source = "state ids = []"
+        state = pages.request(header, source)["state"]
+        self.assertEqual(state.get("ids"), [str(pages.USER), str(pages.GROUP), str(pages.CHANNEL)])
+        self.assertNotIn("ids", pages.request({"id": "chat.screen"}, source)["state"])
+
     def test_poll_results_uses_the_voted_poll_in_message_lab(self):
         poll = pages.request({"id": "poll.results", "requires": ["account"]}, 'state peerId = ""\nstate messageId = 0')
         self.assertEqual(poll["state"]["peerId"], (1 << 32) + 7770300)
