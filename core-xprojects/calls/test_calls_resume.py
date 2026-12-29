@@ -17,7 +17,7 @@ class CallsPreparationTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.output = Path(directory.name)
+        self.output = Path(directory.name).resolve()
         for name in ("build/calls/CMakeFiles", "lib", "include", "sources/dir"):
             (self.output / name).mkdir(parents=True)
         self.library = self.output / "lib/codec.a"
