@@ -484,6 +484,21 @@ class LicenceTests(unittest.TestCase):
                 patch("shutil.which", return_value="dpkg"), patch("subprocess.run", dpkg):
             package.library_licences(self.output, found, own)
 
+    def test_a_licence_path_that_is_a_directory_is_reported(self) -> None:
+        directory = self.root / "LICENSE"
+        directory.mkdir()
+        with self.assertRaisesRegex(SystemExit, "cannot read licence") as failure:
+            package.licence_text(self.root, directory.name)
+        self.assertIn(str(directory), str(failure.exception))
+
+    def test_a_licence_is_read_by_name_glob_or_comment_marker(self) -> None:
+        source = self.root / "LICENSE"
+        source.write_bytes(b"licence text")
+        self.assertEqual(package.licence_text(self.root, source.name), b"licence text")
+        self.assertEqual(package.licence_text(self.root, "LIC*"), b"licence text")
+        source.write_bytes(b"marker /* embedded licence */ end")
+        self.assertEqual(package.licence_text(self.root, "LIC*#marker"), b"/* embedded licence */\n")
+
     def test_pacman_resolves_legacy_names_and_requires_the_spdx_exception(self):
         common = self.root / "spdx"
         exception = common / "exceptions/Linux-syscall-note.txt"
@@ -1282,10 +1297,21 @@ class WholePackageTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name).resolve()
 
-    def pack(self, stop, *arguments):
+    def pack(self, stop: str, *arguments: str, output: "Path | None" = None) -> subprocess.CompletedProcess[str]:
         command = "import sys, test_package; test_package.packing_run(*sys.argv[1:])"
-        return subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", command, str(self.root / "new"), stop, *arguments],
+        return subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", command, str(output or self.root / "new"), stop, *arguments],
                               cwd=Path(__file__).parent, capture_output=True, encoding="utf-8", check=False)
+
+    def test_file_as_output_parent_reports_error_before_build(self) -> None:
+        parent = self.root / "blocked"
+        parent.write_text("keep")
+        result = self.pack("never", output=parent / "new")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot prepare output directory", result.stderr)
+        self.assertIn(str(parent), result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(parent.read_text(), "keep")
+        self.assertEqual(list(self.root.iterdir()), [parent])
 
     def published(self):
         return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]

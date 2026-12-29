@@ -143,8 +143,16 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         inputs = list(cases())
         data = "\n".join(inputs) + "\n"
-        a,b = [subprocess.check_output([p],input=data,text=True).splitlines() for p in programs]
-        assert len(a) == len(b) == len(inputs)
+        answers = []
+        for program in programs:
+            output = subprocess.check_output([program], input=data, text=True)
+            if not output.endswith("\n"):
+                raise SystemExit(f"{program}: missing final reply terminator")
+            lines = output.splitlines()
+            if len(lines) != len(inputs):
+                raise SystemExit(f"{program}: expected {len(inputs)} replies, got {len(lines)}")
+            answers.append(lines)
+        a, b = answers
         differences = [i for i in range(len(a)) if a[i] != b[i]]
         print(len(inputs), "cases,", len(differences), "differences")
         for i in differences[:3]: print(inputs[i],a[i],b[i])

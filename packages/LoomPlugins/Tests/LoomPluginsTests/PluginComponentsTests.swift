@@ -9,7 +9,6 @@ import XCTest
 
 final class PluginComponentsTests: XCTestCase {
     func testComponentTapsStayInsideAddonAndThemeImagesAreBounded() throws {
-        startPluginTestApplication()
         let source = """
         state context = [:]
         state notify = true
@@ -24,10 +23,7 @@ final class PluginComponentsTests: XCTestCase {
         }
         """
         let package = try LoomPluginPackage(files: pluginFixtureFiles(id: "com.example.components", name: "Components", source: source, author: "Example"))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-components-"))
-        let plan = try registry.prepare(package)
-        try registry.install(plan, consent: plan.added)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(package)
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
         defer { session.cancel() }
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 360, height: 400)))
