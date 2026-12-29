@@ -96,10 +96,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return widget
     }
 
-    func reportedWidgetHeight(_ collection: ChatContextResultCollection, _ result: ChatContextResult) -> CGFloat? {
-        widgetHeights.height(InputContextLoomWidgetHeights.key(collection, result))
-    }
-
     func widgetReported(_ key: String, expectedResult: ChatContextResult? = nil, height: CGFloat) {
         guard height.isFinite, let (id, entry, _) = entryAndCell(key), case let .contextResult(collection, result, _) = entry,
               expectedResult.map({ $0 == result }) ?? true, self.widget(for: id, result: result)?.height == 0 else { return }
@@ -155,8 +151,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         let input = interaction.presentation.effectiveInput
         guard let range = textInputStateContextQueryRangeAndType(input, includeContext: false)?.0 else { return }
         let string = input.inputText
-        let length = string.utf16.distance(from: range.lowerBound, to: range.upperBound)
-        let start = input.selectionRange.lowerBound - length
+        let start = input.selectionRange.lowerBound - string.utf16.distance(from: range.lowerBound, to: range.upperBound)
         if case let .emoji(clues, files, _) = entry {
             guard let cell else { return }
             let colon = range.lowerBound > string.startIndex && string[string.index(before: range.lowerBound)] == ":"
@@ -195,7 +190,14 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         case .emoji where !completing && chatInteraction.context.isInGlobalSearch: break
         case .emoji, .hashtag, .quickSearchHashtag: replaceQuery(chatInteraction, entry: entry, cell: cell, text: replacement)
         case let .peer(peer): chatInteraction.movePeerToInput(peer)
-        case .command where completing: chatInteraction.updateInput(with: replacement)
+        case .command where completing && chatInteraction.presentation.state == .normal:
+            let input = chatInteraction.presentation.effectiveInput
+            let typed = input.inputText.prefix { !$0.isWhitespace }
+            let end = typed.utf16.count
+            let space = input.inputText[typed.endIndex...].first == " " ? 1 : 0
+            let isCommand = end <= input.selectionRange.upperBound
+                && typed.range(of: "^/([A-Za-z0-9_]+(@[A-Za-z0-9_]+)?)?$", options: .regularExpression) != nil
+            _ = chatInteraction.appendText(replacement, selectedRange: 0 ..< (isCommand ? end + space : 0))
         case _ where completing: break
         case let .sticker(row):
             if let cell, row.results.indices.contains(cell) {
@@ -305,9 +307,9 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     static func factory(session: InputContextLoomMedia) -> LoomNativeControlFactory {
         { [weak session] element, _ in
             guard let session, let mediaKey = Self.key(element.style.image),
-                  let (id, entry, _) = session.entryAndCell(mediaKey), case let .contextResult(collection, result, _) = entry else { return nil }
-            guard let widget = session.widget(for: id, result: result) else { return nil }
-            return InputContextLoomWidgetCell(widget: widget, reportedHeight: session.reportedWidgetHeight(collection, result),
+                  let (id, entry, _) = session.entryAndCell(mediaKey), case let .contextResult(collection, result, _) = entry,
+                  let widget = session.widget(for: id, result: result) else { return nil }
+            return InputContextLoomWidgetCell(widget: widget, reportedHeight: session.widgetHeights.height(InputContextLoomWidgetHeights.key(collection, result)),
                                               viewport: { [weak session] in session?.widgetContentSize(id) }, reported: { [weak session] height in
                 session?.widgetReported(mediaKey, expectedResult: result, height: height)
             })
@@ -375,18 +377,16 @@ final class InputContextThumbnailLayer: LoomSlotArtwork {
     private let fetch = MetaDisposable()
     private var size: CGSize = .zero, scale: CGFloat = 0
 
-    init(account: Account, photo: TelegramMediaImage) {
+    init(account: Account, photo: TelegramMediaImage, thumbnail: TelegramMediaImageRepresentation? = nil) {
         self.account = account
         self.photo = photo
-        thumbnail = nil
+        self.thumbnail = thumbnail
         super.init(image.layer, playsMedia: false)
     }
 
-    init(account: Account, representation: TelegramMediaImageRepresentation) {
-        self.account = account
-        thumbnail = representation
-        photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        super.init(image.layer, playsMedia: false)
+    convenience init(account: Account, representation: TelegramMediaImageRepresentation) {
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        self.init(account: account, photo: photo, thumbnail: representation)
     }
 
     deinit { fetch.dispose() }
