@@ -107,9 +107,9 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
 
     private func topics(_ request: LoomRecord) -> AppDataSignal {
         let peer = request["peer"] ?? "", generation = request["generation"] ?? 0
-        guard let id = LoomAppDataRecords.peerId(peer) else { return .single(LoomAppDataUpdate(["peer": "", "generation": generation, "ready": false, "items": []])) }
+        guard let id = EnginePeer.Id(loomArgument: peer) else { return .single(LoomAppDataUpdate(["peer": "", "generation": generation, "ready": false, "items": []])) }
         let topics = chatListViewForLocation(chatListLocation: .forum(peerId: id), location: .Initial(100, nil), filter: nil, account: context.account) |> map(\.list) |> filter { !$0.isLoading } |> take(1)
-        return combineLatest(topics, HiddenChatsContext.context(for: context.account).visibility) |> map { list, visibility in
+        return combineLatest(topics, HiddenChatsContext.context(for: context.account).visibility) |> map { list, visibility -> LoomAppDataUpdate in
             var files: [TelegramMediaFile] = [], peers: [EngineRawPeer] = []
             let items = !visibility.allowsActivity(from: id) ? [] : list.items.compactMap { item -> Value? in
                 let thread = LoomAppDataAccountBackend.topicId(item)
