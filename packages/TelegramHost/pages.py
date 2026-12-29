@@ -190,6 +190,8 @@ def request(page, source):
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
     if screen == "poll.results":
         given["messageId"] = 11
+    if screen == "chat.switcher":
+        given["ids"] = [str(USER), str(GROUP), str(CHANNEL)]
     if screen == "statistics.message":
         given["postId"] = f"message:{chat}:0:2"
     if screen == "monetization.revenue":
