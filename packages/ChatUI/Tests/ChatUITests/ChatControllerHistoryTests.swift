@@ -1167,6 +1167,24 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testTheLocationButtonOfABotSendsThePlaceToItsTopicAndThenClosesAOneTimeKeyboard() throws {
+        LoomScreenIndex.added["location.picker"] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: "location.picker"))
+        addTeardownBlock { (LoomScreenIndex.added["location.picker"], OpenedGiftPage.opened) = (nil, []) }
+        let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all), id = MessageId(peerId: forum.id, namespace: cloud, id: 1)
+        let button = ReplyMarkupButton(title: "Send location", titleWhenForwarded: nil, action: .requestMap, style: nil)
+        chat.seed([forum, boris], [message(1, in: forum, from: boris, thread: 7, attributes: [ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.once], placeholder: nil)])])
+        chat.setTopic(7, "Places", in: forum)
+        chat.open(forum, topic: 7)
+        var closed: MessageId? { chat.state.interfaceState.messageActionsState.closedButtonKeyboardMessageId }
+        chat.chat.chatInteraction.processBotKeyboard(with: try XCTUnwrap(chat.write { $0.getMessage(id) })).proccess(button, { _ in })
+        XCTAssertNil(closed, "The keyboard stays until a place is sent")
+        try XCTUnwrap(OpenedGiftPage.opened.last?.native("select", as: ((TelegramMediaMap) -> Void).self))(TelegramMediaMap(latitude: 25.2, longitude: 55.3, heading: nil, accuracyRadius: nil, venue: nil))
+        XCTAssertEqual(closed, id)
+        var sent: [Message] { chat.everyMessage(in: forum, Namespaces.Message.Local) }
+        XCTAssertTrue(chat.reach { sent.map(\.threadId) == [7] })
+        XCTAssertEqual(sent.compactMap { $0.media.first as? TelegramMediaMap }.map(\.latitude), [25.2])
+    }
+
     func testScheduledMessagesKeepTheRepeatAndThePreviewThatWereChosen() throws {
         applyMacEnglishStrings()
         LoomScreenIndex.added["app.date_picker"] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: "app.date_picker"))

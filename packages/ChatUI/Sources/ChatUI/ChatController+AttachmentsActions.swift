@@ -9,7 +9,6 @@ import AppAnalytics
 
 extension ChatController {
     func installAttachmentsActions() {
-        let context = self.context
         let chatInteraction = self.chatInteraction
         chatInteraction.attachFiles = { [weak self] in self?.openAttachmentFiles($0) }
 
@@ -43,22 +42,6 @@ extension ChatController {
                     }
                 })
             }
-        }
-
-        chatInteraction.attachLocation = { [weak self] morphRegion in
-            guard let `self` = self else {return}
-            self.chatInteraction.showLocationPicker(morphRegion: morphRegion)
-        }
-
-        chatInteraction.attachAudio = { [weak self] morphRegion in
-            guard let `self` = self else { return }
-            guard self.chatInteraction.presentation.canAttach(.music) else {
-                if let text = self.chatInteraction.presentation.attachRestrictionText(.music) {
-                    LoomAppUI.toast(text, for: context.window)
-                }
-                return
-            }
-            LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": self.chatInteraction]), for: context.window, morphRegion: morphRegion)
         }
     }
 
