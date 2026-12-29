@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 @testable import VoiceRecording
 import XCTest
 
@@ -12,11 +11,6 @@ private final class Upload: VoiceUpload {
 }
 
 final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
-    private func recorder(_ name: String, upload: VoiceUpload? = nil) -> VoiceRecorder {
-        VoiceRecorder(path: path(name), queue: .main, codec: codec, devices: HeadlessCaptureDevices(), upload: upload,
-                      reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
-    }
-
     private func ramp(_ count: Int) -> [Int16] { (0 ..< count).map { Int16(truncatingIfNeeded: $0) } }
     private func bytes(_ samples: [Int16]) -> [UInt8] { [UInt8](recorderPCM16Data(samples)) }
 
