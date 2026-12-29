@@ -166,7 +166,11 @@ def check(packages):
 
 
 def signer(*arguments):
-    result = subprocess.run(["swift", str(SIGNER), *map(str, arguments)], capture_output=True, encoding="utf-8")
+    command = ["swift", str(SIGNER), *map(str, arguments)]
+    try:
+        result = subprocess.run(command, capture_output=True, encoding="utf-8")
+    except OSError as error:
+        sys.exit(f"cannot run {command[0]}: {error}")
     if result.returncode:
         sys.exit(result.stderr.strip() or f"{SIGNER.name} failed")
     return result.stdout.strip()
