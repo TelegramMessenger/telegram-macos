@@ -31,6 +31,7 @@ state isEditing = false
 state expires = 2147483647
 state uses = 2147483647
 state tempDate = nil
+state pickedDate = false
 state fixedExpiry = nil
 state tempCount = nil
 state approval = false
@@ -58,7 +59,7 @@ func week() = 604800
 func maxFee() = maxFeeConfig ?? 2500
 func isPublic() = chat != nil && chat.username != ""
 func approved() = approval && !feeOn && !isPublic()
-func expiresAt() = expires == never() ? nil : expires == "custom" ? fixedExpiry : floor(clock) + expires
+func expiresAt() = expires == never() ? nil : expires == "custom" || expires == tempDate ? fixedExpiry : floor(clock) + expires
 func editedRequest(appr, cnt) = appr == initial.approval ? nil : isPublic() && cnt == initial.count ? nil : appr
 func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt + (invite.joined ?? 0)
 func edits(appr, cnt) = [
@@ -72,7 +73,7 @@ func creation(appr, cnt) = ["title": name == "" ? nil : name, "expireDate": expi
 func feeAmount() = text.digits(fee) == "" ? 0 : text.digits(fee) - 0
 func periodSteps() {
     let presets = [3600, 86400, week()]
-    return (tempDate == nil ? presets : filter(presets, v => v <= tempDate) + ["custom"] + filter(presets, v => v > tempDate)) + [never()]
+    return pickedDate ? filter(presets, v => v <= tempDate) + ["custom"] + filter(presets, v => v > tempDate) + [never()] : timer.offered(timer.offered(presets + [never()], tempDate), expires)
 }
 func countSteps() = sort(unique([1, 10, 50, 100, never(), tempCount ?? uses, uses]))
 func periodTitle(v) = v == never() ? "∞" : v == "custom" ? l10n("NewPoll.Custom") : timer.periodTitle(v)
@@ -100,9 +101,9 @@ on prepare() {
         prepared = true
         let expired = invite.expires != nil && invite.expires < floor(clock)
         isEditing = true
-        fixedExpiry = expired ? nil : invite.expires
-        tempDate = fixedExpiry == nil ? nil : floor(fixedExpiry - clock)
-        expires = expired ? week() : fixedExpiry == nil ? never() : "custom"
+        expires = expired ? week() : invite.expires != nil ? floor(invite.expires - clock) : never()
+        tempDate = !expired && invite.expires != nil ? expires : nil
+        fixedExpiry = invite.expires
         approval = invite.approval
         name = invite.title ?? ""
         uses = invite.limit == nil ? never() : invite.joined != nil ? invite.limit - invite.joined : invite.limit
@@ -179,6 +180,7 @@ on datePicked(at) {
     clock = app.now()
     tempDate = floor(at - clock)
     expires = "custom"
+    pickedDate = true
     fixedExpiry = at
 }
 
