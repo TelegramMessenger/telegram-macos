@@ -33,7 +33,8 @@ final class PortableUndoManagerTests: XCTestCase {
         XCTAssertEqual(text, "")
         XCTAssertFalse(history.canUndo)
         history.undo()
-        history.redo(); history.redo()
+        history.redo()
+        history.redo()
         XCTAssertEqual(text, "abc")
         XCTAssertFalse(history.canRedo)
         history.undo()
@@ -57,7 +58,8 @@ final class PortableUndoManagerTests: XCTestCase {
         history.groupsByEvent = false
         history.levelsOfUndo = 2
         for next in ["a", "b", "c"] { group(next) { set(next) } }
-        history.undo(); history.undo()
+        history.undo()
+        history.undo()
         XCTAssertEqual(text, "a")
         XCTAssertFalse(history.canUndo)
         history.levelsOfUndo = 1
@@ -139,11 +141,9 @@ final class PortableUndoManagerTests: XCTestCase {
     }
 
     func testAnActionDoesNotKeepItsTarget() {
-        final class Target { var undone = 0 }
-        var target: Target? = Target()
-        weak var kept: Target?
-        kept = target
-        history.registerUndo(withTarget: target!) { $0.undone += 1 }
+        var target: NSMutableString? = NSMutableString(string: "")
+        weak var kept = target
+        history.registerUndo(withTarget: target!) { $0.append("undone") }
         target = nil
         XCTAssertNil(kept)
         history.undo()
