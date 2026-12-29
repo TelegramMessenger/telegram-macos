@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -104,6 +105,72 @@ class LoomBindingsTests(unittest.TestCase):
                 source.write_text("")
                 (sources / "Screen.loom").write_text('Text("bind.app.open")')
                 self.assertEqual(bindings.plan(root), ({}, [generated]))
+
+    def test_sparse_checkout_keeps_bindings_of_omitted_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("loom-bindings", "l10n_source.py"):
+                shutil.copyfile(TOOLS / name, tools / name)
+            package = root / "packages/Demo"
+            sources = package / "Sources/Demo"
+            (sources / "Visible").mkdir(parents=True)
+            (sources / "Hidden").mkdir()
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: [.target(name: "Demo")])',
+                encoding="utf-8")
+            catalog = root / bindings.CATALOG.relative_to(bindings.ROOT)
+            catalog.parent.mkdir(parents=True)
+            catalog.write_text(json.dumps([{"name": "demo", "functions": [
+                {"name": "open", "kind": "action"}, {"name": "close", "kind": "action"}
+            ]}]), encoding="utf-8")
+            (sources / "Visible/Use.swift").write_text("libraries.bind.demo.open(handler)\n", encoding="utf-8")
+            hidden = sources / "Hidden/Use.swift"
+            hidden.write_text("libraries.bind.demo.close(handler)\n", encoding="utf-8")
+            generated = sources / "LoomBindings+Demo.generated.swift"
+
+            def git(*args):
+                return subprocess.run(["git", "-C", str(root), "-c", "user.name=Test", "-c",
+                                       "user.email=test@example.com", *args], check=True,
+                                      capture_output=True, text=True)
+
+            def run(*args):
+                return subprocess.run([sys.executable, "-B", str(tools / "loom-bindings"), *args],
+                                      capture_output=True, text=True, encoding="utf-8")
+
+            git("init", "-q")
+            initial = run("gen")
+            self.assertEqual(initial.returncode, 0, initial.stdout + initial.stderr)
+            before = generated.read_bytes()
+            self.assertIn(b"func open(", before)
+            self.assertIn(b"func close(", before)
+            self.assertEqual(run("--check").returncode, 0)
+            git("add", ".")
+            git("commit", "-qm", "binding fixture")
+            git("sparse-checkout", "init", "--cone")
+            git("sparse-checkout", "set", "packages/Demo/Sources/Demo/Visible",
+                str(catalog.parent.relative_to(root).as_posix()), "tools")
+            self.assertFalse(hidden.exists())
+            self.assertIn("S packages/Demo/Sources/Demo/Hidden/Use.swift", git("ls-files", "-t").stdout)
+
+            for args in (("--check",), ("gen",)):
+                with self.subTest(args=args):
+                    result = run(*args)
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("sparse checkout omits 1 binding inputs", result.stderr)
+                    self.assertIn("packages/Demo/Sources/Demo/Hidden/Use.swift", result.stderr)
+                    self.assertEqual(generated.read_bytes(), before)
+            git("sparse-checkout", "disable")
+            self.assertTrue(hidden.exists())
+            self.assertEqual(run("--check").returncode, 0)
+            self.assertEqual(generated.read_bytes(), before)
+            hidden.unlink()
+            result = run("gen")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn(b"func close(", generated.read_bytes())
+            self.assertIn(b"func open(", generated.read_bytes())
+            self.assertEqual(run("--check").returncode, 0)
 
     def test_codemod(self):
         catalog = {
