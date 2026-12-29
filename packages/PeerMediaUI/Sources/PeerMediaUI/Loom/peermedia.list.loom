@@ -58,7 +58,11 @@ on loadMore(id) {
 }
 
 on audioNotQueued(id) { ui.publish(["action": "startAudio", "id": id]) }
-on rowMenu(action) { ui.publish(["action": "messageAction", "id": menuRow, "choice": action]) }
+on rowMenu(action) {
+    if mediaMessageCommand(action, false) || action == "select" || action == "save" || action == "finder" {
+        ui.publish(["action": "messageAction", "id": menuRow, "choice": action])
+    }
+}
 on linkMenu(action) { if action == "copy" { ui.copy(menuLink) } }
 
 func cardFill() = data.colors.background ?? "card"
@@ -120,6 +124,7 @@ func unsent(row) = row.uploadFlags == data.unsentFlag
 
 func menuItems(row) {
     let save = canSave(row)
+    let removable = mediaCanDelete(row)
     return filter([
         save ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
         save && row.complete ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
@@ -127,8 +132,8 @@ func menuItems(row) {
         ["title": l10n("Message.Context.Select"), "id": "select", "icon": "menu_select_messages"],
         row.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
         ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
-        row.canDelete ? ["separator": true] : nil,
-        row.canDelete ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
+        removable ? ["separator": true] : nil,
+        removable ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
     ], item => item != nil)
 }
 

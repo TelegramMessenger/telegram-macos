@@ -59,21 +59,6 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
         return path
     }
 
-    private func decodedSampleCount(_ path: String) -> Int? {
-        guard let reader = OggOpusReader(path: path) else {
-            return nil
-        }
-        var buffer = [Int16](repeating: 0, count: 960 * 8)
-        var total = 0
-        while true {
-            let count = reader.read(&buffer, bufSize: Int32(buffer.count))
-            guard count >= 0 else { return nil }
-            if count == 0 { break }
-            total += Int(count)
-        }
-        return total
-    }
-
     private func makeContext(_ path: String) -> VoiceRecorder {
         VoiceRecorder(path: path, queue: .main, codec: OpusVoiceCodec(), devices: HeadlessCaptureDevices(), reportLevel: { _ in }, reportState: { _ in })
     }
@@ -91,11 +76,11 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
             let finished = try XCTUnwrap(recorder.takeData())
             XCTAssertEqual(finished.path, path)
             XCTAssertEqual(finished.duration, Double(samples) / 48000, accuracy: 1e-8)
-            XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), samples)
+            XCTAssertEqual(self.samples(in: path).count, samples)
             XCTAssertEqual(tapped, Data(bytes))
             XCTAssertTrue(recorder.endPCMTap(id: id).isEmpty)
             _ = try XCTUnwrap(recorder.takeData())
-            XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), samples)
+            XCTAssertEqual(self.samples(in: path).count, samples)
         }
     }
 
@@ -111,7 +96,7 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
         XCTAssertEqual(recorder.endPCMTap(id: id), Data(bytes.dropFirst(1920)))
         recorder.consumePCM([9, 0])
         _ = try XCTUnwrap(recorder.takeData())
-        XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), 1001)
+        XCTAssertEqual(self.samples(in: path).count, 1001)
         XCTAssertEqual(delivered.count, 1920)
     }
 
@@ -122,7 +107,7 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
             recorder.consumePCM([UInt8](repeating: 3, count: 5000 * 2))
             XCTAssertEqual(recorder.applyTrim(range), accepted)
             _ = try XCTUnwrap(recorder.takeData())
-            XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), expected)
+            XCTAssertEqual(self.samples(in: path).count, expected)
         }
     }
 

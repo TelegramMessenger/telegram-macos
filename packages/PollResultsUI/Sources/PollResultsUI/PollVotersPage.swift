@@ -6,7 +6,6 @@ import InputView
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -14,13 +13,13 @@ import TelegramEngineBackend
 import TelegramUtils
 
 final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
-    private let context: any AccountContextProtocol, id: MessageId
+    private let context: any AccountContextProtocol, id: EngineMessage.Id
     private var poll: TelegramMediaPoll?, results: PollResultsContext?, pages: [Data: PollResultsOptionState] = [:], canCopy = false
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peerId = arguments.state["peerId"].flatMap(PeerId.init(loomArgument:)),
+        guard let context = arguments.context, let peerId = arguments.state["peerId"].flatMap(EnginePeer.Id.init(loomArgument:)),
               let id = arguments.state["messageId"]?.asInt.flatMap(Int32.init(exactly:)) else { return nil }
-        (self.context, self.id) = (context, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id))
+        (self.context, self.id) = (context, EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id))
     }
 
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
@@ -44,7 +43,7 @@ final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    static func allowsCopying(_ message: Message, peer: Peer?, cachedData: CachedPeerData?) -> Bool {
+    static func allowsCopying(_ message: EngineRawMessage, peer: EngineRawPeer?, cachedData: EngineCachedPeerData?) -> Bool {
         peer != nil && !message.isCopyProtected(cachedData: cachedData, peer: peer)
     }
 
@@ -71,7 +70,7 @@ final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
             ["id": .string(option.opaqueIdentifier.base64EncodedString()), "text": .string(option.text), "entities": ChatTextRecords.records(option.entities, associatedMedia: [:]),
              "votes": votes[option.opaqueIdentifier].flatMap { $0 }.map { .int(Int($0)) } ?? .null]
         }
-        var peers: [Peer] = [], records: LoomRecord = [:]
+        var peers: [EngineRawPeer] = [], records: LoomRecord = [:]
         for (option, page) in pages where (votes[option].flatMap { $0 } ?? 0) > 0 {
             let voters = page.peers.compactMap { voter -> Value? in
                 guard let raw = voter.peer.peer else { return nil }

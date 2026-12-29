@@ -4,7 +4,6 @@ import LoomCore; import LoomUI; import PlatformServices; import Colors; import F
 import TelegramCore
 import ColorPalette
 import SwiftSignalKit
-import Postbox
 import TelegramIconsTheme
 import ThemeInk
 
@@ -38,7 +37,7 @@ public final class ChatMediaPresentation : ValueEquatable {
 
     public var cutsOut: Bool { !isIncoming && isBubble }
 
-    public static func make(for message: Message, account: Account, renderType: ChatItemRenderType, theme: TelegramPresentationTheme) -> ChatMediaPresentation {
+    public static func make(for message: EngineRawMessage, account: Account, renderType: ChatItemRenderType, theme: TelegramPresentationTheme) -> ChatMediaPresentation {
         let bubbled = renderType == .bubble
         return make(theme: theme, incoming: message.isIncoming(account, bubbled), bubbled: bubbled)
     }
@@ -263,11 +262,11 @@ public final class TelegramChatColors {
         return percentageImage(BubbleVariant(incoming, bubbled), value: value)
     }
 
-    public func webPreviewActivity(_ colors: PeerNameColors, message: Message, account: Account, bubbled: Bool) -> PeerNameColors.Colors {
+    public func webPreviewActivity(_ colors: PeerNameColors, message: EngineRawMessage, account: Account, bubbled: Bool) -> PeerNameColors.Colors {
         return peerActivity(colors, peer: message.effectiveAuthor, incoming: message.isIncoming(account, bubbled), bubbled: bubbled)
     }
 
-    public func peerActivity(_ colors: PeerNameColors, peer: Peer?, incoming: Bool, bubbled: Bool) -> PeerNameColors.Colors {
+    public func peerActivity(_ colors: PeerNameColors, peer: EngineRawPeer?, incoming: Bool, bubbled: Bool) -> PeerNameColors.Colors {
         let author = peer.flatMap { EnginePeer($0).namePeerColor }.map { colors.get($0) }
         if incoming, let author, !palette.parent.isMonochrome {
             return author

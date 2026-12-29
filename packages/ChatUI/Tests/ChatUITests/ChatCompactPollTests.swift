@@ -392,7 +392,7 @@ extension ChatHistoryMediaModeTests {
             let content = TelegramMediaWebpageLoadedContent(url: "https://t.me/example", displayUrl: "t.me/example", hash: 1, type: "telegram_channel", websiteName: "Telegram", title: "Example", text: "News", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)
             let preview = try XCTUnwrap(row([TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))], keyboard, text: content.url) as? ChatCompactTextItem)
             _ = preview.makeSize(460, oldWidth: 0)
-            XCTAssertEqual(preview.accessibilityCustomActions?.map(\.name), [try XCTUnwrap(preview.webpageLayout?.action_text), "Open", ChatUI.L.voiceOver.messageContextReply])
+            XCTAssertEqual(preview.accessibilityCustomActions?.map(\.name), [try XCTUnwrap(preview.webpageLayout?.action_text), "Open", ChatUI.L.voiceOver.messageContextOpenMessageMenu, ChatUI.L.voiceOver.messageContextReply])
             for item in [preview, try row([localTestPhoto(9_700_001)], keyboard)] {
                 XCTAssertTrue(item.accessibilityCustomActions?.first { $0.name == "Open" }?.perform() == true, "\(type(of: item))")
             }

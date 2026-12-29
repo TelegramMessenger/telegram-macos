@@ -14,6 +14,7 @@ import LoomCompilerXPC
 import LoomCore
 import LoomUI
 import LottiePlayer
+import MediaRecorder
 import PlatformServices
 import Postbox
 import SceneEffects
@@ -295,6 +296,7 @@ final class StartApp {
     private func saveBeforeExit() {
         isSaved = true
         let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
+        let finishUnsent = UnsentRecording.keepAll()
         main?.saveChat(until: deadline)
         chats.contexts.forEach { ChatController<StartContext>.binding($0.bindings.rootNavigation().controller)?.saveBeforeLeaving(until: deadline) }
         ChatUnfinishedEdits.store()
@@ -303,6 +305,7 @@ final class StartApp {
             written.enter(); queue.async { queue.justDispatch { written.leave() } }
         }
         _ = written.wait(timeout: deadline)
+        finishUnsent(deadline)
     }
 
     func finish() {

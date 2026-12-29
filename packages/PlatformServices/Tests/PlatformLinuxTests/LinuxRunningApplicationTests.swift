@@ -146,7 +146,7 @@ final class LinuxRunningApplicationTests: XCTestCase {
         for (locale, name) in [
             ("", "Files"), ("C", "Files"), ("en_US.UTF-8", "Files"), ("fr_FR.UTF-8", "Files"), ("de_DE.UTF-8", "Files"),
             ("ru_RU.UTF-8", "Файлы"), ("ru", "Файлы"), ("pt_BR.UTF-8", "Arquivos"), ("pt_PT", "Ficheiros"),
-            ("sr_RS.UTF-8@latin", "Datoteke"), ("sr_RS", "Датотеке"),
+            ("sr_RS.UTF-8@latin", "Datoteke"), ("sr_RS@latin.UTF-8", "Datoteke"), ("sr_RS", "Датотеке"),
         ] {
             shell.messagesLocale = locale
             XCTAssertEqual(workspace.frontmostApplication?.localizedName, name, locale)

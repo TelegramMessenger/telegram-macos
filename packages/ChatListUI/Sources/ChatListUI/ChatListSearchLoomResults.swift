@@ -88,8 +88,7 @@ enum ChatListSearchRaw {
         includeCompactTitle: Bool = false,
         status: String? = nil,
         statusColor: String? = nil,
-        adId: String? = nil,
-        divider: Bool? = nil
+        adId: String? = nil
     ) -> Value {
         let id = peerId ?? peer.id
         let displayPeer = titlePeer ?? peer
@@ -103,13 +102,13 @@ enum ChatListSearchRaw {
             || displayPeer.emojiStatus != nil || (storyStats?.totalCount ?? 0) > 0
             || subscribers != nil || online
             || (status != nil && !status!.isEmpty) || (statusColor != nil && !statusColor!.isEmpty)
-            || adId != nil || divider != nil
+            || adId != nil
+        let (unreadValue, mutedValue): (Value, Value) = switch unread {
+        case let .muted(c) where c > 0: (.int(Int(c)), .bool(true))
+        case let .unmuted(c) where c > 0: (.int(Int(c)), .null)
+        default: (.null, .null)
+        }
         if !hasExtra {
-            let (unreadValue, mutedValue): (Value, Value) = switch unread {
-            case let .muted(c) where c > 0: (.int(Int(c)), .bool(true))
-            case let .unmuted(c) where c > 0: (.int(Int(c)), .null)
-            default: (.null, .null)
-            }
             return .record(LoomRecord(shape: commonPeerShape, values: [
                 .string(idString), displayPeer.isVerified ? .bool(true) : .null, mutedValue, .bool(true), .string(title), unreadValue,
             ]))
@@ -137,12 +136,8 @@ enum ChatListSearchRaw {
             fields["hasEmojiStatus"] = .bool(true)
             fields["markWidth"] = .int(Int(PremiumStatusControl.controlSize(displayPeer, false, left: false)?.width ?? 16))
         }
-        switch unread {
-        case .none: break
-        case let .muted(c) where c > 0: fields["unread"] = .int(Int(c)); fields["muted"] = .bool(true)
-        case let .unmuted(c) where c > 0: fields["unread"] = .int(Int(c))
-        default: break
-        }
+        if unreadValue != .null { fields["unread"] = unreadValue }
+        if mutedValue != .null { fields["muted"] = mutedValue }
         if let stats = storyStats, stats.totalCount > 0 {
             fields["storyTotal"] = .int(Int(stats.totalCount))
             fields["storyUnseen"] = .int(Int(stats.unseenCount))
@@ -155,7 +150,6 @@ enum ChatListSearchRaw {
         if let status, !status.isEmpty { fields["status"] = .string(status) }
         if let statusColor, !statusColor.isEmpty { fields["statusColor"] = .string(statusColor) }
         if let adId { fields["adId"] = .string(adId) }
-        if let divider { fields["divider"] = .bool(divider) }
         return .record(LoomRecord(fields))
     }
 

@@ -8,13 +8,8 @@ import SwiftSignalKit
 import XCTest
 @testable import FeatureScreensUI
 
-final class BoostOverviewScreenTests: XCTestCase {
+final class BoostOverviewScreenTests: FeaturePageTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-
-    override func setUp() {
-        super.setUp()
-        FeatureScreensTestTheme.install()
-    }
 
     private func channel(_ id: Int64, username: String?, group: Bool, creator: Bool) -> TelegramChannel {
         TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(id)), accessHash: nil, title: "Design Weekly", username: username, photo: [], creationDate: 0, version: 0,

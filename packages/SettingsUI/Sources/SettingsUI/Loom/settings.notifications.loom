@@ -20,14 +20,25 @@ state previousReactionAudience = "contacts"
 state focus = ""
 
 on appeared() { if focus != "" { ui.reveal(focus) } }
-on resetConfirmed() { notifications.resetAll() }
+state resetExceptions = nil
+on resetConfirmed() {
+    let requested = resetExceptions
+    resetExceptions = nil
+    if requested != nil {
+        if requested == (prefs.exceptions ?? []) { notifications.resetAll() }
+        else { emit("open", "reset") }
+    }
+}
 on toggle(id) { notifications.toggle(["messagePreviews": "previews", "bounce": "attention", "snoof": "inFocus", "messageEffect": "inAppSounds", "badgeEnabled": "badge", "includeGroups": "groups", "includeChannels": "channels", "unreadCountCategory": "countMessages", "joinedNotifications": "contactsJoined"][id] ?? id) }
 on disabled(id) { }
 on open(id) {
     if id == "reactions" { ui.open("settings.reactionnotifications", [:], "push") }
     else if id == "tone" { ui.open("settings.notificationsound", [:], "push") }
     else if id == "turnOn" { app.openSystemSettings("notifications") }
-    else if id == "reset" { ui.confirm("resetConfirmed", l10n("NotificationSettings.Confirm.Reset"), l10n("Chat.Confirm.ActionUndonable")) }
+    else if id == "reset" {
+        resetExceptions = prefs.exceptions ?? []
+        ui.confirm("resetConfirmed", l10n("NotificationSettings.Confirm.Reset"), l10n("Chat.Confirm.ActionUndonable"))
+    }
     else { ui.open("settings.notificationcategory", ["category": id, "stories": id == "stories", "focus": ""], "push") }
 }
 
