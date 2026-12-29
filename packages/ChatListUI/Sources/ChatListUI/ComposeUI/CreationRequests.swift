@@ -10,14 +10,14 @@ import TelegramScreenBackend
 
 extension CreationPhoto: LoomPageBackend {
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        switch read.fields {
-        case let .names(inputIds):
+        if case let .names(inputIds) = read.fields {
             let accountPeerId = backend.engine.account.peerId, ids = [accountPeerId] + inputIds.compactMap { backend.peerId($0.text) }
             return (combineLatest(backend.engine.data.get(EngineDataList(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))), backend.hooks.visibility) |> take(1) |> deliverOnMainQueue).start(next: { peers, visibility in
                 guard peers.first.flatMap({ $0 })?.id == accountPeerId else { return emit(LoomAppDataUpdate([])) }
                 emit(LoomAppDataUpdate(.list(peers.compactMap { $0.flatMap { $0.id == accountPeerId || visibility.isVisible($0.id) ? LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: $0.id.avatarName) : nil } })))
             }).dispose
-        case let .publicChannels(required):
+        }
+        if case let .publicChannels(required) = read.fields {
             let records = LoomAppDataRecords(accountPeerId: backend.engine.account.peerId)
             return ((required ? .single([]) |> then(backend.publicChannelsAtLimit()) : .single([])) |> deliverOnMainQueue).start(next: { peers in
                 emit(LoomAppDataUpdate(["ready": true, "requiresUsername": .bool(required), "channels": .list(peers.map { peer in records.peer(peer, presence: nil) {
@@ -25,10 +25,12 @@ extension CreationPhoto: LoomPageBackend {
                     $0["username"] = .optionalString(peer.addressName)
                 } })], native: peers.map { $0._asPeer() }))
             }).dispose
-        case .privacyTimer:
-            return (backend.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate(["available": .bool($0.messageAutoremoveTimeout != nil), "timeout": .integer($0.messageAutoremoveTimeout ?? 0)])) }).dispose
-        default: return nil
         }
+        guard read.operation == .privacyTimer else { return nil }
+        return (backend.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { settings in
+            let timeout = settings.messageAutoremoveTimeout
+            emit(LoomAppDataUpdate(["available": .bool(timeout != nil), "timeout": .integer(timeout ?? 0)]))
+        }).dispose
     }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
