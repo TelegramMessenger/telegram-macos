@@ -21,3 +21,9 @@ scenario "dismissed" {
     library("peers.prepareFeeException", ["value": ["token": "dismissed", "title": "Ada", "monoforum": false, "revenue": 7]])
     library("ui.ask", ["error": "cancelled"])
 }
+
+scenario "longName" {
+    width(356)
+    height(56)
+    state(panel: ["scopeId": "1", "targetId": "2", "amount": 250, "peerTitle": "Maximiliana Alexandra Konstantinopolskaya", "monoforum": false])
+}

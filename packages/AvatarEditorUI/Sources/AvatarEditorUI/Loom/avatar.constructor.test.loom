@@ -36,6 +36,20 @@ test "Switching avatar modes keeps the preview and Escape dismisses the premium 
     expect(element("preview").frame.width == 150)
 }
 
+test "Return under the premium sticker does not set the picture behind it" {
+    set(defaultSticker: ["key": "own", "width": 512, "height": 512])
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["width": 540, "dark": false, "sticker": "avatarConstructor:preview"]]])
+    advance(250)
+    key("return")
+    expectCall("ui.request", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(element("unlockPremium").exists)
+    key("escape")
+    key("return")
+    expectCall("ui.request", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "Preview scale rounds down without changing export zoom or monogram" {
     set(item: "m", seeded: true, monogram: "AB")
     handle("setZoom", args: [0])

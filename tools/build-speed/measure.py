@@ -110,8 +110,78 @@ class Cancellation:
         if self.signum is not None:
             raise SystemExit(128 + self.signum)
 
+    def call_windows(self, command, *, cwd, env, stdout, stderr):
+        import _winapi
+        import ctypes
+        import msvcrt
+        from contextlib import ExitStack
+        from ctypes.wintypes import DWORD, HANDLE
+
+        class BasicAccounting(ctypes.Structure):
+            _fields_ = [("times", ctypes.c_int64 * 4), ("page_faults", DWORD),
+                        ("total", DWORD), ("active", DWORD), ("terminated", DWORD)]
+
+        if stderr != subprocess.STDOUT:
+            raise ValueError("Expected a combined build log")
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateJobObjectW.restype = HANDLE
+        with ExitStack() as stack:
+            job = kernel.CreateJobObjectW(None, None)
+            if not job:
+                raise ctypes.WinError(ctypes.get_last_error())
+            stack.callback(_winapi.CloseHandle, job)
+
+            with ExitStack() as inherited:
+                def duplicate(handle):
+                    current = _winapi.GetCurrentProcess()
+                    copy = _winapi.DuplicateHandle(current, handle, current, 0, True, _winapi.DUPLICATE_SAME_ACCESS)
+                    inherited.callback(_winapi.CloseHandle, copy)
+                    return copy
+
+                stdin = _winapi.GetStdHandle(_winapi.STD_INPUT_HANDLE)
+                if not stdin:
+                    stdin = msvcrt.get_osfhandle(inherited.enter_context(open(os.devnull, "rb")).fileno())
+                source = duplicate(stdin)
+                log = duplicate(msvcrt.get_osfhandle(stdout.fileno()))
+                startup = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESTDHANDLES,
+                                                 hStdInput=source, hStdOutput=log, hStdError=log,
+                                                 lpAttributeList={"handle_list": [source, log]})
+                create_suspended = 0x00000004
+                process, thread, _, _ = _winapi.CreateProcess(
+                    command[0], subprocess.list2cmdline(command), None, None, True,
+                    create_suspended | subprocess.CREATE_NEW_PROCESS_GROUP, env, cwd, startup)
+                stack.callback(_winapi.CloseHandle, process)
+                inherited.callback(_winapi.CloseHandle, thread)
+                if (not kernel.AssignProcessToJobObject(HANDLE(job), HANDLE(process))
+                        or kernel.ResumeThread(HANDLE(thread)) == -1):
+                    error = ctypes.WinError(ctypes.get_last_error())
+                    _winapi.TerminateProcess(process, 1)
+                    _winapi.WaitForSingleObject(process, _winapi.INFINITE)
+                    raise error
+
+            while self.signum is None:
+                status = _winapi.WaitForSingleObject(process, 20)
+                if status == _winapi.WAIT_OBJECT_0 and self.signum is None:
+                    return _winapi.GetExitCodeProcess(process)
+
+            if not kernel.TerminateJobObject(HANDLE(job), 1):
+                raise ctypes.WinError(ctypes.get_last_error())
+            _winapi.WaitForSingleObject(process, _winapi.INFINITE)
+            accounting = BasicAccounting()
+            basic_accounting_info = 1
+            while True:
+                if not kernel.QueryInformationJobObject(HANDLE(job), basic_accounting_info,
+                                                        ctypes.byref(accounting), ctypes.sizeof(accounting), None):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if not accounting.active:
+                    break
+                time.sleep(0.01)
+        self.check()
+
     def call(self, command, **kwargs):
         self.check()
+        if os.name == "nt":
+            return self.call_windows(command, **kwargs)
         with subprocess.Popen(command, start_new_session=True, **kwargs) as child:
             while self.signum is None:
                 try:
@@ -136,14 +206,15 @@ class Cancellation:
 
 @contextmanager
 def cancellation_signals():
-    if os.name != "posix":
+    if os.name not in ("posix", "nt"):
         yield None
         return
 
     cancellation = Cancellation()
     previous = {}
     try:
-        for signum in (signal.SIGTERM, signal.SIGINT):
+        stop = signal.SIGBREAK if os.name == "nt" else signal.SIGTERM
+        for signum in (stop, signal.SIGINT):
             previous[signum] = signal.signal(signum, cancellation.request)
         yield cancellation
     finally:

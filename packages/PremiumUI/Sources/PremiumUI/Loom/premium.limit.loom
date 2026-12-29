@@ -140,7 +140,7 @@ ScrollView {
     VStack(spacing: 0) {
         ZStack(alignment: .leading) {
             Label(text: data.ready ? l10n("Premium.Limit.Reached") : "", role: .title).lineLimit(1).textAlign(.center).frame(maxWidth: 310).fillWidth()
-            ModalChromeButton(image: "icon.glassClose")
+            SheetIconButton(image: "icon.glassClose", hardImage: true, appearance: "chrome")
                 .onTap { ui.done() }.accessibility(l10n("VoiceOver.Common.Close")).id("close").offset(x: 10)
         }.pixelCenter().frame(height: 50).fillWidth()
         if data.ready {
