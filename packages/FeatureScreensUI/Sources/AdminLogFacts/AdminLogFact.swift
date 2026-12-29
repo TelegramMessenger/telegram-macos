@@ -52,7 +52,7 @@ package struct AdminLogFact: Encodable {
     var member: EventPeer?, author: EventPeer?, previous: EventPeer?, updated: EventPeer?
     var prevFlags: Int32?, flags: Int32?, until: Int32?, prevRank: String?, rank: String?
     var prevCreator: Bool?, creator: Bool?, prevId: String?
-    var old: String?, value: String?, enabled: Bool?, seconds: Int32?, volume: Int32?, reactions: [String]?, prevLinks: [String]?, links: [String]?
+    var old: String?, value: String?, enabled: Bool?, seconds: Int32?, volume: Int32?, reactions: [[String: String]]?, prevLinks: [String]?, links: [String]?
     var hasMessage: Bool?, media: Bool?, hadMedia: Bool?, equalMedia: Bool?, groupCall: Bool?
     var prevColor: Int32?, color: Int32?, prevIcon: Int64?, icon: Int64?, prevClosed: Bool?, closed: Bool?, prevHidden: Bool?, hidden: Bool?
 
@@ -91,7 +91,7 @@ package struct AdminLogFact: Encodable {
         case let .changeHistoryTTL(_, v): kind = "historyTTL"; seconds = v
         case .changeAvailableReactions(_, .all): kind = "allReactions"
         case .changeAvailableReactions(_, .empty): kind = "noReactions"
-        case let .changeAvailableReactions(_, .limited(a)): kind = "reactions"; reactions = a.map { if case let .builtin(emoji) = $0 { emoji } else { "" } }
+        case let .changeAvailableReactions(_, .limited(a)): kind = "reactions"; reactions = a.map { switch $0 { case let .builtin(emoji): ["text": emoji] case let .custom(id): ["text": "🤡", "emoji": String(id)] case .stars: ["text": "⭐️"] } }
         case let .createTopic(info): kind = "topicCreated"; value = info.title
         case let .editTopic(p, n): kind = "topicEdited"; old = p.info.title; value = n.info.title; prevIcon = p.info.icon; icon = n.info.icon
             prevClosed = p.isClosed; closed = n.isClosed; prevHidden = p.isHidden; hidden = n.isHidden
