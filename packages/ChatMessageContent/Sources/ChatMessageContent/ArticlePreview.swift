@@ -94,7 +94,7 @@ public final class ArticlePreview {
     public var unsupportedTapped: (() -> Void)?
 
     public var canCopy = true {
-        didSet { set("canCopy", .bool(canCopy)) }
+        didSet { set("canCopy", .bool(canCopy)); bodies.values.forEach { $0.canCopy = canCopy } }
     }
 
     public var context: (any AccountContextProtocol)? {
@@ -349,7 +349,7 @@ private extension ArticlePreview {
             body.openUrl = { [weak self] in self?.openUrl?($0, $1) }
             body.buttonTapped = { [weak self] in self?.buttonTapped?($0) }
             body.unsupportedTapped = { [weak self] in self?.unsupportedTapped?() }
-            body.isSection = true
+            (body.isSection, body.canCopy) = (true, canCopy)
             body.mediaContentConfig = mediaContentConfig
             body.context = context
             let frame = CGRect(x: item.frame.minX, y: item.frame.minY + item.titleFrame.maxY, width: item.frame.width, height: inner.contentSize.height)
