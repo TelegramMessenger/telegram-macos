@@ -48,7 +48,7 @@ enum NewsPostStars {
     static func perform(_ action: String, context: any AccountContextProtocol, messageId: MessageId, sent: @escaping () -> Void) {
         if action == sheet {
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { message in
-                guard let message = message?._asMessage() else { return }
+                guard let message else { return }
                 LoomScreens.present("stars.reaction", context: context, native: ["message": message])
             })
         } else {

@@ -2,7 +2,6 @@ import InputDataUI
 import Foundation
 import PlatformServices; import FoundationUtils
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import Localization
@@ -74,7 +73,7 @@ public final class GiftCardsLoom: LoomPageBackend {
     public func reset() {
         cards = [:]
         records.removeAll()
-        senders?.replacePeers([Peer]())
+        senders?.replacePeers([EnginePeer]().map { $0._asPeer() })
     }
 
     public func record<Input: Equatable>(key: String, input: Input, build: () -> Value) -> Value {

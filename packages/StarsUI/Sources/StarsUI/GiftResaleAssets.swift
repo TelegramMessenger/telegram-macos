@@ -2,7 +2,6 @@ import ChatModeTypes
 import FeatureNavigation
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramEngineBackend
@@ -17,7 +16,7 @@ import LoomUI; import PlatformServices
 public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     typealias OwnedGift = ProfileGiftsContext.State.StarGift
     let context: any AccountContextProtocol
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let gift: StarGift.Gift?
     let craftGiftsContext: CraftGiftsContext?
     let excludedReferences: Set<StarGiftReference>

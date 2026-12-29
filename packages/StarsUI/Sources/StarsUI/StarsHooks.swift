@@ -3,7 +3,6 @@ import PlatformServices
 import Foundation
 import AppAnalytics
 import InputDataUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext

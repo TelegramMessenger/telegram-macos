@@ -75,8 +75,6 @@
  "packages/SceneEffects": 1,
  "packages/SettingsUI": 14,
  "packages/SettingsUI:tests": 3,
- "packages/StarsUI": 32,
- "packages/StarsUI:tests": 2,
  "packages/StoriesUI": 3,
  "packages/StoriesUI:tests": 2,
  "packages/TelegramCallsCore": 13,
