@@ -39,7 +39,7 @@ GATE = re.compile(r"#(?:if|elseif)\b.*(?:\bos\(\s*\w+\s*\)|\bcanImport\(\s*(?:" 
 TYPE = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?P<access>(?:(?:public|private|fileprivate|internal|package|open|final|indirect)\s+)*)(?:class|struct|enum|actor|protocol)\s+(?!(?:func|var|subscript|override|final|public|private|fileprivate|internal|package|open)\b)(?P<name>\w+)")
 EXTENSION = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|package)\s+)*extension\s+(?P<name>[\w.]+)")
 FUNC = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|package|open|static|class|override|mutating|nonmutating|async|nonisolated)\s+)*(?:func|init|deinit|subscript)\b")
-IMPORT = re.compile(portable.PREFIX + r"\S+")
+IMPORT = re.compile(r"(?:^|(?<=;))" + portable.PREFIX + portable.KIND + r"[^\s.;]+(?:[ \t]*\.\s*[^\s.;]+)*(?:\s*;|[ \t]*$)", re.M)
 
 
 def target_of(path):
@@ -97,6 +97,8 @@ def inspect(masked):
     scopes = []
     pending = None
     branches = []
+    if imports := masked.count("import"):
+        masked = IMPORT.sub("", masked, count=imports)
     for line in masked.split("\n"):
         text = line.strip()
         if text.startswith("#if"):
@@ -116,26 +118,25 @@ def inspect(masked):
             continue
         if not text:
             continue
-        if not IMPORT.match(line):
-            in_gate = any(stack)
-            gated, outside = gated or in_gate, outside or not in_gate
-            in_func = any(kind == "func" for _, kind, _ in scopes)
-            type_match = TYPE.match(text)
-            if type_match:
-                name = type_match.group("name")
-                access = type_match.group("access").split()
-                file_local = "private" in access or "fileprivate" in access
-                if not in_func:
-                    prefix = [sname for _, kind, sname in scopes if kind in ("type", "extension")]
-                    qualified = ".".join((*prefix, name))
-                    types.append((qualified, in_gate, file_local and not prefix))
-                pending = ("type", name)
-            elif not in_func:
-                ext_match = EXTENSION.match(text)
-                if ext_match:
-                    pending = ("extension", ext_match.group("name"))
-                elif FUNC.match(text):
-                    pending = ("func", "")
+        in_gate = any(stack)
+        gated, outside = gated or in_gate, outside or not in_gate
+        in_func = any(kind == "func" for _, kind, _ in scopes)
+        type_match = TYPE.match(text)
+        if type_match:
+            name = type_match.group("name")
+            access = type_match.group("access").split()
+            file_local = "private" in access or "fileprivate" in access
+            if not in_func:
+                prefix = [sname for _, kind, sname in scopes if kind in ("type", "extension")]
+                qualified = ".".join((*prefix, name))
+                types.append((qualified, in_gate, file_local and not prefix))
+            pending = ("type", name)
+        elif not in_func:
+            ext_match = EXTENSION.match(text)
+            if ext_match:
+                pending = ("extension", ext_match.group("name"))
+            elif FUNC.match(text):
+                pending = ("func", "")
         for ch in text:
             if ch == "{":
                 depth += 1
