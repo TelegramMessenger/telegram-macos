@@ -290,6 +290,28 @@ test "the closing date follows the Telegram language" {
     expect(contains(deadlineText(), "15 Okt"))
 }
 
+test "the closing time follows the clock of the person" {
+    set(deadlineDate: 1760529600, appLocale: ["language": "en"])
+    expect(deadlineText() == closingTime(1760529600, "d MMM 'at' HH:mm", clockPattern(), "en", nil))
+    expect(closingTime(1760545800, "d MMM 'at' HH:mm", "h:mm a", "en", "UTC") == "15 Oct at 4:30 PM")
+    expect(closingTime(1760545800, "d MMM 'at' HH:mm", "HH:mm", "en", "UTC") == "15 Oct at 16:30")
+}
+
+test "a poll closes at noon and at midnight on both clocks" {
+    expect(closingTime(1760529600, "d MMM 'at' HH:mm", "h:mm a", "en", "UTC") == "15 Oct at 12:00 PM")
+    expect(closingTime(1760529600, "d MMM 'at' HH:mm", "HH:mm", "en", "UTC") == "15 Oct at 12:00")
+    expect(closingTime(1760572800, "d MMM 'at' HH:mm", "h:mm a", "en", "UTC") == "16 Oct at 12:00 AM")
+    expect(closingTime(1760572800, "d MMM 'at' HH:mm", "HH:mm", "en", "UTC") == "16 Oct at 00:00")
+}
+
+test "a translated closing date keeps its words, its order and its own hours" {
+    expect(closingTime(1760545800, "d MMMM 'в' HH:mm", "h:mm a", "ru", "UTC") == "15 октября в 4:30 PM")
+    expect(closingTime(1760545800, "d. MMMM 'um' HH:mm 'Uhr'", "HH:mm", "de", "UTC") == "15. Oktober um 16:30 Uhr")
+    expect(closingTime(1760545800, "HH:mm, MMM d", "h:mm a", "en", "UTC") == "4:30 PM, Oct 15")
+    expect(closingTime(1760545800, "d MMM H:mm", "h:mm a", "en", "UTC") == "15 Oct 16:30")
+    expect(closingTime(1760545800, "d MMM HH.mm", "h:mm a", "en", "UTC") == "15 Oct 16.30")
+}
+
 test "attachment and duration controls open their menus" {
     scenario("tall")
     tap("attach.opt_1")
