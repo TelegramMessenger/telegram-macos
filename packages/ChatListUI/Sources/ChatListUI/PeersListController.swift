@@ -30,6 +30,18 @@ extension StoryRevealModel {
     }
 }
 
+typealias PeerListSelectionKey = (key: KeyboardKey, modifiers: PlatformModifierFlags, direction: Int, wraps: Bool, priority: HandlerPriority)
+
+func peerListSelectionKeys(searchesPeople: Bool) -> [PeerListSelectionKey] {
+    var keys: [PeerListSelectionKey] = [(.UpArrow, .option, -1, true, .medium), (.DownArrow, .option, 1, true, .medium),
+                                              (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)]
+    #if !os(macOS)
+    keys += [(.PageUp, .command, -1, true, .medium), (.PageDown, .command, 1, true, .medium)]
+    #endif
+    if searchesPeople { keys += [(.UpArrow, [], -1, false, .supreme), (.DownArrow, [], 1, false, .supreme), (.Return, [], 0, false, .supreme)] }
+    return keys
+}
+
 public class PeerListSession<Context: AccountContextProtocol> {
     public let context: Context
     public let pane = PeerListPane()
@@ -881,8 +893,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         guard let page else { return }
         context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }
         context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
-        for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
-                                                              (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] + (searchesPeople ? [(.UpArrow, [], -1, false, .supreme), (.DownArrow, [], 1, false, .supreme), (.Return, [], 0, false, .supreme)] : []) {
+        for (key, modifiers, direction, wraps, priority) in peerListSelectionKeys(searchesPeople: searchesPeople) {
             context.window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
