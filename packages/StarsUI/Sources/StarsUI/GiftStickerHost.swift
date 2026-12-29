@@ -18,13 +18,8 @@ import LoomTelegram
 import TelegramEngineBackend
 
 public final class GiftCardsLoom: LoomPageBackend {
-    private struct Card {
-        let file: TelegramMediaFile?
-        let peer: EnginePeer?
-    }
-
     private weak var context: (any AccountContextProtocol)?
-    private var cards: [String: Card] = [:]
+    private var cards: [String: (file: TelegramMediaFile?, peer: EnginePeer?)] = [:]
     private var inventory: ProfileGiftsContext?
     var profileGifts: [String: ProfileGiftsContext.State.StarGift] = [:]
     private let records = GiftRecordCache()
@@ -101,7 +96,7 @@ public final class GiftCardsLoom: LoomPageBackend {
     }
 
     public func record(_ option: GiftCardAsset, key: String, surface: LoomColor? = nil) -> Value {
-        cards[key] = Card(file: option.file, peer: option.peer)
+        cards[key] = (option.file, option.peer)
         var fields = CardFields(asset: key, key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
                                 decimal: walletDecimalSeparator, grouping: walletGroupingSeparator, liquid: Platform.current.glass.enabled,
                                 media: option.file != nil, animated: option.file?.isAnimatedSticker == true, payment: option.payment != nil, market: option.nativeStarUniqueGift != nil,
@@ -177,9 +172,14 @@ public final class GiftCardsLoom: LoomPageBackend {
         return value
     }
 
+    static func prepareGrid(_ modal: LoomScreenModal) {
+        guard let view = modal.screen.loomView else { return }
+        view.pacesHostedStartsWhileScrolling = true
+        view.prioritizesScrollFrames = true
+    }
     public var layers: LoomHostedLayerFactory { layers(stillPolicy: .framesCount(2)) }
-
-    func layers(stillPolicy: LottiePlayPolicy) -> LoomHostedLayerFactory {
+    var gridLayers: LoomHostedLayerFactory { layers(stillPolicy: .framesCount(1)) }
+    private func layers(stillPolicy: LottiePlayPolicy) -> LoomHostedLayerFactory {
         GiftStickerHost.layers(context, stillPolicy: stillPolicy) { [weak self] in self?.cards[$0]?.file }
     }
 

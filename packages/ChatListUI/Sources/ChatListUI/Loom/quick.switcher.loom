@@ -86,7 +86,7 @@ on change(name) {
             if highlightedQuery != nil && highlighted != "" && !inForum() { ui.scrollTop(false) }
         }
         highlightedQuery = list.query
-        if returned == query && listed() { emit("activate", highlighted) }
+        if returned == query && listed() && (highlighted != "" || list.complete) { emit("activate", highlighted) }
     }
     if name == "topicReply" && forum != "" && topicReply.peer == forum && topicReply.generation == forumGeneration {
         topics = topicReply
@@ -110,7 +110,7 @@ on queryChanged(text) {
 
 on key(name, modifiers) {
     let digit = findIndex(digits(), d => d == name)
-    returned = name == "return" && forum == "" && !listed() ? query : nil
+    returned = name == "return" && forum == "" && (!listed() || (query != "" && !list.complete && highlighted == "")) ? query : nil
     if name == "return" {
         if returned == nil && (forum == "" || inForum()) { emit("activate", current()) }
     } else if name == "down" || name == "tab" {
@@ -154,6 +154,7 @@ on highlight(id, edge) {
 }
 
 on pick(id, pane) {
+    if pane == "peers" && mode == "quick" && !listed() { return }
     if pane == (inForum() ? "topics" : "peers") {
         setHighlighted(id)
         emit("activate", id)

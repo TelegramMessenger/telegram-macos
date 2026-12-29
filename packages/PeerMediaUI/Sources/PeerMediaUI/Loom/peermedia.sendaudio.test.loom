@@ -54,6 +54,13 @@ test "a picked track stays picked under its search result id" {
     expect(count(picks) == 0)
 }
 
+test "The music ceiling explains a refused selection" {
+    set(picks: range(100), pickedTracks: [])
+    handle("toggleMusic", args: ["extra"])
+    expectCall("ui.toast", count: 1)
+    expect(count(picks) == 100 && count(pickedTracks) == 0)
+}
+
 test "the music caption belongs to the current selection" {
     scenario("browse")
     handle("toggleMusic", args: ["saved_0_1_1"])

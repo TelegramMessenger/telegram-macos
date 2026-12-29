@@ -1,6 +1,7 @@
 title "NetworkUsage.NetworkUsage"
 meta host = "DataUsageUI.DataStoragePage"
 meta backKeyPassThrough = true
+meta abolishWhenNavigationSame = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.network_usage"
 meta priority = "medium"

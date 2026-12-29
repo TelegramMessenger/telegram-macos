@@ -32,3 +32,10 @@ test "a change that was not saved is not called visible" {
     expectCall("ui.toast", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "subscribing opens Premium features for last seen once and closes the sheet" {
+    handle("subscribe")
+    handle("subscribe")
+    expectCall("navigate.premium", args: ["lastSeen", true], count: 1)
+    expectCall("ui.done", count: 1)
+}

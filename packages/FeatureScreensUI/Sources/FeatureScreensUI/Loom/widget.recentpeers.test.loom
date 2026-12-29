@@ -1,3 +1,18 @@
+test "the search link follows Quick Search changes, removal and reset" {
+    expect(contains(element("search-description").text, keyLabel("⌘+K")))
+    set(shortcuts: ["overrides": [["id": "global_search", "key": "cmd+J"], ["id": "quick_search", "key": "shift+cmd+Y"]]])
+    expect(contains(element("search-description").text, keyLabel("⇧⌘Y")))
+    expect(searchHint("[Buscar](search) con ESC o ⌘+K.", "o") == "[Buscar](search) con ESC o " + keyLabel("⇧⌘Y") + ".")
+    set(shortcuts: ["overrides": [["id": "quick_search", "key": ""]]])
+    expect(contains(element("search-description").text, "Use ESC to enter"))
+    expect(!contains(element("search-description").text, keyLabel("⇧⌘Y")))
+    expect(searchHint("[Buscar](search) con ESC o ⌘+K.", "o") == "[Buscar](search) con ESC.")
+    expect(searchHint("⌘+K [Search](search) with ESC.", "or") == "[Search](search) with ESC.")
+    expect(searchHint("ESC opens [search](search) ⌘K.", "or") == "ESC opens [search](search).")
+    set(shortcuts: ["overrides": []])
+    expect(contains(element("search-description").text, keyLabel("⌘+K")))
+}
+
 test "popular peers open their chat" {
     tap("peer-1")
     expectCall("navigate.chat", args: ["1"], count: 1)
