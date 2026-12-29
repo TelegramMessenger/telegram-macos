@@ -31,6 +31,7 @@ state custom = false
 state customText = ""
 state customMaximum = 0
 state customDropSize = 0
+state opened = nil
 state now = 0 from time.now(1000, !custom && !data.finished)
 state data = ["ready": false] from gifts.bidding(custom)
 state isEarly = false
@@ -50,8 +51,10 @@ state opening = ""
 state sweepTick = 0 from time.tick(100, 1, opening, opening != "")
 state submittedDropSize = 0
 state error = ""
+state unsaved = false from ui.unsaved(hasDraft())
 state button = ["title": "Star.Auction.PlaceBid"]
 
+func hasDraft() = custom && opened != nil && customText != opened
 func baseBid() = data.myBid > 0 ? data.myBid : data.minimum
 func maximum() = max(count(rankedBidders) == 0 ? 10000 : max(50000, floor(rankedBidders[0].amount * 1.5)), baseBid() + 2)
 func giftsLeft() = data.dropSize * (data.rounds - data.round + 1)
@@ -83,7 +86,12 @@ func heading() = isEarly ? l10n("Star.Auction.Bid.PlaceEarlyBid") : l10n("Star.A
 func countdownText(seconds) = timerText(seconds)
 func rankWidth(place) = max(24, text.measure(str(place), ["size": 13, "weight": "bold", "design": "rounded"])[0] + 7)
 
-on appear() { if custom { ui.focus("customAmount") } }
+on appear() {
+    if custom {
+        if opened == nil { opened = customText }
+        ui.focus("customAmount")
+    }
+}
 
 on change(name) {
     if name == "data" || name == "now" {
