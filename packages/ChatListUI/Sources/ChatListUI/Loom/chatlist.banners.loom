@@ -51,8 +51,12 @@ func folderLayout(count, width) = bannerLayout(["kind": "folder", "title": folde
 
 func auctionWon(a) = a.place != nil && a.place <= (a.perRound ?? 0)
 
+func ordinalEnding(n) = (n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? "th" : ["th", "st", "nd", "rd"][n % 10]
+
+func winningText(place) = replace(l10n("Star.Auction.Option.Info.YouAreWinning_other", place), str(place) + "th", str(place) + ordinalEnding(place))
+
 func auctionStatus(active, outbid) = count(active) == 1 ?
-    (outbid == 0 ? l10n("Star.Auction.Option.Info.YouAreWinning_other", active[0].place) : l10n("Star.Auction.Option.Info.Outbid")) :
+    (outbid == 0 ? winningText(active[0].place) : l10n("Star.Auction.Option.Info.Outbid")) :
     outbid == 0 ? l10n("Star.Auction.Option.Info.YouAreWinningInAll") :
     outbid == count(active) ? l10n("Star.Auction.Option.Info.YouHaveBeenOutbidInAll") :
     l10n("Star.Auction.Option.Info.OutbidCountable_other", outbid)
