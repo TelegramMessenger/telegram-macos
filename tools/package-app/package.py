@@ -105,6 +105,7 @@ exec "$here"/@PROGRAM@ "$@"
 """
 MENU = r"""#!/bin/sh
 set -e
+[ ! -L "$0" ] || { echo 'add-to-menu must be a regular file' >&2; exit 1; }
 script=$(readlink -f "$0")
 here=${script%/*}
 if [ "$(printf '%s' "$here" | LC_ALL=C tr -cd '\001-\010\012-\037\177' | wc -c)" -ne 0 ]; then
@@ -269,6 +270,7 @@ OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.d
 AUTOSTART_ENTRY = "org.telegram.Autostart"
 FILES = "package-files"
 UNINSTALL = r"""#!/bin/sh
+[ ! -L "$0" ] || { echo 'uninstall must be a regular file' >&2; exit 1; }
 script=$(readlink -f "$0") || exit 1
 here=${script%/*}
 case $#${1-} in
@@ -276,6 +278,9 @@ case $#${1-} in
     *) echo 'Usage: uninstall [--remove-data]' >&2; exit 2 ;;
 esac
 [ -r "$here/@FILES@" ] || { echo "$here/@FILES@ is missing, so the files of Telegram are not known" >&2; exit 1; }
+for helper in add-to-menu uninstall @FILES@; do
+    [ -f "$here/$helper" ] && [ ! -L "$here/$helper" ] || { echo "$here/$helper is not a regular uninstall file" >&2; exit 1; }
+done
 for program in /proc/[0-9]*/exe; do
     case $(readlink "$program" 2>/dev/null) in
         "$here"/*) echo 'Telegram is running, quit it and try again' >&2; exit 1 ;;
@@ -289,7 +294,9 @@ grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' @FILES@ | tr 
     echo 'Some Telegram files could not be removed; fix permissions and run uninstall again' >&2
     exit 1
 }
-rm -f -- add-to-menu uninstall @FILES@ || exit 1
+for helper in add-to-menu uninstall @FILES@; do
+    rm -f -- "$helper" || exit 1
+done
 printf '%s\n' "$folders" | tr '\n' '\0' | xargs -0 rmdir -- 2>/dev/null
 cd / && rmdir "$here" 2>/dev/null
 if [ -e "$here" ]; then echo "Removed Telegram. $here holds other files and stays"; else echo 'Removed Telegram'; fi
@@ -1090,7 +1097,10 @@ def smoke(package, program, arguments):
             shutil.copytree(package, folder / package.name)
         else:
             shutil.unpack_archive(package, folder)
-        program = next(folder.iterdir()) / program
+        try:
+            program = next(folder.iterdir()) / program
+        except StopIteration:
+            sys.exit(f"{package.name} has no package folder")
         environment = linux_package_environment() if SYSTEM == "Linux" else dict(os.environ)
         if SYSTEM == "Windows":
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
@@ -1100,6 +1110,8 @@ def smoke(package, program, arguments):
         shot = folder / "shot.png"
         try:
             result = subprocess.run([*without_network(), str(program), "--root", str(folder / "data"), *arguments, "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
+        except OSError as error:
+            sys.exit(f"{program.name} from {package.name} could not start: {error}")
         except subprocess.TimeoutExpired as stopped:
             sys.exit(f"{program.name} from {package.name} did not finish its screenshot in five minutes\n{said(stopped)}")
         if result.returncode or not shot.exists():

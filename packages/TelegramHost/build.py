@@ -20,6 +20,7 @@ from functools import cache
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(PACKAGE))
 import mac
 
@@ -31,7 +32,6 @@ CALLS = ROOT / "core-xprojects/calls/calls.py"
 CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 RUST = [ROOT / "submodules/telegram-ios/third-party" / name for name in ("mtproto-engine/rust-toolchain.toml", "tinyasr/patches")]
-sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
@@ -132,7 +132,8 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
     if not build and (not ready or not cargo_ready):
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), *cache_stamp)
+    flags = next(((key, os.environ[key]) for key in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS") if key in os.environ), None)
+    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
     if ready and cargo_ready and built and stamp.saved(folder) == [built]:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):

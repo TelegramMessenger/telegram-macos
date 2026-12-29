@@ -170,9 +170,11 @@ public struct PlatformRegularFiles {
         if synchronize { FlushFileBuffers(handle) }
         return Int(count)
         #else
-        let descriptor = open(path, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
+        let descriptor = open(path, O_WRONLY | O_APPEND | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
         let count = write(descriptor, bytes, bytes.count)
         if synchronize { fsync(descriptor) }
         return count

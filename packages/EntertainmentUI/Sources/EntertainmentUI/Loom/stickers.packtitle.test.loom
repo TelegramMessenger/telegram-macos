@@ -36,3 +36,17 @@ test "a typed set name counts as unsaved until it is put back" {
     set(name: "Loom Builders")
     expect(!hasDraft())
 }
+
+test "an oversized set title stays in the field and can be shortened" {
+    scenario("new")
+    handle("appear")
+    type("title", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789x😀")
+    handle("submit", args: ["title"])
+    expect(name == "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789x😀" && hasDraft() && !saving)
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.request", count: 0)
+    expectCall("ui.done", count: 0)
+    set(name: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789😀")
+    handle("primary")
+    expectCall("ui.request", args: [["submit", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789😀"]], count: 1)
+}

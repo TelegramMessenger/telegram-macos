@@ -4,7 +4,6 @@ import ChatHistoryModel
 import Foundation; import InputDataUI; import InputTextView
 import LoomCore
 import LoomTelegram
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMediaResources
@@ -62,7 +61,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
         }
     }
 
-    private static func live(_ map: TelegramMediaMap, message: Message, context: any AccountContextProtocol,
+    private static func live(_ map: TelegramMediaMap, message: EngineRawMessage, context: any AccountContextProtocol,
                              presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool) -> Live? {
         guard let timeout = map.liveBroadcastingTimeout else { return nil }
         let edit = message.attributes.last { $0 is EditedMessageAttribute } as? EditedMessageAttribute
@@ -166,7 +165,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
     }
 }
 
-func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, message: Message) {
+func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, message: EngineRawMessage) {
     let venue: Value = ["latitude": .double(map.latitude), "longitude": .double(map.longitude),
                         "title": (map.venue?.title).loomValue, "address": (map.venue?.address).loomValue]
     var state = ["venue": venue]

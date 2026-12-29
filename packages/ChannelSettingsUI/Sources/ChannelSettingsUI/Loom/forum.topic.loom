@@ -13,6 +13,8 @@ import account
 import app
 import typedName from "telegram:typedName"
 import ui
+import time
+import "telegram:refusals"
 import navigate
 import peers
 import stickers
@@ -172,7 +174,12 @@ on done() {
                     titleKey = "ForumTopic.Title.Edit"
                     originalColor = icon.color
                 } else {
-                    await peers.editForumTopic(peer, threadId, nameEdited() ? title : nil, iconEdited() ? submitted.icon : nil, hiddenEdited() ? submitted.hidden : nil)
+                    let reply = await race(peers.editForumTopic(peer, threadId, nameEdited() ? title : nil, iconEdited() ? submitted.icon : nil, hiddenEdited() ? submitted.hidden : nil), time.sleep(saveReplyTimeout))
+                    if !saveReplyOutcome(reply).saved {
+                        setSaving(false)
+                        if visible { ui.info(l10n("UnknownError")) }
+                        return
+                    }
                 }
                 originalName = submitted.name
                 originalIcon = submitted.icon

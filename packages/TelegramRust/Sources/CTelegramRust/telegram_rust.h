@@ -334,15 +334,12 @@ TELEGRAM_RUST_FILL(telegram_zip_writer_write);
 TELEGRAM_RUST_FILL(telegram_zip_writer_finish);
 
 TELEGRAM_RUST_ANSWER(telegram_export_new_password);
-TELEGRAM_RUST_ANSWER(telegram_export_viewer_html);
-TELEGRAM_RUST_FILL(telegram_export_name_check);
 TELEGRAM_RUST_ANSWER(telegram_export_staging_create);
 TELEGRAM_RUST_ANSWER(telegram_export_staging_info);
 TELEGRAM_RUST_FILL(telegram_export_staging_remove);
 TELEGRAM_RUST_ANSWER(telegram_export_sweep);
 TELEGRAM_RUST_ANSWER(telegram_export_write_file);
 TELEGRAM_RUST_ANSWER(telegram_export_read_file);
-TELEGRAM_RUST_ANSWER(telegram_export_scan);
 TELEGRAM_RUST_ANSWER(telegram_export_session_start);
 TELEGRAM_RUST_ANSWER(telegram_export_session_step);
 

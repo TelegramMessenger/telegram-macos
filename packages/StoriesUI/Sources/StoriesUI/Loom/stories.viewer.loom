@@ -23,6 +23,7 @@ import account
 import motion
 import ui
 import stories
+import timer from "telegram:timer"
 
 state session = ""
 state stealth = nil from stories.stealthMode()
@@ -744,7 +745,7 @@ func tooltipText(tooltip) {
         : kind == "contacts" ? l10n("Story.Tooltip.Contacts", tooltip.argument)
         : kind == "selectedContacts" ? l10n("Story.Tooltip.SelectedContacts", tooltip.argument)
         : kind == "stealthModeActive" ? l10n("Story.Tooltip.StealthMode.Active", timeLeft(tooltip.seconds ?? 0))
-        : kind == "stealthModeActivate" ? l10n("Story.Tooltip.StealthMode.Activate", "5", "25")
+        : kind == "stealthModeActivate" ? l10n("Story.Tooltip.StealthMode.Activate", timer.timerPeriod(300), timer.timerPeriod(1500))
         : kind == "slowMode" ? l10n("Channel.SlowMode.ToolTip", twoDigits(floor((tooltip.seconds ?? 0) / 60)), twoDigits((tooltip.seconds ?? 0) % 60))
         : (tooltip.argument ?? "")
 }

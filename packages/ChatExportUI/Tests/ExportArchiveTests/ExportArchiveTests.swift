@@ -192,51 +192,19 @@ final class ExportArchiveTests: XCTestCase {
     }
 
     func testPasswordShapeClassesAndEntropy() throws {
+        let groups = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "!%*+-=?"].map { Array($0.utf8) }
         var seen = Set<String>()
-        var counts: [UInt8: Int] = [:]
+        var letters = Set<UInt8>()
         for _ in 0 ..< 3000 {
             let password = try ExportPassword.generate()
             XCTAssertEqual(password.count, 10)
-            for group in [ExportPassword.uppercase, ExportPassword.lowercase, ExportPassword.digits, ExportPassword.symbols] {
+            for group in groups {
                 XCTAssertTrue(password.utf8.contains(where: { group.contains($0) }), password)
             }
             XCTAssertTrue(seen.insert(password).inserted)
-            for byte in password.utf8 {
-                counts[byte, default: 0] += 1
-            }
+            letters.formUnion(password.utf8)
         }
-        XCTAssertEqual(Set(ExportPassword.alphabet).count, ExportPassword.alphabet.count)
-        XCTAssertEqual(counts.count, ExportPassword.alphabet.count)
-        for ambiguous in "0O1lIo".utf8 {
-            XCTAssertFalse(ExportPassword.alphabet.contains(ambiguous))
-        }
-        for hard in "\"'`\\^~@#$&|<>{}[]/ ".utf8 {
-            XCTAssertFalse(ExportPassword.symbols.contains(hard))
-        }
-    }
-
-    func testPasswordSamplingRejectsBiasedBytes() throws {
-        let alphabet = ExportPassword.alphabet
-        XCTAssertEqual(ExportPassword.samplingLimit, 252)
-        var stream: [UInt8] = [255, 0, 252, 24, 253, 48, 254, 56, 1, 2, 3, 4, 5, 6, 7]
-        let password = try ExportPassword.generate(randomBytes: { count in
-            let slice = Array(stream.prefix(count))
-            stream.removeFirst(min(count, stream.count))
-            return slice + [UInt8](repeating: 255, count: count - slice.count)
-        })
-        let expected = [0, 24, 48, 56, 1, 2, 3, 4, 5, 6].map { alphabet[$0] }
-        XCTAssertEqual(Array(password.utf8), expected)
-        var attempts = 0
-        let retried = try ExportPassword.generate(randomBytes: { count in
-            attempts += 1
-            if attempts == 1 {
-                return [UInt8](repeating: 0, count: count)
-            }
-            return [0, 24, 48, 56] + [UInt8](repeating: 1, count: count - 4)
-        })
-        XCTAssertEqual(Array(retried.utf8.prefix(4)), [alphabet[0], alphabet[24], alphabet[48], alphabet[56]])
-        XCTAssertGreaterThan(attempts, 1)
-        XCTAssertThrowsError(try ExportPassword.generate(randomBytes: { [UInt8](repeating: 0, count: $0) }, maximumAttempts: 5))
+        XCTAssertEqual(letters, Set(groups.joined()))
     }
 
     func testSecureRandomBytes() throws {
@@ -458,12 +426,10 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertFalse(html.contains("https://"))
         XCTAssertFalse(html.contains("fetch("))
         XCTAssertFalse(html.contains("XMLHttpRequest"))
-        XCTAssertFalse(html.contains(ExportViewerPage.configurationPlaceholder))
+        XCTAssertFalse(html.contains("__TGX_CONFIGURATION__"))
         XCTAssertTrue(html.contains("<title>Telegram Export</title>"))
         XCTAssertTrue(html.contains("Content-Security-Policy"))
         XCTAssertEqual(html.components(separatedBy: "<script").count - 1, 2)
-        let injected = ExportViewerPage.html(configuration: "{\"x\":\"</script><script>alert(1)</script>\"}")
-        XCTAssertFalse(injected.contains("</script><script>alert(1)"))
         let config = try configuration(url)
         XCTAssertEqual(config["format"] as? Int, 1)
         XCTAssertNotNil((config["export"] as? String)?.range(of: "^[0-9a-f]{32}$", options: .regularExpression))
@@ -531,8 +497,12 @@ final class ExportArchiveTests: XCTestCase {
         return directory
     }
 
+    private func isPartialName(_ name: String) -> Bool {
+        name.range(of: #"^\.Telegram Export\.[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\.partial\z"#, options: .regularExpression) != nil
+    }
+
     private func stagingEntries(_ root: URL) -> [String] {
-        return ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { ExportStagingDirectory.isStagingName($0) }
+        return ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { $0.hasPrefix("staging-") }
     }
 
     private func produceTree(into folder: URL) -> Bool {
@@ -548,9 +518,7 @@ final class ExportArchiveTests: XCTestCase {
         let crashed = try makeCrashedStaging(root, recordedPartial: nil)
         XCTAssertEqual(ExportStagingDirectory.sweep(root: root), [crashed.lastPathComponent])
         let destination = try directory("Downloads")
-        let outcome = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: destination, folderName: "Export", password: try ExportPassword.generate(), iterations: fastIterations, isCancelled: { false }, produce: { folder in
-            return self.produceTree(into: folder)
-        }, progress: { _ in })
+        let outcome = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: destination, folderName: "Export", password: try ExportPassword.generate(), iterations: fastIterations, isCancelled: { false }, produce: produceTree(into:), progress: { _ in })
         guard case .exported = outcome else {
             return XCTFail("\(outcome)")
         }
@@ -580,7 +548,7 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: stagedFolder!.path))
         XCTAssertEqual(stagingEntries(root), [])
         XCTAssertFalse(recorded.isEmpty)
-        XCTAssertTrue(recorded.allSatisfy { EncryptedWebExport.isPartialName(URL(fileURLWithPath: $0).lastPathComponent) && $0.hasPrefix(destination.path) })
+        XCTAssertTrue(recorded.allSatisfy { isPartialName(URL(fileURLWithPath: $0).lastPathComponent) && $0.hasPrefix(destination.path) })
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [url.lastPathComponent])
         XCTAssertTrue(isNeutralName(url.lastPathComponent), url.lastPathComponent)
         let decrypted = try decrypt(url, password: password)
@@ -618,11 +586,9 @@ final class ExportArchiveTests: XCTestCase {
 
         cancelled = false
         var sawPartial = false
-        let cancelledDuringWriting = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: destination, folderName: "CancelledWriting", password: password, chunkSize: 4096, iterations: fastIterations, isCancelled: { cancelled }, produce: { folder in
-            return self.produceTree(into: folder)
-        }, progress: { fraction in
+        let cancelledDuringWriting = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: destination, folderName: "CancelledWriting", password: password, chunkSize: 4096, iterations: fastIterations, isCancelled: { cancelled }, produce: produceTree(into:), progress: { fraction in
             if fraction > 0.3 && !cancelled {
-                sawPartial = ((try? FileManager.default.contentsOfDirectory(atPath: destination.path)) ?? []).contains { EncryptedWebExport.isPartialName($0) }
+                sawPartial = ((try? FileManager.default.contentsOfDirectory(atPath: destination.path)) ?? []).contains(where: self.isPartialName)
                 cancelled = true
             }
         })
@@ -632,9 +598,7 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
 
         let missing = workspace.appendingPathComponent("does-not-exist", isDirectory: true)
-        let noDestination = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: missing, folderName: "Missing", password: password, iterations: fastIterations, isCancelled: { false }, produce: { folder in
-            return self.produceTree(into: folder)
-        }, progress: { _ in })
+        let noDestination = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: missing, folderName: "Missing", password: password, iterations: fastIterations, isCancelled: { false }, produce: produceTree(into:), progress: { _ in })
         guard case let .failed(error) = noDestination, case .io(_, _, ENOENT) = error else {
             return XCTFail("\(noDestination)")
         }
@@ -645,9 +609,7 @@ final class ExportArchiveTests: XCTestCase {
         defer {
             try? setWritable(readOnly, true)
         }
-        let denied = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: readOnly, folderName: "Denied", password: password, iterations: fastIterations, isCancelled: { false }, produce: { folder in
-            return self.produceTree(into: folder)
-        }, progress: { _ in })
+        let denied = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: readOnly, folderName: "Denied", password: password, iterations: fastIterations, isCancelled: { false }, produce: produceTree(into:), progress: { _ in })
         guard case let .failed(deniedError) = denied else {
             return XCTFail("\(denied)")
         }
@@ -752,9 +714,7 @@ final class ExportArchiveTests: XCTestCase {
         let finishedExportExists: () -> Bool = {
             return ((try? FileManager.default.contentsOfDirectory(atPath: destination.path)) ?? []).contains { $0.hasPrefix("Telegram Export ") }
         }
-        let outcome = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: destination, folderName: "Raced", password: try ExportPassword.generate(), iterations: fastIterations, isCancelled: finishedExportExists, produce: { folder in
-            return self.produceTree(into: folder)
-        }, progress: { _ in })
+        let outcome = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: destination, folderName: "Raced", password: try ExportPassword.generate(), iterations: fastIterations, isCancelled: finishedExportExists, produce: produceTree(into:), progress: { _ in })
         XCTAssertEqual(outcome, .cancelled)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
         XCTAssertEqual(stagingEntries(root), [])
@@ -770,9 +730,7 @@ final class ExportArchiveTests: XCTestCase {
             return XCTFail("\(outcome)")
         }
         let missing = workspace.appendingPathComponent("gone", isDirectory: true)
-        let destinationOutcome = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: missing, folderName: "Export", password: try ExportPassword.generate(), iterations: fastIterations, isCancelled: { false }, produce: { folder in
-            return self.produceTree(into: folder)
-        }, progress: { _ in })
+        let destinationOutcome = EncryptedExportJob.run(stagingRoot: root, destinationDirectory: missing, folderName: "Export", password: try ExportPassword.generate(), iterations: fastIterations, isCancelled: { false }, produce: produceTree(into:), progress: { _ in })
         guard case .failed = destinationOutcome else {
             return XCTFail("\(destinationOutcome)")
         }
@@ -802,14 +760,16 @@ final class ExportArchiveTests: XCTestCase {
         source = source.appendingPathComponent("export", isDirectory: true)
         let prepared = try directory("prepared"), expected = try makeTree(prepared)
         XCTAssertTrue(MoveFileExW(ExportFiles.extendedPath(prepared.path), ExportFiles.extendedPath(source.path), 0))
-        defer { XCTAssertTrue(MoveFileExW(ExportFiles.extendedPath(source.path), ExportFiles.extendedPath(prepared.path), 0)) }
+        defer {
+            XCTAssertTrue(MoveFileExW(ExportFiles.extendedPath(source.path), ExportFiles.extendedPath(prepared.path), 0))
+            XCTAssertEqual(try? readTree(prepared), [:])
+        }
         XCTAssertGreaterThan(source.path.utf16.count, 260)
         let password = try ExportPassword.generate()
         let url = try export(source, into: try directory("out"), password: password, removesSourceFiles: true)
         let decrypted = try decrypt(url, password: password)
         XCTAssertEqual(decrypted.status, 0, decrypted.errors)
         XCTAssertEqual(decrypted.files, expected)
-        XCTAssertEqual(try EncryptedWebExport.scan(source).count, 0)
     }
 
     func testNativePaths() {

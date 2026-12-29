@@ -2,17 +2,14 @@ import XCTest
 @testable import LocalAnimationsCore
 
 final class RemoteAnimationsCacheTests: XCTestCase {
-    private var root: URL!
+    private let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("remote-animations-cache-\(UUID().uuidString)")
 
-    override func setUp() {
-        super.setUp()
-        self.root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("remote-animations-cache-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: self.root, withIntermediateDirectories: true)
+    override func setUpWithError() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: self.root)
-        super.tearDown()
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: root)
     }
 
     private let content = Data("lottie content".utf8)
@@ -53,10 +50,12 @@ final class RemoteAnimationsCacheTests: XCTestCase {
     }
 
     func testAFolderNamedInAnyAlphabet() {
-        let cache = RemoteAnimationsCache(directory: root.appendingPathComponent("Кэш 動画 é").path)
-        XCTAssertTrue(cache.write(content, sha256: sha))
-        XCTAssertTrue(cache.write(content, sha256: sha))
-        XCTAssertEqual(cache.read(size: Int64(content.count), sha256: sha), content)
+        for directory in [root.appendingPathComponent("Кэш 動画 é").path, root.path + "//é"] {
+            let cache = RemoteAnimationsCache(directory: directory)
+            XCTAssertTrue(cache.write(content, sha256: sha))
+            XCTAssertTrue(cache.write(content, sha256: sha))
+            XCTAssertEqual(cache.read(size: Int64(content.count), sha256: sha), content)
+        }
     }
 
     func testSameSizeDifferentBytesAreRejected() {

@@ -50,3 +50,12 @@ test "the first example can be retried even when it is the only one" {
     expectCall("aiStyles.example", args: ["pirate", 0], count: 2)
     expect(example.after == "Ahoy" && !element("anotherExample").exists)
 }
+
+test "an author who can't be found is reported" {
+    scenario("authorGone")
+    handle("link", args: [""])
+    advance(10)
+    expectCall("peers.resolve", args: ["captain"], count: 1)
+    expectCall("navigate.peer", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}

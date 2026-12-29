@@ -8,6 +8,7 @@ requires account
 
 import chats
 import newsSettings
+import time
 import ui
 import "./news.settings.parts.loom"
 
@@ -36,7 +37,10 @@ on appear() {
 }
 
 on refreshInterests(attempt) {
-    try { await newsSettings.refreshInterests() } catch err { }
+    var reply = nil
+    try { reply = await race(newsSettings.refreshInterests(), time.sleep(newsSettingsInterestRequestTimeout)) }
+    catch err { reply = err }
+    if reply == "cancelled" { return }
     if interests == nil {
         let delay = newsSettingsRetryDelay(attempt)
         if delay != nil { after(delay) { emit("refreshInterests", attempt + 1) } }

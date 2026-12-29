@@ -3,8 +3,8 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import HiddenChats
-func peerInfoMainPeer(_ view: PeerView, context: any AccountContextProtocol) -> Peer? {
-    guard let peer = peerViewMainPeer(view) else {
+func peerInfoMainPeer(_ peer: Peer?, context: any AccountContextProtocol) -> Peer? {
+    guard let peer else {
         return nil
     }
     if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peer.id) {

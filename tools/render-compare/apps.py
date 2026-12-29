@@ -139,12 +139,35 @@ def build_probe(folder):
 
 def sample_media(folder):
     media = HERE / "seed" if PACKED else folder / "seed"
-    if not (media / "photo.png").exists():
-        media.mkdir(exist_ok=True)
+    names = ("photo.jpg", "photo.png", "video.mp4", "animation.mp4", "audio.m4a", "sticker.tgs")
+
+    def missing(directory):
+        absent = []
+        for name in names:
+            path = directory / name
+            try:
+                if path.is_file() and path.stat().st_size > 0:
+                    continue
+            except FileNotFoundError:
+                pass
+            absent.append(name)
+        return absent
+
+    if not (absent := missing(media)):
+        return media
+    if PACKED:
+        sys.exit(f"Incomplete packed sample media: {', '.join(absent)} in {media}")
+    media.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="seed-", dir=folder) as scratch:
+        staged = Path(scratch)
         run("clang", "-fobjc-arc", "-O2", "-mmacosx-version-min=12.0", *(part for name in ("AVFoundation", "CoreGraphics", "CoreImage", "CoreMedia", "CoreVideo") for part in ("-framework", name)), HERE / "films.m", "-o", folder / "films")
-        run(folder / "films", media)
-        shutil.copy2(ROOT / "Resources/notifies/110.m4a", media / "audio.m4a")
-        shutil.copy2(ROOT / "Resources/tgs/birthday_cake.tgs", media / "sticker.tgs")
+        run(folder / "films", staged)
+        shutil.copy2(ROOT / "Resources/notifies/110.m4a", staged / "audio.m4a")
+        shutil.copy2(ROOT / "Resources/tgs/birthday_cake.tgs", staged / "sticker.tgs")
+        if absent := missing(staged):
+            sys.exit(f"Incomplete generated sample media: {', '.join(absent)}")
+        for name in names:
+            (staged / name).replace(media / name)
     return media
 
 

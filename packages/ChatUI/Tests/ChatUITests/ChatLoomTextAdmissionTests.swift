@@ -1,6 +1,5 @@
 @testable import ChatUI
 import Foundation
-import InlineStickerLayer
 import InputTextView
 import LoomCore; import LoomUI
 import XCTest

@@ -843,10 +843,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             let primary = sharedApplicationContext.sharedContext.activeAccounts |> map { $0.primary }
             let launch = primaryAccountLaunch(primary, initialData: { account -> Signal<(LaunchSettings?, AccountContextInitialData), NoError> in
                 let action = sharedContext.getLaunchActionOnce(for: account.id)
-                return account.postbox.transaction { transaction -> (LaunchSettings?, AccountContextInitialData) in
-                    let settings = action.map { LaunchSettings(applyText: nil, previousText: nil, navigation: $0) }
-                        ?? transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self)
-                    return (settings, AccountContextInitialData.read(transaction, peerId: account.peerId))
+                let engine = TelegramEngine(account: account)
+                let stored = engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.launchSettings))
+                return combineLatest(stored, engine.initialContextData()) |> map { stored, initialData in
+                    (action.map { LaunchSettings(applyText: nil, previousText: nil, navigation: $0) } ?? stored?.get(LaunchSettings.self), initialData)
                 }
             }, folders: { account in
                 chatListFilterPreferences(engine: TelegramEngine(account: account))
@@ -882,7 +882,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     func playSound(_ path: String) {
         if let context = self.currentApplicationContext?.context {
-            SoundEffectPlay.play(postbox: context.account.postbox, path: path, volume: 0.7)
+            SoundEffectPlay.play(engine: context.engine, path: path, volume: 0.7)
         }
     }
 

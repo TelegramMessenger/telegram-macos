@@ -18,6 +18,20 @@ test "a new link counts as unsaved until it is created" {
     expect(!hasDraft())
 }
 
+test "an oversized link name stays editable and the exact limit is accepted" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    type("title", "abcdefghijklmnopqrstuvwxyz0123𐐀Z")
+    expect(name == "abcdefghijklmnopqrstuvwxyz0123𐐀Z" && hasDraft())
+    handle("submit", args: ["title"])
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("peers.createInviteLink", count: 0)
+    expect(name == "abcdefghijklmnopqrstuvwxyz0123𐐀Z" && hasDraft() && !saving)
+    set(name: "abcdefghijklmnopqrstuvwxyz0123𐐀")
+    handle("primary")
+    expectCall("peers.createInviteLink", args: ["100", ["title": "abcdefghijklmnopqrstuvwxyz0123𐐀", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
+}
+
 test "an opened link counts as unsaved once it is changed, also when it has expired" {
     set(clock: 1000000, invite: ["url": "t.me/+a", "title": "Friends", "approval": false, "expires": 900000, "limit": 10, "joined": 3])
     handle("appear")
@@ -368,4 +382,54 @@ test "the monthly fee in dollars follows the rate of the server" {
     expect(usdText(1000) == "~$13/month")
     set(withdrawRate: 1000)
     expect(usdText(1000) == "~$10/month")
+}
+
+test "an invite edit with no reply releases Save after 30 seconds" {
+    scenario("editTimeout")
+    handle("prepare")
+    type("title", " Fest")
+    handle("primary")
+    advance(29999)
+    expect(saving && button.loading && hasDraft())
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !button.loading && !saved && hasDraft() && name == "Friends Fest")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(0)
+    expectCall("peers.editInviteLink", args: ["100", "test-url", ["title": "Friends Fest", "expireDate": nil, "usageLimit": nil, "requestNeeded": nil]], count: 2)
+    expectCall("peers.createInviteLink", count: 0)
+    expectCall("ui.done", args: [true], count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "creating a new link still waits for its only reply" {
+    scenario("slowCreation")
+    handle("primary")
+    advance(30000)
+    expect(saving && button.loading)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+    advance(15000)
+    expectCall("ui.done", args: ["test-url"], count: 1)
+}
+
+
+test "a late invite edit reply cannot close the timed-out page" {
+    scenario("editTimeout")
+    handle("prepare")
+    type("title", " Fest")
+    handle("primary")
+    advance(30000)
+    expect(!saving && !saved)
+    type("title", " 2")
+    advance(15000)
+    expect(!saving && !saved && hasDraft() && name == "Friends Fest 2")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
 }

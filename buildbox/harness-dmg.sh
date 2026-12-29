@@ -30,9 +30,22 @@ run_bounded() {
     shift
     if command -v timeout >/dev/null 2>&1; then
         timeout "$seconds" "$@"
-    else
-        "$@"
+        return
     fi
+    set -m
+    "$@" &
+    local command_pid=$!
+    set +m
+    (
+        sleep "$seconds"
+        kill -TERM -- "-$command_pid" 2>/dev/null || kill -TERM "$command_pid" 2>/dev/null
+    ) </dev/null >/dev/null 2>&1 &
+    local watchdog=$!
+    local status=0
+    wait "$command_pid" || status=$?
+    kill "$watchdog" 2>/dev/null || true
+    wait "$watchdog" 2>/dev/null || true
+    return "$status"
 }
 sign_seconds="${HARNESS_DMG_SIGN_TIMEOUT:-300}"
 if [ -n "$keychain" ]; then

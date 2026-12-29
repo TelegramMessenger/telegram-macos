@@ -27,8 +27,6 @@ test "The title adds only another year and follows the language's day and month 
     expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == "31 December 2025")
     expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "ru"]) == "31 декабря 2025")
     expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "zh-hans-raw"]) == "2025年12月31日")
-    expect(datePatternIsMonthFirst("y 'd' MMMM d"))
-    expect(!datePatternIsMonthFirst("d 'M' MMMM"))
 }
 
 test "Calendar dates use the local day even today and omit the year within three months of New Year" {
@@ -48,4 +46,13 @@ test "Scheduled titles name today, a date or the peer coming online" {
     expect(dateTitle(["timestamp": 2147460000, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": true, "language": "en"]) == "Scheduled for " + formatDatePattern(2147460000, "dd MMMM yyyy", "en"))
     expect(dateTitle(["timestamp": 2147483646, "now": 2147483646, "scheduled": true, "language": "en"]) == "Scheduled for today")
     expect(dateTitle(["timestamp": 2147483646, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "en"]) == formatDatePattern(2147483646, "dd MMMM yyyy", "en"))
+}
+
+test "A language with the day first keeps its own dots, words and single digits" {
+    expect(dateTitle(["timestamp": 1767225600 - dateParts(1767225600).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "de"]) == "1. Januar")
+    expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "de"]) == "31. Dezember 2025")
+    expect(dateTitle(["timestamp": 1767225600 - dateParts(1767225600).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "es"]) == "1 de enero")
+    expect(dateTitle(["timestamp": 1767225599 - dateParts(1767225599).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "pt"]) == "31 de dezembro de 2025")
+    expect(dateTitle(["timestamp": 1767225600 - dateParts(1767225600).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "ru"]) == "1 января")
+    expect(dateTitle(["timestamp": 1767225600 - dateParts(1767225600).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": false, "language": "fr"]) == "1 janvier")
 }

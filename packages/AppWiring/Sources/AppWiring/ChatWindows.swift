@@ -178,6 +178,9 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.subscriptions.dispose()
         let window = chat.context.window
         window.closeInterceptor = nil
+        #if os(Linux)
+        (Platform.current.filePanels as? DesktopFilePanels)?.cancel(over: window)
+        #endif
         window.removeAllHandlers(for: chat.navigation)
         window.orderOut(nil)
         chat.split.view.removeFromSuperview()

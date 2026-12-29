@@ -9,7 +9,9 @@ import groupPack from "./channel.grouppack.loom"
 import account
 import navigate
 import stickers
+import time
 import ui
+import "telegram:refusals"
 
 state peerId = ""
 state meUrlPrefix = nil from account.config("me_url_prefix")
@@ -88,15 +90,17 @@ on done() {
         saving = true
         submitted = input
         syncBar()
+        var reply = nil
         try {
-            await stickers.setGroupPack(peerId, loaded() != nil ? loaded().id : "")
+            reply = await race(stickers.setGroupPack(peerId, loaded() != nil ? loaded().id : ""), time.sleep(saveReplyTimeout))
+        } catch err { reply = err }
+        let outcome = saveReplyOutcome(reply)
+        if outcome.saved {
             ui.done()
-        } catch err {
-            if err != "cancelled" {
-                saving = false
-                syncBar()
-                ui.info(l10n("UnknownError"))
-            }
+        } else if outcome.showError {
+            saving = false
+            syncBar()
+            ui.info(l10n("UnknownError"))
         }
     }
 }

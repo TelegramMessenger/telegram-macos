@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore; import LoomUI; import PlatformServices
-import Postbox
 import TelegramCore
 import InAppSettings; import InputDataUI
 import TelegramTheme
@@ -9,7 +8,7 @@ import TelegramUtils
 public struct PeerListHiddenItems : Equatable {
     public var archive: ItemHideStatus
     public var generalTopic: ItemHideStatus?
-    public var promo: Set<PeerId>
+    public var promo: Set<EnginePeer.Id>
 
     public static var `default`: PeerListHiddenItems {
         return PeerListHiddenItems(archive: FastSettings.archiveStatus, generalTopic: nil, promo: Set())
@@ -56,7 +55,7 @@ public struct PeerListState : Equatable {
 
         private var scope: ChatListSlots { ChatListShell.scopes[rawValue] ?? ChatListSlots() }
 
-        public func searchTags(_ peerTag: PeerId?, hashtag: Hashtag?) -> SearchTags {
+        public func searchTags(_ peerTag: EnginePeer.Id?, hashtag: Hashtag?) -> SearchTags {
             let rule = scope
             return SearchTags(messageTags: messageTags, peerTag: rule["peer"] ? peerTag : rule["thisChat"] ? hashtag?.peer?.id : nil,
                               listType: SearchTags.ListType(rawValue: rule.text("list")), text: rule["hashtag"] ? hashtag?.text : nil,
@@ -64,7 +63,7 @@ public struct PeerListState : Equatable {
         }
 
         public var searchOptions: AppSearchOptions { AppSearchOptions(rawValue: UInt32(scope.number("options"))) }
-        public var messageTags: MessageTags? { rawValue > 0 ? MessageTags(rawValue: UInt32(rawValue)) : nil }
+        public var messageTags: EngineMessage.Tags? { rawValue > 0 ? EngineMessage.Tags(rawValue: UInt32(rawValue)) : nil }
     }
 
     public enum AppearMode : Equatable {
@@ -83,7 +82,7 @@ public struct PeerListState : Equatable {
         }
         public var activities: [PeerActivitySpace: [Activity]]
 
-        func inChats(_ ids: Set<PeerId>) -> InputActivities {
+        func inChats(_ ids: Set<EnginePeer.Id>) -> InputActivities {
             InputActivities(activities: activities.filter { $0.key.category == .global && ids.contains($0.key.peerId) })
         }
     }
@@ -109,7 +108,7 @@ public struct PeerListState : Equatable {
     public var appear: AppearMode
     public var controllerAppear: AppearMode
     public var hiddenItems: PeerListHiddenItems
-    public var selectedForum: PeerId?
+    public var selectedForum: EnginePeer.Id?
     public var stories: EngineStorySubscriptions?
     public var isContacts: Bool
     public var filterData: FilterData

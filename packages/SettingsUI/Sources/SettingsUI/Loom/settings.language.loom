@@ -155,7 +155,10 @@ on link(url) { navigate.premium("translations", true) }
 func currentPack() = applied.code ?? data.current
 
 on apply(code) {
-    if code != currentPack() && code != downloading {
+    if code == currentPack() && downloading != "" && downloading != code {
+        downloading = ""
+        time.cancelAwaits()
+    } else if code != currentPack() && code != downloading {
         if downloading != "" { time.cancelAwaits() }
         downloading = code
         try {
@@ -197,7 +200,7 @@ component PackRow(pack, current, loading, layout, saved = false) {
                 RowTitleDesc(title: pack.title, desc: pack.localized, descColor: "secondary")
             }
         }.onTap {
-            if current != pack.code { emit("apply", pack.code) }
+            emit("apply", pack.code)
         }.onMenu {
             if saved { emit("packMenu", pack.code) }
         }

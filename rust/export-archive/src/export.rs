@@ -80,10 +80,6 @@ pub fn required_space(sizes: impl IntoIterator<Item = u64>, chunk_size: usize) -
     i64::try_from(needed).unwrap_or(i64::MAX).saturating_add(VIEWER_BUDGET + SAFETY_MARGIN)
 }
 
-pub fn is_partial_name(name: &str) -> bool {
-    PARTIAL.matches(name)
-}
-
 pub fn remove_leftover_partials(folder: &Path, now: SystemTime, random: &mut Random) -> Vec<String> {
     PARTIAL.sweep(folder, now, random, |_, _| ())
 }

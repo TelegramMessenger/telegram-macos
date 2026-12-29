@@ -2,7 +2,6 @@ import ChatCore; import ChatHistoryModel
 import Foundation
 import LoomCore
 import LoomUI; import PlatformServices
-import Postbox
 import TelegramCore
 import ChatModeTypes
 
@@ -38,7 +37,7 @@ extension ChatCompactChrome {
             self.effect = effect.flatMap { effect in ChatHistoryStatus.rect(plan["effect"]).map { (effect, $0) } }
         }
 
-        init(_ messages: [Message], entry: ChatHistoryEntry, channel: Channel?, interaction: ChatInteraction, look: ChatHistoryStatus.Look, pins: Bool = true, pays: Bool = true, overlay: Bool = false) {
+        init(_ messages: [EngineRawMessage], entry: ChatHistoryEntry, channel: Channel?, interaction: ChatInteraction, look: ChatHistoryStatus.Look, pins: Bool = true, pays: Bool = true, overlay: Bool = false) {
             self.init(channel: channel, edit: ChatCompactChrome.edit(messages, interaction: interaction, look: look), paid: pays ? ChatCompactChrome.paid(messages.first?.paidStarsAttribute, count: messages.count, peerId: messages.first?.id.peerId, look: look) : nil,
                       pin: pins && messages.contains { $0.tags.contains(.pinned) } ? look.icon("pinIcon") : nil, overlay: overlay, effect: entry.additionalData.messageEffect)
         }

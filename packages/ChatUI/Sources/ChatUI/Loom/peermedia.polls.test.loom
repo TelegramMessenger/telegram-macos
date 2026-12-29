@@ -1,3 +1,27 @@
+test "polls wait for the first page before showing an empty list or paging" {
+    set(data: ["ready": true, "hasHistory": false, "rows": nil])
+    expect(element("polls_loading").exists && !element("polls_empty").exists)
+    set(data: [...data, "rows": []])
+    expect(element("polls_loading").exists && !element("polls_empty").exists)
+    handle("scrollEnd")
+    handle("pollsScrollTop")
+    expectCall("peerMediaPolls.page", count: 0)
+    set(data: ["ready": true, "hasHistory": true, "rows": []])
+    expect(!element("polls_loading").exists && element("polls_empty").exists)
+    handle("scrollEnd")
+    expectCall("peerMediaPolls.page", args: ["older"], count: 1)
+    set(data: [...data, "rows": [7]])
+    expect(peerMediaHistoryPhase(data) == "content" && !element("polls_empty").exists)
+}
+
+test "polls with legacy row handles distinguish an absent page from an empty one" {
+    expect(peerMediaHistoryPhase(["rows": nil]) == "loading")
+    expect(peerMediaHistoryPhase(["rows": []]) == "empty")
+    expect(peerMediaWallpaper(["bubbled": true, "embeddedInProfile": false]))
+    expect(!peerMediaWallpaper(["bubbled": true, "embeddedInProfile": true]))
+    expect(!peerMediaWallpaper(["bubbled": false, "embeddedInProfile": false]))
+}
+
 test "Retracting a poll tracks each pending row independently" {
     handle("pollRetraction", args: [17, true])
     handle("pollRetraction", args: [22, true])

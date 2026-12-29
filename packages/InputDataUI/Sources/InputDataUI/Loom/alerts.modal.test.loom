@@ -225,6 +225,16 @@ test "the alert header follows new data on an open alert" {
     expect(modalHeader && modalTitle.text == "Confirm")
 }
 
+test "a skin with Cancel beside both actions gives the box room for three buttons" {
+    set(appNameShown: 1)
+    expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]) == alertMeasuredWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]], 280, 350))
+    set(appNameShown: 0)
+    expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]) == alertButtonsWidth(["Close Without It", l10n("Modal.Cancel"), "Copy the Password"]))
+    expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]) > alertMeasuredWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]], 280, 350))
+    expect(alertModalWidth(["ok": "OK", "confirm": ["text": "Settings", "isThird": true]]) < alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]))
+    expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Cancel"]]) < alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]))
+}
+
 test "a skin can leave a box without a title of its own without one" {
     set(appNameShown: 1, data: [...data, "ready": true, "title": "Telegram", "appTitle": true])
     handle("appear")

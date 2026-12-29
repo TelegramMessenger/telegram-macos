@@ -28,6 +28,7 @@ state listBox = nil
 state selected = []
 state selectedMap = [:]
 state initialized = false
+state openingGroup = false
 state measuresField = true
 state bar = ["title": "Compose.Next", "enabled": false]
 state headerTitle = ""
@@ -40,7 +41,7 @@ func picksChanged() = initialized && picksDiffer(selected, initialSelected(initD
 state unsaved = false from ui.unsaved(picksChanged())
 func maxSupergroup() = limits?.maxSupergroupMembers ?? 0
 func effectiveLimit() = (limits?.maxGroupMembers ?? 0) > 0 ? limits.maxGroupMembers : initData.limit
-func barFor() = ["title": "Compose.Next", "enabled": initData.ready]
+func barFor() = ["title": "Compose.Next", "enabled": initData.ready && !openingGroup]
 func groupedCount(n) = formatNumber(n) ?? str(n)
 func headerFor() = maxSupergroup() > 0
     ? l10n("Telegram.SelectPeersController") + "   " + groupedCount(count(selected)) + "/" + groupedCount(maxSupergroup())
@@ -67,6 +68,11 @@ on refreshChrome() {
 }
 
 on appear() { emit("syncInit") }
+
+on reappear() {
+    openingGroup = false
+    bar = barFor()
+}
 
 on change(name) {
     if name == "list" {
@@ -114,7 +120,11 @@ on tapActionButton(entryId, closes) {
 }
 
 on done() {
-    if initData.ready { emit("request", ["proceed", selectedIds()]) }
+    if initData.ready && !openingGroup {
+        openingGroup = true
+        bar = barFor()
+        emit("request", ["proceed", selectedIds()])
+    }
 }
 
 on key(name, modifiers, repeated) {

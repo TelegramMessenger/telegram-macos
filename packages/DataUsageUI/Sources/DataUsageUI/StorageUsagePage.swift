@@ -7,27 +7,14 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import MessageTypes
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore; import TelegramRust
+import TelegramEngineBackend
 import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
-
-extension TelegramEngine {
-    func keepingUnsentFiles<T>(_ work: Signal<T, NoError>) -> Signal<T, NoError> {
-        let stories = account.postbox.transaction { ($0.getLocalStoryState()?.get(Stories.LocalState.self)?.items ?? []).flatMap { story -> [MediaResource] in
-            let files = [story.media as? TelegramMediaFile, story.music].compactMap { $0 }, photo = story.media as? TelegramMediaImage
-            return files.map(\.resource) + (files.flatMap(\.previewRepresentations) + (photo?.representations ?? [])).map(\.resource)
-        } }
-        return combineLatest(messages.unsentAndFailedMessageResources(), stories) |> mapToSignal { [index = account.postbox.mediaBox.storageBox] messages, stories in
-            index.remove(ids: (messages.map { $0._asResource() } + stories).filter { !($0 is TelegramMultipartFetchableResource) }.map { Data($0.id.stringRepresentation.utf8) })
-            return work
-        }
-    }
-}
 
 func storageStats<T>(changes: ValuePipe<Void>, collect: @escaping () -> Signal<T, NoError>) -> Signal<T, NoError> {
     Signal<Void, NoError>.single(()) |> then(changes.signal()) |> mapToSignal { _ in collect() }
@@ -143,7 +130,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     func observe(_: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
-        (states.get() |> map { [own = context.peerId] s -> (Value, Peer?) in
+        (states.get() |> map { [own = context.peerId] s -> (Value, EngineRawPeer?) in
             let (stats, peer) = (s.stats, s.peer)
             let keep = Self.peerCategories.map { ($0.1, Value.int(Int(s.cacheSettings.categoryStorageTimeout[$0.0] ?? .max))) }
             return ([
@@ -167,7 +154,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     func observeChats(_ avatars: (any LoomPeerAvatarSource)?, _ update: @escaping (Value) -> Void) -> () -> Void {
-        (states.get() |> map { [own = context.peerId] s -> (Value, [Peer]) in
+        (states.get() |> map { [own = context.peerId] s -> (Value, [EngineRawPeer]) in
             let rows = s.peers.values.map { ($0.peer._asPeer(), $0.stats) }
             return (["ready": true, "editing": .bool(s.editing), "peers": .list(rows.map { peer, stats in
                 ["id": .string(String(peer.id.toInt64())), "namespace": .int(Int(peer.id.namespace._internalGetInt32Value())), "peerId": .int(Int(peer.id.id._internalGetInt64Value())),
@@ -182,7 +169,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
 
     func observeMedia(_ tag: String, _ update: @escaping ([StorageUsageTab.Item], Bool) -> Void) -> () -> Void {
         (states.get() |> map { [context] s in
-            let sized: [(Message, Int64)] = s.cleared ? [] : s.messages.values.map { $0._asMessage() }.filter { StorageUsageSnapshot.collection(of: $0.media.first) == tag }.compactMap { message in s.msgSizes[message.id].map { (message, $0) } }
+            let sized: [(EngineRawMessage, Int64)] = s.cleared ? [] : s.messages.values.map { $0._asMessage() }.filter { StorageUsageSnapshot.collection(of: $0.media.first) == tag }.compactMap { message in s.msgSizes[message.id].map { (message, $0) } }
             var keys = [UInt64](); keys.reserveCapacity(sized.count * 3); var indices = [UInt32](repeating: 0, count: sized.count)
             for (message, bytes) in sized { let id = message.id; keys.append(UInt64(bitPattern: bytes)); keys.append(UInt64(UInt32(bitPattern: id.namespace)) << 32 | UInt64(UInt32(bitPattern: id.id))); keys.append(UInt64(id.peerId.namespace._internalGetInt32Value()) << 57 | UInt64(id.peerId.id._internalGetInt64Value() + (1 << 55))) }
             let ordered = !keys.isEmpty && telegram_storage_rows_order(0, keys, keys.count * 8, &indices, indices.count * 4) == TELEGRAM_RUST_DONE ? indices.map { sized[Int($0)] } : sized.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id > $1.0.id }
@@ -194,7 +181,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
 
     func perform(_ request: LoomActionRequest, call _: LoomCall) {
         let resources = context.engine.resources
-        func peer(_ id: String, _ body: (PeerId) -> Void) { if let id = Int64(id) { body(PeerId(id)) } }
+        func peer(_ id: String, _ body: (EnginePeer.Id) -> Void) { if let id = Int64(id) { body(EnginePeer.Id(id)) } }
         switch request.fields {
         case .storageUsageSetEditing(let editing):
             update { s in
@@ -231,9 +218,9 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 
-    func isListed(_ id: MessageId) -> Bool { current.with { $0.lists(id) } }
+    func isListed(_ id: EngineMessage.Id) -> Bool { current.with { $0.lists(id) } }
 
-    func select(_ id: MessageId, starts: Bool, selected: Bool?) {
+    func select(_ id: EngineMessage.Id, starts: Bool, selected: Bool?) {
         update { s in
             guard s.editing || starts, s.lists(id) else { return }
             s.editing = true
@@ -241,7 +228,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 
-    func clear(_ message: Message) -> Int64 {
+    func clear(_ message: EngineRawMessage) -> Int64 {
         let bytes = current.with { $0.allStats?.peers[message.id.peerId].flatMap { StorageUsageSnapshot.msgSizes($0.stats)[message.id] } ?? 0 }
         update { $0.clearMessage(message.id) }
         clear(context.engine.resources.clearStorage(messages: [EngineMessage(message)]))
@@ -251,8 +238,8 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
 
 final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
     struct Item {
-        let key: String, message: Message, art: String?, name: String?, value: Value
-        init(_ message: Message, bytes: Int64, tag: String, picked: Bool, context: any AccountContextProtocol) {
+        let key: String, message: EngineRawMessage, art: String?, name: String?, value: Value
+        init(_ message: EngineRawMessage, bytes: Int64, tag: String, picked: Bool, context: any AccountContextProtocol) {
             let file = message.media.first as? TelegramMediaFile, grid = tag == "media", item = MediaGridItem(message: message, context: context)
             let round = file?.isInstantVideo == true, video = file?.isVideo == true, voice = file?.isVoice == true, music = file?.isMusic == true
             let audio = !grid && (round || music || voice), spoiler = grid && item.isSpoiler
@@ -274,7 +261,7 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
     private let context: any AccountContextProtocol, tag: String, images: LoomMediaImages
     private weak var page: StorageUsagePage?
     private var avatars: (any LoomPeerAvatarSource)?
-    private var messages: [String: Message] = [:], thumbnails: Set<String> = []
+    private var messages: [String: EngineRawMessage] = [:], thumbnails: Set<String> = []
 
     init(_ page: StorageUsagePage, _ tag: String) {
         (context, self.page, self.tag) = (page.context, page, tag)
@@ -293,7 +280,7 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
     private func layer(for element: any LoomMediaSlot) -> (any LoomHostedLayer)? {
         guard let message = StorageUsageTabRoute.videoKey(from: element.image).flatMap({ messages[$0] }),
               let file = message.anyMedia as? TelegramMediaFile, file.isInstantVideo else { return nil }
-        return StorageUsageInstantVideo(account: context.account, message: message, file: file)
+        return StorageUsageInstantVideo(engine: context.engine, message: message, file: file)
     }
 
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -334,7 +321,7 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
     }
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {
-        func message(_ key: String) -> Message? { messages[key].flatMap { page?.isListed($0.id) == true ? $0 : nil } }
+        func message(_ key: String) -> EngineRawMessage? { messages[key].flatMap { page?.isListed($0.id) == true ? $0 : nil } }
         switch request.fields {
         case .storageMediaSelect(let key, let operation, let paint):
             guard let id = messages[key]?.id, operation != "paint" || (tag == "media" && paint != nil) else { return }

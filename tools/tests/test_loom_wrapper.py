@@ -16,7 +16,7 @@ def write_script(path, body):
 
 @unittest.skipIf(os.name == "nt", "the fake toolchain needs POSIX scripts and links")
 class WrapperToolsTests(unittest.TestCase):
-    def prepare_wrapper(self, folder):
+    def prepare_wrapper(self, folder, system="Linux", library="libloom_bridge.a"):
         root = Path(folder).resolve()
         (root / "tools/loom").mkdir(parents=True)
         shutil.copy(LOOM / "loom", root / "tools/loom/loom")
@@ -25,7 +25,7 @@ class WrapperToolsTests(unittest.TestCase):
         (root / "rust/app").mkdir(parents=True)
         (root / "rust/app/.gitignore").write_text("build/\n", encoding="utf-8")
         write_script(root / "rust/app/build.sh",
-                     'mkdir -p "$LOOM_RUST_LIBRARY"\n: > "$LOOM_RUST_LIBRARY/libloom_bridge.so"\n')
+                     f'mkdir -p "$LOOM_RUST_LIBRARY"\necho built >> "$LOOM_RUST_LIBRARY/{library}"\n')
         for repository in (root, root / "packages/Loom"):
             repository.mkdir(parents=True, exist_ok=True)
             subprocess.run(["git", "init", "-q", str(repository)], check=True)
@@ -34,6 +34,7 @@ class WrapperToolsTests(unittest.TestCase):
         path.mkdir()
         for tool in TOOLS:
             (path / tool).symlink_to(shutil.which(tool))
+        write_script(path / "uname", f"echo {system}\n")
         write_script(path / "swift", 'case " $* " in *" --show-bin-path "*) echo "{}" ;; esac\n'.format(path))
         write_script(path / "loomc-telegram", 'echo "ran $*"\n')
         return root, path
@@ -141,6 +142,55 @@ fi
                 with self.subTest(environment):
                     result = self.run_wrapper(root, path, **environment)
                     self.assertEqual((result.returncode, result.stdout), (0, "ran docs\n"), result.stderr)
+
+    def test_cache_follows_the_effective_rust_flags(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            key = root / "packages/LoomTelegram/.build/devtools/loomc-telegram.stamp.key"
+            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            for flags in (dict(RUSTFLAGS=""), dict(RUSTFLAGS="--cfg=one"), dict(RUSTFLAGS="--cfg=two"),
+                          dict(CARGO_ENCODED_RUSTFLAGS="--cfg=two"), dict(CARGO_ENCODED_RUSTFLAGS="--cfg\x1fthree"),
+                          dict(CARGO_ENCODED_RUSTFLAGS=""), dict(RUSTFLAGS="")):
+                with self.subTest(flags=flags):
+                    previous = key.read_text()
+                    self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1", **flags).returncode, 3)
+                    self.assertEqual(key.read_text(), previous)
+                    self.assertEqual(self.run_wrapper(root, path, **flags).returncode, 0)
+                    self.assertRegex(key.read_text(), r"^[0-9a-f]{40,64}$")
+                    if "CARGO_ENCODED_RUSTFLAGS" in flags:
+                        flags = dict(flags, RUSTFLAGS="--cfg=ignored")
+                    self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1", **flags).returncode, 0)
+
+    def test_cache_requires_the_installed_bridge_for_the_host(self):
+        for system, name in (("Darwin", "libloom_bridge.dylib"), ("Linux", "libloom_bridge.a"),
+                             ("MINGW64_NT", "loom_bridge.lib")):
+            with self.subTest(system=system), tempfile.TemporaryDirectory() as folder:
+                root, path = self.prepare_wrapper(folder, system, name)
+                bridge = root / "packages/LoomTelegram/.build/devtools/bridge" / name
+                self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+                self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 0)
+                temporary = bridge.rename(bridge.with_name(name + ".XXXXXX"))
+                self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
+                temporary.unlink()
+                self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
+                other = "loom_bridge.lib" if system == "Linux" else "libloom_bridge.a"
+                bridge.with_name(other).write_bytes(b"other")
+                self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
+                bridge.touch()
+                self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
+                overridden = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1", LOOM_BIN=str(path / "loomc-telegram"))
+                self.assertEqual(overridden.returncode, 0)
+
+    def test_failed_swift_rebuild_does_not_reuse_the_old_key_with_the_new_bridge(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1", LOOM_CLI_NO_BUILD="1").returncode, 3)
+            write_script(path / "swift", "exit 1\n")
+            self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1", RUSTFLAGS="--cfg=new").returncode, 1)
+            bridge = root / "packages/LoomTelegram/.build/devtools/bridge/libloom_bridge.a"
+            self.assertEqual(bridge.read_text(), "built\nbuilt\n")
+            self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
 
     def test_rust_comparison_scripts_do_not_invalidate_the_cli(self):
         with tempfile.TemporaryDirectory() as folder:

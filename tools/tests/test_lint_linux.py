@@ -168,7 +168,6 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.two_packages()
         self.write("packages/Feature/Sources/Feature/Visible/Good.swift", "import Foundation\n")
         broken = "packages/Feature/Sources/Feature/Hidden/Bad.swift"
-        # Record the baseline with valid source, then introduce the regression.
         self.write(broken, "import Foundation\n")
         self.git("init", "-q")
         self.git("add", "packages")

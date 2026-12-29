@@ -15,7 +15,7 @@ import peers
 import time
 import ui
 import publicNames from "telegram:usernames"
-import "./settings.profileSave.shared.loom"
+import "telegram:refusals"
 
 state me = nil from account.me()
 state usernames = ["username": "", "items": nil] from peers.usernames(me != nil ? me.id : nil)
@@ -81,9 +81,9 @@ on done() {
         saving = true
         var reply = nil
         try {
-            reply = await race(account.setUsername(st.username), time.sleep(profileSaveTimeout))
+            reply = await race(account.setUsername(st.username), time.sleep(saveReplyTimeout))
         } catch err { reply = err }
-        let outcome = profileSaveOutcome(reply)
+        let outcome = saveReplyOutcome(reply)
         if outcome.saved {
             saved = true
             ui.done()

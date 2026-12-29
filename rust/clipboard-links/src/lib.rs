@@ -65,6 +65,25 @@ fn append(out: &mut String, part: &str, also: &[u8]) {
     }
 }
 
+fn decodes_to_utf8(host: &str) -> bool {
+    if !host.contains('%') {
+        return true;
+    }
+    let digit = |byte: u8| char::from(byte).to_digit(16);
+    let mut bytes = host.bytes();
+    let mut decoded = Vec::with_capacity(host.len());
+    while let Some(byte) = bytes.next() {
+        decoded.push(match byte {
+            b'%' => match (bytes.next().and_then(digit), bytes.next().and_then(digit)) {
+                (Some(high), Some(low)) => (high << 4 | low) as u8,
+                _ => return false,
+            },
+            byte => byte,
+        });
+    }
+    std::str::from_utf8(&decoded).is_ok()
+}
+
 fn append_host(out: &mut String, host: &str) -> Option<bool> {
     if !host.is_ascii() {
         let bytes = host.as_bytes();
@@ -84,7 +103,7 @@ fn append_host(out: &mut String, host: &str) -> Option<bool> {
             || (place > 1 && is_escape(bytes, place - 2))
     });
     out.push_str(host);
-    is_valid.then(|| !host.is_empty() && percent_decoded(host).is_some_and(|host| !host.contains('\u{fffd}')))
+    is_valid.then(|| !host.is_empty() && decodes_to_utf8(host))
 }
 
 pub fn web_url(text: &str) -> Option<String> {
@@ -129,6 +148,9 @@ pub fn web_url(text: &str) -> Option<String> {
                     || (place > 1 && is_escape(bytes, place - 2))
             });
             if is_written && zone.starts_with("25") {
+                if !decodes_to_utf8(zone) {
+                    return None;
+                }
                 out.push_str(&written);
             } else {
                 out.push_str("%25");

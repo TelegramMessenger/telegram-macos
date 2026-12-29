@@ -1,3 +1,16 @@
+test "undoing giveaway terms releases the draft" {
+    handle("change", args: ["setup"])
+    expect(!hasDraft())
+    handle("toggle", args: ["show-winners"])
+    expect(hasDraft())
+    handle("toggle", args: ["show-winners"])
+    expect(!hasDraft())
+    handle("select", args: ["premium-quantity", 1])
+    expect(hasDraft())
+    handle("select", args: ["premium-quantity", 4])
+    expect(!hasDraft())
+}
+
 test "additional prizes footer omits duplicate quantity without custom prize" {
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
@@ -184,4 +197,24 @@ test "a giveaway that was being put together counts as unsaved, one just opened 
     expect(!hasDraft())
     handle("toggle", args: ["additional-prizes"])
     expect(hasDraft())
+}
+
+test "the giveaway of a group speaks of members and the group" {
+    set(setup: [...setup, "group": true])
+    expect(contains(element("all").text, "All members"))
+    expect(contains(element("new").text, "Only new members"))
+    expect(contains(element("receivers").text, "joined the group after"))
+    set(setup: [...setup, "group": false])
+    expect(contains(element("all").text, "All subscribers"))
+    expect(contains(element("new").text, "Only new subscribers"))
+    expect(contains(element("receivers").text, "joined the channel after"))
+}
+
+test "an unavailable prize combination explains why Start did nothing" {
+    set(mode: "random", quantity: 3, months: 12)
+    handle("change", args: ["premium"])
+    expect(canSubmit)
+    handle("primary")
+    expectCall("giveaway.purchase", count: 0)
+    expectCall("ui.alert", count: 1)
 }

@@ -21,6 +21,7 @@ import time
 import ui
 import amounts from "telegram:amounts"
 import timer from "telegram:timer"
+import "telegram:refusals"
 
 state peerId = ""
 state invite = nil
@@ -51,6 +52,8 @@ state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
 state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
+
+let titleLimit = 32
 
 func isFixedExpiry() = pickedDate ? expires == "custom" : expires == tempDate
 func choices() = [name, approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
@@ -196,9 +199,20 @@ on link(url) { navigate.link(url) }
 
 on submit(id) { emit("primary") }
 
+on editSaveDeadline() {
+    if !saving { return }
+    try { await time.sleep(saveReplyTimeout) } catch _ { return }
+    time.cancelAwaits()
+    saving = false
+    button = buttonState()
+    if visible { ui.info(l10n("UnknownError")) }
+}
+
 on primary() {
     if visible && chat != nil && !saved && !saving {
-        if feeOn && !isEditing && feeAmount() <= 0 {
+        if utf16(name) > titleLimit && (!isEditing || name != (initial.title ?? "")) {
+            ui.shake("title")
+        } else if feeOn && !isEditing && feeAmount() <= 0 {
             ui.shake("fee")
             if amounts.isFraction(fee) { ui.info(wholeFeeNote()) }
         } else {
@@ -212,12 +226,16 @@ on primary() {
                 let spec = isEditing ? edits(appr, cnt) : creation(appr, cnt)
                 var result = nil
                 if !isEditing { result = await peers.createInviteLink(peerId, spec) }
-                else if hasEdits(spec) { result = await peers.editInviteLink(peerId, invite.url, spec) }
+                else if hasEdits(spec) {
+                    emit("editSaveDeadline")
+                    result = await peers.editInviteLink(peerId, invite.url, spec)
+                }
                 saved = true
                 if visible { ui.done(result) }
             } catch err {
                 if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
+            if isEditing { time.cancelAwaits() }
             saving = false
             button = buttonState()
         }
@@ -226,7 +244,7 @@ on primary() {
 
 FormPage(sections: [
     ["footer": l10n("EditInvitation.TitleDesc"), "rows": [
-        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": 32]]],
+        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": titleLimit, "counter": true]]],
     ["hidden": chat.kind != "channel", "footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
         ["kind": "switch", "id": "subscription", "title": l10n("InviteLink.Sub.Text"), "on": feeOn, "enabled": !isEditing],
         ["kind": "fee", "id": "fee", "hidden": !feeOn]]],

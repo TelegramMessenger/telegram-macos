@@ -1,7 +1,6 @@
 import ChatCore
 import ChatHistoryModel
 import ChatMessageContent
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
@@ -28,7 +27,7 @@ final class ChatCompactPhotoUpdateItem: ChatCompactPillCardItem {
                                           pillText: text.spans(color: presentation.chatServiceItemTextColor), channelCommentButton: channelCommentButton)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
                  image: TelegramMediaImage, pillText: ChatTextSpans, channelCommentButton: Bool?) {
         self.image = image
         super.init(size, entry: entry, interaction: interaction, presentation: presentation, message: message, pillText: pillText, channelCommentButton: channelCommentButton)

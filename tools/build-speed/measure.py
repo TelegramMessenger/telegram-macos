@@ -14,7 +14,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 BUILDLOCK = os.path.join(REPO, "..", "loom-ui-refactoring", "tools", "buildlock.sh")
 
 PROBE_SITES = {
-    "TelegramUtils": ("packages/TelegramUtils/Sources/TelegramUtils/Notices.swift", "    let key = ValueBoxKey(length: 4)"),
+    "TelegramUtils": ("packages/TelegramUtils/Sources/TelegramUtils/Notices.swift", "    let key = EngineRawValueBoxKey(length: 4)"),
     "TelegramTheme": ("packages/TelegramTheme/Sources/TelegramTheme/TelegramPresentationTheme.swift", "    precondition(Thread.isMainThread)\n    guard !wallpaperRefreshScheduled else { return }"),
     "InputDataUI": ("packages/InputDataUI/Sources/InputDataUI/LoomScreenModal.swift", "    private func prepareButton() {"),
     "SharedCore": ("packages/SharedCore/Sources/SharedCore/SharedCore.swift", "    public static func initializeOpenSSL() {"),

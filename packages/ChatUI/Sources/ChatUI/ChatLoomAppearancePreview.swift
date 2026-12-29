@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices
 import ChatHistoryModel
 import FeatureNavigation
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import InputDataUI
 import LoomCore

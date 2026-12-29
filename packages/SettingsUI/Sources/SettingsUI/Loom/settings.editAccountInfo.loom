@@ -18,7 +18,7 @@ import time
 import ui
 import app
 import "./settings.namecolors.loom"
-import "./settings.profileSave.shared.loom"
+import "telegram:refusals"
 import typedName from "telegram:typedName"
 import "telegram:avatar"
 import people from "telegram:people"
@@ -164,9 +164,9 @@ on saveBio() {
         savingBio = true
         var reply = nil
         try {
-            reply = await race(account.updateProfile(nil, nil, draft), time.sleep(profileSaveTimeout))
+            reply = await race(account.updateProfile(nil, nil, draft), time.sleep(saveReplyTimeout))
         } catch err { reply = err }
-        let outcome = profileSaveOutcome(reply)
+        let outcome = saveReplyOutcome(reply)
         savingBio = false
         if outcome.saved {
             if trim(about) == draft { aboutEdited = false }
@@ -193,9 +193,9 @@ on done() {
                 updateSaveButton()
                 var reply = nil
                 try {
-                    reply = await race(account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil), time.sleep(profileSaveTimeout))
+                    reply = await race(account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil), time.sleep(saveReplyTimeout))
                 } catch err { reply = err }
-                let outcome = profileSaveOutcome(reply)
+                let outcome = saveReplyOutcome(reply)
                 if outcome.saved {
                     let unchanged = firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
                     ui.success(1.5)

@@ -2,7 +2,6 @@ import Foundation; import PlatformServices
 import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -322,7 +321,7 @@ final class ChatLoomDrawnRichImages: LoomLayeredImageSource {
     static let avatarPrefix = "chatrichavatar:"
 
     private struct Avatar {
-        let peer: Peer
+        let peer: EngineRawPeer
         let font: LoomFont
     }
 
@@ -353,14 +352,14 @@ final class ChatLoomDrawnRichImages: LoomLayeredImageSource {
         name.hasPrefix(ChatLoomDrawnWebpage.imagePrefix) ? webpageImages : fallback
     }
 
-    static func avatar(_ peer: Peer, token: String, font: LoomFont) -> String {
+    static func avatar(_ peer: EngineRawPeer, token: String, font: LoomFont) -> String {
         let name = avatarPrefix + token
         if avatars.count >= avatarLimit, avatars[name] == nil { avatars.removeAll(keepingCapacity: true) }
         avatars[name] = Avatar(peer: peer, font: font)
         return name
     }
 
-    static func token(_ prefix: String, _ message: Message, _ peer: Peer) -> String {
+    static func token(_ prefix: String, _ message: EngineRawMessage, _ peer: EngineRawPeer) -> String {
         let photo = peer.smallProfileImage?.resource.id.stringRepresentation ?? ""
         return "\(prefix)_\(ChatLoomDrawnWebpage.messageToken(message.id))_\(peer.id.toInt64())_\(photo)"
     }
@@ -378,7 +377,7 @@ final class ChatLoomDrawnRichImages: LoomLayeredImageSource {
         return themed.keep({ [account] in Self.signal(avatar.peer, account: account, size: size, scale: scale, font: avatar.font) }, update: update)
     }
 
-    static func signal(_ peer: Peer, message: Message? = nil, account: Account, size: CGSize, scale: CGFloat,
+    static func signal(_ peer: EngineRawPeer, message: EngineRawMessage? = nil, account: Account, size: CGSize, scale: CGFloat,
                               font: LoomFont) -> Signal<(LoomPixelImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
             return .single((emptyAvatarImage(size, type: emptyAvatar, bubble: false), false))

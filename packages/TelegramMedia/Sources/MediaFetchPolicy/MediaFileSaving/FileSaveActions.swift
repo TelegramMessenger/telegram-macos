@@ -54,6 +54,8 @@ public struct MediaExport {
         (self.resource, self.file, self.location, self.postbox, self.window) = (resource, file, location, postbox, window)
     }
 
+    public static func temporaryCopy(path: String, fileName: String) -> String? { MediaBoxContent.temporaryCopy(path: path, fileName: fileName) }
+
     private var noticeWindow: PlatformWindow {
         Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
     }
@@ -94,7 +96,7 @@ public struct MediaExport {
             fetch(with: copying, { data in
                 .single(data.storagePath) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { stored -> () -> Bool in
                     let name = savedName(file)
-                    let path = file.map { lockdownFileTemporaryCopy($0, path: stored, fileName: name) } ?? MediaBoxContent.temporaryCopy(path: stored, fileName: name)
+                    let path = file.map { lockdownFileTemporaryCopy($0, path: stored, fileName: name) } ?? Self.temporaryCopy(path: stored, fileName: name)
                     guard let path else { return { false } }
                     let url = URL(fileURLWithPath: path)
                     let isImage = file?.mimeType.hasPrefix("image/") ?? true
@@ -107,6 +109,12 @@ public struct MediaExport {
                 LoomAppUI.toast(L.context.alertCopied, for: noticeWindow)
             }
         }
+    }
+
+    public func fetchPhoto(_ ready: @escaping (TelegramMediaResource) -> Void) -> Disposable {
+        guard file == nil, let photo = resource.resource as? TelegramMediaResource else { return EmptyDisposable }
+        let disposable = MetaDisposable()
+        return authorize(disposable) { fetch(with: disposable, { _ in .single(photo) }, ready) }
     }
 
     private func fail() { LoomAppUI.toast(L.unscoped.unknownError, for: noticeWindow) }

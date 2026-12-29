@@ -6,6 +6,7 @@ import XCTest
 
 final class LinuxTimeZoneTests: XCTestCase {
     private lazy var directory = temporaryFolder("linux-time-zone-")
+    private let recorder = Locked<[String]>([]), files = Files(), bus = Bus()
 
     override func setUpWithError() throws {
         for name in ["New_York", "Tokyo", "Moscow"] { try Data(name.utf8).write(to: directory.appendingPathComponent(name)) }
@@ -40,14 +41,17 @@ final class LinuxTimeZoneTests: XCTestCase {
         }
     }
 
-    private func zone(bus: LinuxTimeZoneBus? = nil, files: Files? = nil, recorder: Locked<[String]>) -> LinuxTimeZone {
-        LinuxTimeZone(zoneFile: localtime, bus: bus, watch: files.map { $0.watch }, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
-                      schedule: { _, action in action(); return PlatformBlockObservation {} }, deliver: { $0() })
+    private func zone(zoneFile: String? = nil, bus: LinuxTimeZoneBus? = nil, files: Files? = nil,
+                      schedule: PortalLocation.Schedule? = nil, deliver: @escaping (@escaping () -> Void) -> Void = { $0() }) -> LinuxTimeZone {
+        LinuxTimeZone(zoneFile: zoneFile ?? localtime, bus: bus, watch: files.map { $0.watch }, apply: { [recorder] in recorder.add("apply") },
+                      notify: { [recorder] in recorder.add("notify") }, schedule: schedule ?? { _, action in
+                          action()
+                          return PlatformBlockObservation {}
+                      }, deliver: deliver)
     }
 
     func testTheSignalOfTheBusRefreshesFoundationAndThenPostsTheNotificationOnce() throws {
-        let recorder = Locked<[String]>([]), bus = Bus()
-        let watcher = zone(bus: bus.bus, recorder: recorder)
+        let watcher = zone(bus: bus.bus)
         try link("Tokyo")
         bus.handler?(.properties(changed: ["Timezone"], invalidated: []))
         XCTAssertEqual(recorder.value, ["apply", "notify"])
@@ -57,8 +61,7 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testOtherPropertiesAndAnUnchangedFileDoNothing() throws {
-        let recorder = Locked<[String]>([]), bus = Bus()
-        let watcher = zone(bus: bus.bus, recorder: recorder)
+        let watcher = zone(bus: bus.bus)
         try link("Tokyo")
         bus.handler?(.properties(changed: ["NTP", "LocalRTC"], invalidated: ["CanNTP"]))
         XCTAssertEqual(recorder.value, [])
@@ -70,8 +73,7 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testTheFileOfTheZoneIsFollowedWhenThereIsNoBus() throws {
-        let recorder = Locked<[String]>([]), files = Files()
-        let watcher = zone(files: files, recorder: recorder)
+        let watcher = zone(files: files)
         XCTAssertEqual(files.directories, [directory.path])
         files.handler?()
         XCTAssertEqual(recorder.value, [])
@@ -86,11 +88,17 @@ final class LinuxTimeZoneTests: XCTestCase {
         withExtendedLifetime(watcher) {}
     }
 
+    func testRepeatedSlashesBeforeNonASCIISegmentWatchNormalizedDirectory() {
+        let watcher = zone(zoneFile: directory.path + "//é", files: files)
+        let nested = zone(zoneFile: directory.path + "///sub//é", files: files)
+        XCTAssertEqual(files.directories, [directory.path, directory.path + "/sub"])
+        withExtendedLifetime((watcher, nested)) {}
+    }
+
     func testAZoneFileThatIsAnotherFileWithTheSameNameCountsAsChanged() throws {
-        let recorder = Locked<[String]>([]), files = Files()
         try FileManager.default.removeItem(atPath: localtime)
         try Data("one".utf8).write(to: URL(fileURLWithPath: localtime))
-        let watcher = zone(files: files, recorder: recorder)
+        let watcher = zone(files: files)
         try FileManager.default.removeItem(atPath: localtime)
         try Data("another zone".utf8).write(to: URL(fileURLWithPath: localtime))
         files.handler?()
@@ -99,14 +107,12 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testAFlurryOfSignalsIsOneRefreshAfterTheSettleTime() throws {
-        let recorder = Locked<[String]>([]), files = Files()
         var scheduled: [() -> Void] = [], cancelled = 0
-        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
-                                    schedule: { delay, action in
-                                        XCTAssertEqual(delay, LinuxTimeZone.settleTime)
-                                        scheduled.append(action)
-                                        return PlatformBlockObservation { cancelled += 1 }
-                                    }, deliver: { $0() })
+        let watcher = zone(files: files, schedule: { delay, action in
+            XCTAssertEqual(delay, LinuxTimeZone.settleTime)
+            scheduled.append(action)
+            return PlatformBlockObservation { cancelled += 1 }
+        })
         try link("Tokyo")
         for _ in 0 ..< 5 { files.handler?() }
         XCTAssertEqual(recorder.value, [])
@@ -119,15 +125,13 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testTheFolderChangeKeepsItsWaitWhenTheBusFinishesSchedulingLast() throws {
-        let recorder = Locked<[String]>([]), bus = Bus(), files = Files()
         var scheduled: [() -> Void] = [], cancelled: [Int] = []
-        let watcher = LinuxTimeZone(zoneFile: localtime, bus: bus.bus, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
-                                    schedule: { _, action in
-                                        let index = scheduled.count
-                                        scheduled.append(action)
-                                        if index == 0 { files.handler?() }
-                                        return PlatformBlockObservation { cancelled.append(index) }
-                                    }, deliver: { $0() })
+        let watcher = zone(bus: bus.bus, files: files, schedule: { [files] _, action in
+            let index = scheduled.count
+            scheduled.append(action)
+            if index == 0 { files.handler?() }
+            return PlatformBlockObservation { cancelled.append(index) }
+        })
         try link("Tokyo")
         bus.handler?(.owner)
         XCTAssertEqual(cancelled, [0])
@@ -140,8 +144,7 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testAStoppedWatcherSeesNothing() throws {
-        let recorder = Locked<[String]>([]), files = Files(), bus = Bus()
-        let watcher = zone(bus: bus.bus, files: files, recorder: recorder)
+        let watcher = zone(bus: bus.bus, files: files)
         watcher.stop()
         XCTAssertNil(files.handler)
         XCTAssertNil(bus.handler)
@@ -152,10 +155,8 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testTheNotificationIsPostedOnTheDeliveryQueueAfterTheRefresh() throws {
-        let recorder = Locked<[String]>([]), files = Files()
         var delivered: [() -> Void] = []
-        let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
-                                    schedule: { _, action in action(); return PlatformBlockObservation {} }, deliver: { delivered.append($0) })
+        let watcher = zone(files: files, deliver: { delivered.append($0) })
         try link("Tokyo")
         files.handler?()
         XCTAssertEqual(recorder.value, [])
@@ -171,7 +172,6 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     func testTheBusIgnoresEverythingButTheZone() {
-        let bus = Bus()
         var count = 0
         let observation = bus.bus.onZoneChange { count += 1 }
         bus.handler?(.properties(changed: ["NTP"], invalidated: []))

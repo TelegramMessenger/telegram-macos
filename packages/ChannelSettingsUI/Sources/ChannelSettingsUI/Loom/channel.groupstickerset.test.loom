@@ -135,3 +135,24 @@ test "putting back the original link also releases the selection" {
     handle("done")
     expectCall("stickers.setGroupPack", count: 0)
 }
+
+test "a group sticker set with no reply releases Done after 30 seconds" {
+    scenario("saveTimeout")
+    handle("open", args: ["2"])
+    handle("done")
+    advance(29999)
+    expect(saving && bar.loading && hasDraft())
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !bar.loading && bar.enabled && hasDraft())
+    expect(input == "dogs" && selectedId() == "2")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(0)
+    expectCall("stickers.setGroupPack", args: ["42", "2"], count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}

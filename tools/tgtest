@@ -28,7 +28,7 @@ USAGE = """tgtest: run Swift package tests on every core, for local development.
 
 Every requested class or target must match at least one test.
 Tests run as parallel processes. A test that fails under that load runs again alone: when it passes, it is reported
-as timing-sensitive, not failed. Exit 1 when a test fails alone. On a 36-core Mac Studio every test of packages/Loom
+as timing-sensitive, not failed. A run interrupted by a signal still fails. On a 36-core Mac Studio every test of packages/Loom
 takes about 1 minute instead of 7 serially."""
 
 
@@ -205,6 +205,18 @@ def cases(xunit_path, executed_only=False, with_skips=False, log_path=None):
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
+def interrupted_by_signal(code, log_path):
+    if code < 0:
+        return -code
+    if code:
+        with open(log_path, encoding="utf-8", errors="replace") as log:
+            for line in log:
+                match = re.fullmatch(r"(?:error: )?Exited with unexpected signal code (\d+)", ANSI.sub("", line).strip())
+                if match:
+                    return int(match[1])
+    return None
+
+
 def failure_lines(log_path, limit=6):
     with open(log_path, encoding="utf-8", errors="replace") as handle:
         lines = [ANSI.sub("", line).rstrip() for line in handle]
@@ -251,18 +263,22 @@ def serial_skips_only(selected, log_path, swift_report):
 def report_coverage(filters, listing, results):
     discovered = set(listing.splitlines())
     discovered.update(SOURCE_SUFFIX.sub("", specifier) for specifier in listing.splitlines())
-    covered, executed = set(), set()
+    covered, executed, reported = set(), set(), set()
+    selected_xctest = {specifier for specifier in listing.splitlines()
+                       if re.fullmatch(r"[^./\s]+(?:\.[^./\s]+)+/[^/().\s]+", specifier)
+                       and any(re.search(pattern, specifier) for pattern in filters.values())}
     for case_class, case_name, _, skipped in results:
         if not case_class or not case_name:
             continue
         specifiers = {case_class + "/" + case_name, swift_specifier(case_class, case_name)}
         matched = specifiers & discovered
+        reported.update(matched)
         for selection, pattern in filters.items():
             if any(re.search(pattern, specifier) for specifier in matched):
                 covered.add(selection)
                 if not skipped:
                     executed.add(selection)
-    return covered, executed
+    return covered, executed, sorted(selected_xctest - reported)
 
 
 def passes_alone(package, case_class, case_name, swift, retry_path):
@@ -330,6 +346,10 @@ def run_package(package, classes, workers, serial, retry, scratch):
         return code == 0
     xunit_path = os.path.join(scratch, tag + ".xml")
     code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--verbose", "--xunit-output", xunit_path] + filter_arguments, log_path)
+    signal = interrupted_by_signal(code, log_path)
+    if signal is not None:
+        print("%s: swift test interrupted by signal %d, see %s" % (name, signal, log_path))
+        return False
     xctest = cases(xunit_path, with_skips=True, log_path=log_path)
     testing = cases(os.path.join(scratch, tag + "-swift-testing.xml"), with_skips=True)
     if xctest is None or testing is None:
@@ -352,10 +372,13 @@ def run_package(package, classes, workers, serial, retry, scratch):
     if filters:
         if ambiguous:
             return False
-        covered, executed = report_coverage(filters, listing, results)
+        covered, executed, missing_xctest = report_coverage(filters, listing, results)
         missing = [selection for selection in filters if selection not in covered]
         if missing:
             print("%s: no reported tests for %s" % (name, ", ".join(missing)))
+            return False
+        if missing_xctest:
+            print("%s: no reported XCTest results for %s" % (name, ", ".join(missing_xctest)))
             return False
         skipped_only = [selection for selection in filters if selection not in executed]
         if skipped_only:
