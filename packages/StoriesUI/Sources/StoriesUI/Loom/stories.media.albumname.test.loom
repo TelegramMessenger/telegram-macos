@@ -1,4 +1,4 @@
-test "a new album title counts as unsaved until cleared or submitted" {
+test "a new album title counts as unsaved until cleared, also while it is submitted" {
     handle("appear")
     expect(!hasDraft())
     type("name", "Summer")
@@ -7,7 +7,7 @@ test "a new album title counts as unsaved until cleared or submitted" {
     expect(!hasDraft())
     type("name", "Trips")
     tap("primary")
-    expect(saving && !hasDraft())
+    expect(saving && hasDraft())
     handle("failed")
     expect(hasDraft())
 }
@@ -23,7 +23,7 @@ test "renaming compares with the title that opened the prompt" {
     expect(!hasDraft())
     set(name: "Winter")
     tap("primary")
-    expect(saving && !hasDraft())
+    expect(saving && hasDraft())
     handle("saved")
     expectCall("ui.done", args: ["Winter"], count: 1)
 }

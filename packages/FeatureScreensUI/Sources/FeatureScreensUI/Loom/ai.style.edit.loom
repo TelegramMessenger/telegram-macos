@@ -28,6 +28,7 @@ state isPremium = false from account.isPremium()
 state savedLimitDefault = nil from account.config("aicompose_tone_saved_limit_default")
 state savedLimitPremium = nil from account.config("aicompose_tone_saved_limit_premium")
 state saving = false
+state deleting = false
 state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
@@ -35,7 +36,7 @@ state titleKey = "AIStyleModal.NewStyleTitle"
 state button = ["title": "AIStyleModal.Create"]
 
 func fields() = ["name": name, "instructions": instructions, "displayAuthor": displayAuthor, "fileId": fileId]
-func hasDraft() = !saving && opened != nil && opened != fields()
+func hasDraft() = !deleting && opened != nil && opened != fields()
 func premiumLimit() = savedLimitPremium ?? 20
 func savedLimit() = isPremium ? premiumLimit() : (savedLimitDefault ?? 5)
 func canDelete() = styleId != ""
@@ -102,11 +103,13 @@ on open(id) {
 }
 on deleteConfirmed(forAll) {
     if saving || !canDelete() { return }
+    deleting = true
     setSaving(true)
     try {
         await aiStyles.delete(styleId, accessHash, forAll)
         ui.done(["saved": true, "deleted": true])
     } catch err {
+        deleting = false
         setSaving(false)
         if err != "cancelled" { ui.alert(l10n("UnknownError")) }
     }
