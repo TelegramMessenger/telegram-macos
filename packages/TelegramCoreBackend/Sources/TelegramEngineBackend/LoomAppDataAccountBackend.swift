@@ -671,7 +671,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .stickerPreferences:
             let postbox = engine.account.postbox
-            return combineLatest(stickerSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox)) |> map { settings, autoplay in
+            return combineLatest(stickerSettings(postbox: postbox), autoplayMediaSettings(engine: engine)) |> map { settings, autoplay in
                 let mode = Self.suggestionModes.first { $0.value == settings.emojiStickerSuggestionMode }?.key
                 return LoomAppDataUpdate(.record([
                     "suggest": .string(mode ?? ""), "loop": .bool(autoplay.loopAnimatedStickers), "dynamicOrder": .bool(settings.dynamicPackOrder)]))
@@ -1253,7 +1253,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let mode = Self.suggestionModes[inputMode] else { return }
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
         case .setStickerLoop(let inputEnabled):
-            _ = updateAutoplayMediaSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.loopAnimatedStickers, inputEnabled) }.startStandalone()
+            _ = updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.loopAnimatedStickers, inputEnabled) }.startStandalone()
         case .setPasscodeTimeout(let seconds):
             guard let accountManager = hooks.accountManager else { return }
             _ = updatePasscodeSettings(accountManager, { $0.with(\.timeout, seconds < 0 ? nil : Int32(seconds)) }).start()
