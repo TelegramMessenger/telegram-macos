@@ -29,7 +29,9 @@ on change(name) {
 }
 
 on pick(id) {
-    if saving == nil {
+    if saving == nil && id != "" && id == data.selected {
+        ui.done()
+    } else if saving == nil {
         saving = id
         var reply = nil
         try {
