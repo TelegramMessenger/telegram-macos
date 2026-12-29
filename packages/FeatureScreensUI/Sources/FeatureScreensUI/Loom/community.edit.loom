@@ -237,12 +237,12 @@ SettingsPage(sections: [
                 RowIcon(name: "theme:Icon_Community_PendingRequests")
                 RowTitle(text: r.title, enabled: available())
                 Spacer()
-                Counter(text: str(pending()), kind: .prominent).offsetY(-1).accessibility(value: str(pending()))
+                Counter(text: formatNumber(pending()), kind: .prominent).offsetY(-1).accessibility(value: formatNumber(pending()))
             }.pixelCenter()
         } else if r.id == "admins" {
             CommunityCountRow(id: r.id, icon: "icon.chatAdmins", title: r.title, value: str(data.cached.adminsCount ?? 0))
         } else {
-            CommunityCountRow(id: r.id, icon: "icon.profile_removed", title: r.title, value: removed() > 0 ? str(removed()) : "")
+            CommunityCountRow(id: r.id, icon: "icon.profile_removed", title: r.title, value: removed() > 0 ? formatNumber(removed()) : "")
         }
     }
     slot section(s) {
