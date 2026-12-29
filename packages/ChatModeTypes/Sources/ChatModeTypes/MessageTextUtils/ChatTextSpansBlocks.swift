@@ -148,8 +148,7 @@ extension ChatTextSpans {
         for item in syntax { input += [Int64(item.range.location), Int64(NSMaxRange(item.range))] }
         var output = [Int64](repeating: 0, count: 4 + length + 2 * ranges.count + 3 * (entities.count + syntax.count))
         let status = telegram_quote_paragraphs(0, input, input.count * 8, &output, output.count * 8)
-        precondition(status == TELEGRAM_RUST_DONE)
-        guard output[0] != 0 else { return (text, entities, syntax) }
+        guard status == TELEGRAM_RUST_DONE, output[0] != 0 else { return (text, entities, syntax) }
         var at = 4 + Int(output[1])
         let string = String(decoding: output[4..<at].map(UInt16.init), as: UTF16.self)
         let mapped = (0..<Int(output[2])).map { _ -> MessageTextEntity in

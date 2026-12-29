@@ -131,9 +131,6 @@ pub fn paragraphs(text: &str, entities: &[Entity], syntax: &[Range<i64>], separa
     result
 }
 
-// The app has already separated overlapping block ownership, applied native
-// attribute concatenation, and calculated syntax colors. Reuse the same Rust
-// placement and range-remapping algorithm without recomputing those stages.
 pub fn prepared_paragraphs(units: &[u16], blocks: &[Range<usize>], marks: Vec<Mark>, colors: Vec<Mark>) -> Option<(Vec<u16>, Vec<Mark>, Vec<Mark>)> {
     let mut result = Paragraphs { text: String::new(), marks, colors };
     let blocks = blocks.iter().cloned().map(|r| (r, Kind::Quote)).collect::<Vec<_>>();
