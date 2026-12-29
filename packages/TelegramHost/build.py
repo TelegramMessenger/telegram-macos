@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext
 from functools import cache
 from pathlib import Path
 
@@ -32,11 +32,12 @@ CALLS = ROOT / "core-xprojects/calls/calls.py"
 CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 RUST = [ROOT / "submodules/telegram-ios/third-party" / name for name in ("mtproto-engine/rust-toolchain.toml", "tinyasr/patches")]
-sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
+sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects"), str(ROOT / "tools/engine")]
 import stamp
 from linked import LinkedSources
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, load, swift_target, windows_resource
 import requirements
+from swift_environment import swift_environment
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
@@ -60,17 +61,8 @@ def run(*command, cwd=PACKAGE, output=None, **environment):
     env = os.environ | environment
     if SYSTEM == "Windows" and command[0] == "swift" and not env.get("PYTHON") and sys.executable:
         env["PYTHON"] = sys.executable
-    with ExitStack() as stack:
-        if SYSTEM == "Linux" and Path(command[0]).name in ("swift", "swiftc") and env.get("TMPDIR") and not env["TMPDIR"].isascii():
-            for parent in ("/tmp", "/var/tmp"):
-                try:
-                    env["TMPDIR"] = stack.enter_context(tempfile.TemporaryDirectory(prefix="telegram-swift-", dir=parent))
-                    break
-                except OSError:
-                    continue
-            else:
-                sys.exit("Swift needs an ASCII temporary directory, but neither /tmp nor /var/tmp is available")
-        return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
+    with swift_environment(command[0], env, linux=SYSTEM == "Linux") as effective_environment:
+        return subprocess.run([str(part) for part in command], cwd=cwd, env=effective_environment, check=True, stdout=output, encoding="utf-8").stdout
 
 
 def architecture():

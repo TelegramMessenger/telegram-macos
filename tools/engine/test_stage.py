@@ -46,6 +46,23 @@ class FolderTests(unittest.TestCase):
         return subprocess.run(["git", *identity, *arguments], cwd=self.root, check=True, capture_output=True).stdout.decode().strip()
 
 
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("swift"), "needs Swift on Linux")
+class SwiftEnvironmentTests(FolderTests):
+    def test_swift_runs_with_a_private_ascii_tmpdir(self) -> None:
+        source = self.root / "кириллица"
+        source.mkdir()
+        environment = os.environ | {"TMPDIR": str(source)}
+        result = stage.run(
+            "swift", "-e", 'import Foundation; print(ProcessInfo.processInfo.environment["TMPDIR"]!)',
+            env=environment, capture_output=True, encoding="utf-8",
+        )
+        temporary = result.stdout.strip()
+        self.assertTrue(temporary and temporary.isascii())
+        self.assertFalse(Path(temporary).exists())
+        self.assertEqual(environment["TMPDIR"], str(source))
+        self.assertTrue(source.is_dir())
+
+
 class NewlineTests(FolderTests):
     def test_text_gets_unix_newlines_and_binary_data_stays(self):
         self.assertEqual(files.unix_newlines(b"a\r\nb\rc\n"), b"a\nb\rc\n")
