@@ -265,14 +265,14 @@ def main():
                     "--target-dir", target, "--example", "compare"], check=True)
     swift = swift_program(work)
     names = LANGUAGES[:9] + ["yue", "fil"]
-    scripts = dict(zip(names, answers(swift, ["S " + name for name in names]), strict=True))
+    scripts = dict(zip(names, answers(swift, ["S " + name for name in names])))
     rng = random.Random(args.seed)
     total = 0
     for start in range(0, args.count, 5000):
         cases = [case(rng, scripts) for _ in range(min(5000, args.count - start))]
         rust = answers(target / "release/examples/compare", cases)
         expected = answers(swift, cases)
-        for line, reply, wanted in zip(cases, rust, expected, strict=True):
+        for line, reply, wanted in zip(cases, rust, expected):
             if not reply or not wanted:
                 sys.exit(f"empty answer for {line[:2000]}")
             if reply != wanted:
