@@ -250,7 +250,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                         pattern: presentation.chat.webPreviewPattern(message))
         }
         if let factCheck = message.factCheckAttribute, case .Loaded = factCheck.content {
-            self.factCheckLayout = FactCheckMessageLayout(message, factCheck: factCheck, context: context, presentation: wpPresentation(), chatInteraction: interaction,
+            self.factCheckLayout = FactCheckMessageLayout(EngineMessage(message), factCheck: factCheck, context: context, presentation: wpPresentation(), chatInteraction: interaction,
                                                           revealed: entry.additionalData.factCheckRevealed)
         } else {
             self.factCheckLayout = nil
