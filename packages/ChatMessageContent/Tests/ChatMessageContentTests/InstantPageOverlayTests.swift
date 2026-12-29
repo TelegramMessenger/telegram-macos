@@ -1,6 +1,8 @@
 import AppKit
 import InputDataUI
 import InstantPageRendering
+import LoomCore
+import LoomUI
 import TelegramCore
 import XCTest
 @testable import ChatMessageContent
