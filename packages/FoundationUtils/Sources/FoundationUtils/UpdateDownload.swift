@@ -25,18 +25,11 @@ public enum UpdateFeed {
     public static func plainText(_ notes: String) -> String {
         var text = notes.replacingOccurrences(of: "<br\\s*/?>|</p>|</li>|</div>", with: "\n", options: [.regularExpression, .caseInsensitive])
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        let entities: [(String, String)] = [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " "), ("&amp;", "&")]
-        for (entity, value) in entities {
-            text = text.replacingOccurrences(of: entity, with: value)
-        }
+        text = [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " "), ("&amp;", "&")].reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
         while let range = text.range(of: "   ") {
             text = text.replacingOccurrences(of: "   ", with: "  ", options: [], range: range)
         }
-        text = text.replacingOccurrences(of: "•", with: "\n•")
-        while text.first == "\n" {
-            text.removeFirst()
-        }
-        return text.replacingOccurrences(of: "\t", with: "  ")
+        return text.replacingOccurrences(of: "•", with: "\n•").drop { $0 == "\n" }.replacingOccurrences(of: "\t", with: "  ")
     }
 }
 
@@ -72,7 +65,7 @@ public final class UpdateDownload {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         var request = request, received = start, handlers = PlatformSessionHandlers()
         if start > 0 { request.setValue("bytes=\(start)-", forHTTPHeaderField: "Range") }
-        handlers.redirect = { $0.url?.scheme == "https" ? $0 : nil }
+        handlers.redirect = { $0.url?.scheme?.lowercased() == "https" ? $0 : nil }
         handlers.respond = { response in
             let answer = response as? HTTPURLResponse
             let continues = start > 0 && answer?.statusCode == 206 && answer?.value(forHTTPHeaderField: "Content-Range")?.hasPrefix("bytes \(start)-") == true
