@@ -51,7 +51,8 @@ export let system = [
 ]
 
 export let taken = [
-    "cmd+O", "cmd+Slash", "cmd+Zero", "cmd+Equal", "shift+cmd+Equal", "cmd+Minus", "cmd+Y", "cmd+Return", "ctrl+Tab", "ctrl+shift+Tab", "opt+UpArrow", "opt+DownArrow",
+    "cmd+O", "cmd+Slash", "cmd+Zero", "cmd+Equal", "shift+cmd+Equal", "cmd+Minus", "cmd+Y", "cmd+Return", "cmd+KeypadEnter", "shift+cmd+Return", "shift+cmd+KeypadEnter",
+    "ctrl+Tab", "ctrl+shift+Tab", "opt+UpArrow", "opt+DownArrow",
     "cmd+One", "cmd+Two", "cmd+Three", "cmd+Four", "cmd+Five", "cmd+Six", "cmd+Seven", "cmd+Eight", "cmd+Nine",
     "opt+cmd+One", "opt+cmd+Two", "opt+cmd+Three", "opt+cmd+Four", "opt+cmd+Five", "opt+cmd+Six", "opt+cmd+Seven", "opt+cmd+Eight", "opt+cmd+Nine", "opt+cmd+Minus",
     "ctrl+One", "ctrl+Two", "ctrl+Three", "ctrl+Four", "ctrl+Five", "ctrl+Six", "ctrl+Seven", "ctrl+Eight", "ctrl+Nine"
