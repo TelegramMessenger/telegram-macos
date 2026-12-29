@@ -128,7 +128,7 @@ struct PeerInfoRowText {
             layers.append(SIMD4(UInt32(max(0, min(length, entry.range.location))), UInt32(max(0, min(length, NSMaxRange(entry.range)))), kind, UInt32(i + 1)))
         }
         var pieces = [UInt32](repeating: 0, count: 1 + (layers.count * 2 + 1) * 8)
-        guard pieces.withUnsafeMutableBufferPointer({ telegram_profile_text_pieces(UInt64(length), layers, layers.count * 16, $0.baseAddress!, $0.count * 4) }) == TELEGRAM_RUST_DONE else { return [] }
+        guard telegram_profile_text_pieces(UInt64(length), layers, layers.count * 16, &pieces, pieces.count * 4) == TELEGRAM_RUST_DONE else { return [] }
         func format(_ key: UInt32) -> LoomCaptionSpans.Format? { key == 0 ? nil : caption.formats[Int(key) - 1].format }
         var result: [PeerInfoTextSegment] = []
         var previous = 0, start = 0, units: [UInt16] = []
