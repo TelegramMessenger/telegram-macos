@@ -359,7 +359,7 @@ public enum AppLibrary {
                 guard case let .known(shown)? = (cached as? CachedUserData)?.personalChannel else { return false }
                 return shown?.peerId == channel?.peerId
             }
-            _ = (saved |> deliverOnMainQueue).startStandalone(next: { $0 ? call.reply(.null) : call.fail("failed") })
+            call.onCancel((saved |> deliverOnMainQueue).start(next: { $0 ? call.reply(.null) : call.fail("failed") }).dispose)
         }
         libraries.implementAction("navigate.back") { _, call in
             guard let view = call.origin as? PlatformHost, let screen = LoomScreenController.owner(of: view) else { return }
