@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import LottiePlayer
 import TelegramContext
 import TelegramTheme
@@ -49,7 +48,7 @@ public final class ReactionsWindowController {
     
     private let parentWindow: HandlerWindow
     private let analyticsScreen: AnalyticsScreen?
-    public init<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, CGRect?)->Void, reactLarge: ((StickerPackItem, CGRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: HandlerWindow? = nil, orderedTags: [RecentReactionItem]? = nil) {
+    public init<Context: AccountContextProtocol>(_ context: Context, peerId: EnginePeer.Id, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, CGRect?)->Void, reactLarge: ((StickerPackItem, CGRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: HandlerWindow? = nil, orderedTags: [RecentReactionItem]? = nil) {
         self.parentWindow = parentWindow ?? context.window
         self.context = context
         self.presentation = presentation

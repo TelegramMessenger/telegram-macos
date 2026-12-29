@@ -2,7 +2,6 @@ import EmojiCatalog
 import InlineStickerLayer
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
@@ -12,9 +11,9 @@ struct EmojiesInstalledView {
     let lists: PickerEmojiData.Lists
 }
 
-typealias EmojiesFileResolver = LoomMediaBatch<ItemCollectionId, MediaId, TelegramMediaFile>
+typealias EmojiesFileResolver = LoomMediaBatch<EngineItemCollectionId, EngineMedia.Id, TelegramMediaFile>
 
-extension LoomMediaBatch where Group == ItemCollectionId, Key == MediaId, Item == TelegramMediaFile {
+extension LoomMediaBatch where Group == EngineItemCollectionId, Key == EngineMedia.Id, Item == TelegramMediaFile {
     func file(for item: EmojiesItem) -> TelegramMediaFile? {
         item.attached?.file._parse() ?? self.item(item.fileId)
     }

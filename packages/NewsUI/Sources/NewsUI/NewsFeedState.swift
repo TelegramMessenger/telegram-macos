@@ -1,6 +1,5 @@
 import Foundation
 import NewsRules
-import Postbox
 import TelegramCore
 import TelegramContext
 
@@ -20,7 +19,7 @@ final class NewsArguments {
     var hideFromForYou: (NewsPost) -> Void = { _ in }
     let open: (NewsPost) -> Void
     let openPeer: (NewsPost) -> Void
-    let removeFromNews: (Peer) -> Void
+    let removeFromNews: (EnginePeer.Id, String) -> Void
     let copyLink: (String) -> Void
     let toggleInterest: (Int32) -> Void
     let performEmptyAction: (NewsEmptyAction) -> Void
@@ -28,7 +27,7 @@ final class NewsArguments {
     let undoFeedback: (NewsPost) -> Void
     let chooseFeedback: (NewsPost, NewsPostFeedbackChoice) -> Void
 
-    init(context: any AccountContextProtocol, open: @escaping (NewsPost) -> Void, openPeer: @escaping (NewsPost) -> Void, removeFromNews: @escaping (Peer) -> Void, copyLink: @escaping (String) -> Void, toggleInterest: @escaping (Int32) -> Void, performEmptyAction: @escaping (NewsEmptyAction) -> Void, swipeAction: @escaping (NewsPost, NewsPostSwipeAction) -> Void, undoFeedback: @escaping (NewsPost) -> Void, chooseFeedback: @escaping (NewsPost, NewsPostFeedbackChoice) -> Void) {
+    init(context: any AccountContextProtocol, open: @escaping (NewsPost) -> Void, openPeer: @escaping (NewsPost) -> Void, removeFromNews: @escaping (EnginePeer.Id, String) -> Void, copyLink: @escaping (String) -> Void, toggleInterest: @escaping (Int32) -> Void, performEmptyAction: @escaping (NewsEmptyAction) -> Void, swipeAction: @escaping (NewsPost, NewsPostSwipeAction) -> Void, undoFeedback: @escaping (NewsPost) -> Void, chooseFeedback: @escaping (NewsPost, NewsPostFeedbackChoice) -> Void) {
         self.context = context
         self.open = open
         self.openPeer = openPeer
@@ -87,21 +86,21 @@ struct NewsState: Equatable {
     var displayMode: NewsDisplayMode = .saved
     var hasReader = false
     var forYouTranslateTo: String?
-    var translating = Set<MessageId>()
+    var translating = Set<EngineMessage.Id>()
     var readerMode: NewsDisplayMode = .expanded
     var rowModes: [Int: [String: NewsDisplayMode]] = [:]
     var modeStage: NewsModeStage?
     var expandedText = Set<String>()
     var searchVisible = false
     var forYou: NewsForYouFeed?
-    var hiddenForYouChannels = Set<PeerId>()
+    var hiddenForYouChannels = Set<EnginePeer.Id>()
     var added: NewsAddedFeed?
     var addedReadMark: EngineFeedPosition?
     var addedReposition = 0
     var interests: EngineInterestCategories?
     var pendingInterests: [Int32]?
     var interestsTouched = false
-    var selectedPostId: MessageId?
+    var selectedPostId: EngineMessage.Id?
     var addedJumping = false
     var reloading: NewsTab?
     var feedback = NewsPostFeedbackState()

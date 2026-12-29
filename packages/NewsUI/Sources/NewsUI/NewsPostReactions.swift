@@ -45,7 +45,7 @@ enum NewsPostStars {
         action == send || action == sheet
     }
 
-    static func perform(_ action: String, context: any AccountContextProtocol, messageId: MessageId, sent: @escaping () -> Void) {
+    static func perform(_ action: String, context: any AccountContextProtocol, messageId: EngineMessage.Id, sent: @escaping () -> Void) {
         if action == sheet {
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { message in
                 guard let message else { return }
@@ -58,7 +58,7 @@ enum NewsPostStars {
     }
 }
 
-private func sendNewsStarsReaction(context: any AccountContextProtocol, messageId: MessageId, sent: @escaping () -> Void) {
+private func sendNewsStarsReaction(context: any AccountContextProtocol, messageId: EngineMessage.Id, sent: @escaping () -> Void) {
     let stars: (EngineMessage?) -> Int32 = { message in
         message?._asMessage().effectiveReactions(isTags: false)?.first(where: { $0.value == .stars })?.count ?? 0
     }
@@ -120,7 +120,7 @@ struct NewsPostReactionsLayout: Equatable {
             case let .builtin(emoji):
                 return .builtin(emoji)
             case let .custom(fileId):
-                let file = message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+                let file = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
                 return .custom(fileId: fileId, file: file)
             case .stars:
                 return nil
@@ -132,8 +132,8 @@ struct NewsPostReactionsLayout: Equatable {
 final class NewsReactionAccessCache {
     private static var sharedAvailable: [AccountRecordId: AvailableReactions] = [:]
     private(set) static var iconFiles: [Int64: TelegramMediaFile] = [:]
-    private var allowed: [PeerId: PeerAllowedReactions] = [:]
-    private var pending = Set<PeerId>()
+    private var allowed: [EnginePeer.Id: PeerAllowedReactions] = [:]
+    private var pending = Set<EnginePeer.Id>()
     private var available: AvailableReactions?
     private var loadingAvailable = false
     private let disposables = DisposableSet()
@@ -143,7 +143,7 @@ final class NewsReactionAccessCache {
         disposables.dispose()
     }
 
-    func canReact(engine: TelegramEngine, peerId: PeerId) -> Bool {
+    func canReact(engine: TelegramEngine, peerId: EnginePeer.Id) -> Bool {
         loadAvailable(engine)
         if let value = allowed[peerId] {
             if case .empty = value { return false }
@@ -162,7 +162,7 @@ final class NewsReactionAccessCache {
     private var customFiles: [Int64: TelegramMediaFile] = [:]
     private var resolving = Set<Int64>()
     private var queuedCustom = Set<Int64>()
-    private var fetchedIcons = Set<MediaId>()
+    private var fetchedIcons = Set<EngineMedia.Id>()
 
     func iconFile(_ reaction: MessageReaction.Reaction, message: Message, engine: TelegramEngine) -> TelegramMediaFile? {
         let file: TelegramMediaFile?
@@ -173,7 +173,7 @@ final class NewsReactionAccessCache {
             if let known = customFiles[fileId] ?? NewsReactionAccessCache.iconFiles[fileId] {
                 customFiles[fileId] = known
                 file = known
-            } else if let attached = message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile {
+            } else if let attached = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile {
                 customFiles[fileId] = attached
                 file = attached
             } else {
@@ -216,7 +216,7 @@ final class NewsReactionAccessCache {
         disposables.add(fetchedMediaResource(mediaBox: engine.account.postbox.mediaBox, userLocation: .other, userContentType: .sticker, reference: reference).startStrict())
     }
 
-    func contextReactions(message: Message, peerId: PeerId) -> [ContextReaction] {
+    func contextReactions(message: Message, peerId: EnginePeer.Id) -> [ContextReaction] {
         guard let available, let allowed = allowed[peerId] else { return [] }
         let selected = Set((message.effectiveReactions(isTags: false) ?? []).filter(\.isSelected).map(\.value))
         let enabled = available.reactions.filter(\.isEnabled)

@@ -72,7 +72,7 @@ enum PickerEmojiData {
         return result
     }
 
-    static func contents(_ transaction: Transaction, _ id: ItemCollectionId, _ minimum: Int) -> [StickerPackItem] {
+    static func contents(_ transaction: Transaction, _ id: EngineItemCollectionId, _ minimum: Int) -> [StickerPackItem] {
         let top = transaction.getOrderedItemListItem(
             collectionId: Namespaces.OrderedItemList.CloudFeaturedEmojiPacks,
             itemId: FeaturedStickerPackItemId(id.id).rawValue
@@ -87,7 +87,7 @@ enum PickerEmojiData {
         }
     }
 
-    static func groupPack(_ engine: TelegramEngine, peerId: PeerId) -> Signal<Group?, NoError> {
+    static func groupPack(_ engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<Group?, NoError> {
         engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.EmojiPack(id: peerId))
         |> mapToSignal { info -> Signal<Group?, NoError> in
             guard let info else { return .single(nil) }
@@ -107,10 +107,10 @@ enum PickerEmojiData {
         engine.resources.data(resource: EngineMediaResource(file.resource)) |> map { $0.read() }
     }
 
-    static func loadFiles(_ postbox: Postbox) -> ([ItemCollectionId: Set<MediaId>], @escaping ([MediaId: TelegramMediaFile]) -> Void) -> () -> Void {
+    static func loadFiles(_ postbox: Postbox) -> ([EngineItemCollectionId: Set<EngineMedia.Id>], @escaping ([EngineMedia.Id: TelegramMediaFile]) -> Void) -> () -> Void {
         { requests, receive in
-            (postbox.transaction { transaction -> [MediaId: TelegramMediaFile] in
-                var result: [MediaId: TelegramMediaFile] = [:]
+            (postbox.transaction { transaction -> [EngineMedia.Id: TelegramMediaFile] in
+                var result: [EngineMedia.Id: TelegramMediaFile] = [:]
                 for (collection, keys) in requests {
                     var remaining = keys
                     for case let item as StickerPackItem in transaction.getItemCollectionItems(collectionId: collection) {
@@ -123,11 +123,11 @@ enum PickerEmojiData {
         }
     }
 
-    typealias CachedPack = (hash: Int32, first: MediaId?, count: Int, limit: Int, filtered: Bool, items: [StickerPackItem])
+    typealias CachedPack = (hash: Int32, first: EngineMedia.Id?, count: Int, limit: Int, filtered: Bool, items: [StickerPackItem])
 
     static func observeCollections(
         _ postbox: Postbox,
-        cache: Atomic<[ItemCollectionId: CachedPack]>,
+        cache: Atomic<[EngineItemCollectionId: CachedPack]>,
         names: [String],
         limit: Int?,
         templates: Bool
@@ -145,7 +145,7 @@ enum PickerEmojiData {
             return postbox.transaction { transaction -> ([Pack], Lists) in
                 var page = packs
                 _ = cache.modify { previous in
-                    var next: [ItemCollectionId: CachedPack] = [:]
+                    var next: [EngineItemCollectionId: CachedPack] = [:]
                     for index in page.indices where remaining > 0 {
                         let (info, first, count, _) = page[index]
                         let id = info.id, firstId = first?.file.fileId

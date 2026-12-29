@@ -4,13 +4,12 @@ import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import TelegramCore
 import XCTest
 @testable import NewsUI
 
 final class NewsTelemetryTests: XCTestCase {
-    private func message(_ id: Int32, channel: Int64 = 77) -> MessageId { MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(channel)), namespace: Namespaces.Message.Cloud, id: id) }
+    private func message(_ id: Int32, channel: Int64 = 77) -> EngineMessage.Id { EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(channel)), namespace: Namespaces.Message.Cloud, id: id) }
 
     func testTheFeedIsCutAtItsTopCornersOnlyWhereThePageDoesNotFillTheScreen() throws {
         for fillsScreen in [true, false] {
