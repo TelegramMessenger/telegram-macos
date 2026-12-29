@@ -448,6 +448,8 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
         XCTAssertEqual(source.sampleRate(of: outputID), 48_000)
         XCTAssertEqual(source.endpointsForCalls(.render).preferredID, outputID)
 
+        registry.setBinary(formatBlob, for: formatProperty, at: formatPath)
+        XCTAssertEqual(source.sampleRate(of: outputID), 48_000)
         registry.setBinary(Data(count: 15), for: formatProperty, at: formatPath)
         XCTAssertNil(source.sampleRate(of: outputID))
         registry.setBinary(Data(repeating: 0, count: 24), for: formatProperty, at: formatPath)
@@ -455,6 +457,14 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
         registry.setBinary(makeFormatBlob(sampleRate: 100), for: formatProperty, at: formatPath)
         XCTAssertNil(source.sampleRate(of: outputID))
         XCTAssertNil(source.sampleRate(of: "invalid"))
+        XCTAssertNil(WindowsRegistryCaptureSource.normalizedGUID("invalid"))
+        registry.setBinary(Data(), for: "Role:0", at: validPath)
+        XCTAssertNil(source.endpointsForCalls(.render).preferredID)
+        for (name, adapter) in [("Minifuse 2", "Minifuse 2"), ("Straße", "STRASSE"), ("Café", "Cafe\u{301}")] {
+            registry.setString(name, for: descProperty, at: formatPath)
+            registry.setString(adapter, for: adapterProperty, at: formatPath)
+            XCTAssertEqual(source.audioEndpoints(.render).first { $0.id == outputID }?.name, name)
+        }
     }
 
     func testRustCaptureDecodersRejectTruncatedAndInvalidPackets() {

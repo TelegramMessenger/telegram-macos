@@ -65,29 +65,20 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
     }
 
     public func cameras() -> [WindowsCamera] {
-        rustCameras()
-    }
-
-    private func rustCameras() -> [WindowsCamera] {
-        var physical: [(key: String, instance: String?, references: [(linked: Bool, friendly: String?, parameter: String?)], friendly: String?, instanceName: String?, instanceDescription: String?)] = []
+        var physical: [(key: String, instance: String?, referenceName: String?, parameterName: String?, friendly: String?, instanceName: String?, instanceDescription: String?)] = []
         for classPath in [Self.videoCameraClass, Self.videoClass] {
             for deviceKey in registry.subkeyNames(at: classPath).sorted() {
                 let devicePath = classPath + #"\"# + deviceKey
-                let refKeys = registry.subkeyNames(at: devicePath).sorted()
-                let references = refKeys.map { ref in
-                    let refPath = devicePath + #"\"# + ref
-                    return (
-                        linked: registry.dwordValue("Linked", at: refPath + #"\Control"#) == 1,
-                        friendly: registry.stringValue("FriendlyName", at: refPath),
-                        parameter: registry.stringValue("FriendlyName", at: refPath + #"\Device Parameters"#)
-                    )
-                }
-                guard references.contains(where: { $0.linked }) else { continue }
+                guard let ref = registry.subkeyNames(at: devicePath).sorted().first(where: {
+                    registry.dwordValue("Linked", at: devicePath + #"\"# + $0 + #"\Control"#) == 1
+                }) else { continue }
+                let refPath = devicePath + #"\"# + ref
                 let instance = Self.cleanText(registry.stringValue("DeviceInstance", at: devicePath))
                 physical.append((
                     key: deviceKey,
                     instance: instance,
-                    references: references,
+                    referenceName: registry.stringValue("FriendlyName", at: refPath),
+                    parameterName: registry.stringValue("FriendlyName", at: refPath + #"\Device Parameters"#),
                     friendly: registry.stringValue("FriendlyName", at: devicePath),
                     instanceName: instance.flatMap { registry.stringValue("FriendlyName", at: Self.enumRoot + #"\"# + $0) },
                     instanceDescription: instance.flatMap { registry.stringValue("DeviceDesc", at: Self.enumRoot + #"\"# + $0) }
@@ -103,21 +94,17 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
             virtual.append((key: instanceKey, friendly: name, path: Self.cleanText(registry.stringValue("DevicePath", at: path))))
         }
         var input: [UInt8] = [1]
-        RustWindowsCapture.append(&input, UInt32(physical.count))
+        input.append(littleEndian: UInt32(physical.count))
         for row in physical {
             RustWindowsCapture.append(&input, row.key)
             RustWindowsCapture.appendOptional(&input, row.instance)
-            RustWindowsCapture.append(&input, UInt32(row.references.count))
-            for reference in row.references {
-                input.append(reference.linked ? 1 : 0)
-                RustWindowsCapture.appendOptional(&input, reference.friendly)
-                RustWindowsCapture.appendOptional(&input, reference.parameter)
-            }
+            RustWindowsCapture.appendOptional(&input, row.referenceName)
+            RustWindowsCapture.appendOptional(&input, row.parameterName)
             RustWindowsCapture.appendOptional(&input, row.friendly)
             RustWindowsCapture.appendOptional(&input, row.instanceName)
             RustWindowsCapture.appendOptional(&input, row.instanceDescription)
         }
-        RustWindowsCapture.append(&input, UInt32(virtual.count))
+        input.append(littleEndian: UInt32(virtual.count))
         for row in virtual {
             RustWindowsCapture.append(&input, row.key)
             RustWindowsCapture.appendOptional(&input, row.friendly)
@@ -166,13 +153,13 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
         let communications = resolvingPreferred ? registry.defaultCommunicationsID(capture: capture) : nil
         var input: [UInt8] = [1, capture ? 1 : 0]
         RustWindowsCapture.appendOptional(&input, communications)
-        RustWindowsCapture.appendOptional(&input, resolvingPreferred ? registry.defaultWaveName(capture: capture) : nil)
+        RustWindowsCapture.appendOptional(&input, resolvingPreferred && communications == nil ? registry.defaultWaveName(capture: capture) : nil)
         let keys = registry.subkeyNames(at: root).sorted()
-        RustWindowsCapture.append(&input, UInt32(keys.count))
+        input.append(littleEndian: UInt32(keys.count))
         for key in keys {
             let path = root + #"\"# + key
             RustWindowsCapture.append(&input, key)
-            RustWindowsCapture.append(&input, registry.dwordValue("DeviceState", at: path) ?? 0)
+            input.append(littleEndian: registry.dwordValue("DeviceState", at: path) ?? 0)
             let props = path + #"\Properties"#
             RustWindowsCapture.appendOptional(&input, registry.stringValue(Self.friendlyNameProperty, at: props))
             RustWindowsCapture.appendOptional(&input, registry.stringValue(Self.deviceDescProperty, at: props))
@@ -181,7 +168,7 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
                 RustWindowsCapture.appendBlob(&input, registry.binaryValue(name, at: path))
             }
             for name in ["Level:0", "Level:1", "Level:2"] {
-                RustWindowsCapture.append(&input, registry.dwordValue(name, at: path) ?? 0)
+                input.append(littleEndian: registry.dwordValue(name, at: path) ?? 0)
             }
         }
         guard let answer = telegram_windows_capture_audio(0, input, input.count).bytes,
@@ -200,10 +187,7 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
         } else {
             preferredID = decoded.preferredID
         }
-        return (
-            endpoints,
-            preferredID
-        )
+        return (endpoints, preferredID)
     }
 
     static func cleanText(_ raw: String?) -> String? {
@@ -236,35 +220,20 @@ enum RustWindowsCapture {
         let preferredID: String?
     }
 
-    static func append(_ output: inout [UInt8], _ value: UInt32) {
-        output.append(UInt8(truncatingIfNeeded: value))
-        output.append(UInt8(truncatingIfNeeded: value >> 8))
-        output.append(UInt8(truncatingIfNeeded: value >> 16))
-        output.append(UInt8(truncatingIfNeeded: value >> 24))
-    }
-
     static func append(_ output: inout [UInt8], _ text: String) {
-        let bytes = Array(text.utf8)
-        append(&output, UInt32(bytes.count))
-        output.append(contentsOf: bytes)
+        output.append(littleEndian: UInt32(text.utf8.count))
+        output.append(contentsOf: text.utf8)
     }
 
     static func appendOptional(_ output: inout [UInt8], _ text: String?) {
-        guard let text else {
-            output.append(0)
-            return
-        }
+        guard let text else { return output.append(0) }
         output.append(1)
         append(&output, text)
     }
 
     static func appendBlob(_ output: inout [UInt8], _ data: Data?) {
-        guard let data else {
-            append(&output, UInt32(0))
-            return
-        }
-        append(&output, UInt32(data.count))
-        output.append(contentsOf: data)
+        output.append(littleEndian: UInt32(data?.count ?? 0))
+        if let data { output.append(contentsOf: data) }
     }
 
     static func devices(_ data: [UInt8]) -> Devices? {

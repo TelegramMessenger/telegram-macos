@@ -16,6 +16,24 @@ pub struct Device {
     pub name: String,
 }
 
+fn fold_case(text: &str) -> String {
+    let mut folded = String::new();
+    for character in text.chars() {
+        match character {
+            'ı' => folded.push(character),
+            'ẞ' => folded.push_str("ss"),
+            _ => folded.extend(character.to_uppercase().flat_map(char::to_lowercase)),
+        }
+    }
+    telegram_characters::composed(&folded).into_owned()
+}
+
+pub fn contains_ignoring_case(text: &str, needle: &str) -> bool {
+    let text = fold_case(text);
+    let needle = fold_case(needle);
+    text.contains(needle.as_str())
+}
+
 fn trim(text: &str) -> &str {
     text.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}')
 }

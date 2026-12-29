@@ -1,7 +1,7 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use telegram_windows_capture_devices::{
     AudioDevice, AudioFlow, DirectShow, PhysicalCamera, Reference, cameras_split,
-    endpoints_for_calls, sample_rate as parse_sample_rate,
+    contains_ignoring_case, endpoints_for_calls, sample_rate as parse_sample_rate,
 };
 
 const VERSION: u8 = 1;
@@ -81,23 +81,6 @@ fn write_devices(
     write_device_list(output, devices)
 }
 
-fn fold_case(text: &str) -> String {
-    let mut folded = String::new();
-    for character in text.chars() {
-        match character {
-            'ß' | 'ẞ' => folded.push_str("ss"),
-            _ => folded.extend(character.to_lowercase()),
-        }
-    }
-    folded
-}
-
-fn contains_ignoring_case(text: &str, needle: &str) -> bool {
-    let text = fold_case(text);
-    let needle = fold_case(needle);
-    text.contains(needle.as_str())
-}
-
 pub fn audio(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let (&version, input) = input.split_first()?;
@@ -114,7 +97,7 @@ pub fn audio(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         let communications = read_optional_text(input, &mut at)?;
         let wave = read_optional_text(input, &mut at)?;
         let count = usize::try_from(read_u32(input, &mut at)?).ok()?;
-        let mut rows = Vec::with_capacity(count);
+        let mut rows = Vec::new();
         for _ in 0..count {
             let key = read_text(input, &mut at)?;
             let state = read_u32(input, &mut at)?;
@@ -149,7 +132,7 @@ pub fn audio(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             &rows,
             communications,
             wave,
-            |left, right| fold_case(left).cmp(&fold_case(right)),
+            str::cmp,
             contains_ignoring_case,
         );
         let preferred = result
@@ -174,23 +157,15 @@ pub fn cameras(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         let mut at = 0;
         let physical_count = usize::try_from(read_u32(input, &mut at)?).ok()?;
-        let mut physical_storage = Vec::with_capacity(physical_count);
+        let mut physical_storage = Vec::new();
         for _ in 0..physical_count {
             let key = read_text(input, &mut at)?;
             let instance = read_optional_text(input, &mut at)?;
-            let references_count = usize::try_from(read_u32(input, &mut at)?).ok()?;
-            let mut references = Vec::with_capacity(references_count);
-            for _ in 0..references_count {
-                let linked = *input.get(at)? != 0;
-                at += 1;
-                let friendly_name = read_optional_text(input, &mut at)?;
-                let parameter_name = read_optional_text(input, &mut at)?;
-                references.push(Reference {
-                    linked,
-                    friendly_name,
-                    parameter_name,
-                });
-            }
+            let references = [Reference {
+                linked: true,
+                friendly_name: read_optional_text(input, &mut at)?,
+                parameter_name: read_optional_text(input, &mut at)?,
+            }];
             let friendly_name = read_optional_text(input, &mut at)?;
             let instance_name = read_optional_text(input, &mut at)?;
             let instance_description = read_optional_text(input, &mut at)?;
@@ -204,7 +179,7 @@ pub fn cameras(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             ));
         }
         let virtual_count = usize::try_from(read_u32(input, &mut at)?).ok()?;
-        let mut virtual_storage = Vec::with_capacity(virtual_count);
+        let mut virtual_storage = Vec::new();
         for _ in 0..virtual_count {
             let key = read_text(input, &mut at)?;
             let friendly_name = read_optional_text(input, &mut at)?;
@@ -272,5 +247,8 @@ mod tests {
     fn case_insensitive_device_name_matching_expands_sharp_s() {
         assert!(contains_ignoring_case("Straße", "STRASSE"));
         assert!(contains_ignoring_case("STRASSE", "Straße"));
+        assert!(contains_ignoring_case("Cafe\u{301}", "CAFÉ"));
+        assert!(contains_ignoring_case("Φως", "ΦΩΣ"));
+        assert!(!contains_ignoring_case("Mic", "Mıc"));
     }
 }
