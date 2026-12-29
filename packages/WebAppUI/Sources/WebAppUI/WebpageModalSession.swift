@@ -175,7 +175,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private var keepAliveDisposable: Disposable?
     private var biometryDisposable: Disposable?
     private let appearanceDisposable = MetaDisposable()
-    private let backDisposable = MetaDisposable()
+    private let backDisposable = MetaDisposable(), attachMenuLookup = MetaDisposable()
 
     private var biometryState: TelegramBotBiometricsState? = TelegramBotBiometricsState.create()
     private let biometryOperation = WebAppBiometricOperation()
@@ -268,8 +268,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             case "reload": reloadPage()
             case "openSettings": settingsPressed()
             case "inviteToBot": inviteToBot()
-            case "installBot": setInAttachMenu(true)
-            case "removeBot": setInAttachMenu(false)
+            case "installBot": installInAttachMenu()
+            case "removeBot": if let bot { changeAttachMenu(install: false, context.engine.messages.removeBotFromAttachMenu(botId: bot.id) |> castError(AddBotToAttachMenuError.self)) }
             case "showDownload": showDownloadedFile()
             case "close": command.count > 1 && command[1].isTruthy ? closeAnyway() : close()
             default: break
@@ -641,7 +641,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 _ = (services.attached(botId) |> deliverOnMainQueue).start(next: { [weak self] activated in
                     guard let self else { return }
                     let fillData = (isAttachMenu || activated || isWhiteListed) && self.userGesture.consumeIfRecent(now: ProcessInfo.processInfo.systemUptime)
-                    self.sendClipboardTextEvent(requestId: requestId, fillData: fillData)
+                    let text = fillData ? (Platform.current.pasteboard.string(forType: .string) ?? "") : nil
+                    self.sendEvent(MiniAppEventReply.clipboardTextReceived(requestId: requestId, text: text))
                 })
             }
         case "web_app_ready":
@@ -877,90 +878,60 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         sendEvent(MiniAppEventReply.storageFailed(kind: kind, requestId: requestId, error: error))
     }
 
+    private func runStorage<T>(_ kind: MiniAppStorageKind, requestId: String, _ signal: Signal<T, MiniAppStorageFailure>, next: @escaping (T) -> Void = { _ in }, completed: @escaping () -> Void = {}) {
+        _ = (signal |> deliverOnMainQueue).start(next: next, error: { [weak self] in self?.sendStorageFailure(kind, requestId: requestId, error: $0) }, completed: completed)
+    }
+
     private func saveStorageValue(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String, key: String, value: String?) {
-        let signal: Signal<Never, MiniAppStorageFailure> = switch kind {
-        case .device:
-            services.write(botId, key, value) |> mapError { if case .quotaExceeded = $0 { return .quota }; return .unknown }
-        case .secure:
-            WebAppSecureStorage.setValue(account: .init(context), botId: botId, key: key, value: value) |> mapError(Self.storageFailure)
-        }
-        _ = (signal |> deliverOnMainQueue).start(error: { [weak self] in
-            self?.sendStorageFailure(kind, requestId: requestId, error: $0)
-        }, completed: { [weak self] in
-            self?.sendEvent(MiniAppEventReply.storageKeySaved(kind: kind, requestId: requestId))
-        })
+        runStorage(kind, requestId: requestId, kind == .device
+            ? services.write(botId, key, value) |> mapError { if case .quotaExceeded = $0 { .quota } else { .unknown } }
+            : WebAppSecureStorage.setValue(account: .init(context), botId: botId, key: key, value: value) |> mapError(Self.storageFailure), completed: { [weak self] in
+                self?.sendEvent(MiniAppEventReply.storageKeySaved(kind: kind, requestId: requestId))
+            })
     }
 
     private func getStorageValue(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String, key: String) {
-        let next: (String?) -> Void = { [weak self] value in
-            self?.sendEvent(MiniAppEventReply.storageKeyReceived(kind: kind, requestId: requestId, value: value))
+        let stored = kind == .device ? services.read(botId, key) |> castError(WebAppSecureStorage.Error.self) : WebAppSecureStorage.getValue(account: .init(context), botId: botId, key: key)
+        let value = stored |> map { ($0, false) } |> `catch` { error -> Signal<(String?, Bool), MiniAppStorageFailure> in
+            if case .canRestore = error { .single((nil, true)) } else { .fail(Self.storageFailure(error)) }
         }
-        switch kind {
-        case .device:
-            _ = (services.read(botId, key) |> deliverOnMainQueue).start(next: next)
-        case .secure:
-            _ = (WebAppSecureStorage.getValue(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: next, error: { [weak self] error in
-                if case .canRestore = error {
-                    self?.sendEvent(MiniAppEventReply.storageKeyReceived(kind: kind, requestId: requestId, value: nil, canRestore: true))
-                } else {
-                    self?.sendStorageFailure(kind, requestId: requestId, error: Self.storageFailure(error))
-                }
-            })
-        }
+        runStorage(kind, requestId: requestId, value, next: { [weak self] value, canRestore in
+            self?.sendEvent(MiniAppEventReply.storageKeyReceived(kind: kind, requestId: requestId, value: value, canRestore: canRestore))
+        })
     }
 
     private func restoreStorageValue(botId: EnginePeer.Id, requestId: String, key: String) {
-        _ = (WebAppSecureStorage.checkRestoreAvailability(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] storedKeys in
-            guard let self else { return }
+        runStorage(.secure, requestId: requestId, WebAppSecureStorage.checkRestoreAvailability(account: .init(context), botId: botId, key: key) |> mapError(Self.storageFailure), next: { [weak self] storedKeys in
             if storedKeys.isEmpty {
-                self.sendStorageFailure(.secure, requestId: requestId, error: .restoreUnavailable)
+                self?.sendStorageFailure(.secure, requestId: requestId, error: .restoreUnavailable)
             } else {
-                self.openSecureBotStorageTransfer(requestId: requestId, key: key, storedKeys: storedKeys)
+                self?.openSecureBotStorageTransfer(requestId: requestId, key: key, storedKeys: storedKeys)
             }
-        }, error: { [weak self] error in
-            self?.sendStorageFailure(.secure, requestId: requestId, error: Self.storageFailure(error))
         })
     }
 
     private func clearStorage(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String) {
-        let completed: () -> Void = { [weak self] in self?.sendEvent(MiniAppEventReply.storageCleared(kind: kind, requestId: requestId)) }
-        switch kind {
-        case .device:
-            _ = (services.clear(botId) |> deliverOnMainQueue).start(completed: completed)
-        case .secure:
-            _ = (WebAppSecureStorage.clearStorage(account: .init(context), botId: botId) |> deliverOnMainQueue).start(error: { [weak self] in
-                self?.sendStorageFailure(kind, requestId: requestId, error: Self.storageFailure($0))
-            }, completed: completed)
-        }
-    }
-
-    private func sendClipboardTextEvent(requestId: String, fillData: Bool) {
-        let text = fillData ? (Platform.current.pasteboard.string(forType: .string) ?? "") : nil
-        sendEvent(MiniAppEventReply.clipboardTextReceived(requestId: requestId, text: text))
+        runStorage(kind, requestId: requestId, kind == .device
+            ? services.clear(botId) |> mapError { _ in .unknown }
+            : WebAppSecureStorage.clearStorage(account: .init(context), botId: botId) |> mapError(Self.storageFailure), completed: { [weak self] in
+                self?.sendEvent(MiniAppEventReply.storageCleared(kind: kind, requestId: requestId))
+            })
     }
 
     private func openSecureBotStorageTransfer(requestId: String, key: String, storedKeys: [WebAppSecureStorage.ExistingKey]) {
         guard let window, let bot else { return }
         let botId = bot.id
-        let completion: (String?) -> Void = { [weak self] uuid in
-            guard let self, self.canSendSensitiveResponse else { return }
-            guard let uuid else {
-                self.sendStorageFailure(.secure, requestId: requestId, error: .restoreCancelled)
-                return
-            }
-            _ = (WebAppSecureStorage.transferAllValues(account: .init(self.context), fromUuid: uuid, botId: botId) |> deliverOnMainQueue).start(error: { [weak self] _ in
-                self?.sendStorageFailure(.secure, requestId: requestId, error: .unknown)
-            }, completed: { [weak self] in
-                guard let self else { return }
-                _ = (WebAppSecureStorage.getValue(account: .init(self.context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] value in
-                    self?.sendEvent(MiniAppEventReply.storageKeyRestored(requestId: requestId, value: value))
-                    self?.notice("dataTransferred")
-                }, error: { [weak self] _ in
-                    self?.sendStorageFailure(.secure, requestId: requestId, error: .unknown)
-                })
+        let result = PlatformReply<String?>(fallback: nil) { [weak self] uuid in
+            guard let self, canSendSensitiveResponse else { return }
+            guard let uuid else { return sendStorageFailure(.secure, requestId: requestId, error: .restoreCancelled) }
+            let account = WebAppSecureStorage.Account(context)
+            let restored = WebAppSecureStorage.transferAllValues(account: account, fromUuid: uuid, botId: botId) |> map { _ -> String? in }
+                |> then(WebAppSecureStorage.getValue(account: account, botId: botId, key: key)) |> mapError { _ in MiniAppStorageFailure.unknown }
+            runStorage(.secure, requestId: requestId, restored, next: { [weak self] value in
+                self?.sendEvent(MiniAppEventReply.storageKeyRestored(requestId: requestId, value: value))
+                self?.notice("dataTransferred")
             })
         }
-        let result = PlatformReply(fallback: nil, completion)
         LoomScreens.present("webapp.transferdata", context: context, state: ["model": .record([
             "bot": WebAppLoomPeer.model(bot), "botId": .string(String(bot.id.toInt64())),
             "accounts": .list(storedKeys.map { .record(["name": .string($0.accountName), "timestamp": .int(Int($0.timestamp))]) })
@@ -1256,7 +1227,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             if let title = button.title { fields["title"] = .string(title) }
             return .record(fields)
         }
-        let result = PlatformReply<String?>(fallback: nil) { [weak self] in self?.popupDidClose($0) }
+        let result = PlatformReply<String?>(fallback: nil) { [weak self] in self?.sendEvent(MiniAppEventReply.popupClosed(buttonId: $0)) }
         if let controller = LoomScreens.modal("webapp.popup", context: context, state: [
             "title": .string(popup.title),
             "popup": .record(["message": .string(popup.message), "buttons": .list(entries)]),
@@ -1267,7 +1238,6 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private func popupDidClose(_ id: String?) { sendEvent(MiniAppEventReply.popupClosed(buttonId: id)) }
     private func sendEvent(_ event: MiniAppAnswer.Event) { sendEvent(name: event.name, data: event.data) }
 
     func sendEvent(name: String, data: String?) {
@@ -1297,14 +1267,18 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)
     }
 
-    private func setInAttachMenu(_ install: Bool) {
-        guard let bot = requestData?.bot, attachMenu.start(install: install) else { return }
-        let context = self.context
-        let request: Signal<Bool, AddBotToAttachMenuError> = install
-            ? installAttachMenuBot(context: context, peer: bot._asPeer(), analyticsContext: analyticsContext)
-            : context.engine.messages.removeBotFromAttachMenu(botId: bot.id) |> castError(AddBotToAttachMenuError.self)
+    private func installInAttachMenu() {
+        guard attachMenu.item == "install", let bot else { return }
+        attachMenuLookup.set((analyticsContext.preservingPresentation(context.engine.messages.getAttachMenuBot(botId: bot.id)) |> then(.fail(.generic)) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] found in
+            guard let self else { return }
+            confirmWebBot(found, joins: true, context: context, analyticsContext: analyticsContext) { self.changeAttachMenu(install: true, $0) }
+        }, error: { [weak self, context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: self?.window ?? context.hostWindow) }))
+    }
+
+    private func changeAttachMenu(install: Bool, _ request: Signal<Bool, AddBotToAttachMenuError>) {
+        guard let bot, attachMenu.start(install: install) else { return }
         var accepted = false
-        let finish: () -> Void = { [weak self] in
+        let finish: () -> Void = { [weak self, context] in
             self?.attachMenu.finish(install: install, accepted: accepted)
             let success = install ? L.webApp.attachSuccess(bot.displayTitle) : L.webApp.attachRemoveSuccess(bot.displayTitle)
             LoomAppUI.toast(accepted ? success : L.unscoped.unknownError, for: self?.window ?? context.hostWindow)
@@ -1341,6 +1315,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     func cancelPendingPageActions() {
         browser.dropWaiting()
+        attachMenuLookup.set(nil)
         biometryOperation.cancel()
         userGesture.reset()
         locationAction.reset()
