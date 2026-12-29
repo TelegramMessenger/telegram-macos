@@ -9,7 +9,7 @@ import UITestSupport
 import XCTest
 
 final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
-    var offline: Account!, premium = false, audio: APController?, endedAudio = 0
+    var offline: Account!, manager: AccountManager<TelegramAccountManagerTypes>!, premium = false, audio: APController?, endedAudio = 0
     private lazy var testEngine = TelegramEngine(account: offline)
     private lazy var stars = testEngine.payments.peerStarsContext()
     private lazy var testWindow = FeatureTestWindow(CGSize(width: 400, height: 300))
@@ -17,6 +17,7 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     override var sharedContext: FeatureTestAccountContext { self }
     override var hostWindow: PlatformWindow { testWindow }
     override var account: Account { offline }
+    override var accountManager: AccountManager<TelegramAccountManagerTypes> { manager }
     override var engine: TelegramEngine { testEngine }
     override var bindings: AccountContextBindings { AccountContextBindings(rootNavigation: { [navigation] in navigation }) }
     override var starsContext: StarsContext { stars }
@@ -45,9 +46,10 @@ class OfflinePageTestCase: FeaturePageTestCase {
     }
 
     func open(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
-        context.offline = try OfflineAccount.open(at: root.path, server: server) { transaction in
+        let opened = try OfflineAccount.open(at: root.path, server: server) { transaction in
             if !peers.isEmpty { transaction.updatePeersInternal(peers) { $1 } }
-        }.account
+        }
+        (context.offline, context.manager) = (opened.account, opened.manager)
     }
 
     func wait(line: UInt = #line, until isDone: () -> Bool) throws {
