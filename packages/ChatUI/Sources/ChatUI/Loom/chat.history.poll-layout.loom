@@ -4,10 +4,19 @@ func pollWidths(f) {
     let textWidth = width - m.pollContentInset
     let optionReserve = m.pollAnswerLeading + (f.media ? m.pollMediaReserve : m.pollAnswerTrailing)
     return ["width": width, "text": textWidth, "header": textWidth - (f.solution ? 10 : 0),
-            "media": width - 2 * m.pollContentInset, "option": width - optionReserve,
+            "media": width - 2 * m.pollContentInset, "option": width - optionReserve, "hasMedia": f.media,
             "reserve": optionReserve, "left": m.pollAnswerLeading,
             "padding": f.media ? m.pollMediaPadding : m.pollAnswerPadding,
             "minimum": f.media ? m.pollMediaMinimum : m.pollAnswerMinimum]
+}
+
+func pollVotesWidth(f) = (f.voters > 0 ? f.voters * f.m.pollVoterStep + 6 : 0) + f.count
+
+func pollNameWidth(f) {
+    let right = f.widths.width - f.inset - (f.widths.hasMedia ? f.media : 0)
+    let votes = pollVotesWidth(f)
+    let free = right - f.widths.left - votes - 4
+    return votes == 0 ? f.widths.option : min(f.widths.option, max(free, f.widths.option / 3))
 }
 
 func pollAnswerSize(f) = ["w": f.width + f.metrics.reserve, "h": max(f.height + f.metrics.padding, f.metrics.minimum)]
