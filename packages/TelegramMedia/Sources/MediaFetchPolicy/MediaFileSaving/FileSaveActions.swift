@@ -174,7 +174,7 @@ public struct MediaExport {
 
 public func downloadToShow(_ file: TelegramMediaFile, from message: Message, context: any AccountContextProtocol, in window: @escaping () -> PlatformWindow?,
                            _ notice: @escaping (_ window: PlatformWindow, _ isLocal: Bool, _ show: @escaping () -> Void) -> Void) {
-    let status = chatMessageFileStatus(context: context, message: message, file: file) |> take(1) |> deliverOnMainQueue
+    let status = chatMessageFileStatus(context: context, messageId: message.id, file: file) |> take(1) |> deliverOnMainQueue
     _ = status.startStandalone(next: { status in
         guard let window = window() else { return }
         guard status != .Local else { return notice(window, true) { showInFinder(file, account: context.account) } }

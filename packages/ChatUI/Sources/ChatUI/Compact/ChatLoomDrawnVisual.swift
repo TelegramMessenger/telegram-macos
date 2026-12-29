@@ -332,7 +332,7 @@ struct ChatLoomVisualBubble {
         } else if let file = media as? TelegramMediaFile {
             let streams = file.isStreamable && parent.id.peerId.namespace != Namespaces.Peer.SecretChat
             if unsent {
-                base = combineLatest(chatMessageFileStatus(context: context, message: parent, file: file),
+                base = combineLatest(chatMessageFileStatus(context: context, messageId: parent.id, file: file),
                                      account.pendingMessageManager.pendingMessageStatus(parent.id))
                     |> map { status, pending -> Status in
                         if let pending = pending.0 {
@@ -344,7 +344,7 @@ struct ChatLoomVisualBubble {
             } else if file.resource is LocalFileVideoMediaResource {
                 base = .single(Status(.Local))
             } else {
-                base = chatMessageFileStatus(context: context, message: parent, file: file)
+                base = chatMessageFileStatus(context: context, messageId: parent.id, file: file)
                     |> map { streams ? Status(.Local, $0) : Status($0) }
             }
         } else {
@@ -563,7 +563,7 @@ struct ChatLoomVisualBubble {
             let badge = theme.icons[.livePhotoBadge]
             cell.pin = ChatLoomTextBubble.Check(image: badge, frame: CGRect(origin: CGPoint(x: 8, y: 8), size: badge.backingSize))
             let liveStatus = store.watch("\(identity(parent.id))/live/\(video.fileId.namespace)_\(video.fileId.id)", key: key,
-                                         status: chatMessageFileStatus(context: context, message: parent, file: video) |> map { Status($0) },
+                                         status: chatMessageFileStatus(context: context, messageId: parent.id, file: video) |> map { Status($0) },
                                          fetches: liveFetches(video, parent: parent, parameters: parameters, context: context))
             if case .Local? = liveStatus?.authentic {
                 let source = livePrefix + [store.scope, identity(parent.id), "\(video.fileId.namespace)_\(video.fileId.id)"].joined(separator: "/")
