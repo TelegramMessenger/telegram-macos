@@ -53,6 +53,15 @@ test "a copy button without a text to copy is not made" {
     expectCall("ui.done", args: [["label": "Code", "actionKind": "copyText", "actionText": "1234", "profileId": "", "style": "none"]])
 }
 
+test "copy text preserves a final separator in the unsaved check" {
+    set(actionKind: "copyText", actionText: "Code")
+    handle("appear")
+    set(actionText: "Code ")
+    expect(hasDraft())
+    set(actionText: "Code")
+    expect(!hasDraft())
+}
+
 test "a label over the limit keeps the editor open" {
     set(label: join(range(65), ""))
     handle("actionPicked", args: ["copyText"])
