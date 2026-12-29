@@ -4,3 +4,11 @@ test "Profile rows count in the words the language already has" {
     expect(profileMediaLabel(1, 5, false) == "5 файлов" && profileMediaLabel(4, 5, false) == "5 голосовых сообщений")
     expect(profileMediaLabel(5, 5, false) == "5 GIF" && profileMediaLabel(6, 5, false) == "5 общих групп")
 }
+
+test "Media counts from a thousand on have a separator" {
+    expect(counterText(-1, 23456, false) == replace(l10n("SharedMedia.MediaCount_other", 23456), "23456", formatNumber(23456)))
+    expect(counterText(1, 1234, false) == replace(l10n("SharedMedia.FileCount_other", 1234), "1234", formatNumber(1234)))
+    expect(profileMediaLabel(10, 21022, false) == replace(l10n("Stars.Transfer.Photos_other", 21022), "21022", formatNumber(21022)))
+    expect(profileMediaLabel(4, 1502, false) == replace(l10n("SharedMedia.VoiceCount_other", 1502), "1502", formatNumber(1502)))
+    expect(count(formatNumber(23456)) > 5 && counterText(42, 5, false) == nil && profileMediaLabel(42, 5, false) == nil)
+}
