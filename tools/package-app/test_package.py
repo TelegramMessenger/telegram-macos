@@ -1797,6 +1797,22 @@ int main(int argc, char **argv) {
             package.list_files(self.output)
         self.assertFalse((self.output / package.FILES).exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_uninstall_manifest_is_readable_under_a_restrictive_umask(self):
+        entry = self.installed()
+        manifest = self.output / package.FILES
+        manifest.unlink()
+        previous = os.umask(0o777)
+        try:
+            package.list_files(self.output)
+        finally:
+            os.umask(previous)
+
+        self.assertEqual(stat.S_IMODE(manifest.stat().st_mode), 0o644)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
+
     def script(self, name, *arguments):
         return subprocess.run(["sh", str(self.output / name), *arguments], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data"), "XDG_CONFIG_HOME": str(self.root / "config")}, capture_output=True, text=True)
 
