@@ -46,8 +46,6 @@ package struct StoryRevealSpring: Equatable {
     public var velocity: Double
     public var start: Double
 
-    static let omegaReveal: Double = 19.0
-    static let omegaCollapse: Double = 22.0
     static let tolerance: CGFloat = 0.002
 
     public func value(at time: Double) -> CGFloat {
