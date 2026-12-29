@@ -19,15 +19,15 @@ final class OpenedGiftPage: LoomBoundLibrary {
 }
 
 extension ChatHistoryMediaModeTests {
-    private func giftEntry(_ action: TelegramMediaActionType, incoming: Bool = true, bubble: Bool = true, protected: Bool = false, chat: PeerId? = nil, in context: MediaModeTestContext)
-        throws -> (item: ChatCompactGiftCardItem?, entry: ChatHistoryEntry, interaction: ChatInteraction, message: Message) {
-        let peer = user(chat ?? PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
-        let author: Peer = incoming ? peer : user(context.peerId, name: "Me")
-        var flags: MessageFlags = incoming ? [.Incoming] : []
+    private func giftEntry(_ action: TelegramMediaActionType, incoming: Bool = true, bubble: Bool = true, protected: Bool = false, chat: EnginePeer.Id? = nil, in context: MediaModeTestContext)
+        throws -> (item: ChatCompactGiftCardItem?, entry: ChatHistoryEntry, interaction: ChatInteraction, message: EngineRawMessage) {
+        let peer = user(chat ?? EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+        let author: EngineRawPeer = incoming ? peer : user(context.peerId, name: "Me")
+        var flags: EngineMessage.Flags = incoming ? [.Incoming] : []
         if protected { flags.insert(.CopyProtected) }
-        var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
-                                      flags: flags, author: author, media: [TelegramMediaAction(action: action)], peers: SimpleDictionary(peers))
+        var peers: [EnginePeer.Id: EngineRawPeer] = [peer.id: peer]; peers[author.id] = author
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                      flags: flags, author: author, media: [TelegramMediaAction(action: action)], peers: EngineSimpleDictionary(peers))
         let entry = ChatHistoryEntry.MessageEntry(msg, msg.index, true, bubble ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
         let item = ChatCompactGiftCardItem.makeGift(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme)
@@ -38,7 +38,7 @@ extension ChatHistoryMediaModeTests {
     private func starGiftAction(animated: Bool = false, limited: Bool = false, text: String? = nil, entities: [MessageTextEntity]? = nil) -> TelegramMediaActionType {
         var attrs: [TelegramMediaFileAttribute] = [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)]
         if animated { attrs.append(.Video(duration: 2, size: PixelDimensions(width: 512, height: 512), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)) }
-        let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_800_001), resource: LocalFileMediaResource(fileId: 9_800_001),
+        let file = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 9_800_001), resource: LocalFileMediaResource(fileId: 9_800_001),
                                          mimeType: animated ? "video/webm" : "image/webp", size: 100, attributes: attrs)
         let gift = StarGift.Gift(id: 9_800_001, title: "Cupcake", file: file, price: 100, convertStars: 50,
                                  availability: limited ? .init(remains: 3, total: 100, resale: 0, minResaleStars: nil) : nil, soldOut: nil, flags: [], upgradeStars: nil,
@@ -50,7 +50,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func uniqueGiftAction(withMessage: String? = nil, entities: [MessageTextEntity]? = nil, assigned: Bool = false) -> TelegramMediaActionType {
-        let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_800_010), resource: LocalFileMediaResource(fileId: 9_800_010),
+        let file = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 9_800_010), resource: LocalFileMediaResource(fileId: 9_800_010),
                                          mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
         let gift = makeChatTestUniqueGift(file)
         return .starGiftUnique(gift: .unique(gift), isUpgrade: false, isTransferred: false, savedToProfile: false, canExportDate: nil, transferStars: nil, isRefunded: false,
@@ -202,10 +202,10 @@ extension ChatHistoryMediaModeTests {
             let original = try XCTUnwrap(ChatCompactServiceCardItem.make(size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             let url = "https://example.com/suggested-post"
             func page(_ instant: InstantPage? = nil) -> TelegramMediaWebpage {
-                TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(.init(url: url, displayUrl: url, hash: 1, type: nil, websiteName: "Example", title: "Ordinary", text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: instant)))
+                TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(.init(url: url, displayUrl: url, hash: 1, type: nil, websiteName: "Example", title: "Ordinary", text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: instant)))
             }
-            func makeFallback(_ media: [Media]) -> ChatCompactServiceCardItem {
-                let mixed = message.withUpdatedMedia([action as Media] + media)
+            func makeFallback(_ media: [EngineRawMedia]) -> ChatCompactServiceCardItem {
+                let mixed = message.withUpdatedMedia([action as EngineRawMedia] + media)
                 return ChatCompactServiceCardItem(size, entry: bubbleTestEntry(mixed, isRead: false), interaction: interaction, presentation: theme, message: mixed, header: original.header, channelCommentButton: nil)
             }
             let ordinary = page()

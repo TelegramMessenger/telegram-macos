@@ -1,7 +1,6 @@
 import AccountTestSupport
 import InAppSettings
 import LockdownMode
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
@@ -14,17 +13,17 @@ final class MediaFetchPolicyTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin")
         try Data(repeating: 1, count: 10).write(to: url); defer { try? FileManager.default.removeItem(at: url) }
         let ts = Int32((try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date)).timeIntervalSince1970)
-        let id = MediaId(namespace: 0, id: 7)
+        let id = EngineMedia.Id(namespace: 0, id: 7)
         func paths(size: Int64, mod: Int32, path: String = url.path) -> DownloadedFilesPaths {
             DownloadedFilesPaths(paths: [DownloadedPath(id: id, downloadedPath: path, size: size, lastModified: mod)])
         }
         XCTAssertEqual(validDownloadedPath(paths(size: 10, mod: ts), id), url.path)
-        XCTAssertNil(validDownloadedPath(paths(size: 10, mod: ts), MediaId(namespace: 0, id: 8)))
+        XCTAssertNil(validDownloadedPath(paths(size: 10, mod: ts), EngineMedia.Id(namespace: 0, id: 8)))
         XCTAssertNil(validDownloadedPath(paths(size: 11, mod: ts), id))
         XCTAssertNil(validDownloadedPath(paths(size: 10, mod: ts - 1), id))
         XCTAssertNil(validDownloadedPath(paths(size: 10, mod: ts, path: url.path + ".missing"), id))
 
-        let messageId = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: 0, id: 10)
+        let messageId = EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: 0, id: 10)
         let cases: [(TelegramMediaFile, FetchManagerCategory)] = [
             (makeTestFile(id: 1, namespace: Namespaces.Media.CloudFile, mimeType: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: nil)]), .voice),
             (makeTestFile(id: 2, namespace: Namespaces.Media.CloudFile, mimeType: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)]), .voice),
@@ -49,9 +48,7 @@ final class MediaFetchPolicyTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let downloads = root.appendingPathComponent("Downloads")
         try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
-        defer {
-            Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
-        }
+        defer { OfflineAccount.removeAccountDirectory(root) }
 
         let engine = try TelegramEngine(account: OfflineAccount.open(at: root.path).account)
         try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, downloads.path) })
@@ -94,7 +91,7 @@ final class MediaFetchPolicyTests: XCTestCase {
         LockdownMode.isEnabled = false
         XCTAssertEqual(try read(copyToDownloads(script, engine: engine)), savedScript.path)
 
-        engine.account.postbox.mediaBox.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
+        engine.account.postbox.mediaBox.encryptionKeyProvider = { EngineMediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
         engine.account.postbox.mediaBox.encryptWrites = true
         let present = try FileManager.default.contentsOfDirectory(atPath: downloads.path).count
         for round in 1...20 {

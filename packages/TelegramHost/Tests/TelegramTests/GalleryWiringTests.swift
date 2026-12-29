@@ -13,11 +13,10 @@ import LoomNavigation
 import LoomSignalBridge
 @_spi(LoomDesktop) import LoomUI
 import PlatformServices
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramHelpers
 import TelegramLinks
 import TelegramMedia
@@ -93,15 +92,15 @@ final class GalleryWiringTests: OfflineWindowTests {
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func stored(_ media: Media, in context: StartContext, of group: TelegramGroup? = nil) throws -> Message {
+    private func stored(_ media: EngineRawMedia, in context: StartContext, of group: TelegramGroup? = nil) throws -> EngineRawMessage {
         let id = EngineMessage.Id(peerId: group?.id ?? context.peerId, namespace: Namespaces.Message.Cloud, id: 1)
         if let resource = (media as? TelegramMediaFile)?.resource as? LocalFileReferenceMediaResource {
-            try context.account.postbox.mediaBox.storeResourceData(resource.id, data: Data(contentsOf: URL(fileURLWithPath: resource.localFilePath)), synchronous: true)
+            try context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: Data(contentsOf: URL(fileURLWithPath: resource.localFilePath)), synchronous: true)
         }
-        var message: Message?
-        _ = (context.account.postbox.transaction { transaction -> Message? in
+        var message: EngineRawMessage?
+        _ = (context.account.postbox.transaction { transaction -> EngineRawMessage? in
             if let group { transaction.updatePeersInternal([group]) { $1 } }
-            _ = transaction.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "", attributes: [], media: [media])], location: .Random)
+            _ = transaction.addMessages([EngineTestStoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "", attributes: [], media: [media])], location: .Random)
             return transaction.getMessage(id)
         } |> deliverOnMainQueue).start(next: { message = $0 })
         XCTAssertTrue(Self.wait(10) { message != nil })
@@ -152,12 +151,12 @@ final class GalleryWiringTests: OfflineWindowTests {
         try check(screens, openContext())
     }
 
-    private func message(_ media: Media, _ context: StartContext, _ text: String, with others: [Media] = []) -> Message {
-        Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                forwardInfo: nil, author: nil, text: text, attributes: [], media: [media] + others, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(_ media: EngineRawMedia, _ context: StartContext, _ text: String, with others: [EngineRawMedia] = []) -> EngineRawMessage {
+        EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
+                forwardInfo: nil, author: nil, text: text, attributes: [], media: [media] + others, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func open(_ media: Media, _ context: StartContext, _ text: String = "", with others: [Media] = [], on screens: ShownWindows) throws -> PortableWindow {
+    private func open(_ media: EngineRawMedia, _ context: StartContext, _ text: String = "", with others: [EngineRawMedia] = [], on screens: ShownWindows) throws -> PortableWindow {
         let before = screens.shown.last
         context.openGallery(.media([media] + others, parent: message(media, context, text, with: others)))
         XCTAssertTrue(Self.wait(10) { screens.shown.last.map { $0 !== before } ?? false }, "the viewer opens")

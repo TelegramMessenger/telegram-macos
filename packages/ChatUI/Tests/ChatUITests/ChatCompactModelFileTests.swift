@@ -24,7 +24,7 @@ private final class ModelTile: ChatModelPreviewView {
 }
 
 private struct ModelFiles: FetchManager {
-    var status = Signal<MediaResourceStatus, NoError>.single(.Local)
+    var status = Signal<EngineMediaResourceStatus, NoError>.single(.Local)
     var load: () -> Void = {}
 
     func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet,
@@ -32,23 +32,23 @@ private struct ModelFiles: FetchManager {
         load()
         return .never()
     }
-    func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) {}
+    func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) {}
     func cancelInteractiveFetches(resourceId: String) {}
     func toggleInteractiveFetchPaused(resourceId: String, isPaused: Bool) {}
-    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) -> Signal<MediaResourceStatus, NoError> { status }
-    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource, reportExternalFetches: Bool) -> Signal<MediaResourceStatus, NoError> { status }
+    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) -> Signal<EngineMediaResourceStatus, NoError> { status }
+    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource, reportExternalFetches: Bool) -> Signal<EngineMediaResourceStatus, NoError> { status }
 }
 
 extension ChatHistoryMediaModeTests {
-    private func modelMessage(_ name: String = "ring.stl", id: Int64 = 21, file: Int64 = 21, text: String = "", attributes: [MessageAttribute] = [], hasPicture: Bool = false,
-                              group: MessageGroupInfo? = nil, peer: TelegramUser) -> Message {
+    private func modelMessage(_ name: String = "ring.stl", id: Int64 = 21, file: Int64 = 21, text: String = "", attributes: [EngineMessage.Attribute] = [], hasPicture: Bool = false,
+                              group: EngineMessage.GroupInfo? = nil, peer: TelegramUser) -> EngineRawMessage {
         var file = localTestFile(file, mime: "model/stl", attributes: [.FileName(fileName: name)])
         if hasPicture { file = file.withUpdatedPreviewRepresentations(localTestPhoto(22).representations) }
-        return makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group,
-                                   timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: text, attributes: attributes, media: [file], peers: SimpleDictionary([peer.id: peer]))
+        return makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group,
+                                   timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: text, attributes: attributes, media: [file], peers: EngineSimpleDictionary([peer.id: peer]))
     }
 
-    private func modelEntry(_ message: Message, _ render: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
+    private func modelEntry(_ message: EngineRawMessage, _ render: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
         .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
     }
 
@@ -58,7 +58,7 @@ extension ChatHistoryMediaModeTests {
         return try make()
     }
 
-    private func modelRow(_ message: Message, _ interaction: ChatInteraction, _ render: ChatItemRenderType = .bubble, width: CGFloat = 460) throws -> ChatCompactAttachmentItem {
+    private func modelRow(_ message: EngineRawMessage, _ interaction: ChatInteraction, _ render: ChatItemRenderType = .bubble, width: CGFloat = 460) throws -> ChatCompactAttachmentItem {
         try XCTUnwrap(showingModels {
             ChatCompactAttachmentItem.make(CGSize(width: width, height: 0), entry: modelEntry(message, render), interaction: interaction, presentation: theme)
         })
@@ -75,7 +75,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func withModelChat(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ files: ModelFiles = .init(),
-                               _ body: (_ show: (Message) throws -> ChatCompactAttachmentItem) throws -> Void) throws {
+                               _ body: (_ show: (EngineRawMessage) throws -> ChatCompactAttachmentItem) throws -> Void) throws {
         let frame = CGRect(x: 0, y: 0, width: 460, height: 400), environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: .direct))
         let window = UITestBootstrap.window(size: frame.size, deferred: false)
@@ -169,7 +169,7 @@ extension ChatHistoryMediaModeTests {
 
     func testModelsOfAnAlbumStayFiles() throws {
         try cardContext { _, peer, interaction in
-            let group = MessageGroupInfo(stableId: 77), entries = [31, 32].map { modelEntry(modelMessage(id: $0, file: $0, group: group, peer: peer)) }
+            let group = EngineMessage.GroupInfo(stableId: 77), entries = [31, 32].map { modelEntry(modelMessage(id: $0, file: $0, group: group, peer: peer)) }
             let album = try XCTUnwrap(showingModels {
                 ChatCompactGroupedAudioItem.make(CGSize(width: 460, height: 0), entry: .groupedPhotos(entries, groupInfo: group), interaction: interaction, presentation: theme)
             })
@@ -238,7 +238,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAClickOnTheTileLoadsAMissingFileOnceAndOpensALoadedOne() throws {
-        let status = ValuePromise<MediaResourceStatus>(.Remote(progress: 0))
+        let status = ValuePromise<EngineMediaResourceStatus>(.Remote(progress: 0))
         var loads = 0, opened = 0
         AppActions.register(.galleryOpen) { _, _ in opened += 1 }
         defer { AppActions.unregister(.galleryOpen) }
@@ -247,7 +247,7 @@ extension ChatHistoryMediaModeTests {
             try withModelChat(context, interaction, files) { show in
                 _ = try show(modelMessage(file: 151, peer: peer))
                 let tile = try XCTUnwrap(ModelTile.all.first)
-                func click(_ value: MediaResourceStatus, _ handler: (() -> Void)?) -> [Int] {
+                func click(_ value: EngineMediaResourceStatus, _ handler: (() -> Void)?) -> [Int] {
                     status.set(value)
                     let before = [loads, opened]
                     handler?()

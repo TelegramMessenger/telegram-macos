@@ -1,22 +1,21 @@
 #if DEBUG || SAMPLE_ACCOUNT
 import Foundation
-import Postbox
-import TelegramCore
+@_spi(Testing) import TelegramCore
 
 extension OfflineAccountSeed {
-    static let messageGroupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7_770_300))
+    static let messageGroupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(7_770_300))
 
     private struct Line {
         var author = friendId
         var text = ""
         var entities: [(String, MessageTextEntityType)] = []
-        var media: [Media] = []
-        var tags: MessageTags = []
-        var attributes: [MessageAttribute] = []
+        var media: [EngineRawMedia] = []
+        var tags: EngineMessage.Tags = []
+        var attributes: [EngineMessage.Attribute] = []
         var album: Int64?
-        var forwardedFrom: PeerId?
+        var forwardedFrom: EnginePeer.Id?
 
-        var allAttributes: [MessageAttribute] {
+        var allAttributes: [EngineMessage.Attribute] {
             let source = text as NSString
             let entities = entities.map { part, type in
                 let range = source.range(of: part)
@@ -26,25 +25,25 @@ extension OfflineAccountSeed {
         }
     }
 
-    static func populateMessageGroup(transaction: Transaction, timestamp: Int32) {
+    static func populateMessageGroup(transaction: EngineTestTransaction, timestamp: Int32) {
         storeReactions(transaction: transaction)
         let id = messageGroupId, lines = linesOfEveryKind(timestamp: timestamp)
         let messages = lines.enumerated().map { index, line in
-            StoreMessage(id: MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), customStableId: nil, globallyUniqueId: nil, groupingKey: line.album, threadId: nil,
+            EngineTestStoreMessage(id: EngineMessage.Id(peerId: id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), customStableId: nil, globallyUniqueId: nil, groupingKey: line.album, threadId: nil,
                          timestamp: timestamp - Int32(lines.count - index) * 60 - (index < 14 ? 86_400 : 0), flags: line.author == selfId ? [] : [.Incoming], tags: line.tags, globalTags: [], localTags: [],
-                         forwardInfo: line.forwardedFrom.map { StoreMessageForwardInfo(authorId: $0, sourceId: nil, sourceMessageId: nil, date: timestamp - 172_800, authorSignature: nil, psaType: nil, flags: []) },
+                         forwardInfo: line.forwardedFrom.map { EngineLocalMessageForwardInfo(authorId: $0, sourceId: nil, sourceMessageId: nil, date: timestamp - 172_800, authorSignature: nil, psaType: nil, flags: []) },
                          authorId: line.author, text: line.text, attributes: line.allAttributes, media: line.media)
         }
         group(id, title: "Message Lab", about: "One message of every kind", created: timestamp - 172_800, transaction: transaction, timestamp: timestamp)
         _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
-        for tag in [nil, .pinned, .photoOrVideo, .photo, .polls, .webPage] as [MessageTags?] {
+        for tag in [nil, .pinned, .photoOrVideo, .photo, .polls, .webPage] as [EngineMessage.Tags?] {
             transaction.closeHistoryRange(peerId: id, threadId: nil, namespace: Namespaces.Message.Cloud, space: tag.map { .tag($0) } ?? .everywhere, range: 1 ... Int32.max)
         }
     }
 
     private static func linesOfEveryKind(timestamp: Int32) -> [Line] {
         func reply(_ index: Int32, quote: String? = nil) -> ReplyMessageAttribute {
-            ReplyMessageAttribute(messageId: MessageId(peerId: messageGroupId, namespace: Namespaces.Message.Cloud, id: index), threadMessageId: nil,
+            ReplyMessageAttribute(messageId: EngineMessage.Id(peerId: messageGroupId, namespace: Namespaces.Message.Cloud, id: index), threadMessageId: nil,
                                   quote: quote.map { EngineMessageReplyQuote(text: $0, offset: nil, entities: [], media: nil) }, isQuote: quote != nil, innerSubject: nil)
         }
         let code = "let rig = Rig()\nrig.start()\nprint(rig.state)"
@@ -52,17 +51,17 @@ extension OfflineAccountSeed {
         let options = ["Monday", "Tuesday", "Friday"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
         func poll(_ id: Int64, _ question: String, votes: [Int32]?) -> TelegramMediaPoll {
             let voters = votes?.enumerated().map { TelegramMediaPollOptionVoters(selected: $0 == 0, opaqueIdentifier: options[$0].opaqueIdentifier, count: $1, isCorrect: false, recentVoters: $1 == 0 ? [] : [friendId]) }
-            return TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .public, kind: .poll(multipleAnswers: votes != nil), text: question, textEntities: [], options: options, correctAnswers: nil,
+            return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .public, kind: .poll(multipleAnswers: votes != nil), text: question, textEntities: [], options: options, correctAnswers: nil,
                                      results: TelegramMediaPollResults(voters: voters, totalVoters: votes?.reduce(0, +) ?? 2, recentVoters: [friendId, secondFriendId], solution: nil, hasUnseenVotes: nil, canViewStats: false),
                                      isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         }
-        func voter(_ peerId: PeerId, _ value: MessageReaction.Reaction) -> ReactionsMessageAttribute.RecentPeer {
+        func voter(_ peerId: EnginePeer.Id, _ value: MessageReaction.Reaction) -> ReactionsMessageAttribute.RecentPeer {
             .init(value: value, isLarge: false, isUnseen: false, isMy: peerId == selfId, peerId: peerId, timestamp: timestamp - 90)
         }
         let reactions = ReactionsMessageAttribute(canViewList: true, isTags: false,
                                                   reactions: [MessageReaction(value: .builtin("👍"), count: 2, chosenOrder: nil), MessageReaction(value: .builtin("🔥"), count: 1, chosenOrder: 0)],
                                                   recentPeers: [voter(friendId, .builtin("👍")), voter(secondFriendId, .builtin("👍")), voter(selfId, .builtin("🔥"))], topPeers: [])
-        let page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 9_501), content: .Loaded(TelegramMediaWebpageLoadedContent(
+        let page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 9_501), content: .Loaded(TelegramMediaWebpageLoadedContent(
             url: "https://example.org/rig", displayUrl: "example.org/rig", hash: 0, type: "article", websiteName: "Example", title: "How the rig works", text: "A short text about the rig and its samples.",
             embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: picture(items[0], id: 9_304), file: nil, story: nil, attributes: [], instantPage: nil)))
         let place = TelegramMediaMap(latitude: 50, longitude: 14.4, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Lab Building", address: "1 Sample Street", provider: nil, id: nil, type: nil))
@@ -95,7 +94,7 @@ extension OfflineAccountSeed {
         ]
     }
 
-    static func storeReactions(transaction: Transaction) {
+    static func storeReactions(transaction: EngineTestTransaction) {
         let icon = file(items[1], mimeType: "image/png", size: 0, attributes: [.FileName(fileName: "photo.png"), .ImageSize(size: PixelDimensions(width: 100, height: 100))])
         let motion = file(items[6], mimeType: "application/x-tgsticker", size: 0, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .FileName(fileName: "sticker.tgs")])
         let names = [("👍", "Thumbs Up"), ("👎", "Thumbs Down"), ("❤", "Red Heart"), ("🔥", "Fire"), ("🎉", "Party Popper"), ("😁", "Beaming Face"), ("🤔", "Thinking Face")]
@@ -103,10 +102,10 @@ extension OfflineAccountSeed {
             AvailableReactions.Reaction(isEnabled: true, isPremium: false, value: .builtin(emoji), title: title, staticIcon: icon, appearAnimation: motion, selectAnimation: motion,
                                         activateAnimation: motion, effectAnimation: motion, aroundAnimation: motion, centerAnimation: motion)
         })
-        guard let entry = CodableEntry(list) else { return }
-        let key = ValueBoxKey(length: 8)
+        guard let entry = EngineCodableEntry(list) else { return }
+        let key = EngineRawValueBoxKey(length: 8)
         key.setInt64(0, value: 0)
-        transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.availableReactions, key: key), entry: entry)
+        transaction.putItemCacheEntry(id: EngineItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.availableReactions, key: key), entry: entry)
     }
 }
 #endif

@@ -5,28 +5,27 @@ import InputDataUI
 import InputView
 import LoomUI
 @testable import MediaRecorder
-import Postbox
 import SwiftSignalKit
-@testable import TelegramCore
+@_spi(Testing) @testable import TelegramCore
 import XCTest
 @testable import ChatUI
 
-private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
-private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
+private let anna = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
+private let boris = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
 private let longAgo: Int32 = 1_790_009_000
 
 private func channel(_ id: Int64, _ info: TelegramChannelInfo, _ flags: TelegramChannelFlags, linked: Int64? = nil) -> TelegramChannel {
-    func peerId(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
+    func peerId(_ id: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
     return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", info: info, flags: flags, adminRights: .init(rights: .all), linkedMonoforumId: linked.map(peerId))
 }
 
-private func message(_ id: Int32, in peerId: PeerId, thread: Int64? = nil, namespace: Int32 = Namespaces.Message.Cloud, flags: StoreMessageFlags = .Incoming) -> StoreMessage {
-    StoreMessage(id: MessageId(peerId: peerId, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: 1_790_000_000 + id * 60, flags: flags, tags: [],
+private func message(_ id: Int32, in peerId: EnginePeer.Id, thread: Int64? = nil, namespace: Int32 = Namespaces.Message.Cloud, flags: EngineTestStoreMessageFlags = .Incoming) -> EngineTestStoreMessage {
+    EngineTestStoreMessage(id: EngineMessage.Id(peerId: peerId, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: 1_790_000_000 + id * 60, flags: flags, tags: [],
                  globalTags: [], localTags: [], forwardInfo: nil, authorId: anna.id, text: "message \(id)", attributes: [], media: [])
 }
 
 private func reply(to id: Int32) -> EngineMessageReplySubject {
-    EngineMessageReplySubject(messageId: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id), quote: nil, innerSubject: nil)
+    EngineMessageReplySubject(messageId: EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id), quote: nil, innerSubject: nil)
 }
 
 private func draft(_ text: String, at date: Int32, reply: EngineMessageReplySubject? = nil, price: Int64? = nil, content: SynchronizeableChatInputState.Content? = nil) -> SynchronizeableChatInputState {
@@ -96,19 +95,19 @@ private extension OpenChat {
         pause()
     }
 
-    private func internalState(_ transaction: Transaction, _ peerId: PeerId, _ topic: Int64?) -> InternalChatInterfaceState? {
+    private func internalState(_ transaction: EngineTestTransaction, _ peerId: EnginePeer.Id, _ topic: Int64?) -> InternalChatInterfaceState? {
         let stored = topic.map { transaction.getPeerChatThreadInterfaceState(peerId, threadId: $0) } ?? transaction.getPeerChatInterfaceState(peerId)
-        return stored?.data.flatMap { try? AdaptedPostboxDecoder().decode(InternalChatInterfaceState.self, from: $0) }
+        return stored?.data.flatMap { try? EngineAdaptedPostboxDecoder().decode(InternalChatInterfaceState.self, from: $0) }
     }
 
-    func stored(in peerId: PeerId = anna.id, topic: Int64? = nil) -> SynchronizeableChatInputState? {
+    func stored(in peerId: EnginePeer.Id = anna.id, topic: Int64? = nil) -> SynchronizeableChatInputState? {
         write { self.internalState($0, peerId, topic)?.synchronizeableInputState }
     }
 
     func readWithoutTheMainQueue() -> (state: ChatInterfaceState?, texts: [String]) {
         var result: (ChatInterfaceState?, [String]) = (nil, [])
         let done = DispatchSemaphore(value: 0)
-        _ = context.account.postbox.transaction { transaction in
+        _ = context.engine.messages.debugApplySampleUpdates { transaction in
             var texts: [String] = []
             transaction.withAllMessages(peerId: anna.id) { texts.append($0.text); return true }
             result = (self.internalState(transaction, anna.id, nil)?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }, texts)
@@ -117,13 +116,13 @@ private extension OpenChat {
         return result
     }
 
-    func storedScroll(in peerId: PeerId = anna.id) -> MessageIndex? { write { self.internalState($0, peerId, nil)?.historyScrollMessageIndex } }
+    func storedScroll(in peerId: EnginePeer.Id = anna.id) -> EngineMessage.Index? { write { self.internalState($0, peerId, nil)?.historyScrollMessageIndex } }
 
-    func syncs(in peerId: PeerId = anna.id) -> Int32 {
+    func syncs(in peerId: EnginePeer.Id = anna.id) -> Int32 {
         write { $0.operationLogGetNextEntryLocalIndex(peerId: peerId, tag: OperationLogTags.SynchronizeChatInputStates) }
     }
 
-    func phone(_ draft: SynchronizeableChatInputState?, in peerId: PeerId = anna.id, topic: Int64? = nil) {
+    func phone(_ draft: SynchronizeableChatInputState?, in peerId: EnginePeer.Id = anna.id, topic: Int64? = nil) {
         let isAccepted = write { transaction -> Bool in
             let date = draft?.timestamp ?? now
             if let local = self.internalState(transaction, peerId, topic)?.localDraftTimestamp, date < local { return false }
@@ -145,7 +144,7 @@ private extension OpenChat {
         XCTAssertEqual(self.text, text, name, line: line)
     }
 
-    func take(_ draft: SynchronizeableChatInputState, in peerId: PeerId = anna.id) {
+    func take(_ draft: SynchronizeableChatInputState, in peerId: EnginePeer.Id = anna.id) {
         phone(draft, in: peerId)
         click(showing: draft.text)
     }
@@ -163,7 +162,7 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    private func openSecond(_ first: OpenChat, _ peer: Peer = anna, hiddenFloor: Int32? = nil) -> OpenChat {
+    private func openSecond(_ first: OpenChat, _ peer: EngineRawPeer = anna, hiddenFloor: Int32? = nil) -> OpenChat {
         let second = OpenChat(first.context)
         addTeardownBlock { second.close(); second.window.close() }
         second.open(peer, hiddenFloor: hiddenFloor)
@@ -209,7 +208,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testLeavingAChatThatIsStillOpeningKeepsWhatItStored() throws {
-        let source = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
+        let source = EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
         for typed in ["", "typed very early"] {
             let chat = try openAnna()
             chat.type("a comment")
@@ -227,7 +226,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testEachForwardIsSentOrStaysWhenTheChatIsLeftDuringTheSend() throws {
-        let source = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
+        let source = EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
         for (isReading, closes) in [(false, false), (false, true), (true, false), (true, true)] {
             let chat = try openAnna(), interaction = chat.chat.chatInteraction, name = "reading: \(isReading), closes: \(closes)"
             func check(_ moment: String) {
@@ -264,7 +263,7 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna(draft("old", at: longAgo))
         let undo = { _ = (chat.chat.genericView.inputView.textView.view.textView.surface as? LoomView)?.documentTextInput?.performCommand("undo:") }
         undo(); chat.expectField("old")
-        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
+        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
         undo()
         XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, "message 60")
         chat.phone(draft("from the phone", at: now))
@@ -279,7 +278,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.state.interfaceState.editState)
         XCTAssertNil(openSecond(chat).state.interfaceState.editState)
         chat.click(showing: "from the phone")
-        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
+        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
         chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "new words")) }
         chat.phone(draft("later from the phone", at: now + 5))
         chat.delete(anna, [60])
@@ -402,7 +401,7 @@ extension ChatHistoryMediaModeTests {
     func testMovedCursorAndPinsLeaveAPhoneDraftUntouched() throws {
         let changes: [(String, (ChatInterfaceState) -> ChatInterfaceState)] = [
             ("cursor", { $0.withUpdatedInputState($0.inputState.withUpdatedRange(0 ..< 3)) }),
-            ("pins", { $0.withAddedDismissedPinnedIds([MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 3)]) }),
+            ("pins", { $0.withAddedDismissedPinnedIds([EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 3)]) }),
             ("link place", { $0.withUpdatedLinkBelowMessage(false) }),
             ("caption", { $0.withUpdatedHideCaption(true) }),
         ]
@@ -493,7 +492,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testStoredTextTypedHereSurvivesTheClearingABusyFieldAndLeavingTheChat() throws {
-        let sixty = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60), ways: [(String, (OpenChat) -> Void)] = [
+        let sixty = EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60), ways: [(String, (OpenChat) -> Void)] = [
             ("edit", { chat in chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(sixty) }) }),
             ("forward", { $0.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds([sixty]) } } }),
             ("another chat", { chat in
@@ -592,7 +591,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnEditLeavesTheOfferOfTheDraft() throws {
-        let id = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
+        let id = EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
         for (mode, price) in [(nil, 50), (.edit(id), 50), (.suggest(id), 50), (.edit(id), nil), (.suggest(id), nil)] as [(ChatInterfaceState.ChannelSuggestPost.Mode?, Int64?)] {
             let old = draft("old", at: longAgo, price: price), chat = try openAnna(old), second = openSecond(chat), syncs = chat.syncs()
             chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(id) })
@@ -632,7 +631,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testTheDraftAndTheRecordingOfAGroupGoOnInItsSupergroup() throws {
-        let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(30)), title: "Club", participantCount: 3)
+        let group = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(30)), title: "Club", participantCount: 3)
         let provider = LoomAsk.presentProvider
         defer { LoomAsk.presentProvider = provider }
         for (count, own, text) in [(1, nil, "typed here"), (3, nil, "typed here"), (2, "own", "typed here\nown"), (0, nil, "typed here"), (0, "own", "typed here\nown")] {
@@ -652,7 +651,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(chat.reach(within: 1) { discard != nil }, count == 3)
             if count == 3 { XCTAssertEqual([chat.text, chat.state.recordingState === recording ? "" : "lost"], ["typed here", ""]) }
             discard?()
-            chat.write { $0.updatePeerCachedData(peerIds: [upgraded.id]) { _, _ in CachedChannelData().withUpdatedMigrationReference(.init(maxMessageId: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 60))) } }
+            chat.write { $0.updatePeerCachedData(peerIds: [upgraded.id]) { _, _ in CachedChannelData().withUpdatedMigrationReference(.init(maxMessageId: EngineMessage.Id(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 60))) } }
             for window in windows {
                 window.click()
                 func shown() -> ChatInteraction? { ChatController<LoomMediaTestContext>.binding(window.navigation.controller)?.chatInteraction }
@@ -685,7 +684,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testSecondWindowSharesWhatItWroteAndWhatItSent() throws {
-        let forwarded = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 59)
+        let forwarded = EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 59)
         for (text, isPending, caption, newer) in [("typed", false, nil, nil), ("typed", true, nil, nil), ("typed", false, "typedtyped", nil), ("typed", true, "typedtyped", nil), ("typed", false, "a caption", nil), ("typed", false, nil, "typed later"), ("", false, nil, nil)] {
             let first = try openAnna(), answered = text.isEmpty ? nil : reply(to: 60)
             first.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(answered).withUpdatedForwardMessageIds([forwarded]) } }
@@ -722,7 +721,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAForwardComesAlongIntoAWindowThatIsStillOpening() throws {
-        let forwarded = [MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 59)]
+        let forwarded = [EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 59)]
         let article = InstantPage(blocks: [.paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
         for (name, text, page, topic) in [("nothing stored", nil, nil, nil), ("stored", "", nil, nil), ("a draft", "old", nil, nil), ("an article", nil, article, nil), ("opened ahead", "", nil, 7), ("typed early", nil, nil, nil)] as [(String, String?, InstantPage?, Int64?)] {
             let first = try makeChat(), second = OpenChat(first.context)
@@ -825,7 +824,7 @@ extension ChatHistoryMediaModeTests {
         for (step, id) in [Int32(40), 39, 40, 39].enumerated() {
             chat.pick(step % 2, of: topics)
             XCTAssertEqual(chat.state.interfaceState.editState?.message.id.id, step < 2 ? nil : id)
-            chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: direct.id, namespace: Namespaces.Message.Cloud, id: id)) })
+            chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(EngineMessage.Id(peerId: direct.id, namespace: Namespaces.Message.Cloud, id: id)) })
         }
     }
 
@@ -877,7 +876,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testStoredTextSurvivesTheClearingOfAMessageSentFromHere() throws {
-        let id = MessageId(peerId: anna.id, namespace: Namespaces.Message.Local, id: 61)
+        let id = EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Local, id: 61)
         for isTyped in [true, false] {
             let chat = try openAnna()
             if isTyped {
@@ -934,7 +933,7 @@ extension ChatHistoryMediaModeTests {
     func testPhoneDraftDoesNotJoinAForwardChosenHere() throws {
         let chat = try openAnna(), phone = draft("from the phone", at: now - 100)
         func forward(_ ids: [Int32]) {
-            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(ids.map { MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: $0) }) } }
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(ids.map { EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: $0) }) } }
         }
         forward([60])
         chat.phone(phone)

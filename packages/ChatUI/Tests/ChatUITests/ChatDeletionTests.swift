@@ -1,8 +1,7 @@
 import ChatModeTypes
 import InputDataUI
 import LoomCore
-import Postbox
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import ChatUI
 
@@ -35,18 +34,18 @@ extension ChatHistoryMediaModeTests {
         }
         defer { LoomAsk.presentProvider = provider; applyMacEnglishStrings([:]) }
 
-        let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
+        let anna = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
         let me = makeChatTestUser(id: chat.context.peerId, firstName: "Me")
         func group(_ id: Int64, _ role: TelegramGroupRole) -> TelegramGroup {
-            makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id)), title: "Club", participantCount: 3, role: role)
+            makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id)), title: "Club", participantCount: 3, role: role)
         }
         func channel(_ id: Int64, _ info: TelegramChannelInfo, _ rights: TelegramChatAdminRightsFlags?) -> TelegramChannel {
-            makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: .personal(5), title: "Club", info: info, adminRights: rights.map(TelegramChatAdminRights.init(rights:)))
+            makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: .personal(5), title: "Club", info: info, adminRights: rights.map(TelegramChatAdminRights.init(rights:)))
         }
         let member = group(30, .member), owned = group(31, .creator(rank: nil))
         let supergroup = channel(32, .group(.init(flags: [])), nil), posts = channel(33, .broadcast(.init(flags: [])), .canPostMessages)
-        func message(_ id: Int32, in peer: Peer, from author: Peer, hours: Int32, namespace: Int32 = Namespaces.Message.Cloud, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
-            StoreMessage(id: MessageId(peerId: peer.id, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - hours * 60 * 60, flags: author.id == me.id ? [] : .Incoming, tags: [],
+        func message(_ id: Int32, in peer: EngineRawPeer, from author: EngineRawPeer, hours: Int32, namespace: Int32 = Namespaces.Message.Cloud, attributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = []) -> EngineTestStoreMessage {
+            EngineTestStoreMessage(id: EngineMessage.Id(peerId: peer.id, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - hours * 60 * 60, flags: author.id == me.id ? [] : .Incoming, tags: [],
                          globalTags: [], localTags: [], forwardInfo: nil, authorId: author.id, text: "Message \(id)", attributes: attributes, media: media)
         }
         func giveaway(until: Int32) -> TelegramMediaGiveaway {
@@ -63,9 +62,9 @@ extension ChatHistoryMediaModeTests {
             message(7, in: posts, from: me, hours: 1, attributes: [PublishedSuggestedPostMessageAttribute(currency: .ton)]),
             message(1, in: anna, from: anna, hours: 1), message(2, in: anna, from: anna, hours: 1, media: [TelegramMediaAction(action: .historyScreenshot)]),
         ])
-        func ask(_ ids: [Int32], in peer: Peer, namespace: Int32 = Namespaces.Message.Cloud, and more: [MessageId] = []) -> Question? {
+        func ask(_ ids: [Int32], in peer: EngineRawPeer, namespace: Int32 = Namespaces.Message.Cloud, and more: [EngineMessage.Id] = []) -> Question? {
             let count = questions.count
-            chat.chat.chatInteraction.deleteMessages(ids.map { MessageId(peerId: peer.id, namespace: namespace, id: $0) } + more, nil)
+            chat.chat.chatInteraction.deleteMessages(ids.map { EngineMessage.Id(peerId: peer.id, namespace: namespace, id: $0) } + more, nil)
             chat.reach(within: 1) { questions.count > count }
             return questions.count > count ? questions.last : nil
         }
@@ -77,7 +76,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(ask([1], in: supergroup), .everyone)
         XCTAssertEqual(ask([1], in: owned), .offersEveryone)
         XCTAssertEqual(ask([2], in: member), .onlyMe)
-        XCTAssertEqual(ask([1], in: supergroup, and: [MessageId(peerId: member.id, namespace: Namespaces.Message.Cloud, id: 3)]), .bothForEveryone)
+        XCTAssertEqual(ask([1], in: supergroup, and: [EngineMessage.Id(peerId: member.id, namespace: Namespaces.Message.Cloud, id: 3)]), .bothForEveryone)
         XCTAssertEqual(ask([2], in: supergroup, namespace: ephemeral), .onlyMe)
         chat.open(posts)
         XCTAssertEqual(ask([1], in: posts), .everyone)
@@ -93,7 +92,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(ask([1], in: anna), .onlyMe)
         XCTAssertNil(ask([2], in: anna))
 
-        let last = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 1)
+        let last = EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 1)
         XCTAssertNotNil(chat.write { $0.getMessage(last) })
         answers.last?(false)
         XCTAssertTrue(chat.reach { chat.write { $0.getMessage(last) } == nil })
