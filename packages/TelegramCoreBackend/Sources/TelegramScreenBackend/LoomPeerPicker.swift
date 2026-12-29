@@ -58,11 +58,8 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     private var actions: [String: () -> Void] = [:]
     private var peerAction: ((PeerId, Int) -> Void)?
     private var revision = 0
-    private let entriesDisposable = MetaDisposable()
-    private let confirmDisposable = MetaDisposable()
-    private let menuDisposable = MetaDisposable()
-    private let loadDisposable = MetaDisposable()
-    private let adminsDisposable = MetaDisposable()
+    private let entriesDisposable = MetaDisposable(), confirmDisposable = MetaDisposable(), menuDisposable = MetaDisposable()
+    private let loadDisposable = MetaDisposable(), adminsDisposable = MetaDisposable()
     private weak var screen: LoomScreenController?
 
     private let picked: (([PeerId]) -> Void)?, closed: (() -> Void)?, isGroupCreation: Bool
@@ -96,8 +93,8 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .cachePeers(inputIds) = write.fields else { return false }
         let cached = cachedPeers.with { $0 }
-        let peers = inputIds.compactMap { backend.peerId($0.text) }.compactMap { cached[$0] }.filter { $0 is TelegramUser || $0 is TelegramGroup || $0 is TelegramChannel || $0 is TelegramSecretChat || $0 is TelegramCommunity }
-        if peers.isEmpty { call.reply(.null) } else { backend.complete(call, context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers, update: { _, updated in updated }) }) }
+        let peers = inputIds.compactMap { backend.peerId($0.text).flatMap { cached[$0] } }.filter { $0 is TelegramUser || $0 is TelegramGroup || $0 is TelegramChannel || $0 is TelegramSecretChat || $0 is TelegramCommunity }
+        if peers.isEmpty { call.reply(.null) } else { backend.complete(call, backend.engine.loomCachePickerPeers(peers)) }
         return true
     }
 
