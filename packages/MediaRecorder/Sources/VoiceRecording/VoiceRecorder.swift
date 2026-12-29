@@ -130,12 +130,13 @@ public final class VoiceRecorder {
         self.start()
     }
 
-    public func keep(_ range: Range<Double>?, at path: String) -> Bool {
+    public func finished(_ range: Range<Double>?) -> Data? {
         self.pause()
         _ = range.map(self.applyTrim)
-        guard self.duration > 0, self.encoder?.pause() == true else { return false }
-        try? FileManager.default.removeItem(atPath: path)
-        return self.encoder?.finishedCopy(at: path) == true
+        let copy = temporaryVoicePath("voice_trim")
+        defer { try? FileManager.default.removeItem(atPath: copy) }
+        guard self.duration > 0, let encoder = self.encoder, encoder.pause(), encoder.finishedCopy(at: copy) else { return nil }
+        return FileManager.default.contents(atPath: copy)
     }
 
     public func restore(_ kept: Data) {

@@ -53,18 +53,15 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
     }
 
     func testAKeptRecordingGoesOnWhereItStopped() throws {
-        let voice = recorder("left"), next = recorder("next"), kept = path("kept"), stored = { try Data(contentsOf: URL(fileURLWithPath: kept)) }
+        let voice = recorder("left"), next = recorder("next")
         voice.consumePCM(bytes([Int16](repeating: 100, count: 4800) + [Int16](repeating: 9000, count: 4800)))
-        XCTAssertTrue(voice.keep(nil, at: kept))
-        next.restore(try stored())
+        next.restore(try XCTUnwrap(voice.finished(nil)))
         XCTAssertEqual(next.takePreviewData()?.displayWaveform, voice.takePreviewData()?.displayWaveform)
-        XCTAssertTrue(voice.keep(0.05 ..< 0.2, at: kept))
-        voice.discard()
-        next.restore(try stored())
+        next.restore(try XCTUnwrap(voice.finished(0.05 ..< 0.2)))
         XCTAssertEqual(states.last, .paused(duration: 0.15))
         next.consumePCM(bytes([-5]))
         XCTAssertEqual(codec.samples(try XCTUnwrap(next.takeData()).path), [Int16](repeating: 100, count: 2400) + [Int16](repeating: 9000, count: 4800) + [-5])
-        XCTAssertFalse(recorder("empty").keep(nil, at: kept))
+        XCTAssertNil(recorder("empty").finished(nil))
     }
 
     func testARefusedTrimChangesNothing() throws {

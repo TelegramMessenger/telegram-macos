@@ -3,9 +3,11 @@ import ChatModeTypes
 import ChatUI
 import Foundation
 import LoomDesktop
+import MediaRecorder
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import XCTest
 @testable import TelegramStart
@@ -115,6 +117,26 @@ final class DraftTests: XCTestCase {
         XCTAssertNil(stored(context).draft)
         XCTAssertEqual(messages(context, "sent while the database is busy"), 1)
 
+        let secret = ChatLocation.peer(PeerId(namespace: Namespaces.Peer.SecretChat, id: friend.id))
+        func record() -> ChatRecordingAudioState {
+            let devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")]), platform = Platform.current
+            defer { Platform.install(platform) }
+            Platform.install(Platform.headless(captureDevices: devices))
+            let voice = ChatRecordingAudioState(context: context, liveUpload: false, autohold: true)
+            voice.start()
+            _ = read(voice.previewData)
+            devices.opened.first?.playTone(seconds: 1)
+            return voice
+        }
+        record().keep(in: secret, until: .now() + 10)
+        XCTAssertNil(ChatRecordingAudioState.kept(in: secret, context: context))
+        interaction.update { $0.withRecordingState(record()) }
+        end()
+        let kept = try XCTUnwrap(ChatRecordingAudioState.kept(in: .peer(friend), context: context))
+        XCTAssertEqual(try XCTUnwrap(read(kept.previewData) ?? nil).duration, 1, accuracy: 0.01)
+        XCTAssertTrue(wait { ChatRecordingAudioState.kept(in: .peer(friend), context: context) == nil })
+        interaction.update { $0.withRecordingState(record()) }
+
         type("typed before the switch")
         _ = start.app?.shared.accountManager.transaction { $0.updateRecord(context.account.id) { _ in nil } }.start()
         XCTAssertTrue(wait { start.app?.context !== context })
@@ -127,6 +149,7 @@ final class DraftTests: XCTestCase {
         end()
         XCTAssertTrue(written.with { $0 })
         XCTAssertEqual(messages(context, "sent before the end"), 0)
+        XCTAssertTrue(wait { !FileManager.default.fileExists(atPath: context.engine.resources.mediaBasePath) }, "signing out leaves no recording")
         start.finish()
     }
 }

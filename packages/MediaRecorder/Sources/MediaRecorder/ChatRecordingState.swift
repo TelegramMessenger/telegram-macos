@@ -98,27 +98,15 @@ open class ChatRecordingState : ValueEquatable {
         holdpromise.set(autohold)
     }
     
-    public var micLevel: Signal<Float, NoError> {
-        return .complete()
-    }
-    public var status: Signal<ChatRecordingStatus, NoError> {
-        return .complete()
-    }
-    public var data:Signal<[MediaSenderContainer], NoError>  {
-        return .complete()
-    }
+    public var micLevel: Signal<Float, NoError> { .complete() }
+    public var status: Signal<ChatRecordingStatus, NoError> { .complete() }
+    public var data: Signal<[MediaSenderContainer], NoError> { .complete() }
     
-    public var canPause: Bool {
-        return false
-    }
+    public var canPause: Bool { false }
 
-    public var isRoundVideo: Bool {
-        return false
-    }
+    public var isRoundVideo: Bool { false }
     
-    public var previewData: Signal<ChatRecordingPreviewData?, NoError> {
-        return .single(nil)
-    }
+    public var previewData: Signal<ChatRecordingPreviewData?, NoError> { .single(nil) }
     
     public func updateTrimRange(_ range: Range<Double>?, duration: Double? = nil) {
         self.trimRange = range
@@ -278,9 +266,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
     }
     public override var isRoundVideo: Bool { true }
     
-    public override var micLevel: Signal<Float, NoError> {
-        return pipeline.powerAndDuration.get() |> map {$0.0}
-    }
+    public override var micLevel: Signal<Float, NoError> { pipeline.powerAndDuration.get() |> map { $0.0 } }
     
     public override var status: Signal<ChatRecordingStatus, NoError> {
         let pipeline = self.pipeline
@@ -324,19 +310,13 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         }
     }
     
-    public override func start() {
-        pipeline.start()
-    }
+    public override func start() { pipeline.start() }
     public override func stop() {
         didRequestStop = true
         if isCancelled { dispose() } else { pipeline.stop() }
     }
-    public override func pause() {
-        pipeline.pause()
-    }
-    public override func resume() {
-        pipeline.resume()
-    }
+    public override func pause() { pipeline.pause() }
+    public override func resume() { pipeline.resume() }
     public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
         return pipeline.applyTrim(range)
     }
@@ -362,17 +342,11 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     public var startsDictation: Bool = false
     public private(set) var isResting = false
 
-    public override var micLevel: Signal<Float, NoError> {
-        return recorder.micLevel
-    }
+    public override var micLevel: Signal<Float, NoError> { recorder.micLevel }
     
-    public override var status: Signal<ChatRecordingStatus, NoError> {
-        return recorder.recordingState |> map { ChatRecordingStatus($0) }
-    }
+    public override var status: Signal<ChatRecordingStatus, NoError> { recorder.recordingState |> map { ChatRecordingStatus($0) } }
     
-    public override var canPause: Bool {
-        return true
-    }
+    public override var canPause: Bool { true }
     
     public override var previewData: Signal<ChatRecordingPreviewData?, NoError> {
         return recorder.previewData() |> map { value in
@@ -416,15 +390,16 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         super.init(autohold: autohold)
     }
 
-    private static func draft(_ chat: ChatLocation, in context: any AccountContextProtocol, once: Bool) -> URL {
-        URL(fileURLWithPath: context.account.basePath).appendingPathComponent("voice-drafts/\(chat.peerId.toInt64())_\(chat.threadId ?? 0)\(once ? "_once" : "").ogg")
+    private static func draft(_ chat: ChatLocation, once: Bool) -> EngineMediaResource.Id {
+        EngineMediaResource.Id("voice-draft_\(chat.peerId.toInt64())_\(chat.threadId ?? 0)\(once ? "_once" : "")")
     }
 
     public static func kept(in chat: ChatLocation, context: any AccountContextProtocol) -> ChatRecordingAudioState? {
         for once in [false, true] {
-            let file = draft(chat, in: context, once: once)
-            guard let voice = try? Data(contentsOf: file) else { continue }
-            try? FileManager.default.removeItem(at: file)
+            let id = draft(chat, once: once), resources = context.engine.resources
+            guard let path = resources.completedResourceStoragePath(id: id),
+                  let voice = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { continue }
+            _ = resources.removeCachedResources(ids: [id], force: true).start()
             let state = ChatRecordingAudioState(context: context, liveUpload: false, autohold: true)
             (state.isOneTime, state.isResting) = (once, true)
             state.recorder.perform { $0.restore(voice) }
@@ -434,10 +409,13 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     }
 
     public func keep(in chat: ChatLocation, until deadline: DispatchTime) {
-        let file = Self.draft(chat, in: context, once: isOneTime), written = DispatchSemaphore(value: 0)
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = recorder.query(false) { [range = pendingTrimRange] in $0.keep(range, at: file.path) }.start(completed: { written.signal() })
-        _ = written.wait(timeout: deadline)
+        let id = Self.draft(chat, once: isOneTime), resources = context.engine.resources, stored = DispatchSemaphore(value: 0)
+        recorder.perform { [range = pendingTrimRange] in
+            if chat.peerId.namespace != Namespaces.Peer.SecretChat, let voice = $0.finished(range) { resources.storeResourceData(id: id, data: voice, synchronous: true) }
+            $0.discard()
+            stored.signal()
+        }
+        _ = stored.wait(timeout: deadline)
     }
 
     public override func start() { recorder.perform { $0.start() } }
