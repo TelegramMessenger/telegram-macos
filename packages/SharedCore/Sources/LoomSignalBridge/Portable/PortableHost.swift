@@ -210,7 +210,9 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         let application = Platform.current.application
         observers += [
             NotificationCenter.default.observe(exposureEvents, object: self) { [weak self] in
-                if let self { shown.set(isExposed) }
+                guard let self else { return }
+                shown.set(isExposed)
+                announce(.windowDidChangeOcclusion)
             },
             NotificationCenter.default.observe([application.notification(.didResignActive)]) { [weak self] in self?.programResigned() },
             NotificationCenter.default.observe([application.notification(.didBecomeActive)]) { [weak self] in self?.programBecameActive() },
