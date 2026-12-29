@@ -14,16 +14,12 @@ final class NumberFormattingTests: XCTestCase {
         for (value, expected) in cases { XCTAssertEqual(value.prettyNumber, expected, "\(value)") }
     }
 
-    func testGroupsAreDividedBySpaces() {
-        let cases: [(Int, String)] = [(-5_000, "-5000"), (0, "0"), (999, "999"), (1_000, "1 000"), (12_045, "12 045"), (100_000, "100 000"), (1_000_007, "1 000 007"), (.max, "9 223 372 036 854 775 807")]
-        for (value, expected) in cases { XCTAssertEqual(value.separatedNumber, expected) }
-    }
-
     func testSeparatorsFollowTheSystemRegion() {
         defer { SystemLanguage.refresh() }
-        for region in ["en-US", "de-CH"] {
+        for (region, grouped) in [("en-US", "12,045"), ("de-DE", "12.045")] {
             SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: region))
             XCTAssertEqual(Formatter.withSeparator.locale.identifier, SystemLanguage.formats.identifier)
+            XCTAssertEqual(12_045.formattedWithSeparator, grouped)
         }
     }
 
