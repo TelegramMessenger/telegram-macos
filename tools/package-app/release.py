@@ -100,6 +100,8 @@ def beginnings(path, wanted):
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
+        if problem is None and (system := package_system(found)) and system.startswith("linux-"):
+            problem = "is a ZIP archive for Linux; the updater needs a tar archive"
         return found, problem
     entries = {}
     with tarfile.open(path) as archive:

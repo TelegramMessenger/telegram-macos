@@ -14,10 +14,10 @@ final class LinkHandoverTests: XCTestCase {
         try XCTUnwrap(LinkHandover(folder: root) { [unowned self] in arrived.append($0) })
     }
 
-    private func send(_ links: [String], to folder: String? = nil, within seconds: TimeInterval = 10) -> XCTestExpectation {
+    private func send(_ links: [String], to folder: String? = nil, token: String? = LinkHandover.startupToken(), within seconds: TimeInterval = 10) -> XCTestExpectation {
         let isTaken = expectation(description: "\(links) taken"), folder = folder ?? root
         DispatchQueue.global().async {
-            if LinkHandover.send(links, to: folder, within: seconds) { isTaken.fulfill() }
+            if LinkHandover.send(links, to: folder, token: token, within: seconds) { isTaken.fulfill() }
         }
         return isTaken
     }
@@ -49,11 +49,7 @@ final class LinkHandoverTests: XCTestCase {
         var tokens: [String] = []
         let copy = try XCTUnwrap(LinkHandover(folder: root, received: { [unowned self] in arrived.append($0) }, receivedToken: { tokens.append($0) }))
         for token in ["host;1_TIME7", "", "a\nb", String(repeating: "a", count: 1025), nil] {
-            let isTaken = expectation(description: "taken")
-            DispatchQueue.global().async { [root] in
-                if LinkHandover.send(["tg://a"], to: root, token: token, within: 10) { isTaken.fulfill() }
-            }
-            wait(for: [isTaken], timeout: 15)
+            wait(for: [send(["tg://a"], token: token)], timeout: 15)
         }
         XCTAssertEqual(tokens, ["host;1_TIME7"])
         XCTAssertEqual(arrived, Array(repeating: ["tg://a"], count: 5))
@@ -158,6 +154,7 @@ final class LinkHandoverTests: XCTestCase {
         for descriptor in [place.socket, place.folder, client, accepted] {
             XCTAssertEqual(fcntl(descriptor.number, F_GETFD) & FD_CLOEXEC, FD_CLOEXEC)
         }
+        XCTAssertEqual(fcntl(accepted.number, F_GETFL) & O_NONBLOCK, O_NONBLOCK)
     }
 
     func testAReleasedHandoverStopsListening() throws {

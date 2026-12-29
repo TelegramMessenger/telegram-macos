@@ -96,7 +96,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     let queue: Queue = .init(name: "messagesViewQueue", qos: .userInitiated)
     private(set) var loader: ChatHistoryLoader?
-    var commentsOpeningView: ChatHistoryLoader.OpeningView?
+    var commentsOpeningView: ChatHistoryViewSignal?
 
     static var initialHistoryCount: Int { 50 }
 

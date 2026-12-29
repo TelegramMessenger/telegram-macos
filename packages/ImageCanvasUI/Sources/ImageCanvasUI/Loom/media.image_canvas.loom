@@ -992,22 +992,26 @@ ZStack(alignment: .topLeading) {
                 .margin(leading: 10, top: 56)
 
             if segment == 0 {
-                CanvasColorGrid(cells: map(pickerPalette, (hex, i) => ["hex": hex, "label": gridLabel(i), "selected": hex == opaque]), columns: 12, rows: 10, width: cw, height: ch)
-                    .margin(leading: 10, top: 100)
-                    .id("picker-grid")
-                    .onPress { if pressed { emit("pickGrid", gridIndex(x, y, cw, ch)) } }
-                    .onDrag { if !ended { emit("pickGrid", gridIndex(x + dx, y + dy, cw, ch)) } }
-                    .dragThreshold(0)
-                let selectedIndex = indexOf(pickerPalette, opaque)
-                if selectedIndex >= 0 {
-                    let row = floor(selectedIndex / 12)
-                    let column = selectedIndex - row * 12
-                    CanvasCellMark(onLight: 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2] > 0.5)
-                        .frame(width: cw / 12 + 0.5, height: ch / 10 + 0.5)
-                        .margin(leading: 10 + column * cw / 12, top: 100 + row * ch / 10)
-                        .id("picker-cell-selection")
-                        .accessibility(role: "none")
+                ZStack(alignment: .topLeading) {
+                    CanvasColorGrid(cells: map(pickerPalette, (hex, i) => ["hex": hex, "label": gridLabel(i), "selected": hex == opaque]), columns: 12, rows: 10, width: cw, height: ch)
+                        .id("picker-grid")
+                        .onPress { if pressed { emit("pickGrid", gridIndex(x, y, cw, ch)) } }
+                        .onDrag { if !ended { emit("pickGrid", gridIndex(x + dx, y + dy, cw, ch)) } }
+                        .dragThreshold(0)
+                    let selectedIndex = indexOf(pickerPalette, opaque)
+                    if selectedIndex >= 0 {
+                        let row = floor(selectedIndex / 12)
+                        let column = selectedIndex - row * 12
+                        CanvasCellMark(onLight: 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2] > 0.5)
+                            .frame(width: cw / 12 + 0.5, height: ch / 10 + 0.5)
+                            .margin(leading: column * cw / 12, top: row * ch / 10)
+                            .id("picker-cell-selection")
+                            .accessibility(role: "none")
+                    }
                 }
+                    .frame(width: cw, height: ch)
+                    .margin(leading: 10, top: 100)
+                    .layoutDirection(.leftToRight)
             } else if segment == 1 {
                 let knob = pickerSpectrumKnob()
                 ZStack(alignment: .topLeading) {
@@ -1027,6 +1031,7 @@ ZStack(alignment: .topLeading) {
                 }
                     .frame(width: cw, height: ch)
                     .margin(leading: 10, top: 100)
+                    .layoutDirection(.leftToRight)
                     .id("picker-spectrum")
                     .onPress { if pressed { emit("pickSpectrum", x / cw, y / ch) } }
                     .onDrag { emit("pickSpectrum", (x + dx) / cw, (y + dy) / ch) }

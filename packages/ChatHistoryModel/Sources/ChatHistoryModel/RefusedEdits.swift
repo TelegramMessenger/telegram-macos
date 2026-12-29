@@ -1,16 +1,15 @@
 import ChatInputText
 import ChatModeTypes
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
 public struct SubmittedEdit {
     public struct Place: Equatable {
-        let account: PeerId, peer: PeerId, thread: Int64?, mode: ChatMode?, contents: ChatCustomContentsKind?
+        let account: EnginePeer.Id, peer: EnginePeer.Id, thread: Int64?, mode: ChatMode?, contents: ChatCustomContentsKind?
 
-        public init(account: PeerId, location: ChatLocation, mode: ChatMode) {
+        public init(account: EnginePeer.Id, location: ChatLocation, mode: ChatMode) {
             (self.account, peer, thread, contents) = (account, location.peerId, location.threadId, mode.customChatContents?.kind)
             switch mode {
             case .thread, .preview: self.mode = .history
@@ -18,7 +17,7 @@ public struct SubmittedEdit {
             }
         }
 
-        public init(account: PeerId, peer: PeerId, thread: Int64?) { (self.account, self.peer, self.thread, mode, contents) = (account, peer, thread, .history, nil) }
+        public init(account: EnginePeer.Id, peer: EnginePeer.Id, thread: Int64?) { (self.account, self.peer, self.thread, mode, contents) = (account, peer, thread, .history, nil) }
     }
 
     let number: Int, edit: ChatEditState, place: Place, composer: ChatInterfaceState
@@ -39,24 +38,15 @@ private struct UnsentEdits: Codable {
 }
 
 private struct UnsentEdit: Codable {
-    let message: MessageId, thread: Int64?, text: ChatTextInputState, hidesLinkOf: String?, isLinkBelow: Bool, isMediaLarge: Bool?
-
-    func composer(_ transaction: Transaction) -> ChatInterfaceState {
-        let stored = thread.map { transaction.getPeerChatThreadInterfaceState(message.peerId, threadId: $0) } ?? transaction.getPeerChatInterfaceState(message.peerId)
-        return ChatInterfaceState.parse(stored.flatMap(_internal_decodeStoredChatInterfaceState)) ?? .init()
-    }
-
-    func edit(_ transaction: Transaction) -> ChatEditState? {
-        transaction.getMessage(message).map { ChatEditState(message: $0, state: text, disableUrlPreview: hidesLinkOf, linkBelowMessage: isLinkBelow, largeMedia: isMediaLarge) }.flatMap { $0.changesDraft ? $0 : nil }
-    }
+    let message: EngineMessage.Id, thread: Int64?, text: ChatTextInputState, hidesLinkOf: String?, isLinkBelow: Bool, isMediaLarge: Bool?
 }
 
 public final class RefusedEdits {
-    private struct Key: Hashable { let account: PeerId, message: MessageId }
+    private struct Key: Hashable { let account: EnginePeer.Id, message: EngineMessage.Id }
 
     public static let shared = RefusedEdits()
 
-    private var waiting: [SubmittedEdit] = [], newest: [Key: Int] = [:], number = 0, restored: Set<PeerId> = []
+    private var waiting: [SubmittedEdit] = [], newest: [Key: Int] = [:], number = 0, restored: Set<EnginePeer.Id> = []
     private let count = ValuePromise(0, ignoreRepeated: false)
     public var changes: Signal<Int, NoError> { count.get() }
 
@@ -76,44 +66,55 @@ public final class RefusedEdits {
         return !waiting.contains { $0.number == refused.number }
     }
 
-    public func next(in place: SubmittedEdit.Place, over composer: ChatInterfaceState) -> Message? {
+    public func next(in place: SubmittedEdit.Place, over composer: ChatInterfaceState) -> EngineRawMessage? {
         waiting.first { $0.place == place && $0.fits(composer) }?.edit.message
     }
 
-    @discardableResult public func take(_ message: MessageId, account: PeerId) -> SubmittedEdit? {
+    @discardableResult public func take(_ message: EngineMessage.Id, account: EnginePeer.Id) -> SubmittedEdit? {
         waiting.firstIndex { $0.edit.message.id == message && $0.place.account == account }.map { waiting.remove(at: $0) }
     }
 
     private func isNewest(_ edit: SubmittedEdit) -> Bool { newest[Key(account: edit.place.account, message: edit.edit.message.id)] == edit.number }
 
-    public func keep(_ submitted: SubmittedEdit, in postbox: Postbox) {
+    public func keep(_ submitted: SubmittedEdit, in engine: TelegramEngine) {
         guard submitted.place.mode == .history else { return }
         let edit = submitted.edit
         let unsent = UnsentEdit(message: edit.message.id, thread: submitted.place.thread, text: edit.inputState, hidesLinkOf: edit.disableUrlPreview, isLinkBelow: edit.linkBelowMessage, isMediaLarge: edit.largeMedia)
-        change(in: postbox) { ($0.filter { $0.message != unsent.message } + [unsent]).suffix(UnsentEdits.limit) }
+        change(in: engine) { ($0.filter { $0.message != unsent.message } + [unsent]).suffix(UnsentEdits.limit) }
     }
 
-    public func forget(_ submitted: SubmittedEdit, in postbox: Postbox) {
-        if isNewest(submitted) { forget(submitted.edit.message.id, in: postbox) }
+    public func forget(_ submitted: SubmittedEdit, in engine: TelegramEngine) {
+        if isNewest(submitted) { forget(submitted.edit.message.id, in: engine) }
     }
 
-    public func forget(_ message: MessageId, in postbox: Postbox) { change(in: postbox) { $0.filter { $0.message != message } } }
+    public func forget(_ message: EngineMessage.Id, in engine: TelegramEngine) { change(in: engine) { $0.filter { $0.message != message } } }
 
-    private func change(in postbox: Postbox, _ change: @escaping ([UnsentEdit]) -> [UnsentEdit]) {
-        _ = postbox.updateSetting(ApplicationSpecificPreferencesKeys.unsentEdits, default: UnsentEdits()) { UnsentEdits(edits: change($0.edits)) }.startStandalone()
+    private func change(in engine: TelegramEngine, _ change: @escaping ([UnsentEdit]) -> [UnsentEdit]) {
+        _ = engine.preferences.update(id: ApplicationSpecificPreferencesKeys.unsentEdits) { entry in
+            EnginePreferencesEntry(UnsentEdits(edits: change(entry?.get(UnsentEdits.self)?.edits ?? [])))
+        }.startStandalone()
     }
 
-    public func restore(_ account: PeerId, from postbox: Postbox) {
+    public typealias Restored = (edit: ChatEditState, thread: Int64?, composer: ChatInterfaceState)
+    public typealias Restore = (EnginePreferencesEntry?, (EngineMessage.Id) -> EngineRawMessage?, (EngineMessage.Id, Int64?) -> OpaqueChatInterfaceState?) -> (EnginePreferencesEntry?, [Restored])
+
+    public func restore(_ account: EnginePeer.Id, from read: (EngineRawValueBoxKey, @escaping Restore) -> Signal<[Restored], NoError>) {
         guard restored.insert(account).inserted else { return }
-        let found = postbox.transaction { transaction -> [(UnsentEdit, ChatEditState, ChatInterfaceState)] in
-            let stored = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.unsentEdits)?.get(UnsentEdits.self)?.edits ?? []
-            let found = stored.compactMap { unsent in unsent.edit(transaction).map { (unsent, $0, unsent.composer(transaction)) } }
-            if found.count < stored.count { transaction.setPreferencesEntry(key: ApplicationSpecificPreferencesKeys.unsentEdits, value: PreferencesEntry(UnsentEdits(edits: found.map(\.0)))) }
-            return found
+        let found = read(ApplicationSpecificPreferencesKeys.unsentEdits) { entry, message, composer in
+            let stored = entry?.get(UnsentEdits.self)?.edits ?? []
+            var kept = UnsentEdits()
+            let edits = stored.compactMap { unsent -> Restored? in
+                guard let original = message(unsent.message) else { return nil }
+                let edit = ChatEditState(message: original, state: unsent.text, disableUrlPreview: unsent.hidesLinkOf, linkBelowMessage: unsent.isLinkBelow, largeMedia: unsent.isMediaLarge)
+                guard edit.changesDraft else { return nil }
+                kept.edits.append(unsent)
+                return (edit, unsent.thread, ChatInterfaceState.parse(composer(unsent.message, unsent.thread)) ?? .init())
+            }
+            return (edits.count < stored.count ? EnginePreferencesEntry(kept) : nil, edits)
         }
         _ = (found |> deliverOnMainQueue).startStandalone(next: { [self] found in
-            for (unsent, edit, composer) in found where newest[Key(account: account, message: unsent.message)] == nil {
-                waiting.append(submit(edit, in: .init(account: account, peer: unsent.message.peerId, thread: unsent.thread), over: composer))
+            for (edit, thread, composer) in found where newest[Key(account: account, message: edit.message.id)] == nil {
+                waiting.append(submit(edit, in: .init(account: account, peer: edit.message.id.peerId, thread: thread), over: composer))
             }
             count.set(waiting.count)
         })

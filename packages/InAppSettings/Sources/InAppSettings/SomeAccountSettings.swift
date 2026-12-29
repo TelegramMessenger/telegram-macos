@@ -1,5 +1,5 @@
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 
 
 public struct SomeAccountSettings: Codable, Equatable {
@@ -13,6 +13,6 @@ public struct SomeAccountSettings: Codable, Equatable {
     }
 }
 
-public func updateSomeSettingsInteractively(postbox: Postbox, _ f: @escaping (SomeAccountSettings) -> SomeAccountSettings) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.someSettings, default: .defaultSettings, f)
+public func updateSomeSettingsInteractively(engine: TelegramEngine, _ f: @escaping (SomeAccountSettings) -> SomeAccountSettings) -> Signal<Void, NoError> {
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.someSettings, default: .defaultSettings, f)
 }
