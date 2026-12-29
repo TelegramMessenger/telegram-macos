@@ -385,13 +385,14 @@ def stage(output, cache, *, jobs=None):
         package = extended(output / "Package.swift")
         content = manifest()
         if not package.is_file() or package.read_bytes() != content.encode("utf-8"):
-            if package.is_file() and package.stat().st_nlink > 1:
-                replacement = Path(scratch) / package.name
+            # A stopped write must not leave a partial manifest that check_folder
+            # mistakes for somebody else's package. Publish on the same filesystem.
+            with tempfile.TemporaryDirectory(prefix=".stage-manifest-", dir=extended(output), ignore_cleanup_errors=True) as pending:
+                replacement = Path(pending) / package.name
                 write(replacement, content)
-                shutil.copymode(package, replacement)
+                if package.is_file():
+                    shutil.copymode(package, replacement)
                 extended(replacement).replace(package)
-            else:
-                write(package, content)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()
