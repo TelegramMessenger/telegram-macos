@@ -915,7 +915,7 @@ public class GalleryViewer {
                 showInFinder(file, account: context.account)
                 self?.close(false)
             }
-            _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
+            _ = saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
                 LoomAppUI.toast(L.unscoped.unknownError, for: window)
             }).start()
         }))
