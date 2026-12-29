@@ -6,7 +6,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PeerMediaPaging
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -15,7 +14,7 @@ import TelegramTheme
 import TelegramUtils
 
 final class SavedMessagesHistory {
-    static func voteRestriction(poll: TelegramMediaPoll, chatPeer: Peer?) -> Value {
+    static func voteRestriction(poll: TelegramMediaPoll, chatPeer: EngineRawPeer?) -> Value {
         return .record([
             "countries": .list(poll.countries.map { .string($0) }),
             "restrictToSubscribers": .bool(poll.restrictToSubscribers),
@@ -84,7 +83,7 @@ final class SavedMessagesHistory {
             guard let self else { return ([], { _ in .null }) }
             let found = (self.searchResult?.messages ?? []).map { message in
                 let updated = self.searchedPolls[message.id].map { message.withUpdatedMedia([$0]) } ?? message
-                return MessageHistoryEntry(message: updated, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+                return EngineRawMessageHistoryEntry(message: updated, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
             }
             let messages = self.query.isEmpty ? self.driver.page?.history.entries ?? [] : found
             let chatEntries: [ChatHistoryEntry] = messageEntries(

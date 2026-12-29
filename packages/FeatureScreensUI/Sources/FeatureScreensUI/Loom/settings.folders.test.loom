@@ -124,3 +124,8 @@ test "the row of a folder tells a screen reader that it is shared" {
     expect(folderLabel("Family", true) == "Family, shareable folder")
     expect(folderLabel("Work", false) == "Work")
 }
+
+test "the number of chats in a folder has its thousands separator" {
+    set(data: ["ready": true, "sidebar": false, "showTags": false, "filters": [["id": "1", "all": false, "title": "Groups", "icon": "", "iconWidth": 24, "count": 1234, "tagColor": "", "shared": false]]])
+    expect(contains(element("1").text, formatNumber(1234)) && count(formatNumber(1234)) > 4)
+}

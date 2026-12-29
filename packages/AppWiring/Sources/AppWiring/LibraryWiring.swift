@@ -35,6 +35,7 @@ import TelegramCore
 import TelegramEngineBackend
 import TelegramMedia
 import TelegramScreenBackend
+import TelegramTheme
 import TelegramUtils
 
 private let openableLinkSchemes: Set<String> = ["http", "https", "mailto", "tg", "ton"]
@@ -68,7 +69,39 @@ public enum AppLibrary {
         return file
     }
 
-    public static func install(_ libraries: LoomLibraries, walletBalance: @escaping (any AppAccountContext) -> Signal<Int64?, NoError>) {
+    public static func installMessageFinder(_ libraries: LoomLibraries, account: any AppAccountContext) {
+        libraries.implement("finder.avatarColor") { args in
+            let index = TelegramReadPeerID(args[0].text).map { Int($0.id % 7) } ?? 0
+            return .string(theme.colors.peerColors(index).bottom.hexString)
+        }
+        libraries.implementAction("finder.open") { [weak account] args, _ in
+            guard let account, let id = TelegramReadMessageID(args[0].text) else { return }
+            openFinderMessage(messageID(id), threadId: args.last.flatMap { Int64($0.text) }, account: account)
+        }
+    }
+
+    private static func openFinderMessage(_ id: EngineMessage.Id, threadId: Int64?, account: any AppAccountContext) {
+        let hidden = HiddenChatsContext.context(for: account.account)
+        let show: (Bool) -> Void = { [weak account] isForum in
+            guard let account, let visibility = hidden.currentIfLoaded, !visibility.isPrivate, visibility.isVisible(id.peerId) else { return }
+            if isForum, let threadId {
+                account.window.makeKeyAndOrderFront(nil)
+                _ = (ForumUI.openTopic(threadId, peerId: id.peerId, context: account, messageId: id) |> take(1)).start()
+            } else {
+                account.openChat(.peer(id.peerId), focus: .init(messageId: id))
+            }
+        }
+        if threadId != nil, id.peerId.namespace == Namespaces.Peer.CloudChannel {
+            _ = (account.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id.peerId)) |> take(1) |> deliverOnMainQueue).start(next: { peer in
+                if case let .channel(channel)? = peer { show(channel.flags.contains(.isForum)) }
+                else { show(false) }
+            })
+        } else {
+            show(false)
+        }
+    }
+
+    public static func install(_ libraries: LoomLibraries, localTools: Bool = false, walletBalance: @escaping (any AppAccountContext) -> Signal<Int64?, NoError>) {
         let account = AppCall.account, window = AppCall.stageWindow
         func accountAction(_ name: String, _ body: @escaping (any AppAccountContext, [Value], LoomCall) -> Void) {
             libraries.implementAction(name) { args, call in if let context = account(call) { body(context, args, call) } }
@@ -80,6 +113,12 @@ public enum AppLibrary {
             libraries.implementSource(name) { args, call, update in account(call).map { body($0, args, call, update) } ?? {} }
         }
         PremiumLoomScreens.install(libraries, window: { window($0) }, account: { account($0) })
+        if localTools {
+            accountAction("navigate.aiChat") { context, _, _ in AppActions.perform(.chatListOpenAIAssistant, context, true) }
+            accountAction("navigate.loomDeveloper") { context, _, _ in
+                if DeveloperLoomTools.showsInGeneralSettings { LoomDeveloperWindow.open(context: context) }
+            }
+        }
         accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
         libraries.implementAction("ui.pickContact") { args, call in
             guard args.count == 3, let context = account(call), let ids = args[2].asList else { return }
@@ -139,9 +178,9 @@ public enum AppLibrary {
             }
         }
         accountAction("app.pickQuickReaction") { context, args, call in
-            guard let id = args.first?.text, let view = call.origin as? LoomView, let location = view.popoverLocation(id), let anchor = view.popoverAnchor(id: id) else { return }
+            guard let id = args.first?.text, let view = call.origin as? LoomView, let location = view.popoverLocation(id), let frame = location() else { return }
             let picked: (TelegramMediaFile) -> Void = { if location() != nil { call.send("reactionPicked", [$0.stickerText.map(Value.string) ?? .null, .int(Int($0.fileId.id))]) } }
-            LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked], tracking: location)
+            LoomScreens.popover("premium.status", for: view.popoverAnchor(frame: frame, slot: ""), context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked], tracking: location)
         }
         accountAction("ui.pickCalendarDay") { context, args, call in
             guard args.count == 3, let view = call.origin as? LoomView, let location = view.popoverLocation(args[1].text), let frame = location() else { return }
@@ -196,11 +235,11 @@ public enum AppLibrary {
             })
         }
         libraries.implementAction("ui.pickDay") { args, call in
-            guard args.count >= 3, let context = account(call), let view = call.origin as? LoomView, let win = view.window as? HandlerWindow, !LoomPopovers.has(in: win), view.element(id: args[1].text) != nil else { return }
+            guard args.count >= 3, let context = account(call), let view = call.origin as? LoomView, let win = view.window as? HandlerWindow, !LoomPopovers.has(in: win), let location = view.popoverLocation(args[1].text) else { return }
             let now = Date().timeIntervalSince1970, limit = args.count > 3 ? args[3].asDouble.map { Value.int(Int(now + $0 * 86400)) } : nil
-            guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(Int(args[2].asDouble ?? now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { call.send(args[0].text, [$0]) }) as? LoomScreenHost else { return }
+            guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(Int(args[2].asDouble ?? now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { if location() != nil { call.send(args[0].text, [$0]) } }) as? LoomScreenHost else { return }
             controller.analyticsContext = LoomScreenController.owner(of: view)?.hostModal?.analyticsContext ?? Analytics.shared.unresolvedContext()
-            LoomPopovers.show(controller, in: view, element: args[1].text, edge: .maxY, inset: NSMakePoint(-8, -60))
+            LoomPopovers.show(controller, in: view, rect: location, edge: .maxY, inset: NSMakePoint(-8, -60))
         }
         libraries.implementAction("ui.pickTimeRange") { args, call in
             guard args.count == 5, let context = account(call), args[1].asInt != nil, args[2].asInt != nil,
@@ -359,7 +398,7 @@ public enum AppLibrary {
                 guard case let .known(shown)? = (cached as? CachedUserData)?.personalChannel else { return false }
                 return shown?.peerId == channel?.peerId
             }
-            _ = (saved |> deliverOnMainQueue).startStandalone(next: { $0 ? call.reply(.null) : call.fail("failed") })
+            call.onCancel((saved |> deliverOnMainQueue).start(next: { $0 ? call.reply(.null) : call.fail("failed") }).dispose)
         }
         libraries.implementAction("navigate.back") { _, call in
             guard let view = call.origin as? PlatformHost, let screen = LoomScreenController.owner(of: view) else { return }
@@ -395,16 +434,16 @@ public enum AppLibrary {
         accountAction("widgetHiddenSpace.hideChats") { context, _, _ in HiddenChatsEntry.shared.addChats?(context.account) }
         accountAction("widgetHiddenSpace.leave") { context, _, _ in HiddenChatsEntry.shared.leave?(context.account) }
         libraries.implementAction("ui.popover") { args, call in
-            guard args.count == 3, args[1].text == "sticker", let view = call.origin as? LoomView, let context = account(call), let screen = LoomScreenController.owner(of: view), view.element(id: args[0].text) != nil else { return }
+            guard args.count == 3, args[1].text == "sticker", let view = call.origin as? LoomView, let context = account(call), let screen = LoomScreenController.owner(of: view), let location = view.popoverLocation(args[0].text) else { return }
             let key = "ui.popover.sticker"
-            guard let picker = screen.hostObject(key) ?? (LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro"]) as? LoomScreenController) else { return }
+            guard let picker = screen.hostObject(key) ?? (LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro"]) as? LoomScreenController), picker.popover?.isActive != true else { return }
             _ = screen.hostObject(key) { picker }
             picker.onResult = { [weak screen, weak picker] result in
-                if let screen, case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
+                if let screen, location() != nil, case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
                     call.send(args[2].text, [.string(screen.stickerFiles.register(file))])
                 }
             }
-            LoomPopovers.show(picker, in: view, element: args[0].text, edge: .maxY, isStatic: true)
+            LoomPopovers.show(picker, in: view, rect: location, edge: .maxY, isStatic: true)
         }
         libraries.implementAction("ui.showAdMenu") { _, call in (call.host() as SponsoredAdMenu?)?.show(call) }
         accountAction("navigate.businessLink") { context, args, _ in

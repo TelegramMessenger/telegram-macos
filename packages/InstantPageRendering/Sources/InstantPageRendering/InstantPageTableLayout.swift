@@ -1,5 +1,4 @@
 import LoomCore; import Foundation; import PlatformServices
-import Postbox
 import TelegramCore
 
 public struct InstantPageTableCellLayout {
@@ -37,7 +36,7 @@ extension TableHorizontalAlignment {
 public let instantPageTableCellInsets = PlatformEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
 let instantPageTableBorderWidth: CGFloat = 1.0
 
-public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTableRow], styleStack: InstantPageTextStyleStack, bordered: Bool, striped: Bool, boundingWidth: CGFloat, media: [MediaId: Media], webpage: TelegramMediaWebpage) -> InstantPageTableLayout {
+public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTableRow], styleStack: InstantPageTextStyleStack, bordered: Bool, striped: Bool, boundingWidth: CGFloat, media: [EngineMedia.Id: EngineMedia], webpage: TelegramMediaWebpage) -> InstantPageTableLayout {
     guard !unclampedRows.isEmpty, let placed = InstantPagePlacedTable(unclampedRows) else { return .empty }
 
     let insets = instantPageTableCellInsets

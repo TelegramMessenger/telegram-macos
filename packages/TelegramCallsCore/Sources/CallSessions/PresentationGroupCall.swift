@@ -2,7 +2,6 @@ import BroadcastPlayback
 import CallEngine
 import CallRules
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -15,7 +14,7 @@ private final class PendingConferenceInvitationContext {
     private var hadMessage: Bool = false
     private var didNotifyEnded: Bool = false
     
-    init(engine: TelegramEngine, reference: InternalGroupCallReference, peerId: PeerId, isVideo: Bool, onRinging: @escaping () -> Void, onEnded: @escaping (Bool) -> Void, onError: @escaping (InviteConferenceCallParticipantError) -> Void) {
+    init(engine: TelegramEngine, reference: InternalGroupCallReference, peerId: EnginePeer.Id, isVideo: Bool, onRinging: @escaping () -> Void, onEnded: @escaping (Bool) -> Void, onError: @escaping (InviteConferenceCallParticipantError) -> Void) {
         self.requestDisposable = (engine.calls.inviteConferenceCallParticipant(reference: reference, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).startStrict(next: { [weak self] messageId in
             guard let self else { return }
 
@@ -89,7 +88,7 @@ public final class AccountGroupCallContextImpl {
     private let panelDataPromise = Promise<GroupCallPanelData?>()
     public var panelData: Signal<GroupCallPanelData?, NoError> { self.panelDataPromise.get() }
     
-    public init(account: Account, engine: TelegramEngine, peerId: PeerId?, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) {
+    public init(account: Account, engine: TelegramEngine, peerId: EnginePeer.Id?, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) {
         self.panelDataPromise.set(.single(nil))
         let state = engine.calls.getGroupCallParticipants(reference: .id(id: call.id, accessHash: call.accessHash), offset: "", ssrcs: [], limit: 100, sortAscending: nil)
         |> map(Optional.init)
@@ -191,7 +190,7 @@ public final class AccountGroupCallContextCacheImpl {
 
         private let leaveDisposables = DisposableSet()
         
-        public func get(account: Account, engine: TelegramEngine, peerId: PeerId, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) -> AccountGroupCallContextImpl.Proxy {
+        public func get(account: Account, engine: TelegramEngine, peerId: EnginePeer.Id, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) -> AccountGroupCallContextImpl.Proxy {
             let key = Key(account: ObjectIdentifier(account), call: call.id)
             let result: Record
             if let current = self.contexts[key] {
@@ -249,7 +248,7 @@ public struct GroupCallInitialOutput {
 }
 
 struct GroupCallAudioLevelsResult {
-    let mappedLevels: [(PeerId, UInt32, Float, Bool)]
+    let mappedLevels: [(EnginePeer.Id, UInt32, Float, Bool)]
     let reportedMyLevel: Float
     let reportedMyHasVoice: Bool
     let ssrcsToEnsure: Set<UInt32>
@@ -257,12 +256,12 @@ struct GroupCallAudioLevelsResult {
 
 func mapGroupCallAudioLevels(
     levels: [GroupCallInstance.Voice],
-    joinAsPeerId: PeerId,
+    joinAsPeerId: EnginePeer.Id,
     ssrcMapping: [UInt32: GroupCallSsrcMapping],
     isMuted: Bool,
     isStream: Bool
 ) -> GroupCallAudioLevelsResult {
-    var result: [(PeerId, UInt32, Float, Bool)] = []
+    var result: [(EnginePeer.Id, UInt32, Float, Bool)] = []
     var myLevel: Float = 0.0
     var myHasVoice = false
     var missingSsrcs = Set<UInt32>()
@@ -302,13 +301,13 @@ package struct GroupCallPlatform {
     package let devices: () -> Devices
     package let deviceChanges: Signal<Devices, NoError>
     package let isNoiseSuppressed: Signal<Bool, NoError>
-    package let channelAdmins: (PeerId) -> Signal<Set<PeerId>, NoError>
+    package let channelAdmins: (EnginePeer.Id) -> Signal<Set<EnginePeer.Id>, NoError>
     package let joinFailed: (String) -> Void
     package let endFailed: () -> Void
     package var makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)?
 
     package init(engine: TelegramEngine, configuration: @escaping () -> AppConfiguration, devices: @escaping () -> Devices, deviceChanges: Signal<Devices, NoError>,
-                 isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (PeerId) -> Signal<Set<PeerId>, NoError>, joinFailed: @escaping (String) -> Void, endFailed: @escaping () -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
+                 isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (EnginePeer.Id) -> Signal<Set<EnginePeer.Id>, NoError>, joinFailed: @escaping (String) -> Void, endFailed: @escaping () -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
         self.engine = engine
         self.configuration = configuration
         self.devices = devices
@@ -325,7 +324,7 @@ open class GroupCallSession {
     public var isStream = false
     private let streamPeerId: EnginePeer.Id?
     
-    public var peer: Peer? = nil
+    public var peer: EngineRawPeer? = nil
     private let loadPeerDisposable = MetaDisposable()
 
     private let startDisposable = MetaDisposable()
@@ -363,7 +362,7 @@ open class GroupCallSession {
     private struct SummaryParticipantsState {
         var participantCount: Int
         var topParticipants: [GroupCallParticipantsContext.Participant]
-        var activeSpeakers: Set<PeerId>
+        var activeSpeakers: Set<EnginePeer.Id>
     }
 
     private let platform: GroupCallPlatform
@@ -373,16 +372,16 @@ open class GroupCallSession {
     
     private var initialCall: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)?
     public let internalId: CallSessionInternalId
-    public let peerId: PeerId?
+    public let peerId: EnginePeer.Id?
     private var invite: String?
-    private var joinAsPeerIdSignal:ValuePromise<PeerId> = ValuePromise(ignoreRepeated: true)
-    public var joinAsPeerIdValue:Signal<PeerId, NoError> { joinAsPeerIdSignal.get() }
-    private var joinAsPeerId: PeerId {
+    private var joinAsPeerIdSignal:ValuePromise<EnginePeer.Id> = ValuePromise(ignoreRepeated: true)
+    public var joinAsPeerIdValue:Signal<EnginePeer.Id, NoError> { joinAsPeerIdSignal.get() }
+    private var joinAsPeerId: EnginePeer.Id {
         didSet {
             joinAsPeerIdSignal.set(joinAsPeerId)
         }
     }
-    private var ignorePreviousJoinAsPeerId: (PeerId, UInt32)?
+    private var ignorePreviousJoinAsPeerId: (EnginePeer.Id, UInt32)?
     
     public private(set) var callId: Int64?
     
@@ -436,8 +435,8 @@ open class GroupCallSession {
     private var audioLevelsDisposable = MetaDisposable()
     
     private let speakingParticipantsContext = SpeakingParticipantsContext()
-    private var speakingParticipantsReportTimestamp: [PeerId: Double] = [:]
-    public var audioLevels: Signal<[(PeerId, UInt32, Float, Bool)], NoError> { self.speakingParticipantsContext.getAudioLevels() }
+    private var speakingParticipantsReportTimestamp: [EnginePeer.Id: Double] = [:]
+    public var audioLevels: Signal<[(EnginePeer.Id, UInt32, Float, Bool)], NoError> { self.speakingParticipantsContext.getAudioLevels() }
     
     private var participantsContextStateDisposable = MetaDisposable()
     private var temporaryParticipantsContext: GroupCallParticipantsContext?
@@ -507,7 +506,7 @@ open class GroupCallSession {
     private let conferenceSourceId: CallSessionInternalId?
     public var conferenceSource: CallSessionInternalId? { self.conferenceSourceId }
     
-    private var conferenceInvitationContexts: [PeerId: PendingConferenceInvitationContext] = [:]
+    private var conferenceInvitationContexts: [EnginePeer.Id: PendingConferenceInvitationContext] = [:]
 
     private let e2eContext: ConferenceCallE2EContext?
     private let conference: CallConference?
@@ -526,13 +525,13 @@ open class GroupCallSession {
         platform: GroupCallPlatform,
         initialCall: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)?,
         internalId: CallSessionInternalId,
-        peerId: PeerId?,
+        peerId: EnginePeer.Id?,
         isChannel: Bool,
         invite: String?,
-        joinAsPeerId: PeerId?,
+        joinAsPeerId: EnginePeer.Id?,
         initialInfo: GroupCallInfo?,
         isStream: Bool,
-        streamPeerId: PeerId?,
+        streamPeerId: EnginePeer.Id?,
         keyPair: TelegramKeyPair?,
         conferenceSourceId: CallSessionInternalId?,
         isConference: Bool,
@@ -623,8 +622,8 @@ open class GroupCallSession {
         devicesDisposable.set(devicesUpdates)
         
         if let peerId {
-            let peerSignal = account.postbox.peerView(id: peerId)
-                |> map { peerViewMainPeer($0) }
+            let peerSignal = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+                |> map { $0?._asPeer() }
             |> deliverOnMainQueue
             
             self.loadPeerDisposable.set(peerSignal.start(next: { [weak self] peer in
@@ -718,9 +717,9 @@ open class GroupCallSession {
         }
         
         if let peerId {
-            let _ = (account.postbox.loadedPeerWithId(peerId)
+            let _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
             |> deliverOnMainQueue).start(next: { [weak self] peer in
-                guard let self else { return }
+                guard let self, let peer = peer?._asPeer() else { return }
                 var canManageCall = false
                 if let peer = peer as? TelegramGroup {
                     if case .creator = peer.role {
@@ -825,21 +824,19 @@ open class GroupCallSession {
         return configuration
     }
 
-    private func channelCallAdminIdsSignal(peerId: PeerId) -> Signal<Set<PeerId>, NoError> {
+    private func channelCallAdminIdsSignal(peerId: EnginePeer.Id) -> Signal<Set<EnginePeer.Id>, NoError> {
         self.platform.channelAdmins(peerId) |> distinctUntilChanged |> runOn(.mainQueue())
     }
 
-    private func callAdminIdsSignal(rawPeerId: PeerId?, permissionPeerId: PeerId?) -> Signal<Set<PeerId>, NoError> {
-        let account = self.account
-        let rawAdminIds: Signal<Set<PeerId>, NoError>
+    private func callAdminIdsSignal(rawPeerId: EnginePeer.Id?, permissionPeerId: EnginePeer.Id?) -> Signal<Set<EnginePeer.Id>, NoError> {
+        let (account, engine) = (self.account, self.engine)
+        let rawAdminIds: Signal<Set<EnginePeer.Id>, NoError>
         if let rawPeerId {
             if rawPeerId.namespace == Namespaces.Peer.CloudChannel {
                 rawAdminIds = self.channelCallAdminIdsSignal(peerId: rawPeerId)
             } else {
-                rawAdminIds = account.postbox.combinedView(keys: [.cachedPeerData(peerId: rawPeerId)])
-                |> map { views -> Set<PeerId> in
-                    Set(groupAdminIds((views.views[.cachedPeerData(peerId: rawPeerId)] as? CachedPeerDataView)?.cachedPeerData))
-                }
+                rawAdminIds = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.LegacyGroupParticipants(id: rawPeerId))
+                |> map { Set(groupAdminIds($0)) }
                 |> distinctUntilChanged
             }
         } else {
@@ -850,11 +847,11 @@ open class GroupCallSession {
         }
         return combineLatest(queue: .mainQueue(),
             rawAdminIds,
-            account.postbox.combinedView(keys: [.basicPeer(permissionPeerId)])
+            engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: permissionPeerId))
         )
-        |> map { rawAdminIds, view -> Set<PeerId> in
+        |> map { rawAdminIds, peer -> Set<EnginePeer.Id> in
             var rawAdminIds = rawAdminIds
-            if let peerView = view.views[.basicPeer(permissionPeerId)] as? BasicPeerView, let peer = peerView.peer as? TelegramChannel {
+            if case let .channel(peer) = peer {
                 if peer.hasPermission(.manageCalls) {
                     rawAdminIds.insert(account.peerId)
                 } else {
@@ -866,51 +863,44 @@ open class GroupCallSession {
         |> distinctUntilChanged
     }
 
-    private func joinPeerAdminIdsSignal() -> Signal<[PeerId], NoError> {
+    private func joinPeerAdminIdsSignal() -> Signal<[EnginePeer.Id], NoError> {
         guard let peerId = self.peerId else {
             return .single([])
         }
         if peerId.namespace == Namespaces.Peer.CloudChannel {
             return self.channelCallAdminIdsSignal(peerId: peerId) |> map(Array.init)
         }
-        return self.account.postbox.transaction { transaction -> [PeerId] in
-            groupAdminIds(transaction.getPeerCachedData(peerId: peerId))
-        }
+        return self.engine.data.get(TelegramEngine.EngineData.Item.Peer.LegacyGroupParticipants(id: peerId)) |> map { groupAdminIds($0) }
     }
 
-    private func myPeerSignal(myPeerId: PeerId) -> Signal<(Peer, CachedPeerData?)?, NoError> {
+    private typealias MyPeer = (EngineRawPeer, EnginePeerCachedInfoItem<String?>)
+    private func myPeerSignal(myPeerId: EnginePeer.Id) -> Signal<MyPeer?, NoError> {
         let engine = self.engine
-        return engine.account.postbox.peerView(id: myPeerId)
-        |> map { view -> (Peer, CachedPeerData?)? in
-            peerViewMainPeer(view).map { ($0, view.cachedData) }
+        return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: myPeerId), TelegramEngine.EngineData.Item.Peer.AboutText(id: myPeerId))
+        |> map { peer, about -> MyPeer? in
+            peer.map { ($0._asPeer(), about) }
         }
         |> beforeNext { view in
-            if let view, view.1 == nil {
+            if let view, case .unknown = view.1 {
                 let _ = engine.peers.fetchAndUpdateCachedPeerData(peerId: myPeerId).start()
             }
         }
     }
 
-    private func streamChatPeerSignal(peerId: PeerId?, isStream: Bool) -> Signal<Peer?, NoError> {
+    private func streamChatPeerSignal(peerId: EnginePeer.Id?, isStream: Bool) -> Signal<EngineRawPeer?, NoError> {
         guard let peerId else {
             return .single(nil)
         }
-        return self.account.postbox.peerView(id: peerId)
-        |> map { view -> Peer? in
-            if let peer = peerViewMainPeer(view), isStream {
-                return peer
-            }
-            return nil
-        }
+        return self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { isStream ? $0?._asPeer() : nil }
     }
 
     private func makeTemporaryLocalParticipant(
-        myPeerId: PeerId,
-        peer: Peer,
-        cachedData: CachedPeerData?,
+        myPeerId: EnginePeer.Id,
+        peer: EngineRawPeer,
+        about aboutInfo: EnginePeerCachedInfoItem<String?>,
         defaultMuteState: GroupCallParticipantsContext.Participant.MuteState? = .init(canUnmute: true, mutedByYou: false)
     ) -> GroupCallParticipantsContext.Participant {
-        let about = (cachedData as? CachedUserData)?.about ?? (cachedData as? CachedChannelData)?.about
+        let about: String? = if case let .known(about) = aboutInfo, !(peer is TelegramGroup) { about } else { nil }
         return GroupCallParticipantsContext.Participant(
             id: .peer(myPeerId),
             peer: .init(peer),
@@ -936,15 +926,15 @@ open class GroupCallSession {
         return { previous in conference.joinBlock(after: previous).map { JoinGroupCallE2E(publicKey: keyPair.publicKey, block: $0) } }
     }
 
-    private func switchToTemporaryParticipantsContext(sourceContext: GroupCallParticipantsContext?, oldMyPeerId: PeerId) {
+    private func switchToTemporaryParticipantsContext(sourceContext: GroupCallParticipantsContext?, oldMyPeerId: EnginePeer.Id) {
         let myPeerId = self.joinAsPeerId
         let (account, engine) = (self.account, self.engine)
-        let myPeer = account.postbox.transaction { transaction -> (Peer, CachedPeerData?)? in
-            transaction.getPeer(myPeerId).map { ($0, transaction.getPeerCachedData(peerId: myPeerId)) }
+        let myPeer = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: myPeerId), TelegramEngine.EngineData.Item.Peer.AboutText(id: myPeerId)) |> map { peer, about -> MyPeer? in
+            peer.map { ($0._asPeer(), about) }
         }
         let adminIds = self.callAdminIdsSignal(rawPeerId: self.peerId, permissionPeerId: self.peerId ?? self.streamPeerId)
 
-        typealias Snapshot = (peer: (Peer, CachedPeerData?)?, state: GroupCallParticipantsContext.State?, speakers: Set<PeerId>, admins: Set<PeerId>)
+        typealias Snapshot = (peer: MyPeer?, state: GroupCallParticipantsContext.State?, speakers: Set<EnginePeer.Id>, admins: Set<EnginePeer.Id>)
         let snapshot: Signal<Snapshot, NoError>
         if let sourceContext, let initialState = sourceContext.immediateState {
             let temporary = engine.calls.groupCall(peerId: self.peerId, myPeerId: myPeerId, id: sourceContext.id, reference: sourceContext.reference, state: initialState, previousServiceState: sourceContext.serviceState, e2eContext: self.e2eContext)
@@ -964,9 +954,9 @@ open class GroupCallSession {
             if oldMyPeerId != myPeerId, let index = participants.firstIndex(where: { $0.id == .peer(oldMyPeerId) }) {
                 participants.remove(at: index)
             }
-            if !participants.contains(where: { $0.id == .peer(myPeerId) }), let (peer, cachedData) = snapshot.peer {
+            if !participants.contains(where: { $0.id == .peer(myPeerId) }), let (peer, about) = snapshot.peer {
                 let defaultMute: GroupCallParticipantsContext.Participant.MuteState? = self.initialOutput.isMuted ? .init(canUnmute: true, mutedByYou: false) : nil
-                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: peer, cachedData: cachedData, defaultMuteState: defaultMute))
+                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: peer, about: about, defaultMuteState: defaultMute))
                 if let state = snapshot.state {
                     participants.sort { GroupCallParticipantsContext.Participant.compare(lhs: $0, rhs: $1, sortAscending: state.sortAscending) }
                 }
@@ -1277,8 +1267,8 @@ open class GroupCallSession {
                 participants.remove(at: index)
             }
             if !participants.contains(where: { $0.id == .peer(myPeerId) }) && !self.leaving,
-               let (myPeer, cachedData) = myPeerAndCachedData {
-                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: myPeer, cachedData: cachedData))
+               let (myPeer, about) = myPeerAndCachedData {
+                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: myPeer, about: about))
                 participants.sort(by: { GroupCallParticipantsContext.Participant.compare(lhs: $0, rhs: $1, sortAscending: state.sortAscending) })
             }
             if let chatPeer {
@@ -1384,19 +1374,19 @@ open class GroupCallSession {
         self.temporaryParticipantsContext = nil
         self.participantsContext = participantsContext
 
-        let peerView: Signal<PeerView?, NoError> = self.peerId.map { self.account.postbox.peerView(id: $0) |> map(Optional.init) } ?? .single(nil)
+        let activeCall: Signal<EngineGroupCallDescription?, NoError> = self.peerId.map { self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.GroupCallDescription(id: $0)) } ?? .single(nil)
 
         self.participantsContextStateDisposable.set(combineLatest(queue: .mainQueue(),
             participantsContext.state,
             adminIds,
             self.myPeerSignal(myPeerId: myPeerId),
             self.streamChatPeerSignal(peerId: self.peerId, isStream: callInfo.isStream),
-            peerView
-        ).start(next: { [weak self] state, adminIds, myPeerAndCachedData, chatPeer, view in
+            activeCall
+        ).start(next: { [weak self] state, adminIds, myPeerAndCachedData, chatPeer, activeCall in
             guard let self else { return }
             var participants: [GroupCallParticipantsContext.Participant] = []
-            if let (myPeer, cachedData) = myPeerAndCachedData {
-                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: myPeer, cachedData: cachedData))
+            if let (myPeer, about) = myPeerAndCachedData {
+                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: myPeer, about: about))
             }
             if let chatPeer {
                 participants.appendStream(of: chatPeer, joinTimestamp: self.temporaryJoinTimestamp, sortAscending: state.sortAscending)
@@ -1411,7 +1401,7 @@ open class GroupCallSession {
             var stateValue = self.stateValue
             stateValue.applyGroupCallState(state, adminIds: adminIds, accountPeerId: self.account.peerId, updateSubscribedToScheduled: false)
             stateValue.muteState = GroupCallParticipantsContext.Participant.MuteState(canUnmute: stateValue.canManageCall || !state.defaultParticipantsAreMuted.isMuted, mutedByYou: false)
-            if let activeCall = (view?.cachedData as? CachedGroupData)?.activeCall ?? (view?.cachedData as? CachedChannelData)?.activeCall {
+            if let activeCall {
                 stateValue.title = activeCall.title
             } else {
                 stateValue.title = state.title
@@ -1512,7 +1502,7 @@ open class GroupCallSession {
         } |> timeout(20, queue: .mainQueue(), alternate: .fail(.generic))
     }
     
-    public func reconnect(as peerId: PeerId) {
+    public func reconnect(as peerId: EnginePeer.Id) {
         if peerId == self.joinAsPeerId {
             return
         }
@@ -1528,10 +1518,8 @@ open class GroupCallSession {
         }))
     }
     
-    private func switchJoinAs(_ peerId: PeerId) {
-        let _ = (self.account.postbox.transaction { transaction -> Peer? in
-            return transaction.getPeer(peerId)
-        }
+    private func switchJoinAs(_ peerId: EnginePeer.Id) {
+        let _ = (self.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
         |> deliverOnMainQueue).start(next: { [weak self] myPeer in
             guard let self, let _ = myPeer else { return }
 
@@ -1747,7 +1735,7 @@ open class GroupCallSession {
         self.stateValue.sources.video = nil
     }
 
-    public func setVolume(peerId: PeerId, volume: Int32, sync: Bool) {
+    public func setVolume(peerId: EnginePeer.Id, volume: Int32, sync: Bool) {
         var found = false
         for (ssrc, mapping) in self.ssrcMapping {
             if mapping.peerId == peerId {
@@ -1778,7 +1766,7 @@ open class GroupCallSession {
         }
     }
 
-    public func updateMuteState(peerId: PeerId, isMuted: Bool) -> GroupCallParticipantsContext.Participant.MuteState? {
+    public func updateMuteState(peerId: EnginePeer.Id, isMuted: Bool) -> GroupCallParticipantsContext.Participant.MuteState? {
         let muteState: GroupCallParticipantsContext.Participant.MuteState?
         let isLocal = peerId == self.joinAsPeerId
         if isMuted {
@@ -1876,7 +1864,7 @@ open class GroupCallSession {
         }))
     }
 
-    public func invitePeer(_ peerId: PeerId, isVideo: Bool = false) -> Bool {
+    public func invitePeer(_ peerId: EnginePeer.Id, isVideo: Bool = false) -> Bool {
         if self.isConference {
             guard let initialCall = self.initialCall, self.conferenceInvitationContexts[peerId] == nil else { return false }
             var didEndAlready = false
@@ -1922,7 +1910,7 @@ open class GroupCallSession {
         }
     }
     
-    private func updateInvitedPeer(_ peerId: PeerId, state: PresentationGroupCallInvitedPeer.State) {
+    private func updateInvitedPeer(_ peerId: EnginePeer.Id, state: PresentationGroupCallInvitedPeer.State) {
         if let index = self.invitedPeersValue.firstIndex(where: { $0.id == peerId }) {
             self.invitedPeersValue[index].state = state
         }
@@ -1935,7 +1923,7 @@ open class GroupCallSession {
         }
     }
 
-    public func removedPeer(_ peerId: PeerId) {
+    public func removedPeer(_ peerId: EnginePeer.Id) {
         var updatedInvitedPeers = self.invitedPeersValue
         updatedInvitedPeers.removeAll(where: { $0.id == peerId})
         self.invitedPeersValue = updatedInvitedPeers
@@ -2072,7 +2060,7 @@ open class GroupCallSession {
         }
     }
 
-    public func setDefaultSendAs(_ peerId: PeerId?) {
+    public func setDefaultSendAs(_ peerId: EnginePeer.Id?) {
         self.stateValue.defaultSendAs = peerId
     }
 

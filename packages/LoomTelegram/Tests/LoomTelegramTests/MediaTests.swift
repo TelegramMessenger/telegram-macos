@@ -15,7 +15,7 @@ final class MediaTests: XCTestCase {
         """
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         XCTAssertEqual(try Document(data: doc.encoded()), doc)
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         _ = rt.flush()
         var media: [Element] = []
         rt.root.forEachDescendant { if $0.kind == .media { media.append($0) } }

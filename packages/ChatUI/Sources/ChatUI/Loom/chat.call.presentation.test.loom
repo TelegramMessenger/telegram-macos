@@ -15,8 +15,19 @@ test "incoming video duration is truncated to complete minutes and uses the list
     expect(state("plan").subtitle == "1 min")
     expect(state("plan").button.icon == "Icon_VideoCall")
     expect(state("plan").button.color == "accentIcon")
-    expect(state("plan").arrow.icon == "Icon_MessageCallOutgoing")
+    expect(state("plan").arrow.icon == "Icon_MessageCallIncoming")
     expect(state("plan").arrow.color == "greenUI")
+}
+
+test "a one-second video call points in when answered and out when placed" {
+    handle("present", args: [["outgoing": false, "incoming": true, "bubbled": true, "video": true, "duration": 1]])
+    expect(plan.title == "Incoming Video Call" && plan.subtitle == "1 sec")
+    expect(plan.arrow.icon == "Icon_MessageCallIncoming")
+    expect(plan.arrow.color == "greenBubbleOutgoing")
+    handle("present", args: [["outgoing": true, "incoming": false, "bubbled": true, "video": true, "duration": 1]])
+    expect(plan.title == "Outgoing Video Call" && plan.subtitle == "1 sec")
+    expect(plan.arrow.icon == "Icon_MessageCallOutgoing")
+    expect(plan.arrow.color == "greenBubbleOutgoing")
 }
 
 test "missing or nonpositive phone duration chooses the directional failure state" {
@@ -38,10 +49,12 @@ test "active invitations keep the action at the exact missed threshold" {
     handle("present", args: [["group": true, "incoming": true, "timestamp": 70, "now": 100, "missedTimeout": 30]])
     expect(state("plan").title == "Incoming Group Call")
     expect(state("plan").subtitle == "Incoming Call")
+    expect(state("plan").arrow.icon == "Icon_MessageCallIncoming")
     expect(state("plan").canCall)
     handle("present", args: [["group": true, "outgoing": true, "timestamp": 95, "now": 100, "missedTimeout": 5]])
     expect(state("plan").title == "Outgoing Group Call")
     expect(state("plan").subtitle == "Outgoing Call")
+    expect(state("plan").arrow.icon == "Icon_MessageCallOutgoing")
     expect(state("plan").canCall)
 }
 
@@ -64,7 +77,7 @@ test "call card retains measured offsets and legacy arrow positioning" {
     handle("metrics")
     expect(state("layout") == ["textX": 46, "height": 36, "arrowBottom": 4, "arrowGap": 4, "lineGap": 3])
     handle("direction", args: [false, false, true, true])
-    expect(state("arrow").icon == "Icon_MessageCallOutgoing")
+    expect(state("arrow").icon == "Icon_MessageCallIncoming")
     expect(state("arrow").color == "greenBubbleOutgoing")
 }
 

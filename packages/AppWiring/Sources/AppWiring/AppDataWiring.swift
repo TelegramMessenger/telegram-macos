@@ -3,6 +3,7 @@ import Foundation
 import FoundationUtils
 import ImageCanvasUI
 import InputDataUI
+import LockdownDialogs
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
@@ -13,7 +14,9 @@ import PlatformServices
 import SceneEffects
 import SettingsUI
 import SwiftSignalKit
+import TelegramContext
 import TelegramEngineBackend
+import TelegramScreenBackend
 import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
@@ -38,6 +41,16 @@ public enum AppCall {
 }
 
 public enum AppData {
+    public static func application(_ shared: any SharedAccountContextProtocol, info: @escaping () -> LoomAppInfo,
+                                   update: Signal<LoomAppUpdate, NoError>, updateAction: @escaping (LoomAppDataAction) -> Void,
+                                   features: Signal<[String: Bool], NoError>, sendKeyChanged: @escaping (String) -> Void = { _ in },
+                                   autostart: (isOn: () -> Bool, set: (Bool) -> Void)? = nil, systemProxy: SystemProxyFollower? = nil) -> LoomAppDataAppBackend {
+        LockdownDialogsLoomScreens.applyImageRestriction()
+        return LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
+            theme: theme, locale: locale, info: info, copy: copy, liteModeChanged: liteModeChanged, update: update, updateAction: updateAction,
+            features: features, sendKeyChanged: sendKeyChanged, autostart: autostart, systemProxy: systemProxy, skins: skins, passlocked: shared.isPasscodeLocked))
+    }
+
     public static var theme: Signal<LoomAppTheme, NoError> {
         appearanceSignal |> map { appearance in
             let theme = appearance.presentation

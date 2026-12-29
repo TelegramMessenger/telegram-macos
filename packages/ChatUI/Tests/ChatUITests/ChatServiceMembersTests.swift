@@ -1,5 +1,4 @@
 import ChatCore; import ChatModeTypes; import Foundation
-import Postbox
 import TelegramCore
 import TelegramTheme
 import XCTest
@@ -28,18 +27,18 @@ extension ChatHistoryMediaModeTests {
             try checkMembers([name, name, "Eve"], [:], "\(shown) invited \(shown), Eve", [(shown, 11), (shown, 12), ("Eve", 13)]) { .addedMembers(peerIds: Array($0.dropFirst())) }
         }
         try checkMembers(["Ada", "Bob"], [:], "Ada invited Bob", [("Ada", 11), ("Bob", 12)]) {
-            .addedMembers(peerIds: [$0[1], PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(99))])
+            .addedMembers(peerIds: [$0[1], EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(99))])
         }
     }
 
-    private func checkMembers(_ names: [String?], _ strings: [String: String], _ text: String, _ links: [(String, Int64)], line: UInt = #line, _ action: ([PeerId]) -> TelegramMediaActionType) throws {
+    private func checkMembers(_ names: [String?], _ strings: [String: String], _ text: String, _ links: [(String, Int64)], line: UInt = #line, _ action: ([EnginePeer.Id]) -> TelegramMediaActionType) throws {
         applyMacEnglishStrings(macEnglishStrings().merging(strings) { $1 })
         try cardContext { context, _, _ in
-            let people = names.enumerated().map { makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64($0) + 11)), firstName: $1) }
-            let group = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(403)), title: "Crew", info: .group(.init(flags: [])))
-            var peers = SimpleDictionary<PeerId, Peer>([group.id: group])
+            let people = names.enumerated().map { makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64($0) + 11)), firstName: $1) }
+            let group = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(403)), title: "Crew", info: .group(.init(flags: [])))
+            var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([group.id: group])
             for person in people { peers[person.id] = person }
-            let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 2_100_000_000, flags: [.Incoming], author: people[0], media: [TelegramMediaAction(action: action(people.map(\.id)))], peers: peers)
+            let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 2_100_000_000, flags: [.Incoming], author: people[0], media: [TelegramMediaAction(action: action(people.map(\.id)))], peers: peers)
             XCTAssertEqual(chatListPreviewText(context: context, for: message).text, text, "in the list", line: line)
             let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
             let row = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message), interaction: interaction, presentation: theme, anyAction: true), line: line)

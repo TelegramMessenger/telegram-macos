@@ -134,12 +134,12 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         changed()
     }
 
-    func perform(_ request: LoomActionRequest, call _: LoomCall) {
+    func perform(_ request: LoomActionRequest, call: LoomCall) {
         switch request.fields {
         case .developerSet(let key, let on): set(key, on: on)
         case .developerLogs:
             if let logs = ApiEnvironment.logsURL { Platform.current.workspace.activateFileViewerSelecting([logs]) }
-        case .developerPlugins: SettingsPluginHooks.open?(context)
+        case .developerPlugins: (context as? LoomUIContextProviding)?.loomUI.context.libraries.callAction("navigate.plugins", [], call)
         case .developerMockups: DeveloperLoomTools.openMockups?()
         case .developerWorkspace: LoomDeveloperWindow.open(context: context)
         case .developerOverrides: DeveloperLoomTools.resetOverrides?()

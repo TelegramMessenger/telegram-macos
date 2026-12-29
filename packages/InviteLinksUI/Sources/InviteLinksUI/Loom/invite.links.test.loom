@@ -1,3 +1,13 @@
+test "a newly revoked link needs a fresh delete all answer" {
+    tap("delete_all")
+    set(data: [...data, "revoked": data.revoked + [["url": "https://t.me/+Later", "revoked": true, "date": 1765800000, "joined": 0]]])
+    handle("deleteAllConfirmed")
+    expectCall("peers.deleteRevokedInviteLinks", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("deleteAllConfirmed")
+    expectCall("peers.deleteRevokedInviteLinks", count: 1)
+}
+
 test "create row asks for a new link and the copy lands on the clipboard" {
     tap("add_link")
     expectCall("ui.modal", args: ["invite.edit", ["peerId": ""], "created", ["source": "add_link"]], count: 1)

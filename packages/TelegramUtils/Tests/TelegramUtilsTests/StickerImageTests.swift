@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import ImageDecodeXPC
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
@@ -25,14 +24,14 @@ final class StickerImageTests: XCTestCase {
         defer { ImageDecodeClient.install(previous) }
 
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: 42, accessHash: 1, size: 1, fileReference: nil, fileName: nil)
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 42), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: 1, attributes: [], alternativeRepresentations: [])
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 42), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: 1, attributes: [], alternativeRepresentations: [])
         let reference = FileMediaReference.standalone(media: file)
         let size = CGSize(width: 31, height: 27)
-        let representations: [CachedMediaResourceRepresentation] = [
+        let representations: [EngineRawCachedMediaResourceRepresentation] = [
             CachedStickerAJpegRepresentation(size: CGSize(width: 120, height: 120)),
             CachedAnimatedStickerRepresentation(thumb: true, size: size, frame: 2, isVideo: true),
         ]
-        func store(_ resource: MediaResource, as representation: CachedMediaResourceRepresentation, byte: UInt8) {
+        func store(_ resource: EngineRawMediaResource, as representation: EngineRawCachedMediaResourceRepresentation, byte: UInt8) {
             let saved = expectation(description: "Cached variant \(representation.uniqueId)")
             postbox.mediaBox.storeCachedResourceRepresentation(resource, representationId: representation.uniqueId, keepDuration: representation.keepDuration, data: Data([byte])) { _ in saved.fulfill() }
             wait(for: [saved], timeout: 5)
@@ -130,7 +129,7 @@ final class StickerImageTests: XCTestCase {
             requested.fulfill()
             return .never()
         }
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 43), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 43), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
         let disposable = chatMessageAnimatedSticker(postbox: postbox, file: .stickerPack(stickerPack: pack, media: file), small: false, scale: 1, size: CGSize(width: 40, height: 40), fetched: true, isVideo: false).start()
         wait(for: [requested], timeout: 5)
         disposable.dispose()

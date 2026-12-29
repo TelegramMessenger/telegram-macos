@@ -1,7 +1,21 @@
 import SwiftSignalKit
 import TelegramCore
 
+public extension AccountContextProtocol {
+    var sessionDrafts: AccountDrafts? { (sharedContext as? SharedAccountCore)?.openAccounts?.drafts[ObjectIdentifier(account)] }
+}
+
+public final class AccountDrafts {
+    private var values: [ObjectIdentifier: Any] = [:]
+    public init() {}
+    public subscript<K: Hashable, V>(_ type: [K: V].Type) -> [K: V] {
+        get { values[ObjectIdentifier(type)] as? [K: V] ?? [:] }
+        set { values[ObjectIdentifier(type)] = newValue }
+    }
+}
+
 public final class OpenAccounts {
+    fileprivate var drafts: [ObjectIdentifier: AccountDrafts] = [:]
     public typealias State = (primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)
     public typealias SignInRequest = (account: UnauthorizedAccount, otherAccounts: [(String?, AccountRecordId, Bool)])
 
@@ -16,13 +30,8 @@ public final class OpenAccounts {
         }
     }
 
-    enum Opened {
-        case upgrading(Float), ready(AccountRecordId, Account?, Int32)
-    }
-
-    private struct Person: Hashable {
-        let peerId: EnginePeer.Id, isTesting: Bool
-    }
+    enum Opened { case upgrading(Float), ready(AccountRecordId, Account?, Int32) }
+    private struct Person: Hashable { let peerId: EnginePeer.Id, isTesting: Bool }
 
     public private(set) var state: State?
     public var states: Signal<State, NoError> { published.get() }
@@ -98,10 +107,7 @@ public final class OpenAccounts {
         }
         var signIn: Signal<UnauthorizedAccount?, NoError> = .single(nil)
         if let auth = entries.auth, auth.id != state?.currentAuth?.id {
-            signIn = host.openSignIn(auth) |> map { result in
-                if case let .unauthorized(account) = result { return account }
-                return nil
-            }
+            signIn = host.openSignIn(auth) |> map { if case let .unauthorized(account) = $0 { account } else { nil } }
         }
         opening.set(combineLatest(queue: .mainQueue(), combineLatest(queue: .mainQueue(), added), signIn).start(next: { [weak self] added, auth in
             self?.update(entries, added, auth)
@@ -157,14 +163,13 @@ public final class OpenAccounts {
         }
         if state.currentAuth?.id != entries.auth?.id {
             state.currentAuth?.postbox.clearCaches()
-            state.currentAuth = nil
-            changed = true
+            (state.currentAuth, changed) = (nil, true)
         }
-        if let auth {
-            state.currentAuth = auth
-            changed = true
+        if let auth { (state.currentAuth, changed) = (auth, true) }
+        if changed {
+            state.accounts.sort { $0.2 < $1.2 }
+            drafts = Dictionary(uniqueKeysWithValues: state.accounts.map { ObjectIdentifier($0.1) }.map { ($0, drafts[$0] ?? AccountDrafts()) })
         }
-        if changed { state.accounts.sort { $0.2 < $1.2 } }
         self.state = state
         for id in gone {
             backups.set(nil, forKey: id)

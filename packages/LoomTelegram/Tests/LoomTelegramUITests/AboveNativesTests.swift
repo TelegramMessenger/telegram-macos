@@ -57,7 +57,7 @@ final class AboveNativesTests: XCTestCase {
 
     func testModifierCompileRaisingHitsOrderingClippingAndScroll() throws {
         let doc = try LoomCompiler.compile("state on = false\nVStack { Text(\"a\").id(\"a\").aboveNatives(); Text(\"b\").id(\"b\").aboveNatives(on); Text(\"c\").id(\"c\") }")
-        let rt = LoomRuntime(document: try Document(data: doc.encoded()))
+        let rt = LoomRustSession(document: try Document(data: doc.encoded()))
         _ = rt.flush()
         func el(_ id: String) -> Element? { var f: Element?; rt.root.forEachDescendant { if $0.style.id == id { f = $0 } }; return f }
         XCTAssertTrue((el("a")?.style.aboveNatives, el("b")?.style.aboveNatives, el("c")?.style.aboveNatives) == (true, false, false))

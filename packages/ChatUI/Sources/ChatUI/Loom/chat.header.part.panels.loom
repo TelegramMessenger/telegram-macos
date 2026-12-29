@@ -3,6 +3,7 @@ import messages
 import peers
 import chats
 import text
+import counts from "telegram:counts"
 import ui
 import removals from "telegram:removals"
 import "./chat.header.part.common.loom"
@@ -25,7 +26,7 @@ func panelContentY(kind, height) = panelContentHeight(kind) == nil ? 0 : floor((
 
 func actionPending(p, id) = p.pending != nil && p.pending != "" && p.pending == (id == "blockBot" ? "block" : id)
 func actionsButtonWidth(width, p) = floor(max(0, width - p.areaInset) / max(1, count(p.buttons)))
-func pinnedDismissLabel(count) = count <= 1 ? l10n("VoiceOver.Common.Close") : l10nPlural("Chat.Title.PinnedMessages", count)
+func pinnedDismissLabel(count) = count <= 1 ? l10n("VoiceOver.Common.Close") : counts.grouped(l10nPlural("Chat.Title.PinnedMessages", count), count)
 func pinnedBannerLabel(p) {
     let current = last(filter(p.items, it => it.leaving == nil))
     return current == nil ? "" : join(filter([current.headerLabel, current.messageLabel], label => label != ""), ". ")

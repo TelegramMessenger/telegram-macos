@@ -1,4 +1,7 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -21,6 +24,41 @@ def history(*extra, offset=0, field=108, flights=None, message="plain", previous
     ]
     return live.Page(dict(offset=offset, flights=flights or {}, loom=[dict(elements=items),
                      dict(elements=[node("", 0, 14, "@0.2.1", message, "text")], origin=[40, 10])]))
+
+
+class ReportTests(unittest.TestCase):
+    def failed_scroll(self, out, error, shot):
+        args = SimpleNamespace(only=["scroll"], app=out, output=out, channel=False, without=[], hard=False, rate=None)
+        driver = live.Desktop(args, out)
+        driver.page = history(node("history", 0, 100, "@0"))
+        driver.start = Mock()
+        driver.wait = Mock()
+        driver.read = Mock()
+        driver.event = Mock(side_effect=[error, shot])
+        with patch.object(live, "Desktop", return_value=driver), patch("builtins.print"):
+            self.assertEqual(checks.run(args), 1)
+        return json.loads((out / "checks.json").read_text(encoding="utf-8"))["checks"][0]
+
+    def test_silent_failure_is_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for message in ("", " \t\n"):
+                with self.subTest(message=message):
+                    result = self.failed_scroll(Path(folder), ValueError(message), b"")
+                    self.assertIn("ValueError", result["error"])
+                    self.assertEqual(result["lastAction"], "scroll history")
+
+    def test_reused_output_only_reports_a_fresh_picture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            path = out / "scroll.png"
+            path.write_bytes(b"previous")
+            result = self.failed_scroll(out, live.Failure("stalled"), b"")
+            self.assertEqual(result["error"], "stalled")
+            self.assertEqual(result["picture"], "")
+            self.assertEqual(path.read_bytes(), b"previous")
+            result = self.failed_scroll(out, live.Failure("stalled"), b"\x89PNGnew")
+            self.assertEqual(result["picture"], path.name)
+            self.assertEqual(path.read_bytes(), b"\x89PNGnew")
 
 
 class CheckTests(unittest.TestCase):
@@ -68,6 +106,76 @@ class CheckTests(unittest.TestCase):
                 run(bad)
             with self.subTest(transient=text):
                 run(bad, end)
+
+    def test_theme_waits_for_a_known_history_theme(self):
+        def page(dark, *, native=False):
+            p = history(node("history", 0, 100, "@history"),
+                        node("settings", 160, 30, "@settings", "Settings"), message=checks.LAST)
+            if dark is not None:
+                (p.meta if native else p.meta["loom"][0])["dark"] = dark
+            return p
+
+        def run(initial, *, native=False, modal=False, final=True):
+            start = page(initial, native=native)
+            menu = live.Page(dict(loom=[dict(elements=[node("toggle", 0, 25, "@menu",
+                "Disable Dark Mode" if initial else "Enable Dark Mode")])]))
+            empty = live.Page(dict(loom=[]))
+            dialog = live.Page(dict(loom=[dict(elements=[node("modal.title", 0, 20, "@d", "Night Mode"),
+                node("primary", 20, 20, "@d.1", "Disable")])]))
+            end = page(not initial if final else initial, native=native)
+            frames = [menu, empty, page(None), page(initial, native=native)]
+            if modal:
+                frames.extend([dialog, empty])
+            frames.extend([end] * 100)
+            driver = live.Driver(None, None)
+            driver.page = start
+            driver.pointer = Mock()
+            driver.wait = Mock()
+            driver.tree = Mock(side_effect=[p.meta for p in frames])
+            with patch.object(live, "time") as clock:
+                clock.monotonic.side_effect = [i / 10 for i in range(500)]
+                if final:
+                    checks.theme(driver)
+                    self.assertGreaterEqual(driver.tree.call_count, 5 + 2 * modal)
+                    self.assertEqual(driver.pointer.call_count, 2 + modal)
+                else:
+                    with self.assertRaisesRegex(live.Failure, "history did not change theme"):
+                        checks.theme(driver)
+
+        for initial in (False, True):
+            for native in (False, True):
+                with self.subTest(initial=initial, native=native):
+                    run(initial, native=native)
+                    run(initial, native=native, final=False)
+        run(True, native=True, modal=True)
+
+    def test_mac_resize_requires_a_complete_gesture_and_history_telemetry(self):
+        page = history(node("history", 0, 100, "@history"), message=checks.LAST)
+
+        def frame(width, rows=None):
+            return [0, 0, 0, 0, [], [], 0, 1, dict(bounds=[0, 0, width, 100, 800, 600],
+                rows=[[1, 1]] if rows is None else rows)]
+
+        def run(samples, interrupted=False):
+            driver = live.Mac(None, None)
+            driver.page = page
+            driver.dev = Mock(return_value=dict(samples=samples, interrupted=interrupted))
+            driver.read = Mock(return_value=page)
+            checks.resize(driver)
+            return driver
+
+        complete = [frame(300), frame(350)]
+        self.assertEqual(run(complete).read.call_count, 1)
+        with self.subTest(case="interrupted"), self.assertRaisesRegex(live.Failure, "resize gesture.*interrupted"):
+            run(complete, interrupted=True)
+        for missing in ([0] * 8, [0] * 8 + [{}], [0] * 8 + [{"bounds": [0, 0]}],
+                        [0] * 8 + [{"bounds": [0, 0, 350, 100, 800, 600]}]):
+            with self.subTest(missing=missing), self.assertRaisesRegex(live.Failure, "missing.*history telemetry"):
+                run([complete[0], missing, complete[1]])
+        with self.subTest(case="no samples"), self.assertRaisesRegex(live.Failure, "missing.*history telemetry"):
+            run([])
+        with self.subTest(case="empty resized rows"), self.assertRaisesRegex(live.Failure, "empty or missing resized history"):
+            run([frame(300), frame(350, rows=[])])
 
     def test_end_rejects_overlap_gap_and_scroll_displacement(self):
         for p in (history(field=96), history(field=195), history(offset=40)):
@@ -166,6 +274,77 @@ class CheckTests(unittest.TestCase):
         for number, kind in ((127, "videos"), (129, "photos")):
             self.assertEqual(rows[number - 1]["kind"], kind)
             self.assertGreaterEqual(number * 37 % 100, 72)
+
+    def check_switch(self, *, bad_stop=None, wrong_probe=False, arrival=False, sent=False, topics=False):
+        def page(lab, text, comments):
+            controls = [node("title|title", 0, 30, "@0", "Stress Lab" if lab else "Stress Channel"),
+                        node("editable-content", 108, 40, "@1") if lab else node("action", 108, 40, "@1", "Mute")]
+            items = [node("m5", 0, 100, "@0.1"), node("", 8, 15, "@0.1.1", text, "text"),
+                     node("composer.bounds", 108, 40, "@1")]
+            if comments:
+                items.append(node("comments-5", 58, 42, "@0.1.2"))
+            return dict(loom=[dict(elements=items), dict(elements=controls)])
+
+        probe = "Probe 1" if arrival else checks.LAST
+        text = "plain" if sent else "staysafe" if arrival else probe
+        d = live.Driver(None, None)
+        d.page = live.Page(page(True, text, False))
+        d.wait = lambda delay: None
+        if arrival:
+            d.channel_probe = probe
+            d.lab_tail = lambda p: p.messages("staysafe")
+        if sent:
+            d.native = True
+            d.tree = lambda: page(True, text, False)
+            with self.assertRaisesRegex(live.Failure, "no field-to-row flight"):
+                checks.landed(d, lambda p: p.messages("plain"), "text")
+        visits, reads, back = [], [], []
+
+        def press(name):
+            if name == "header-back":
+                back.append(name)
+            else:
+                visits.append(name)
+
+        def tree():
+            stop = len(visits)
+            lab = visits[-1] == checks.LAB
+            reads.append(stop)
+            if stop == bad_stop and wrong_probe:
+                return page(lab, "Probe 92", not lab)
+            if stop == bad_stop or reads.count(stop) == 1:
+                return page(lab, probe if lab else text, lab)
+            raw = page(lab, text if lab else probe, not lab)
+            if topics and stop == 2 and reads.count(stop) > 2:
+                controls = raw["loom"][1]["elements"]
+                controls.append(node(checks.CHANNEL, 160, 70, "@2"))
+                if len(back) < 2:
+                    controls.extend([node("header-back", 50, 30, "@3"), node("header-forum", 0, 50, "@4")])
+            return raw
+
+        d.press = press
+        d.tree = tree
+        with patch.object(live, "time") as clock:
+            clock.monotonic.side_effect = range(30)
+            checks.switch(d)
+        if bad_stop is None:
+            self.assertTrue(all(reads.count(i) >= 2 for i in range(1, 5)))
+        self.assertEqual(visits, [checks.CHANNEL, checks.LAB] * 2)
+        self.assertEqual(len(back), 2 if topics else 0)
+
+    def test_switch_rejects_stale_histories_at_each_stop(self):
+        for stop in range(1, 5):
+            for wrong_probe in (False, True):
+                with self.subTest(stop=stop, wrong_probe=wrong_probe), self.assertRaises(live.Failure):
+                    self.check_switch(bad_stop=stop, wrong_probe=wrong_probe)
+
+    def test_switch_waits_for_rows_after_the_header_changes(self):
+        self.check_switch()
+        self.check_switch(arrival=True)
+        self.check_switch(sent=True)
+
+    def test_switch_handles_topics_opening_after_the_lab_rows(self):
+        self.check_switch(topics=True)
 
     def check_viewer(self, kind, number, captions, *, native=False):
         chat = dict(elements=[

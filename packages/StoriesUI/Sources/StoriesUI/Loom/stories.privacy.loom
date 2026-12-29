@@ -134,7 +134,7 @@ on senderChecked(id, result) {
             }
         }
         pending = ""
-        if result == "available" { emit("setSender", id) }
+        if result == "available" { emit("setSender", id) } else if result != "boost" { emit("refused", result, nil) }
     }
 }
 
@@ -263,7 +263,7 @@ on submitted(result, detail) {
         pending = ""
         button = ["title": buttonTitle(), "enabled": true]
         if result == "ok" {
-            ui.toast(l10n(creating() ? "Story.PrivacyModalController.UploadingStory" : (posting() ? "StoryPrivacy.Save.Repost" : "StoryPrivacy.Save.Privacy")))
+            ui.toast(l10n(posting() ? "Story.PrivacyModalController.UploadingStory" : "StoryPrivacy.Save.Privacy"))
             ui.done(creating())
         } else if result == "same" {
             ui.done(false)
@@ -271,21 +271,22 @@ on submitted(result, detail) {
             audiences[detail.base] = detail.peers
             privacy.selected = detail.base
             ui.info(l10n("StoryPrivacy.ChangedElsewhere"))
-        } else if result == "premium" {
-            navigate.premium()
-        } else if result == "weekly" {
-            ui.info(l10n("Story.PrivacyModalController.WeeklyLimitReached"))
-        } else if result == "monthly" {
-            ui.info(l10n("Story.PrivacyModalController.MonthlyLimitReached"))
-        } else if result == "active" {
-            ui.info(l10n("Story.PrivacyModalController.ActiveLimitReached"))
-        } else if result == "remaining" {
-            ui.info(l10n("Story.PrivacyModalController.RemainingStories_other", detail))
-        } else if result == "preparation" {
-            ui.info(l10n("Story.PrivacyModalController.MediaPreparationFailed"))
         } else {
-            ui.info(l10n("UnknownError"))
+            emit("refused", result, detail)
         }
+    }
+}
+
+on refused(reason, detail) {
+    if reason == "premium" {
+        navigate.premium()
+    } else {
+        ui.info(reason == "weekly" ? l10n("Story.PrivacyModalController.WeeklyLimitReached")
+            : reason == "monthly" ? l10n("Story.PrivacyModalController.MonthlyLimitReached")
+            : reason == "active" ? l10n("Story.PrivacyModalController.ActiveLimitReached")
+            : reason == "remaining" ? l10n("Story.PrivacyModalController.RemainingStories_other", detail)
+            : reason == "preparation" ? l10n("Story.PrivacyModalController.MediaPreparationFailed")
+            : l10n("UnknownError"))
     }
 }
 
@@ -323,8 +324,8 @@ Screen {
                 ZStack(alignment: .topLeading) {
                     if previewImage != "" { Picture(name: previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
                     RichCaptionInput(text: $caption, placeholder: l10n("PreviewSender.CaptionPlaceholder"), entities: entities)
-                        .id("caption").fillWidth().frame(height: 90)
-                        .padding(leading: 109, top: 5, trailing: 38)
+                        .id("caption").fillWidth()
+                        .padding(leading: 109, top: 5, trailing: 38).frame(height: 90)
                         .onChange { entities = newValue.entities ?? entities }
                     ZStack(alignment: .bottomTrailing) {
                         ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03)

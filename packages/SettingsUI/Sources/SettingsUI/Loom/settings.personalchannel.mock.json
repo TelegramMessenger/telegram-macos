@@ -190,6 +190,7 @@
         }
     },
     "scenarios": {
+    "saveTimeout": {"libraries": {"account.setPersonalChannel": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
         "refused": {
             "libraries": {
                 "account.setPersonalChannel": {

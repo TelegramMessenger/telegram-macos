@@ -132,7 +132,8 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
     if not build and (not ready or not cargo_ready):
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), *cache_stamp)
+    flags = next(((key, os.environ[key]) for key in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS") if key in os.environ), None)
+    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
     if ready and cargo_ready and built and stamp.saved(folder) == [built]:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):
@@ -643,13 +644,24 @@ def place_resources(library, native_library, output):
     if SYSTEM != "Windows":
         names = {path.name for path in current}
         directory = ROOT / "Resources"
+        previous = directory
+        countries = output / "PhoneCountries.txt"
+        if countries.is_symlink():
+            source = Path(os.path.abspath(output / countries.readlink()))
+            if source.parts[-3:] == ("Resources", "data", countries.name):
+                previous = source.parent.parent
         for link in output.iterdir():
-            if link.name in names or not link.is_symlink() or link.exists():
+            if link.name in names or not link.is_symlink():
                 continue
             target = Path(os.path.abspath(output / link.readlink()))
-            if target.name != link.name or not target.is_relative_to(directory):
+            if target.name != link.name:
                 continue
-            relative = target.relative_to(directory)
+            if previous != directory and target.is_relative_to(previous):
+                relative = target.relative_to(previous)
+            elif target.is_relative_to(directory) and not link.exists():
+                relative = target.relative_to(directory)
+            else:
+                continue
             if len(relative.parts) < 2:
                 continue
             patterns = OPTIONAL_RESOURCE_GLOBS.get(relative.parts[0], ())

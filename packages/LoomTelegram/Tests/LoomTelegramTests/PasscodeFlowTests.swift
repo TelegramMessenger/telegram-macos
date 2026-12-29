@@ -20,7 +20,7 @@ final class PasscodeFlowTests: XCTestCase {
     }
 
     private final class Fixture {
-        let runtime: LoomRuntime
+        let runtime: LoomRustSession
         var recorded: [Call] { log.calls }
         private let log: Log
 
@@ -54,7 +54,7 @@ final class PasscodeFlowTests: XCTestCase {
             let file = featureLoomFile("FeatureScreensUI/Sources/FeatureScreensUI/Loom/settings.passcode.loom")
             let document = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
             XCTAssertEqual(document.meta["done"], .string("Navigation.Done"))
-            runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: ["PasscodeController.Cooldown_other": "Try in %1$d seconds"]), initialState: ["mode": .string(mode), "interactive": .bool(interactive)], libraries: libraries, trust: .app)
+            runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: ["PasscodeController.Cooldown_other": "Try in %1$d seconds"]), initialState: ["mode": .string(mode), "interactive": .bool(interactive)], libraries: libraries, trust: .app)
             runtime.activateSources()
             event("appear")
         }

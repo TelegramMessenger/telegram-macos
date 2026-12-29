@@ -10,14 +10,17 @@ meta heightState = "viewportHeight"
 meta lazyMargin = 0.5
 
 import "./stories.shared.loom"
+import casing from "telegram:casing"
 import dates from "telegram:dates"
 import stories
 import storyGrid
 import ui
+import app
 import timer from "telegram:timer"
 import "./stories.spoken.loom"
 
 state width = 600
+state appLocale = nil from app.locale()
 state viewportHeight = 0
 state gridOffset = 0
 state accountPage = false
@@ -35,7 +38,7 @@ on appear() {
     emit("attach")
 }
 on total(value) {
-    emit("status", value > 0 ? lower(l10nPlural("ChatList.ArchiveStory.Count", value)) : nil)
+    emit("status", value > 0 ? casing.small(l10nPlural("ChatList.ArchiveStory.Count", value), appLocale.language) : nil)
 }
 on willAppear() { emit("resume") }
 on willDisappear() { emit("suspend") }

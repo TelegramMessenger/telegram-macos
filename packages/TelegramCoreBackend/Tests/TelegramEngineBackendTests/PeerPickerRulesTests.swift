@@ -1,6 +1,5 @@
-import HiddenChats
-import LoomCore
-import Postbox
+import HiddenChats; import LoomCore
+import PlatformServices
 import TelegramCore
 @testable import TelegramEngineBackend
 import XCTest
@@ -18,7 +17,7 @@ final class PeerPickerRulesTests: XCTestCase {
             }
         }
     }
-    private func contacts(_ people: [Peer]? = nil, recent: [Peer]? = nil, blocks: [PeerPickerBlock] = [], selected: [PeerId] = [], excluded: Set<PeerId> = [], excludeBots: Bool = false, visibility: HiddenChatsVisibility = .unfiltered) -> [String] {
+    private func contacts(_ people: [EngineRawPeer]? = nil, recent: [EngineRawPeer]? = nil, blocks: [PeerPickerBlock] = [], selected: [EnginePeer.Id] = [], excluded: Set<EnginePeer.Id> = [], excludeBots: Bool = false, visibility: HiddenChatsVisibility = .unfiltered) -> [String] {
         describe(PeerPickerRules.contactRows(contacts: people ?? [anna, me, soloBot, groupBot, deleted, boris], account: me, recent: recent, blocks: blocks, defaultSelected: selected, excluded: excluded, excludeBots: excludeBots, visibility: visibility, presence: { _ in nil }))
     }
 
@@ -26,6 +25,12 @@ final class PeerPickerRulesTests: XCTestCase {
         XCTAssertEqual(contacts(), ["3", "2", "5"])
         XCTAssertEqual(contacts(excludeBots: true), ["3", "2"])
         XCTAssertEqual(contacts(visibility: HiddenChatsVisibility(hiddenPeerIds: [boris.id], privatePeerIds: nil)), ["2", "5"])
+    }
+
+    func testContactsFollowTheAlphabetInAnyCaseAndWithAccents() {
+        let people = [("Zoe", nil), ("alex", nil), ("Fred", nil), ("Émile", nil), ("Anna", "Young"), ("Bob", "de Vries"), ("Carl", "Åberg")].enumerated().map { PickerPeers.user(Int64(20 + $0.offset), $0.element.0, last: $0.element.1) }
+        let surnames = SystemLanguage.compare("Åberg", "de Vries") == .orderedAscending ? ["26", "25", "24"] : ["25", "24", "26"]
+        XCTAssertEqual(contacts(people), ["21", "23", "22", "20"] + surnames)
     }
 
     func testExcludedContactsStayInTheListDisabled() {
@@ -57,8 +62,8 @@ final class PeerPickerRulesTests: XCTestCase {
 
     func testGroupSearchMatchesTheStartOfAnyWord() {
         let list: [GroupParticipant] = [.creator(id: anna.id, rank: nil), .admin(id: boris.id, invitedBy: anna.id, invitedAt: 0, rank: nil)]
-        let title: (Peer) -> String = { $0.id == self.anna.id ? "Anna Bell" : "Boris" }
-        func find(_ query: String) -> [PeerId]? { PeerPickerRules.groupMembers(list, peers: [anna.id: anna, boris.id: boris], query: query, accountPeerId: anna.id, title: title)?.map(\.peer.id) }
+        let title: (EngineRawPeer) -> String = { $0.id == self.anna.id ? "Anna Bell" : "Boris" }
+        func find(_ query: String) -> [EnginePeer.Id]? { PeerPickerRules.groupMembers(list, peers: [anna.id: anna, boris.id: boris], query: query, accountPeerId: anna.id, title: title)?.map(\.peer.id) }
         XCTAssertEqual(find("B"), [anna.id, boris.id])
         XCTAssertEqual(find("ell"), [])
         XCTAssertNil(PeerPickerRules.groupMembers([list[1]], peers: [boris.id: boris], query: "", accountPeerId: anna.id, title: title))
@@ -79,7 +84,7 @@ final class PeerPickerRulesTests: XCTestCase {
     func testWordsInAnyOrderUserNameAlphabetAndKeyboardFindAPerson() {
         let anna = PickerPeers.user(11, "Anna", last: "Kovalenko", username: "ak_music"), petr = PickerPeers.user(12, "Пётр", last: "Иванов"), flower = PickerPeers.user(13, "🌸")
         let people = [anna, petr, flower], titles = [anna.id: "Anna Kovalenko", petr.id: "Пётр Иванов", flower.id: "🌸"]
-        let title: (Peer) -> String = { titles[$0.id] ?? "" }
+        let title: (EngineRawPeer) -> String = { titles[$0.id] ?? "" }
         let list = [GroupParticipant.creator(id: anna.id, rank: nil)] + [petr, flower].map { .member(id: $0.id, invitedBy: anna.id, invitedAt: 0, rank: nil) }
         let admins = people.map { RenderedChannelParticipant(participant: .creator(id: $0.id, adminInfo: nil, rank: nil), peer: .init($0)) }
         func find(_ query: String) -> [String] {
@@ -97,7 +102,7 @@ final class PeerPickerRulesTests: XCTestCase {
 
     func testCommunityChatsAreFoundByWordsUserNameAndAnyPartOfTheTitle() {
         let design = PickerPeers.channel(14, "Design Workshop", group: true, username: "dwork"), news = PickerPeers.channel(15, "News")
-        func find(_ query: String, excluded: Set<PeerId> = []) -> [PeerId] {
+        func find(_ query: String, excluded: Set<EnginePeer.Id> = []) -> [EnginePeer.Id] {
             PeerPickerRules.communityChats([design, news], query: query, excluded: excluded, title: { $0.id == design.id ? "Design Workshop" : "News" }).map(\.id)
         }
         for query in ["shop", "n work", "workshop design", "design ", "dwork", "вуышпт"] { XCTAssertEqual(find(query), [design.id], query) }

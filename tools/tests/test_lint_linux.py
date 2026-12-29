@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -158,6 +159,36 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         code, output = self.run_lint("--ci")
         self.assertEqual(code, 1)
         self.assertIn("packages/Feature/Sources/Feature/File.swift:1: no such module 'AppKit'", output)
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.root, *args], check=True, capture_output=True)
+
+    @unittest.skipUnless(shutil.which("git"), "requires Git")
+    def test_sparse_checkout_cannot_hide_a_compile_failure_or_drop_a_package(self):
+        self.two_packages()
+        self.write("packages/Feature/Sources/Feature/Visible/Good.swift", "import Foundation\n")
+        broken = "packages/Feature/Sources/Feature/Hidden/Bad.swift"
+        self.write(broken, "import Foundation\n")
+        self.git("init", "-q")
+        self.git("add", "packages")
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        baseline = Path(self.root, lint.BASELINE).read_bytes()
+        self.git("add", lint.BASELINE)
+        self.write(broken, "import AppKit\n")
+        self.git("add", broken)
+        self.assertEqual(self.run_lint("--ci")[0], 1)
+        self.git("sparse-checkout", "init", "--cone")
+        for paths in (["packages/Base", "packages/Feature/Sources/Feature/Visible", "tools"],
+                      ["packages/Base", "tools"]):
+            self.git("sparse-checkout", "set", *paths)
+            self.assertFalse(Path(self.root, broken).exists())
+            for mode in ("--ci", "--update-baseline"):
+                code, output = self.run_lint(mode)
+                self.assertEqual(code, 2, output)
+                self.assertIn("sparse checkout omits", output)
+                self.assertEqual(Path(self.root, lint.BASELINE).read_bytes(), baseline)
+        self.git("sparse-checkout", "disable")
+        self.assertEqual(self.run_lint("--ci")[0], 1)
 
     def test_an_update_never_drops_a_module_that_fails(self):
         self.two_packages()

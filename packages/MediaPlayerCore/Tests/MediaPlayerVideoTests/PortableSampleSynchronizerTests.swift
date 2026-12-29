@@ -25,6 +25,12 @@ final class PortableSampleSynchronizerTests: XCTestCase {
         XCTAssertTrue(breaks.isEmpty, "sound jumps: \(breaks.prefix(4))", file: file, line: line)
     }
 
+    private func assertSynced(_ rig: SampleRig, within tolerance: Double, frames: ClosedRange<Int>? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        assertContiguous(rig.device.played, file: file, line: line)
+        XCTAssertEqual(rig.shown.map(\.number), Array(frames ?? 0 ... Int(rig.seconds * 30)), file: file, line: line)
+        XCTAssertLessThan(max(rig.largestLead, rig.largestLag), tolerance, file: file, line: line)
+    }
+
     func testAFilmWithoutASoundOutputPlaysAtItsSpeedAndShowsEveryPictureOnce() {
         let rig = film(3, audio: { _ in UnavailableAudio() })
         rig.start()
@@ -63,9 +69,7 @@ final class PortableSampleSynchronizerTests: XCTestCase {
             rig.run(for: 1)
         }
         XCTAssertEqual(rig.seconds, 5, accuracy: 0.05)
-        XCTAssertEqual(rig.shown.map(\.number), Array(0 ... Int(rig.seconds * 30)))
-        assertContiguous(rig.device.played)
-        XCTAssertLessThan(max(rig.largestLead, rig.largestLag), 0.05)
+        assertSynced(rig, within: 0.05)
         report("rates 1, 2, 0.5, 1.5", rig)
     }
 
@@ -83,9 +87,7 @@ final class PortableSampleSynchronizerTests: XCTestCase {
         rig.player.setRate(1, atSeconds: nil)
         rig.run(for: 1)
         XCTAssertEqual(rig.seconds, paused + 1, accuracy: 0.02)
-        assertContiguous(rig.device.played)
-        XCTAssertEqual(rig.shown.map(\.number), Array(0 ... Int(rig.seconds * 30)))
-        XCTAssertLessThan(max(rig.largestLead, rig.largestLag), 0.03)
+        assertSynced(rig, within: 0.03)
         report("pause", rig)
     }
 
@@ -181,10 +183,8 @@ final class PortableSampleSynchronizerTests: XCTestCase {
         rig.sounds.samples += SampleFilm.sounds(seconds: 5, from: 1)
         rig.request()
         rig.run(for: 1)
-        assertContiguous(rig.device.played)
         XCTAssertEqual(rig.seconds, 2, accuracy: 0.05)
-        XCTAssertLessThan(max(rig.largestLead, rig.largestLag), 0.03)
-        XCTAssertEqual(rig.shown.map(\.number), Array(0 ... Int(rig.seconds * 30)))
+        assertSynced(rig, within: 0.03)
         report("150 ms without sound", rig)
     }
 
@@ -212,11 +212,9 @@ final class PortableSampleSynchronizerTests: XCTestCase {
         rig.sounds.samples = SampleFilm.sounds(seconds: 2) + SampleFilm.sounds(seconds: 4, from: 1.5)
         rig.start()
         rig.run(for: 4.1)
-        XCTAssertEqual(rig.shown.map(\.number), Array(0 ..< 120))
         XCTAssertEqual((rig.display.contents as? LoomPixelImage)?.width, 4)
-        assertContiguous(rig.device.played)
         XCTAssertEqual(rig.device.played.count, 4 * SampleFilm.rate)
-        XCTAssertLessThan(max(rig.largestLead, rig.largestLag), 0.03)
+        assertSynced(rig, within: 0.03, frames: 0 ... 119)
         report("quality switch", rig)
     }
 
@@ -323,12 +321,19 @@ final class PortableSampleSynchronizerTests: XCTestCase {
         let display = try XCTUnwrap(rig.player.seekFrameDisplay)
         XCTAssertFalse(display.isReadyForDisplay())
         XCTAssertNil(display.displayedFrame().id)
-        let buffers = PortableSampleBuffers()
-        let id = try XCTUnwrap(display.enqueue(try XCTUnwrap(buffers.sampleForImmediateDisplay(SampleFilm.picture(90)))))
+        let id = try XCTUnwrap(display.enqueue(SampleFilm.picture(6)))
+        XCTAssertNil(display.enqueue(SampleFilm.picture(3)))
+        XCTAssertNil(display.enqueue(SampleFilm.sound(from: 0)))
         rig.drain()
         XCTAssertEqual(display.displayedFrame().id, id)
         XCTAssertTrue(display.isReadyForDisplay())
+        XCTAssertEqual(rig.level, 6)
+        let seek = try XCTUnwrap(display.enqueue(try XCTUnwrap(PortableSampleBuffers.shared.sampleForImmediateDisplay(SampleFilm.picture(90)))))
+        rig.drain()
+        XCTAssertEqual(display.displayedFrame().id, seek)
         XCTAssertEqual(rig.level, 90)
+        rig.player.shutdown()
+        XCTAssertNil(display.enqueue(SampleFilm.picture(120)))
     }
 
     func testNothingIsCalledAfterShutdown() {

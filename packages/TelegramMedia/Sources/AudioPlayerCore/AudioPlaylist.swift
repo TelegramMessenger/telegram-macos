@@ -1,13 +1,12 @@
 import Foundation
 import FoundationUtils
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TelegramUtils
 
 enum APPlaylistSource {
-    case chat(ChatLocationInput, isScheduled: Bool, MessageIndex?, [Message], voice: Bool)
+    case chat(EngineChatLocationInput, isScheduled: Bool, EngineMessage.Index?, [EngineRawMessage], voice: Bool)
     case profile(EnginePeer, ProfileSavedMusicContext, TelegramMediaFile?)
     case single(APSingleWrapper)
 
@@ -30,7 +29,7 @@ enum APPlaylistSource {
         let updated: Bool
     }
 
-    func snapshots(account: Account, filter: ((Message) -> Bool)?, moved: Signal<MessageIndex, NoError>, original: MessageIndex? = nil) -> Signal<Snapshot, NoError> {
+    func snapshots(account: Account, filter: ((EngineRawMessage) -> Bool)?, moved: Signal<EngineMessage.Index, NoError>, original: EngineMessage.Index? = nil) -> Signal<Snapshot, NoError> {
         typealias Entries = ([APEntry], ProfileSavedMusicContext.State?)
         let input: Signal<Entries, NoError>
         let matches: (APEntry) -> Bool
@@ -53,12 +52,12 @@ enum APPlaylistSource {
                 input = .single((messages.map(APEntry.song), nil))
                 break
             }
-            func view(_ anchor: MessageHistoryAnchorIndex, count: Int, keeping id: MessageId? = nil) -> Signal<MessageHistoryView, NoError> {
+            func view(_ anchor: EngineMessageHistoryAnchorIndex, count: Int, keeping id: EngineMessage.Id? = nil) -> Signal<EngineRawMessageHistoryView, NoError> {
                 account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: count, fixedCombinedReadStates: nil, tag: .tag(voice ? .voiceOrInstantVideo : .music), orderStatistics: [], additionalData: [], keepingMessageIdsUnderHoles: id.map { [$0] } ?? []) |> map { $0.0 }
             }
             let anchors = .single(original ?? index) |> then(moved |> map(Optional.init)) |> distinctUntilChanged
             let history = isScheduled ? account.viewTracker.scheduledMessagesViewForLocation(location, additionalData: []) |> map { $0.0.entries } : anchors |> mapToSignal { index in
-                view(index.map(MessageHistoryAnchorIndex.message) ?? .upperBound, count: 100, keeping: index?.id) |> mapToSignal { near in
+                view(index.map(EngineMessageHistoryAnchorIndex.message) ?? .upperBound, count: 100, keeping: index?.id) |> mapToSignal { near in
                     guard (near.earlierId == nil) != (near.laterId == nil), let first = near.entries.first?.index, let last = near.entries.last?.index else { return .single(near.entries) }
                     return view(near.laterId == nil ? .lowerBound : .upperBound, count: 10) |> map { far in
                         far.entries.filter { $0.index < first } + near.entries + far.entries.filter { $0.index > last }
@@ -91,10 +90,10 @@ enum APPlaylistSource {
 }
 
 public class APChatController: APController {
-    public let chatLocationInput: ChatLocationInput
-    public let messages: [Message]
+    public let chatLocationInput: EngineChatLocationInput
+    public let messages: [EngineRawMessage]
 
-    public init(context: any AccountContextProtocol, chatLocationInput: ChatLocationInput, isScheduled: Bool, index: MessageIndex?, baseRate: Double = 1, volume: Float = 1, messages: [Message] = [], voice: Bool = false) {
+    public init(context: any AccountContextProtocol, chatLocationInput: EngineChatLocationInput, isScheduled: Bool, index: EngineMessage.Index?, baseRate: Double = 1, volume: Float = 1, messages: [EngineRawMessage] = [], voice: Bool = false) {
         self.chatLocationInput = chatLocationInput
         self.messages = messages
         super.init(context: context, source: .chat(chatLocationInput, isScheduled: isScheduled, index, messages, voice: voice), streamable: !voice, baseRate: baseRate, volume: volume)

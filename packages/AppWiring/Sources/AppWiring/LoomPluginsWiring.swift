@@ -14,7 +14,6 @@ import LoomUI
 import ModelPreviewCore
 import PlatformServices
 import Postbox
-import SettingsUI
 import StarsUI
 import Strings
 import SwiftSignalKit
@@ -28,7 +27,6 @@ public struct TelegramLoomPluginHost {
     let publisherKey, repositoryURL: String?
     let previousRunCrashed, loadsAtStart: Bool
     let dock: LoomPluginPanels.Dock
-    let refreshHooks: () -> Void
     let refreshSurfaces: () -> Void
     let overlayColumns: () -> (left: PlatformHost, right: PlatformHost)?
     let selectTab: (LoomPluginContribution) -> Bool
@@ -42,7 +40,7 @@ public struct TelegramLoomPluginHost {
                 prepare: @escaping (URL) throws -> (TelegramLoomPluginAccount) -> Void = { _ in { _ in } }) {
         self.checkForUpdates = checkForUpdates
         (self.publisherKey, self.repositoryURL, self.previousRunCrashed, self.loadsAtStart) = (publisherKey, repositoryURL, previousRunCrashed, loadsAtStart)
-        (self.dock, self.refreshHooks, self.refreshSurfaces) = (dock, TelegramLoomPlugins.refreshHooks, refreshSurfaces)
+        (self.dock, self.refreshSurfaces) = (dock, refreshSurfaces)
         (self.overlayColumns, self.selectTab, self.telegramLinkAllowed, self.prepare) = (overlayColumns, selectTab, telegramLinkAllowed, prepare)
     }
 }
@@ -122,7 +120,6 @@ public enum TelegramLoomPlugins {
     private static var passcodeSignal: Signal<Bool, NoError>?
 
     private static func installHooks() {
-        SettingsPluginHooks.open = openSettings
         guard !installedHooks else { return }
         installedHooks = true
         LoomPluginArchive.installAssetService()
@@ -260,9 +257,7 @@ public enum TelegramLoomPlugins {
         WidgetPluginHooks.cards = points.contains(.widget) ? { context in
             guard let service = existing(context) else { return [] }
             return service.runtime.contributions(LoomPluginPoint.widget).prefix(4).compactMap {
-                let mount = PluginMount(context, item: $0)
-                mount.widgets = service
-                return LoomScreens.controller("plugin.mount", context: context, native: ["mount": mount]) as? LoomScreenController
+                PluginMount.controller(context, item: $0, widgets: service)
             }
         } : nil
     }
@@ -280,10 +275,6 @@ public enum TelegramLoomPlugins {
 
     public static func tabItems(_ context: any AccountContextProtocol) -> [LoomPluginContribution] {
         Array((existing(context)?.runtime.contributions(LoomPluginContext.tab) ?? []).prefix(2))
-    }
-
-    public static func makeTabPage(_ context: any AccountContextProtocol, item: LoomPluginContribution, size: CGSize, leadingInset: CGFloat) -> LoomPluginPage? {
-        existing(context)?.interface.makeTabPage(item, size: size, leadingInset: leadingInset)
     }
 
     public static func emptyChatPane(_ context: any AccountContextProtocol) -> (item: LoomPluginContribution, key: String)? {
@@ -417,16 +408,11 @@ public enum TelegramLoomPlugins {
             let above = keepsPluginPage(navigation)
             if let message, let parsedMsg = TelegramReadMessageID(message.id) {
                 let messageId = MessageId(peerId: peerId, namespace: parsedMsg.namespace, id: parsedMsg.id)
-                if let chat = chatSession(navigation.controller), chat.chatLocation.peerId == peerId, chat.mode == .history {
-                    chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
-                } else {
-                    context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId, string: nil), additional: above)
-                }
+                context.focusChatMessage(messageId, in: navigation, additional: above)
             } else {
                 context.openChat(.peer(peerId), in: navigation, additional: above)
             }
-            Platform.current.application.activate(ignoringOtherApps: true)
-            context.window.makeKeyAndOrderFront(nil)
+            context.activateAccountWindow()
             return true
         }
         if let allow = host.telegramLinkAllowed { runtime.telegramLinkAllowed = allow }
@@ -449,8 +435,7 @@ public enum TelegramLoomPlugins {
             case .external: call.reply(.bool(url.scheme?.lowercased() != "tg" && Platform.current.workspace.open(url)))
             default:
                 execute(inapp: inapp)
-                Platform.current.application.activate(ignoringOtherApps: true)
-                context.window.makeKeyAndOrderFront(nil)
+                context.activateAccountWindow()
                 call.reply(.bool(true))
             }
         }
@@ -529,7 +514,7 @@ private extension TelegramLoomPluginAccount {
 public final class PluginMount: LoomScreenLibrary {
     public weak var screen: LoomScreenController?
     private weak var context: (any AccountContextProtocol)?
-    fileprivate weak var widgets: TelegramLoomPluginAccount?
+    private weak var widgets: TelegramLoomPluginAccount?
     private let item: LoomPluginContribution?
     private var session: LoomPluginSession?
     private var widgetView: LoomView?
@@ -537,8 +522,13 @@ public final class PluginMount: LoomScreenLibrary {
     public private(set) var page: LoomPluginPage?
     public var onEnded: (() -> Void)?
 
-    public init(_ context: any AccountContextProtocol, item: LoomPluginContribution? = nil, page: LoomPluginPage? = nil) {
-        (self.context, self.item, self.page) = (context, item, page)
+    public static func controller(_ context: any AccountContextProtocol, item: LoomPluginContribution, widgets: TelegramLoomPluginAccount? = nil) -> LoomScreenController? {
+        let mount = PluginMount(context, item: item, widgets: widgets)
+        return LoomScreens.controller("plugin.mount", context: context, native: ["mount": mount]) as? LoomScreenController
+    }
+
+    fileprivate init(_ context: any AccountContextProtocol, item: LoomPluginContribution? = nil, widgets: TelegramLoomPluginAccount? = nil, page: LoomPluginPage? = nil) {
+        (self.context, self.item, self.widgets, self.page) = (context, item, widgets, page)
     }
 
     deinit {
@@ -603,7 +593,7 @@ public final class PluginMount: LoomScreenLibrary {
             return LoomDocumentModalView.HostedControl(view: view)
         }
         if page == nil, let item, let context, case let .record(insets) = element.playback {
-            page = TelegramLoomPlugins.makeTabPage(context, item: item, size: element.frame.size, leadingInset: insets["leading"]?.asDouble ?? 0)
+            page = TelegramLoomPlugins.existing(context)?.interface.makeTabPage(item, size: element.frame.size, leadingInset: insets["leading"]?.asDouble ?? 0)
             page?.onDismiss = { [weak self] in self?.ended() }
             if page == nil { ended() }
         }

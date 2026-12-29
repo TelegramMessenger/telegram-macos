@@ -3,7 +3,6 @@ import InputDataUI
 import Foundation
 import Localization
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -102,7 +101,7 @@ extension ChatListLoomRows {
         let pinnedKeys: [String]
         let entries: [String: AppearanceWrapperEntry<UIChatListEntry>]
         let legacy: [String: ChatListRow]
-        let peers: [Peer]
+        let peers: [EngineRawPeer]
         let keys: [String]
         let preload: [ChatHistoryPreloadItem]
         let refreshAt: Double
@@ -322,7 +321,7 @@ extension ChatListLoomRows {
         var nextLegacy: [String: (AppearanceWrapperEntry<UIChatListEntry>, ChatListRow, CGFloat)] = [:]
         var nextPresenceExpiries: [String: Double] = [:]
         var nextStale: [String: Value] = [:]
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         var preload: [ChatHistoryPreloadItem] = []
         var refreshAt = cache.dates.refreshAt
         var pending = false
@@ -463,7 +462,7 @@ extension ChatListLoomRows {
         now: Double,
         activityCache: @autoclosure () -> ActivityCache,
         makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow,
-        peers: inout [Peer],
+        peers: inout [EngineRawPeer],
         upsertedLegacy: inout [(String, ChatListRow)],
         removedLegacy: inout [String]
     ) -> Value? {
@@ -502,7 +501,7 @@ extension ChatListLoomRows {
         return item
     }
 
-    private static func nonChatRow(_ entry: UIChatListEntry, key: String, item: ChatListRow, groupId: EngineChatList.Group, context: any AccountContextProtocol, width: CGFloat, dates: DateCache, peers: inout [Peer]) -> Value? {
+    private static func nonChatRow(_ entry: UIChatListEntry, key: String, item: ChatListRow, groupId: EngineChatList.Group, context: any AccountContextProtocol, width: CGFloat, dates: DateCache, peers: inout [EngineRawPeer]) -> Value? {
         switch route(entry) {
         case .synthetic:
             guard let synthetic = synthesized(entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [EngineMessage($0)] } ?? [] }),
@@ -520,7 +519,7 @@ extension ChatListLoomRows {
         }
     }
 
-    private static func notice(_ entry: UIChatListEntry, key: String, height: CGFloat, width: CGFloat, peers: inout [Peer]) -> Value? {
+    private static func notice(_ entry: UIChatListEntry, key: String, height: CGFloat, width: CGFloat, peers: inout [EngineRawPeer]) -> Value? {
         var fields: [String: Value] = ["id": .string(key), "height": .double(Double(height)), "compact": .bool(width <= 70)]
         switch entry {
         case let .empty(filter, mode, _, peer, hidden):
@@ -709,7 +708,7 @@ extension ChatListLoomRows {
         var upsertedLegacy: [(String, ChatListRow)] = []
         var removedLegacy: [String] = []
         var orderOps: [OrderOp] = []
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
 
         func phaseA(
             result: LoomListMerge.Result<AppearanceWrapperEntry<UIChatListEntry>>,

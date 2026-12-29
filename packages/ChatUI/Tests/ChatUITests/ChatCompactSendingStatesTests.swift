@@ -138,7 +138,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(secretIn), interaction: secretInteraction))
             XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(cloud, highlight: "Ada"), interaction: history))
 
-            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .public, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [], options: [.init(text: "Yes", entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)],
+            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .public, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [.init(range: 0..<5, type: .Spoiler)], options: [.init(text: "Yes", entities: [.init(range: 0..<3, type: .Spoiler)], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)],
                                          correctAnswers: nil, results: .init(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: 600, deadlineDate: nil, pollHash: 0)
             let todo = TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
             let untilOnline = translate(key: "Chat.Date.ScheduledUntilOnline", []), online = scheduleWhenOnlineTimestamp, later = Int32(1_800_000_000)
@@ -155,7 +155,11 @@ extension ChatHistoryMediaModeTests {
                 }
             }
             let sent = deliveryMessage(id: 3, namespace: Namespaces.Message.Cloud, chat: regular, media: [poll])
-            XCTAssertTrue(ChatCompactCardItem.make(size, entry: highlightedEntry(sent), interaction: history, presentation: theme)?.activate("poll:option:AQ==") == true && votes == [sent.id])
+            let card = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(sent), interaction: history, presentation: theme))
+            XCTAssertFalse(try XCTUnwrap(card.accessibilityValue).contains("Lunch"))
+            XCTAssertTrue(try XCTUnwrap(card.accessibilityCustomActions).contains { $0.name == L.textView.transformSpoiler })
+            XCTAssertFalse(card.accessibilityCustomActions?.contains { $0.name == "Yes" } == true)
+            XCTAssertTrue(card.activate("poll:option:AQ==") && votes == [sent.id])
             for time in [later, online] {
                 let pending = deliveryMessage(namespace: Namespaces.Message.ScheduledLocal, flags: [.Unsent], chat: regular, media: [], timestamp: time).withUpdatedText("Later")
                 let row = try XCTUnwrap(prepareRows([highlightedEntry(pending)], interaction: scheduled).first as? ChatCompactTextItem)

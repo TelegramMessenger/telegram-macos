@@ -46,15 +46,14 @@ private func communityViewSnapshot(context: any AccountContextProtocol, communit
             let muted = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)), defaults) |> map { chat, defaults in
                 PeerMuteRules.isMuted(PeerMuteRules.state(chat.1.muteState), inherited: defaults.isMuted(chat.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
             }
-            return combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
+            return combineLatest(context.engine.loomReadCommunityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
                 |> map { CommunityViewPreview(messages: $0, readCounters: $1, isMuted: $2, unseen: $3) }
         }) |> map { Dictionary(zip(ids, $0), uniquingKeysWith: { first, _ in first }) }
         return combineLatest(peers, counts, previews) |> map { ($0.compactMapValues { $0 }, $1.compactMapValues { $0.map(Int32.init) }, $2) }
     }
-    let requests = CommunityMemberCountRequests()
+    let requests = refresh && !editing ? CommunityMemberCountRequests() : nil
     return combineLatest(peer, cached, linked) |> beforeNext { _, data, linked in
-        guard refresh, !editing else { return }
-        requests.next(data, peers: linked.0).forEach { context.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) }
+        requests?.next(data, peers: linked.0).forEach { context.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) }
     } |> map { peer, data, linked in
         let community: TelegramCommunity? = if case let .community(value) = peer { value } else { nil }
         return CommunityViewSnapshot(community: community, cachedData: data, peers: linked.0, memberCounts: linked.1, previews: linked.2)

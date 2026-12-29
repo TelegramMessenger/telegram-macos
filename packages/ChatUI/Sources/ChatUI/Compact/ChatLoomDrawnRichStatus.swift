@@ -353,7 +353,7 @@ final class ChatLoomDrawnRichPlayback: APDelegate {
         let stableId = message.chatStableId
         let resource = file.resource.id
         let state = current(stableId, resource: resource)
-        let key = "\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)"
+        let key = "\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)"
         if let entry = entries[key], entry.item === item, entry.resource == resource {
             entry.phase = Self.phase(state)
         } else {
@@ -366,7 +366,7 @@ final class ChatLoomDrawnRichPlayback: APDelegate {
 
     func bars(_ message: Message, slot: String, state: APState?) -> (mode: String, since: CGFloat?, from: [CGFloat]?)? {
         barPhases.trim(limit: 256)
-        return barPhases.update("\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", state: state, stableId: message.stableId)
+        return barPhases.update("\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", state: state, stableId: message.stableId)
     }
 
     private func refresh() {
@@ -446,7 +446,7 @@ enum ChatLoomDrawnRichMediaStatus {
     }
 
     static func photoSnapshot(_ image: TelegramMediaImage, item: HostedRowItem, message: Message, slot: String, account: Account) -> ChatLoomDrawnRichSnapshot? {
-        ChatLoomDrawnRichStatus.snapshot("photo:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+        ChatLoomDrawnRichStatus.snapshot("photo:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
             chatMessagePhotoStatus(account: account, photo: image) |> map { ChatLoomDrawnRichSnapshot($0) }
         }
     }
@@ -462,11 +462,11 @@ enum ChatLoomDrawnRichMediaStatus {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let snapshot: ChatLoomDrawnRichSnapshot?
         if let image = media as? TelegramMediaImage {
-            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
                 chatMessagePhotoStatus(account: context.account, photo: image, approximateSynchronousValue: approximate) |> map { ChatLoomDrawnRichSnapshot($0) }
             }
         } else if let file = media as? TelegramMediaFile {
-            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
                 chatMessageFileStatus(context: context, messageId: message.id, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
             }
         } else {
@@ -528,7 +528,7 @@ enum ChatLoomDrawnRichMediaStatus {
                         id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let archives = file.resource is LocalFileArchiveMediaResource
-        guard let snapshot = ChatLoomDrawnRichStatus.snapshot("file:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item, signal: {
+        guard let snapshot = ChatLoomDrawnRichStatus.snapshot("file:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item, signal: {
             fileSignal(file, message: message, context: context, archives: archives)
         }) else { return true }
         let status = snapshot.status
@@ -561,7 +561,7 @@ enum ChatLoomDrawnRichMediaStatus {
     static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, message: Message, slot: String, cover: CGRect,
                          id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
-        let snapshot = ChatLoomDrawnRichStatus.snapshot("music:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+        let snapshot = ChatLoomDrawnRichStatus.snapshot("music:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
             chatMusicFetchStatus(context: context, message: message, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
         }
         let playback = ChatLoomDrawnRichPlayback.shared
@@ -597,7 +597,7 @@ enum ChatLoomDrawnRichMediaStatus {
 
     static func voiceStatus(_ message: Message, item: HostedRowItem, slot: String, context: any AccountContextProtocol) -> MediaResourceStatus {
         if ChatLoomDrawnRichActions.isPending(message) {
-            let snapshot = ChatLoomDrawnRichStatus.snapshot("voice:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+            let snapshot = ChatLoomDrawnRichStatus.snapshot("voice:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
                 context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { pending -> ChatLoomDrawnRichSnapshot in
                     if let pending = pending.0 {
                         return ChatLoomDrawnRichSnapshot(.Fetching(isActive: true, progress: pending.progress.progress))

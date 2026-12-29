@@ -9,7 +9,7 @@ final class BoostReassignClockTests: XCTestCase {
     private func statuses(cooldownUntil: Int, timeDifference: Int) throws -> (coolingDown: Int, ready: Int) {
         let document = try LoomScreenSource.bundled(id: "boost.reassign", bundle: .module).bundledDocument()
         let slot: Value = ["slot": 1, "peerId": "7", "title": "Channel", "avatar": "", "cooldownUntil": .int(cooldownUntil), "expires": .int(cooldownUntil + 30 * 86400)]
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [
             "data": ["ready": true, "title": "Target", "avatar": "", "boostsPerGift": 3, "timeDifference": .int(timeDifference), "slots": [slot]],
         ], libraries: LoomTelegramLibraries.registry(), trust: .app)
         runtime.activateSources()

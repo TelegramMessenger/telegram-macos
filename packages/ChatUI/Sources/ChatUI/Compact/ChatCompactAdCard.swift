@@ -3,7 +3,6 @@ import Foundation
 import ChatCore
 import ColorPalette
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import PlatformServices; import FoundationUtils
@@ -42,8 +41,8 @@ struct ChatCompactAdCard {
         CGSize(width: webpageSize.width, height: webpageSize.height + ChatHistoryMetrics.defaultContentInnerInset)
     }
 
-    static func handles(_ message: Message) -> Bool {
-        guard let ad = message.adAttribute, !ad.hasContentMedia, message.media.isEmpty, message.forwardInfo == nil,
+    static func handles(_ message: EngineMessage) -> Bool {
+        guard let ad = message._asMessage().adAttribute, !ad.hasContentMedia, message.media.isEmpty, message.forwardInfo == nil,
               message.author != nil, !message.text.isEmpty, message.text == message.text.trimmed else { return false }
         for attribute in message.attributes {
             switch attribute {
@@ -65,17 +64,18 @@ struct ChatCompactAdCard {
         return true
     }
 
-    static func source(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isBubbled: Bool) -> Source? {
-        guard handles(message), let ad = message.adAttribute, let buttonText = ad.previewButtonText, let author = message.author else { return nil }
+    static func source(_ message: EngineMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isBubbled: Bool) -> Source? {
+        let plain = message._asMessage()
+        guard handles(message), let ad = plain.adAttribute, let buttonText = ad.previewButtonText, let author = plain.author else { return nil }
         let context = interaction.interactionContext
-        guard presentation.chat.webPreviewPattern(message) == nil else { return nil }
-        let activity = presentation.chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: isBubbled)
+        guard presentation.chat.webPreviewPattern(plain) == nil else { return nil }
+        let activity = presentation.chat.webPreviewActivity(context.peerNameColors, message: plain, account: context.account, bubbled: isBubbled)
         let textColor = presentation.chat.bubble(true, isBubbled).text
         let linkColor = presentation.chat.bubble(true, isBubbled).link
         let fontSize = presentation.fontSize
         let siteName = ad.messageType == .recommended ? L.chatMessage.recommendedTitle : L.chatMessage.sponsoredTitle
         let title = author.displayTitle
-        guard !title.isEmpty, let body = ChatTextSpans(message: message.text, entities: message.textEntities?.entities ?? [], fontSize: fontSize, color: textColor,
+        guard !title.isEmpty, let body = ChatTextSpans(message: message.text, entities: plain.textEntities?.entities ?? [], fontSize: fontSize, color: textColor,
                                                       linkColor: linkColor, codeColor: textColor) else { return nil }
         let header = ChatTextSpans(segments: [.init(siteName, color: activity.main, font: .medium(fontSize)), .init("\n", font: .normal(.text)),
                                               .init(title, font: .medium(fontSize)), .init("\n", font: .normal(.text))], color: textColor, font: .normal(fontSize))

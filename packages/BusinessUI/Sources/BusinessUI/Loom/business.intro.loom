@@ -118,9 +118,8 @@ SettingsPage(ready: ready, sections: [
                 RowTitle(text: l10n("Business.Intro.Sticker.Text"))
                 Spacer()
                 if sticker != "" {
-                    Spacer().frame(width: 0, height: 1).id("stickerAnchor")
                     Spacer().frame(width: 6)
-                    Media(sticker).frame(width: 25, height: 25).offset(y: -0.5)
+                    Media(sticker).frame(width: 25, height: 25).offset(y: -0.5).id("stickerAnchor")
                 } else {
                     Spacer().frame(width: 16)
                     Label(text: l10n("Business.Intro.Sticker.Random"), role: .rowValue).lineLimit(1).offset(y: 1).id("stickerAnchor")

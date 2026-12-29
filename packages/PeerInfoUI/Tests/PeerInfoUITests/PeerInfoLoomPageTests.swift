@@ -152,7 +152,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
         }
 
         let first = "9007199254740993", second = "9007199254740999"
-        let runtime = LoomRuntime(document: try PeerInfoLoomRowsItem.source.bundledDocument(),
+        let runtime = LoomRustSession(document: try PeerInfoLoomRowsItem.source.bundledDocument(),
                                   initialState: ["data": data(peerId: first, status: true, dark: false)],
                                   libraries: LoomLibraries([LoomTelegramLibraries.ui]), trust: .app)
         runtime.activateSources()

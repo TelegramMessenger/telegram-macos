@@ -6,6 +6,7 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 
 func movingFolder(in filters: [ChatListFilter], from: Int, to: Int, showsAllChats: Bool = true) -> [ChatListFilter] {
@@ -13,9 +14,7 @@ func movingFolder(in filters: [ChatListFilter], from: Int, to: Int, showsAllChat
     guard slots.indices.contains(from), slots.indices.contains(to) else { return filters }
     var shown = slots.map { filters[$0] }
     shown.insert(shown.remove(at: from), at: to)
-    var copy = filters
-    for (slot, filter) in zip(slots, shown) { copy[slot] = filter }
-    return copy
+    return zip(slots, shown).reduce(into: filters) { $0[$1.0] = $1.1 }
 }
 
 final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
@@ -39,11 +38,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         guard request.operation == .foldersList else { return editor?.observe(update) ?? {} }
         let featuredKey = PreferencesKeys.chatListFiltersFeaturedState, engine = context.engine
         let counted = combineLatest(chatListFilterPreferences(engine: engine) |> distinctUntilChanged, visibleFolderPredicates(environment, account: context.account))
-        |> mapToSignal { folders, predicate in
-            engine.account.postbox.transaction { transaction in
-                (folders.list.map { ($0, predicate($0).map(transaction.getChatCountMatchingPredicate) ?? 0) }, folders.sidebar)
-            }
-        }
+            |> mapToSignal { folders, predicate in engine.loomReadFolderCounts(folders.list, predicate: predicate) |> map { ($0, folders.sidebar) } }
         let suggested = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: featuredKey)) |> map { $0?.get(ChatListFiltersFeaturedState.self)?.filters ?? [] }
         let tags = engine.data.subscribe(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
         return combineLatest(queue: .mainQueue(), appearanceSignal, counted, suggested, tags).start(next: { [weak self] _, counted, suggested, tags in

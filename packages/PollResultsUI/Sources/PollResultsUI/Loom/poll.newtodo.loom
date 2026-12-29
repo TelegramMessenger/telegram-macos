@@ -33,9 +33,39 @@ state pendingRewrite = nil
 state saving = false
 state unsaved = false from ui.unsaved(hasDraft())
 
+state result = nil
+
+func retryTask(task, before, latest) {
+    let id = str(task.taskId)
+    let old = before[id][0]
+    let current = latest[id][0]
+    return task.taskId == nil ? task : old == nil || current == nil ? nil
+        : task.text == old.text && (task.entities ?? []) == (old.entities ?? []) ? current : task
+}
+
+on reconcile(current, mine, opened, appends) {
+    if appends {
+        result = [...current, "tasks": current.tasks + filter(mine.tasks, t => t.taskId == nil)]
+    } else {
+        let before = groupBy(opened.tasks, t => str(t.taskId))
+        let latest = groupBy(current.tasks, t => str(t.taskId))
+        let rows = filter(map(mine.tasks, t => retryTask(t, before, latest)), t => t != nil)
+        let added = filter(current.tasks, t => before[str(t.taskId)] == nil)
+        let titleChanged = mine.title != opened.title || (mine.titleEntities ?? []) != (opened.titleEntities ?? [])
+        result = [...current,
+            "title": titleChanged ? mine.title : current.title,
+            "titleEntities": titleChanged ? mine.titleEntities : current.titleEntities,
+            "othersCanComplete": mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete,
+            "othersCanAdd": mine.othersCanAdd == opened.othersCanAdd ? current.othersCanAdd : mine.othersCanAdd,
+            "tasks": rows + added]
+    }
+}
+
 func appending() = data.mode == "append"
 func taskLimit() = max(0, data.taskLimit)
 func canAddTask() = count(tasks) < taskLimit()
+func taskLimitMessage() = l10n("GlobalSearch.Empty.Title.LimitReached")
+func taskLimitFooter() = canAddTask() ? nil : taskLimitMessage() + " · " + str(count(tasks)) + " / " + str(taskLimit())
 func taskRowId(index) = "task." + str(index + 1)
 func taskName(task, number) = trim(task.text) != "" ? task.text : l10n("NewTodo.Input.Task.Placeholder") + " " + str(number)
 func emptyTask(id) = ["id": id, "text": "", "entities": [], "enabled": true, "taskId": nil]
@@ -53,9 +83,11 @@ func invalid(text, limit) {
     let trimmed = trim(text)
     return trimmed == "" || utf16(trimmed) > limit
 }
-func invalidFields() = (!appending() && invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(tasks, task => task.enabled && invalid(task.text, data.taskTextLimit)), "id")
-func canSave() = data.ready && any(tasks, task => task.enabled) && count(invalidFields()) == 0
-func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": tasks, "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
+func ownTasks() = filter(tasks, task => task.enabled)
+func sentTasks() = filter(ownTasks(), task => task.taskId != nil || trim(task.text) != "")
+func invalidFields() = (!appending() && invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(count(sentTasks()) > 0 ? sentTasks() : ownTasks(), task => invalid(task.text, data.taskTextLimit)), "id")
+func canSave() = data.ready && count(sentTasks()) > 0 && count(invalidFields()) == 0
+func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": sentTasks(), "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
 func initialOthersCanComplete() = data.othersCanComplete ?? true
 func initialOthersCanAdd() = data.othersCanAdd ?? true
 func taskContent(rows) = map(filter(rows, task => task.taskId != nil || task.text != ""), task => [task.text, task.entities ?? []])
@@ -70,7 +102,7 @@ func savedTodo(replacement) {
     return [
         "title": rewritten?.title ?? checklistTitle,
         "titleEntities": titleEntities,
-        "tasks": map(filter(range(count(tasks)), i => tasks[i].enabled), i => ["text": (rewritten == nil ? nil : rewritten.tasks[i]) ?? tasks[i].text, "entities": tasks[i].entities, "taskId": tasks[i].taskId]),
+        "tasks": map(sentTasks(), (task, i) => ["text": (rewritten == nil ? nil : rewritten.tasks[i]) ?? task.text, "entities": task.entities, "taskId": task.taskId]),
         "othersCanComplete": othersCanComplete,
         "othersCanAdd": othersCanComplete && othersCanAdd
     ]
@@ -129,6 +161,8 @@ on addTask() {
         button.enabled = canSave()
         ui.reveal(id, false)
         ui.focus(id)
+    } else if data.ready {
+        ui.toast(taskLimitMessage())
     }
 }
 
@@ -192,11 +226,7 @@ on fieldKey(name, id, send) {
     } else if name == "return" && !send && id == "title" && count(tasks) == 0 {
         emit("addTask")
     } else if name == "return" && !send && idx >= 0 {
-        if idx == count(tasks) - 1 {
-            emit("addTask")
-        } else {
-            ui.focus(tasks[idx + 1].id)
-        }
+        emit("submit", id)
     } else {
         ui.pass()
     }
@@ -204,16 +234,19 @@ on fieldKey(name, id, send) {
 
 on paste(id, text) {
     let idx = findIndex(tasks, task => task.id == id)
-    var lines = []
-    if idx >= 0 && idx == count(tasks) - 1 && tasks[idx].enabled && tasks[idx].text == "" {
-        lines = pasteTasks(text, taskLimit() - count(tasks) + 1, data.taskTextLimit)
+    let available = taskLimit() - count(tasks) + 1
+    var pasted = []
+    if available > 0 && idx >= 0 && idx == count(tasks) - 1 && tasks[idx].enabled && tasks[idx].text == "" {
+        pasted = pasteTasks(text, available + 1, data.taskTextLimit)
     }
-    if count(lines) > 0 {
+    if count(pasted) > 0 {
+        let lines = slice(pasted, 0, available)
         tasks[idx].text = lines[0]
         tasks[idx].entities = []
         tasks = tasks + map(slice(lines, 1, count(lines)), (line, i) => ["id": "task." + str(nextTaskId + i), "text": line, "entities": [], "enabled": true, "taskId": nil])
         nextTaskId += count(lines) - 1
         button.enabled = canSave()
+        if count(pasted) > available { ui.toast(taskLimitMessage()) }
     } else {
         ui.pass()
     }
@@ -283,7 +316,7 @@ component TaskInput(task, number) {
 
 FormPage(ready: data.ready, sections: [
     ["id": "title"],
-    ["id": "tasks", "header": l10n("NewTodo.Section.Checklist")],
+    ["id": "tasks", "header": l10n("NewTodo.Section.Checklist"), "footer": taskLimitFooter(), "footerId": "taskLimit", "bold": false],
     ["hidden": appending(), "rows": [
         ["kind": "switch", "id": "othersCanComplete", "title": l10n("NewTodo.Toggle.OthersCanComplete"), "on": othersCanComplete],
         ["kind": "switch", "id": "othersCanAdd", "title": l10n("NewTodo.Toggle.OthersCanAppend"), "on": othersCanAdd, "hidden": !othersCanComplete]]]

@@ -33,12 +33,12 @@ final class ModalPageFlowTests: XCTestCase {
     Screen { Card { InputRow(text: $key, id: "key", placeholder: "Key") } }
     """
 
-    private func runtime(_ source: String, state: [String: Value] = [:], _ log: @escaping (String, [Value]) -> Void) throws -> LoomRuntime {
+    private func runtime(_ source: String, state: [String: Value] = [:], _ log: @escaping (String, [Value]) -> Void) throws -> LoomRustSession {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.push") { args, _ in log("push", args) }
         libraries.implementAction("ui.done") { args, _ in log("done", args) }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, initialState: state, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, initialState: state, libraries: libraries, trust: .app)
         _ = runtime.flush()
         return runtime
     }
@@ -103,7 +103,7 @@ final class ModalPageFlowTests: XCTestCase {
             """
             let libraries = LoomTelegramLibraries.registry()
             let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-            let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
             _ = runtime.flush()
             var result: [Double] = []
             func visit(_ element: Element) {

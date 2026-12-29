@@ -10,7 +10,7 @@ import TelegramCore
 import TelegramUtils
 
 @available(macOS 10.15, *)
-var walletRestrictsTrading: Bool { WalletUIHooks.shared?.restrictsTrading() ?? true }
+var walletRestrictsTrading: Bool { WalletUIHooks.shared == nil || StarGift.UniqueGift.resaleOnlyForStars }
 
 @available(macOS 10.15, *)
 func walletOnrampNavigation(_ context: any AccountContextProtocol, _ url: String) -> (() -> Void)? {

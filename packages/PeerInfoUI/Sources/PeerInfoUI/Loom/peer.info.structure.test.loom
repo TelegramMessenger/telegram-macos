@@ -2524,6 +2524,12 @@ test "Group editor counts distinguish no members, hidden counts, and basic admin
     handle("groupProfile", args: [["editing": true, "adminCount": 0, "memberCount": 123, "blockedCount": 5, "level": 2]])
     expect(result.roles.administrators.detail == "0" && result.roles.members.detail == "123")
     expect(result.roles.blocked.detail == "5" && result.roles.color.boost == nil)
+    handle("groupProfile", args: [["editing": true, "adminCount": 1204, "memberCount": 12345, "blockedCount": 2345, "inviteCount": 1001, "requests": 3456]])
+    expect(result.roles.members.detail == formatNumber(12345) && result.roles.administrators.detail == formatNumber(1204))
+    expect(result.roles.blocked.detail == formatNumber(2345) && result.roles.inviteLinks.detail == formatNumber(1001))
+    expect(result.roles.requests.badge == formatNumber(3456) && count(formatNumber(12345)) > 5)
+    handle("channelProfile", args: [["editing": true, "adminCount": 1204, "memberCount": 12345]])
+    expect(result.roles.members.detail == formatNumber(12345) && result.roles.administrators.detail == formatNumber(1204))
 }
 
 test "Channel editing uses discussion usernames first and handles absent links" {

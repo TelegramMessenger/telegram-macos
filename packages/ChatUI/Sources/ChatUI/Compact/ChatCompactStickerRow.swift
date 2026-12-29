@@ -103,7 +103,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         let context = interaction.interactionContext
         let bubbled = data.render == .bubble
         let incoming = data.message.isIncoming(context.account, bubbled)
-        self.visibilityTitle = ChatCompactVisibilityBadge.title(data.message, incoming: incoming)
+        self.visibilityTitle = ChatCompactVisibilityBadge.title(EngineMessage(data.message), incoming: incoming)
         if bubbled {
             guard var chrome = ChatCompactChrome.layout(data.message, itemType: data.type, interaction: interaction, presentation: presentation,
                                                         isIncoming: incoming, showsAuthor: hasBubble && !interactiveMedia,
@@ -164,7 +164,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         self.isFailed = state.failed
         let marked = !(incoming || interaction.isLogInteraction || state.sending || state.failed)
         if let dice = data.message.media.first as? TelegramMediaDice, let amount = dice.tonAmount, amount > 0 {
-            self.stake = TelegramTextLayout(LoomCoreTextBackend.Label(String(format: "%.2f", Double(amount) / 1_000_000_000), font: look.font, color: look.ink.cgColor), lineLimit: 1)
+            self.stake = TelegramTextLayout(LoomCoreTextBackend.Label(String(format: "%.2f", locale: SystemLanguage.formats, Double(amount) / 1_000_000_000), font: look.font, color: look.ink.cgColor), lineLimit: 1)
         } else {
             self.stake = nil
         }

@@ -3,7 +3,6 @@ import TelegramMediaImages
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import LoomUI; import LoomCore; import Colors
 import ColorPalette
 import ThemeSettings
@@ -49,7 +48,7 @@ private func chatWallpaperDatas(account: Account, representations: [TelegramMedi
     guard let small = firstImageRepresentation(representations)?.resource, let large = largestImageRepresentation(representations)?.resource else { return .never() }
     let mediaBox = account.postbox.mediaBox, blurred = isBlurred ? CachedBlurredWallpaperRepresentation() : nil
     let media = webpage.flatMap { page in file.map { AnyMediaReference.webPage(webPage: WebpageReference(page), media: $0) } }
-    func fetch(_ resource: TelegramMediaResource) -> Signal<FetchResourceSourceType, FetchResourceError> {
+    func fetch(_ resource: TelegramMediaResource) -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> {
         let reference = media.map { MediaResourceReference.media(media: $0, resource: resource) } ?? .wallpaper(wallpaper: nil, resource: resource)
         return fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: reference, statsCategory: .image)
     }
@@ -98,10 +97,10 @@ private func patternWallpaperDatas(account: Account, representations: [ImageRepr
           let smallReference = representations.first(where: { $0.representation == small })?.reference,
           let largeReference = representations.first(where: { $0.representation == large })?.reference else { return .never() }
     let mask = CachedPatternWallpaperMaskRepresentation(size: mode == .thumbnail ? large.dimensions.size.fitted(CGSize(width: 640, height: 640)) : nil)
-    func masked(_ resource: TelegramMediaResource, fetch: Bool = true) -> Signal<MediaResourceData, NoError> {
+    func masked(_ resource: TelegramMediaResource, fetch: Bool = true) -> Signal<EngineRawMediaResourceData, NoError> {
         mediaBox.cachedResourceRepresentation(resource, representation: mask, complete: false, fetch: fetch)
     }
-    func fetched(_ reference: MediaResourceReference) -> Signal<FetchResourceSourceType, FetchResourceError> {
+    func fetched(_ reference: MediaResourceReference) -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> {
         fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: reference)
     }
     let thumbnail = masked(small.resource) |> whileFetching(fetched(smallReference)) |> map { $0.content(of: small.resource, as: mask) }

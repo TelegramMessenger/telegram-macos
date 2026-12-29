@@ -17,9 +17,11 @@ state saving = false
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
+let titleLimit = 64
+
 func hasDraft() = openedName != nil && name != openedName
 
-on appear() { openedName = name }
+on appear() { if openedName == nil { openedName = name } }
 
 on submit(id) { if id == "title" { emit("primary") } }
 
@@ -28,6 +30,10 @@ on primary() {
         let value = trim(name)
         if value == "" {
             emit("titleBlocked")
+            ui.shake("title")
+        } else if renaming == true && openedName != nil && value == trim(openedName) {
+            ui.done()
+        } else if utf16(name) > titleLimit {
             ui.shake("title")
         } else {
             saving = true
@@ -51,5 +57,5 @@ on close() {
 
 FormPage(sections: [
     ["footer": renaming == nil ? "" : l10n(renaming ? "StickerPack.PreviewModalController.EditNameText" : "StickerPack.Editing.NewSetText"), "rows": [
-        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("StickerPack.Editing.NamePlaceholder"), "limit": 64]]]
+        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("StickerPack.Editing.NamePlaceholder"), "limit": titleLimit, "counter": true]]]
 ])

@@ -11,7 +11,7 @@ import Colors
 
 func checkProfileButton(_ row: PeerInfoRowItem, id: String = "r0", label: String? = nil, value: String? = nil, press: String? = nil) throws {
     let item = PeerInfoLoomRowsItem(CGSize(width: row.width, height: 100), stableId: 1, context: EntryTestContext(), rows: [row])
-    let runtime = LoomRuntime(document: try PeerInfoLoomRowsItem.source.bundledDocument(), initialState: ["data": item.record()],
+    let runtime = LoomRustSession(document: try PeerInfoLoomRowsItem.source.bundledDocument(), initialState: ["data": item.record()],
                               libraries: LoomLibraries([LoomTelegramLibraries.ui]), trust: .app)
     runtime.activateSources()
     _ = runtime.flush()

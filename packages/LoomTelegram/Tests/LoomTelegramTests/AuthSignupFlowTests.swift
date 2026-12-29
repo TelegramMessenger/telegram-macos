@@ -11,7 +11,7 @@ final class AuthSignupFlowTests: XCTestCase {
         .record(["ready": .bool(true), "locked": .bool(locked), "error": error.map(Value.string) ?? .null])
     }
 
-    private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
+    private func makeRuntime(_ initial: Value) throws -> LoomRustSession {
         let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.signup.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { [unowned self] args, _, update in
@@ -30,17 +30,17 @@ final class AuthSignupFlowTests: XCTestCase {
         }
         let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.signup"))
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func photoImage(_ runtime: LoomRuntime) throws -> String {
+    private func photoImage(_ runtime: LoomRustSession) throws -> String {
         try XCTUnwrap(find(runtime, "photoImage")).style.image
     }
 
-    private func type(_ runtime: LoomRuntime, _ id: String, _ text: String) throws {
+    private func type(_ runtime: LoomRustSession, _ id: String, _ text: String) throws {
         runtime.writeBinding(try XCTUnwrap(find(runtime, id)), .string(text))
         _ = runtime.flush()
     }

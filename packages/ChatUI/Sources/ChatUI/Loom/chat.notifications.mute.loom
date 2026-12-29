@@ -6,12 +6,11 @@ meta button = "Chat.Input.Mute"
 meta returnKey = "primary"
 meta analytics = "app.option_picker"
 
-import time
+import app
 import ui
 
 state duration = 2147483647
 state submitted = false
-state now = 0 from time.now(1000)
 
 func durations() = [
     ["seconds": 3600, "title": l10n("ChatList.Mute.1Hour")],
@@ -35,9 +34,10 @@ on key(name, modifiers) {
 }
 
 on untilPicked(date) {
-    if !submitted && date > floor(now) {
+    let now = floor(app.now())
+    if !submitted && date > now {
         submitted = true
-        ui.done(date - floor(now))
+        ui.done(date - now)
     }
 }
 

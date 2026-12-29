@@ -2,6 +2,7 @@ import difflib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from collections import deque
@@ -1471,6 +1472,17 @@ def _plugin_uses(package, names):
     return False
 
 
+def omitted_dependency_inputs(root):
+    if not os.path.exists(os.path.join(root, ".git")):
+        return []
+    result = subprocess.run(["git", "-C", root, "ls-files", "-t", "-z", "--cached", "--",
+                             "packages", "Telegram-Mac", "TelegramShare", "Telegram.xcodeproj", DICTATOR_PACKAGES],
+                            capture_output=True, check=True)
+    return [entry[2:] for entry in os.fsdecode(result.stdout).split("\0") if entry.startswith("S ")
+            and entry[2:].endswith((".swift", ".loom", ".pbxproj"))
+            and not os.path.lexists(os.path.join(root, entry[2:]))]
+
+
 def main(argv):
     import argparse
     parser = argparse.ArgumentParser(prog="tools/lint-deps", description="Dependency rules for packages/*/Package.swift")
@@ -1486,6 +1498,15 @@ def main(argv):
     parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record new violations (owner review)")
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
+    try:
+        omitted = omitted_dependency_inputs(root)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"error: cannot inspect dependency inputs with git ({error})")
+        return 1
+    if omitted:
+        print(f"error: sparse checkout omits {len(omitted)} dependency inputs (first: {omitted[0]}). "
+              "Use a complete dependency checkout before checking or editing manifests.")
+        return 1
     result = analyze(root, args.fanout)
     try:
         baseline = load_json(os.path.join(root, BASELINE), {})

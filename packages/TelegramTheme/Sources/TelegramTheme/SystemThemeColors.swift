@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 import ColorPalette
 import FoundationUtils
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import ThemeSettings

@@ -129,21 +129,21 @@ final class PortableUndoManagerTests: XCTestCase {
         group("First") { set("a") }
         history.beginUndoGrouping()
         set("b")
+        history.setActionName("Old")
         history.removeAllActions()
         XCTAssertFalse(history.canUndo)
         set("c")
         history.endUndoGrouping()
+        XCTAssertEqual(history.undoActionName, "")
         history.undo()
         XCTAssertEqual(text, "b")
         XCTAssertFalse(history.canUndo)
     }
 
     func testAnActionDoesNotKeepItsTarget() {
-        final class Target { var undone = 0 }
-        var target: Target? = Target()
-        weak var kept: Target?
-        kept = target
-        history.registerUndo(withTarget: target!) { $0.undone += 1 }
+        var target: NSMutableString? = NSMutableString(string: "")
+        weak var kept = target
+        history.registerUndo(withTarget: target!) { $0.append("undone") }
         target = nil
         XCTAssertNil(kept)
         history.undo()

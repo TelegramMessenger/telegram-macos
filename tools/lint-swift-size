@@ -34,8 +34,6 @@ def unit_of(path):
 
 
 def materialized_targets(paths):
-    # Native checkouts can report a real link-to-file type change. Only treat exact copies as
-    # materialization where Git represents links as regular files.
     config = subprocess.run(["git", "config", "--bool", "--get", "core.symlinks"], capture_output=True)
     if config.returncode == 1 or (config.returncode == 0 and config.stdout.strip() != b"false"):
         return {}
@@ -75,8 +73,6 @@ def materialized_targets(paths):
         if source is None or not Path(source).is_relative_to(root / "packages"):
             continue
         target = Path(source).relative_to(root).as_posix()
-        # Never discount a copy unless its own canonical source is an ordinary Swift file
-        # that this measurement can also count. Linked, excluded and untracked targets stay counted.
         if (target in paths and target.endswith(".swift") and not target.startswith(EXCLUDED)
                 and tracked.get(target, (None,))[0] in (b"100644", b"100755")
                 and os.path.isfile(target) and not os.path.islink(target)):
@@ -88,7 +84,7 @@ def measure(revision=None):
     if revision:
         command = ["git", "ls-tree", "-rz", revision]
     else:
-        command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+        command = ["git", "ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard"]
     try:
         listing = subprocess.run(command, capture_output=True, check=True).stdout
     except (subprocess.CalledProcessError, OSError) as error:
@@ -96,6 +92,15 @@ def measure(revision=None):
         sys.exit(1)
     units = {}
     entries = os.fsdecode(listing).split("\0")
+    if not revision:
+        omitted = [entry[2:] for entry in entries if entry.startswith("S ")
+                   and entry[2:].endswith(".swift") and not entry[2:].startswith(EXCLUDED)
+                   and not os.path.lexists(entry[2:])]
+        if omitted:
+            print(f"error: sparse checkout omits {len(omitted)} Swift paths (first: {omitted[0]}). "
+                  "Use a complete Swift checkout to measure or update the global ceiling.", file=sys.stderr)
+            sys.exit(1)
+        entries = [entry[2:] for entry in entries if entry]
     materialized, targets, sources, copies = None, set(), {}, []
     for entry in entries:
         if not entry:

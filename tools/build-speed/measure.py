@@ -2,17 +2,19 @@ import argparse
 import json
 import os
 import re
+import signal
 import statistics
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 BUILDLOCK = os.path.join(REPO, "..", "loom-ui-refactoring", "tools", "buildlock.sh")
 
 PROBE_SITES = {
-    "TelegramUtils": ("packages/TelegramUtils/Sources/TelegramUtils/Notices.swift", "    let key = ValueBoxKey(length: 4)"),
+    "TelegramUtils": ("packages/TelegramUtils/Sources/TelegramUtils/Notices.swift", "    let key = EngineRawValueBoxKey(length: 4)"),
     "TelegramTheme": ("packages/TelegramTheme/Sources/TelegramTheme/TelegramPresentationTheme.swift", "    precondition(Thread.isMainThread)\n    guard !wallpaperRefreshScheduled else { return }"),
     "InputDataUI": ("packages/InputDataUI/Sources/InputDataUI/LoomScreenModal.swift", "    private func prepareButton() {"),
     "SharedCore": ("packages/SharedCore/Sources/SharedCore/SharedCore.swift", "    public static func initializeOpenSSL() {"),
@@ -94,7 +96,62 @@ def command_for(folder, extra, package=None):
     ] + extra + ["build"]
 
 
-def build(folder, output, extra, package):
+class Cancellation:
+    def __init__(self):
+        self.signum = None
+
+    def request(self, signum, _frame):
+        if self.signum is None:
+            self.signum = signum
+
+    def check(self):
+        if self.signum == signal.SIGINT:
+            raise KeyboardInterrupt
+        if self.signum is not None:
+            raise SystemExit(128 + self.signum)
+
+    def call(self, command, **kwargs):
+        self.check()
+        with subprocess.Popen(command, start_new_session=True, **kwargs) as child:
+            while self.signum is None:
+                try:
+                    return child.wait(timeout=0.02)
+                except subprocess.TimeoutExpired:
+                    pass
+
+            for signum in (self.signum, signal.SIGKILL):
+                try:
+                    os.killpg(child.pid, signum)
+                except ProcessLookupError:
+                    break
+                except PermissionError:
+                    if sys.platform != "darwin" or child.poll() is None:
+                        raise
+                    break
+                if signum != signal.SIGKILL:
+                    time.sleep(1)
+            child.wait()
+        self.check()
+
+
+@contextmanager
+def cancellation_signals():
+    if os.name != "posix":
+        yield None
+        return
+
+    cancellation = Cancellation()
+    previous = {}
+    try:
+        for signum in (signal.SIGTERM, signal.SIGINT):
+            previous[signum] = signal.signal(signum, cancellation.request)
+        yield cancellation
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+
+
+def build(folder, output, extra, package, cancellation=None):
     command = command_for(folder, extra, package)
     directory = os.path.join(REPO, "packages", package) if package else REPO
     if MAC and os.path.exists(BUILDLOCK):
@@ -104,7 +161,8 @@ def build(folder, output, extra, package):
         env = os.environ.copy()
         env.pop("CODEX_TOOL_CALL_ID", None)
     start = time.time()
-    status = subprocess.call(command, cwd=directory, env=env, stdout=output, stderr=subprocess.STDOUT)
+    call = cancellation.call if cancellation else subprocess.call
+    status = call(command, cwd=directory, env=env, stdout=output, stderr=subprocess.STDOUT)
     return status, time.time() - start
 
 
@@ -172,8 +230,10 @@ def count_xcode(text):
     }
 
 
-def run(label, folder, out, extra, package, saved=None):
+def run(label, folder, out, extra, package, saved=None, cancellation=None):
     try:
+        if cancellation:
+            cancellation.check()
         slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-")
         stem = os.path.join(out, "log-%s" % slug)
         log = stem + ".txt"
@@ -186,10 +246,12 @@ def run(label, folder, out, extra, package, saved=None):
                 number += 1
                 log = f"{stem}-{number}.txt"
         with output:
-            status, wall = build(folder, output, extra, package)
+            status, wall = build(folder, output, extra, package, cancellation)
     finally:
         if saved:
             restore(*saved)
+    if cancellation:
+        cancellation.check()
     result = count(log)
     result.update({"label": label, "status": status, "wall_seconds": round(wall, 1), "log": log})
     with open(os.path.join(out, "results.jsonl"), "a") as f:
@@ -243,21 +305,28 @@ def main():
         except OSError as error:
             sys.exit(f"Cannot lock this checkout for measurement. Run one measurement at a time. {error}")
         try:
-            run_scenario(args, folder)
+            with cancellation_signals() as cancellation:
+                run_scenario(args, folder, cancellation)
+                if cancellation:
+                    cancellation.check()
         finally:
             if sys.platform == "win32":
                 msvcrt.locking(script.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def run_scenario(args, folder):
+def run_scenario(args, folder, cancellation=None):
     os.makedirs(args.out, exist_ok=True)
     label = " ".join(part for part in (args.scenario, args.module, args.xcode_package, args.label) if part)
     results = {}
     for number in range(args.runs):
+        if cancellation:
+            cancellation.check()
         saved = apply_edit(args.scenario, args.module, args.site)
-        results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package, saved))
+        results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package, saved, cancellation))
         if saved:
-            results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
+            results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg, args.xcode_package, cancellation=cancellation))
+    if cancellation:
+        cancellation.check()
     if any(result["status"] for runs in results.values() for result in runs):
         sys.exit(f"A build failed. See {os.path.join(args.out, 'results.jsonl')} for each status and log.")
     for name, runs in results.items():

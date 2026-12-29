@@ -675,21 +675,6 @@ struct ColorSession {
     cache: Mutex<ResourceCache>,
 }
 
-pub fn tint(_: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(tint) = telegram_svg::color::parse_tint(input) else { return false };
-    write_floats(tint, output)
-}
-
-fn write_floats<const N: usize>(values: [f32; N], output: &mut [u8]) -> bool {
-    if output.len() != N * 4 {
-        return false;
-    }
-    for (part, value) in output.as_chunks_mut::<4>().0.iter_mut().zip(values) {
-        *part = value.to_ne_bytes();
-    }
-    true
-}
-
 pub fn preflight(flags: u64, input: &[u8], _output: &mut [u8]) -> bool {
     if input.len() > MOST_INPUT_BYTES {
         return false;
@@ -858,39 +843,6 @@ pub fn color_size(id: u64, _input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
-pub fn color_image(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        if input.len() != 24 {
-            return None;
-        }
-        let session = find::<ColorSession>(id)?;
-        let picture = session.picture.lock().unwrap_or_else(PoisonError::into_inner);
-        let scale = f64::from_le_bytes(input[0..8].try_into().ok()?);
-        if !scale.is_finite() || scale <= 0.0 {
-            return Some(vec![TAG_REFUSED]);
-        }
-        let work = usize::try_from(u64::from_le_bytes(input[8..16].try_into().ok()?))
-            .unwrap_or(Limits::PICTURE.work)
-            .min(Limits::PICTURE.work);
-        let most_bytes = usize::try_from(u64::from_le_bytes(input[16..24].try_into().ok()?))
-            .unwrap_or(Limits::PICTURE.bytes)
-            .min(Limits::PICTURE.bytes);
-        match picture.image_within(scale, Limits { work, bytes: most_bytes }) {
-            Ok(image) => {
-                let width = u32::try_from(image.width).ok()?;
-                let height = u32::try_from(image.height).ok()?;
-                let mut out = Vec::with_capacity(9 + image.pixels.len());
-                out.push(TAG_OK);
-                put_u32(&mut out, width);
-                put_u32(&mut out, height);
-                out.extend_from_slice(&image.pixels);
-                Some(out)
-            }
-            Err(error) => Some(error_tag(error)),
-        }
-    })
-}
-
 fn step_session(session: &ColorSession, input: &[u8]) -> Option<Vec<u8>> {
     let mut picture = session.picture.lock().unwrap_or_else(PoisonError::into_inner);
     let mut cache = session.cache.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1038,15 +990,6 @@ mod tests {
 
     fn is_done(answer: LoomBridgeAnswer) -> bool {
         answer.state == 0
-    }
-
-    #[test]
-    fn tint_keeps_component_order() {
-        let mut color = [0; 16];
-        assert!(tint(0, b"red", &mut color));
-        assert_eq!(color, [0.0f32, 0.0, 1.0, 1.0].map(f32::to_ne_bytes).as_flattened());
-        assert!(!tint(0, b"red", &mut color[1..]));
-        assert!(!tint(0, b"#xxff00", &mut color));
     }
 
     #[test]
