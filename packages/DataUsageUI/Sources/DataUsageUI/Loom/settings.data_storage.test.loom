@@ -92,6 +92,18 @@ test "the sections are as far apart as on the other pages" {
     expect(element("proxy").frame.y - element("autoplayVideos").frame.y - element("autoplayVideos").frame.height > 44)
 }
 
+test "a newer video setting needs a fresh reset confirmation" {
+    set(data: [...data, "autoDownload": true, "resetEnabled": true])
+    handle("open", args: ["reset"])
+    set(data: [...data, "video": [...data.video, "groups": !data.video.groups]])
+    handle("resetConfirmed")
+    expectCall("dataStorage.reset", count: 0)
+    expectCall("store.remove", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("resetConfirmed")
+    expectCall("dataStorage.reset", count: 1)
+}
+
 test "the proxy row follows the system choice unless a custom server is active" {
     scenario("system")
     expect(contains(element("proxy").text, "Use system proxy settings"))
