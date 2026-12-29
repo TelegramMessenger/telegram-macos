@@ -16,18 +16,13 @@ extension DocumentEditor {
     }
 
     public func insertEmoji(id: String, altText: String?) {
-        guard !boxes.isEmpty else { return }
-        if caretIsInCodeRegion() { return }
-        let ref = EmojiRef(id: id, instanceID: BlockID.generate().rawValue, altText: altText)
-        editing {
-            if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
-            guard let (region, local) = prepareInlineInsertion() else { return }
-            if Self.regionIsCode(region.ref) { return }
-            var attrs = typingAttributeDict(region: region, atLocal: local)
+        insertInlineAtom { typing in
+            let ref = EmojiRef(id: id, instanceID: BlockID.generate().rawValue, altText: altText)
+            var attrs = typing
             let font = LoomFont.attribute(attrs[.font]) ?? LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
             attrs[.attachment] = EmojiTextAttachment(ref: ref, scale: mapper.emojiScale,
                                                      renderBoost: mapper.emojiRenderBoost(forFont: font)).attribute
-            replaceInlineAtom(in: region, from: local, to: local, attributes: attrs)
+            return attrs
         }
     }
 }

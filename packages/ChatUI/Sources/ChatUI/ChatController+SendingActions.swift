@@ -1,6 +1,5 @@
 import TelegramEngineBackend
 import Foundation
-import ChatPermissions
 import LoomUI; import PlatformServices
 import TelegramCore
 import SwiftSignalKit
@@ -113,14 +112,13 @@ extension ChatController {
             if atDate != nil { DispatchQueue.main.async { [weak controller] in controller?.nextTransaction.swap(nil)?() } }
         }
 
-        let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
+        let editMessage:(ChatEditState, Date?)->Void = { [weak self] field, atDate in
             guard let `self` = self else {return}
-            guard atDate != nil || state.hasUnsavedChanges else { return self.chatInteraction.beginEditingMessage(nil) }
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: state.message.id.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
+            let state = RefusedEdits.shared.includingPendingMedia(field, account: context.peerId)
+            let link = self.chatInteraction.linkPreview(of: state)
+            guard atDate != nil || field.withPreview(link.preview).hasUnsavedChanges else { return self.chatInteraction.beginEditingMessage(nil) }
+            let (analyticsContext, analyticsPresentation) = self.chatInteraction.captureAnalyticsContext(sourcePeerId: state.message.id.peerId).presenting()
             defer { analyticsPresentation.end() }
-            let presentation = self.chatInteraction.presentation
-
             let rawLength = state.inputState.inputText.length
             let isTooLong = rawLength > ChatTextInputState.markdownParsingLimit && rawLength > Int(self.chatInteraction.maxInputCharacters)
             let inputState = isTooLong ? ChatTextInputState(inputText: state.inputState.inputText) : state.inputState.subInputState(from: NSMakeRange(0, rawLength))
@@ -141,15 +139,7 @@ extension ChatController {
             }
 
             Analytics.shared.send(AnalyticsEvents.chatMessageEdit(kind: chatAnalyticsMessageKind(state.message.anyMedia.map(EngineMedia.init))))
-            let urlPreview = urlPreviewMatchesInput(presentation, context: context) ? presentation.urlPreview : nil
-            let disableUrlPreview = state.disableUrlPreview != nil && (urlPreview == nil || urlPreview?.0 == state.disableUrlPreview)
-
             self.urlPreviewQueryState?.1.dispose()
-
-            let webpagePreviewAttribute = urlPreview.map { _ in WebpagePreviewMessageAttribute(leadingPreview: !state.linkBelowMessage, forceLargeMedia: state.largeMedia, isManuallyAdded: false, isSafe: true) }
-            let media = urlPreview.map { url, page in
-                url == state.disableUrlPreview ? RequestEditMessageMedia.keep : .update(.webPage(webPage: WebpageReference(page), media: page))
-            } ?? state.editMedia
 
             if let contents = self.mode.customChatContents, contents.kind.isAIAssistant {
                 let queued = state.message.attributes.first { $0 is ChatQueuedMessageAttribute } as? ChatQueuedMessageAttribute
@@ -166,36 +156,22 @@ extension ChatController {
                 return
             }
 
-            let invertMediaAttribute = state.invertMedia && urlPreview == nil ? InvertMediaMessageAttribute() : nil
-
-            let (editSubmissionId, mediaEditSubmission) = self.chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
+            func failure(_ error: RequestEditMessageError) -> AnalyticsMediaEditJourney.Result {
+                if case .restricted = error { return .failed(.permission) }
+                return .failed(.requestFailed)
+            }
+            let (editSubmissionId, mediaEditSubmission) = self.chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: link.media)
             if atDate == nil {
-                let pendingEditPresentation = analyticsContext.beginPresentation()
-                let submitted = RefusedEdits.shared.submit(state, in: self.chatInteraction.editPlace, over: presentation.interfaceState)
-                RefusedEdits.shared.keep(submitted, in: context.engine)
-                self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { result in
+                self.chatInteraction.submitEdit(state.withPreview(link.preview), text: inputState.inputText, entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser), media: link.media, webpagePreview: link.look, disableUrlPreview: link.isHidden, analyticsContext) { result in
                     mediaEditSubmission?.complete {
                         switch result {
                         case .applied: return .applied
                         case let .failed(error):
-                            if case .restricted = error { return .failed(.permission) }
-                            return .failed(.requestFailed)
+                            return failure(error)
                         default: return nil
                         }
                     }
-                    pendingEditPresentation.end()
-                    if case .interrupted = result { return }
-                    Queue.mainQueue().async {
-                        guard case .failed = result else { return RefusedEdits.shared.forget(submitted, in: context.engine) }
-                        guard let isOpen = RefusedEdits.shared.refuse(submitted) else { return }
-                        if isOpen {
-                            ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
-                        } else {
-                            LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
-                        }
-                    }
-                })
-                
+                }
                 self.chatInteraction.beginEditingMessage(nil)
             } else {
                 self.chatInteraction.update({$0.updatedUrlPreview(nil).updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(state.editMedia == .keep ? .loading : .progress(0.2))})})})
@@ -204,7 +180,7 @@ extension ChatController {
                     OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32($0.timeIntervalSince1970), repeatPeriod: nil)
                 }
 
-                self.chatInteraction.editDisposable.set(analyticsContext.preservingPresentation(context.engine.messages.requestEditMessage(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities()), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, scheduleInfoAttribute: scheduleAttr) |> deliverOnMainQueue).start(next: { [weak self] progress in
+                self.chatInteraction.editDisposable.set(analyticsContext.preservingPresentation(context.engine.messages.requestEditMessage(messageId: state.message.id, text: inputState.inputText, media: link.media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities()), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: link.look, invertMediaAttribute: state.invertMedia && link.look == nil ? InvertMediaMessageAttribute() : nil, disableUrlPreview: link.isHidden, scheduleInfoAttribute: scheduleAttr) |> deliverOnMainQueue).start(next: { [weak self] progress in
                     guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
                     if case let .done(applied) = progress {
                         mediaEditSubmission?.complete { applied ? .applied : nil }
@@ -214,10 +190,7 @@ extension ChatController {
                     }
                     }, error: { [weak self] error in
                         guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
-                        mediaEditSubmission?.complete {
-                            if case .restricted = error { return .failed(.permission) }
-                            return .failed(.requestFailed)
-                        }
+                        mediaEditSubmission?.complete { failure(error) }
                         self.setEditLoadingState(.none)
                         ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
                     }, completed: { [weak self] in
@@ -323,23 +296,18 @@ extension ChatController {
                         scrollAfterSend()
                         return
                     }
-                    func enqueueRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [EngineMessage.Attribute]) {
-                        ci.observePresentation(inherited: schedulingAnalyticsContext, peerId: ci.peerId, restrict: { submission?.restrict(to: $0) }) { analyticsContext in
-                            let sendObservation = self.makeMessageSendObservation(.text, analyticsContext: analyticsContext, scheduled: date != nil, silent: silent)
-                            ci.setRichTextDraft(nil)
-                            let group = submission?.group(part: part, count: 1)
-                            ci.submitDraft(text, attributes, silent: silent, schedule: date.map { .init(date: $0, repeatPeriod: repeatPeriod) }, analyticsContext, custom: { submission?.discard() }, sent: { ids in
-                                sendObservation?.complete(expectedCount: 1, ids: ids)
-                                group?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
-                            }, completed: { group?.end() })
-                        }
-                    }
                     func applyRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [EngineMessage.Attribute]) {
                         confirmChatPaidMessages(ci, count: 1, analyticsContext: schedulingAnalyticsContext, invoke: {
-                            enqueueRichDraft(date, repeatPeriod, text: text, attributes: attributes)
-                        }, cancelled: {
-                            submission?.discard()
-                        })
+                            ci.observePresentation(inherited: schedulingAnalyticsContext, peerId: ci.peerId, restrict: { submission?.restrict(to: $0) }) { analyticsContext in
+                                let sendObservation = self.makeMessageSendObservation(.text, analyticsContext: analyticsContext, scheduled: date != nil, silent: silent)
+                                ci.setRichTextDraft(nil)
+                                let group = submission?.group(part: part, count: 1)
+                                ci.submitDraft(text, attributes, silent: silent, schedule: date.map { .init(date: $0, repeatPeriod: repeatPeriod) }, analyticsContext, custom: { submission?.discard() }, sent: { ids in
+                                    sendObservation?.complete(expectedCount: 1, ids: ids)
+                                    group?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
+                                }, completed: { group?.end() })
+                            }
+                        }, cancelled: { submission?.discard() })
                     }
                     if ci.peerId.namespace == Namespaces.Peer.SecretChat {
                         let deferredSendAction = ci.captureDeferredSendAction()
@@ -1109,6 +1077,63 @@ extension ChatInteraction {
         switch presentation.interfaceState.suggestPost?.mode {
         case let .edit(id), let .suggest(id): return .init(messageId: id, quote: nil, innerSubject: nil)
         default: return forSending.interfaceState.replyMessageId ?? makeThreadReplySubject(peerId: peerId, threadId: sendingThread(), isMonoforum: presentation.isMonoforum)
+        }
+    }
+
+    func linkPreview(of state: ChatEditState) -> (media: RequestEditMessageMedia, look: WebpagePreviewMessageAttribute?, isHidden: Bool, preview: (String, TelegramMediaWebpage)?) {
+        guard state.article == nil else { return (state.editMedia, nil, false, nil) }
+        let edited = presentation.updatedInterfaceState { $0.updatedEditState { _ in state } }
+        let preview = previewForEdit(edited, context: interactionContext)
+        guard !state.addedMedia, let (_, page) = preview.page else { return (state.editMedia, nil, preview.hidden, preview.page) }
+        let original = (state.message.anyMedia as? TelegramMediaWebpage) == page ? state.message.webpagePreviewAttribute : nil
+        return (.update(.webPage(webPage: WebpageReference(page), media: page)),
+                WebpagePreviewMessageAttribute(leadingPreview: !state.linkBelowMessage, forceLargeMedia: state.largeMedia, isManuallyAdded: original?.isManuallyAdded == true, isSafe: original?.isSafe == true), false, preview.page)
+    }
+
+    func submitEdit(_ state: ChatEditState, text: String, entities: [MessageTextEntity], media: RequestEditMessageMedia, webpagePreview: WebpagePreviewMessageAttribute? = nil, disableUrlPreview: Bool = false,
+                    _ origin: AnalyticsContext, finished: @escaping (PendingUpdateMessageResult) -> Void = { _ in }) {
+        weak var account = interactionContext.account, window = interactionContext.window
+        let presented = origin.beginPresentation()
+        let submitted = RefusedEdits.shared.submit(state, in: editPlace, over: presentation.interfaceState)
+        RefusedEdits.shared.keep(submitted, in: interactionContext.engine)
+        let manager: PendingUpdateMessageManager = interactionContext.account.pendingUpdateMessageManager
+        var stored: EngineRawMessage?, isGone = false
+        let message = (interactionContext.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: state.message.id)) |> deliverOnMainQueue).start(next: { (stored, isGone) = ($0?._asMessage(), $0 == nil) })
+        RefusedEdits.shared.setPendingMedia(media, preview: webpagePreview, automaticPreviewText: media == .keep && !disableUrlPreview ? text : nil, for: submitted)
+        let richText = state.article.map { RichTextMessageAttribute(instantPage: $0, fullInstantPage: nil) }
+        let inversion = state.invertMedia && webpagePreview == nil && !(state.message.anyMedia is TelegramMediaWebpage) ? InvertMediaMessageAttribute() : nil
+        func complete(_ submitted: SubmittedEdit, _ result: PendingUpdateMessageResult) {
+            finished(result)
+            presented.end()
+            Queue.mainQueue().async {
+                message.dispose()
+                RefusedEdits.shared.setPendingMedia(.keep, for: submitted)
+                if case .interrupted = result { return }
+                guard let engine = account.map(TelegramEngine.init) else { return }
+                let isLeftOut = stored.map { text.isEmpty && $0.media.contains { !($0 is TelegramMediaImage || $0 is TelegramMediaFile || $0 is TelegramMediaTodo) } } ?? !isGone
+                let isLost = isGone && (state.usesArticleEditor || state.message.richText != nil)
+                switch result {
+                case .failed,
+                     .unconfirmed where isLeftOut || isLost || (state.article != nil
+                        && (stored?.richText?.fullInstantPage ?? stored?.richText?.instantPage) != state.article):
+                    break
+                default:
+                    return RefusedEdits.shared.forget(submitted, in: engine)
+                }
+                if isLost { RefusedEdits.shared.forget(submitted, in: engine) }
+                guard let isOpen = isLost ? false : RefusedEdits.shared.refuse(submitted, stored: stored), let window else { return }
+                if isOpen, let spec = ChatSendPresentation.output("editFailed") {
+                    showModalAlert(for: window, data: LoomAsk.data(spec, appName: appName, images: nil), completion: { _ in })
+                } else {
+                    LoomAppUI.toast(L.unscoped.unknownError, for: window)
+                }
+            }
+        }
+        let stickers = state.inputState.inlineMedia
+        submitted.resolveCaption(in: manager) { resolved in
+            manager.add(messageId: state.message.id, text: text, media: media == .keep ? resolved.edit.editMedia : media,
+                entities: richText == nil ? TextEntitiesMessageAttribute(entities: entities) : nil, richText: richText, inlineStickers: stickers,
+                webpagePreviewAttribute: webpagePreview, invertMediaAttribute: inversion, disableUrlPreview: disableUrlPreview) { complete(resolved, $0) }
         }
     }
 

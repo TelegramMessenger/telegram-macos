@@ -6,23 +6,18 @@ import Foundation
 import ColorPalette
 import TelegramCore
 import SwiftSignalKit
-import OnDeviceSpeech
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import MediaRecorder
 import InAppSettings
-import ThemeSettings
 import SceneEffects
 import TelegramMedia
-import FoundationUtils
 import ChatHeaderPanels
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import InputTextView
 
-import TelegramCallsCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -121,7 +116,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var interactiveReadEnabled = false
     var swipeRevealItem: HostedRowItem?
     private var lockdownObservers: [NSObjectProtocol] = []
-    var editingSessionId: Int = 0
     var codeSyntaxHighlightDisposables: [CodeSyntaxKey: Disposable] = [:]
     private var captureExclusionToken: CaptureExclusionManager.Token?
     private weak var captureExclusionWindow: PlatformWindow?
@@ -997,6 +991,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }
         }
         page.afterDisappear = { [weak self] in
+            self?.chatInteraction.leaveUnfinishedEdit()
             self?.cancel(.comments)
             self?.presentationUpdatesDisposable.dispose()
         }

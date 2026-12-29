@@ -19,8 +19,7 @@ extension ChatController {
         chatInteraction.deleteMessages = { [weak self] messageIds, morphRegion in
             guard let self, self.chatInteraction.peer != nil else { return }
             let interaction = self.chatInteraction
-            let analyticsOrigin = messageIds.reduce(interaction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }
-            let analyticsPresentation = analyticsOrigin.beginPresentation()
+            let (analyticsOrigin, analyticsPresentation) = messageIds.reduce(interaction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }.presenting()
             defer { analyticsPresentation.end() }
             func finish(_ perform: () -> Void) {
                 if let editState = interaction.presentation.interfaceState.editState, messageIds.contains(editState.message.id) {

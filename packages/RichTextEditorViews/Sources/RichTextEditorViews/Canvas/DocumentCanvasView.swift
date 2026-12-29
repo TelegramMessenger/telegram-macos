@@ -54,11 +54,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     var spoilerOverlay: LoomPresentationHost {
         if let _spoilerOverlay { return _spoilerOverlay }
         let overlay = makeOverlay()
-        if let upper = _mediaBlockHost {
-            view.addSubview(overlay, positioned: .below, relativeTo: upper)
-        } else {
-            view.addSubview(overlay)
-        }
+        view.addSubview(overlay, positioned: _mediaBlockHost == nil ? .above : .below, relativeTo: _mediaBlockHost)
         _spoilerOverlay = overlay
         return overlay
     }
@@ -93,11 +89,7 @@ public final class DocumentCanvasSession: DocumentEditor {
         let host = surface.view
         host.wantsLayer = true
         host.frame = bounds
-        if let lower = _spoilerOverlay {
-            view.addSubview(host, positioned: .above, relativeTo: lower)
-        } else {
-            view.addSubview(host)
-        }
+        view.addSubview(host, positioned: .above, relativeTo: _spoilerOverlay)
         mediaSelectionSurface = surface
         return surface
     }
@@ -246,7 +238,11 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     override func dropHostedMedia(_ block: String, tile: Int?, controls: Bool) {
-        if let tile { invalidateGroupTile("\(block)#\(tile)") } else { invalidateSingleMedia(block) }
+        if let tile {
+            detachHostedMedia(mediaGroupTileViews.removeValue(forKey: "\(block)#\(tile)"))
+        } else {
+            detachHostedMedia(mediaBlockViews.removeValue(forKey: block))
+        }
         if controls { invalidateMediaControls(block) }
     }
 

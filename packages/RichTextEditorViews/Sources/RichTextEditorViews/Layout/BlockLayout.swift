@@ -19,8 +19,8 @@ final class BlockLayout {
     private var cachedBoundingHeight: CGFloat?
     private var cachedHasSpoilers: Bool?
     private var cachedHasAttachments: Bool?
-    private var cachedSpoilerRuns: (version: UInt64, width: CGFloat, runs: [CachedSpoilerRun])?
-    private var cachedEmojiAttachments: (version: UInt64, width: CGFloat, items: [CachedEmojiAttachment])?
+    private var cachedSpoilerRuns: [CachedSpoilerRun]?
+    private var cachedEmojiAttachments: [CachedEmojiAttachment]?
 
     init(attributedString: NSAttributedString, width: CGFloat) {
         guard let flow = Platform.textEditors?.makeFlow(attributedString, width: width) else { preconditionFailure("The rich editor needs a text flow") }
@@ -115,26 +115,20 @@ final class BlockLayout {
 
     func spoilerRuns() -> [CachedSpoilerRun] {
         guard hasSpoilers else { return [] }
-        let width = flow.width
-        if let cached = cachedSpoilerRuns, cached.version == contentVersion, cached.width == width {
-            return cached.runs
-        }
+        if let cachedSpoilerRuns { return cachedSpoilerRuns }
         let attr = attributedString
         var runs: [CachedSpoilerRun] = []
         attr.enumerateAttribute(.rtSpoiler, in: NSRange(location: 0, length: attr.length), options: []) { value, range, _ in
             guard (value as? Bool) == true else { return }
             runs.append(CachedSpoilerRun(range: range, rects: selectionRects(start: range.location, end: NSMaxRange(range))))
         }
-        cachedSpoilerRuns = (contentVersion, width, runs)
+        cachedSpoilerRuns = runs
         return runs
     }
 
     func emojiAttachments() -> [CachedEmojiAttachment] {
         guard hasAttachments else { return [] }
-        let width = flow.width
-        if let cached = cachedEmojiAttachments, cached.version == contentVersion, cached.width == width {
-            return cached.items
-        }
+        if let cachedEmojiAttachments { return cachedEmojiAttachments }
         let attr = attributedString
         var items: [CachedEmojiAttachment] = []
         attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length), options: []) { value, range, _ in
@@ -142,7 +136,7 @@ final class BlockLayout {
                   let box = selectionRects(start: range.location, end: range.location + range.length).first else { return }
             items.append(CachedEmojiAttachment(instanceID: att.ref.instanceID, id: att.ref.id, renderBoost: att.renderBoost, rect: box))
         }
-        cachedEmojiAttachments = (contentVersion, width, items)
+        cachedEmojiAttachments = items
         return items
     }
 

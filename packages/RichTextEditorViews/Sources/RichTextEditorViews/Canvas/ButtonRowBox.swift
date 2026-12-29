@@ -14,7 +14,7 @@ final class ButtonRowBox {
     private(set) var alignment: ButtonRowAlignment
 
     var frame: CGRect = .zero
-    var globalStart: Int = 0
+    var nodeStart: Int = 0
 
     private(set) var pillFrames: [CGRect] = []
     private(set) var menuButtonFrame: CGRect = .zero
@@ -22,7 +22,7 @@ final class ButtonRowBox {
     private var packedHeight: CGFloat = 0.0
     private var layoutWidth: CGFloat = 0.0
 
-    private let emptyLayout = BlockLayout(width: 1)
+    let textLayout = BlockLayout(width: 1)
 
     static let menuButtonSide: CGFloat = 28.0
     static let menuButtonGap: CGFloat = 6.0
@@ -124,14 +124,7 @@ final class ButtonRowBox {
 
 @available(macOS 12, *)
 extension ButtonRowBox: CanvasBlock {
-    var nodeStart: Int { get { globalStart } set { globalStart = newValue } }
-
     var nodeSize: Int { max(1, buttons.count) + 2 }
-
-    var textLayout: BlockLayout { emptyLayout }
-    var textStart: Int { globalStart }
-    var textLength: Int { 0 }
-    var textOrigin: CGPoint { frame.origin }
 
     var height: CGFloat { packedHeight }
 
@@ -143,9 +136,9 @@ extension ButtonRowBox: CanvasBlock {
 
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
         guard let index = nearestPillIndex(toCanvasPoint: point) else {
-            return globalStart + 1
+            return nodeStart + 1
         }
-        return globalStart + 1 + index
+        return nodeStart + 1 + index
     }
 
     func leafRegions() -> [LeafTextRegion] { [] }

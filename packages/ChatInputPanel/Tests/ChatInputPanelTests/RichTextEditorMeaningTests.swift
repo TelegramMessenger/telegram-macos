@@ -98,38 +98,26 @@ final class RichTextEditorMeaningTests: XCTestCase {
         XCTAssertEqual(sentAgain(.textMentionName(text: .plain("Ann"), peerId: 0)), .plain("Ann"))
     }
 
+    private func sentParagraph(_ runs: [TextRun]) -> [InstantPageBlock]? {
+        richTextInstantPage(from: [.paragraph(ParagraphBlock(id: .generate(), style: .body, runs: runs))], media: [:])?.blocks
+    }
+
     func testAShiftedBaselineGoesOutAsSubscriptOrSuperscriptOnlyFromOnePoint() {
         func run(_ text: String, _ offset: Double) -> TextRun {
-            var attributes = CharacterAttributes.plain
-            attributes.baselineOffset = offset
-            return TextRun(text: text, attributes: attributes)
+            TextRun(text: text, attributes: .init(baselineOffset: offset))
         }
         let runs = [run("u", 6), run("d", -4), run("f", 0), run("s", 0.2), run("t", -0.9), run("e", 1)]
-        let blocks: [RichTextOutgoingBlock] = [.paragraph(ParagraphBlock(id: .generate(), style: .body, runs: runs))]
-        guard case let .paragraph(sent)? = richTextInstantPage(from: blocks, media: [:])?.blocks.first else { return XCTFail("no paragraph") }
-        XCTAssertEqual(sent, .concat([.superscript(.plain("u")), .subscript(.plain("d")), .plain("f"), .plain("s"), .plain("t"), .superscript(.plain("e"))]))
+        let expected: RichText = .concat([.superscript(.plain("u")), .subscript(.plain("d")), .plain("f"), .plain("s"), .plain("t"), .superscript(.plain("e"))])
+        XCTAssertEqual(sentParagraph(runs), [.paragraph(expected)])
     }
 
     func testAnAtomWithAShiftedBaselineIsNotWrappedAsAScript() {
-        var emoji = CharacterAttributes.plain
-        emoji.baselineOffset = 6
-        emoji.emoji = EmojiRef(id: "9", instanceID: BlockID.generate().rawValue, altText: "🙂")
-        var formula = CharacterAttributes.plain
-        formula.baselineOffset = -6
-        formula.formula = "x^2"
-        var button = CharacterAttributes.plain
-        button.baselineOffset = 6
-        button.button = ButtonRef(label: [TextRun(text: "Open")], action: .url("https://telegram.org"))
-        let runs = [TextRun(text: "\u{FFFC}", attributes: emoji), TextRun(text: "\u{FFFC}", attributes: formula), TextRun(text: "\u{FFFC}", attributes: button)]
-        let blocks: [RichTextOutgoingBlock] = [.paragraph(ParagraphBlock(id: .generate(), style: .body, runs: runs))]
-        guard case let .paragraph(sent)? = richTextInstantPage(from: blocks, media: [:])?.blocks.first, case let .concat(parts) = sent else { return XCTFail("no paragraph") }
-        XCTAssertEqual(parts.count, 3)
-        for part in parts {
-            switch part {
-            case .superscript, .subscript: XCTFail("\(part)")
-            default: break
-            }
-        }
+        let emoji = EmojiRef(id: "9", instanceID: BlockID.generate().rawValue, altText: "🙂")
+        let button = ButtonRef(label: [TextRun(text: "Open")], action: .url("https://telegram.org"))
+        let atoms: [CharacterAttributes] = [.init(baselineOffset: 6, emoji: emoji), .init(baselineOffset: -6, formula: "x^2"), .init(baselineOffset: 6, button: button)]
+        let sent = sentParagraph(atoms.map { TextRun(text: "\u{FFFC}", attributes: $0) })
+        let expected = InstantPageButton(text: .plain("Open"), action: .url("https://telegram.org"), color: nil)
+        XCTAssertEqual(sent, [.paragraph(.concat([.textCustomEmoji(fileId: 9, alt: "🙂"), .formula(latex: "x^2"), .textButton(expected)]))])
     }
 
     func testDeepNestingOpensWithoutStopping() {

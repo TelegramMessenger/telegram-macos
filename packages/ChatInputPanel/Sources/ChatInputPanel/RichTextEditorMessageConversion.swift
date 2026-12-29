@@ -79,6 +79,12 @@ private func styledRichTextDocument(text: String, entities: [MessageTextEntity])
     putU64(UInt64(entities.count))
     for (index, entity) in entities.enumerated() {
         var kind: UInt8 = 10, key = 0
+        func link(_ url: String) {
+            kind = 6
+            links[index] = url
+            key = linkKeys[url] ?? linkKeys.count
+            linkKeys[url] = key
+        }
         switch entity.type {
         case .Bold: kind = 0
         case .Italic: kind = 1
@@ -86,13 +92,12 @@ private func styledRichTextDocument(text: String, entities: [MessageTextEntity])
         case .Strikethrough: kind = 3
         case .Code: kind = 4
         case .Spoiler: kind = 5
-        case let .TextUrl(url): kind = 6; links[index] = url; key = linkKeys[url] ?? { let k = linkKeys.count; linkKeys[url] = k; return k }()
+        case let .TextUrl(url):
+            link(url)
         case let .TextMention(peerId) where peerId.namespace == Namespaces.Peer.CloudUser:
-            let url = "tg://user?id=\(peerId.id._internalGetInt64Value())"
-            kind = 6; links[index] = url; key = linkKeys[url] ?? { let k = linkKeys.count; linkKeys[url] = k; return k }()
+            link("tg://user?id=\(peerId.id._internalGetInt64Value())")
         case let .FormattedDate(format, date):
-            let url = ChatInputRichTextEditorLink.dateLink(date, format)
-            kind = 6; links[index] = url; key = linkKeys[url] ?? { let k = linkKeys.count; linkKeys[url] = k; return k }()
+            link(ChatInputRichTextEditorLink.dateLink(date, format))
         case .CustomEmoji: kind = 7
         case .BlockQuote: kind = 8
         case .Pre: kind = 9
@@ -390,13 +395,7 @@ public func richTextInstantPage(from blocks: [RichTextOutgoingBlock], media: [St
 public func outgoingBlocks(fromSelection blocks: [Block]) -> [RichTextOutgoingBlock] { blocks.compactMap(RichTextOutgoingBlock.init(core:)) }
 
 public func coreBlocks(fromOutgoing blocks: [RichTextOutgoingBlock]) -> [Block] {
-    blocks.compactMap { block in
-        switch block {
-        case .paragraph, .table, .code, .pullQuote, .blockQuote, .buttonRow: return block.coreBlock
-        case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _):
-            return caption.isEmpty ? nil : .paragraph(bodyParagraph(caption))
-        }
-    }
+    blocks.compactMap { normalizedBlock($0, media: [:])?.coreBlock }
 }
 
 public func richTextPlainPreview(from page: InstantPage) -> (text: String, entities: [MessageTextEntity]) {
@@ -406,24 +405,22 @@ public func richTextPlainPreview(from page: InstantPage) -> (text: String, entit
 }
 
 private func normalizedBlocks(_ blocks: [RichTextOutgoingBlock], media: [String: EngineMedia]) -> [RichTextOutgoingBlock] {
-    var out: [RichTextOutgoingBlock] = []
-    for block in blocks {
-        switch block {
-        case .paragraph, .table, .code, .pullQuote, .blockQuote, .buttonRow: out.append(block)
-        case let .media(kind, mediaID, caption, _):
-            if renderableMediaKinds.contains(kind), media[mediaID] != nil { out.append(block) }
-            else if !caption.isEmpty { out.append(.paragraph(bodyParagraph(caption))) }
-        case let .mediaGroup(kind, mediaIDs, caption, spoilers):
-            let keep = mediaIDs.indices.filter { media[mediaIDs[$0]] != nil }
-            if !keep.isEmpty {
-                out.append(.mediaGroup(kind: kind, mediaIDs: keep.map { mediaIDs[$0] }, caption: caption,
-                                       spoilers: keep.map { $0 < spoilers.count ? spoilers[$0] : false }))
-            } else if !caption.isEmpty {
-                out.append(.paragraph(bodyParagraph(caption)))
-            }
-        }
+    trimmedTrailingEmpty(blocks.compactMap { normalizedBlock($0, media: media) })
+}
+
+private func normalizedBlock(_ block: RichTextOutgoingBlock, media: [String: EngineMedia]) -> RichTextOutgoingBlock? {
+    func fallback(_ caption: [TextRun]) -> RichTextOutgoingBlock? { caption.isEmpty ? nil : .paragraph(bodyParagraph(caption)) }
+    switch block {
+    case .paragraph, .table, .code, .pullQuote, .blockQuote, .buttonRow:
+        return block
+    case let .media(kind, mediaID, caption, _):
+        return renderableMediaKinds.contains(kind) && media[mediaID] != nil ? block : fallback(caption)
+    case let .mediaGroup(kind, mediaIDs, caption, spoilers):
+        let keep = mediaIDs.indices.filter { media[mediaIDs[$0]] != nil }
+        guard !keep.isEmpty else { return fallback(caption) }
+        return .mediaGroup(kind: kind, mediaIDs: keep.map { mediaIDs[$0] }, caption: caption,
+                           spoilers: keep.map { $0 < spoilers.count ? spoilers[$0] : false })
     }
-    return trimmedTrailingEmpty(out)
 }
 
 private func trimmedTrailingEmpty(_ blocks: [RichTextOutgoingBlock]) -> [RichTextOutgoingBlock] {
@@ -435,18 +432,15 @@ private func trimmedTrailingEmpty(_ blocks: [RichTextOutgoingBlock]) -> [RichTex
     return out
 }
 
-private func paragraphNeedsRichLayout(_ p: ParagraphBlock) -> Bool {
-    p.list != nil || (p.style != .body && p.style != .caption)
-        || p.runs.contains { $0.attributes.formula != nil || $0.attributes.button != nil }
-}
-
-private func documentNeedsRichLayout(_ blocks: [RichTextOutgoingBlock]) -> Bool {
+private func documentNeedsRichLayout(_ blocks: [RichTextOutgoingBlock], inQuote: Bool = false) -> Bool {
     blocks.contains { block in
         switch block {
         case .table, .media, .mediaGroup, .buttonRow, .pullQuote: return true
-        case let .paragraph(p): return paragraphNeedsRichLayout(p)
+        case let .paragraph(p):
+            return p.list != nil || (p.style != .body && p.style != .caption)
+                || p.runs.contains { $0.attributes.formula != nil || $0.attributes.button != nil }
         case let .blockQuote(children, _):
-            return documentNeedsRichLayout(children) || children.contains { if case .blockQuote = $0 { return true } else { return false } }
+            return inQuote || documentNeedsRichLayout(children, inQuote: true)
         case let .code(code): return code.runs.contains { $0.attributes.button != nil }
         }
     }
@@ -488,11 +482,12 @@ private func richText(from run: TextRun) -> RichText? {
     return result
 }
 
-private func richText(from runs: [TextRun]) -> RichText {
-    let parts = runs.compactMap(richText(from:))
+private func concatenated(_ parts: [RichText]) -> RichText {
     if parts.isEmpty { return .empty }
     return parts.count == 1 ? parts[0] : .concat(parts)
 }
+
+private func richText(from runs: [TextRun]) -> RichText { concatenated(runs.compactMap(richText(from:))) }
 
 private func instantCaption(_ runs: [TextRun]) -> InstantPageCaption { InstantPageCaption(text: richText(from: runs), credit: .empty) }
 
@@ -620,18 +615,11 @@ private func tableBlock(_ table: TableBlock) -> InstantPageBlock {
 }
 
 private func cellRichText(_ cell: Cell) -> RichText {
-    let paragraphs = cell.blocks.compactMap { block -> RichText? in
-        if case let .paragraph(paragraph) = block { return richText(from: paragraph.runs) }
+    let paragraphs = cell.blocks.compactMap { block -> [RichText]? in
+        if case let .paragraph(paragraph) = block { return [richText(from: paragraph.runs)] }
         return nil
     }
-    if paragraphs.isEmpty { return .empty }
-    if paragraphs.count == 1 { return paragraphs[0] }
-    var joined: [RichText] = []
-    for (offset, text) in paragraphs.enumerated() {
-        if offset > 0 { joined.append(.plain("\n")) }
-        joined.append(text)
-    }
-    return .concat(joined)
+    return concatenated(Array(paragraphs.joined(separator: [.plain("\n")])))
 }
 
 public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock], keepsButtons: Bool = false) -> (text: String, entities: [MessageTextEntity])? {
@@ -663,19 +651,19 @@ public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock], kee
                 return (inQuote || body.isEmpty) ? body : [.blockQuote(children: body, collapsed: collapsed)]
             case let .table(value):
                 return value.rows.flatMap { row in
-                    var runs: [TextRun] = []
-                    for (index, cell) in row.cells.enumerated() {
-                        if index > 0 { runs.append(TextRun(text: "\t")) }
-                        for (i, inner) in flatten(cell.blocks.compactMap(RichTextOutgoingBlock.init(core:)), inQuote: true).enumerated() {
-                            if i > 0 { runs.append(TextRun(text: " ")) }
+                    let cells = row.cells.map { cell in
+                        flatten(outgoingBlocks(fromSelection: cell.blocks), inQuote: true).map { inner -> [TextRun] in
                             switch inner {
-                            case let .paragraph(value): runs.append(contentsOf: value.runs)
-                            case let .code(value): runs.append(contentsOf: value.runs)
-                            default: break
+                            case let .paragraph(value):
+                                return value.runs
+                            case let .code(value):
+                                return value.runs
+                            default:
+                                return []
                             }
-                        }
+                        }.joined(separator: [TextRun(text: " ")])
                     }
-                    return paragraph(runs)
+                    return paragraph(Array(cells.joined(separator: [TextRun(text: "\t")])))
                 }
             case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _): return caption.isEmpty ? [] : paragraph(caption)
             case let .buttonRow(row): return keepsButtons ? paragraph(Array(row.buttons.map(\.label).joined(separator: [TextRun(text: " ")]))) : []

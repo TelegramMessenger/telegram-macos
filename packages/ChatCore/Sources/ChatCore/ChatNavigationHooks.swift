@@ -21,10 +21,10 @@ public extension AnalyticsContext {
     }
 
     func withChatPresentation<T>(_ body: () -> T) -> T {
-        let presentation = beginPresentation()
-        defer { presentation.end() }
-        return body()
+        withPresentation(body)
     }
+
+    func presenting() -> (AnalyticsContext, AnalyticsPresentation) { (self, beginPresentation()) }
 }
 
 public func withChatPresentation<T>(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, inherited: AnalyticsContext, _ body: (AnalyticsContext) -> T) -> T {
@@ -34,6 +34,10 @@ public func withChatPresentation<T>(_ context: any AccountContextProtocol, _ pee
 
 public extension AccountContextProtocol {
     var entertainmentPanel: (any ChatEntertainmentPanel)? { (bindings.entertainment() as? LoomScreenController)?.host() }
+
+    func beginPresentation(inheriting inherited: AnalyticsContext) -> (AnalyticsContext, AnalyticsPresentation) {
+        Analytics.shared.captureContext(engine: engine, peerId: peerId, inherited: inherited).presenting()
+    }
 }
 
 public enum ChatNavigationHooks {

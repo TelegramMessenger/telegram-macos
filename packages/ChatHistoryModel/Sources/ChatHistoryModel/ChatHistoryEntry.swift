@@ -186,6 +186,7 @@ public struct ChatHistoryEntryData: Equatable {
     public let isFakeMessage: Bool
     public let isBelow: Bool
     fileprivate var notice: HistoryNoticeId.Kind?
+    fileprivate var pendingPreview: WebpagePreviewMessageAttribute?
     public let location: EngineMessageHistoryEntryLocation?
     public let autoPlay: AutoplayMediaPreferences?
     public internal(set) var additionData: MessageEntryAdditionalData
@@ -358,14 +359,7 @@ public enum ChatHistoryEntry: Equatable, ValueComparable {
     }
 
     public func withUpdatedRenderType(_ renderType: ChatItemRenderType) -> ChatHistoryEntry {
-        switch self {
-        case let .MessageEntry(message, index, read, _, itemType, forwardType, data):
-            return .MessageEntry(message, index, read, renderType, itemType, forwardType, data)
-        case let .groupedPhotos(entries, groupInfo):
-            return .groupedPhotos(entries.map { $0.withUpdatedRenderType(renderType) }, groupInfo: groupInfo)
-        default:
-            return self
-        }
+        updatingMessages(renderAs: renderType) { message, _ in message } ?? self
     }
 
     public func isValueLess(than other: ChatHistoryEntry) -> Bool {
@@ -437,28 +431,22 @@ private func applyingAnimatedEmoji(to message: EngineRawMessage, animatedEmojiSt
 }
 
 private func applyingUpdatingMedia(_ updating: ChatUpdatingMessageMedia, to message: EngineRawMessage) -> EngineRawMessage {
-    var message = message.withUpdatedText(updating.text)
-    var attributes = message.attributes
-    if let entities = updating.entities {
-        if let index = attributes.firstIndex(where: { $0 is TextEntitiesMessageAttribute }) {
-            attributes[index] = entities
-        } else if !entities.entities.isEmpty {
-            attributes.append(entities)
-        }
+    let replacesText = updating.entities != nil || updating.richText != nil || message.richText != nil
+    var attributes = message.attributes.filter {
+        if $0 is TextEntitiesMessageAttribute { return !replacesText }
+        return !($0 is WebpagePreviewMessageAttribute || $0 is RichTextMessageAttribute || $0 is InvertMediaMessageAttribute)
     }
-    let wasInverted = attributes.contains { $0 is InvertMediaMessageAttribute }
-    if let inversion = updating.invertMediaAttribute, !wasInverted {
-        attributes.append(inversion)
-    } else if updating.invertMediaAttribute == nil, wasInverted {
-        attributes.removeAll { $0 is InvertMediaMessageAttribute }
+    if let entities = updating.entities, !entities.entities.isEmpty || message.textEntities != nil { attributes.append(entities) }
+    if let article = updating.richText { attributes.append(article) }
+    if let inversion = updating.invertMediaAttribute { attributes.append(inversion) }
+    let media: [EngineRawMedia]
+    switch updating.media {
+    case .keep:
+        media = message.media.filter { !($0 is TelegramMediaWebpage) }
+    case let .update(reference):
+        media = [reference.media]
     }
-    if updating.entities != nil || wasInverted != (updating.invertMediaAttribute != nil) {
-        message = message.withUpdatedAttributes(attributes)
-    }
-    if case let .update(media) = updating.media {
-        message = message.withUpdatedMedia([media.media])
-    }
-    return message
+    return message.withUpdatedText(updating.text).withUpdatedAttributes(attributes).withUpdatedMedia(media)
 }
 
 private func resolveMessageRank(for message: EngineRawMessage, ranks: CachedChannelAdminRanks?, topicCreatorId: EnginePeer.Id?) -> (String?, AdminBadgeType) {
@@ -978,17 +966,33 @@ extension MessageEntryAdditionalData {
 }
 
 extension ChatHistoryEntry {
+    public func applyingPreviews(_ previews: [EngineMessage.Id: RefusedEdits.PendingMedia]) -> ChatHistoryEntry {
+        guard !previews.isEmpty else { return self }
+        return updatingMessages { message, data in
+            guard let pending = previews[message.id], data.additionData.updatingMedia?.media == .update(pending.reference) else { return nil }
+            data.pendingPreview = pending.preview
+            return message.withUpdatedAttributes(message.attributes + [pending.preview])
+        } ?? self
+    }
+
     public func withUpdatedMessageData(for ids: Set<EngineMessage.Id>, _ update: (EngineMessage.Id, MessageEntryAdditionalData) -> MessageEntryAdditionalData) -> ChatHistoryEntry? {
+        updatingMessages { message, data in
+            guard ids.contains(message.id) else { return nil }
+            data.additionData = update(message.id, data.additionData)
+            return message
+        }
+    }
+
+    private func updatingMessages(renderAs: ChatItemRenderType? = nil, _ update: (EngineRawMessage, inout ChatHistoryEntryData) -> EngineRawMessage?) -> ChatHistoryEntry? {
         switch self {
         case let .MessageEntry(message, index, read, renderType, itemType, forwardType, data):
-            guard ids.contains(message.id) else { return nil }
             var data = data
-            data.additionData = update(message.id, data.additionData)
-            return .MessageEntry(message, index, read, renderType, itemType, forwardType, data)
+            guard let updated = update(message, &data) else { return nil }
+            return .MessageEntry(updated, index, read, renderAs ?? renderType, itemType, forwardType, data)
         case let .groupedPhotos(entries, groupInfo):
             var changed = false
             let updated = entries.map { entry -> ChatHistoryEntry in
-                guard let updated = entry.withUpdatedMessageData(for: ids, update) else { return entry }
+                guard let updated = entry.updatingMessages(renderAs: renderAs, update) else { return entry }
                 changed = true
                 return updated
             }

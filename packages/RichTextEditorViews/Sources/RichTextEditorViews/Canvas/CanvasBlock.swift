@@ -14,6 +14,7 @@ protocol CanvasBlock: PaintedBlock {
     var frame: CGRect { get set }
     var height: CGFloat { get }
     func setWidth(_ width: CGFloat)
+    func recompute()
     func currentBlock() -> Block
     func currentModelBlock() -> CanvasModelBlock
     func closestPosition(toCanvasPoint point: CGPoint) -> Int
@@ -22,10 +23,21 @@ protocol CanvasBlock: PaintedBlock {
 
 @available(macOS 12, *)
 extension CanvasBlock {
-    func primaryTextOffset(at position: Int) -> Int? {
-        guard let region = leafRegions().first(where: { $0.globalStart == textStart }),
-              position >= region.globalStart, position <= region.globalStart + region.length else { return nil }
-        return position - region.globalStart
+    func recompute() {}
+    var textStart: Int { nodeStart }
+    var textLength: Int { textLayout.length }
+    var textOrigin: CGPoint { frame.origin }
+
+    func textOffset(at position: Int, includingSecondary: Bool = false) -> Int? {
+        if let paragraph = self as? BlockBox {
+            let start = paragraph.globalStart
+            return position >= start && position <= start + paragraph.length ? position - start : nil
+        }
+        for region in leafRegions() where includingSecondary || region.globalStart == textStart {
+            if position >= region.globalStart, position <= region.globalStart + region.length { return position - region.globalStart }
+            if !includingSecondary { break }
+        }
+        return nil
     }
 
     func currentModelBlock() -> CanvasModelBlock { .core(currentBlock()) }
