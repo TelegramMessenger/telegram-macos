@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramContext
@@ -29,11 +28,10 @@ final class DownloadsControl {
     func update(_ state: DownloadsSummary.State, context: any AccountContextProtocol, screen: LoomEmbeddedScreen, animated: Bool) {
         let snapshot: Value
         switch state {
-        case let .downloading(loaded, total, messages):
-            snapshot = .record(["mode": "active", "count": .int(messages.count), "loaded": .double(loaded), "total": .double(total)])
-        case let .hasUnseen(messages):
-            let sizes = messages.map { Value.int(Int(($0.anyMedia as? TelegramMediaFile)?.size ?? 0)) }
-            snapshot = .record(["mode": "unseen", "count": .int(messages.count), "sizes": .list(sizes)])
+        case let .downloading(loaded, total, count):
+            snapshot = .record(["mode": "active", "count": .int(count), "loaded": .double(loaded), "total": .double(total)])
+        case let .hasUnseen(sizes):
+            snapshot = .record(["mode": "unseen", "count": .int(sizes.count), "sizes": .list(sizes.map { .int($0) })])
         case .empty:
             snapshot = .record(["mode": "empty", "count": 0])
         }
@@ -50,17 +48,17 @@ public final class DownloadsSummary {
     
     public enum State: Equatable {
         case empty
-        case downloading(bytesLoaded: Double, totalBytes: Double, messages: [Message])
-        case hasUnseen([Message])
+        case downloading(bytesLoaded: Double, totalBytes: Double, count: Int)
+        case hasUnseen(sizes: [Int])
         
         public var isEmpty: Bool {
             switch self {
             case .empty:
                 return true
-            case let .downloading(bytesLoaded, totalBytes, msgs):
-                return msgs.isEmpty || bytesLoaded == totalBytes
-            case let .hasUnseen(msgs):
-                return msgs.isEmpty
+            case let .downloading(bytesLoaded, totalBytes, count):
+                return count == 0 || bytesLoaded == totalBytes
+            case let .hasUnseen(sizes):
+                return sizes.isEmpty
             }
         }
     }
@@ -70,7 +68,7 @@ public final class DownloadsSummary {
         return stateValue.get() |> deliverOnMainQueue
     }
     
-    private static func messageId(_ entry: FetchManagerEntrySummary) -> MessageId? {
+    private static func messageId(_ entry: FetchManagerEntrySummary) -> EngineMessage.Id? {
         switch entry.id.locationKey {
         case let .messageId(messageId):
             return messageId
@@ -206,13 +204,13 @@ public final class DownloadsSummary {
             case "active":
                 let ids = entries.compactMap { DownloadsSummary.messageId($0.entry) }
                 guard Set(ids) == downloading.ids, let loaded = summary["loaded"]?.asDouble, let total = summary["total"]?.asDouble else { return nil }
-                return .downloading(bytesLoaded: loaded, totalBytes: total, messages: ids.compactMap { downloading.messages[$0] })
+                return .downloading(bytesLoaded: loaded, totalBytes: total, count: ids.filter { downloading.messages[$0] != nil }.count)
             case "unseen":
-                let messages = (summary["indices"]?.asList ?? []).compactMap { value -> Message? in
+                let sizes = (summary["indices"]?.asList ?? []).compactMap { value -> Int? in
                     guard let index = value.asInt, recent.indices.contains(index) else { return nil }
-                    return recent[index].message
+                    return Int((recent[index].message.anyMedia as? TelegramMediaFile)?.size ?? 0)
                 }
-                return .hasUnseen(messages)
+                return .hasUnseen(sizes: sizes)
             default:
                 return .empty
             }
