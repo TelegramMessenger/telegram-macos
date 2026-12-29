@@ -12,6 +12,7 @@ import app
 import navigate
 import peers
 import ui
+import removals from "telegram:removals"
 
 state peerId = ""
 state data = nil from peers.joinRequests(peerId, "")
@@ -70,7 +71,8 @@ on pickAction(action) {
     } else if action == "inviteLinks" {
         ui.publish("inviteLinks")
     } else if hasRequests() && (action == "approveAll" || action == "dismissAll") {
-        peers.reviewAllJoinRequests(peerId, action == "approveAll")
+        let question = removals.question(l10n("RequestJoin.List.Dismiss.All"), l10n("Chat.Confirm.ActionUndonable"), l10n("RequestJoin.List.Approve.Dismiss"))
+        if action == "approveAll" || (await ui.ask(question)).ok { peers.reviewAllJoinRequests(peerId, action == "approveAll") }
     }
 }
 

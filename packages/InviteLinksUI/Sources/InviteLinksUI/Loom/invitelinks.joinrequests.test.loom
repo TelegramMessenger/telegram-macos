@@ -60,6 +60,26 @@ test "the actions menu still opens invite links" {
     expectCall("ui.publish", args: ["inviteLinks"], count: 1)
 }
 
+test "Dismiss All asks before it declines everyone" {
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    expectCall("ui.ask", args: [["title": "Dismiss All", "text": "This action can't be undone", "ok": "Dismiss", "cancel": "Cancel", "destructive": true]], count: 1)
+    advance(200)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    expectCall("ui.ask", count: 2)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+    advance(200)
+    expectCall("peers.reviewAllJoinRequests", args: ["100", false], count: 1)
+}
+
+test "Approve All approves everyone without a question" {
+    handle("pickAction", args: ["approveAll"])
+    expectCall("ui.ask", count: 0)
+    expectCall("peers.reviewAllJoinRequests", args: ["100", true], count: 1)
+}
+
 test "after dismissing the last loaded request at the top the unfiltered list fetches the next page" {
     scenario("pageEnd")
     set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 2, "more": true, "requests": [["id": "10", "avatar": "peer:10", "user": ["firstName": "Lee"], "date": 1797492472]]])
