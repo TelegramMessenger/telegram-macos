@@ -329,9 +329,9 @@ component AuctionContent() {
         }.frame(width: 320, height: 30).offset(x: 20, y: 68)
         if data.round != nil {
             HStack(spacing: 10) {
-                Stat(icon: "stars", value: str(data.minimum), label: l10n("Star.Auction.ActiveList.Minimum"))
+                Stat(icon: "stars", value: format.number(data.minimum), label: l10n("Star.Auction.ActiveList.Minimum"))
                 CountdownStat()
-                Stat(icon: "gift", value: str(giftsLeft()), label: l10n("Star.Auction.ActiveList.Left"))
+                Stat(icon: "gift", value: format.number(giftsLeft()), label: l10n("Star.Auction.ActiveList.Left"))
             }.padding(horizontal: 20).frame(height: 50).offset(y: 113)
         }
     }.fillWidth().frame(height: 165).id("bidControls")
@@ -386,7 +386,7 @@ ZStack(alignment: .topLeading) {
                 Label(text: l10n("Star.Auction.Bid.SubTitle.Bidders_other", data.dropSize ?? 0), role: .small, tone: .secondary).lineLimit(1).padding(bottom: 5)
             }.frame(width: 216, height: 46).offset(x: 72).pixelCenter("round")
             VStack(spacing: 0, alignment: .trailing) {
-                AuctionBalance(caption: l10n("Star.Purchase.Balance", ""), amount: str(data.balance ?? 0))
+                AuctionBalance(caption: l10n("Star.Purchase.Balance", ""), amount: format.number(data.balance ?? 0)).id("balance")
             }.frame(width: 70, height: 46, alignment: .trailing).offset(x: 280, y: 2).pixelCenter("round")
             GlassButton(image: "icon.glassClose", size: 36).offset(x: 10, y: 10)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
