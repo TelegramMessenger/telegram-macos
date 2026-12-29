@@ -221,18 +221,18 @@ public enum Sender {
                 if PendingVideoRenders.shared.info(for: path) != nil {
                     resource = LocalFileVideoMediaResource(randomId: randomId, path: path, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile)
                 } else {
-                    resource = LocalFileReferenceMediaResource(localFilePath: source, randomId: randomId, size: fileSize(source))
+                    resource = LocalFileReferenceMediaResource(localFilePath: source, randomId: randomId, size: engineFileSize(source))
                 }
                 return file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: attributes)
             }
 
             func recordingResource(_ id: Int64?) -> TelegramMediaResource {
                 if let id, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                    let resource = LocalFileMediaResource(fileId: container.isOneTime ? randomId : id, size: fileSize(path), isSecretRelated: isSecretRelated)
+                    let resource = LocalFileMediaResource(fileId: container.isOneTime ? randomId : id, size: engineFileSize(path), isSecretRelated: isSecretRelated)
                     account.postbox.mediaBox.storeResourceData(resource.id, data: data)
                     return resource
                 }
-                return LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile, size: fileSize(path))
+                return LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile, size: engineFileSize(path))
             }
 
             let media: EngineRawMedia
@@ -283,7 +283,7 @@ public enum Sender {
                         resource = LocalFileGifMediaResource(randomId: randomId, path: path)
                     }
                     let pictures = previews(path)
-                    media = file(mimeType: "video/mp4", resource: resource, previews: pictures, attributes: attributes, videoCover: videoCover, size: pictures.isEmpty ? fileSize(source) : nil)
+                    media = file(mimeType: "video/mp4", resource: resource, previews: pictures, attributes: attributes, videoCover: videoCover, size: pictures.isEmpty ? engineFileSize(source) : nil)
                 } else {
                     media = fileMedia(isMedia: !mimeType.hasPrefix("video"))
                 }
