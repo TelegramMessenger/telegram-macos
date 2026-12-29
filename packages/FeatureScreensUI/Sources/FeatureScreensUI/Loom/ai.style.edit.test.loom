@@ -81,6 +81,27 @@ test "a style Telegram refuses to delete stays open with its text and says so" {
     expect(name == "Pirate" && instructions == "Arr!" && !saving && !button.loading)
 }
 
+test "saving an untouched style closes without sending the opening snapshot" {
+    scenario("editing")
+    handle("appear")
+    handle("primary")
+    expectCall("aiStyles.edit", count: 0)
+    expectCall("aiStyles.create", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "restoring the author switch leaves a newer style alone" {
+    scenario("editing")
+    handle("appear")
+    tap("displayAuthor")
+    expect(hasDraft())
+    tap("displayAuthor")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("aiStyles.edit", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+}
+
 test "editing saves the edited style without creating one" {
     set(name: "Pirate ", instructions: "Arr", fileId: "5", displayAuthor: false, isEditing: true, styleId: "11", accessHash: "22")
     handle("primary")
@@ -123,9 +144,11 @@ test "Save blocks Delete until the edit is refused" {
 test "a confirmation opened before Save cannot delete the style during the edit" {
     scenario("retryEdit")
     handle("appear")
+    type("name", "s")
     tap("delete")
     expectCall("ui.confirmOption", count: 1)
     handle("primary")
+    expectCall("aiStyles.edit", args: ["11", "22", "Pirates", "Arr", true, "5"], count: 1)
     handle("deleteConfirmed", args: [true])
     expectCall("aiStyles.delete", count: 0)
     expectCall("ui.done", count: 0)
@@ -172,8 +195,10 @@ test "cancelling creation restores the draft without an error" {
 test "the icon and author wait for Save including a late picker result" {
     scenario("retryEdit")
     handle("appear")
+    type("instructions", "!")
     tap("icon")
     handle("primary")
+    expectCall("aiStyles.edit", args: ["11", "22", "Pirate", "Arr!", true, "5"], count: 1)
     tap("icon")
     handle("pickIcon")
     expectCall("ui.pickStatusEmoji", count: 1)

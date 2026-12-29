@@ -60,6 +60,8 @@ on primary() {
         ui.shake("instructions")
     } else if fileId == "" {
         ui.shake("icon")
+    } else if !saving && styleId != "" && opened == fields() {
+        ui.done()
     } else if !saving {
         setSaving(true)
         try {
