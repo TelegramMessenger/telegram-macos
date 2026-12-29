@@ -73,7 +73,8 @@ final class LinkWiringTests: WiringTestCase {
         let links = [("Read more", "https://other.example/a"), ("example.org", "https://example.org/a"), ("example.org", "https://other.example/b")]
         let page = InstantPage(blocks: links.map { .paragraph(.url(text: .plain($0.0), url: $0.1, webpageId: nil)) }, media: [:], isComplete: true, rtl: false, url: "", views: nil)
         let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let article = InstantPageArticle(context: try account(), url: "", webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content)))
+        let server = PendingPageServer("getWebPagePreview")
+        let article = InstantPageArticle(context: try account(server: server), url: "", webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content)))
         let stop = article.session.subscribeDocument { _ in }
         defer { stop() }
         let asked = links.map { link in
@@ -82,6 +83,10 @@ final class LinkWiringTests: WiringTestCase {
             return notices
         }
         XCTAssertEqual(asked, [0, 0, 1])
+        article.publish(["openUrl", .string(links[2].1), "0:1", ""])
+        waitUntil("The page of the link is asked for") { server.requestCount > 0 }
+        server.refuse("WEBPAGE_NOT_FOUND")
+        waitUntil("Without its page the link opens the site") { notices == 2 }
     }
 
     func testALinkToASettingSaysWhatTheServerRefuses() throws {
