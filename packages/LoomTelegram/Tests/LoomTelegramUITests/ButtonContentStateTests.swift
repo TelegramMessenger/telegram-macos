@@ -2,7 +2,6 @@ import AppKit
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
-import LoomCompiler
 import LoomTelegram
 
 extension ButtonContentStateTests {

@@ -77,11 +77,7 @@ final class ChannelAdminFlowTests: XCTestCase {
 
     private func row(_ runtime: LoomRustSession, _ id: String) -> Element? {
         _ = runtime.flush()
-        func find(_ element: Element) -> Element? {
-            if element.style.id == id { return element }
-            return element.children.lazy.compactMap(find).first
-        }
-        return find(runtime.root)
+        return find(runtime, id)
     }
 
     private func tap(_ runtime: LoomRustSession, _ id: String) throws {
