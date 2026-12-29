@@ -3,7 +3,6 @@ import ImageDecodeXPC
 import Foundation
 import AppAnalytics
 import TelegramCore
-import CurrencyFormat
 import SwiftSignalKit
 import Postbox
 import HostedRows
@@ -1075,7 +1074,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
         "personalPhoto": .bool(user?.photo.contains(where: \.isPersonal) == true), "photo": .bool(cached?.photo != nil),
         "community": .bool(user?.linkedCommunityId != nil), "linked": .bool(community != nil),
         "stars": .bool((stars?.overallRevenue.amount.value ?? 0) > 0), "ton": .bool((ton?.overallRevenue.amount.value ?? 0) > 0),
-        "starsBalance": .int(Int(stars?.currentBalance.amount.value ?? 0)), "tonBalance": ton.map { .string(formatCurrencyAmount($0.currentBalance.amount.value, currency: TON).prettyCurrencyNumberUsd) } ?? .null,
+        "starsBalance": .int(Int(stars?.currentBalance.amount.value ?? 0)), "tonBalance": ton.map { .string($0.currentBalance.amount.string(.ton)) } ?? .null,
         "emoji": .bool(cached?.flags.contains(.botCanManageEmojiStatus) == true), "geo": webAppLocationAllowed.map(Value.bool) ?? .null,
         "mediaList": .bool(LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1), "showId": .bool(FastSettings.canViewPeerId)
     ], environment: LoomStrings.shared)

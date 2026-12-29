@@ -30,7 +30,10 @@ func decimal(value, digits) = replace(fixed(value, digits), ".", decimalSeparato
 
 func percent(fraction, digits) = decimal(fraction * 100.0, digits) + "%"
 
-func ton(nanotons, digits) = formatUnits(nanotons, 9, digits)
+func ton(nanotons, digits) {
+    let short = formatUnits(nanotons, 9, digits)
+    return short == "0" || short == "-0" ? formatUnits(nanotons, 9, 9) : short
+}
 
 func stars(value, nanos) {
     let total = nanos == 0 ? value : (value * 1000000000.0 + nanos) / 1000000000.0

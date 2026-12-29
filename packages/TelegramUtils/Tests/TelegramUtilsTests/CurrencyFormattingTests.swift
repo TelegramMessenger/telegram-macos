@@ -1,7 +1,11 @@
+import CurrencyFormat
+import TelegramCore
 import TelegramUtils
 import XCTest
 
 final class CurrencyFormattingTests: XCTestCase {
+    private func regional(_ text: String) -> String { text.map { $0 == "." ? walletDecimalSeparator : $0 == "," ? walletGroupingSeparator : String($0) }.joined() }
+
     func testPrecisionStartsAtTheDecimalPointAfterUnicodePrefixes() {
         for prefix in ["€", "🪙 ", "🇺🇸 ", "e\u{301} "] {
             XCTAssertEqual((prefix + "7.123456789").prettyCurrencyNumber, prefix + "7.1234")
@@ -15,9 +19,9 @@ final class CurrencyFormattingTests: XCTestCase {
             (Int64(1_500_000_000), "1.27"),
             (999_000_000_000, "849.15"),
             (1_000_000_000_000, "850"),
-            (10_000_000_000_000, "8500")
+            (10_000_000_000_000, "8,500")
         ] {
-            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), shown)
+            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), regional(shown))
         }
     }
 
@@ -27,10 +31,11 @@ final class CurrencyFormattingTests: XCTestCase {
             (13_000_000_000, "11.05"),
             (3_400_000_000, "2.89"),
             (1_000_000_000, "0.85"),
-            (10_000, "0"),
+            (10_000, "0.0000085"),
         ] {
-            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), shown, "\(nanotons)")
+            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), regional(shown), "\(nanotons)")
         }
+        XCTAssertEqual(CurrencyAmount(amount: StarsAmount(value: 5_000_000, nanos: 0), currency: .ton).fullyFormatted, regional("0.005 TON"))
     }
 
     func testTruncateBeforeTrimmingFractionalZeros() {

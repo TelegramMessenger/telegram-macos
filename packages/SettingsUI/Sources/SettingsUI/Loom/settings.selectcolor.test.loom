@@ -137,7 +137,7 @@ test "the purchase alert names the gift, the price and the recipient as the Swif
     expect(buyAsk(mergeRecord(offer, ["recipient": "Alice"]), "ton").text == "Are you sure you want to buy **Plush Pepe** for **1,234.56 TON** and gift it to **Alice**?")
     expect(buyAsk(offer, "ton").ok == "Buy for 1,234.56 TON")
     expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 2500000000]]]), "ton").ok == "Buy for 2.5 TON")
-    expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 1234567]]]), "ton").ok == "Buy for 0 TON")
+    expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 1234567]]]), "ton").ok == "Buy for 0.001234567 TON")
     expect(buyAsk(offer, "stars").header == ["screen": "stars.gift.transfer.header", "state": ["header": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true]], "height": 140, "event": "purchaseHeader"])
     expect(buyAsk(offer, "ton").header.state.header.starsSelected == false)
     expect(buyAsk(mergeRecord(offer, ["header": nil]), "stars").header == nil)
