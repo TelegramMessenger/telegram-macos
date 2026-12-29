@@ -232,7 +232,7 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
-            "one short line": "ai.name ai.shortcut.input alerts.modal calls.groupsettings channel.groupemojipack settings.editAccountName",
+            "one short line": "alerts.modal calls.groupsettings channel.groupemojipack settings.editAccountName",
             "a search, a code or a secret": "passkeys.setup_email peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
             "the profile answers in Swift, by what its Done would send": "peer.info.edit.card",
             "a line beside the main choice": "calls.groupcall developer.workspace share.modal translate.modal",

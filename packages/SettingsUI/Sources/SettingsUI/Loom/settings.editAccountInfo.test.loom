@@ -347,3 +347,20 @@ test "the overview asks before losing a bio too long to save" {
     handle("submit", args: ["about"])
     expectCall("account.updateProfile", args: [nil, nil, "123456789012345678901234567890🙂"], count: 1)
 }
+
+test "the overview protects later bio text until its own save finishes" {
+    scenario("savingName")
+    set(layout: 1)
+    handle("input", args: ["about", "Translator"])
+    handle("submit", args: ["about"])
+    expectCall("account.updateProfile", args: [nil, nil, "Translator"], count: 1)
+    handle("input", args: ["about", "Translator, editor and writer"])
+    expect(hasDraft())
+    handle("willDisappear")
+    expectCall("account.updateProfile", count: 1)
+    advance(500)
+    expectCall("account.updateProfile", args: [nil, nil, "Translator, editor and writer"], count: 1)
+    expect(hasDraft())
+    advance(500)
+    expect(!hasDraft())
+}
