@@ -20,6 +20,8 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     private let queue = DispatchQueue(label: "test.timer", qos: .userInteractive)
+    private lazy var timer = PlatformTimer(queue: queue)
+    private let log = Locked<[TimeInterval]>([])
 
     private func wait(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
@@ -46,8 +48,8 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testRepeatsKeepTheirPace() throws {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([]), start = PlatformClock.now
-        timer.onFire = { log.add(PlatformClock.now) }
+        let start = PlatformClock.now
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         timer.schedule(after: 0.01, repeating: 0.01)
         wait(0.6)
         timer.stop()
@@ -59,8 +61,7 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testRepeatsMissedByABusyQueueComeAsOne() {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
-        timer.onFire = { log.add(PlatformClock.now) }
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         queue.sync {
             timer.schedule(after: 0.02, repeating: 0.02)
             wait(0.21)
@@ -73,8 +74,8 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testTheLastScheduleCounts() {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([]), start = PlatformClock.now
-        timer.onFire = { log.add(PlatformClock.now) }
+        let start = PlatformClock.now
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         timer.schedule(after: 0.02)
         timer.schedule(after: 0.02, repeating: 0.01)
         timer.schedule(after: 0.12)
@@ -90,9 +91,8 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testStopsAndStartsAgain() {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
         timer.stop()
-        timer.onFire = { log.add(PlatformClock.now) }
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         timer.schedule(after: 0.03)
         timer.stop()
         wait(0.1)
@@ -110,8 +110,7 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testStoppedOnABusyQueueItDoesNotFireLater() {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
-        timer.onFire = { log.add(PlatformClock.now) }
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         queue.sync {
             timer.schedule(after: 0.01)
             wait(0.05)
@@ -122,8 +121,7 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testSetAgainOnABusyQueueItWaitsTheNewTime() {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
-        timer.onFire = { log.add(PlatformClock.now) }
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         let start: TimeInterval = queue.sync {
             timer.schedule(after: 0.01)
             wait(0.05)
@@ -147,8 +145,7 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testTakesAnyDelay() {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
-        timer.onFire = { log.add(PlatformClock.now) }
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         for delay in [-1, -.infinity, .nan, 0] as [TimeInterval] {
             let count = log.value.count
             timer.schedule(after: delay)
@@ -202,8 +199,7 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testManyThreadsSetAndStopOneTimer() {
-        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
-        timer.onFire = { log.add(PlatformClock.now) }
+        timer.onFire = { [log] in log.add(PlatformClock.now) }
         DispatchQueue.concurrentPerform(iterations: 8) { thread in
             for turn in 0 ..< 500 {
                 switch (thread + turn) % 3 {

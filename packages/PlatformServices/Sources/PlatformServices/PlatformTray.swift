@@ -24,7 +24,7 @@ public final class PlatformTray {
     }
     private let center: NotificationCenter
     private var isWanted = false
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [PlatformObservation] = []
 
     public init(title: String, icon: PlatformStatusIcon, application: PlatformApplication = Platform.current.application, center: NotificationCenter = .default, _ make: @escaping () -> PlatformStatusMenu?) {
         self.title = title
@@ -40,10 +40,7 @@ public final class PlatformTray {
         for event in [PlatformApplicationEvent.didHide, .didUnhide, .didChangeOcclusionState] { observe(event) { $0.refresh() } }
     }
 
-    deinit {
-        observers.forEach(center.removeObserver)
-        if let picture { writer.async { try? FileManager.default.removeItem(at: picture) } }
-    }
+    deinit { if let picture { writer.async { try? FileManager.default.removeItem(at: picture) } } }
 
     public func show(_ shown: Bool) {
         isWanted = shown
@@ -86,7 +83,7 @@ public final class PlatformTray {
     }
 
     private func observe(_ event: PlatformApplicationEvent, _ handler: @escaping (PlatformTray) -> Void) {
-        observers.append(center.addObserver(forName: application.notification(event), object: nil, queue: nil) { [weak self] _ in
+        observers.append(center.observe([application.notification(event)]) { [weak self] in
             if let self { handler(self) }
         })
     }
