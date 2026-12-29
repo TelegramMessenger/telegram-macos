@@ -2153,7 +2153,7 @@ public enum StoryViewerLoomLibrary {
             let presentation = analyticsContext.beginPresentation()
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
-            guard checkSendRateAndPermission(slice: slice, rights: sendingRights(for: file), onSlowMode: { stickerRequest?.fail(.slowMode) }, onRestricted: { stickerRequest?.fail(.chatPermission) }) else { return }
+            guard checkSendRateAndPermission(slice: slice, rights: sendingRights(for: .file(file)), onSlowMode: { stickerRequest?.fail(.slowMode) }, onRestricted: { stickerRequest?.fail(.chatPermission) }) else { return }
             guard slice?.peer.id == peerId else { stickerRequest?.end(); return }
             let context = self.context
             sendStoryReply(peerId: peerId, analyticsContext: analyticsContext, tooltip: .media([.file(file)]),
@@ -2206,7 +2206,7 @@ public enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
             guard !medias.isEmpty else { submission?.discard(); return }
-            guard checkSendRateAndPermission(slice: slice, rights: medias.flatMap { sendingRights(for: $0._asMedia()) }, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
+            guard checkSendRateAndPermission(slice: slice, rights: medias.flatMap { sendingRights(for: $0) }, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
             guard slice?.peer.id == peerId else { submission?.discard(); return }
             setLocked(true)
             let resultGroup = submission?.group(part: part, count: 1)

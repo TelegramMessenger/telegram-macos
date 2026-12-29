@@ -33,7 +33,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         if request.operation == .gifRestriction {
-            let banned = chat.chatInteraction.flatMap { bannedPermission(from: $0.presentationPeer, for: .banSendGifs, cachedData: $0.presentationCachedData) }
+            let banned = chat.chatInteraction.flatMap { bannedPermission(from: $0.presentationPeer?.restrictionPeer, for: .banSendGifs, cachedData: $0.presentationCachedData) }
             update(["ban": banned.map { ["untilDate": .int(Int($0.until)), "personal": .bool($0.personal)] } ?? .null,
                     "canSchedule": .bool(chat.chatInteraction?.presentationCanSchedule == true)])
             return {}

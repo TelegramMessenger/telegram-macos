@@ -575,9 +575,9 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     public func sendRefusal(for media: Media? = nil, cachedData newer: CachedPeerData? = nil) -> String? {
-        let cachedData = newer ?? cachedData
-        if let text = permissionText(from: peer, forAll: sendingRights(for: media), cachedData: cachedData) { return text }
-        if peer?.canSendMessage(chatMode.isThreadMode, media: media, threadData: threadInfo, cachedData: cachedData) != false { return nil }
+        let cachedData = newer ?? cachedData, rights = sendingRights(for: media.map(EngineMedia.init))
+        if let text = permissionText(from: peer, forAll: rights, cachedData: cachedData) { return text }
+        if peer?.canSend(rights, isThreadMode: chatMode.isThreadMode, threadData: threadInfo, cachedData: cachedData) != false { return nil }
         if case let .restricted(text) = state { return text }
         return L.chatSend.failureChatWriteForbidden
     }

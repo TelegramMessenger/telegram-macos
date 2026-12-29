@@ -1,13 +1,11 @@
 import TelegramCore
-import Postbox
 
-public func makeThreadIdMessageId(peerId: PeerId, threadId: Int64) -> MessageId {
-    let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))
-    return messageId
+public func makeThreadIdMessageId(peerId: EnginePeer.Id, threadId: Int64) -> EngineMessage.Id {
+    EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))
 }
 
-public func makeThreadReplySubject(peerId: PeerId, threadId: Int64?, isMonoforum: Bool) -> EngineMessageReplySubject? {
-    guard let threadId, !isMonoforum, threadId != Message.newTopicThreadId else {
+public func makeThreadReplySubject(peerId: EnginePeer.Id, threadId: Int64?, isMonoforum: Bool) -> EngineMessageReplySubject? {
+    guard let threadId, !isMonoforum, threadId != EngineMessage.newTopicThreadId else {
         return nil
     }
     return EngineMessageReplySubject(messageId: makeThreadIdMessageId(peerId: peerId, threadId: threadId), quote: nil, innerSubject: nil)
@@ -49,7 +47,7 @@ public extension MessageReaction.Reaction {
     }
 }
 
-public extension MessageId {
+public extension EngineMessage.Id {
     var string: String  {
         return "_id_\(id)_\(peerId.id._internalGetInt64Value())"
     }
