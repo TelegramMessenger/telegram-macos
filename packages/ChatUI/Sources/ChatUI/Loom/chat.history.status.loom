@@ -77,7 +77,7 @@ func stampParts(f, leading, dateFirst) {
     let last = sending ?? beforeSending
     let cursor = statusAfter(last, leading) + (!dateFirst && read == nil && (state != nil || sending != nil) ? 4 : 0)
     let date = dateFirst ? firstDate : listStampPart(f.hidesDate ? nil : f.date, cursor, gap, f.height)
-    let trailing = listStampLater(listStampLater(listStampLater(state, read), sending), date)
+    let trailing = listStampLater(listStampLater(listStampLater(listStampLater(f.list ? nil : failed, state), read), sending), date)
     let lastStatus = trailing != nil && (trailing == state || trailing == sending)
     let width = f.hidesDate ? (cursor > 0 ? cursor + 1 : 0) : (trailing == nil ? 0 : listStampEnd(trailing)) + (lastStatus ? 5 : 1)
     let mirror = f.rtl && state != nil && read != nil

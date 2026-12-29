@@ -55,6 +55,10 @@ enum ChatCompactChrome {
         mode.customChatContents?.kind.isLocalConversation == true
     }
 
+    static func welcomeEditor(_ mode: ChatMode) -> Bool {
+        mode.customChatContents?.kind == .welcomeMessages
+    }
+
     static func localMessage(_ message: Message, mode: ChatMode) -> Bool {
         localConversation(mode) && message.id.namespace == Namespaces.Message.Local
     }
@@ -65,7 +69,7 @@ enum ChatCompactChrome {
         if ChatCompactTextEntry.businessInput(mode) { return Namespaces.Message.allQuickReply.contains(namespace) }
         return namespace == Namespaces.Message.Cloud
             || ChatCompactTextEntry.secret(message)
-            || (allowsPrivateContent && ChatCompactVisibilityBadge.hasPrivateNamespace(message))
+            || (allowsPrivateContent && ChatMessageEligibility.hasPrivateNamespace(message))
             || localMessage(message, mode: mode)
             || (namespace == Namespaces.Message.Local && !message.flags.isDisjoint(with: [.Unsent, .Failed]))
     }

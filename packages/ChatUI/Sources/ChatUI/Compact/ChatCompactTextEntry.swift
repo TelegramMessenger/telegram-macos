@@ -29,8 +29,9 @@ enum ChatCompactTextEntry {
         guard case let .MessageEntry(message, _, _, _, _, _, data) = entry else { return false }
         let scheduled = interaction.mode == .scheduled
         let business = businessInput(interaction.mode)
-        guard scheduled || business ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
-              business || interaction.mode.customChatContents == nil || ChatCompactChrome.localConversation(interaction.mode),
+        let welcome = ChatCompactChrome.welcomeEditor(interaction.mode)
+        guard scheduled || business || welcome ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
+              business || welcome || interaction.mode.customChatContents == nil || ChatCompactChrome.localConversation(interaction.mode),
               !interaction.isGlobalSearchMessage, !interaction.isMemberTagPreview,
               admitsMessageId(message, mode: interaction.mode), message.adAttribute == nil,
               ChatCompactChrome.chat(message, interaction: interaction, text: true) != nil else { return false }
@@ -40,7 +41,7 @@ enum ChatCompactTextEntry {
               ChatCompactForward.supports(message, psa: true),
               !message.text.isEmpty || restricted || richDocument || hasNoBody(message, loading: isLoadingStory(message, context: context)),
               !richDocument || !restricted,
-              !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatCompactVisibilityBadge.hasPrivateNamespace(message) else { return false }
+              !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatMessageEligibility.hasPrivateNamespace(message) else { return false }
         return (data.additionData.eventLog == nil || interaction.isLogInteraction) && !data.isFakeMessage
     }
 
@@ -49,7 +50,7 @@ enum ChatCompactTextEntry {
         let business = businessInput(mode)
         if scheduled { return message.isScheduledMessage }
         if business { return message.id.namespace == Namespaces.Message.QuickReplyCloud }
-        return message.id.namespace == Namespaces.Message.Cloud || ChatCompactVisibilityBadge.hasPrivateNamespace(message) || secret(message) || ChatCompactChrome.localMessage(message, mode: mode)
+        return message.id.namespace == Namespaces.Message.Cloud || ChatMessageEligibility.hasPrivateNamespace(message) || secret(message) || ChatCompactChrome.localMessage(message, mode: mode)
             || (message.id.namespace == Namespaces.Message.Local && (!message.flags.isDisjoint(with: [.Unsent, .Failed]) || typingDraft(message)))
             || AppUpdateMessage.text(of: message) != nil
     }
