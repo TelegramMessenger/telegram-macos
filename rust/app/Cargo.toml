@@ -148,3 +148,5 @@ telegram-installed-fonts = { path = "../installed-fonts" }
 telegram-wav-pcm = { path = "../wav-pcm" }
 telegram-clipboard-format = { path = "../clipboard-format" }
 telegram-plugin-composer = { path = "../plugin-composer" }
+
+telegram-mention-order = { path = "../mention-order" }

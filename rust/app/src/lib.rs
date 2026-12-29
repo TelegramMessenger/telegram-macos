@@ -72,6 +72,7 @@ mod studio_rank;
 mod compact_stream;
 mod caption_offsets;
 mod clipboard_latin;
+mod mention_order;
 mod agent_markup;
 mod linux_mime;
 mod canvas_strokes;
@@ -343,6 +344,7 @@ loom_bridge::border! {
     fill telegram_caption_offsets = caption_offsets::map;
     fill telegram_formula_raster = formula_raster::raster;
     fill telegram_plugin_composer_choice = plugin_contrast::map;
+    fill telegram_mention_prepared_order = mention_order::map;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
     fill telegram_message_preview_conceal = message_preview::conceal;

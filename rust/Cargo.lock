@@ -1092,6 +1092,7 @@ dependencies = [
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-menu-icons",
+ "telegram-mention-order",
  "telegram-message-parts",
  "telegram-message-preview",
  "telegram-message-search",
