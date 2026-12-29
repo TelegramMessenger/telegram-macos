@@ -116,29 +116,25 @@ extension StatisticsPage {
                 ("languagesGraph", \.languagesGraph, .pie, context.loadLanguagesGraph), ("messagesGraph", \.messagesGraph, .bars, context.loadMessagesGraph),
                 ("actionsGraph", \.actionsGraph, .lines, context.loadActionsGraph), ("topHoursGraph", \.topHoursGraph, .hourlyStep, context.loadTopHoursGraph),
                 ("topWeekdaysGraph", \.topWeekdaysGraph, .area, context.loadTopWeekdaysGraph)]
-            return context.state |> deliverOnMainQueue |> mapToSignal { state -> AppDataSignal in
+            return context.state |> deliverOnMainQueue |> map { state -> LoomAppDataUpdate in
                 guard let stats = state.stats else {
-                    return .single(LoomAppDataUpdate(["dates": .null, "overview": .record([:]), "posters": .list([]), "admins": .list([]), "inviters": .list([]),
-                                                      "charts": charts.placeholders(["growthGraph", "membersGraph"])]))
+                    return LoomAppDataUpdate(["dates": .null, "overview": .record([:]), "posters": .list([]), "admins": .list([]), "inviters": .list([]),
+                                              "charts": charts.placeholders(["growthGraph", "membersGraph"])])
                 }
                 var records: [String: Value] = [:]
                 for source in sources { records[source.id] = charts.loadGraph(source.id, stats[keyPath: source.graph], source.kind, source.load) }
-                let ids = Set(stats.topPosters.map(\.peerId) + stats.topAdmins.map(\.peerId) + stats.topInviters.map(\.peerId))
-                return engine.data.get(EngineDataMap(ids.map { EngineItem.Peer.Peer(id: $0) })) |> map { peers in
-                    func row(_ peerId: EnginePeer.Id, _ counts: [String: Int32]) -> Value {
-                        var fields = counts.mapValues(Value.integer)
-                        fields["id"] = .peerKey(peerId)
-                        fields["hasTitle"] = .bool(peers[peerId].flatMap { $0 }?.debugDisplayTitle.isEmpty == false)
-                        return .record(LoomRecord(fields))
-                    }
-                    return LoomAppDataUpdate(.record(["dates": .record(["minDate": .integer(stats.period.minDate), "maxDate": .integer(stats.period.maxDate)]),
-                                                      "overview": .record(["members": Self.statsValue(stats.members), "messages": Self.statsValue(stats.messages),
-                                                      "viewers": Self.statsValue(stats.viewers), "posters": Self.statsValue(stats.posters)]),
-                                                      "charts": .record(LoomRecord(records)),
-                                                      "posters": .list(stats.topPosters.map { row($0.peerId, ["messageCount": $0.messageCount, "averageChars": $0.averageChars]) }),
-                                                      "admins": .list(stats.topAdmins.map { row($0.peerId, ["deletedCount": $0.deletedCount, "kickedCount": $0.kickedCount, "bannedCount": $0.bannedCount]) }),
-                                                      "inviters": .list(stats.topInviters.map { row($0.peerId, ["inviteCount": $0.inviteCount]) })]))
+                func row(_ peerId: EnginePeer.Id, _ counts: [String: Int32]) -> Value {
+                    var fields = counts.mapValues(Value.integer)
+                    fields["id"] = .peerKey(peerId)
+                    return .record(LoomRecord(fields))
                 }
+                return LoomAppDataUpdate(.record(["dates": .record(["minDate": .integer(stats.period.minDate), "maxDate": .integer(stats.period.maxDate)]),
+                                                  "overview": .record(["members": Self.statsValue(stats.members), "messages": Self.statsValue(stats.messages),
+                                                  "viewers": Self.statsValue(stats.viewers), "posters": Self.statsValue(stats.posters)]),
+                                                  "charts": .record(LoomRecord(records)),
+                                                  "posters": .list(stats.topPosters.map { row($0.peerId, ["messageCount": $0.messageCount, "averageChars": $0.averageChars]) }),
+                                                  "admins": .list(stats.topAdmins.map { row($0.peerId, ["deletedCount": $0.deletedCount, "kickedCount": $0.kickedCount, "bannedCount": $0.bannedCount]) }),
+                                                  "inviters": .list(stats.topInviters.map { row($0.peerId, ["inviteCount": $0.inviteCount]) })]))
             } |> afterDisposed { withExtendedLifetime(context) {} }
         }
     }

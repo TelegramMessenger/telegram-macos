@@ -40,7 +40,6 @@ public struct FragmentItemInfoScreenInitialData: Equatable {
             "crypto": .string(formatCurrencyAmount(info.cryptoCurrencyAmount, currency: info.cryptoCurrency).prettyCurrencyNumber),
             "fiat": .string(formatCurrencyAmount(info.currencyAmount, currency: info.currency).prettyCurrencyNumber),
             "url": .string(info.url), "subject": .string(subject),
-            "peerTitle": peer.map { .string($0._asPeer().displayTitle) } ?? .null,
         ])
     }
 }

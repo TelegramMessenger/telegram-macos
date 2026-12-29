@@ -696,6 +696,7 @@ public enum LoomPeerRecords {
             .bool(peer.isCommunity),
             .bool(peer.isFake),
             .bool(peer.isGroup || peer.isSupergroup),
+            .bool(peer.debugDisplayTitle.isEmpty == false),
             .string(String(peer.id.toInt64())),
             m.leftMark,
             m.mark,
@@ -714,7 +715,7 @@ public enum LoomPeerRecords {
         ])
     }
 
-    private static let shape = LoomShape.builder(["avatar", "badge", "bot", "channel", "community", "fake", "group", "id", "leftMark", "mark", "markWidth", "monoforum", "paidStars", "premium", "scam", "status", "statusColor", "title", "trust", "user", "username", "verified"])
+    private static let shape = LoomShape.builder(["avatar", "badge", "bot", "channel", "community", "fake", "group", "hasTitle", "id", "leftMark", "mark", "markWidth", "monoforum", "paidStars", "premium", "scam", "status", "statusColor", "title", "trust", "user", "username", "verified"])
 }
 
 private func communityPeer(_ args: [Value]) -> PeerId? {

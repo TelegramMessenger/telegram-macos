@@ -100,3 +100,28 @@ test "large numbers of the top members are grouped" {
     expect(contains(status("posters", ["messageCount": 12345, "averageChars": 40]), "12,345 messages"))
     expect(contains(status("inviters", ["inviteCount": 1234]), "1,234 invitations"))
 }
+
+test "top members use the peer record's raw title flag" {
+    expect(rankingPeerIds([
+        "posters": [["id": "1", "messageCount": 2], ["id": "2", "messageCount": 3]],
+        "admins": [["id": "2", "deletedCount": 1, "kickedCount": 0, "bannedCount": 0]],
+        "inviters": [["id": "3", "inviteCount": 2]]
+    ]) == ["1", "2", "3"])
+    expect(count(rankedPosters([
+        "posters": [["id": "1", "messageCount": 2], ["id": "2", "messageCount": 3]]
+    ], groupBy([
+        ["id": "1", "title": "Deleted Account", "hasTitle": false],
+        ["id": "2", "title": "Alice", "hasTitle": true]
+    ], "id"))) == 1)
+    expect(rankedPosters([
+        "posters": [["id": "1", "messageCount": 2], ["id": "2", "messageCount": 3]]
+    ], groupBy([
+        ["id": "1", "title": "Deleted Account", "hasTitle": false],
+        ["id": "2", "title": "Alice", "hasTitle": true]
+    ], "id"))[0].id == "2")
+    expect(count(rankedInviters([
+        "inviters": [["id": "3", "inviteCount": 2]]
+    ], groupBy([
+        ["id": "3", "title": "Deleted Account", "hasTitle": false]
+    ], "id"))) == 0)
+}
