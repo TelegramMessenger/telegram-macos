@@ -616,12 +616,12 @@ final class PageWiringTests: WiringTestCase {
     func testTheAttachmentsOfAnUnfinishedPollComeBack() throws {
         let context = try account(), peer = context.peerId
         let map = TelegramMediaMap(latitude: 41.9, longitude: 12.5, heading: nil, accuracyRadius: nil, venue: nil)
-        let sticker = makeMediaFile(id: 1, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])
+        let sticker = makeMediaFile(id: 1, resource: LocalFileMediaResource(fileId: 1), attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])
         let photo = TelegramMediaImage(
             imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 3), representations: [], immediateThumbnailData: nil,
             reference: nil, partialReference: nil, flags: []
         )
-        let media: [String: Media] = ["description": photo, "opt_1": sticker, "opt_2": map, "solution": makeMediaFile(id: 2)]
+        let media: [String: Media] = ["description": photo, "opt_1": sticker, "opt_2": map, "solution": makeMediaFile(id: 2, resource: LocalFileMediaResource(fileId: 2))]
         let gone = KeptPoll.PickedFile(path: try folder().path + "/gone.png", isFile: false)
         let fields: LoomRecord = ["question": "Where?", "beforeQuiz": ["mode": "multiple", "adding": true], "limitByCountry": true, "countries": ["IT", "NO"], "limitDuration": true, "deadlineDate": 4_000_000_000]
         let poll = KeptPoll(fields: fields, media: media, files: ["description": gone])
@@ -1074,8 +1074,8 @@ final class PageWiringTests: WiringTestCase {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack)], alternativeRepresentations: [])
     }
 
-    private func makeMediaFile(id: Int64, resource: TelegramMediaResource) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
+    private func makeMediaFile(id: Int64, resource: TelegramMediaResource, attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: attributes, alternativeRepresentations: [])
     }
 }
 

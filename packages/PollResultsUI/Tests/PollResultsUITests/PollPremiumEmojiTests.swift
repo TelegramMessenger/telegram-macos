@@ -172,12 +172,11 @@ final class PollPremiumEmojiTests: XCTestCase {
             MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 10))
         ]
         let poll = state(padded).media(accountPeerId: accountPeerId)
-        XCTAssertEqual(poll.text, "😀 answer")
-        XCTAssertEqual(poll.textEntities, expected)
-        XCTAssertEqual(poll.options.map(\.text), ["😀 answer", "😀 answer"])
-        XCTAssertEqual(poll.options.map(\.entities), [expected, expected])
         let added = try XCTUnwrap(state(padded).addedOption(existingOptionCount: 2, accountPeerId: accountPeerId, timestamp: 100, isPremium: true))
-        XCTAssertEqual(added.text, "😀 answer")
-        XCTAssertEqual(added.entities, expected)
+        XCTAssertEqual(poll.options.count, 2)
+        for (text, entities) in [(poll.text, poll.textEntities)] + (poll.options + [added]).map({ ($0.text, $0.entities) }) {
+            XCTAssertEqual(text, "😀 answer")
+            XCTAssertEqual(entities, expected)
+        }
     }
 }
