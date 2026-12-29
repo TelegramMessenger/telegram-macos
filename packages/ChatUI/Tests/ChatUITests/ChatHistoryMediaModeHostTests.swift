@@ -34,7 +34,7 @@ extension ChatHistoryMediaModeTests {
         defer { slider.clean(); ChatMessageContentHooks.makeMediaView = installed }
 
         func configure() {
-            slider.configure(medias: [articleMedia], context: context, config: { media, _, _, _ in (parent, ChatMediaLayoutParameters(presentation: .Empty, media: media, automaticDownload: false)) }, size: size)
+            slider.configure(medias: [articleMedia], context: context, config: { media, _, _, _ in (EngineMessage(parent), ChatMediaLayoutParameters(presentation: .Empty, media: media._asMedia(), automaticDownload: false)) }, size: size)
         }
         let makeSlide = try XCTUnwrap(pager.media)
         var slide: Element?

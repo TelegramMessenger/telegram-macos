@@ -4,8 +4,6 @@ import ChatInputText
 import InstantPageRendering
 import LinkPreviewLayout
 import LoomCore
-import LoomUI
-import Postbox
 import TelegramCore
 import TelegramUtils
 
@@ -59,7 +57,7 @@ struct ArticleEmojiInk {
 }
 
 struct ArticleMedia {
-    let media: Media
+    let media: EngineMedia
     let frame: CGRect
     let index: Int
     let cornerRadius: CGFloat
@@ -69,11 +67,11 @@ struct ArticleMedia {
     init?(_ item: InstantPageV2LaidOutItem) {
         switch item {
         case let .mediaImage(m):
-            (media, frame, index, cornerRadius, spoiler, isFile) = (m.media.media, m.frame, m.media.index, m.cornerRadius, m.spoiler, false)
+            (media, frame, index, cornerRadius, spoiler, isFile) = (EngineMedia(m.media.media), m.frame, m.media.index, m.cornerRadius, m.spoiler, false)
         case let .mediaVideo(m):
-            (media, frame, index, cornerRadius, spoiler, isFile) = (m.media.media, m.frame, m.media.index, m.cornerRadius, m.spoiler, m.isFile)
+            (media, frame, index, cornerRadius, spoiler, isFile) = (EngineMedia(m.media.media), m.frame, m.media.index, m.cornerRadius, m.spoiler, m.isFile)
         case let .mediaMap(m):
-            (media, frame, index, cornerRadius, spoiler, isFile) = (m.media.media, m.frame, m.media.index, m.cornerRadius, false, false)
+            (media, frame, index, cornerRadius, spoiler, isFile) = (EngineMedia(m.media.media), m.frame, m.media.index, m.cornerRadius, false, false)
         default:
             return nil
         }

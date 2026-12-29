@@ -279,13 +279,13 @@ final class RichTextEditorCoordinator {
         view.setFrameSize(size)
         slides.cornerRadius = 0
         slides.configure(medias: medias, context: context, config: { media, _, index, _ in
-            let parent = Message(media, stableId: .random(in: .min ... .max),
+            let parent = Message(media._asMedia(), stableId: .random(in: .min ... .max),
                                  messageId: MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: 0))
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: theme)
             let parameters = ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: { _ in },
-                                                        presentation: presentation, media: media, automaticDownload: true)
+                                                        presentation: presentation, media: media._asMedia(), automaticDownload: true)
             parameters.forceSpoiler = spoilers.indices.contains(index) && spoilers[index]
-            return (parent, parameters)
+            return (EngineMessage(parent), parameters)
         }, size: size)
         if let previousIndex {
             let index = previousMedia.flatMap { previous in
