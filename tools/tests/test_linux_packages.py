@@ -442,6 +442,22 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("Failed: Broken.", output)
         self.assertEqual(len((self.root / "calls").read_text(encoding="utf-8").splitlines()), 3)
 
+    @unittest.skipUnless(sys.platform == "linux", "a Linux toolchain wrapper")
+    def test_a_toolchain_that_disappears_during_build_is_reported_without_a_traceback(self):
+        self.record("First")
+        self.swift.write_text(
+            '#!/bin/sh\n'
+            '[ "$1" = swift ] && shift\n'
+            'if [ "$1" = --version ]; then rm "$0"; echo "Swift version 1"; exit 0; fi\n'
+        )
+        self.swift.chmod(0o755)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            code, output = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn("Failed: First.", output)
+        self.assertIn("cannot run", errors.getvalue())
+
     def test_a_named_package_can_be_tried_before_it_is_listed(self):
         self.assertEqual(self.run_tool("Broken")[0], 1)
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

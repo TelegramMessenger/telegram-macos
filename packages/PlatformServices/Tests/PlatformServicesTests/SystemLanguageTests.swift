@@ -1,4 +1,4 @@
-import PlatformServices
+@testable import PlatformServices
 import XCTest
 #if os(Windows)
 import WinSDK
@@ -161,6 +161,23 @@ final class SystemLanguageTests: XCTestCase {
         NotificationCenter.default.post(name: NSLocale.currentLocaleDidChangeNotification, object: nil)
         for _ in 0 ..< 2 { formats.value }
         XCTAssertEqual(made, 2)
+    }
+
+    func testAValueForTheFormatsStopsObservingWhenReleased() {
+        var notify: (() -> Void)?
+        var stopped = 0
+        var made = 0
+        var formats: SystemFormats<Void>? = SystemFormats({ _ in made += 1 }) {
+            notify = $0
+            return PlatformBlockObservation { stopped += 1 }
+        }
+        formats?.value
+        notify?()
+        formats?.value
+        XCTAssertEqual(made, 2)
+        XCTAssertEqual(stopped, 0)
+        formats = nil
+        XCTAssertEqual(stopped, 1)
     }
 
     #if os(Windows) || os(Linux)

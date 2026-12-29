@@ -142,11 +142,15 @@ def build(name, prefix, *, refresh_manifest):
     env = None
     if PLATFORM == "windows" and name in ("TelegramXPC", "WidgetRenderXPC"):
         env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
-    code = subprocess.run(command, env=env).returncode
-    if code < 0 or code > 128:
-        print(f"SwiftPM crashed with exit code {code}; building {name} once more", flush=True)
+    try:
         code = subprocess.run(command, env=env).returncode
-    return code
+        if code < 0 or code > 128:
+            print(f"SwiftPM crashed with exit code {code}; building {name} once more", flush=True)
+            code = subprocess.run(command, env=env).returncode
+        return code
+    except OSError as error:
+        print(f"cannot run {shlex.join(command)}: {error}", file=sys.stderr)
+        return 1
 
 
 def main(argv=None):

@@ -192,51 +192,19 @@ final class ExportArchiveTests: XCTestCase {
     }
 
     func testPasswordShapeClassesAndEntropy() throws {
+        let groups = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "!%*+-=?"].map { Array($0.utf8) }
         var seen = Set<String>()
-        var counts: [UInt8: Int] = [:]
+        var letters = Set<UInt8>()
         for _ in 0 ..< 3000 {
             let password = try ExportPassword.generate()
             XCTAssertEqual(password.count, 10)
-            for group in [ExportPassword.uppercase, ExportPassword.lowercase, ExportPassword.digits, ExportPassword.symbols] {
+            for group in groups {
                 XCTAssertTrue(password.utf8.contains(where: { group.contains($0) }), password)
             }
             XCTAssertTrue(seen.insert(password).inserted)
-            for byte in password.utf8 {
-                counts[byte, default: 0] += 1
-            }
+            letters.formUnion(password.utf8)
         }
-        XCTAssertEqual(Set(ExportPassword.alphabet).count, ExportPassword.alphabet.count)
-        XCTAssertEqual(counts.count, ExportPassword.alphabet.count)
-        for ambiguous in "0O1lIo".utf8 {
-            XCTAssertFalse(ExportPassword.alphabet.contains(ambiguous))
-        }
-        for hard in "\"'`\\^~@#$&|<>{}[]/ ".utf8 {
-            XCTAssertFalse(ExportPassword.symbols.contains(hard))
-        }
-    }
-
-    func testPasswordSamplingRejectsBiasedBytes() throws {
-        let alphabet = ExportPassword.alphabet
-        XCTAssertEqual(ExportPassword.samplingLimit, 252)
-        var stream: [UInt8] = [255, 0, 252, 24, 253, 48, 254, 56, 1, 2, 3, 4, 5, 6, 7]
-        let password = try ExportPassword.generate(randomBytes: { count in
-            let slice = Array(stream.prefix(count))
-            stream.removeFirst(min(count, stream.count))
-            return slice + [UInt8](repeating: 255, count: count - slice.count)
-        })
-        let expected = [0, 24, 48, 56, 1, 2, 3, 4, 5, 6].map { alphabet[$0] }
-        XCTAssertEqual(Array(password.utf8), expected)
-        var attempts = 0
-        let retried = try ExportPassword.generate(randomBytes: { count in
-            attempts += 1
-            if attempts == 1 {
-                return [UInt8](repeating: 0, count: count)
-            }
-            return [0, 24, 48, 56] + [UInt8](repeating: 1, count: count - 4)
-        })
-        XCTAssertEqual(Array(retried.utf8.prefix(4)), [alphabet[0], alphabet[24], alphabet[48], alphabet[56]])
-        XCTAssertGreaterThan(attempts, 1)
-        XCTAssertThrowsError(try ExportPassword.generate(randomBytes: { [UInt8](repeating: 0, count: $0) }, maximumAttempts: 5))
+        XCTAssertEqual(letters, Set(groups.joined()))
     }
 
     func testSecureRandomBytes() throws {

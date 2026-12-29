@@ -4,10 +4,15 @@ public final class SystemFormats<Value> {
     private let lock = NSLock()
     private let make: (Locale) -> Value
     private var made: (identifier: String, value: Value)?
+    private var observation: PlatformObservation?
 
-    public init(_ make: @escaping (Locale) -> Value) {
+    public convenience init(_ make: @escaping (Locale) -> Value) {
+        self.init(make) { NotificationCenter.default.observe([NSLocale.currentLocaleDidChangeNotification], $0) }
+    }
+
+    init(_ make: @escaping (Locale) -> Value, observe: (@escaping () -> Void) -> PlatformObservation) {
         self.make = make
-        _ = NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
+        observation = observe { [weak self] in
             self?.forget()
         }
     }
