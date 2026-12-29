@@ -1,16 +1,5 @@
 import TelegramCore
 
-public extension PeerCallSessionTerminationReason {
-    var recall: Bool {
-        switch self {
-        case .ended(.busy), .error(.disconnected):
-            return true
-        default:
-            return false
-        }
-    }
-}
-
 public enum PeerCallSessionError: Equatable, Encodable {
     case generic
     case privacyRestricted
