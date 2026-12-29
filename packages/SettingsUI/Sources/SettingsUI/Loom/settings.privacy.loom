@@ -1,5 +1,6 @@
 title "Telegram.PrivacyAndSecurityViewController"
 meta analytics = "settings.privacy"
+meta ready = "ready"
 meta commandBackKeyPassThrough = true
 meta host = "SettingsUI.AccountPrivacySession"
 requires account
@@ -18,20 +19,34 @@ import timer from "telegram:timer"
 state data = nil from account.privacyState()
 state defaultTimer = nil from globalAutoremove.current()
 state archiveState = nil from archive.settings()
-state archiveAvailable = false from account.config("autoarchive_setting_available")
-state premium = false from account.isPremium()
+state archiveAvailable = nil from account.config("autoarchive_setting_available")
+state premium = nil from account.isPremium()
 state sending = [] from account.privacySending()
 state archiveTouched = false
 state locale = nil from app.locale()
 state theme = nil from app.theme()
 state focus = ""
+state ready = nil
 state busy = ""
 state secretChoice = nil
 state sensitiveChoice = nil
 
+func loaded() = data.loaded == true && defaultTimer != nil && archiveState != nil && premium != nil && locale != nil && theme != nil
+
+func revealFocus() {
+    if ready == true && focus != "" {
+        ui.reveal(focus)
+        focus = ""
+    }
+}
+
 on appear() {
     account.refreshTwoStep()
-    if focus != "" { ui.reveal(focus) }
+    revealFocus()
+}
+on change(name) {
+    if ready == nil && loaded() { ready = true }
+    revealFocus()
 }
 on reappear() { account.refreshTwoStep() }
 on loginEmailSet(done) { account.refreshTwoStep() }
@@ -133,7 +148,7 @@ func months(n, seconds) = ["title": monthText(n), "id": seconds]
 func shimmerWidth(id) = ["phoneNumber": 74, "presence": 68, "groupInvitations": 64, "voiceCalls": 70, "profilePhoto": 62, "bio": 56, "gifts": 66, "birthday": 72, "savedMusic": 60, "forwards": 68, "voiceMessages": 64][id] ?? 72
 
 func archiveOn() = archiveState.automaticallyArchiveAndMuteNonContacts ?? false
-func showArchive() = archiveAvailable == true || premium || archiveOn() || archiveTouched
+func showArchive() = archiveAvailable == true || premium == true || archiveOn() || archiveTouched
 
 func setSensitive(on) {
     let outcome = await dataStorage.setSensitive(on, false)
@@ -288,7 +303,7 @@ component PrivacyPage(sections) {
 }
 
 func contactsSection(hidden) = ["hidden": hidden, "header": groupedSecurity ? l10n("FrequentContacts.Actions.FrequentContacts") : nil, "tight": true, "footer": l10n("Suggest.Frequent.Contacts.Desc"), "rows": [
-        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions, "enabled": data.loaded == true, "controlled": true]]]
+        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions == true, "enabled": data.loaded == true, "controlled": true]]]
 
 PrivacyPage(sections: [
     ["hidden": !groupedSecurity, "inset": 34, "tight": true, "header": l10n("PrivacySettings.SecurityHeader"), "footer": l10n("PrivacySettings.Desktop.SessionsAbout"), "rows": [
