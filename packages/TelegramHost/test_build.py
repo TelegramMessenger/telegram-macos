@@ -437,6 +437,60 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(build.fingerprints()[folder, "Probe"], one)
             self.assertTrue(one)
 
+    def test_a_versioned_manifest_counts_only_when_swiftpm_selects_it(self):
+        self.version = "Apple Swift version 6.4.4 (swiftlang-6.4.4)"
+        self.helpers()
+        package = self.root / "packages/Films"
+        for suffix in ("6", "6.4", "6.4.4"):
+            (package / f"Package@swift-{suffix}.swift").write_text("one")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+        for name in ("Package.swift", "Package@swift-6.swift", "Package@swift-6.4.swift", "Package@swift-6.4.3.swift"):
+            (package / name).write_text("other")
+        self.check()
+        self.assertEqual(self.helpers(), [])
+        selected = package / "Package@swift-6.4.4.swift"
+        selected.write_text("two")
+        self.assertEqual(self.helpers(), ["FilmService"])
+        selected.unlink()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+
+    def test_a_linked_package_uses_its_own_manifest_and_environment(self):
+        self.version = "Swift version 6.4.4 (swift-6.4.4-RELEASE)"
+        self.helpers()
+        self.write("packages/Screens/Package@swift-6.swift", "unused")
+        self.assertEqual(self.helpers(), [])
+        self.write("packages/Loom/Package@swift-6.swift", 'let value = Context.environment["HELPER_TEST_VALUE"]')
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        with patch.dict(os.environ, HELPER_TEST_VALUE="changed"):
+            self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+            self.assertEqual(self.helpers(), [])
+
+    def test_an_unknown_compiler_version_prevents_reuse_only_where_the_manifest_is_ambiguous(self):
+        self.version = "development snapshot"
+        self.write("packages/Films/Package@swift-6.swift", "settings")
+        self.helpers()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_linked_manifest_tracks_the_file_behind_it(self):
+        manifest = self.root / "packages/Films/Package.swift"
+        source = manifest.with_name("Shared.swift")
+        manifest.rename(source)
+        manifest.symlink_to(source.name)
+        self.git("add", "packages/Films")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        source.write_text("new settings")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+
     def test_manifests_libraries_flags_and_the_compiler_count(self):
         self.helpers()
         self.library("two")

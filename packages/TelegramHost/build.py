@@ -267,13 +267,30 @@ def tracked(path, resource=False, required=frozenset()):
     return found
 
 
+def helper_manifest(path, version):
+    match = re.search(r"\bSwift version (\d+)\.(\d+)(?:\.(\d+))?", version)
+    if not match:
+        if any(path.parent.glob("Package@swift-*.swift")):
+            raise LookupError(f"unknown Swift version for {path}")
+        return path
+    major, minor, patch = match.groups("0")
+    for suffix in (f"{major}.{minor}.{patch}", f"{major}.{minor}", major):
+        candidate = path.with_name(f"Package@swift-{suffix}.swift")
+        if candidate.is_file():
+            return candidate
+    return path
+
+
 def fingerprint(sources, version, name):
     try:
         manifests, folders, resources = sources.result()
+        manifests = [helper_manifest(path, version) for path in manifests]
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
         paths = [*manifests, *sorted(folders), *sorted(resources.difference(manifests, folders))]
 
         def read(path):
+            if path in manifests and path.is_symlink():
+                return tracked(path, required=frozenset([path.name]))
             return tracked(path, path in resources, folders.get(path, frozenset()))
 
         environment = os.environ | HELPER_ENVIRONMENT
