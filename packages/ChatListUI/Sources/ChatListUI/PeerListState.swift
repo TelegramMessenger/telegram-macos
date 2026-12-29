@@ -74,10 +74,10 @@ public struct PeerListState : Equatable {
 
     public struct InputActivities : Equatable {
         public struct Activity : Equatable {
-            public let peer: PeerEquatable
+            public let peer: EnginePeer
             public let activity: PeerInputActivity
-            public init(_ peer: Peer, _ activity: PeerInputActivity) {
-                self.peer = PeerEquatable(peer)
+            public init(_ peer: EnginePeer, _ activity: PeerInputActivity) {
+                self.peer = peer
                 self.activity = activity
             }
         }
@@ -106,7 +106,7 @@ public struct PeerListState : Equatable {
     public var splitState: SplitViewState
     public var searchState: SearchFieldState = .None
     public var searchQuery: String = ""
-    public var peer: PeerEquatable?
+    public var peer: EnginePeer?
     public var forumPeer: ForumData?
     public var mode: PeerListMode
     public var activities: InputActivities

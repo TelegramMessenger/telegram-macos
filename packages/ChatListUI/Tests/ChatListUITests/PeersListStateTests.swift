@@ -20,7 +20,7 @@ final class PeersListStateTests: ChatListTestCase {
         let uid = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         let user = TelegramUser(id: uid, accessHash: nil, firstName: "U", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let space = PeerActivitySpace(peerId: uid, category: .global)
-        let typing: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [space: [.init(user, .typingText)]]
+        let typing: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [space: [.init(EnginePeer(user), .typingText)]]
         XCTAssertNil(mergePeerListInputActivities(current: nil, next: [:]))
         let first = mergePeerListInputActivities(current: nil, next: typing)
         XCTAssertEqual(first, .init(activities: typing))

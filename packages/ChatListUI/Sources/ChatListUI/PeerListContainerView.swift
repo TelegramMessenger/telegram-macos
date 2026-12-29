@@ -326,7 +326,7 @@ public final class PeerListPane: LoomScreenLibrary {
             self.loomFolders = nil
         }
 
-        title.updateStatus(panels["premium"] ? state.peer?.peer : nil, context: arguments.context, animated: animated)
+        title.updateStatus(panels["premium"] ? state.peer : nil, context: arguments.context, animated: animated)
 
         if resized { delta = nil }
         updateLayout(frame.size, move: !animated ? "" : previous?.appear != state.appear ? "appear" : "settle")

@@ -116,7 +116,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             context.engine.data.get(EngineDataMap(Set(values.values.joined().map(\.0)).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers -> [PeerActivitySpace: [PeerListState.InputActivities.Activity]] in
                 values.mapValues { entries in
                     entries.compactMap { peerId, activity in
-                        (peers[peerId] ?? nil).map { PeerListState.InputActivities.Activity($0._asPeer(), activity) }
+                        (peers[peerId] ?? nil).map { PeerListState.InputActivities.Activity($0, activity) }
                     }
                 }
             }

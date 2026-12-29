@@ -419,7 +419,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             context.openProfile(peerId)
         }
         pane.openStatus = { [weak self] view, anchor in
-            guard let peer = stateValue.with({ $0.peer?.peer }) as? TelegramUser, self?.statusPopover?.isActive != true else { return }
+            guard case let .user(peer)? = stateValue.with({ $0.peer }), self?.statusPopover?.isActive != true else { return }
             if let controller = LoomScreens.controller("premium.status", context: context, state: ["mode": .string("status")], native: ["peer": peer]) as? LoomScreenHost {
                 controller.barHeight = 0
                 controller._frameRect = NSMakeRect(0, 0, 350, 300)
