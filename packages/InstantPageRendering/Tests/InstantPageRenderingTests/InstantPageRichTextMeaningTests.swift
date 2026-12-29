@@ -1,6 +1,5 @@
 import Foundation
 import MessageTypes
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageRendering
