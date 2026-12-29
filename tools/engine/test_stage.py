@@ -454,13 +454,16 @@ class SaveTests(FolderTests):
 class EngineTests(FolderTests):
     NAMES = (".cargo/config.toml", "Sources/TelegramCore/a.swift", "Tests/EngineTests/a.swift", "engine/crates/a.rs", "native/src/lib.rs")
 
-    def stage(self, *names, arguments=(), recorded=b""):
+    def stage(self, *names, arguments=(), recorded=None, folder="out"):
         def build(base, cache, *, jobs=None):
             for name in names:
                 (base / name).parent.mkdir(parents=True, exist_ok=True)
                 (base / name).write_bytes(NUMBERS)
 
-        with patch.object(stage, "PATCH", self.put("engine.patch", recorded)), patch.object(stage, "REPO", self.root), patch.object(stage, "build_engine", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", *arguments, str(self.root / "out")]), contextlib.redirect_stdout(io.StringIO()) as printed:
+        target = self.root / "engine.patch"
+        if recorded is not None or not target.exists():
+            self.put("engine.patch", recorded or b"")
+        with patch.object(stage, "PATCH", target), patch.object(stage, "REPO", self.root), patch.object(stage, "build_engine", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", *arguments, str(self.root / folder)]), contextlib.redirect_stdout(io.StringIO()) as printed:
             stage.main()
         return printed.getvalue().strip()
 
@@ -486,7 +489,7 @@ class EngineTests(FolderTests):
         self.put("out/.build/debug/a.o", b"built")
         self.put("out/native/target/release/a.a", b"built")
         self.stage(*self.NAMES)
-        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "cache/stage.lock", "tree/Package.swift", "notes.txt"})
+        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "cache/patch.stamp", "cache/stage.lock", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
 
@@ -494,11 +497,13 @@ class EngineTests(FolderTests):
         self.stage(*self.NAMES)
         output = self.root / "out"
         package = output / "Package.swift"
-        for path in (package, output):
+        stamp = output / "cache/patch.stamp"
+        for path in (package, output, stamp):
             os.utime(path, (1, 1))
         self.stage(*self.NAMES)
         self.assertEqual(package.stat().st_mtime, 1)
         self.assertEqual(output.stat().st_mtime, 1)
+        self.assertEqual(stamp.stat().st_mtime, 1)
         with patch.object(stage, "SERVICES", self.root / "other"):
             self.stage(*self.NAMES)
             self.assertEqual(package.read_bytes(), stage.manifest().encode())
@@ -633,6 +638,51 @@ class EngineTests(FolderTests):
         with self.assertRaisesRegex(SystemExit, "no staged engine"):
             self.stage(arguments=("--save",))
         self.assertFalse((self.root / "out").exists())
+
+    def test_a_stale_folder_cannot_remove_a_patch_saved_from_another_folder(self):
+        self.stage(*self.NAMES)
+        self.stage(*self.NAMES, folder="other")
+        self.put("out/Sources/TelegramCore/a.swift", CHANGED)
+        self.stage(arguments=("--save",))
+        target = self.root / "engine.patch"
+        recorded = target.read_bytes()
+        for content in (NUMBERS, CHANGED):
+            with self.subTest(content=content):
+                source = self.put("other/engine/crates/a.rs", content)
+                with self.assertRaisesRegex(SystemExit, "Back up your edits"):
+                    self.stage(arguments=("--save",), folder="other")
+                self.assertEqual(target.read_bytes(), recorded)
+                self.assertEqual(source.read_bytes(), content)
+        self.stage(*self.NAMES, folder="other")
+        self.put("other/engine/crates/a.rs", CHANGED)
+        self.stage(arguments=("--save",), folder="other")
+        self.stage(arguments=("--save",), folder="other")
+        self.stage(*self.NAMES)
+        for name in ("Sources/TelegramCore/a.swift", "engine/crates/a.rs"):
+            self.assertEqual((self.root / "out" / name).read_bytes(), CHANGED)
+
+    def test_saving_requires_the_patch_record_from_staging(self):
+        self.stage(*self.NAMES)
+        source = self.put("out/Sources/TelegramCore/a.swift", CHANGED)
+        stamp = self.root / "out/cache/patch.stamp"
+        stamp.unlink()
+        with self.assertRaisesRegex(SystemExit, "Back up your edits"):
+            self.stage(arguments=("--save",))
+        self.assertEqual(source.read_bytes(), CHANGED)
+        self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+
+    def test_saves_from_different_folders_lock_the_same_patch(self):
+        self.stage(*self.NAMES)
+        self.put("out/Sources/TelegramCore/a.swift", CHANGED)
+        shared = self.root / ".build"
+        shared.mkdir()
+        with stage.stage_lock(shared):
+            status, _, error = self.finish_stage(self.stage_process("save"))
+            self.assertNotEqual(status, 0)
+            self.assertIn("another stage.py process", error)
+            self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+        self.assertEqual(self.finish_stage(self.stage_process("save"))[0], 0)
+        self.assertIn("Sources/TelegramCore/a.swift", files.sections((self.root / "engine.patch").read_bytes()))
 
     def test_saving_refuses_incomplete_source_listings_and_preserves_the_patch(self):
         self.stage(*self.NAMES)
