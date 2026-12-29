@@ -4,7 +4,6 @@ import TelegramCore
 import SwiftSignalKit
 import PlatformServices
 import MediaPlayerCore
-import MediaDecodeXPC
 
 public protocol ChunkMediaPlayerSourceImpl: AnyObject {
     var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { get }
@@ -183,15 +182,10 @@ public final class ChunkMediaPlayerV2 {
         return isolatedDirectPlayer?.status ?? self.statusPromise.get()
     }
 
-    public var actionAtEnd: ChunkMediaPlayerActionAtEnd = .stop {
+    public var actionAtEnd: MediaPlayerActionAtEnd = .stop {
         didSet {
             guard let player = isolatedDirectPlayer else { return }
-            switch actionAtEnd {
-            case .stop: player.actionAtEnd = .stop
-            case let .loop(action): player.actionAtEnd = .loop(action)
-            case let .action(action): player.actionAtEnd = .action(action)
-            case let .loopDisablingSound(action): player.actionAtEnd = .loopDisablingSound(action)
-            }
+            player.actionAtEnd = actionAtEnd
         }
     }
 
@@ -263,7 +257,7 @@ public final class ChunkMediaPlayerV2 {
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
         case let .directFetch(resource):
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: .never())
-            let player = MediaPlayer(postbox: resource.account.postbox, userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, resourceSize: resource.size)
+            let player = MediaPlayer(engine: TelegramEngine(account: resource.account), userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, resourceSize: resource.size)
             self.isolatedDirectPlayer = player
             self.sampleSynchronizer = nil
             player.attachPlayerSurface(playerNode)

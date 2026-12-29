@@ -705,7 +705,6 @@ extension ChatCompactChrome {
         if let peer = header.verification, let rect = ink.verification {
             guard ChatLoomDrawnChrome.valid(rect) else { return false }
             row.addVerification(peer, message: message, color: verificationColor, frame: rect)
-            chrome.families.insert(.authorStatus)
         }
         if let status = header.status, let rect = ink.status {
             guard ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &row) else { return false }

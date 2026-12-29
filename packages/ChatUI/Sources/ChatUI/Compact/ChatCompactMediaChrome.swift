@@ -192,9 +192,7 @@ extension ChatCompactMediaChromeRow {
                 _ = add("ln", header.author, at: name.origin, region: .senderName)
             }
             if let peer = header.verification, let rect = ink.verification {
-                let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
-                chrome.addVerification(peer, message: message, color: color, frame: rect)
-                chrome.families.insert(.authorStatus)
+                chrome.addVerification(peer, message: message, color: ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation), frame: rect)
             }
             if let status = header.status, let rect = ink.status {
                 _ = ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &chrome)

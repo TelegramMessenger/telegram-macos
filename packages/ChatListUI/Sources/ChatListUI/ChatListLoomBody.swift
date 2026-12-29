@@ -1,7 +1,6 @@
 import Foundation
 import FoundationUtils
 import PlatformServices; import Colors
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -18,7 +17,7 @@ import LoomTelegram
 import LoomUI
 
 public struct ChatListDropTarget {
-    public enum Item { case peer(Peer), message(Message, chat: Peer) }
+    public enum Item { case peer(EngineRawPeer), message(EngineRawMessage, chat: EngineRawPeer) }
     public let item: Item, rect: NSRect, cornerRadius: CGFloat
     private final class Box { let resolve: (NSPoint) -> ChatListDropTarget?; init(_ resolve: @escaping (NSPoint) -> ChatListDropTarget?) { self.resolve = resolve } }
     private static let resolvers = NSMapTable<LoomView, AnyObject>.weakToStrongObjects()
@@ -321,7 +320,7 @@ final class ChatListLoomBody {
         screen.onEvent = { [weak self] event, args in
             guard let self, let key = args.first?.asString else { return }
             if event == "applyToChats", let ids = args.last?.asList, !context.isFrozen {
-                let peers = ids.compactMap(PeerId.init(loomArgument:))
+                let peers = ids.compactMap(EnginePeer.Id.init(loomArgument:))
                 if key == "read" { ChatListRowItem.setUnread(false, context: context, peerIds: peers) }
                 else { ChatListRowItem.move(context: context, peerIds: peers, to: key == "archive" ? .archive : .root) }
                 return
@@ -366,7 +365,7 @@ final class ChatListLoomBody {
         screen.libraries = libraries
         screen.layers = { element in
             let name = element.style.image
-            if name.hasPrefix("portrait:"), let id = Int64(name.dropFirst("portrait:".count)), let peer = avatars.peer(PeerId(id)) { return LoomMediaPlayerLayer(context: context, peer: peer) }
+            if name.hasPrefix("portrait:"), let id = Int64(name.dropFirst("portrait:".count)), let peer = avatars.peer(EnginePeer.Id(id)) { return LoomMediaPlayerLayer(context: context, peer: peer) }
             if name.hasPrefix(ChatListLoomRows.archiveLottiePrefix) { return ArchiveAvatarLayer(name: name) }
             if name.hasPrefix(TopicIconLayer.prefix) { return TopicIconLayer(context: context) }
             if nativeEmoji, name.hasPrefix(LoomEmojiStatusLayer.prefix) { return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context) }

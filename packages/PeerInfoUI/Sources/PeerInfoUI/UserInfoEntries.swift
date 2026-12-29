@@ -208,18 +208,11 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let context = self.context
         if let username = peer?.addressName {
             let botFather = peerInfoWork(resolveUsername(username: "botfather", context: context), work: PeerInfoWork.current, window: context.window)
-            _ = botFather.start(next: { [weak self] peer in
-                if let peer = peer {
-                    let payload = payload != nil ? "-\(payload!)" : ""
-                    let initialAction: ChatInitialAction?
-                    if action {
-                        initialAction = .start(parameter: username + payload, behavior: .automatic)
-                    } else {
-                        initialAction = nil
-                    }
-                    if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64())), "additional": .bool(true)], native: ["action": initialAction as Any]) as? LoomScreenController) {
-                        self?.pushViewController(chat)
-                    }
+            _ = botFather.start(next: { [weak self, notice] peer in
+                guard let peer else { return notice("errorAlert", []) }
+                let initialAction: ChatInitialAction? = action ? .start(parameter: username + (payload.map { "-" + $0 } ?? ""), behavior: .automatic) : nil
+                if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64())), "additional": .bool(true)], native: ["action": initialAction as Any]) as? LoomScreenController) {
+                    self?.pushViewController(chat)
                 }
             })
         }

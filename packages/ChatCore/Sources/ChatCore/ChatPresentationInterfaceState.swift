@@ -329,7 +329,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var botMenu: BotMenu?
         public var attachItems: [AttachMenuBot] = []
         public var savedMessageTags: SavedMessageTagsValue?
-        public var displaySavedChatsAsTopics = false
         public var playedMessageEffects: [EngineMessage.Id] = []
         public var connectedBot: ChatBotManagerData?
         public var shortcuts: ShortcutMessageList?
@@ -348,7 +347,7 @@ public final class ChatPresentationInterfaceState: Equatable {
                   lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.hasPendingSend == rhs.hasPendingSend, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
                   lhs.messageSecretTimeout == rhs.messageSecretTimeout, lhs.allowedReactions == rhs.allowedReactions, lhs.sendAsPeers == rhs.sendAsPeers,
                   lhs.currentSendAsPeerId == rhs.currentSendAsPeerId, lhs.inviteRequestsPending == rhs.inviteRequestsPending, lhs.botMenu == rhs.botMenu,
-                  lhs.savedMessageTags == rhs.savedMessageTags, lhs.displaySavedChatsAsTopics == rhs.displaySavedChatsAsTopics,
+                  lhs.savedMessageTags == rhs.savedMessageTags,
                   lhs.playedMessageEffects == rhs.playedMessageEffects, lhs.connectedBot == rhs.connectedBot, lhs.shortcuts == rhs.shortcuts,
                   lhs.adMessage == rhs.adMessage, lhs.discussionGroupId == rhs.discussionGroupId, lhs.peerStatus == rhs.peerStatus, lhs.starsState == rhs.starsState,
                   lhs.monoforumState == rhs.monoforumState, lhs.monoforumTopics == rhs.monoforumTopics, lhs.removePaidMessageFeeData == rhs.removePaidMessageFeeData
@@ -394,7 +393,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var botMenu: BotMenu? { header.botMenu }
     public var attachItems: [AttachMenuBot] { header.attachItems }
     public var savedMessageTags: SavedMessageTagsValue? { header.savedMessageTags }
-    public var displaySavedChatsAsTopics: Bool { header.displaySavedChatsAsTopics }
     public var playedMessageEffects: [EngineMessage.Id] { header.playedMessageEffects }
     public var connectedBot: ChatBotManagerData? { header.connectedBot }
     public var shortcuts: ShortcutMessageList? { header.shortcuts }
@@ -430,7 +428,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var hidePinnedMessage: Bool = false
     public private(set) var tempPinnedMaxId: EngineMessage.Id?
     public private(set) var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
-    public private(set) var acknowledgedPaidMessage: Bool = false
     public private(set) var alwaysPaidMessage: Bool = false
     public private(set) var _sendPaidMessageStars: StarsAmount?
     public private(set) var freezeAccount: Int32 = 0
@@ -839,7 +836,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         hidePinnedMessage = state.hidePinnedMessage
         tempPinnedMaxId = state.tempPinnedMaxId
         inviteRequestsPendingPeers = state.inviteRequestsPendingPeers
-        acknowledgedPaidMessage = state.acknowledgedPaidMessage
         alwaysPaidMessage = state.alwaysPaidMessage
         _sendPaidMessageStars = state._sendPaidMessageStars
         freezeAccount = state.freezeAccount
@@ -887,7 +883,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.historyCount == rhs.historyCount,
             lhs.selectionState == rhs.selectionState, lhs.canSendSelectionNow == rhs.canSendSelectionNow,
             lhs.isEmojiSection == rhs.isEmojiSection,
-            lhs.acknowledgedPaidMessage == rhs.acknowledgedPaidMessage,
             lhs.alwaysPaidMessage == rhs.alwaysPaidMessage,
             lhs._sendPaidMessageStars == rhs._sendPaidMessageStars,
             lhs.sendPaidMessageStars == rhs.sendPaidMessageStars,
@@ -1028,10 +1023,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     
     public func withUpdatedContentSettings(_ contentSettings: ContentSettings?) -> ChatPresentationInterfaceState {
         return updating { $0.contentSettings = contentSettings }
-    }
-    
-    public func withUpdatedAcknowledgedPaidMessage(_ acknowledgedPaidMessage: Bool) -> ChatPresentationInterfaceState {
-        return updating { $0.acknowledgedPaidMessage = acknowledgedPaidMessage }
     }
     
     public func withUpdatedAlwaysPaidMessage(_ alwaysPaidMessage: Bool) -> ChatPresentationInterfaceState {

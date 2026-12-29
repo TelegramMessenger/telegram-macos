@@ -13,6 +13,7 @@ SCRIPTS = (
     "tools/loom/fuzz.sh",
     "tools/loom-telegram-gen/run",
     "tools/loom-telegram-gen/test",
+    "rust/app/build.sh",
     "core-xprojects/speech-native/speech-native/build.sh",
     "core-xprojects/wallet-engine/wallet-engine/build.sh",
     "core-xprojects/mtproto-engine/mtproto-engine/build.sh",

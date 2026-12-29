@@ -1160,7 +1160,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     func applyTransition(_ step: ChatHistoryStep) {
-        let transition = step.transition, initialData = step.initialData, isLoading = step.isLoading, processedView = step.view, openingPosition = step.opening
+        let transition = step.transition, initialData = step.applied.frame.answer.initialData, isLoading = step.applied.isLoading, processedView = step.view, openingPosition = step.opening
         #if DEBUG
         if ChatHistoryTrace.enabled {
             ChatHistoryTrace.log("ui.apply state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) loading=\(isLoading) opening=\(openingPosition.map { "\($0)" } ?? "-") window=\(genericView.window != nil) rows=\(genericView.history.count) inserted=\(transition.inserted.prefix(4).map { "\($0.1.stableId)" }) deleted=\(transition.deleted.prefix(4))")
@@ -1212,10 +1212,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         let retiredHistoryView = self.historyView
         self.historyView = processedView
-        if let retiredHistoryView, retiredHistoryView !== processedView {
+        let sameView = retiredHistoryView === processedView
+        if let retiredHistoryView, !sameView {
             chatRetiredHistoryQueue.async { withExtendedLifetime(retiredHistoryView) {} }
         }
         self.genericView.history.notifyScrollHandlers()
+        if case .remainder? = openingPosition, sameView, wasEmpty == genericView.history.isEmpty, !mode.isThreadMode { return }
 
         let originalView = processedView.originalView
         let presented = chatInteraction.presentation

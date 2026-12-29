@@ -307,6 +307,7 @@ BrowserFrame(framed: data.framed == true) {
                     VStack(spacing: 10, alignment: .center) {
                         Media("lottie:duck_webapp_error").frame(width: 150, height: 150).accessibility(role: "none")
                         Label(text: l10n(!data.blocksPages ? "WebBrowser.Error" : current.origin.kind == "tonsite" ? "Lockdown.Blocked.Links" : "Lockdown.Blocked.MiniApps"), role: .rowValue).markdown("medium").textAlign(.center).padding(h: infoInset).fillWidth()
+                        if !data.blocksPages { TextButton(title: l10n("WebApp.Reload")).id("reload").onTap { emit("reload") } }
                     }.offset(y: -30).id("error")
                 } else {
                     if current.pageReady {

@@ -77,12 +77,15 @@ final class QRCodeEncoderTests: XCTestCase {
             (.high, [21, 29, 45, 41, 45, 21, 25, 21, 33, 37, 41, 37, 49, 53, 45, 53, 61, 49, 61, 65, 57, 69, 65, 57, 77, 65, 61, 81, 65, 65, 85, 65, 69, 89, 65, 73, 93, 65, 77, 97, 65, 81, 97, 65, 81, 105, 65], 0x321aa0cfb087fa86),
         ]
         XCTAssertEqual(checked.map(\.0), QRCodeEncoder.Correction.allCases)
-        for (correction, sizes, digest) in checked {
+        for (correction, sizes, expected) in checked {
             let codes = try samples.map { try XCTUnwrap(QRCodeEncoder($0, correction: correction)) }
             XCTAssertEqual(codes.map(\.size), sizes, "\(correction)")
-            let modules = codes.lazy.flatMap { code in (0 ..< code.size * code.size).lazy.map { code[$0 % code.size, $0 / code.size] } }
-            XCTAssertEqual(modules.reduce(14_695_981_039_346_656_037) { ($0 ^ ($1 ? 1 : 0)) &* 1_099_511_628_211 }, digest, "\(correction)")
+            XCTAssertEqual(digest(codes), expected, "\(correction)")
         }
+    }
+
+    private func digest(_ codes: [QRCodeEncoder]) -> UInt64 {
+        codes.lazy.flatMap { code in (0 ..< code.size * code.size).lazy.map { code[$0 % code.size, $0 / code.size] } }.reduce(14_695_981_039_346_656_037) { ($0 ^ ($1 ? 1 : 0)) &* 1_099_511_628_211 }
     }
 
     private func mixedText(_ length: Int) -> String {
@@ -106,11 +109,7 @@ final class QRCodeEncoderTests: XCTestCase {
             for (index, correction) in QRCodeEncoder.Correction.allCases.enumerated() {
                 let code = try XCTUnwrap(QRCodeEncoder(text, correction: correction))
                 XCTAssertEqual(code.size, sizes[index], "\(length) \(correction)")
-                var digest: UInt64 = 14_695_981_039_346_656_037
-                for y in 0 ..< code.size {
-                    for x in 0 ..< code.size { digest = (digest ^ (code[x, y] ? 1 : 0)) &* 1_099_511_628_211 }
-                }
-                XCTAssertEqual(digest, digests[index], "\(length) \(correction)")
+                XCTAssertEqual(digest([code]), digests[index], "\(length) \(correction)")
             }
         }
     }

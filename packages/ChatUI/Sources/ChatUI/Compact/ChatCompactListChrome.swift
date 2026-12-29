@@ -34,10 +34,10 @@ extension ChatCompactChrome {
         let channel: Channel?
         let showsAvatar: Bool
         let avatarColumn: Bool
-        let author: ChatTextSpans?
-        let badge: ChatHostSelectableText?
-        let badgeBox: PlatformColor?
-        let status: ChatCompactChrome.Header.Status?
+        var author: ChatTextSpans?
+        var badge: ChatHostSelectableText?
+        var badgeBox: PlatformColor?
+        var status: ChatCompactChrome.Header.Status?
         let storyAvatar: Bool
         let incoming: Bool
         var forward: ChatCompactForward.Source?
@@ -146,23 +146,10 @@ extension ChatCompactChrome {
                         badgeBox = badge == nil || rankType == .none ? nil : color
                     } else if ChatHistoryRowActions.authorIsChannel(message: message, account: context.account) {
                         badge = line(ChatTextSpans(" " + L.chat.channelBadge, color: gray, font: .normal(.short)), interactions: TextViewInteractions())
-                        badgeBox = nil
-                    } else {
-                        badge = nil
-                        badgeBox = nil
                     }
-                } else {
-                    author = nil
-                    badge = nil
-                    badgeBox = nil
-                    status = nil
                 }
             case .Short:
                 showsAvatar = false
-                author = nil
-                badge = nil
-                badgeBox = nil
-                status = nil
             }
         }
 

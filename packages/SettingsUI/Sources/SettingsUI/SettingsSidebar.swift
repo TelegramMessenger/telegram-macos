@@ -139,6 +139,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         case .openSectionScreen(let id): if let id { presentScreen(id, state: id == "settings.general" ? ["tabsHidden": .bool(LoomSkinHost.split?["navigationTabHeight"]?.asInt == 0)] : [:]) }
         case .searchSettings(let focused, _, _): search(focused: focused)
         case .settingsResponder: updateSearchKeyboard()
+        case .clearRecentSettings: context.engine.clearRecentSettingsSearchItems()
         default: break
         }
     }
@@ -616,7 +617,7 @@ private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomSlotLayer
 
     init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, visibleAncestorID: String) {
         playbackVisibleAncestorID = visibleAncestorID
-        player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
+        player = MediaPlayer(engine: context.engine, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
         player.actionAtEnd = .loop(nil)
         player.attachPlayerSurface(surface)
         if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }

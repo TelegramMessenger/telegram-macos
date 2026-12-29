@@ -43,6 +43,7 @@ on change(slot) {
 }
 
 on toggleMember(id) {
+    if saving { return }
     let index = findIndex(members, member => member == id)
     if index >= 0 {
         members.remove(at: index)
@@ -127,4 +128,4 @@ FormPage(sections: [
             Footer(text: loadError ?? (count(agents) == 0 ? l10n("AIAssistant.GroupController.FirstAgentInfo") : l10n("AIAssistant.GroupController.GroupMembersLimit_other", maximum))).markdown(false)
         }
     }
-}
+}.busy(saving)

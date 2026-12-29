@@ -66,6 +66,16 @@ test "the sound row names the saved tone inherited from this device" {
     expect(element("sound").text == "Sound Default (Night)")
 }
 
+test "a removed exception stays removed after choosing a mute date" {
+    set(settings: [...settings, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "muteUntil": 0, "mute": "unmuted", "tone": "default", "previews": "default"]]])
+    handle("menu", args: ["101"])
+    handle("exceptionMenu", args: ["muteUntil"])
+    expectCall("ui.pickDate", count: 1)
+    set(settings: [...settings, "exceptions": []])
+    handle("muteUntil", args: [1900000000])
+    expectCall("notifications.muteExceptionUntil", count: 0)
+}
+
 test "Delete All excludes exceptions received after the question opened" {
     set(settings: [...settings, "category": "privateChats", "loaded": false, "exceptions": [
         ["id": "1", "kind": "user", "title": "Ada", "mute": "default", "tone": "default", "previews": "hide"]]])

@@ -530,7 +530,7 @@ private func localAgentRecognizeText(_ context: AccountContext, messageId: Engin
         }
         return (loaded |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))) |> mapToSignal { data -> Signal<LocalAgentRecognition?, NoError> in
             guard let imageData = data.read(), let source = remoteImageSourceCreateWithData(imageData), let cgImage = remoteImageSourceCreateImageAtIndex(source, 0, nil) else { return .single(nil) }
-            let recognized: Signal<TextRecognizing.Result?, NoError> = (TextRecognizing.recognize(cgImage, postbox: context.account.postbox, stableId: image.imageId, failsWhenUnavailable: true) |> map(Optional.init)) |> `catch` { _ in .single(nil) }
+            let recognized: Signal<TextRecognizing.Result?, NoError> = (TextRecognizing.recognize(cgImage, engine: context.engine, stableId: image.imageId, failsWhenUnavailable: true) |> map(Optional.init)) |> `catch` { _ in .single(nil) }
             return recognized |> mapToSignal { result -> Signal<LocalAgentRecognition?, NoError> in
                 guard let result else { return .single(nil) }
                 if case let .finish(_, text, barcodes) = result {

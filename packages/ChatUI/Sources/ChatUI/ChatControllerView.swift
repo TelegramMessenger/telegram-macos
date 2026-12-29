@@ -28,7 +28,9 @@ extension ChatControllerView {
     }
 
     func updateScroller(atEnd: Bool?) {
-        screenHost.update("scroll", .double(history.documentOffset.y), atEnd.map(Value.bool) ?? .null, .bool(history.isEmpty),
+        let sent = atEnd != nil && atEnd != scrollerAtEnd ? atEnd : nil
+        if let atEnd { scrollerAtEnd = atEnd }
+        screenHost.update("scroll", .double(history.documentOffset.y), sent.map(Value.bool) ?? .null, .bool(history.isEmpty),
                           .bool(Platform.current.input.pressedMouseButtons & 1 != 0))
     }
 
@@ -209,7 +211,7 @@ public final class ChatControllerView: ChatInputDelegate {
     var currentHeaderInset: CGFloat = 0
 
     var navigationOverflow: CGFloat = 0
-    private var holdsLayout = false, placed: (facts: [Value], screen: LoomRecord)?
+    private var holdsLayout = false, placed: (facts: [Value], screen: LoomRecord)?, scrollerAtEnd: Bool?
 
     func updateNavigationOverflow(_ overflow: CGFloat, _ motion: Value) {
         guard navigationOverflow != overflow else { return }
@@ -224,7 +226,7 @@ public final class ChatControllerView: ChatInputDelegate {
         updateLayout()
     }
 
-    private var isPlaced: Bool {
+    var isPlaced: Bool {
         guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts) else { return false }
         return plan.keys.allSatisfy { plan[$0] == placed.screen[$0] }
     }

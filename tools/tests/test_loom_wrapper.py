@@ -228,24 +228,41 @@ fi
                     check_cached()
 
     def test_only_standalone_rust_test_edits_reuse_the_cli(self):
-        with tempfile.TemporaryDirectory() as folder:
+        self.check_standalone("tests/request.rs")
+
+    def test_only_standalone_rust_example_edits_reuse_the_cli(self):
+        self.check_standalone("examples/compare.rs", "x86_64-unknown-linux-gnu")
+
+    def check_standalone(self, relative, target=""):
+        with tempfile.TemporaryDirectory(prefix="Cargo workspace ") as folder:
             root, path = self.prepare_wrapper(folder)
-            test = root / "rust/widget-wire/tests/request.rs"
+            test = root / "rust/widget-wire" / relative
+            nested = test.parent / "common/mod.rs"
             source = root / "rust/app/src/lib.rs"
-            deps = root / "rust/target/release/libtelegram_rust.d"
-            for file in (test, source, deps):
+            deps = root / "rust/target" / target / "release/libtelegram_rust.d"
+            for file in (test, nested, source, deps):
                 file.parent.mkdir(parents=True, exist_ok=True)
             (root / "rust/.gitignore").write_text("/target/\n")
             source.write_text("first")
             test.write_text("first")
-            deps.write_text(f"bridge: {source}\n")
-            subprocess.run(["git", "add", "--", test, source], cwd=root, check=True)
+            nested.write_text("first")
+            source_path = str(source).replace(" ", "\\ ")
+            test_path = str(test).replace(" ", "\\ ")
+            deps.write_text(f"bridge: {source_path}\n")
+            subprocess.run(["git", "add", "--", test, nested, source], cwd=root, check=True)
 
             def cached(expected):
                 result = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
                 self.assertEqual(result.returncode, expected, result.stderr)
 
             self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            added = test.with_name("new.rs")
+            added.write_text("new")
+            cached(3)
+            added.unlink()
+            nested.write_text("second")
+            cached(3)
+            nested.write_text("first")
             test.write_text("second")
             cached(0)
             subprocess.run(["git", "add", "--", test], cwd=root, check=True)
@@ -256,13 +273,15 @@ fi
             cached(3)
             test.unlink()
             test.write_text("second")
-            source.write_text('include!("../../widget-wire/tests/request.rs");')
+            source.write_text(f'include!("../../widget-wire/{relative}");')
             cached(3)
-            deps.write_text(f"bridge: {source} {test}\n")
-            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
-            cached(0)
-            test.write_text("third")
-            cached(3)
+            for extra, change in (("", "third"), ("other: foo\n", "fourth")):
+                with self.subTest(extra=extra):
+                    deps.write_text(f"bridge: {source_path} {test_path}\n{extra}")
+                    self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+                    cached(0)
+                    test.write_text(change)
+                    cached(3)
 
     def test_invalidates_cache_after_edits_and_deletions(self):
         names = ("Words.swift", "Space File.swift", "Слово.swift",

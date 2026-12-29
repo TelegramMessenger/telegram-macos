@@ -11,15 +11,21 @@ final class ExternalLinkTargetTests: XCTestCase {
             ("ftp://example.org/file", "ftp://example.org/file"),
             ("https:/example.org/path", "https:/example.org/path"),
             ("https:example.org/path", "https:example.org/path"),
+            ("HTTPS:/example.org/path", "HTTPS:/example.org/path"),
+            ("HTTPS:example.org/path", "HTTPS:example.org/path"),
+            ("HTTP:example.org/path", "HTTP:example.org/path"),
+            ("FTP:example.org/file", "FTP:example.org/file"),
             ("chat://example.org/path", "chat://example.org/path"),
             ("elevenchars://example.org/path", "elevenchars://example.org/path"), ("mytonwallet-tc://?v=2&id=1", "mytonwallet-tc://?v=2&id=1"), ("example.org/?next=https://a.org", "http://example.org/?next=https://a.org"), ("a://b/🎵🎵🎵", "a://b/%F0%9F%8E%B5%F0%9F%8E%B5%F0%9F%8E%B5"),
             ("alice@example.org", "mailto:alice@example.org"),
             ("mailto:alice@example.org", "mailto:alice@example.org"),
+            ("MAILTO:alice@example.org", "MAILTO:alice@example.org"),
         ]
         for (input, expected) in cases {
             let target = try XCTUnwrap(ExternalLinkTarget(input, isEmail: { $0 == "alice@example.org" }))
             XCTAssertEqual(target.url.absoluteString, expected, input)
         }
+        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget("MAILTO:alice@example.org", isEmail: { _ in true })).url.absoluteString, "MAILTO:alice@example.org")
         XCTAssertNil(ExternalLinkTarget("http://[invalid", isEmail: { _ in false }))
     }
 

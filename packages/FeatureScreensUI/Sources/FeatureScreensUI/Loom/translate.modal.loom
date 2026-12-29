@@ -223,7 +223,7 @@ state revision = 0
 state restoredTone = false
 state restoredStyle = nil
 state lastSaved = nil
-state previousAlwaysUse = false
+state previousPreference = nil
 
 func selection() = data.mode == "fix" ? "" :
     data.mode == "translate" ? (restoredTone ? "restored" : data.toneId == "neutral" ? "" : data.toneId) :
@@ -235,7 +235,7 @@ func preference() = !data.alwaysUse || !alwaysUseHasSettings() ? nil :
 func persist() {
     let current = preference()
     if data.hasAlwaysUse && current != lastSaved && (current != nil || !data.alwaysUse) {
-        previousAlwaysUse = lastSaved != nil
+        previousPreference = lastSaved
         lastSaved = current
         let settings = current ?? ["", "", "", false]
         translate.save(settings[0], settings[1], settings[2], settings[3])
@@ -457,7 +457,7 @@ on submit(id) {
 on promptChanged() {
     if trim(customPrompt) != data.customPrompt {
         data["customPrompt"] = trim(customPrompt)
-        request()
+        if data.mode == "style" && data.styleId == "prompt" { request() }
     }
 }
 
@@ -471,8 +471,8 @@ on toggle(id) {
 }
 
 on alwaysUseFailed() {
-    data["alwaysUse"] = previousAlwaysUse
-    lastSaved = preference()
+    data["alwaysUse"] = previousPreference != nil
+    lastSaved = previousPreference
     ui.info(l10n("UnknownError"))
 }
 

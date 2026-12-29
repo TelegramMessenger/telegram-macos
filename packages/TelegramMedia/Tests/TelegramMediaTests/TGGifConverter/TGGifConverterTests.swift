@@ -1,7 +1,6 @@
 import AppKit
 import AVFoundation
 import ImageIO
-import PlatformMac
 import PlatformServices
 import XCTest
 @testable import ImageDecodeXPC

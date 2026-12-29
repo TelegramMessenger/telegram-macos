@@ -36,6 +36,21 @@ test "the saved source starts selected, a vanished one falls back to the first a
     expect(selection == ["id": "desktop:1", "kind": "screen", "available": false])
 }
 
+test "a chosen window that leaves the list for a moment is not replaced with the whole screen" {
+    set(defaults: ["screen": nil])
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "Screen 1"]], "windows": [["id": "desktop:7", "title": "Notes"]], "cameraAccess": true, "sharingAccess": true]])
+    expect(selection.id == "desktop:1")
+    tap("desktop:7")
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "Screen 1"]], "windows": [], "cameraAccess": true, "sharingAccess": true]])
+    expect(selection == nil && element("share").disabled)
+    handle("button", args: ["share"])
+    expectCall("ui.done", count: 0)
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "Screen 1"]], "windows": [["id": "desktop:7", "title": "Notes"]], "cameraAccess": true, "sharingAccess": true]])
+    expect(selection.id == "desktop:7" && !element("share").disabled)
+    tap("share")
+    expectCall("ui.done", args: [["id": "desktop:7", "microphone": false]], count: 1)
+}
+
 test "the last change of the microphone wins, in the window or in the call" {
     set(defaults: ["screen": nil])
     handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "A"]], "windows": [], "cameraAccess": true, "sharingAccess": true]])

@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 package enum ChatListSyntheticPreview {
@@ -6,22 +5,16 @@ package enum ChatListSyntheticPreview {
         guard unread > 0 else {
             return nil
         }
-        return EnginePeerReadCounters(
-            state: CombinedPeerReadState(states: [(
-                Namespaces.Message.Cloud,
-                .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 0, count: Int32(unread), markedUnread: false)
-            )]),
-            isMuted: false
-        )
+        return EnginePeerReadCounters(incomingReadId: 0, outgoingReadId: 0, count: Int32(unread), markedUnread: false)
     }
 
-    package static func message(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32) -> Message {
-        var peers = SimpleDictionary<PeerId, Peer>()
+    package static func message(peer: EngineRawPeer, text: String, id: Int32 = 1, timestamp: Int32) -> EngineRawMessage {
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[peer.id] = peer
-        return Message(
+        return EngineRawMessage(
             stableId: UInt32(bitPattern: id),
             stableVersion: 0,
-            id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Local, id: id),
+            id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Local, id: id),
             globallyUniqueId: nil,
             groupingKey: nil,
             groupInfo: nil,
@@ -38,7 +31,7 @@ package enum ChatListSyntheticPreview {
             attributes: [],
             media: [],
             peers: peers,
-            associatedMessages: SimpleDictionary(),
+            associatedMessages: EngineSimpleDictionary(),
             associatedMessageIds: [],
             associatedMedia: [:],
             associatedThreadInfo: nil,
@@ -46,7 +39,7 @@ package enum ChatListSyntheticPreview {
         )
     }
 
-    package static func messages(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32, allowEmpty: Bool = false) -> [EngineMessage] {
+    package static func messages(peer: EngineRawPeer, text: String, id: Int32 = 1, timestamp: Int32, allowEmpty: Bool = false) -> [EngineMessage] {
         guard allowEmpty || !text.isEmpty else {
             return []
         }

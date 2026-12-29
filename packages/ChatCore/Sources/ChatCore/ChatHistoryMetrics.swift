@@ -6,21 +6,13 @@ import SwiftSignalKit
 import TelegramTheme
 
 public struct ChatHistoryMetrics: Equatable {
-    public let historyInset, rowTopOffset, rowTightTop: CGFloat
+    public let historyInset, rowTopOffset: CGFloat
     public let bubblePadding, bubbleMaxWidth: CGFloat
     public let avatarColumn: CGFloat
     public let historyWideWidth, historyColumn: CGFloat
     let adminBadgeInset, adminBadgeTrailingInset: CGFloat
     public let plainAdminBadgeGap: CGFloat
     public let plainAdminBadgeStatusOverlap: CGFloat
-    public let centeredThreadTailInset: CGFloat
-    let timestampBottomInset: CGFloat
-    let timestampBareOverlayInset: CGFloat
-    let timestampOverlayTrailingOffset: CGFloat
-    let timestampOverlayBottomOffset: CGFloat
-    let timestampOverlayMinimumX: CGFloat
-    let timestampTranscriptionGap: CGFloat
-    let timestampIncomingVideoTrailingInset: CGFloat
     public let forwardHeaderAccent: CGFloat
     public let reactionFileTint: CGFloat
     public let bubbleGap, bubbleGroupGap: CGFloat
@@ -64,8 +56,6 @@ public struct ChatHistoryMetrics: Equatable {
     public let topicChevronRise: CGFloat
     public let topicLineHeight: CGFloat
     let unreadRowHeight: CGFloat
-    public let unreadHorizontalInset: CGFloat
-    public let unreadVerticalInset: CGFloat
     public let emptyPeerTextMaximumWidth: CGFloat
     public let emptyPeerTextWidthInset: CGFloat
     public let emptyPeerCardPadding: CGFloat
@@ -137,7 +127,6 @@ public struct ChatHistoryMetrics: Equatable {
         mediaCornerInset = try measure("mediaCornerInset")
         historyInset = try measure("historyInset")
         rowTopOffset = try measure("rowTopOffset")
-        rowTightTop = try measure("rowTightTop")
         bubblePadding = try measure("bubblePadding")
         bubbleMaxWidth = try measure("bubbleMaxWidth")
         avatarColumn = try measure("avatarColumn")
@@ -147,14 +136,6 @@ public struct ChatHistoryMetrics: Equatable {
         adminBadgeTrailingInset = try measure("adminBadgeTrailingInset")
         plainAdminBadgeGap = try measure("plainAdminBadgeGap")
         plainAdminBadgeStatusOverlap = try measure("plainAdminBadgeStatusOverlap")
-        centeredThreadTailInset = try measure("centeredThreadTailInset")
-        timestampBottomInset = try measure("timestampBottomInset")
-        timestampBareOverlayInset = try measure("timestampBareOverlayInset")
-        timestampOverlayTrailingOffset = try measure("timestampOverlayTrailingOffset")
-        timestampOverlayBottomOffset = try measure("timestampOverlayBottomOffset")
-        timestampOverlayMinimumX = try measure("timestampOverlayMinimumX")
-        timestampTranscriptionGap = try measure("timestampTranscriptionGap")
-        timestampIncomingVideoTrailingInset = try measure("timestampIncomingVideoTrailingInset")
         forwardHeaderAccent = try measure("forwardHeaderAccent")
         reactionFileTint = try measure("reactionFileTint")
         bubbleGap = try measure("bubbleGap")
@@ -202,8 +183,6 @@ public struct ChatHistoryMetrics: Equatable {
         topicChevronRise = try measure("topicChevronRise")
         topicLineHeight = try measure("topicLineHeight")
         unreadRowHeight = try measure("unreadRowHeight")
-        unreadHorizontalInset = try measure("unreadHorizontalInset")
-        unreadVerticalInset = try measure("unreadVerticalInset")
         emptyPeerTextMaximumWidth = try measure("emptyPeerTextMaximumWidth")
         emptyPeerTextWidthInset = try measure("emptyPeerTextWidthInset")
         emptyPeerCardPadding = try measure("emptyPeerCardPadding")

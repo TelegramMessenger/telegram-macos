@@ -114,9 +114,4 @@ struct ChatCompactContactCard {
         CGSize(width: max(max(name.layoutSize.width, phone?.layoutSize.width ?? 0) + 50 + 20, actionWidth),
                height: 8 + 40 + (actionText != nil ? 40 : 8))
     }
-
-    func drawn(context: any AccountContextProtocol, scale _: CGFloat) -> ChatLoomDrawnContact.Card {
-        ChatLoomDrawnContact.Card(peer: peer, message: message, color: color, name: name, phone: phone, actionText: actionText,
-                                  hasPeerId: contact.peerId != nil, context: context)
-    }
 }

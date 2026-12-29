@@ -38,6 +38,7 @@ public struct ChatServiceContent {
     public internal(set) var suggestPostHeader: ChatServicePayloads.SuggestpostHeader?
     public internal(set) var setThemeData: ChatServicePayloads.SetThemeData?
     public internal(set) var communityChangedData: ChatServicePayloads.CommunityChangedData?
+    public internal(set) var sharingRequest: Bool?
 
     public static func make(message: Message, media: TelegramMediaAction, interaction: ChatInteraction, context: any AccountContextProtocol, entry: ChatHistoryEntry, theme: TelegramPresentationTheme, text: ChatTextComposer) -> Self? {
         guard let peer = coreMessageMainPeer(message) else { return nil }

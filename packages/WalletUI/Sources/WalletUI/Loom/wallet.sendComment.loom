@@ -19,14 +19,16 @@ state comment = ""
 state openedComment = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state isPublic = false
+state openedPublic = false
 state headerTitle = "Wallet.SendController.AddComment"
 state button = ["title": "Wallet.SendController.Add", "enabled": true]
 
-func hasDraft() = openedComment != nil && comment != openedComment
+func hasDraft() = openedComment != nil && (comment != openedComment || (comment != "" && isPublic != openedPublic))
 
 on appear() {
     if openedComment != nil { return }
     openedComment = comment
+    openedPublic = isPublic
     if comment != "" {
         headerTitle = "Wallet.SendController.EditComment"
         button = ["title": "Wallet.SendController.Save", "enabled": true]
@@ -51,6 +53,7 @@ on toggle(id) {
 
 on primary() {
     openedComment = comment
+    openedPublic = isPublic
     ui.done(["comment": trim(comment), "isPublic": isPublic])
 }
 

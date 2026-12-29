@@ -108,10 +108,9 @@ extension ChatController {
 
         chatInteraction.openBank = { card in
             _ = withLoomSpinner(context.engine.payments.getBankCardInfo(cardNumber: card), progress: LoomSpinnerBinding.current, window: context.window).start(next: { info in
-                if let info = info {
-                    LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(info.title)]), "values": .list(info.urls.map { .record(["title": .string($0.title)]) })]) {
-                        if let i = $0.asInt, info.urls.indices.contains(i) { LinkHooks.openExternalLink(info.urls[i].url, false) }
-                    }
+                guard let info else { return LoomAppUI.info(L.unscoped.unknownError, for: context.window) }
+                LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(info.title)]), "values": .list(info.urls.map { .record(["title": .string($0.title)]) })]) {
+                    if let i = $0.asInt, info.urls.indices.contains(i) { LinkHooks.openExternalLink(info.urls[i].url, false) }
                 }
             })
         }

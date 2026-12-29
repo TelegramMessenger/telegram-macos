@@ -75,6 +75,24 @@ test "Return does not start editing while the Edit button is hidden" {
     expectCall("channelAdmins.open", args: ["10", "3"], count: 1)
 }
 
+test "basic group edit follows the owner and the removable administrators" {
+    set(data: ["kind": nil, "admins": []])
+    expect(!element("2").exists)
+    set(data: mergeRecord(state("data"), ["kind": "group", "broadcast": false, "creator": false, "canAdd": true, "accountId": "1", "admins": [["id": "1", "title": "Alice", "isOwner": true], ["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1"]]]))
+    expect(element("2").exists)
+    expect(!state("bar").hidden)
+    handle("done")
+    expect(state("editing") == true && state("bar").title == "Navigation.Done")
+
+    set(data: mergeRecord(state("data"), ["accountId": "3", "canAdd": false]))
+    handle("change", args: ["data"])
+    expect(state("bar").hidden && !state("editing"))
+
+    set(data: mergeRecord(state("data"), ["accountId": "1", "canAdd": true, "admins": [["id": "1", "title": "Alice", "isOwner": true]]]))
+    handle("change", args: ["data"])
+    expect(state("bar").hidden && !state("editing"))
+}
+
 test "an owner without other administrators is not offered Edit" {
     set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canDelete": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "1", "title": "Alice", "isOwner": true, "promotedById": nil, "promotedBy": nil]]])
     handle("change", args: ["data"])

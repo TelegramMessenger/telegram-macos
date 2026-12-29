@@ -5,6 +5,7 @@ package struct StoryCollageFraming: Codable, Equatable {
     package var zoom: CGFloat, offset: CGPoint
 
     package init(zoom: CGFloat = 1, offset: CGPoint = .zero) { (self.zoom, self.offset) = (zoom, offset) }
+    package var values: [Value] { [.double(zoom), .double(offset.x), .double(offset.y)] }
 
     package func constrained(imageSize: CGSize, in viewport: CGSize) -> Self {
         guard imageSize.width > 0, imageSize.height > 0, viewport.width > 0, viewport.height > 0 else { return .init() }
@@ -60,9 +61,9 @@ package struct StoryPhotoCollage {
         }
     }
 
-    package func guides(filled: Int, trim: Int?, dragTarget: Int?) -> Value {
+    package func guides(filled: Int, trim: Int?, dragTarget: Int?, framing: StoryCollageFraming? = nil) -> Value {
         .record(["rows": .list(rows.map { .int($0) }), "count": .int(filled),
-                 "trim": trim.map { .int($0) } ?? .null, "dragTarget": dragTarget.map { .int($0) } ?? .null])
+                 "trim": trim.map { .int($0) } ?? .null, "dragTarget": dragTarget.map { .int($0) } ?? .null, "framing": framing.map { .list($0.values) } ?? .null])
     }
 
     package static func state(filling collage: Self?, tiles: Int, finished: Self?) -> [String: Value] {

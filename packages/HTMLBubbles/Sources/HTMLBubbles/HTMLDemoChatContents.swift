@@ -44,6 +44,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     private weak var multiplayerState: HTMLBubbleState?
 
     private static var nextStableId: UInt32 = 3_000_000
+    private static let gameHost = "voxel-clash-production.up.railway.app"
 
     public init(chat: HTMLDemoChat, accountPeerId: EnginePeer.Id, accountName: String = "You") {
         assert(Thread.isMainThread)
@@ -209,7 +210,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
 
     public func handleGameCommand(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard multiplayerClient != nil, trimmed.hasPrefix("/") || trimmedGameLink(trimmed) != nil else { return false }
+        guard multiplayerClient != nil, trimmed.hasPrefix("/") || HTMLMultiplayerLink(trimmed, host: Self.gameHost, forceWatch: false) != nil else { return false }
         respond(to: trimmed)
         return true
     }
@@ -244,8 +245,8 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
                 return
             }
             var action: [String: Any]?
-            if trimmedGameLink(text) != nil {
-                client.openLink(text.trimmingCharacters(in: .whitespacesAndNewlines), forceWatch: false)
+            if HTMLMultiplayerLink(text, host: Self.gameHost, forceWatch: false) != nil {
+                client.openLink(text, forceWatch: false)
                 return
             }
             if parts.first == "/create" { action = ["type": "create"] }
@@ -300,11 +301,6 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
             return nil
         }
         return (row - 1) * 14 + Int(column - 97)
-    }
-
-    private func trimmedGameLink(_ text: String) -> URL? {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.host == "voxel-clash-production.up.railway.app" else { return nil }
-        return url
     }
 
     private func nextFallbackCommand() -> HTMLDemoCommand? {

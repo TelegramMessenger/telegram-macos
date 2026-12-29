@@ -42,20 +42,17 @@ package enum LoomPluginPayments {
     static let linkBytes = 256
     static let slugBytes = 128
 
-    static let webHosts: Set<String> = ["t.me", "telegram.me", "telegram.dog"]
-
     package static func slug(_ link: String) -> String? {
         guard (1...linkBytes).contains(link.utf8.count) else { return nil }
         let lowered = link.lowercased()
         if lowered.hasPrefix("tg:") {
-            guard let parts = URLComponents(string: link), parts.scheme?.lowercased() == "tg", parts.host?.lowercased() == "invoice",
-                  parts.path.isEmpty, parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
+            guard let parts = LoomPluginLinks.telegramLink(link, host: "invoice", maxBytes: linkBytes),
                   let items = parts.queryItems, items.count == 1, items[0].name == "slug", let value = items[0].value else { return nil }
             return validSlug(value) ? value : nil
         }
         let withScheme = lowered.hasPrefix("https://") ? link : (lowered.contains("://") ? nil : "https://" + link)
         guard let text = withScheme, let parts = URLComponents(string: text), parts.scheme?.lowercased() == "https",
-              let host = parts.host?.lowercased(), webHosts.contains(host),
+              let host = parts.host?.lowercased(), LoomPluginLinks.telegramWebHost(host),
               parts.user == nil, parts.password == nil, parts.port == nil, parts.query == nil, parts.fragment == nil else { return nil }
         let path = parts.percentEncodedPath
         let segments = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)

@@ -18,18 +18,18 @@ final class StoryPhotoCollageTests: XCTestCase {
                     stage.decide("resizeTile", ["x": .double(Double(point.x)), "y": .double(Double(point.y)), "w": .double(Double(bounds.width)), "h": .double(Double(bounds.height))])
                 }
                 guard case let .record(middle) = hit(CGPoint(x: frame.midX, y: frame.midY)) else { return XCTFail("\(rows) \(index)") }
-                XCTAssertEqual(try XCTUnwrap(middle["w"]?.asDouble), Double(frame.width), accuracy: 0.001)
-                XCTAssertEqual(try XCTUnwrap(middle["h"]?.asDouble), Double(frame.height), accuracy: 0.001)
-                XCTAssertEqual(try XCTUnwrap(middle["x"]?.asDouble), 0, accuracy: 0.001)
-                XCTAssertEqual(try XCTUnwrap(middle["y"]?.asDouble), 0, accuracy: 0.001)
+                for (field, expected) in [("w", Double(frame.width)), ("h", Double(frame.height)), ("x", 0), ("y", 0)] {
+                    XCTAssertEqual(try XCTUnwrap(middle[field]?.asDouble), expected, accuracy: 0.001, field)
+                }
                 for other in frames where other != frame { XCTAssertEqual(hit(CGPoint(x: other.midX, y: other.midY)), [:]) }
             }
         }
     }
 
     func testGuidesAreARecordOfTheGrid() {
-        XCTAssertEqual(StoryPhotoCollage(rows: [1, 2]).guides(filled: 2, trim: nil, dragTarget: 1), ["rows": [1, 2], "count": 2, "trim": .null, "dragTarget": 1])
-        XCTAssertEqual(StoryPhotoCollage(rows: [2]).guides(filled: 0, trim: 0, dragTarget: nil), ["rows": [2], "count": 0, "trim": 0, "dragTarget": .null])
+        XCTAssertEqual(StoryPhotoCollage(rows: [1, 2]).guides(filled: 2, trim: nil, dragTarget: 1), ["rows": [1, 2], "count": 2, "trim": .null, "dragTarget": 1, "framing": .null])
+        XCTAssertEqual(StoryPhotoCollage(rows: [2]).guides(filled: 0, trim: 0, dragTarget: nil, framing: .init(zoom: 2, offset: CGPoint(x: 0.25, y: 0))),
+                       ["rows": [2], "count": 0, "trim": 0, "dragTarget": .null, "framing": [2.0, 0.25, 0.0]])
     }
 
     func testTheKeyOfALayoutListsItsRows() {

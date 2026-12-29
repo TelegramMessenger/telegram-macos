@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 
 public enum LoomPeerRecord {
@@ -13,7 +12,7 @@ public enum LoomPeerRecord {
         ]
     }
 
-    public static func name(_ peer: Peer) -> LoomRecord? {
+    public static func name(_ peer: EngineRawPeer) -> LoomRecord? {
         switch peer {
         case let peer as TelegramUser: return ["user": .record(user(peer))]
         case let peer as TelegramGroup: return ["title": .string(peer.title)]

@@ -16,8 +16,4 @@ enum L {
         static var restoreErrorUnknown: String { Localization.translate(key: "Premium.Restore.ErrorUnknown", hash: 0x352d4dfd40136c75) }
         static var restoreSuccess: String { Localization.translate(key: "Premium.Restore.Success", hash: 0x647cd47fa39a3402) }
     }
-
-    enum premiumBoarding {
-        static var businessTelegramBusiness: String { Localization.translate(key: "PremiumBoarding.Business.TelegramBusiness", hash: 0x0c5418c9aae829c0) }
-    }
 }

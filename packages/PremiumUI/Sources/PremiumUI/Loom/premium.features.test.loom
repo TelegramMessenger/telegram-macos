@@ -124,6 +124,7 @@ test "raw presentation inputs determine the active slide and button" {
     handle("appear")
     expect(data.width == 370 && data.height == 540)
     expect(slides[current()].id == "translations" && acceptHeight() == 40)
+    expect(data.text == "text")
 }
 
 test "the upload slide shows the Premium file size" {

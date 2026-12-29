@@ -2,7 +2,6 @@ import AccountTestSupport
 import DocumentXPC
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -11,7 +10,7 @@ import XCTest
 final class RecognitionResultTests: XCTestCase {
     private var client: DocumentClient!
     private var asksForCodesAlone = false
-    private let photo = MediaId(namespace: Namespaces.Media.CloudImage, id: 1)
+    private let photo = EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 1)
 
     override func setUp() {
         super.setUp()
@@ -41,11 +40,11 @@ final class RecognitionResultTests: XCTestCase {
         return { asked.with { $0 } }
     }
 
-    private func recognize(_ image: PlatformImage = .empty, postbox: Postbox? = nil, failsWhenUnavailable: Bool = false, asksForCodesAlone: Bool = true, answers: [DocumentRecognitionMode: [DocumentRecognition]]) -> (result: TextRecognizing.Result?, asked: [DocumentRecognitionMode]) {
+    private func recognize(_ image: PlatformImage = .empty, engine: TelegramEngine? = nil, failsWhenUnavailable: Bool = false, asksForCodesAlone: Bool = true, answers: [DocumentRecognitionMode: [DocumentRecognition]]) -> (result: TextRecognizing.Result?, asked: [DocumentRecognitionMode]) {
         let asked = answer(with: answers, asksForCodesAlone: asksForCodesAlone)
         let done = expectation(description: "recognized")
         let finished = Atomic<TextRecognizing.Result?>(value: nil)
-        let disposable = TextRecognizing.recognize(image, postbox: postbox, stableId: photo, failsWhenUnavailable: failsWhenUnavailable).start(next: { result in
+        let disposable = TextRecognizing.recognize(image, engine: engine, stableId: photo, failsWhenUnavailable: failsWhenUnavailable).start(next: { result in
             if case .finish = result { _ = finished.swap(result) }
         }, error: { _ in done.fulfill() }, completed: { done.fulfill() })
         wait(for: [done], timeout: 10)
@@ -107,7 +106,7 @@ final class RecognitionResultTests: XCTestCase {
         let started = expectation(description: "asked"), refused = DispatchSemaphore(value: 0)
         let asked = answer(with: [.qr: [observation(.qr, "t.me/durov")]], before: { started.fulfill(); refused.wait() })
         let events = Atomic(value: 0), count = { _ = events.modify { $0 + 1 } }
-        let disposable = TextRecognizing.recognize(.empty, postbox: nil, stableId: nil).start(next: { _ in count() }, error: { _ in count() }, completed: count)
+        let disposable = TextRecognizing.recognize(.empty, engine: nil, stableId: nil).start(next: { _ in count() }, error: { _ in count() }, completed: count)
         wait(for: [started], timeout: 10)
         disposable.dispose()
         refused.signal()
@@ -116,47 +115,39 @@ final class RecognitionResultTests: XCTestCase {
         XCTAssertEqual(events.with { $0 }, 0)
     }
 
-    private func read<T>(_ signal: Signal<T, NoError>) throws -> T {
-        let ready = expectation(description: "value")
-        var value: T?
-        let request = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0; ready.fulfill() })
-        defer { request.dispose() }
-        wait(for: [ready], timeout: 20)
-        return try XCTUnwrap(value)
-    }
-
     func testCodesFoundWithoutTextAreNotStoredAndAnEarlierAnswerIsUsed() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("recognition-" + UUID().uuidString)
-        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
-        let postbox = try OfflineAccount.database(at: folder.path)
+        defer { OfflineAccount.removeAccountDirectory(folder) }
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: folder.path).account)
         let code = observation(.qr, "t.me/durov")
 
-        XCTAssertEqual(recognize(postbox: postbox, answers: [.qr: [code]]).asked, [.textAndQR, .qr])
-        let whole = recognize(postbox: postbox, answers: [.textAndQR: [observation(.text, "hello"), code]])
+        XCTAssertEqual(recognize(engine: engine, answers: [.qr: [code]]).asked, [.textAndQR, .qr])
+        let whole = recognize(engine: engine, answers: [.textAndQR: [observation(.text, "hello"), code]])
         XCTAssertEqual(whole.asked, [.textAndQR])
         XCTAssertEqual(texts(whole.result), ["hello"])
-        let stored = recognize(postbox: postbox, answers: [:])
+        let stored = recognize(engine: engine, answers: [:])
         XCTAssertEqual(stored.asked, [])
         XCTAssertEqual(texts(stored.result), ["hello"])
         XCTAssertEqual(stored.result?.barcodes.map(\.payload), ["t.me/durov"])
 
         struct Earlier: Codable {
-            struct Entry: Codable { let stableId: MediaId, texts: [TextRecognizing.Result.Detected], barcodes: [TextRecognizing.Result.Barcode]? }
+            struct Entry: Codable { let stableId: EngineMedia.Id, texts: [TextRecognizing.Result.Detected], barcodes: [TextRecognizing.Result.Barcode]? }
             var list: [Entry]
         }
-        func replaceStored(_ change: @escaping (Earlier.Entry) -> Earlier.Entry) throws {
-            _ = try read(postbox.transaction { transaction in
-                transaction.updatePreferencesEntry(key: applicationSpecificPreferencesKey(1003), { entry in
-                    entry?.get(Earlier.self).flatMap { PreferencesEntry(Earlier(list: $0.list.map(change))) }
-                })
-            })
+        func replaceStored(_ change: @escaping (Earlier.Entry) -> Earlier.Entry) {
+            let stored = expectation(description: "Recognition cache updated")
+            let update = engine.preferences.update(id: applicationSpecificPreferencesKey(1003)) { entry in
+                entry?.get(Earlier.self).flatMap { EnginePreferencesEntry(Earlier(list: $0.list.map(change))) }
+            }.start(completed: { stored.fulfill() })
+            defer { update.dispose() }
+            wait(for: [stored], timeout: 20)
         }
-        try replaceStored { Earlier.Entry(stableId: $0.stableId, texts: $0.texts + $0.texts, barcodes: $0.barcodes) }
-        let earlier = recognize(postbox: postbox, answers: [:])
+        replaceStored { Earlier.Entry(stableId: $0.stableId, texts: $0.texts + $0.texts, barcodes: $0.barcodes) }
+        let earlier = recognize(engine: engine, answers: [:])
         XCTAssertEqual(earlier.asked, [])
         XCTAssertEqual(texts(earlier.result), ["hello", "hello"])
-        try replaceStored { Earlier.Entry(stableId: $0.stableId, texts: $0.texts, barcodes: nil) }
-        XCTAssertEqual(recognize(postbox: postbox, answers: [.textAndQR: [code]]).asked, [.textAndQR])
+        replaceStored { Earlier.Entry(stableId: $0.stableId, texts: $0.texts, barcodes: nil) }
+        XCTAssertEqual(recognize(engine: engine, answers: [.textAndQR: [code]]).asked, [.textAndQR])
     }
 
     func testLinkClassification() {

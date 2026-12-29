@@ -9,7 +9,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -32,8 +31,8 @@ final class WebTestContext: TestAccountContext, LoomUIContextProviding {
 }
 
 class WebPageTestCase: XCTestCase {
-    func openAccount(_ server: OfflineServer = OfflineServer(), _ fill: @escaping (Transaction) -> Void = { _ in }) throws {
-        context.offline = try OfflineAccount.open(at: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, server: server, fill)
+    func openAccount(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
+        context.offline = try OfflineAccount.open(at: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, server: server) { $0.updatePeersInternal(peers) { $1 } }
         var hooks = LoomAppDataAccountHooks(visibility: .complete())
         hooks.hostObject = { $1.ownerScreen?.hostObject($0) }
         LoomAppData.install(libraries, backend: { [backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)] _, _ in backend })

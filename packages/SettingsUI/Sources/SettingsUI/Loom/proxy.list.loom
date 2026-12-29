@@ -218,9 +218,10 @@ if measureButtons {
         }.fillHeight().fillWidth()
     }
 } else {
+    let servers = serverList(known)
     SettingsPage(sections: [
         ["rows": [["kind": "enable", "id": "enable"], ["kind": "system", "id": "system", "hidden": system == nil], ["kind": "calls", "id": "calls", "hidden": !showUseCalls]]],
-        ["id": "servers"]
+        ["id": "servers", "footer": count(servers) == 0 ? l10n("ProxySettings.EmptyServers") : nil, "footerId": "emptyServers"]
     ]) {
         slot row(r) {
             if r.id == "enable" {
@@ -232,7 +233,6 @@ if measureButtons {
             }
         }
         slot section(s) {
-            let servers = serverList(known)
             Card {
                 AddProxyRow(title: l10n("ProxySettings.AddProxy")).onTap { proxy.edit("") }.id("add")
                 if count(servers) > 0 { RowSeparator(inset: 30).id("line") }

@@ -44,11 +44,11 @@ on gifPlayerFrame(size, quarterTurn) {
 }
 
 on pagerLayout(frame, viewport, insets, item) { decision = galleryPagerLayout(frame, viewport, insets, item) }
-on pagerOverlays(width, controlsBottom, badge, caption, photo, sponsored) {
+on pagerOverlays(width, controlsBottom, badge, caption, photo, sponsored, stripCount) {
     let y = galleryOverlayPositions(controlsBottom, badge.h)
     decision = [
         "badge": overlayFrame(width, badge, y.badge),
-        "caption": overlayFrame(width, caption, photo ? y.photoCaption : y.messageCaption),
+        "caption": overlayFrame(width, caption, photo || stripCount > 1 ? y.photoCaption : y.messageCaption),
         "sponsored": overlayFrame(width, sponsored, y.sponsored)
     ]
 }

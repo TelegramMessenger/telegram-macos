@@ -1,3 +1,26 @@
+test "only a missing first voter page times out" {
+    scenario("partialVoters")
+    set(data: [...data, "pages": [...data.pages, "Ag==": ["loaded": false, "loading": true, "voters": []]]])
+    expect(element("placeholder-Ag==-0").exists && !element("connection-Ag==").exists)
+
+    set(firstPageTimedOut: true)
+    expect(element("connection-Ag==").exists && !element("placeholder-Ag==-0").exists)
+    expect(firstPageTimeout == 20)
+    expect(!element("connection-AQ==").exists && element("voter-AQ==-43").exists)
+    expect(element("option-AQ==").exists && element("option-Ag==").exists)
+    expect(percentages(ballot, total) == [75, 25])
+    tap("more-AQ==")
+    expectCall("messages.loadPollVoters", args: ["42", 9, "AQ=="], count: 1)
+    expect(element("loading-AQ==").exists && !element("connection-AQ==").exists)
+
+    set(data: [...data, "pages": [...data.pages, "Ag==": [
+        "loaded": true, "loading": false, "voters": [["id": "28", "name": "Alex", "date": 1797501600]]
+    ]]])
+    expect(!element("connection-Ag==").exists && element("voter-Ag==-28").exists)
+    set(data: [...data, "pages": [...data.pages, "Ag==": ["loaded": true, "loading": false, "voters": []]]])
+    expect(!element("connection-Ag==").exists && !element("placeholder-Ag==-0").exists)
+}
+
 test "renders poll results rows for every voter status combination" {
     expect(element("question-text").exists)
     expect(element("option-AQ==").exists)

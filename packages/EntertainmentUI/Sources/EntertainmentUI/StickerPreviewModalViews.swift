@@ -254,7 +254,7 @@ public enum QuickPreviewPlayback {
                 image.display(chatMessagePhoto(account: context.account, imageReference: reference, scale: scale, synchronousLoad: true), arguments: arguments, cached: cachedMedia(media: reference.media, arguments: arguments, scale: scale, positionFlags: nil), clear: false, animate: false)
             }
         case let .file(reference, .video):
-            let player = MediaPlayer(postbox: context.account.postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, volume: 1, fetchAutomatically: true)
+            let player = MediaPlayer(engine: context.engine, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, volume: 1, fetchAutomatically: true)
             return QuickPreviewVideoLayer(player: player)
         case let .file(reference, .gif):
             return GifPreviewPlaybackLayer(account: context.account, reference: reference)

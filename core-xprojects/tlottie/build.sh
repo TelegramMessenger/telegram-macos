@@ -38,18 +38,13 @@ if [ -n "$LIBRARY" ]; then
     fi
     rustup toolchain install "$LINUX_TOOLCHAIN" --profile minimal --no-self-update
     CARGO_BIN="${CARGO:-cargo}"
-    ARTIFACTS="$BUILD_DIR/lib"
-    set --
-    if [ "$LIBRARY" = libtlottie.a ]; then
-        HOST_TARGET="$(RUSTUP_TOOLCHAIN="$LINUX_TOOLCHAIN" "$CARGO_BIN" -vV | sed -n 's/^host: //p')"
-        if [ -z "$HOST_TARGET" ]; then
-            echo "Could not determine the native Linux target from cargo -vV" >&2
-            exit 1
-        fi
-        set -- --target "$HOST_TARGET"
-        ARTIFACTS="$ARTIFACTS/$HOST_TARGET"
+    HOST_TARGET="$(RUSTUP_TOOLCHAIN="$LINUX_TOOLCHAIN" "$CARGO_BIN" -vV | sed -n 's/^host: \([[:alnum:]_.-]*\)[[:space:]]*$/\1/p')"
+    if [ -z "$HOST_TARGET" ]; then
+        echo "Could not determine the native target from cargo -vV" >&2
+        exit 1
     fi
-    RUSTUP_TOOLCHAIN="$LINUX_TOOLCHAIN" CARGO_TARGET_DIR="$BUILD_DIR/lib" "$CARGO_BIN" rustc "$@" \
+    ARTIFACTS="$BUILD_DIR/lib/$HOST_TARGET"
+    RUSTUP_TOOLCHAIN="$LINUX_TOOLCHAIN" CARGO_TARGET_DIR="$BUILD_DIR/lib" "$CARGO_BIN" rustc --target "$HOST_TARGET" \
         --manifest-path "$SOURCE_DIR/Cargo.toml" \
         --lib \
         --release \

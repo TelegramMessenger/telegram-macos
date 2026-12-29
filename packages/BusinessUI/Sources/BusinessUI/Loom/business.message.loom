@@ -173,14 +173,14 @@ on recipientsPicked(mode, ids) {
 
 on startPicked(timestamp) {
     draft["start"] = timestamp
-    if timestamp > draft.end { draft["end"] = timestamp + 86400 }
+    if timestamp >= draft.end { draft["end"] = timestamp + 86400 }
     changed = needsSave()
 }
 
 on endPicked(timestamp) {
     draft["end"] = timestamp
-    if draft.start > timestamp {
-        draft["start"] = min(timestamp, max(floor(app.now()), timestamp - 86400))
+    if draft.start >= timestamp {
+        draft["start"] = min(timestamp - 1, max(floor(app.now()), timestamp - 86400))
     }
     changed = needsSave()
 }

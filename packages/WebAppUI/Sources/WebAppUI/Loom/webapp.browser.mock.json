@@ -69,6 +69,34 @@
     }
   },
   "scenarios": {
+    "failed": {
+      "state": {
+        "width": 420,
+        "data": {
+          "fullscreen": false,
+          "shakeId": "",
+          "shakeSeq": 0,
+          "tabs": [
+            {
+              "id": "bot",
+              "selected": true,
+              "origin": {"kind": "bot", "peer": {"user": {"firstName": "Example Bot"}}},
+              "peer": {"id": "101", "emojiStatus": false, "verified": false, "scam": false, "fake": false, "premium": false},
+              "siteIcon": "",
+              "isSite": false,
+              "loadingState": "error",
+              "pageReady": false
+            }
+          ]
+        }
+      }
+    },
+    "blocked": {
+      "state": {
+        "width": 420,
+        "data": {"blocksPages": true, "tabs": [{"id": "bot", "selected": true, "origin": {"kind": "bot"}, "loadingState": "error"}]}
+      }
+    },
     "site": {
       "state": {
         "width": 720,

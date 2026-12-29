@@ -89,6 +89,7 @@ final class LoomDownloadedScreensTests: XCTestCase {
     }
 
     func testAScreenIsFoundInTheBundleOfEverySystem() throws {
+        try Data().write(to: root.appendingPathComponent("App.dll"))
         for (name, folder) in [("Mac.bundle", "Contents/Resources/Loom"), ("Portable.resources", "Loom")] {
             let screens = root.appendingPathComponent(name).appendingPathComponent(folder, isDirectory: true)
             try FileManager.default.createDirectory(at: screens, withIntermediateDirectories: true)

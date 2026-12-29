@@ -258,10 +258,6 @@ open class WPLayout: Equatable {
         return content.type == "telegram_theme" && (content.file != nil || content.isCrossplatformTheme)
     }
     
-    public var isAuction: Bool {
-        return content.type == "telegram_auction"
-    }
-    
     public var auctionAttribute: TelegramMediaWebpageGiftAuctionAttribute? {
         for case let .giftAuction(attribute) in content.attributes {
             return attribute

@@ -1,6 +1,7 @@
 title "LiteMode.Title"
 meta analytics = "settings.power_saving"
 meta backKeyPassThrough = true
+meta abolishWhenNavigationSame = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 

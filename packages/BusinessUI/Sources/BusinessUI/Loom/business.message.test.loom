@@ -106,6 +106,14 @@ test "the bar title follows the message kind" {
     expect(barTitle == "Business.GreetingMessage.Title")
 }
 
+test "equal away schedule endpoints move the opposite date" {
+    set(kind: "away", draft: ["enabled": true, "shortcutId": 30, "recipientMode": "all", "include": [], "exclude": [], "schedule": "custom", "start": 1900000000, "end": 1900086400, "offline": true, "period": 7])
+    handle("startPicked", args: [1900086400])
+    expect(draft.end > draft.start)
+    handle("endPicked", args: [1900086400])
+    expect(draft.start < draft.end)
+}
+
 test "the custom schedule formats its dates in the document" {
     expect(contains(dateLabel(1800086400), "tomorrow at "))
     expect(dateLabel(nil) == "")

@@ -37,10 +37,6 @@ func webAppMediaData(url: String) -> Signal<Data?, NoError> {
     |> `catch` { _ -> Signal<Data?, NoError> in .single(nil) }
 }
 
-private func webAppOrigin(url: URL) -> String? {
-    WebAppBridgeSecurity.origin(url: url)
-}
-
 func webAppOrigin(_ origin: PlatformWebOrigin?) -> String? {
     WebAppBridgeSecurity.origin(scheme: origin?.scheme, host: origin?.host, port: origin?.port)
 }
@@ -341,7 +337,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             updateVisibility()
         case .resized: updateSafeArea(); updateContentSafeArea()
         case let .newWindow(url):
-            if bot != nil, url.absoluteString == "tg://resolve" { return }
+            if bot != nil, url.absoluteString.lowercased() == "tg://resolve" { return }
             AppActions.perform(.browserOpenLink, context, (url.absoluteString, window, true, { [weak self] in self?.closeAnyway() }))
         case let .alert(message, reply):
             guard let window else { return }
@@ -579,7 +575,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             return
         }
         if request.isFromMainFrame, request.target == .mainFrame, let url = request.url {
-            if bot != nil, url.absoluteString == "tg://resolve" { return reply(false) }
+            if bot != nil, url.absoluteString.lowercased() == "tg://resolve" { return reply(false) }
             let isTonConnect: Bool = if case .tonConnect = AppActions.perform(.browserClassifyLink, context, url.absoluteString) ?? .other { true } else { false }
             if isTonConnect || !webViews.canLoad(scheme: url.scheme ?? "") {
                 reply(false)
@@ -591,7 +587,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         guard request.isLink, let url = request.url else { return reply(true) }
         if let currentUrl = webView?.url {
             let linksRule = LockdownMode.effectiveRule(for: .links)
-            if webAppOrigin(url: currentUrl).map({ $0 == webAppOrigin(url: url) }) == true || (linksRule == .allow && url.scheme == "tg") {
+            if WebAppBridgeSecurity.origin(url: currentUrl).map({ $0 == WebAppBridgeSecurity.origin(url: url) }) == true || (linksRule == .allow && url.scheme?.lowercased() == "tg") {
                 if linksRule != .allow, request.target != .newWindow {
                     guard let window else { return reply(false) }
                     confirmLockdownCategory(for: window, category: .links, title: L.webpage.modalControllerOpenLinkTitle, information: url.absoluteString, action: L.webpage.modalControllerOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
@@ -607,7 +603,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         reply(false)
     }
 
-    private var currentOrigin: String? { webView?.url.flatMap { webAppOrigin(url: $0) } }
+    private var currentOrigin: String? { webView?.url.flatMap(WebAppBridgeSecurity.origin(url:)) }
 
     private func isTrustedMainFrameMessage(_ message: PlatformWebMessage, event: String) -> Bool {
         WebAppBridgeSecurity.accepts(event: event, sameOrigin: requestData?.sameOrigin == true, mainFrame: message.isMainFrame, trustedOrigins: trustedOrigins, messageOrigin: webAppOrigin(message.origin), currentOrigin: currentOrigin)

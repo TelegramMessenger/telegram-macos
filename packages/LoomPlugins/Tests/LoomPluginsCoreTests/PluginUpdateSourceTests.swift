@@ -39,11 +39,13 @@ final class PluginUpdateSourceTests: XCTestCase {
             XCTAssertNil(source.releaseAsset(invalid), invalid)
         }
         for allowed in ["https://github.com/a", "https://raw.githubusercontent.com/a", "https://objects.githubusercontent.com/a?sig=1",
-                        "https://release-assets.githubusercontent.com/a?sig=1"] {
+                        "https://release-assets.githubusercontent.com/a?sig=1",
+                        "HTTPS://GitHub.com/a", "https://OBJECTS.GITHUBUSERCONTENT.COM/a?sig=1"] {
             XCTAssertTrue(LoomPluginUpdateSource.allowedHost(try XCTUnwrap(URL(string: allowed))), allowed)
         }
         for refused in ["http://github.com/a", "https://github.com.evil.example/a", "https://evil.example/github.com", "https://u:p@github.com/a",
-                        "https://github.com:8443/a", "https://gist.githubusercontent.com/a", "file:///etc/hosts"] {
+                        "https://github.com:8443/a", "https://gist.githubusercontent.com/a", "file:///etc/hosts",
+                        "http://GitHub.com/a", "https://GITHUB.COM.evil.example/a", "https://OBJECTS%2eGITHUBUSERCONTENT.COM/a"] {
             XCTAssertFalse(LoomPluginUpdateSource.allowedHost(try XCTUnwrap(URL(string: refused))), refused)
         }
         let package = try LoomPluginPackage(files: files())
