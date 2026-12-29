@@ -47,12 +47,11 @@ extension MainShellCore {
             }) |> map { (accounts, Dictionary($0, uniquingKeysWith: { first, _ in first })) }
         }
         settingsMenu.set((combineLatest(passcode, settings, accounts) |> deliverOnMainQueue).start(next: { [weak self] passcode, settings, counts in
-            self?.presentSettingsMenu(event, accounts: counts.0, passcode: passcode, muted: settings.muteUntil >= Int32(Date().timeIntervalSince1970), unread: counts.1)
+            self?.presentSettingsMenu(event, accounts: counts.0, passcode: passcode, settings: settings, unread: counts.1)
         }))
     }
 
-    private func presentSettingsMenu(_ event: PlatformInputEvent, accounts: [AccountWithInfo], passcode: Bool, muted: Bool, unread: [AccountRecordId: Int32]) {
-        let context = self.context
+    private func presentSettingsMenu(_ event: PlatformInputEvent, accounts: [AccountWithInfo], passcode: Bool, settings: InAppNotificationSettings, unread: [AccountRecordId: Int32]) {
         let facts: [String: Value] = [
             "support": .bool(context.isSupport),
             "current": .string(String(context.account.id.int64)),
@@ -60,17 +59,18 @@ extension MainShellCore {
             "accounts": .list(accounts.map { MainTabBarMenus.accountFacts($0, unread: unread) }),
             "passcode": .bool(passcode),
             "dark": .bool(theme.colors.isDark),
-            "muted": .bool(muted),
+            "notificationsEnabled": .bool(settings.enabled), "muted": .bool(settings.muteUntil >= Int32(Date().timeIntervalSince1970)),
         ]
-        _ = tabMenus.show("settings", facts: facts, accounts: accounts, event: event, context: context) { [weak self] id in
+        _ = tabMenus.show("settings", facts: facts, accounts: accounts, event: event, context: context) { [weak self, context] id in
             switch id.asString {
             case "setPasscode":
                 guard let self else { return }
                 self.tabController.select(index: self.settingsIndex)
                 LoomScreens.open("settings.passcode_settings", context: self.context, presentation: .push)
-            case "toggleMute":
-                let time = Int32(Date().timeIntervalSince1970 + 2 * 60 * 60)
-                _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.with(\.muteUntil, muted ? 0 : time) }).start()
+            case "mute", "unmute":
+                _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager) {
+                    id.asString == "mute" ? $0.with(\.muteUntil, Int32(Date().timeIntervalSince1970 + 2 * 60 * 60)) : $0.with(\.enabled, true).with(\.muteUntil, 0)
+                }.start()
             case let action?:
                 self?.performSettingsAction(action)
             default:

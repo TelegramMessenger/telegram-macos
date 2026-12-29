@@ -190,7 +190,8 @@ func accountRows(m) {
 func settingsActions(m) = [
     m.passcode ? chatMenuEntry(l10n("FastSettings.LockTelegram"), "lock", "menu_lock") : chatMenuEntry(l10n("FastSettings.SetPasscode"), "setPasscode", "menu_lock"),
     m.dark ? chatMenuEntry(l10n("FastSettings.DisableDarkMode"), "toggleDark", "menu_sun") : chatMenuEntry(l10n("FastSettings.EnableDarkMode"), "toggleDark", "menu_moon"),
-    m.muted ? chatMenuEntry(l10n("FastSettings.Unmute"), "toggleMute", "menu_unmuted") : chatMenuEntry(l10n("FastSettings.Mute2Hours"), "toggleMute", "menu_mute")
+    m.notificationsEnabled == false ? chatMenuEntry(l10n("StatusBar.EnableNotifications"), "unmute", "menu_unmuted") :
+    m.muted ? chatMenuEntry(l10n("FastSettings.Unmute"), "unmute", "menu_unmuted") : chatMenuEntry(l10n("FastSettings.Mute2Hours"), "mute", "menu_mute")
 ]
 
 func settingsMenu(m) {
