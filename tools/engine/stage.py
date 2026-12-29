@@ -394,8 +394,6 @@ def stage(output, cache, *, jobs=None):
 
 @contextmanager
 def stage_lock(cache):
-    # Keep the lock file: removing it could let two processes lock different
-    # inodes at the same path. Closing the handle also releases it after a crash.
     lock = extended(cache / "stage.lock")
     if lock.is_symlink():
         sys.exit(f"{lock} is a symbolic link: choose another folder")
@@ -404,7 +402,6 @@ def stage_lock(cache):
         try:
             if sys.platform == "win32":
                 import msvcrt
-                # The Windows byte-range lock may extend past the empty file.
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl

@@ -617,8 +617,6 @@ class EngineTests(FolderTests):
         self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
 
     def stage_process(self, role):
-        # Just as stage(), replace source generation; all locking, marker,
-        # mirroring, argument handling and patch saving are the real tool.
         script = """
 import sys, time
 from pathlib import Path
