@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -18,38 +17,38 @@ extension TelegramEngine {
 }
 
 extension LoomAppDataAccountBackend {
-    struct StoryEditor { let state: (@escaping (Value) -> Void) -> () -> Void, peers: ([Peer]) -> Void }
-    public func storyEditor(state: @escaping (@escaping (Value) -> Void) -> () -> Void, peers: @escaping ([Peer]) -> Void) -> (String, () -> Void) {
+    struct StoryEditor { let state: (@escaping (Value) -> Void) -> () -> Void, peers: ([EnginePeer]) -> Void }
+    public func storyEditor(state: @escaping (@escaping (Value) -> Void) -> () -> Void, peers: @escaping ([EnginePeer]) -> Void) -> (String, () -> Void) {
         return register(\.storyEditors, StoryEditor(state: state, peers: peers))
     }
     func storyMentions(_ editor: StoryEditor, query: String?) -> AppDataSignal {
         guard let query else { return .single(.emptyUpdate) }
-        let source: Signal<[Peer], NoError>
+        let source: Signal<[EnginePeer], NoError>
         if query.isEmpty {
             source = engine.peers.recentPeers() |> map { recent in
                 guard case let .peers(peers) = recent else { return [] }
-                return peers
+                return peers.map(EnginePeer.init)
             }
-        } else { source = engine.contacts.searchTypedPeers(query) |> map { $0.compactMap { $0.peer?._asPeer() } } }
+        } else { source = engine.contacts.searchTypedPeers(query) |> map { $0.compactMap(\.peer) } }
         return combineLatest(source, hooks.visibility) |> deliverOnMainQueue |> map { peers, visibility in
             let visible = peers.filter { visibility.isVisible($0.id) }
             editor.peers(visible)
-            let rows: [Value] = visible.map { ["id": .peerKey($0.id), "username": .string($0.addressName ?? ""), "user": .bool($0 is TelegramUser)] }
-            return LoomAppDataUpdate(["query": .string(query), "peers": .list(rows)], native: visible)
+            let rows: [Value] = visible.map { ["id": .peerKey($0.id), "username": .string($0.addressName ?? ""), "user": .bool($0._asPeer() is TelegramUser)] }
+            return LoomAppDataUpdate(["query": .string(query), "peers": .list(rows)], native: visible.map { $0._asPeer() })
         }
     }
-    public func resolveStory(_ id: StoryId) -> Signal<StoryId?, NoError> {
+    public func resolveStory(_ id: EngineStoryId) -> Signal<EngineStoryId?, NoError> {
         engine.storedStoryId(id) |> mapToSignal { [engine] existing in
             if let existing { return .single(existing) }
-            return engine.messages.refreshStories(peerId: id.peerId, ids: [id.id]) |> map { _ -> StoryId? in } |> then(engine.storedStoryId(id))
+            return engine.messages.refreshStories(peerId: id.peerId, ids: [id.id]) |> map { _ -> EngineStoryId? in } |> then(engine.storedStoryId(id))
         }
     }
     public typealias StoryPlayback = (
-        key: String, close: () -> Void, viewers: (PeerId, EngineStoryItem) -> EngineStoryViewListContext,
-        message: (MessageId) -> Signal<Bool, GetMessagesError>, peer: (PeerId) -> Signal<(EnginePeer, String), NoError>,
-        link: (PeerId, Int32) -> Signal<String?, NoError>, delete: (PeerId, Int32) -> Signal<Never, DeleteStoriesError>,
-        pin: (PeerId, EngineStoryItem) -> Signal<Never, UpdateStoriesArePinnedError>, react: (PeerId, EngineStoryItem, MessageReaction.Reaction?) -> Void,
-        stealth: () -> Void, archive: (PeerId, Bool) -> Void, opened: (MessageId) -> Void)
+        key: String, close: () -> Void, viewers: (EnginePeer.Id, EngineStoryItem) -> EngineStoryViewListContext,
+        message: (EngineMessage.Id) -> Signal<Bool, GetMessagesError>, peer: (EnginePeer.Id) -> Signal<(EnginePeer, String), NoError>,
+        link: (EnginePeer.Id, Int32) -> Signal<String?, NoError>, delete: (EnginePeer.Id, Int32) -> Signal<Never, DeleteStoriesError>,
+        pin: (EnginePeer.Id, EngineStoryItem) -> Signal<Never, UpdateStoriesArePinnedError>, react: (EnginePeer.Id, EngineStoryItem, MessageReaction.Reaction?) -> Void,
+        stealth: () -> Void, archive: (EnginePeer.Id, Bool) -> Void, opened: (EngineMessage.Id) -> Void)
     public func storyViewer(state: @escaping (@escaping (Value) -> Void) -> () -> Void, dispatch: @escaping (String, String) -> Void) -> StoryPlayback {
         let session = LiveSession(state: state, dispatch: dispatch)
         let (key, close) = register(\.openStories, session), engine = engine

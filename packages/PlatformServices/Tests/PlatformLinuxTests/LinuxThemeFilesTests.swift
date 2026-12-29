@@ -21,9 +21,7 @@ final class LinuxThemeFilesTests: XCTestCase {
     private lazy var root = temporaryFolder("theme-")
 
     private func write(_ text: String, to path: String) throws {
-        let file = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: file)
+        try writeFixture(text, to: path, in: root)
     }
 
     private func files(_ desktop: String, _ environment: [String: String] = [:]) -> LinuxThemeFiles? {

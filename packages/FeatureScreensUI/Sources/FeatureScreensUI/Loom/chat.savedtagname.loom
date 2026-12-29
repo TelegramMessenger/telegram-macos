@@ -18,6 +18,8 @@ state submitted = false
 state button = ["title": "Modal.Done", "loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
+let labelLimit = 12
+
 func hasDraft() = openedLabel != nil && label != openedLabel
 
 on appear() { openedLabel = label }
@@ -28,6 +30,10 @@ on submit(id) {
 
 on primary() {
     if submitted { return }
+    if label != openedLabel && utf16(label) > labelLimit {
+        ui.shake("label")
+        return
+    }
     submitted = true
     if openedLabel == label {
         ui.done()
@@ -52,5 +58,5 @@ on primary() {
 
 FormPage(sections: [
     ["footer": l10n("Chat.Reaction.Context.EditTag.Info"), "rows": [
-        ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("Chat.Reaction.EditTag.Placeholder"), "limit": 12]]]
+        ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("Chat.Reaction.EditTag.Placeholder"), "limit": labelLimit, "counter": true]]]
 ]).busy(submitted)

@@ -335,23 +335,23 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnEditKeepsItsLinkPreviewAboveInAnotherChatAndAfterARestart() throws {
-        let (chat, requests) = try openLink(), account = chat.context.peerId, interaction = chat.chat.chatInteraction
+        let (chat, requests) = try openLink()
+        for peer in [boris, anna] { chat.close(); chat.open(peer) }
         func restored() -> ChatInterfaceState? {
             let edits = RefusedEdits()
-            edits.restore(account, from: chat.context.account.postbox)
-            XCTAssertTrue(chat.reach { edits.next(in: interaction.editPlace, over: .init()) != nil })
-            return edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: account)?.reopened(in: .init())
+            edits.restore(chat.context.peerId, from: chat.context.account.postbox)
+            XCTAssertTrue(chat.reach { edits.next(in: chat.chat.chatInteraction.editPlace, over: .init()) != nil })
+            return edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: chat.context.peerId)?.reopened(in: .init())
         }
-        for peer in [boris, anna] { chat.close(); chat.open(peer) }
         XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
         for below in [true, false] {
-            interaction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(below).withUpdatedLargeMedia(below ? nil : true) } }
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(below).withUpdatedLargeMedia(below ? nil : true) } }
             ChatUnfinishedEdits.store()
             let draft = try XCTUnwrap(restored()?.editState)
             XCTAssertEqual(draft.linkBelowMessage, below)
             XCTAssertEqual(draft.largeMedia, below ? nil : true)
         }
-        interaction.update { $0.updatedInterfaceState { $0.withUpdatedLargeMedia(nil).withUpdatedInputState(.init(inputText: "read https://example.org/rig")) } }
+        chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLargeMedia(nil).withUpdatedInputState(.init(inputText: "read https://example.org/rig")) } }
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == 1 })
         XCTAssertEqual(restored()?.effectiveLinkBelowMessage, false)

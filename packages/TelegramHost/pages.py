@@ -198,6 +198,8 @@ def request(page, source):
         given["venue"] = {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"}
     if screen == "translate.modal":
         given.update(text="Good morning", toLang="es")
+    if screen == "invite.qr":
+        given.update(link="https://t.me/+Chan", isChannel=True)
     if screen == "invite.privacyLimited":
         given["ids"] = [USER]
     if chat == GROUP and "memberId" in given:
@@ -684,7 +686,7 @@ def main():
         save(options.output, text)
     else:
         sys.stdout.reconfigure(encoding="utf-8")
-        print(text)
+        print(text, end="")
     if conflicts or (options.fail_on_crash_or_hang and interrupted.is_set()):
         sys.exit(1)
 
