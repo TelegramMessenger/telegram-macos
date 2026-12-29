@@ -21,3 +21,29 @@ test "loading shows the shared row, not a word" {
     scenario("loading")
     expect(element("loading").exists && element("loading").text == "")
 }
+
+test "a refused request comes back and says why" {
+    scenario("refused")
+    tap("add-2")
+    expect(!element("request-2").exists && element("request-1").exists)
+    advance(200)
+    expect(element("request-2").exists)
+    expectCall("ui.info", args: ["Only community admins can add chats."], count: 1)
+}
+
+test "refused requests all come back with their buttons" {
+    scenario("refused")
+    handle("addAllConfirmed")
+    expect(element("empty").exists && state("button").collapsed == true)
+    advance(200)
+    expect(element("request-1").exists && element("request-3").exists && state("button").collapsed == false)
+    expectCall("ui.info", args: ["This community has reached its limit of chats."], count: 1)
+}
+
+test "an accepted request stays away" {
+    tap("add-2")
+    advance(200)
+    expectCall("peers.reviewCommunityRequest", args: ["9", "2", true], count: 1)
+    expect(!element("request-2").exists && element("request-1").exists)
+    expectCall("ui.info", count: 0)
+}

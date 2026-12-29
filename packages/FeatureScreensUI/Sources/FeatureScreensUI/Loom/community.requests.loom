@@ -20,6 +20,14 @@ import people from "telegram:people"
 state communityId = ""
 state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from peers.communityRequests(communityId)
 state button = ["collapsed": true]
+state reviewed = []
+
+func requests() = filter(data.requests, request => !contains(reviewed, request.id))
+func loaded() = data.hasLoadedOnce && count(requests()) > 0
+func hide(ids) {
+    reviewed = ids
+    button = ["collapsed": !loaded()]
+}
 
 func chatTitle(peer) {
     let title = peer.title
@@ -36,26 +44,37 @@ func requesterName(peer) {
 }
 
 on change(slot) {
-    if slot == "data" { button = ["collapsed": !loaded()] }
+    if slot == "data" { hide(reviewed) }
 }
 
 on primary() {
-    if data.hasLoadedOnce && count(data.requests) > 0 {
+    if loaded() {
         ui.confirm("addAllConfirmed", nil, l10n("CommunityRequests.AddAllConfirm"))
     }
 }
 
 on cancel() {
-    if data.hasLoadedOnce && count(data.requests) > 0 {
+    if loaded() {
         ui.confirm("declineAllConfirmed", nil, l10n("CommunityRequests.DeclineAllConfirm"))
     }
 }
 
+on review(id, approve) {
+    let ids = id != nil ? [id] : map(requests(), "id")
+    hide(reviewed + ids)
+    try {
+        if id != nil { await peers.reviewCommunityRequest(communityId, id, approve) } else { await peers.reviewAllCommunityRequests(communityId, approve) }
+    } catch error {
+        hide(filter(reviewed, other => !contains(ids, other)))
+        let key = ["peersTooMuch": "CommunityAdd.ErrorLimitReached", "adminRequired": "CommunityAdd.ErrorAdminRequired"][error]
+        if error != "cancelled" { ui.info(l10n(key ?? "CommunityAdd.ErrorGeneric")) }
+    }
+}
 on addAllConfirmed() {
-    if data.hasLoadedOnce && count(data.requests) > 0 { peers.reviewAllCommunityRequests(communityId, true) }
+    if loaded() { emit("review", nil, true) }
 }
 on declineAllConfirmed() {
-    if data.hasLoadedOnce && count(data.requests) > 0 { peers.reviewAllCommunityRequests(communityId, false) }
+    if loaded() { emit("review", nil, false) }
 }
 on loadMore(id) { if data.hasMore != false && !data.loading { peers.moreCommunityRequests(communityId) } }
 
@@ -64,7 +83,7 @@ on link(url) {
 }
 
 on preview(id) {
-    let request = data.hasLoadedOnce ? find(data.requests, request => request.id == id) : nil
+    let request = data.hasLoadedOnce ? find(requests(), request => request.id == id) : nil
     if request != nil {
         if request.visible {
             ui.done()
@@ -85,7 +104,7 @@ on messageRequester(id) {
 
 component RequestActionButton(id, title, color, background, accept, peerId) {
     TextButton(title: title, weight: "medium", color: color, background: background, radius: 999, padH: 10, padV: 6, scale: 1.03)
-        .pixelCenter().id(id).onTap { peers.reviewCommunityRequest(communityId, peerId, accept) }
+        .pixelCenter().id(id).onTap { emit("review", peerId, accept) }
 }
 
 component RequestRow(request, separator, suggestion, actions, privateStatus, privateSuffix) {
@@ -119,17 +138,15 @@ component RequestRow(request, separator, suggestion, actions, privateStatus, pri
             .id("request-" + id).onTap { emit("preview", id) }
             .accessibility(title, role: "button", value: requester + suggestion + (hasStatus ? ", " + status : ""))
             .accessibilityAction(actions) {
-                peers.reviewCommunityRequest(communityId, id, action == 1)
+                emit("review", id, action == 1)
             }
         if separator { RowSeparator().fillWidth() }
     }
 }
 
-func loaded() = data.hasLoadedOnce && count(data.requests) > 0
-
 FormPage(sections: [
     ["id": "approval", "hidden": !data.banManageLinkedPeers],
-    ["id": "requests", "gap": data.banManageLinkedPeers ? sectionGap : 10, "header": loaded() ? l10n("CommunityRequests.SuggestedHeader_other", count(data.requests)) : nil]
+    ["id": "requests", "gap": data.banManageLinkedPeers ? sectionGap : 10, "header": loaded() ? l10n("CommunityRequests.SuggestedHeader_other", count(requests())) : nil]
 ]) {
     slot section(s) {
         if s.id == "approval" {
@@ -143,11 +160,11 @@ FormPage(sections: [
             let actions = [l10n("CommunityRequests.Decline"), l10n("CommunityRequests.Add")]
             let privateStatus = l10n("CommunityRequests.VisibleOnlyToMembers")
             let privateSuffix = l10n("CommunityRequests.VisibleOnlyToMembersSuffix")
-            let requestCount = count(data.requests)
+            let requestCount = count(requests())
             let lastIndex = requestCount - 1
             Card(trailing: 0) {
                 List(spacing: 0) {
-                    for request, i in data.requests key request.id {
+                    for request, i in requests() key request.id {
                         RequestRow(request: request, separator: i < lastIndex, suggestion: suggestion, actions: actions,
                                    privateStatus: privateStatus, privateSuffix: privateSuffix)
                     }
