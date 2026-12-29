@@ -127,12 +127,11 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                 self?.update = nil
             }
         case .settingsCatalog:
-            guard case let .settingsCatalog(mode) = request.fields else { return {} }
-            guard mode != "off" else {
+            guard case let .settingsCatalog(mode) = request.fields, mode != "off" else {
                 update(.null)
                 return {}
             }
-            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent").start(next: update).dispose
+            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent", features: loomView?.value(of: "features") ?? .null).start(next: update).dispose
         default: return {}
         }
     }

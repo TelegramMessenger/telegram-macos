@@ -103,3 +103,15 @@ test "FAQ questions keep their section and reserve the first id for deleting the
     expect(state("entries")[0].id == "64424509442" && state("entries")[1].id == "64424509441" && state("entries")[2].id == "64424509443")
     expect(state("entries")[1].breadcrumbs == [["key": "AccountSettings.FAQ"], ["text": "Account"]] && state("entries")[1].route == ["kind": "question", "index": 1])
 }
+
+test "General indexes the startup rows only where they are available" {
+    handle("catalog", args: [["canAddAccount": false, "accountCount": 1, "proxyKinds": [], "languages": [], "features": ["autostart": false]]])
+    expect(filterEq(entries, "id", "68719476756") == [] && filterEq(entries, "id", "68719476757") == [])
+    handle("catalog", args: [["canAddAccount": false, "accountCount": 1, "proxyKinds": [], "languages": [], "features": ["autostart": true]]])
+    expect(count(entries) == count(settingsEntries(["canAddAccount": false, "accountCount": 1, "proxyKinds": [], "languages": []])) + 2)
+    expect(indexedText(filterEq(entries, "id", "68719476756")[0]) == "Start with the Computer")
+    expect(indexedText(filterEq(entries, "id", "68719476757")[0]) == "Close Button")
+    expect(filterEq(entries, "id", "68719476756")[0].route == spot("settings.general", "autostart"))
+    expect(filterEq(entries, "id", "68719476757")[0].route == spot("settings.general", "closeAction"))
+    expect(filterEq(entries, "id", "68719476755")[0].route == spot("settings.general", "profileId"))
+}
