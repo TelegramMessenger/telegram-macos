@@ -364,6 +364,61 @@ test "opening adjustments starts on the Adjust tab and the tabs keep their band 
     expect(curveChannel == 2)
 }
 
+test "Escape and Cancel ask before they drop changed adjustments" {
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]]])
+    handle("change", args: ["s"])
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.4, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]]])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropAdjustments", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2, "warmth": -0.3], "curves": [:], "tints": [nil, nil]]]]])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropAdjustments", nil, "Are you sure you want to discard all changes?", "Discard"], count: 2)
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [["color": 16731469, "intensity": 0.5], nil]]]]])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropAdjustments", nil, "Are you sure you want to discard all changes?", "Discard"], count: 3)
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": ["red": [0.0, 0.25, 0.7, 0.75, 1.0]], "tints": [nil, nil]]]]])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropAdjustments", nil, "Are you sure you want to discard all changes?", "Discard"], count: 4)
+    tap("adjustCancel")
+    expectCall("ui.confirm", args: ["dropAdjustments", nil, "Are you sure you want to discard all changes?", "Discard"], count: 5)
+    expectCall("ui.publish", args: [["finishAdjustments", false]], count: 0)
+    handle("dropAdjustments")
+    expectCall("ui.publish", args: [["finishAdjustments", false]], count: 1)
+}
+
+test "unchanged adjustments close without a question" {
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]]])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.publish", args: [["finishAdjustments", false]], count: 1)
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2, "warmth": 0.0], "curves": ["all": [0.0, 0.25, 0.5, 0.75, 1.0]], "tints": [["color": nil, "intensity": 0.5], nil]]]]])
+    handle("close")
+    expectCall("ui.publish", args: [["finishAdjustments", false]], count: 2)
+    expectCall("ui.confirm", count: 0)
+}
+
+test "a moved blur is asked about, a resized window is not" {
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]], "blurGuide": ["width": 100, "height": 100, "sourceWidth": 100, "sourceHeight": 100, "a": 0.01, "b": 0, "c": 0, "d": 0.01, "tx": 0, "ty": 0, "mode": 2, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5, "size": 0.24, "falloff": 0.5, "rotation": 0]])
+    handle("change", args: ["s"])
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]], "blurGuide": ["width": 300, "height": 100, "sourceWidth": 100, "sourceHeight": 100, "a": 0.01, "b": 0, "c": 0, "d": 0.01, "tx": 0, "ty": 0, "mode": 2, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5, "size": 0.24, "falloff": 0.5, "rotation": 0]])
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]], "blurGuide": ["width": 100, "height": 100, "sourceWidth": 100, "sourceHeight": 100, "a": 0.01, "b": 0, "c": 0, "d": 0.01, "tx": 0, "ty": 0, "mode": 2, "intensity": 0.5, "positionX": 0.7, "positionY": 0.5, "size": 0.24, "falloff": 0.5, "rotation": 0]])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropAdjustments", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]]])
+    handle("change", args: ["s"])
+    set(s: ["mode": "adjustments", "editorActive": true, "adjustmentsOpen": true, "hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["enhance": 0.0, "colors": ["values": ["contrast": 0.2], "curves": [:], "tints": [nil, nil]]]], "blurGuide": ["width": 100, "height": 100, "sourceWidth": 100, "sourceHeight": 100, "a": 0.01, "b": 0, "c": 0, "d": 0.01, "tx": 0, "ty": 0, "mode": 2, "intensity": 0.5, "positionX": 0.7, "positionY": 0.5, "size": 0.24, "falloff": 0.5, "rotation": 0]])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropAdjustments", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    expectCall("ui.publish", args: [["finishAdjustments", false]], count: 2)
+}
+
 test "Saving shows progress on the save button" {
     scenario("pending")
     expect(element("savingMedia").exists && !element("progressSpinner").exists)

@@ -140,12 +140,16 @@ on change(name) {
     if name == "matches" && matches != nil && matches.query == mentionQuery {
         ui.publish(["suggestions", matches.query, mentionIds(matches)])
     }
+    if name == "s" && (creatorMode() == "adjustments") != (adjustmentsBefore != nil) {
+        adjustmentsBefore = adjustmentsBefore == nil ? adjustmentChoices() : nil
+    }
 }
 func collageRowsKey() = join(map(s.collageRows, rows => str(rows)), "-")
 state enhanceShown = false
 state adjSection = 0
 state tintBand = 0
 state curveChannel = 0
+state adjustmentsBefore = nil
 
 on windowSize(width, height) {
     let available = min(790, max(360, height - 28))
@@ -324,7 +328,7 @@ on close() {
         } else if s.hasCanvas {
             ui.publish(["cancelCanvas"])
         } else if creatorMode() == "adjustments" {
-            ui.publish(["finishAdjustments", false])
+            emit("cancelAdjustments")
         } else if s.videoInsetSelected {
             ui.publish(["deselectVideoInset"])
         } else {
@@ -332,6 +336,16 @@ on close() {
         }
     }
 }
+
+on cancelAdjustments() {
+    if adjustmentChoices() != adjustmentsBefore {
+        ui.confirm("dropAdjustments", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+    } else {
+        emit("dropAdjustments")
+    }
+}
+
+on dropAdjustments() { ui.publish(["finishAdjustments", false]) }
 
 on backdropClick() {
     if s.hasCanvas {
@@ -882,6 +896,12 @@ func colorSettings() = s.draftContext.active.colors
 func adjustmentValue(tool) = tool == "enhance" ? abs(s.draftContext.active.enhance ?? 0.0) : colorSettings().values[tool] ?? 0
 func blurMode() = colorSettings().blur.mode ?? 0
 func blurIntensity() = colorSettings().blur.intensity ?? 0.5
+func adjustmentChoices() = [
+    map(adjustmentToolIDs(creatorIsVideo()), tool => adjustmentLabel(adjustmentValue(tool))),
+    map(colorSettings().tints ?? [], tint => tint.color != nil && tint.intensity > 0 ? tint : nil),
+    map(["all", "red", "green", "blue"], channel => creationCurveEdited(colorSettings().curves[channel] ?? []) ? colorSettings().curves[channel] : nil),
+    s.blurGuide == nil ? nil : map(["mode", "intensity", "positionX", "positionY", "size", "falloff", "rotation"], field => s.blurGuide[field])
+]
 func curvePoints() {
     let channel = ["all", "red", "green", "blue"][curveChannel]
     let points = colorSettings().curves[channel]
@@ -1619,7 +1639,7 @@ ZStack(alignment: .topLeading) {
             }
 
             CancelIconButton(size: iconSize).margin(leading: 7.0, top: panelFooterY + 6.0).id("adjustCancel").onTap {
-                ui.publish(["finishAdjustments", false])
+                emit("cancelAdjustments")
             }
 
             StorySegments(id: "adjustmentModes", titles: [
