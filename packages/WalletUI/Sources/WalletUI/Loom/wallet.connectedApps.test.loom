@@ -30,3 +30,18 @@ test "a failed disconnect reports the error and restores actions" {
     expect(idle)
     expectCall("ui.ask", args: [["text": "Unable to disconnect these apps. Please try again.", "title": "Telegram", "ok": "OK", "single": true, "palette": "wallet"]], count: 1)
 }
+
+test "disconnecting all apps without an answer lets the window close after 30 seconds" {
+    scenario("confirmed")
+    tap("disconnectAll")
+    expectCall("payments.disconnectWallet", count: 1)
+    advance(29999)
+    expect(!closable)
+    handle("closeButton")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(closable)
+    handle("closeButton")
+    expectCall("ui.done", count: 1)
+    expectCall("ui.ask", count: 1)
+}

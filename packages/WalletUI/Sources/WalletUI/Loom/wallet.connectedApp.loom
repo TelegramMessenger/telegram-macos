@@ -3,7 +3,7 @@ meta presentation = "modal"
 meta button = "Wallet.ConnectedAppsController.Disconnect"
 meta buttonStyle = "destructive"
 meta buttonState = "button"
-meta closable = "idle"
+meta closable = "closable"
 meta width = 360
 meta modalBackground = "card"
 meta returnKey = "primary"
@@ -16,10 +16,13 @@ import walletTheme
 import ui
 import payments
 import navigate
+import "telegram:refusals"
 
 state app = ["id": "", "name": "", "domain": "", "url": "", "icon": ""]
 state apps = ["ready": false, "items": []] from payments.walletApps()
 state idle = true
+state closable = true
+state limit = nil
 state button = ["title": "Wallet.ConnectedAppsController.Disconnect", "enabled": true, "destructive": true]
 
 func buttonFor(busy) = ["title": busy ? "Wallet.ConnectedAppsController.Disconnecting" : "Wallet.ConnectedAppsController.Disconnect", "enabled": !busy, "destructive": true]
@@ -32,12 +35,16 @@ on change(name) {
 on primary() {
     if idle {
         idle = false
+        closable = false
+        limit = after(saveReplyTimeout / 1000) { closable = true }
         button = buttonFor(true)
         payments.disconnectWallet(app.id)
     }
 }
 on disconnected(ok) {
+    limit.cancel()
     idle = true
+    closable = true
     button = buttonFor(false)
     if ok { ui.done(l10n("Wallet.ConnectedAppsController.AppDisconnected", app.name)) }
     else {

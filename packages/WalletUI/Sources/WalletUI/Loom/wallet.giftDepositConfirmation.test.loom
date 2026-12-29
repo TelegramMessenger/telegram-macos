@@ -76,3 +76,16 @@ test "the network fee reads the raw nanograms with the Mac's separators from app
     set(locale: ["decimalSeparator": ",", "groupingSeparator": " "])
     expect(endsWith(depositFee(1234500000000), " 1 234,5 Grams"))
 }
+
+test "moving a gift without an answer can be closed after 30 seconds and isn't started twice" {
+    handle("primary")
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable && button.loading)
+    handle("primary")
+    expectCall("gifts.prepareDeposit", count: 1)
+    handle("cancel")
+    expectCall("ui.done", args: [false], count: 1)
+    expectCall("ui.ask", count: 0)
+}
