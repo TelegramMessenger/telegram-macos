@@ -2,6 +2,7 @@ import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramUtils
 
 extension TelegramEngine {
@@ -23,14 +24,9 @@ extension TelegramEngine {
         let ids = peers.map(\.0)
         let handleThreads = peers.map { $0.1.map(peerIsChannelForum) == true }
         let countItems = zip(ids, handleThreads).map { TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: $0, handleThreads: $1) }
-        let difference = account.network.globalTimeDifference
-        return data.get(
-            EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))),
-            EngineDataMap(countItems),
-            EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:))),
-            TelegramEngine.EngineData.Item.NotificationSettings.Global()
-        ) |> map { stored, counts, settings, global in
-            let defaults = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: difference)
+        let difference = account.network.globalTimeDifference, facts = data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))), EngineDataMap(countItems), TelegramEngine.EngineData.Item.NotificationSettings.Global())
+        return combineLatest(storedPeerNotificationSettings(Set(ids)) |> take(1), facts) |> map { settings, facts in
+            let (stored, counts, global) = facts, defaults = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: difference)
             var badges: [PeerId: UnreadSearchBadge] = [:]
             for (id, handleThreads) in zip(ids, handleThreads) {
                 let peer = (stored[id] ?? nil)?._asPeer()
@@ -39,7 +35,7 @@ extension TelegramEngine {
                     if let channel = peer as? TelegramChannel, channel.participationStatus != .member { continue }
                     if let group = peer as? TelegramGroup, group.membership != .Member { continue }
                 }
-                badges[id] = searchUnreadBadge(count: Int32(count), settings: settings[id]?._asNotificationSettings(), peer: peer, defaults: defaults, serverNow: serverNow)
+                badges[id] = searchUnreadBadge(count: Int32(count), settings: settings[id], peer: peer, defaults: defaults, serverNow: serverNow)
             }
             return badges
         }

@@ -188,7 +188,7 @@ final class CommunityMutedChatTests: CommunityAccountTestCase {
         _ = value(context.account.postbox.transaction { [post = message(901, in: Self.friend, thread: nil, "hello", at: 1)] transaction in
             transaction.updatePeersInternal([community]) { $1 }
             transaction.updatePeerCachedData(peerIds: [id]) { _, _ in links }
-            transaction.updateCurrentPeerNotificationSettings([Self.friend: TelegramPeerNotificationSettings(muteState: .muted(until: Int32.max), messageSound: .default, displayPreviews: .default, storySettings: .default)])
+            var global = GlobalNotificationSettingsSet.defaultSettings; global.privateChats.enabled = false; transaction.setPreferencesEntry(key: PreferencesKeys.globalNotifications, value: PreferencesEntry(GlobalNotificationSettings(toBeSynchronized: nil, remote: global)))
             _ = transaction.addMessages([post], location: .UpperHistoryBlock)
         })
         for (screen, field) in [("chatlist.community", "badgeMuted"), ("chatlist.community", "muted"), ("community.view", "muted")] {

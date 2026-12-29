@@ -213,4 +213,12 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
             XCTAssertEqual(result, expected, label)
         }
     }
+    func testASearchResultWithNoSettingsOfItsOwnFollowsTheAccount() throws {
+        let chats = try PrivateChats(), ids = [chats.open.id.peerId, chats.locked.id.peerId], own = TelegramPeerNotificationSettings(muteState: .unmuted, messageSound: .default, displayPreviews: .default, storySettings: .default); defer { chats.close() }
+        for muted in [true, false] { var global = GlobalNotificationSettingsSet.defaultSettings; global.privateChats.enabled = !muted
+            _ = try chats.value(chats.engine.account.postbox.transaction {
+                $0.setPreferencesEntry(key: PreferencesKeys.globalNotifications, value: PreferencesEntry(GlobalNotificationSettings(toBeSynchronized: nil, remote: global))); $0.updateCurrentPeerNotificationSettings([ids[1]: own]); $0.resetIncomingReadStates(Dictionary(uniqueKeysWithValues: ids.map { ($0, [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 4, count: 4, markedUnread: false)]) })) })
+            XCTAssertEqual(try chats.value(chats.engine.searchUnreadBadges(ids.map { ($0, nil) }, requiresMembership: false)), [ids[0]: muted ? .muted(4) : .unmuted(4), ids[1]: .unmuted(4)], "muted by default: \(muted)")
+        }
+    }
 }
