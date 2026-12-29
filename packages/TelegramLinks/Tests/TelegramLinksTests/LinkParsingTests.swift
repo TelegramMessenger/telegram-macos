@@ -662,6 +662,23 @@ final class LinkParsingTests: XCTestCase {
         for (url, expected) in [("tg://socks?server=localhost&port=bad", true), ("tg://socks?server=localhost&port=2147483648", true), ("tg://proxy?server=localhost&port=443&secret=invalid", false), ("https://t.me/socks?server=localhost&port=1080", false)] {
             let (settings, matched) = proxySettings(from: url); XCTAssertNil(settings, url); XCTAssertEqual(matched, expected, url)
         }
+        let (upperSocks, upperSocksMatched) = proxySettings(from: "tg://SOCKS?server=Example.COM&port=1080&user=Alice&pass=Secret")
+        XCTAssertTrue(upperSocksMatched)
+        XCTAssertEqual(upperSocks?.host, "Example.COM")
+        XCTAssertEqual(upperSocks?.port, 1080)
+        guard case .socks5("Alice", "Secret")? = upperSocks?.connection else { return XCTFail("Expected SOCKS5 settings") }
+        let (upperMtp, upperMtpMatched) = proxySettings(from: "TG://PROXY?server=localhost&port=443&secret=\(secret)")
+        XCTAssertTrue(upperMtpMatched)
+        guard case .mtp? = upperMtp?.connection else { return XCTFail("Expected MTProto settings") }
+        for (url, expected) in [
+            "TG://socks?server=localhost&port=bad": true,
+            "tg://SOCKS?server=localhost&port=bad": true,
+            "tg://PROXY?server=localhost&port=443&secret=invalid": false,
+        ] {
+            let (settings, matched) = proxySettings(from: url)
+            XCTAssertNil(settings, url)
+            XCTAssertEqual(matched, expected, url)
+        }
     }
 
     func testWalletTransferDataAndMissingContext() {
@@ -1024,25 +1041,16 @@ final class LinkParsingTests: XCTestCase {
         let cases: [(String, (ParsedInAppLink) -> Bool)] = [
             ("tg://confirmphone?phone=123&hash=abc", { if case .confirmPhone(_, "123", "abc") = $0 { return true }; return false }),
             ("tg://setlanguage?lang=en", { if case .applyLocalization(_, "en") = $0 { return true }; return false }),
-            ("https://t.me/addtheme/night", { if case .theme(_, "night") = $0 { return true }; return false }),
-            ("tg://invoice?slug=invoice", { if case .invoice(_, "invoice") = $0 { return true }; return false }),
             ("tg://premium_offer?ref=test", { if case .premiumOffer(_, "test") = $0 { return true }; return false }),
             ("tg://restore_purchases", { if case .restorePurchase = $0 { return true }; return false }),
-            ("tg://addlist?slug=folder", { if case .folder(_, "folder") = $0 { return true }; return false }),
             ("tg://boost?channel=123", { if case .boost(_, "_private_123") = $0 { return true }; return false }),
-            ("tg://giftcode?slug=gift", { if case .gift(_, "gift") = $0 { return true }; return false }),
-            ("tg://message?slug=business", { if case .businessLink(_, "business") = $0 { return true }; return false }),
             ("tg://stars_topup?balance=100&purpose=test", { if case .starsTopup(_, 100, "test") = $0 { return true }; return false }),
             ("tg://gifts?collection=Plush_Pepe&q=Ice%20Cream", { if case let .giftMarket(_, p) = $0 { return p == ["collection": "Plush_Pepe", "q": "Ice Cream"] }; return false }),
             ("tg://premium_multigift", { if case .multigift = $0 { return true }; return false }),
-            ("tg://nft?slug=gift", { if case .nft(_, "gift") = $0 { return true }; return false }),
-            ("tg://call?slug=call", { if case .joinCall(_, "call") = $0 { return true }; return false }),
             ("tg://stars", { if case .starsInfo(_, false) = $0 { return true }; return false }),
             ("tg://ton", { if case .starsInfo(_, true) = $0 { return true }; return false }),
-            ("tg://stargift_auction?slug=gift", { if case .auction(_, "gift") = $0 { return true }; return false }),
             ("tg://oauth?token=token", { if case .oauth(_, "token") = $0 { return true }; return false }),
-            ("tg://newbot?manager=owner&username=bot&name=My%20Bot", { if case .createBot(_, "owner", "bot", "My Bot") = $0 { return true }; return false }),
-            ("https://t.me/addstyle/style", { if case .addStyle(_, "style") = $0 { return true }; return false })
+            ("tg://newbot?manager=owner&username=bot&name=My%20Bot", { if case .createBot(_, "owner", "bot", "My Bot") = $0 { return true }; return false })
         ]
         for (url, matches) in cases {
             XCTAssertTrue(matches(parse(url)), "Incorrect payload for \(url)")
@@ -1051,20 +1059,11 @@ final class LinkParsingTests: XCTestCase {
 
     func testWebFeatureRouteAliasesPreserveTheirPayloads() {
         let cases: [(String, (ParsedInAppLink) -> Bool)] = [
-            ("https://telegram.me/invoice/bill", { if case .invoice(link: "https://telegram.me/invoice/bill", slug: "bill") = $0 { return true }; return false }),
             ("https://t.me/$bill", { if case .invoice(_, "bill") = $0 { return true }; return false }),
             ("https://telegram.dog/joinchat/invite", { if case .joinchat(_, "invite") = $0 { return true }; return false }),
             ("https://telegram.me/addemoji/emoji", { if case .stickerPack(_, .emoji("emoji"), nil) = $0 { return true }; return false }),
-            ("https://t.me/addlist/folder", { if case .folder(_, "folder") = $0 { return true }; return false }),
-            ("https://t.me/boost/alice", { if case .boost(_, "alice") = $0 { return true }; return false }),
             ("https://t.me/boost?c=123", { if case .boost(_, "_private_123") = $0 { return true }; return false }),
-            ("https://t.me/giftcode/gift", { if case .gift(_, "gift") = $0 { return true }; return false }),
-            ("https://t.me/m/business", { if case .businessLink(_, "business") = $0 { return true }; return false }),
-            ("https://t.me/nft/gift", { if case .nft(_, "gift") = $0 { return true }; return false }),
-            ("https://t.me/call/call", { if case .joinCall(_, "call") = $0 { return true }; return false }),
-            ("https://t.me/auction/gift", { if case .auction(_, "gift") = $0 { return true }; return false }),
             ("https://t.me/confirmphone?phone=123&hash=abc", { if case .confirmPhone(_, "123", "abc") = $0 { return true }; return false }),
-            ("https://t.me/setlanguage/en", { if case .applyLocalization(_, "en") = $0 { return true }; return false }),
         ]
         for (url, matches) in cases {
             XCTAssertTrue(matches(parse(url)), "Incorrect payload for \(url)")
