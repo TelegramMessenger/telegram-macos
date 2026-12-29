@@ -75,11 +75,9 @@ extension TelegramEngine {
                                 count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError> {
         account.viewTracker.aroundChatListView(groupId: groupId, filterPredicate: filterPredicate, index: index, count: count)
     }
-    /// The chats of the main list and the archive once no gap is left in them, and before that nil for each page that the server still has to send.
     public func loadAllChats() -> Signal<[EnginePeer]?, NoError> {
         let groups = [PeerGroupId.root, Namespaces.PeerGroup.archive]
         let pages = groups.map { group in
-            // A list that was never shown has no gap yet: the first view of it makes the one at the top.
             loomReadTailChatList(groupId: group, count: 1) |> take(1) |> mapToSignal { [self] _ in
                 storedView(.allChatListHoles(group), \AllChatListHolesView.latestHole, default: nil)
             } |> distinctUntilChanged |> mapToSignal { [self] gap -> Signal<Bool, NoError> in

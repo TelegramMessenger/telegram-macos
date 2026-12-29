@@ -488,7 +488,6 @@ private final class FullExportRun {
 
     // MARK: - Chat enumeration
 
-    /// Nil when the export was cancelled or the rest of the list didn't come.
     private func gatherChats() -> [ChatEntry]? {
         guard !settings.sections.isDisjoint(with: .chats) else { return [] }
         let answers = Atomic<Float>(value: 0)
