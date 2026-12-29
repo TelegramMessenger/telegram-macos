@@ -87,19 +87,7 @@ extension ChatController {
                         let state = ChatRecordingVideoState(context: chatInteraction.interactionContext, liveUpload: chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat, autohold: hold)
                         state.inheritAnalyticsContext(analyticsContext)
                         state.analyticsRecordingJourney = journey
-                        guard let recorder = VideoRecorderModal.present(context, state, { [weak chatInteraction] medias in
-                            chatInteraction?.sendMediaObserved(medias, journey: nil, analyticsContext: analyticsContext)
-                        }, { [weak chatInteraction] medias, request in
-                            guard let chatInteraction else {
-                                request?.end()
-                                return
-                            }
-                            chatInteraction.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
-                        }, { [weak chatInteraction] in
-                            chatInteraction?.update { $0.withoutRecordingState() }
-                        }) else { return }
-                        self.videoRecorderModal = recorder
-
+                        guard self.presentVideoRecorder(state, analyticsContext: analyticsContext) else { return }
                         chatInteraction.update({$0.withRecordingState(state)})
                     }
                 }
@@ -144,5 +132,16 @@ extension ChatController {
                 }
             }
         }
+    }
+
+    func presentVideoRecorder(_ state: ChatRecordingVideoState, analyticsContext: AnalyticsContext) -> Bool {
+        let recorder = VideoRecorderModal.present(context, state, { [weak chatInteraction] in
+            chatInteraction?.sendMediaObserved($0, journey: nil, analyticsContext: analyticsContext)
+        }, { [weak chatInteraction] medias, request in
+            guard let chatInteraction else { request?.end(); return }
+            chatInteraction.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
+        }, { [weak chatInteraction] in chatInteraction?.update { $0.withoutRecordingState() } })
+        if let recorder { videoRecorderModal = recorder }
+        return recorder != nil
     }
 }

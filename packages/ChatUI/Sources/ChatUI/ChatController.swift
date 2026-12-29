@@ -629,9 +629,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             } }
         }
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
-        if !AppQuit.isAgreed, chatInteraction.storesDraft, let voice = chatInteraction.presentation.recordingState as? ChatRecordingAudioState, !voice.startsDictation {
-            voice.keep(in: chatLocation, until: deadline)
-        }
+        if !AppQuit.isAgreed, chatInteraction.storesDraft { chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context, until: deadline) }
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {
