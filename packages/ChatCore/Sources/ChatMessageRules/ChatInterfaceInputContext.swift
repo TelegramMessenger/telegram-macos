@@ -68,7 +68,6 @@ private func runQuery(
 }
 
 package func hasNonLetterCharacter(_ text: String) -> Bool {
-    guard !text.isEmpty else { return false }
     let bytes = Array(text.utf8)
     var flag: UInt8 = 0
     return telegram_input_context_has_non_letter(0, bytes, bytes.count, &flag, 1) == TELEGRAM_RUST_DONE && flag != 0
