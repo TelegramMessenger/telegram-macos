@@ -1,7 +1,6 @@
 import ChatCore
 import Foundation
 import TelegramCore
-import Postbox
 import CurrencyFormat
 import LoomCore
 import ChatModeTypes
@@ -20,12 +19,9 @@ extension ChatServiceContent {
         let context = self.context
         switch action {
         case let .paymentSent(currency, totalAmount, _, isRecurringInit, isRecurringUsed):
-            var paymentMessage: Message?
-            for case let reply as ReplyMessageAttribute in message.attributes {
-                if let replied = message.associatedMessages[reply.messageId] {
-                    paymentMessage = replied
-                }
-            }
+            let paymentMessage = message.attributes.compactMap {
+                ($0 as? ReplyMessageAttribute).flatMap { message.associatedMessages[$0.messageId] }
+            }.last
             let invoice = paymentMessage?.anyMedia as? TelegramMediaInvoice
             let invoicePeer = paymentMessage.flatMap { $0.peers[$0.id.peerId] }
             let plan = ChatServicePresentation.record("paymentSent", [
@@ -86,10 +82,7 @@ extension ChatServiceContent {
             ]) else { return }
             composer.append(string: text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
             composer.detectBoldColorInString(with: .medium(theme.fontSize))
-            
-            let messageId: MessageId? = message.replyAttribute?.messageId
-            
-            if let messageId = messageId {
+            if let messageId = message.replyAttribute?.messageId {
                 composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
                     chatInteraction?.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
                 }), for: composer.range, color: grayTextColor)

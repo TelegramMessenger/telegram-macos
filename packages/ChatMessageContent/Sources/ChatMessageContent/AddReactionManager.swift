@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramMedia
 import TelegramMediaResources
 import InputDataUI
@@ -369,7 +368,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                             addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)? = nil, canSendReactions: @escaping () -> Bool = { true },
                             revealReactions: ((StickerFrameSource) -> Void)? = nil, prepareReveal: (() -> Void)? = nil,
                             presentation: TelegramPresentationTheme = theme, hasBubble: Bool = true,
-                            aboveText: LoomAttributedText? = nil, message: Message? = nil, parentWindow: PlatformWindow? = nil) -> LoomView {
+                            aboveText: LoomAttributedText? = nil, message: EngineMessage? = nil, parentWindow: PlatformWindow? = nil) -> LoomView {
         let view = LoomView(document: panelDocument, frame: frame, trust: .app, rendersInitially: false)
         view.backgroundToken = "clear"
         view.acceptsFocus = false
@@ -404,7 +403,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                  add: @escaping (MessageReaction.Reaction, Bool, NSRect?) -> Void,
                  addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)?, canSendReactions: @escaping () -> Bool,
                  revealReactions: ((StickerFrameSource) -> Void)?, prepareReveal: (() -> Void)?, presentation: TelegramPresentationTheme,
-                 hasBubble: Bool, aboveText: LoomAttributedText?, message: Message?, parentWindow: PlatformWindow?) {
+                 hasBubble: Bool, aboveText: LoomAttributedText?, message: EngineMessage?, parentWindow: PlatformWindow?) {
         let frameRect = view.frame
         self.prepareReveal = prepareReveal
         let cells = Cells(context: context, list: list, compact: message != nil && LoomSkinHost.token("messageMenuLayout", screen: "chat.message.menu") == 1)

@@ -74,14 +74,16 @@ final class ChatEmptyPeerOverlay {
         let link = item.linkText.map { textRecord($0, id: "empty-peer-link", context: nil, palette: view.theme.identity) } ?? .null
         let intro = item.introInfo.flatMap { introRecord($0, palette: view.theme.identity) } ?? .null
         let media = item.image.flatMap { media -> Value? in
-            let size = ChatLayoutUtils.contentSize(for: media, with: Metrics.mediaContentWidth)
-            if let photo = media as? TelegramMediaImage {
+            switch media {
+            case let .image(photo):
+                let size = ChatLayoutUtils.contentSize(for: photo, with: Metrics.mediaContentWidth)
                 return assetRecord(.photo(photo), key: "photo:\(photo.imageId):\(photo.representations.last?.resource.id.stringRepresentation ?? ""):\(size)", size: size)
-            }
-            if let file = media as? TelegramMediaFile {
+            case let .file(file):
+                let size = ChatLayoutUtils.contentSize(for: file, with: Metrics.mediaContentWidth)
                 return assetRecord(.video(file), key: "video:\(file.fileId):\(file.resource.id.stringRepresentation):\(size)", size: size)
+            default:
+                return nil
             }
-            return nil
         } ?? .null
         let art = item.managedBotColors.map { colors in
             func icon(_ name: TelegramThemeImage) -> Value {

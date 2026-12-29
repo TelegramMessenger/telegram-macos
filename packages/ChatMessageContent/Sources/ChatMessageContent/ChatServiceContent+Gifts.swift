@@ -2,7 +2,6 @@ import Colors
 import ChatCore
 import Foundation
 import TelegramCore
-import Postbox
 import CurrencyFormat
 import ChatHistoryModel
 import ChatModeTypes
@@ -251,21 +250,16 @@ extension ChatServiceContent {
     }
 
     func giftNote(_ text: String, entities: [MessageTextEntity]?, textColor: PlatformColor, linkColor: PlatformColor) -> ChatTextSpans {
-        Self.giftNote(text, entities: entities, associatedMedia: message.associatedMedia, context: context, theme: theme, textColor: textColor, linkColor: linkColor)
-    }
-
-    static func giftNote(_ text: String, entities: [MessageTextEntity]?, associatedMedia: [MediaId: Media], context: any AccountContextProtocol,
-                         theme: TelegramPresentationTheme, textColor: PlatformColor, linkColor: PlatformColor) -> ChatTextSpans {
         let link: (MessageTextEntityType, String) -> Any? = { type, text in
             ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in },
                                           applyProxy: { _ in }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: true)
         }
         let blocks = ChatTextSpans.Blocks(quote: .init(main: textColor), code: theme.chat.bubble(false, true).activity, pre: textColor, isDark: theme.colors.isDark)
         return ChatMessageEntities.entitySpans(text, entities: entities ?? [], message: nil, context: context, fontSize: theme.fontSize, textColor: textColor,
-                                               linkColor: linkColor, codeColor: textColor, emoji: .embedded(associatedMedia), blocks: blocks, link: link)
+                                               linkColor: linkColor, codeColor: textColor, emoji: .embedded(message.associatedMedia), blocks: blocks, link: link)
     }
 
-    private func releasedGiftAuthor(_ id: PeerId?, color: PlatformColor) -> (EnginePeer?, LoomCoreTextBackend.Label?) {
+    private func releasedGiftAuthor(_ id: EnginePeer.Id?, color: PlatformColor) -> (EnginePeer?, LoomCoreTextBackend.Label?) {
         let peer = id.flatMap { message.peers[$0].flatMap(EnginePeer.init) }
         guard let addressName = peer?.addressName else { return (peer, nil) }
         return (peer, LoomCoreTextBackend.Label(L.star.transactionReleasedBy(addressName), font: .normal(.short), color: color.cgColor))
@@ -276,7 +270,7 @@ extension ChatServiceContent {
         return peer.flatMap(EnginePeer.init)
     }
 
-    private func giftSenderFacts(_ senderId: PeerId?) -> [String: Value] {
+    private func giftSenderFacts(_ senderId: EnginePeer.Id?) -> [String: Value] {
         var facts: [String: Value] = ["byAccount": .bool(context.peerId == message.author?.id), "author": .string(authorName)]
         facts["sender"] = senderId.flatMap { message.peers[$0] }.map { .string($0.displayTitle) }
         return facts

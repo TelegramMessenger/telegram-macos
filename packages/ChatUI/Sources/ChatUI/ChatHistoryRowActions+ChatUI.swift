@@ -381,7 +381,7 @@ extension ChatHistoryRowActions {
                 submit(.init(gesture: .quick, value: value.toUpdate(), sourceRect: fromRect))
             }, addLarge: allowLarge ? { value, fromRect in
                 submit(.init(gesture: .large, value: value.toUpdate(), sourceRect: fromRect, isLarge: true))
-            } : nil, canSendReactions: reactionPermission, revealReactions: revealHandlers?.reveal, prepareReveal: revealHandlers?.prepare, aboveText: aboveText, message: message)
+            } : nil, canSendReactions: reactionPermission, revealReactions: revealHandlers?.reveal, prepareReveal: revealHandlers?.prepare, aboveText: aboveText, message: EngineMessage(message))
             view.autoresizingMask = [.width, .height]
             panel.contentHost?.attachSlot(view, below: nil)
             return panel
