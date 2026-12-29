@@ -7,7 +7,6 @@ import LoomNavigation
 import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -86,12 +85,12 @@ final class AssistantContents: ChatCustomContentsProtocol {
     var tokenize: ((String) -> String?)?
     func pasteToken(for text: String) -> String? { tokenize?(text) }
     init(_ kind: ChatCustomContentsKind) { self.kind = kind }
-    var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
-    func isStreaming(_ message: Message) -> Bool { streaming }
-    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { enqueued = messages; return .single([]) }
+    var historyView: Signal<(EngineRawMessageHistoryView, EngineViewUpdateType), NoError> { .never() }
+    func isStreaming(_ message: EngineRawMessage) -> Bool { streaming }
+    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> { enqueued = messages; return .single([]) }
     private(set) var deleted: [EngineMessage.Id] = []
     func deleteMessages(ids: [EngineMessage.Id]) { deleted += ids }
-    func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> { .single([]) }
+    func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> { .single([]) }
     func loadMore() {}
 }
 

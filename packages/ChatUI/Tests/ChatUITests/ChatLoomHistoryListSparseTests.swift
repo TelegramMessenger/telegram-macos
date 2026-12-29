@@ -6,7 +6,6 @@ import InputDataUI
 import LoomTelegram
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -184,15 +183,15 @@ extension ChatHistoryMediaModeTests {
     func testServiceCardAndContentFallbackRowsRepublishOnWidthResize() throws {
         let (list, view, width, presentation) = try ChatLoomHistoryListSparseTests.makeAttachedList()
         let context = try sharedCardAccount()
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
         let peer = user(peerId, name: "Gift")
         let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)
 
-        let msg1 = makeChatTestMessage(stableId: 101, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101), timestamp: 1_700_000_000, author: peer, peers: SimpleDictionary([peerId: peer]))
+        let msg1 = makeChatTestMessage(stableId: 101, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101), timestamp: 1_700_000_000, author: peer, peers: EngineSimpleDictionary([peerId: peer]))
         let serviceCard = ChatCompactServiceCardItem(NSMakeSize(400, 96), entry: .MessageEntry(msg1, msg1.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()), interaction: interaction, presentation: presentation, message: msg1, header: nil, channelCommentButton: nil)
         _ = serviceCard.makeSize(400, oldWidth: 0)
 
-        let msg2 = Message(stableId: 102, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 102), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_005, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "Fallback outgoing message", attributes: [], media: [], peers: SimpleDictionary([peerId: peer]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let msg2 = EngineRawMessage(stableId: 102, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 102), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_005, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "Fallback outgoing message", attributes: [], media: [], peers: EngineSimpleDictionary([peerId: peer]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let fallback = try XCTUnwrap(ChatHistoryContentFallbackItem.make(NSMakeSize(400, 0), entry: .MessageEntry(msg2, msg2.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()), interaction: interaction, presentation: presentation, channelCommentButton: nil, lastResort: true))
         _ = fallback.makeSize(400, oldWidth: 0)
 
