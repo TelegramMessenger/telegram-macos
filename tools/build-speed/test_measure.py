@@ -466,7 +466,6 @@ signal.signal(signal.SIGBREAK, signal.SIG_IGN)
 if "worker" in sys.argv:
     import msvcrt
 
-    # Undo must not even read the probe while this worker holds the byte lock.
     with open("Probe.swift", "rb") as probe:
         if not Path("external").exists():
             msvcrt.locking(probe.fileno(), msvcrt.LK_NBLCK, 1)
@@ -490,8 +489,9 @@ else:
             with probe.open("rb") as source:
                 source.seek(1)
                 self.assertIn(b"_ = 0", source.read())
+            synchronize = 0x100000
             for pid in (self.root / "pids").read_text().split():
-                handles.append(_winapi.OpenProcess(0x100000, False, int(pid)))  # SYNCHRONIZE
+                handles.append(_winapi.OpenProcess(synchronize, False, int(pid)))
             self.assertEqual(len(handles), 2)
             if external is not None:
                 probe.write_bytes(external)

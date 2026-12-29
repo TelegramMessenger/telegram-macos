@@ -131,8 +131,6 @@ class Cancellation:
                 raise ctypes.WinError(ctypes.get_last_error())
             stack.callback(_winapi.CloseHandle, job)
 
-            # Popen closes the primary thread handle. Keep it until the suspended
-            # build belongs to our job, so even its first worker is contained.
             with ExitStack() as inherited:
                 def duplicate(handle):
                     current = _winapi.GetCurrentProcess()
@@ -169,7 +167,6 @@ class Cancellation:
             if not kernel.TerminateJobObject(HANDLE(job), 1):
                 raise ctypes.WinError(ctypes.get_last_error())
             _winapi.WaitForSingleObject(process, _winapi.INFINITE)
-            # The root process can exit before its workers release source files.
             accounting = BasicAccounting()
             basic_accounting_info = 1
             while True:
