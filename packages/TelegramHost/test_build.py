@@ -1322,6 +1322,25 @@ class BuildTests(unittest.TestCase):
         for name in names:
             self.assertEqual((self.output / "zoneinfo" / name).read_text(), name)
 
+    def test_windows_release_stages_time_zone_data_beside_the_app(self):
+        self.shared_windows_build()
+        source = self.root / "packages/Loom/Devkit/desktop/zoneinfo"
+        for file in source.iterdir():
+            file.write_text(file.name)
+        self.build_program("--configuration", "release")
+        for file in source.iterdir():
+            self.assertEqual((self.output / "zoneinfo" / file.name).read_text(), file.name)
+        (self.output / "zoneinfo/windowsZones.res").unlink()
+        self.build_program("--configuration", "release", "--only-app")
+        self.assertEqual((self.output / "zoneinfo/windowsZones.res").read_text(), "windowsZones.res")
+
+    def test_windows_release_rejects_incomplete_time_zone_data(self):
+        self.shared_windows_build()
+        (self.root / "packages/Loom/Devkit/desktop/zoneinfo/metaZones.res").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "metaZones.res"):
+            self.build_program("--configuration", "release")
+        self.assertFalse((self.output / "zoneinfo").exists())
+
     def test_linux_preserves_cached_bundles_while_warned_helper_rebuilds(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
         self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")

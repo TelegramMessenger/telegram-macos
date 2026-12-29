@@ -1136,6 +1136,7 @@ def build_client(options, engine, scratch):
     place_resources(library, native_library, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
+    if SYSTEM in ("Linux", "Windows"):
         copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
