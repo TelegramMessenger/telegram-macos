@@ -1,11 +1,10 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import FeatureScreensUI
 
 final class ShareMessageDeliveryTests: XCTestCase {
-    private func id(_ value: Int32, peer: Int64 = 10) -> MessageId { MessageId(peerId: testPeerId(Namespaces.Peer.CloudUser, peer), namespace: Namespaces.Message.Local, id: value) }
+    private func id(_ value: Int32, peer: Int64 = 10) -> EngineMessage.Id { EngineMessage.Id(peerId: testPeerId(Namespaces.Peer.CloudUser, peer), namespace: Namespaces.Message.Local, id: value) }
 
     func testDeliveryStatePartsBatchingDedupEmptyAndDisposal() {
         guard case .failed(.slowmodeActive) = ShareMessageDeliveryState(flags: [.Failed, .Unsent], failureReason: .slowmodeActive),
@@ -29,7 +28,7 @@ final class ShareMessageDeliveryTests: XCTestCase {
         guard case .flood? = outputs[0][0].failureReason else { return XCTFail() }
         a.putNext(.delivered); b.putNext(.failed(.slowmodeActive)); XCTAssertEqual(outputs.count, 1); d1.dispose()
 
-        var requests: [MessageId] = [], outcomes: [ShareMessageDeliveryOutcome] = []
+        var requests: [EngineMessage.Id] = [], outcomes: [ShareMessageDeliveryOutcome] = []
         shareAwaitMessageDelivery(ids: [one, one], status: { requests.append($0); return .single(.delivered) }).start(next: { outcomes = $0 }).dispose()
         XCTAssertTrue(requests == [one] && outcomes.count == 1)
 

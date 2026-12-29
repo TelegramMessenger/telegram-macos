@@ -11,7 +11,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import OnDeviceSpeech
-import Postbox
 import RichTextEditorCore
 import SwiftSignalKit
 import TelegramContext
@@ -34,7 +33,7 @@ func inputState(_ text: String, _ entities: [MessageTextEntity]) -> ChatTextInpu
 final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol, origin: AnalyticsContext
     let inputMode, isRichMessage: Bool, text: String, entities: [MessageTextEntity], blocks: [(String, [MessageTextEntity])]
-    let messageId: MessageId?, settingsPeerId: PeerId?, richPage: InstantPage?
+    let messageId: EngineMessage.Id?, settingsPeerId: EnginePeer.Id?, richPage: InstantPage?
     let tasks = DisposableSet(), request = MetaDisposable(), reload = MetaDisposable()
     var styles: [String: CloudStyle] = [:], restoredStyle: CloudStyle.Reference?, cache: [RequestKey: Output] = [:], output: Output?
     var currentRevision = 0, saveRevision = 0
@@ -49,7 +48,7 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let text = arguments.state["text"]?.asString, let toLang = arguments.state["toLang"]?.asString else { return nil }
-        let entities: [MessageTextEntity] = arguments.native("entities") ?? [], messageId: MessageId? = arguments.native("messageId"), alwaysUsePeerId: PeerId? = arguments.native("alwaysUsePeerId")
+        let entities: [MessageTextEntity] = arguments.native("entities") ?? [], messageId: EngineMessage.Id? = arguments.native("messageId"), alwaysUsePeerId: EnginePeer.Id? = arguments.native("alwaysUsePeerId")
         let page: InstantPage? = arguments.native("richMessagePage") ?? arguments.native("richBlocks").flatMap { richTextInstantPage(from: outgoingBlocks(fromSelection: $0), media: [:]) }
         (self.context, origin) = (context, TranslateAnalytics.capture(context, peerId: messageId?.peerId, inherited: arguments.native("analyticsContext")))
         (draft, onUse, onSend, onUseRich) = (arguments.native("draft"), arguments.native("onUse"), arguments.native("onSend"), arguments.native("onUseRich"))

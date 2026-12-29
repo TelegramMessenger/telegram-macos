@@ -7,7 +7,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
-import Postbox
 import TelegramCore
 
 enum FeatureScreensTestTheme {
@@ -26,7 +25,7 @@ func testPixels(_ side: Int) -> LoomPixelImage {
     return PlatformImage(width: side, height: side, pixels: pixels)!.cgImage!
 }
 
-func testPeerId(_ ns: PeerId.Namespace, _ raw: Int64) -> PeerId { PeerId(namespace: ns, id: ._internalFromInt64Value(raw)) }
+func testPeerId(_ ns: EnginePeer.Id.Namespace, _ raw: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: ns, id: ._internalFromInt64Value(raw)) }
 
 func words(_ values: Int32...) -> Data { Data(values.flatMap { value in (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }) }
 

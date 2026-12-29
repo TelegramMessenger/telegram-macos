@@ -4,7 +4,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -13,12 +12,12 @@ import TelegramScreenBackend
 
 private struct GiveawayDraft {
     let mode, starId: String, quantity, months, date: Int32
-    let recipients, channels: [PeerId], countries: [String]
+    let recipients, channels: [EnginePeer.Id], countries: [String]
     let newSubscribers, showWinners: Bool, prize: String?
-    init?(_ value: Value, sponsor: PeerId) {
+    init?(_ value: Value, sponsor: EnginePeer.Id) {
         guard case let .record(v) = value, let quantity = v["quantity"]?.asInt.flatMap(Int32.init(exactly:)), quantity > 0,
               let date = v["date"]?.asInt.flatMap(Int32.init(exactly:)) else { return nil }
-        func ids(_ val: Value?) -> [PeerId] { (val?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) } }
+        func ids(_ val: Value?) -> [EnginePeer.Id] { (val?.asList ?? []).compactMap { Int64($0.text).map(EnginePeer.Id.init) } }
         (self.quantity, self.date) = (quantity, date)
         mode = v["mode"]?.text ?? ""
         months = Int32(clamping: v["months"]?.asInt ?? 0)
@@ -33,13 +32,13 @@ private struct GiveawayDraft {
 }
 
 final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
-    private let context: any AccountContextProtocol, peerId: PeerId, prepaid: PrepaidGiveaway?, isGroup: Bool
+    private let context: any AccountContextProtocol, peerId: EnginePeer.Id, prepaid: PrepaidGiveaway?, isGroup: Bool
     private var premium: [(option: PremiumGiftCodeOption, store: InAppPurchaseProduct?)] = [], stars: [(option: StarsGiveawayOption, store: InAppPurchaseProduct?)] = []
     private let picker = MetaDisposable(), purchase = MetaDisposable()
     private var purchasing = false
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peerId = arguments.native("peerId", as: PeerId.self) else { return nil }
+        guard let context = arguments.context, let peerId = arguments.native("peerId", as: EnginePeer.Id.self) else { return nil }
         (self.context, self.peerId, prepaid, isGroup) = (context, peerId, arguments.native("prepaid"), arguments.native("isGroup") ?? false)
     }
 
@@ -70,8 +69,9 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         #endif
     }
 
-    private func peerRecord(_ peer: Peer) -> Value {
-        .record([
+    private func peerRecord(_ enginePeer: EnginePeer) -> Value {
+        let peer = enginePeer._asPeer()
+        return .record([
             "id": .peerKey(peer.id), "title": .string(peer.displayTitle), "avatar": .string(peer.id.avatarName),
             "private": .bool(peer.addressName == nil), "group": .bool(peer.isGroup || peer.isSupergroup),
         ])
@@ -82,7 +82,6 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         let signal = combineLatest(engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)), engine.data.get(TelegramEngine.EngineData.Item.Configuration.App())) |> deliverOnMainQueue
         let d = signal.start(next: { [weak self] peer, config in
             guard let self else { return }
-            let rawPeer = peer?._asPeer()
             let duration = Int((config.data?["giveaway_period_max"] as? Double) ?? Double(7 * 24 * 60 * 60))
             let dates = LoomServerClock.giveawayDates(now: self.context.serverNow, longestPeriod: duration)
             let peerLimit = Int((config.data?["giveaway_add_peers_max"] as? Double) ?? 10)
@@ -103,12 +102,12 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
             let appStore = false
             #endif
             let record: Value = .record([
-                "ready": true, "peer": rawPeer.map(self.peerRecord) ?? .null, "group": .bool(self.isGroup),
+                "ready": true, "peer": peer.map(self.peerRecord) ?? .null, "group": .bool(self.isGroup),
                 "peerLimit": .int(peerLimit), "boostsPerGift": .int(boostsPerGift),
                 "date": .int(dates.initial), "maximumDate": .int(dates.longest),
                 "prepaid": prepaidValue, "appStore": .bool(appStore),
             ])
-            emit(LoomAppDataUpdate(record, native: rawPeer.map { [$0] }))
+            emit(LoomAppDataUpdate(record, native: peer.map { [$0._asPeer()] }))
         })
         return { [weak self] in
             d.dispose()
@@ -159,17 +158,17 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         switch action.fields {
         case .giveawayCelebrate: FeatureSceneEffectsHooks.playConfetti(for: call.window(in: context))
         case let .giveawayPickRecipients(event, recipients, random):
-            let window = call.window(in: context), selected = Set(recipients.compactMap { Int64($0.text).map(PeerId.init) })
-            let finish: ([PeerId]) -> Void = { [weak self] ids in
+            let window = call.window(in: context), selected = Set(recipients.compactMap { Int64($0.text).map(EnginePeer.Id.init) })
+            let finish: ([EnginePeer.Id]) -> Void = { [weak self] ids in
                 if ids.isEmpty { call.send(event, [.list([])]); return }
                 self?.fetchPeers(ids) { call.send(event, [.list($0)]) }
             }
             let top: PeerPickerTopAction? = random == true ? ("chooseRandomly", { finish([]); LoomPeerPicker.close(in: window) }) : nil
             picker.set((LoomPeerPicker.present(window: window, context: context, title: L.giveaway.typeSpecificModalSelectUsers, source: .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [.remote, .excludeBots], topAction: top), limit: 10, selectedPeerIds: selected) |> deliverOnMainQueue).start(next: finish))
         case let .giveawayPickChannel(event, excluded):
-            let excluded = excluded.compactMap { Int64($0.text).map(PeerId.init) }
+            let excluded = excluded.compactMap { Int64($0.text).map(EnginePeer.Id.init) }
             picker.set((LoomPeerPicker.present(window: call.window(in: context), context: context, title: L.giveaway.channelsAddSelectChannel, source: .chats(settings: isGroup ? [.channels, .groups] : [.channels], excludePeerIds: excluded), limit: 1) |> deliverOnMainQueue).start(next: { [weak self] ids in
-                self?.fetchPeers(ids, present: { backend.present([$0], for: call) }) { if let peer = $0.first { call.send(event, [peer]) } }
+                self?.fetchPeers(ids, present: { backend.present([$0._asPeer()], for: call) }) { if let peer = $0.first { call.send(event, [peer]) } }
             }))
         case let .giveawayPurchase(event, draft): launch(event, draft, call)
         default: return false
@@ -177,12 +176,11 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    private func fetchPeers(_ ids: [PeerId], present: @escaping (Peer) -> Void = { _ in }, next: @escaping ([Value]) -> Void) {
+    private func fetchPeers(_ ids: [EnginePeer.Id], present: @escaping (EnginePeer) -> Void = { _ in }, next: @escaping ([Value]) -> Void) {
         picker.set((context.engine.data.get(EngineDataList(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> deliverOnMainQueue).start(next: { [weak self] peers in
             guard let self else { return }
-            let peers = peers.compactMap { $0?._asPeer() }
-            peers.first.map(present)
-            next(peers.map(self.peerRecord))
+            peers.lazy.compactMap { $0 }.first.map(present)
+            next(peers.compactMap { $0.map(self.peerRecord) })
         }))
     }
 

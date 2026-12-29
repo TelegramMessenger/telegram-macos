@@ -23,22 +23,23 @@ public func hiddenChatNotification(_ notification: PlatformNotificationRequest, 
 }
 
 public struct NotificationComposer {
-    let accountId: AccountRecordId, accountPeer: Peer, repliesPeerId: PeerId
+    let accountId: AccountRecordId, accountPeer: Peer, repliesPeerId: EnginePeer.Id
     let severalAccounts, displayPreviews, screenLocked: Bool
     let deviceTone: PeerMessageSound, soundPaths: [(PeerMessageSound, String?)]
     let displayTitle: (Peer) -> String
 
-    public init(accountId: AccountRecordId, accountPeer: Peer, repliesPeerId: PeerId, severalAccounts: Bool, displayPreviews: Bool, screenLocked: Bool,
+    public init(accountId: AccountRecordId, accountPeer: Peer, repliesPeerId: EnginePeer.Id, severalAccounts: Bool, displayPreviews: Bool, screenLocked: Bool,
                 deviceTone: PeerMessageSound, soundPaths: [(PeerMessageSound, String?)], displayTitle: @escaping (Peer) -> String) {
         (self.accountId, self.accountPeer, self.repliesPeerId) = (accountId, accountPeer, repliesPeerId)
         (self.severalAccounts, self.displayPreviews, self.screenLocked) = (severalAccounts, displayPreviews, screenLocked)
         (self.deviceTone, self.soundPaths, self.displayTitle) = (deviceTone, soundPaths, displayTitle)
     }
 
-    public func message(_ message: Message, of source: NotificationSource, presentation: NotificationPresentation, image: @autoclosure () -> PlatformImage?,
+    public func message(_ notification: EngineMessage, of source: NotificationSource, presentation: NotificationPresentation, image: @autoclosure () -> PlatformImage?,
                         canSendMessage: (_ peer: Peer, _ isThread: Bool) -> Bool, text: () -> String, reaction: () -> String,
                         repliesChatTitle: () -> String?) -> PlatformNotificationRequest {
-        let peer = message.peers[message.id.peerId], scheduled = source.isScheduledDelivery(message), inReplies = message.id.peerId == repliesPeerId
+        let message = notification._asMessage(), scheduled = source.isScheduledDelivery(notification)
+        let peer = message.peers[message.id.peerId], inReplies = message.id.peerId == repliesPeerId
         var title: String, soundName = soundName(presentation.sound), kind = NotificationPresentation.Preview.reaction, isGroup = peer is TelegramGroup
         if case .group? = (peer as? TelegramChannel)?.info { isGroup = true }
         switch source {
@@ -57,7 +58,7 @@ public struct NotificationComposer {
             switch source {
             case let .reaction(_, peer, _, _, _, _):
                 body = message.id.peerId.namespace == Namespaces.Peer.CloudUser
-                    ? L.notification.contactReacted(reaction(), text()) : L.notification.groupReacted(displayTitle(peer), reaction(), text())
+                    ? L.notification.contactReacted(reaction(), text()) : L.notification.groupReacted(displayTitle(peer._asPeer()), reaction(), text())
             case .messages: (body, subtitle) = splitMessageNotificationText(text())
             }
             if scheduled { subtitle = nil }
@@ -102,7 +103,7 @@ public struct NotificationComposer {
         if let threadId = (message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute)?.threadMessageId {
             setNotificationMessageId(threadId, for: "thread", in: &info)
         } else if message.threadId == 1 {
-            setNotificationMessageId(MessageId(peerId: message.id.peerId, namespace: message.id.namespace, id: 1), for: "thread", in: &info)
+            setNotificationMessageId(EngineMessage.Id(peerId: message.id.peerId, namespace: message.id.namespace, id: 1), for: "thread", in: &info)
         }
         if let threadData = source.threadData, let data = CodableEntry(threadData)?.data { info["thread_data"] = data }
         if source.isUnseenReaction { info["reaction"] = UUID().uuidString }

@@ -1,7 +1,6 @@
 import AccountTestSupport
 import Foundation
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -15,7 +14,7 @@ final class UpdatesServer: OfflineServer {
             let bytes = [UInt8(text.utf8.count)] + Array(text.utf8)
             return Data(bytes + [UInt8](repeating: 0, count: (4 - bytes.count % 4) % 4))
         }
-        static func id(_ peer: PeerId) -> Data { [0, 32].map { int(Int32(truncatingIfNeeded: peer.id._internalGetInt64Value() >> $0)) }.reduce(Data(), +) }
+        static func id(_ peer: EnginePeer.Id) -> Data { [0, 32].map { int(Int32(truncatingIfNeeded: peer.id._internalGetInt64Value() >> $0)) }.reduce(Data(), +) }
     }
 
     private let sinks = Atomic<[NetworkEngineUpdateSink]>(value: []), lastPts = Atomic<Int32>(value: 1)
@@ -31,7 +30,7 @@ final class UpdatesServer: OfflineServer {
         return EmptyDisposable
     }
 
-    func send(_ text: String, from user: PeerId, id: Int32, silent: Bool = false) {
+    func send(_ text: String, from user: EnginePeer.Id, id: Int32, silent: Bool = false) {
         let pts = lastPts.modify { $0 + 1 }, now = Int32(Date().timeIntervalSince1970)
         let head = Wire.updateShortMessage + Wire.int(silent ? Wire.silent : 0) + Wire.int(id) + Wire.id(user)
         receive([pts, 1, now].map(Wire.int).reduce(head + Wire.string(text), +))
@@ -41,7 +40,7 @@ final class UpdatesServer: OfflineServer {
 
     func readContents(_ ids: [Int32]) { update(Wire.updateReadMessagesContents + Wire.int(0), ids) }
 
-    func react(_ emoji: String, to id: MessageId, isUnseen: Bool = true) {
+    func react(_ emoji: String, to id: EngineMessage.Id, isUnseen: Bool = true) {
         let one = Wire.vector + Wire.int(1), now = Wire.int(Int32(Date().timeIntervalSince1970)), reaction = Wire.reactionEmoji + Wire.string(emoji), user = Wire.peerUser + Wire.id(id.peerId)
         let count = Wire.messageReactions + Wire.int(1 << 1) + one + Wire.reactionCount + Wire.int(0) + reaction + Wire.int(1)
         let recent = one + Wire.messagePeerReaction + Wire.int(isUnseen ? 1 << 1 : 0) + user + now + reaction
@@ -49,7 +48,7 @@ final class UpdatesServer: OfflineServer {
         update(Wire.updateEditMessage + message + count + recent)
     }
 
-    func readTopic(_ id: Int32, in chat: PeerId, upTo max: Int32) {
+    func readTopic(_ id: Int32, in chat: EnginePeer.Id, upTo max: Int32) {
         let read = Wire.updateReadChannelDiscussionInbox + Wire.int(0) + Wire.id(chat) + Wire.int(id) + Wire.int(max)
         receive(Wire.updateShort + read + Wire.int(Int32(Date().timeIntervalSince1970)))
     }

@@ -2,7 +2,6 @@ import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import XCTest
@@ -17,13 +16,13 @@ final class BoostOverviewScreenTests: XCTestCase {
     }
 
     private func channel(_ id: Int64, username: String?, group: Bool, creator: Bool) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: nil, title: "Design Weekly", username: username, photo: [], creationDate: 0, version: 0,
+        TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(id)), accessHash: nil, title: "Design Weekly", username: username, photo: [], creationDate: 0, version: 0,
                         participationStatus: .member, info: group ? .group(.init(flags: [])) : .broadcast(.init(flags: [])), flags: creator ? [.isCreator] : [], restrictionInfo: nil, adminRights: nil, bannedRights: nil,
                         defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil,
                         approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
-    private func open(_ peer: Peer, next: Int?, native extra: [String: Any] = [:], location: ChatLocation? = nil) throws -> [String: Value] {
+    private func open(_ peer: TelegramChannel, next: Int?, native extra: [String: Any] = [:], location: ChatLocation? = nil) throws -> [String: Value] {
         let context = FeatureTestAccountContext()
         context.globalLocationId = location
         let boosts = ChannelBoostStatus(level: 2, boosts: 7, giftBoosts: nil, currentLevelBoosts: 5, nextLevelBoosts: next, premiumAudience: nil, url: "", prepaidGiveaways: [], boostedByMe: true)

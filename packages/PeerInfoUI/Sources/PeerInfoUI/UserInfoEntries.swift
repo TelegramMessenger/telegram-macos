@@ -486,7 +486,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func openLocation(_ peer: Peer, _ location: TelegramBusinessLocation) {
         guard let venue = locationVenue(peer, location) else { return }
         _ = LoomModalMorphContext.withSource(rowMorphSource(129)) {
-            LoomScreens.open("location.preview", context: context, state: ["venue": venue], native: ["peer": peer])
+            LoomScreens.open("location.preview", context: context, state: ["venue": venue], native: ["peer": EnginePeer(peer)])
         }
     }
     func openHours() { updateState { $0.businessHoursRevealed.toggle() } }

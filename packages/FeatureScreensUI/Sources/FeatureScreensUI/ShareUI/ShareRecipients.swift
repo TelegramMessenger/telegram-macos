@@ -59,7 +59,7 @@ extension ShareHost {
         return Self.makeRow(id: "ai:\(target.id)", kind: "ai", aiId: Int(target.id), avatar: target.peer.id.avatarName, title: info.title, tokenTitle: info.tokenTitle, status: target.status, photoBadge: target.badge ? "card" : "", selectable: false, separator: true)
     }
 
-    private func secretRow(peer: Peer, secretPeerId: PeerId) -> Value {
+    private func secretRow(peer: Peer, secretPeerId: EnginePeer.Id) -> Value {
         let info = display(peer), idStr = String(secretPeerId.toInt64())
         return Self.makeRow(id: "secret:\(idStr)", kind: "secret", peerId: idStr, avatar: peer.id.avatarName, title: info.title, tokenTitle: info.tokenTitle, isSelf: peer.id == context.peerId, selectable: true, countsTowardLimit: info.countsTowardLimit)
     }
@@ -77,12 +77,12 @@ extension ShareHost {
         )
     }
 
-    private func loadPresencesAndSelf(_ peerIds: [PeerId]) -> Signal<([PeerId: PeerStatusStringResult], Peer, [PeerId: CachedPeerData]), NoError> {
+    private func loadPresencesAndSelf(_ peerIds: [EnginePeer.Id]) -> Signal<([EnginePeer.Id: PeerStatusStringResult], Peer, [EnginePeer.Id: CachedPeerData]), NoError> {
         let engine = context.engine, statusTheme = PeerStatusStringTheme(activeTheme.colors)
         let views = engine.account.postbox.combinedView(keys: peerIds.map { .peer(peerId: $0, components: .all) })
         let accountPeer = engine.account.postbox.loadedPeerWithId(context.peerId)
         return combineLatest(views, accountPeer) |> take(1) |> map { [context] values, selfPeer in
-            var presences: [PeerId: PeerStatusStringResult] = [:], cachedData: [PeerId: CachedPeerData] = [:]
+            var presences: [EnginePeer.Id: PeerStatusStringResult] = [:], cachedData: [EnginePeer.Id: CachedPeerData] = [:]
             for case let view as PeerView in values.views.values {
                 cachedData[view.peerId] = view.cachedData
                 presences[view.peerId] = stringStatus(for: view, context: context, theme: statusTheme)
@@ -91,7 +91,7 @@ extension ShareHost {
         }
     }
 
-    private func subscribeWithPremiumCheck<T>(_ signal: Signal<T, NoError>, update: @escaping (Value) -> Void, build: @escaping (ShareHost, T) -> (allPeers: [Peer], checkPremiumIds: [PeerId], isSelfPremium: Bool, ready: Bool, rows: (Set<PeerId>) -> [Value])) -> () -> Void {
+    private func subscribeWithPremiumCheck<T>(_ signal: Signal<T, NoError>, update: @escaping (Value) -> Void, build: @escaping (ShareHost, T) -> (allPeers: [Peer], checkPremiumIds: [EnginePeer.Id], isSelfPremium: Bool, ready: Bool, rows: (Set<EnginePeer.Id>) -> [Value])) -> () -> Void {
         let premiumDisposable = MetaDisposable()
         let disposable = signal.start(next: { [weak self] value in
             guard let self else { return }
@@ -107,7 +107,7 @@ extension ShareHost {
         return { disposable.dispose(); premiumDisposable.dispose() }
     }
 
-    private func collectEntries(from candidates: [(main: Peer, peer: Peer, rendered: RenderedPeer, mono: Peer?, autoDeletion: Int32?)], presences: [PeerId: PeerStatusStringResult], cachedData: [PeerId: CachedPeerData], seen: inout Set<PeerId>, allPeers: inout [Peer], checkPremiumIds: inout [PeerId]) -> [Entry] {
+    private func collectEntries(from candidates: [(main: Peer, peer: Peer, rendered: RenderedPeer, mono: Peer?, autoDeletion: Int32?)], presences: [EnginePeer.Id: PeerStatusStringResult], cachedData: [EnginePeer.Id: CachedPeerData], seen: inout Set<EnginePeer.Id>, allPeers: inout [Peer], checkPremiumIds: inout [EnginePeer.Id]) -> [Entry] {
         var entries: [Entry] = []
         for c in candidates where !seen.contains(c.main.id) && canDisplaySharePeer(c.main, share: share) {
             seen.insert(c.main.id)
@@ -119,7 +119,7 @@ extension ShareHost {
         return entries
     }
 
-    private func renderEntry(_ item: Entry, premiumIds: Set<PeerId>) -> Value {
+    private func renderEntry(_ item: Entry, premiumIds: Set<EnginePeer.Id>) -> Value {
         item.isSecret ? secretRow(peer: item.peer, secretPeerId: item.main.id)
             : peerRow(peer: item.main, renderedPeer: item.rendered, presence: item.presence, autoDeletion: item.autoDeletion, cachedData: item.cachedData, premiumRequired: premiumIds.contains(item.main.id))
     }
@@ -141,10 +141,10 @@ extension ShareHost {
             }).dispose
         case .shareDefaults:
             let ids = share.defaultSelectedIds, selfPeerId = context.peerId
-            var seen = Set<PeerId>()
+            var seen = Set<EnginePeer.Id>()
             let prefix = (share.additionTopItems?.items ?? []).map(\.peer).filter { ids.contains($0.id) && seen.insert($0.id).inserted }
             let missing = ids.filter { !seen.contains($0) }
-            let lookup: Signal<[PeerId: EnginePeer?], NoError> = missing.isEmpty ? .single([:]) : engine.data.get(EngineDataMap(missing.map { Item.Peer.Peer(id: $0) }))
+            let lookup: Signal<[EnginePeer.Id: EnginePeer?], NoError> = missing.isEmpty ? .single([:]) : engine.data.get(EngineDataMap(missing.map { Item.Peer.Peer(id: $0) }))
             return (lookup |> deliverOnMainQueue).start(next: { [weak self] fetched in
                 guard let self else { return }
                 let peers = prefix + missing.compactMap { (fetched[$0] ?? nil)?._asPeer() }
@@ -155,7 +155,7 @@ extension ShareHost {
                 emit(.record(["ready": .bool(true), "selected": .list(list)]))
             }).dispose
         case .shareItems(let query, let focused, let inputFolderId, let kind, let inputDestinationPeerId, let mono, let multiple):
-            let folderId = Int32(inputFolderId), peerId = Int64(inputDestinationPeerId).map(PeerId.init)
+            let folderId = Int32(inputFolderId), peerId = Int64(inputDestinationPeerId).map(EnginePeer.Id.init)
             if !query.isEmpty { analyticsForwardJourney?.searchUsed(if: true) }
             let scope = peerId.map { "\(kind):\($0.toInt64())" } ?? ""
             let update: (Value) -> Void = { payload in
@@ -171,7 +171,7 @@ extension ShareHost {
         }
     }
 
-    private func subscribeForumTopics(peerId: PeerId, isMonoforum: Bool, update: @escaping (Value) -> Void) -> () -> Void {
+    private func subscribeForumTopics(peerId: EnginePeer.Id, isMonoforum: Bool, update: @escaping (Value) -> Void) -> () -> Void {
         let engine = context.engine
         if isMonoforum {
             let key: PostboxViewKey = .savedMessagesIndex(peerId: peerId)
@@ -201,7 +201,7 @@ extension ShareHost {
         }).dispose
     }
 
-    private func subscribeCommunityChats(peerId: PeerId, update: @escaping (Value) -> Void) -> () -> Void {
+    private func subscribeCommunityChats(peerId: EnginePeer.Id, update: @escaping (Value) -> Void) -> () -> Void {
         let engine = context.engine
         engine.account.viewTracker.forceUpdateCachedPeerData(peerId: peerId)
         let linkedIds = engine.data.subscribe(Item.Peer.CachedData(id: peerId))
@@ -221,19 +221,19 @@ extension ShareHost {
     private func subscribeFocusedPeers(update: @escaping (Value) -> Void) -> () -> Void {
         let engine = context.engine
         let signal = combineLatest(engine.account.postbox.loadedPeerWithId(context.peerId), engine.peers.recentPeers(), engine.peers.recentlySearchedPeers(), visibility) |> take(1)
-            |> mapToSignal { [weak self] user, top, recent, visibility -> Signal<(Peer, RecentPeers, [RecentlySearchedPeer], HiddenChatsVisibility, [PeerId: CachedPeerData]), NoError> in
+            |> mapToSignal { [weak self] user, top, recent, visibility -> Signal<(Peer, RecentPeers, [RecentlySearchedPeer], HiddenChatsVisibility, [EnginePeer.Id: CachedPeerData]), NoError> in
                 guard let self else { return .complete() }
-                let topIds: [PeerId] = if case let .peers(peers) = top { peers.map(\.id) } else { [] }
+                let topIds: [EnginePeer.Id] = if case let .peers(peers) = top { peers.map(\.id) } else { [] }
                 return self.loadPresencesAndSelf(topIds + recent.map(\.peer.peerId)) |> map { (user, top, recent, visibility, $0.2) }
             } |> deliverOnMainQueue
         return subscribeWithPremiumCheck(signal, update: update) { session, values in
             let (user, rawTop, rawRecent, visibility, cachedData) = values
             let recent = rawRecent.filter { visibility.allowsActivity(from: $0.peer.peerId) }
             let top: [Peer] = if case let .peers(peers) = rawTop { peers.filter { visibility.allowsActivity(from: $0.id) } } else { [] }
-            var seen: Set<PeerId> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = []
+            var seen: Set<EnginePeer.Id> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = []
             if !session.share.excludePeerIds.contains(user.id) { entries.append((user, RenderedPeer(peer: user), "")) }
             for peer in top where canDisplaySharePeer(peer, share: session.share) && seen.insert(peer.id).inserted { entries.append((peer, RenderedPeer(peer: peer), "popular")) }
-            var recentIds: Set<PeerId> = [user.id]
+            var recentIds: Set<EnginePeer.Id> = [user.id]
             for rendered in recent {
                 if let peer = rendered.peer.chatMainPeer, canDisplaySharePeer(peer, share: session.share), recentIds.insert(peer.id).inserted { entries.append((peer, rendered.peer, "recent")) }
             }
@@ -259,13 +259,13 @@ extension ShareHost {
             |> mapToSignal { [engine = context.engine] predicate, visibility in
                 engine.loomReadTailChatList(groupId: .root, filterPredicate: predicate, count: 50) |> map { (EngineChatList($0.0, accountPeerId: engine.account.peerId), visibility) }
             }
-            |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [PeerId: PeerStatusStringResult], Peer, HiddenChatsVisibility, [PeerId: CachedPeerData]), NoError> in
+            |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [EnginePeer.Id: PeerStatusStringResult], Peer, HiddenChatsVisibility, [EnginePeer.Id: CachedPeerData]), NoError> in
                 guard let self else { return .complete() }
                 return self.loadPresencesAndSelf(list.items.map(\.renderedPeer.peerId) + topIds) |> map { (list, $0.0, $0.1, visibility, $0.2) }
             } |> onMainQueue(until: { list, _, _, _, _ in !list.isLoading || !list.items.isEmpty })
         return subscribeWithPremiumCheck(fullSignal, update: update) { session, values in
             let (list, presences, selfPeer, visibility, cachedData) = values
-            var prefixRows: [Value] = [], allPeers: [Peer] = [selfPeer], checkPremiumIds: [PeerId] = [], seen = Set<PeerId>(), sepIndex = 0
+            var prefixRows: [Value] = [], allPeers: [Peer] = [selfPeer], checkPremiumIds: [EnginePeer.Id] = [], seen = Set<EnginePeer.Id>(), sepIndex = 0
             if let addition = session.share.additionTopItems {
                 let colors = session.activeTheme.colors
                 if !addition.topSeparator.isEmpty { sepIndex += 1; prefixRows.append(Self.makeRow(id: "sep:top:\(sepIndex)", kind: "separator", title: addition.topSeparator, selectable: false, separator: false)) }
@@ -296,13 +296,13 @@ extension ShareHost {
             let (remote, completed) = remoteValue
             let strangers = self?.strangers(remote, query: query) ?? []
             return ((local + remote).filter { visibility.allowsActivity(from: $0.peerId) } + strangers, completed)
-        } |> mapToSignal { [weak self] peers, completed -> Signal<([RenderedPeer], [PeerId: PeerStatusStringResult], Peer, Bool, [PeerId: CachedPeerData]), NoError> in
+        } |> mapToSignal { [weak self] peers, completed -> Signal<([RenderedPeer], [EnginePeer.Id: PeerStatusStringResult], Peer, Bool, [EnginePeer.Id: CachedPeerData]), NoError> in
             guard let self else { return .complete() }
             return self.loadPresencesAndSelf(peers.map(\.peerId)) |> map { (peers, $0.0, $0.1, completed, $0.2) }
         }
         return subscribeWithPremiumCheck(combineLatest(searchSignal, aiTargets) |> deliverOnMainQueue, update: update) { session, values in
             let ((peers, presences, selfPeer, completed, cachedData), aiTargets) = values
-            var seen = Set<PeerId>(), allPeers: [Peer] = [selfPeer], checkPremiumIds: [PeerId] = [], prefixRows: [Value] = []
+            var seen = Set<EnginePeer.Id>(), allPeers: [Peer] = [selfPeer], checkPremiumIds: [EnginePeer.Id] = [], prefixRows: [Value] = []
             if (query.isSavedMessagesText || peers.contains(where: { $0.peerId == selfPeer.id })), !session.share.excludePeerIds.contains(selfPeer.id) {
                 seen.insert(selfPeer.id); prefixRows.append(session.peerRow(peer: selfPeer))
             }
@@ -320,10 +320,10 @@ extension ShareHost {
         }
     }
 
-    func paidMessageStars(_ ids: [PeerId]) -> Signal<[PeerId: StarsAmount], NoError> {
+    func paidMessageStars(_ ids: [EnginePeer.Id]) -> Signal<[EnginePeer.Id: StarsAmount], NoError> {
         let engine = context.engine, account = engine.account
-        return account.postbox.transaction { tx -> ([PeerId: StarsAmount], [PeerId]) in
-            var prices: [PeerId: StarsAmount] = [:], unresolved: [PeerId] = []
+        return account.postbox.transaction { tx -> ([EnginePeer.Id: StarsAmount], [EnginePeer.Id]) in
+            var prices: [EnginePeer.Id: StarsAmount] = [:], unresolved: [EnginePeer.Id] = []
             for id in ids where id != account.peerId {
                 guard let peer = tx.getPeer(id) else { continue }
                 let cachedData = tx.getPeerCachedData(peerId: id)
@@ -348,14 +348,14 @@ extension ShareHost {
         Int32(local + timeDifference)
     }
 
-    func restrictions(_ ids: [PeerId]) -> Signal<([(TelegramChannel, CachedChannelData?)], Set<PeerId>), NoError> {
+    func restrictions(_ ids: [EnginePeer.Id]) -> Signal<([(TelegramChannel, CachedChannelData?)], Set<EnginePeer.Id>), NoError> {
         let engine = context.engine
         let channels = engine.account.postbox.transaction { tx in ids.compactMap { id in (tx.getPeer(id) as? TelegramChannel).map { ($0, tx.getPeerCachedData(peerId: id) as? CachedChannelData) } } }
         return combineLatest(channels, engine.account.postbox.unsentMessageIdsView() |> take(1) |> map { Set($0.ids.map(\.peerId)) })
     }
 
-    static func slowModeFailure(_ peerAndData: [(TelegramChannel, CachedChannelData?)], unsentIds: Set<PeerId>, hasComment: Bool, timestamp: Int32) -> Blocked? {
-        var failed: [(peerId: PeerId, waitSeconds: Int32?, target: String, blocker: String)] = []
+    static func slowModeFailure(_ peerAndData: [(TelegramChannel, CachedChannelData?)], unsentIds: Set<EnginePeer.Id>, hasComment: Bool, timestamp: Int32) -> Blocked? {
+        var failed: [(peerId: EnginePeer.Id, waitSeconds: Int32?, target: String, blocker: String)] = []
         for (peer, cached) in peerAndData {
             guard case let .group(info) = peer.info, info.flags.contains(.slowModeEnabled), peer.adminRights == nil, !peer.flags.contains(.isCreator) else { continue }
             if let required = cached?.boostsToUnrestrict, required > 0, let applied = cached?.appliedBoosts, applied >= required { continue }

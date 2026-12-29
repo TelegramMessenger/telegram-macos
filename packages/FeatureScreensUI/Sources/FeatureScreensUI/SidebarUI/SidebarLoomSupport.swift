@@ -2,13 +2,12 @@ import LoomUI
 import LocalAnimations
 import LoomCore
 import LoomTelegram
-import Postbox
 import TelegramCore
 import TelegramTheme
 
 func sidebarFolderImage(_ name: String) -> LoomImage { TelegramVectorIcons.named(name)! }
 
-func sidebarCategory(for peerId: PeerId) -> ChatListFilterPeerCategories? {
+func sidebarCategory(for peerId: EnginePeer.Id) -> ChatListFilterPeerCategories? {
     guard peerId.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace else { return nil }
     return ChatListFilterPeerCategories(rawValue: Int32(peerId.id._internalGetInt64Value()))
 }

@@ -2,7 +2,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
+import TelegramCore
 import XCTest
 @testable import FeatureScreensUI
 
@@ -33,7 +33,7 @@ final class BoostGiveawayScreenTests: XCTestCase {
     }
 
     private func open() throws -> LoomScreenController {
-        let presented = LoomScreens.controller("boost.giveaway", environment: environment, account: FeatureTestAccountContext(), native: ["peerId": PeerId(7)])
+        let presented = LoomScreens.controller("boost.giveaway", environment: environment, account: FeatureTestAccountContext(), native: ["peerId": EnginePeer.Id(7)])
         let screen = try XCTUnwrap((presented as? LoomScreenModal)?.screen)
         _ = screen.view
         return screen

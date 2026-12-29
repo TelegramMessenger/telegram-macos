@@ -167,5 +167,5 @@ func openLocationPreview(context: any AccountContextProtocol, map: TelegramMedia
         state["message"] = ["peerId": message.id.peerId.loomValue, "id": message.id.id.loomValue, "timeout": timeout.loomValue,
                             "timestamp": message.timestamp.loomValue, "offset": .double(context.timeDifference)]
     }
-    LoomScreens.open("location.preview", context: context, state: state, native: ["peer": message.effectiveAuthor as Any])
+    LoomScreens.open("location.preview", context: context, state: state, native: ["peer": message.effectiveAuthor.map(EnginePeer.init) as Any])
 }
