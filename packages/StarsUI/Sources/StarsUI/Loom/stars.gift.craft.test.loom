@@ -30,6 +30,12 @@ test "removing a gift drops its chance" {
     expect(state("chance") == 37 && count(state("dials")) == 4)
 }
 
+test "right to left, the round buttons change sides" {
+    scenario("rtl")
+    expect(element("craft.close").frame.x > element("craft.more").frame.x)
+    expect(element("craft.remove1").exists && !element("craft.slot1").exists)
+}
+
 test "a dial explains its chance" {
     tap("craft.dial.backdrop:7")
     expectCall("ui.toast", args: ["9% chance the crafted gift will have **Graphite** backdrop."], count: 1)
