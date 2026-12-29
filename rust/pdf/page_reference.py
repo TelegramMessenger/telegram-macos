@@ -1,6 +1,6 @@
 import re
 import subprocess
-from compare import EXE, ROOT
+from compare import EXE, swift_packages
 
 
 def reference(work, request, pages=False):
@@ -8,7 +8,7 @@ def reference(work, request, pages=False):
     body = request.read_text(encoding="utf-8")
     section = body.split(f"### {name} reference", 1)[-1]
     driver = section.split("~~~swift\n", 1)[1].split("\n~~~", 1)[0]
-    root = ROOT / "packages"
+    root = swift_packages(work)
     service = root / "PlatformServices/Sources"
     common = root / "BoundedInflate/Sources"
     document = root / "DocumentXPC/Sources"

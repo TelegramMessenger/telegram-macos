@@ -12,7 +12,7 @@ import tempfile
 import zlib
 
 sys.dont_write_bytecode = True
-from compare import EXE, HERE, ROOT, build, read_record
+from compare import EXE, HERE, build, read_record, swift_packages
 from corpus import samples
 
 
@@ -93,8 +93,9 @@ def swift_program(request, work, name="Picture"):
     body = request.read_text(encoding="utf-8")
     driver = body.split(f"### {name} reference", 1)[1].split("~~~swift\n", 1)[1].split("~~~", 1)[0]
     (work / "main.swift").write_text(driver, encoding="utf-8")
-    pdf = ROOT / "packages/DocumentXPC/Sources/DocumentPDF"
-    shared = ROOT / "packages/BoundedInflate/Sources"
+    packages = swift_packages(work)
+    pdf = packages / "DocumentXPC/Sources/DocumentPDF"
+    shared = packages / "BoundedInflate/Sources"
     modules = ("Budget", "Object", "File", "Filters", "Cipher", "Function", "ColorSpace", "Picture", "JPEG", "JBIG2")
     files = [pdf / ("PDF" + name + ".swift") for name in modules]
     files += [shared / "ContentDigest" / (name + ".swift") for name in ("SHA256Digest", "SHA512Digest", "WipedBytes")]
