@@ -21,6 +21,6 @@ func installSettings() {
 func registerAvatarAppActions() {
     AppActions.register(.featureSelectVideoAvatar) { selectVideoAvatar(context: $0, path: $1.path, localize: $1.caption, signal: $1.signal, confirm: $1.confirm) }
     AppActions.register(.featureShowAvatarConstructor) { context, input in
-        presentAvatarConstructor(context: context, for: input.window) { makeAvatarVideo($0, updatePhoto: input.photo, updateVideo: input.video) }
+        presentAvatarConstructor(context: context, for: input.window, photo: input.photo, video: input.video)
     }
 }
