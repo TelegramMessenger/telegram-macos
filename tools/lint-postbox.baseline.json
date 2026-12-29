@@ -63,7 +63,6 @@
  "packages/PeerMediaUI:tests": 4,
  "packages/PeerModerationUI": 1,
  "packages/PollResultsUI": 3,
- "packages/PollResultsUI:tests": 1,
  "packages/PreviewSenderUI": 1,
  "packages/SettingsUI": 9,
  "packages/SettingsUI:tests": 1,
