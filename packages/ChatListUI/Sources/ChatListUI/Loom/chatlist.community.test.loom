@@ -302,6 +302,12 @@ test "Search results keep their order, titles and navigation arguments" {
     expect(!state("searching") && state("query") == "")
 }
 
+test "Show as One Chat turns on when unchecked" {
+    set(data: ["ready": true, "collapsed": false, "items": []])
+    handle("communityMenu", args: ["one"])
+    expectCall("chats.collapseCommunity", args: [true], count: 1)
+}
+
 test "Search filters keep the query and reset pagination" {
     set(searching: true, query: "news", page: 2, messageSource: "groups")
     tap("filter-photos")
