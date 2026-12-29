@@ -72,6 +72,8 @@ let coverSize = 30
 func frameAt(x) = bound((x - handleWidth()) / stripInner(), rangeStart, currentRangeEnd())
 func trimKind(x) = x < timeline(rangeStart) ? (x >= timeline(rangeStart) - handleWidth() ? "left" : "none") : (x < timeline(currentRangeEnd()) ? "range" : (x <= timeline(currentRangeEnd()) + handleWidth() ? "right" : "none"))
 func keptFrame(left, right) = still != nil && still >= left && still <= right ? still : nil
+func near(a, b) = abs(a - b) < 0.000001
+func changed() = still != nil || selection() != defaultCrop() || !near(rangeStart, 0) || !near(currentRangeEnd(), maximumTrim())
 
 on request(args) {
     try { await ui.request(args) } catch _ {}
@@ -288,6 +290,16 @@ on exportApproved(request) {
 }
 
 on cancel() {
+    if !closed {
+        if changed() {
+            ui.confirm("discard", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+        } else {
+            emit("discard")
+        }
+    }
+}
+
+on discard() {
     if !closed {
         closed = true
         emit("request", ["stop"])
