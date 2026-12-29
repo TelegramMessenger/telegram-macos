@@ -9,7 +9,7 @@ import LoomUI
 import LoomCore
 import LoomTelegram
 import LoomTools
-import Postbox; import TelegramContext
+import TelegramContext
 import SwiftSignalKit
 import TelegramCore
 import SettingsUI
@@ -18,10 +18,10 @@ import InputDataUI
 enum LoomDebugPreview {
     private static let disposable = MetaDisposable()
 
-    static func open(context: any AccountContextProtocol, media: Media) -> Bool {
-        guard let file = media as? TelegramMediaFile, let name = file.fileName, LoomFile.canOpen(fileName: name) else { return false }
-        disposable.set((context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { data in
-            guard let bytes = MediaBoxContent.read(path: data.storagePath), let source = try? LoomFile.source(bytes, fileName: name) else { return }
+    static func open(context: any AccountContextProtocol, file: TelegramMediaFile) -> Bool {
+        guard let name = file.fileName, LoomFile.canOpen(fileName: name) else { return false }
+        disposable.set((context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter { $0.isComplete } |> take(1) |> deliverOnMainQueue).start(next: { data in
+            guard let bytes = data.read(), let source = try? LoomFile.source(bytes, fileName: name) else { return }
             LoomDebugEditor.open(source: source, fileName: name)
         }))
         return true

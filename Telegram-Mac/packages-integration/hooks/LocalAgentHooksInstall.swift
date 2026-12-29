@@ -1001,9 +1001,7 @@ private func attachAgentBackgroundAccounts(current: AccountContext) {
         }
         let others = accounts.accounts.map(\.1).filter { $0.peerId.toInt64() != currentId }
         let keep = Set(others.map { $0.peerId.toInt64() })
-        for (id, _) in agentPendingBackgroundAccounts where !keep.contains(id) {
-            agentPendingBackgroundAccounts.removeValue(forKey: id)
-        }
+        agentPendingBackgroundAccounts = agentPendingBackgroundAccounts.filter { keep.contains($0.key) }
         for (id, _) in agentBackgroundContexts where !keep.contains(id) {
             agentBackgroundContexts.removeValue(forKey: id)
             service.detach(background: String(id))
@@ -1014,9 +1012,7 @@ private func attachAgentBackgroundAccounts(current: AccountContext) {
             agentPendingBackgroundAccounts[id] = account.id
             let sharedContext = current.sharedContext
             let window = current.window
-            _ = (account.postbox.transaction { transaction -> AccountContextInitialData in
-                return AccountContextInitialData.read(transaction, peerId: account.peerId)
-            } |> deliverOnMainQueue).startStandalone(next: { initialData in
+            _ = (TelegramEngine(account: account).initialContextData() |> deliverOnMainQueue).startStandalone(next: { initialData in
                 guard agentPendingBackgroundAccounts[id] == account.id else {
                     return
                 }

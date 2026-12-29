@@ -1830,6 +1830,12 @@ extension LoomAppDataAccountBackend {
 }
 
 public extension TelegramEngine {
+    func initialContextData() -> Signal<AccountContextInitialData, NoError> {
+        data.get(EngineData.Item.Peer.Peer(id: account.peerId), EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.appConfiguration)) |> map { peer, configuration in
+            AccountContextInitialData(isPremium: peer?.isPremium ?? false, appConfiguration: LaunchAppConfiguration(entry: configuration))
+        }
+    }
+
     /// For a switch whose request hides a refusal: the chat is read from the server again, false when it shows something else.
     func confirmed<T>(_ request: Signal<T, NoError>, in peerId: PeerId, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
         let read = peers.fetchAndUpdateCachedPeerData(peerId: peerId) |> mapToSignal { [data] _ in
