@@ -4,7 +4,7 @@ import InlineStickerLayer
 import PlatformServices; import Colors
 import LoomCore
 import LoomUI
-import Postbox
+import TelegramCore
 import TelegramMedia
 import TelegramUtils
 
@@ -46,7 +46,7 @@ public final class ChatMediaSendFlight: ChatSendFlight {
         self.canLaunch = canLaunch
     }
 
-    public func launch(_ source: ChatMediaSendFlightSource, mediaId: MediaId? = nil) {
+    public func launch(_ source: ChatMediaSendFlightSource, mediaId: EngineMedia.Id? = nil) {
         guard !isLite(.animations), self.canLaunch(), let view = self.view, view.chatTheme?.bubbled == true,
               let window = view.view.window, let host = view.view.hostWindow, view.history.documentOffset.y < 20 else {
             return
@@ -57,7 +57,7 @@ public final class ChatMediaSendFlight: ChatSendFlight {
                                             conceals: source.sourceLayer), in: window)
     }
 
-    public func launch(from view: LoomPlatformView, _ layer: LoomHostLayer?, mediaId: MediaId) {
+    public func launch(from view: LoomPlatformView, _ layer: LoomHostLayer?, mediaId: EngineMedia.Id) {
         guard let source = ChatMediaSendFlightSource(view: view, rect: view.bounds, sourceLayer: layer, capture: nil) else { return }
         launch(source, mediaId: mediaId)
     }

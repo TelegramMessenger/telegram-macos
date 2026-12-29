@@ -1,13 +1,13 @@
 import InputDataUI
-import Postbox
+import TelegramCore
 import AppAnalytics
 
 extension ChatController {
     func installStoriesActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
-        let captureStoryOrigin: (MessageId?, PeerId) -> AnalyticsContext = { [weak self] messageId, peerId in
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
+        let captureStoryOrigin: (EngineMessage.Id?, EnginePeer.Id) -> AnalyticsContext = { [weak self] messageId, peerId in
             guard let self else { return Analytics.shared.unresolvedContext() }
             var origin = self.chatInteraction.captureAnalyticsContext(sourcePeerId: peerId)
             if let messageId {

@@ -1,7 +1,6 @@
 import InputDataUI
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramUtils
 import ChatHistoryModel
@@ -34,7 +33,7 @@ extension ChatController {
         }
     }
 
-    private func jump(to target: ChatFocusTarget, from fromId: MessageId?, _ state: TableScrollState) {
+    private func jump(to target: ChatFocusTarget, from fromId: EngineMessage.Id?, _ state: TableScrollState) {
         guard let loader else { return }
         let innerId: AnyHashable?
         switch fromId.flatMap({ messageInCurrentHistoryView($0) })?.replyAttribute?.innerSubject {

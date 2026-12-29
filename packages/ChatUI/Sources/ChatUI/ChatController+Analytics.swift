@@ -1,10 +1,10 @@
-import Postbox
+import TelegramCore
 import ChatModeTypes
 import TelegramContext
 import AppAnalytics
 
 extension ChatController {
-    static func resolveAnalyticsScreen(mode: ChatMode, chatLocation: ChatLocation, accountPeerId: PeerId) -> AnalyticsScreen? {
+    static func resolveAnalyticsScreen(mode: ChatMode, chatLocation: ChatLocation, accountPeerId: EnginePeer.Id) -> AnalyticsScreen? {
         switch mode {
         case .history:
             if case let .thread(message) = chatLocation {

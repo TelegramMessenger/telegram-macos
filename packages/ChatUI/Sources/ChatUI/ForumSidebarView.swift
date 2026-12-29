@@ -6,7 +6,6 @@ import Foundation
 import InputDataUI
 import TelegramCore
 import TelegramContext
-import Postbox
 
 final class ForumSidebarPage: LoomBoundLibrary {
     private let context: any AccountContextProtocol, directory: Bool
@@ -30,7 +29,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
     private weak var page: LoomScreenController?
     private weak var owner: ChatController<Context>?
     private let context: Context
-    private var peerId: PeerId?
+    private var peerId: EnginePeer.Id?
     private var stats: Disposable?
     deinit { stats?.dispose() }
     private var presented = false

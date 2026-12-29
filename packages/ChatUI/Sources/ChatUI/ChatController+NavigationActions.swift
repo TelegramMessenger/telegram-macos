@@ -1,6 +1,6 @@
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox; import ChatModeTypes
+import ChatModeTypes
 import SwiftSignalKit
 import ChatHistoryModel
 import TelegramContext
@@ -42,7 +42,7 @@ extension ChatController {
     func installNavigationActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.calendarBounds = { [weak self] in
             guard let view = self?.historyView?.originalView, !view.isLoading else { return (nil, nil) }
             return (view.holeEarlier || view.earlierId != nil ? nil : view.entries.first?.message.timestamp,

@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 
@@ -7,7 +6,7 @@ extension ChatController {
     func installMentionsReactionsActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.mentionPressed = { [weak self] in
             self?.focusEarliestUnseen { threadId in
                 context.engine.messages.earliestUnseenPersonalMentionMessage(peerId: peerId, threadId: threadId)

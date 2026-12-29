@@ -6,7 +6,6 @@ import InputDataUI
 import class LoomCore.LoomTypingHold
 import LockdownDialogs
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -40,7 +39,7 @@ extension ChatController {
         }
     }
 
-    static func openComments(_ post: MessageId, while canPresent: (() -> Bool)?, in context: Context) {
+    static func openComments(_ post: EngineMessage.Id, while canPresent: (() -> Bool)?, in context: Context) {
         let page = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(post), preload: false) |> take(1) |> deliverOnMainQueue
         |> mapToSignal { threadPage($0, origin: post, in: context) |> deliverOnMainQueue }
         _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).saying(.post, in: context.window, while: canPresent).start(next: { page in
@@ -51,7 +50,7 @@ extension ChatController {
         })
     }
 
-    static func threadPage(_ thread: ThreadInfo, origin: MessageId, focus: ChatFocusTarget? = nil, in context: Context) -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> {
+    static func threadPage(_ thread: ThreadInfo, origin: EngineMessage.Id, focus: ChatFocusTarget? = nil, in context: Context) -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> {
         let mode: ReplyThreadMode = thread.isChannelPost ? .comments(origin: origin) : .replies(origin: origin)
         let page = LoomScreens.controller("chat.screen", context: context, native: ["location": ChatLocation.thread(thread.message), "mode": ChatMode.thread(mode: mode), "focus": focus as Any, "holder": thread.contextHolder as Any]) as! LoomScreenController
         guard focus == nil, thread.isChannelPost, !thread.message.isNotAvailable, let opening = binding(page)?.preloadOpeningComments() else { return .single(page) }
