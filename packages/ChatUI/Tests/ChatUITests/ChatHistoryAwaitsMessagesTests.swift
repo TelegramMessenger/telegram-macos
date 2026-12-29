@@ -64,8 +64,10 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
     }
 
     func testDustRequiresACompleteClear() {
-        XCTAssertTrue([view([]), view([message(.historyCleared)])].allSatisfy(ChatReadingHelpers.isCleared))
-        XCTAssertFalse([view([], loading: true), view([], earlier: true), view([], later: true), view([message()]), view([message(.historyCleared), message()])].contains(where: ChatReadingHelpers.isCleared))
+        let input = ChatHistoryLocationInput(content: .Initial(count: 1, scrollPosition: nil), chatLocation: location(), tag: nil, id: 0)
+        let wrap: (MessageHistoryView) -> ChatHistoryView = { ChatHistoryView(originalView: $0, filteredEntries: [], theme: theme, locationInput: input) }
+        XCTAssertTrue([view([]), view([message(.historyCleared)])].map(wrap).allSatisfy(ChatReadingHelpers.isCleared))
+        XCTAssertFalse([view([], loading: true), view([], earlier: true), view([], later: true), view([message()]), view([message(.historyCleared), message()])].map(wrap).contains(where: ChatReadingHelpers.isCleared))
     }
 
     func testOrdinaryEmptyChatsAndCommentThreadsNeverWaitOnPersistentHole() {

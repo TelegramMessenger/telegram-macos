@@ -3,7 +3,6 @@ import ChatInputPanel
 import HostedRows
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,7 +24,7 @@ final class ChatLoomHistoryList {
     var order: [Int] = []
     var rows: [Value] = []
     var lastList: [HostedRowItem] = []
-    var messageWaits: [MessageId: Int] = [:]
+    var messageWaits: [EngineMessage.Id: Int] = [:]
     var republishMeasured: (() -> Bool)?
     var onScroll: (() -> Void)?
     var opened = false
@@ -341,8 +340,8 @@ final class ChatLoomHistoryList {
 
 #if DEBUG
 public extension ChatHistoryMessageRow {
-    var debugVisualTiles: [(Message, CGRect)] {
-        (self as? ChatCompactMediaItem)?.visualCells.map { ($0.message, $0.frame) } ?? []
+    var debugVisualTiles: [(EngineMessage, CGRect)] {
+        (self as? ChatCompactMediaItem)?.visualCells.map { (EngineMessage($0.message), $0.frame) } ?? []
     }
 }
 

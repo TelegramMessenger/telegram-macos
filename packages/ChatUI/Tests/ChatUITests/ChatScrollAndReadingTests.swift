@@ -30,10 +30,10 @@ final class ChatScrollAndReadingTests: XCTestCase {
         XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: topic(42, isForum: false)))
 
         for (begin, timeout, now, isRemoved) in [(Int32.max - 10, Int32(3600), Int32(1_800_000_000), false), (.min, 0, .min, false), (.min, 0, .min + 1, true), (1000, 59, 1060, true), (1000, 60, 1060, false), (nil, 1, 1060, false)] {
-            XCTAssertEqual(makeMessage(id: 1, attributes: [AutoremoveTimeoutMessageAttribute(timeout: timeout, countdownBeginTime: begin)]).isAutoremoved(at: now), isRemoved)
+            XCTAssertEqual(EngineMessage(makeMessage(id: 1, attributes: [AutoremoveTimeoutMessageAttribute(timeout: timeout, countdownBeginTime: begin)])).isAutoremoved(at: now), isRemoved)
         }
-        XCTAssertTrue(makeMessage(id: 1, attributes: [AutoremoveTimeoutMessageAttribute(timeout: 60, countdownBeginTime: 1000)]).isAutoremoved(at: 1060, includingDeadline: true))
-        XCTAssertFalse(makeMessage(id: 1).isAutoremoved(at: .max))
+        XCTAssertTrue(EngineMessage(makeMessage(id: 1, attributes: [AutoremoveTimeoutMessageAttribute(timeout: 60, countdownBeginTime: 1000)])).isAutoremoved(at: 1060, includingDeadline: true))
+        XCTAssertFalse(EngineMessage(makeMessage(id: 1)).isAutoremoved(at: .max))
 
         let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Q", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: true, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         let msg = makeMessage(id: 10, attributes: [
