@@ -190,6 +190,22 @@ test "the More menu offers only theme actions" {
     expectCall("ui.open", count: 0)
 }
 
+test "Reset to Defaults asks and changes nothing before the answer" {
+    scenario("single")
+    handle("moreMenu", args: ["reset"])
+    expectCall("ui.confirm", args: ["resetConfirmed", "Reset to Defaults", "This action can't be undone", "Reset", true])
+    expectCall("themes.reset", count: 0)
+}
+
+test "a confirmed reset happens once, and not when the theme is the default by then" {
+    scenario("single")
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 1)
+    set(data: ["ready": true, "activeCloud": nil, "customAccent": false])
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 1)
+}
+
 test "skin cards list the built-in design, every installed skin and the creation and import cards" {
     expect(element("skin_list").frame.height == 98)
     expect(element("theme.skin.builtin").text == "Built-in")
