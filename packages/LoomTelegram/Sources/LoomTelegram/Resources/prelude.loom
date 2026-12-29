@@ -2019,7 +2019,7 @@ component TrimTimeline(t, id = "timeline", label = l10n("VoiceOver.Media.Trimmed
             TrimTimelineHandle(id: id, left: t.handleLeftX, top: t.stripY, width: t.handleW, height: t.stripH)
             TrimTimelineHandle(id: id, left: t.handleRightX, top: t.stripY, width: t.handleW, height: t.stripH)
         }
-    }.frame(width: t.w, height: t.h)
+    }.frame(width: t.w, height: t.h).layoutDirection(.leftToRight)
 }
 component TrimWaveform(levels, width, height) {
     let tiles = max(1, floor(count(levels) / 10))
