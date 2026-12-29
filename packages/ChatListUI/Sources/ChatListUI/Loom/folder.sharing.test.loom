@@ -43,3 +43,37 @@ test "the question before a shared folder is deleted has a delete button" {
     handle("primary")
     expectCall("ui.confirm", args: ["removeConfirmed", "Delete Folder?", "Are you sure you want to delete this folder? This will also deactivate all the invite links created to share this folder.", "Delete", true])
 }
+
+test "a folder that is already there is asked about its new chats, whatever is selected" {
+    set(folder: ["mode": "updates", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false], ["id": "2", "title": "Product News", "joined": false, "isChannel": true, "isForum": false]]])
+    set(selected: [])
+    handle("refreshButtons")
+    expect(state("modalTitle") == "Add 2 chats")
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false], ["id": "2", "title": "Product News", "joined": false, "isChannel": true, "isForum": false], ["id": "3", "title": "Friends", "joined": true, "isChannel": false, "isForum": false]]])
+    handle("refreshButtons")
+    expect(state("modalTitle") == "Add 2 chats")
+    expect(description() == "Select chats to add them to your folder")
+    set(selected: ["1", "3"])
+    handle("refreshButtons")
+    expect(state("modalTitle") == "Add 2 chats")
+    expect(element("badge").text == "+1")
+    set(folder: [...folder, "localFilterId": nil])
+    handle("refreshButtons")
+    expect(state("modalTitle") == "SharedFolder.Title.AddFolder")
+}
+
+test "a folder without new chats says that it is already added and counts none" {
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "3", "title": "Friends", "joined": true, "isChannel": false, "isForum": false]]])
+    set(selected: ["3"])
+    handle("refreshButtons")
+    expect(state("modalTitle") == "SharedFolder.Title.AddFolder")
+    expect(description() == "You have already added this folder and its chats.")
+    expect(!element("badge").exists)
+}
+
+test "a chat joined before still counts among the updates of its folder" {
+    set(folder: ["mode": "updates", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "2", "title": "Product News", "joined": false, "isChannel": true, "isForum": false], ["id": "3", "title": "Friends", "joined": true, "isChannel": false, "isForum": false]]])
+    set(selected: [])
+    handle("refreshButtons")
+    expect(state("modalTitle") == "Add 2 chats")
+}
