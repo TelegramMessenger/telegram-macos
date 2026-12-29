@@ -93,6 +93,12 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         case let .admins(_, limit):
             values = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), context.peerChannelMemberCategoriesContextsManager.members(id, .admins, limit), backend.hooks.visibility)
                 |> map { LoomAppDataUpdate(Self.admins($0, $1, limit, $2.isVisible, backend)) } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
+        case let .memberCount(inputId):
+            guard let target = backend.peerId(inputId) else { return nil }
+            return (backend.visible(target, Signal { [engine = backend.engine] subscriber in
+                engine.account.viewTracker.forceUpdateCachedPeerData(peerId: target)
+                return (engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.ParticipantCount(id: target)) |> distinctUntilChanged).start(next: { subscriber.putNext(LoomAppDataUpdate($0.map(Value.int) ?? .null)) })
+            }) |> deliverOnMainQueue).start(next: emit).dispose
         default: return nil
         }
         return (backend.visible(id, values) |> deliverOnMainQueue).start(next: emit).dispose
