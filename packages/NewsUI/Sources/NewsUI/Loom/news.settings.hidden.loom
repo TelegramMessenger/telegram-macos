@@ -23,6 +23,11 @@ func load(more) {
 on change(slot) {
     if slot == "page" && page != nil && page.attempt == request.attempt {
         loading = false
+        if page.failed && request.offset != "" {
+            nextOffset = request.offset
+            ui.info(l10n("News.Controller.LoadFailed"))
+            return
+        }
         failed = page.failed
         items = request.offset == "" ? page.items : items + page.items
         nextOffset = page.nextOffset
