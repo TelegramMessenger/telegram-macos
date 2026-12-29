@@ -8,7 +8,6 @@ import Localization
 import LockdownMode
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramLinks
@@ -126,7 +125,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
         }
     }
 
-    private init?(_ size: CGSize, entry: ChatHistoryEntry, message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    private init?(_ size: CGSize, entry: ChatHistoryEntry, message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                   read: Bool, type: ChatItemType, widget: ChatCompactWidgetContent) {
         self.widget = widget
         super.init(size, entry: entry, interaction: interaction, presentation: presentation, messages: [message], captionMessage: message.text.isEmpty ? nil : message,
@@ -163,7 +162,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
             inAppLink.external(link: url.absoluteString, true).open()
         case let .openTelegramLink(url):
             if let rawId = telegramPeerIdLink(url) {
-                let peerId = PeerId(rawId)
+                let peerId = EnginePeer.Id(rawId)
                 confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle,
                                         information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
                     if confirmed { self?.chatInteraction.openInfo(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }

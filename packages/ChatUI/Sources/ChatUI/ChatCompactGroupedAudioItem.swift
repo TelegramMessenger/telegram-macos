@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices
 import ChatHistoryModel
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -14,7 +13,7 @@ import InputView
 import ChatModeTypes
 
 final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRow, ChatDrawnAudioRow, ChatDrawnMediaGroup {
-    let messages: [Message]
+    let messages: [EngineRawMessage]
     private let tracks: [ChatLoomDrawnAudio.Track]
     private let group: GroupedLayout
 
@@ -39,7 +38,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
         let account = interaction.interactionContext.account
         let bubbled = render == .bubble
         let incoming = first.isIncoming(account, bubbled)
-        var files: [(Message, TelegramMediaFile, ChatLoomDrawnAudio.Kind)] = []
+        var files: [(EngineRawMessage, TelegramMediaFile, ChatLoomDrawnAudio.Kind)] = []
         var captionEntries: [ChatHistoryEntry] = []
         for entry in entries {
             guard case let .MessageEntry(message, _, _, cellRender, _, _, data) = entry, cellRender == render,
@@ -66,7 +65,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
     }
 
     private init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                  first: ChatHistoryEntry, files: [(Message, TelegramMediaFile, ChatLoomDrawnAudio.Kind)], captionEntries: [ChatHistoryEntry], isIncoming: Bool,
+                  first: ChatHistoryEntry, files: [(EngineRawMessage, TelegramMediaFile, ChatLoomDrawnAudio.Kind)], captionEntries: [ChatHistoryEntry], isIncoming: Bool,
                   isRead: Bool, itemType: ChatItemType) {
         let parent = files[0].0
         let bubbled = entry.renderType == .bubble
@@ -307,7 +306,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
         return result
     }
 
-    func message(at point: CGPoint) -> Message? {
+    func message(at point: CGPoint) -> EngineRawMessage? {
         let local = point.offsetBy(dx: -geometry.media.minX, dy: -geometry.media.minY)
         if inlineCaptions, let captionIndex = captionFrames.firstIndex(where: { $0.contains(local) }) {
             return captions[captionIndex].message
@@ -316,12 +315,12 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
         return trackFrames.firstIndex(where: { $0.contains(local) }).map { messages[$0] }
     }
 
-    func captionQuoteLayout(for messageId: MessageId?) -> ChatLoomQuoteLayout? {
+    func captionQuoteLayout(for messageId: EngineMessage.Id?) -> ChatLoomQuoteLayout? {
         let target = messageId.flatMap { id in captions.first { $0.message.id == id } }
         return (messageId == nil ? captions.first : target)?.quoteLayout
     }
 
-    func menuCaption(for selected: Message?) -> ChatDrawnSelectableText? {
+    func menuCaption(for selected: EngineRawMessage?) -> ChatDrawnSelectableText? {
         guard let selected else { return captions.first?.menuText }
         if let own = captions.first(where: { $0.message.id == selected.id }) { return own.menuText }
         return captions.count == 1 && selected.id == messages.last?.id ? captions.first?.menuText : nil

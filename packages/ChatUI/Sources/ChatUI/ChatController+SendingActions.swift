@@ -3,7 +3,6 @@ import Foundation
 import ChatPermissions
 import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes
@@ -21,7 +20,7 @@ import AppAnalytics
 import LoomCore
 
 private extension AnalyticsMessageSend {
-    func complete(expectedCount: Int, ids: [MessageId?]) {
+    func complete(expectedCount: Int, ids: [EngineMessage.Id?]) {
         complete(expectedCount: expectedCount, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
     }
 }
@@ -53,7 +52,7 @@ extension ChatController {
         }
     }
 
-    private func canSend(_ media: Media? = nil) -> Bool {
+    private func canSend(_ media: EngineRawMedia? = nil) -> Bool {
         guard let text = chatInteraction.presentation.sendRefusal(for: media) else { return true }
         LoomAppUI.toast(text, for: context.window)
         return false
@@ -331,7 +330,7 @@ extension ChatController {
                         scrollAfterSend()
                         return
                     }
-                    func enqueueRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [MessageAttribute]) {
+                    func enqueueRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [EngineMessage.Attribute]) {
                         ci.observePresentation(inherited: schedulingAnalyticsContext, peerId: ci.peerId, restrict: { submission?.restrict(to: $0) }) { analyticsContext in
                             let sendObservation = self.makeMessageSendObservation(.text, analyticsContext: analyticsContext, scheduled: date != nil, silent: silent)
                             ci.setRichTextDraft(nil)
@@ -342,7 +341,7 @@ extension ChatController {
                             }, completed: { group?.end() })
                         }
                     }
-                    func applyRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [MessageAttribute]) {
+                    func applyRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [EngineMessage.Attribute]) {
                         confirmChatPaidMessages(ci, count: 1, analyticsContext: schedulingAnalyticsContext, invoke: {
                             enqueueRichDraft(date, repeatPeriod, text: text, attributes: attributes)
                         }, cancelled: {
@@ -362,7 +361,7 @@ extension ChatController {
                         })
                         return
                     }
-                    let attributes: [MessageAttribute] = [RichTextMessageAttribute(instantPage: draft, fullInstantPage: nil)]
+                    let attributes: [EngineMessage.Attribute] = [RichTextMessageAttribute(instantPage: draft, fullInstantPage: nil)]
                     guard self.mode == .scheduled else { return applyRichDraft(atDate?.date, atDate?.repeatPeriod, attributes: attributes) }
                     return self.sendOrSchedule(atDate, context: schedulingAnalyticsContext, onInvalidated: { submission?.discard() }) { _, date, repeatPeriod in
                         applyRichDraft(date, repeatPeriod, attributes: attributes)
@@ -848,7 +847,7 @@ extension ChatController {
             return { sendMediaWithAnalytics($0, nil, $1, $2, $3, target) }
         }
 
-        let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, messageEffect, inheritedContext, stickerRequest in
+        let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, EngineItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, messageEffect, inheritedContext, stickerRequest in
             guard let strongSelf = self, let peer = strongSelf.chatInteraction.peer else {
                 stickerRequest?.end()
                 return
@@ -1112,7 +1111,7 @@ extension ChatInteraction {
     }
 
     fileprivate func sendingThread(forwarding: Bool = false) -> Int64? {
-        chatLocation.threadId ?? (forwarding ? forSending.interfaceState.replyMessage?.threadId : nil) ?? (presentation.threadedBot ? Message.newTopicThreadId : nil)
+        chatLocation.threadId ?? (forwarding ? forSending.interfaceState.replyMessage?.threadId : nil) ?? (presentation.threadedBot ? EngineRawMessage.newTopicThreadId : nil)
     }
 
     fileprivate var replySubject: EngineMessageReplySubject? {
@@ -1122,8 +1121,8 @@ extension ChatInteraction {
         }
     }
 
-    func submitDraft(_ text: String, _ attributes: [MessageAttribute], silent: Bool, schedule: Schedule?, _ origin: AnalyticsContext,
-                     custom: () -> Void = {}, sent: @escaping ([MessageId?]) -> Void = { _ in }, completed: @escaping () -> Void = {}) {
+    func submitDraft(_ text: String, _ attributes: [EngineMessage.Attribute], silent: Bool, schedule: Schedule?, _ origin: AnalyticsContext,
+                     custom: () -> Void = {}, sent: @escaping ([EngineMessage.Id?]) -> Void = { _ in }, completed: @escaping () -> Void = {}) {
         let delivery = Sender.deliveryAttributes(peerId, account: context.peerId, silent: silent, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod, effect: presentation.messageEffect, suggestPost: presentation.interfaceState.suggestPost, paidStars: presentation.sendPaidMessageStars)
         let draft = EnqueueMessage.message(text: text, attributes: attributes + delivery, inlineStickers: [:], mediaReference: nil,
                                            threadId: sendingThread(), replyToMessageId: replySubject, replyToStoryId: nil,

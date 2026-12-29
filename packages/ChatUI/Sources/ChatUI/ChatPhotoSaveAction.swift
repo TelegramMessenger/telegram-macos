@@ -2,7 +2,6 @@ import InputDataUI
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramMedia
 import TelegramMediaResources
@@ -10,7 +9,7 @@ import FeatureNavigation
 
 enum ChatPhotoSaveAction {
     struct Item {
-        let message: Message
+        let message: EngineRawMessage
         let image: TelegramMediaImage
         let representation: TelegramMediaImageRepresentation
     }
@@ -26,8 +25,8 @@ enum ChatPhotoSaveAction {
         return "photo_\(date)_\(messageId).jpg"
     }
 
-    static func items(from messages: [Message], cachedData: CachedPeerData?) -> [Item] {
-        var seen = Set<MessageId>()
+    static func items(from messages: [EngineRawMessage], cachedData: EngineCachedPeerData?) -> [Item] {
+        var seen = Set<EngineMessage.Id>()
         return messages.sorted { $0.index < $1.index }.compactMap { message in
             guard seen.insert(message.id).inserted,
                   message.adAttribute == nil,
@@ -49,7 +48,7 @@ enum ChatPhotoSaveAction {
         return export.download() |> mapToSignal(export.unlessForbidden) |> map { $0.storagePath } |> mapError { _ in .download }
     }
 
-    static func save(_ messages: [Message], chatInteraction: ChatInteraction) {
+    static func save(_ messages: [EngineRawMessage], chatInteraction: ChatInteraction) {
         let context = chatInteraction.interactionContext
         let window = context.window
         FeatureFilePanelsHooks.selectFolder(for: window) { directory in

@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Localization
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -226,8 +225,8 @@ enum ChatLoomDrawnRowActions {
     }
 
     struct VisualCell {
-        let parent: Message
-        var media: Media?
+        let parent: EngineRawMessage
+        var media: EngineRawMedia?
         var parameters: ChatMediaLayoutParameters?
         var preview: TelegramMediaImage?
         var map: ChatMediaMapLayoutParameters?
@@ -268,7 +267,7 @@ enum ChatLoomDrawnRowActions {
         return "\(ChatLoomVisualBubble.identity(cell.parent.id))/\(key)"
     }
 
-    static func draggableVisual(_ region: ChatLoomVisualBubble.Region, item: ChatHistoryMessageRow, owner: ChatLoomDrawnRows) -> (Media, Message)? {
+    static func draggableVisual(_ region: ChatLoomVisualBubble.Region, item: ChatHistoryMessageRow, owner: ChatLoomDrawnRows) -> (EngineRawMedia, EngineRawMessage)? {
         guard region.kind == .media, let cell = cell(region, item: item), let media = cell.media,
               let parameters = cell.parameters, !parameters.isProtected,
               let id = watchID(cell), case .Local? = owner.visual.status(id)?.authentic else { return nil }
@@ -278,7 +277,7 @@ enum ChatLoomDrawnRowActions {
         return (media, cell.parent)
     }
 
-    static func visualPreview(_ region: ChatLoomVisualBubble.Region, item: ChatHistoryMessageRow, owner: ChatLoomDrawnRows) -> (Media, Message)? {
+    static func visualPreview(_ region: ChatLoomVisualBubble.Region, item: ChatHistoryMessageRow, owner: ChatLoomDrawnRows) -> (EngineRawMedia, EngineRawMessage)? {
         guard let cell = cell(region, item: item), let media = cell.media, let id = watchID(cell),
               case .Local? = owner.visual.status(id)?.display else { return nil }
         let parent = cell.parent
@@ -340,10 +339,7 @@ enum ChatLoomDrawnRowActions {
         case .Fetching, .Paused:
             guard isControl else { return false }
             if parent.flags.contains(.Unsent) && !parent.flags.contains(.Failed) {
-                let engine = context.engine.messages
-                _ = context.account.postbox.transaction({ transaction -> Void in
-                    engine.deleteMessages(transaction: transaction, ids: [parent.id])
-                }).start()
+                _ = context.engine.messages.deleteLocalMessages(ids: [parent.id]).start()
             }
             cancelFetching(cell, owner: owner)
         case .Remote:

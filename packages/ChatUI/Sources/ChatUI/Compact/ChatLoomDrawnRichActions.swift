@@ -144,10 +144,7 @@ enum ChatLoomDrawnRichActions {
 
     static func cancel(_ media: EngineRawMedia, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) {
         if isPending(parent) {
-            let engine = context.engine.messages
-            _ = context.account.postbox.transaction({ transaction -> Void in
-                engine.deleteMessages(transaction: transaction, ids: [parent.id])
-            }).start()
+            _ = context.engine.messages.deleteLocalMessages(ids: [parent.id]).start()
         }
         fetches.removeValue(forKey: key(media, parent: parent))?.dispose()
         if let parameters {

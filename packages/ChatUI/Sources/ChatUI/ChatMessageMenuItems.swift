@@ -3,7 +3,6 @@ import AppAnalytics
 import Foundation
 import LoomUI; import PlatformServices; import FoundationUtils
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import OnDeviceSpeech
 import InAppSettings
@@ -30,7 +29,7 @@ private func messageMenuPresentation(_ fields: [String: Value]) -> Value? {
     messageMenuPresentationDocument.format(.record(fields))
 }
 
-func pollVoteRestrictionText(poll: TelegramMediaPoll, chatPeer: Peer?) -> String? {
+func pollVoteRestrictionText(poll: TelegramMediaPoll, chatPeer: EngineRawPeer?) -> String? {
     let locale = appAppearance.locale
     let names = poll.countries.map { Value.string(locale.localizedString(forRegionCode: $0) ?? $0) }
     let input: Value = .record(["countries": .list(names), "restricted": .bool(poll.restrictToSubscribers), "peer": chatPeer.map { .string($0.displayTitle) } ?? .null])
@@ -38,7 +37,7 @@ func pollVoteRestrictionText(poll: TelegramMediaPoll, chatPeer: Peer?) -> String
 }
 
 extension ChatMenuItemsData {
-    static func selectTargets(message: Message, group: [Message]?, useGroupIfNeeded: Bool) -> [MessageId] {
+    static func selectTargets(message: EngineRawMessage, group: [EngineRawMessage]?, useGroupIfNeeded: Bool) -> [EngineMessage.Id] {
         guard useGroupIfNeeded, let group, group.count > 1, group.contains(where: { $0.id == message.id }) else { return [message.id] }
         return group.map(\.id)
     }
@@ -46,34 +45,34 @@ extension ChatMenuItemsData {
 
 struct ChatMenuItemsData {
     let chatInteraction: ChatInteraction
-    let message: Message
-    let accountPeer: Peer
-    let resourceData: MediaResourceData?
+    let message: EngineRawMessage
+    let accountPeer: EngineRawPeer
+    let resourceData: EngineMediaResource.ResourceData?
     let chatMode: ChatMode
     let chatLocation: ChatLocation
     let disableSelectAbility: Bool
     let isLogInteraction: Bool
     let pinnedMessage: ChatPinnedMessage?
-    let peer: Peer?
-    let peerId: PeerId
+    let peer: EngineRawPeer?
+    let peerId: EnginePeer.Id
     let isStickerSaved: Bool?
-    let dialogs: [Peer]
-    let recentUsedPeers: [Peer]
-    let favoritePeers: [Peer]
+    let dialogs: [EngineRawPeer]
+    let recentUsedPeers: [EngineRawPeer]
+    let favoritePeers: [EngineRawPeer]
     let isGifSaved: Bool
-    let updatingMessageMedia: [MessageId: ChatUpdatingMessageMedia]
+    let updatingMessageMedia: [EngineMessage.Id: ChatUpdatingMessageMedia]
     let additionalData: MessageEntryAdditionalData
     let file: TelegramMediaFile?
     let image: TelegramMediaImage?
     let textLayout: (ChatDrawnSelectableText?, LinkType?)?
     let availableReactions: AvailableReactions?
     let notifications: NotificationSoundList?
-    let cachedData: CachedPeerData?
+    let cachedData: EngineCachedPeerData?
     let savedStickersCount: Int
     let savedGifsCount: Int
-    let groupedMessages: [Message]?
+    let groupedMessages: [EngineRawMessage]?
     let folders: [ChatListFilter]
-    let folderPeers: (ChatListFilter) -> Signal<[Peer], NoError>
+    let folderPeers: (ChatListFilter) -> Signal<[EngineRawPeer], NoError>
     let isMediaStory: Bool
     let isRead: Bool
     let canViewAuthor: Bool
@@ -85,7 +84,7 @@ public enum ChatMenuItemSource {
     case pollOption(opaqueIdentifier: Data)
     case settingsPreview
 
-    func forwardMessageLookup(_ lookup: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>) -> ([MessageId], Bool) -> Signal<[Message], NoError> {
+    func forwardMessageLookup(_ lookup: @escaping ([EngineMessage.Id], Bool) -> Signal<[EngineRawMessage], NoError>) -> ([EngineMessage.Id], Bool) -> Signal<[EngineRawMessage], NoError> {
         if case .settingsPreview = self {
             return { _, _ in .single([]) }
         }
@@ -94,35 +93,24 @@ public enum ChatMenuItemSource {
 }
 
 private extension TelegramEngine {
-    func setChatFavorite(_ file: TelegramMediaFile, message: Message, gif: Bool, saved: Bool, limit: Int) {
+    func setChatFavorite(_ file: TelegramMediaFile, message: EngineRawMessage, gif: Bool, saved: Bool, limit: Int) {
         switch (gif, saved) {
         case (true, true): _ = addSavedGif(postbox: account.postbox, fileReference: .message(message: MessageReference(message), media: file), limit: limit).start()
-        case (true, false): _ = removeSavedGif(postbox: account.postbox, mediaId: file.fileId).start()
+        case (true, false): _ = stickers.removeSavedGif(id: file.fileId).start()
         case (false, true): _ = saveFavoriteSticker(file, engine: self, limit: limit).start()
-        case (false, false): _ = removeSavedSticker(postbox: account.postbox, mediaId: file.fileId).start()
+        case (false, false): _ = stickers.toggleStickerSaved(file: file, saved: false).start()
         }
     }
 
     func savedMediaCounts() -> Signal<(stickers: Int, gifs: Int), NoError> {
-        account.postbox.transaction { transaction in
-            (transaction.getOrderedListItemIds(collectionId: Namespaces.OrderedItemList.CloudSavedStickers).count,
-             transaction.getOrderedListItemIds(collectionId: Namespaces.OrderedItemList.CloudRecentGifs).count)
-        }
-    }
-
-    func forwardingPeers(_ filter: ChatListFilterPredicate?, visibility: HiddenChatsContext) -> Signal<[Peer], NoError> {
-        account.postbox.tailChatListView(groupId: .root, filterPredicate: filter, count: 25, summaryComponents: .init())
-            |> take(1) |> map { view, _ in
-                let visible = visibility.current
-                return view.entries.compactMap { entry in
-                    guard case let .MessageEntry(data) = entry, visible.isVisible(data.renderedPeer.peerId) else { return nil }
-                    return data.renderedPeer.peer
-                }
-            }
+        data.get(
+            EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers),
+            EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs)
+        ) |> map { ($0.count, $1.count) }
     }
 }
 
-private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelectableText?, LinkType?)?, entry: ChatHistoryEntry?, chatInteraction: ChatInteraction) -> Signal<ChatMenuItemsData, NoError> {
+private func chatMenuItemsData(for message: EngineRawMessage, textLayout: (ChatDrawnSelectableText?, LinkType?)?, entry: ChatHistoryEntry?, chatInteraction: ChatInteraction) -> Signal<ChatMenuItemsData, NoError> {
     
     let context = chatInteraction.interactionContext
     let account = context.account
@@ -167,30 +155,35 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
 
     let hiddenChats = HiddenChatsContext.context(for: account)
     let engine = context.engine
-    let _dialogs = engine.forwardingPeers(nil, visibility: hiddenChats)
+    let filterVisible: ([EnginePeer]) -> [EngineRawPeer] = { peers in
+        let visible = hiddenChats.current
+        return peers.reversed().compactMap { visible.isVisible($0.id) ? $0._asPeer() : nil }
+    }
+    let _dialogs = engine.messages.chatListPeers(group: .root, filterPredicate: nil, count: 25) |> take(1) |> map { filterVisible($0.0) }
     let _folders: Signal<[ChatListFilter], NoError> = chatListFilterPreferences(engine: context.engine)
     |> take(1)
     |> map { value in
         return value.list.filter { !$0.isAllChats }
     }
 
-    let folderPeers: (ChatListFilter) -> Signal<[Peer], NoError> = { item in
+    let folderPeers: (ChatListFilter) -> Signal<[EngineRawPeer], NoError> = { item in
         return communityFilterCategories(account: account)
         |> take(1)
         |> mapToSignal { communityCategories in
-            return engine.forwardingPeers(chatListFilterPredicate(for: item, communityCategories: communityCategories), visibility: hiddenChats)
+            return engine.messages.chatListPeers(group: .root, filterPredicate: chatListFilterPredicate(for: item, communityCategories: communityCategories), count: 25)
+                |> take(1) |> map { filterVisible($0.0) }
         }
     }
     
     
-    let _recentUsedPeers: Signal<[Peer], NoError> = context.recentlyUserPeerIds |> mapToSignal { ids in
+    let _recentUsedPeers: Signal<[EngineRawPeer], NoError> = context.recentlyUserPeerIds |> mapToSignal { ids in
         guard !ids.isEmpty else { return .single([]) }
         return engine.data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers in
             let visibility = hiddenChats.current
             return ids.filter { visibility.isVisible($0) }.compactMap { (peers[$0] ?? nil)?._asPeer() }
         }
     }
-    let _favoritePeers: Signal<[Peer], NoError> = context.engine.peers.recentPeers() |> map { recent in
+    let _favoritePeers: Signal<[EngineRawPeer], NoError> = context.engine.peers.recentPeers() |> map { recent in
         guard case let .peers(peers) = recent else { return [] }
         let visibility = hiddenChats.current
         return peers.filter { visibility.isVisible($0.id) }
@@ -199,14 +192,14 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
     let _accountPeer = engine.loadedChatPeer(context.peerId) |> deliverOnMainQueue
     
     let resource = file?.resource ?? image?.representations.last?.resource
-    let resourceData = resource.map { account.postbox.mediaBox.resourceData($0) |> map(Optional.init) } ?? .single(nil)
+    let resourceData = resource.map { engine.resources.data(resource: EngineMediaResource($0)) |> map(Optional.init) } ?? .single(nil)
     let savedSticker: Signal<Bool?, NoError> = file.flatMap { $0.isSticker ? engine.stickers.isStickerSaved(id: $0.fileId) |> map(Optional.init) : nil } ?? .single(nil)
     let gifSaved = file.flatMap { $0.isAnimated && $0.isVideo ? engine.stickers.isGifSaved(id: $0.fileId) : nil } ?? .single(false)
     let counts = engine.savedMediaCounts()
     let updating = account.pendingUpdateMessageManager.updatingMessageMedia
 
     let group = engine.data.get(TelegramEngine.EngineData.Item.Messages.MessageGroup(id: message.id))
-        |> map { messages -> [Message]? in messages.isEmpty ? nil : messages.map { $0._asMessage() } }
+        |> map { messages -> [EngineRawMessage]? in messages.isEmpty ? nil : messages.map { $0._asMessage() } }
     let cachedData = engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
 
     let combined = combineLatest(queue: .mainQueue(), _dialogs, _recentUsedPeers, _favoritePeers, _accountPeer, resourceData, savedSticker, gifSaved, updating, context.reactions.stateValue, context.engine.peers.notificationSoundList(), cachedData, counts, group, _folders)
@@ -233,7 +226,7 @@ private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRang
     }
 }
 
-private func copyRichTextMessage(_ message: Message, text: String, page: InstantPage, isTranslated: Bool) {
+private func copyRichTextMessage(_ message: EngineRawMessage, text: String, page: InstantPage, isTranslated: Bool) {
     var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
     if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: EngineMessage(message))) {
         contents.append((PlatformPasteboardType("TelegramRichTextMessagePboardType"), data))
@@ -245,7 +238,7 @@ private func copyRichTextMessage(_ message: Message, text: String, page: Instant
     Platform.current.pasteboard.write(contents)
 }
 
-private func messageTranslationAnalyticsContext(_ message: Message, chatInteraction: ChatInteraction, inherited: AnalyticsContext? = nil) -> AnalyticsContext {
+private func messageTranslationAnalyticsContext(_ message: EngineRawMessage, chatInteraction: ChatInteraction, inherited: AnalyticsContext? = nil) -> AnalyticsContext {
     let origin = inherited.map { chatInteraction.captureAnalyticsContext(inherited: $0) } ?? chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
     let restricted = origin.restricting(peerId: message.id.peerId)
     if message.containsSecretMedia || restricted.isExcluded {
@@ -255,7 +248,7 @@ private func messageTranslationAnalyticsContext(_ message: Message, chatInteract
     return restricted
 }
 
-func messageTextRange(of range: NSRange, in shown: ChatTextValue, message: Message) -> NSRange? {
+func messageTextRange(of range: NSRange, in shown: ChatTextValue, message: EngineRawMessage) -> NSRange? {
     let shownText = shown.string as NSString
     let text = message.text as NSString
     var replaced: [Int: Int] = [:]
@@ -302,12 +295,12 @@ func canOpenChatMenu(for message: EngineRawMessage, interaction: ChatInteraction
     !interaction.interactionContext.isFrozen && (message.id.namespace != Namespaces.Message.Local || !ChatCompactTextEntry.typingDraft(message))
 }
 
-public func chatMenuItems(for message: Message, entry: ChatHistoryEntry?, textLayout: (ChatDrawnSelectableText?, LinkType?)?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool = true, fromAdPromo: Bool = false, source: ChatMenuItemSource = .general) -> Signal<[ContextMenuItem], NoError> {
+public func chatMenuItems(for message: EngineRawMessage, entry: ChatHistoryEntry?, textLayout: (ChatDrawnSelectableText?, LinkType?)?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool = true, fromAdPromo: Bool = false, source: ChatMenuItemSource = .general) -> Signal<[ContextMenuItem], NoError> {
     guard canOpenChatMenu(for: message, interaction: chatInteraction) else { return .complete() }
 
     let translationOrigin = messageTranslationAnalyticsContext(message, chatInteraction: chatInteraction)
     let selectedIds = chatInteraction.presentation.selectionState?.selectedIds
-    let selectedMessages: Signal<[Message], NoError>
+    let selectedMessages: Signal<[EngineRawMessage], NoError>
     if let selectedIds {
         guard selectedIds.contains(message.id) else { return .single([]) }
         selectedMessages = selectedIds.count == 1
@@ -342,7 +335,7 @@ func chatContentsName(_ kind: ChatCustomContentsKind) -> String {
     }
 }
 
-private extension Message {
+private extension EngineRawMessage {
     var isDelivered: Bool { !flags.contains(.Failed) && !flags.contains(.Unsent) && !flags.contains(.Sending) }
     var hasCopyableSelectionText: Bool {
         !hidesCaption && (!text.isEmpty || media.contains {
@@ -353,7 +346,7 @@ private extension Message {
 
 func buildChatMenuItems(
     data: ChatMenuItemsData,
-    selectedMessages: [Message],
+    selectedMessages: [EngineRawMessage],
     entry: ChatHistoryEntry?,
     textLayout: (ChatDrawnSelectableText?, LinkType?)?,
     useGroupIfNeeded: Bool,
@@ -512,7 +505,7 @@ func buildChatMenuItems(
                               data.message.text].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
             copy = .string("text")
             actions["replacementCopy"] = { Platform.current.pasteboard.copy(text) }
-        } else if data.image != nil, let resourceData = data.resourceData, resourceData.complete {
+        } else if data.image != nil, let resourceData = data.resourceData, resourceData.isComplete {
             copy = .string("media")
         }
         let canForwardReplacement = canForwardMessage(replacementMessage, chatInteraction: data.chatInteraction)
@@ -585,7 +578,7 @@ func buildChatMenuItems(
     return items
 }
 
-private func rescheduleMessages(_ targets: [Message], selection: Set<MessageId>?, interaction: ChatInteraction) {
+private func rescheduleMessages(_ targets: [EngineRawMessage], selection: Set<EngineMessage.Id>?, interaction: ChatInteraction) {
     guard let first = targets.first, targets.count <= 20, selection == nil || interaction.presentation.canSendSelectionNow else { return }
     let ids = selection ?? [first.id]
     let initial = first.timestamp == scheduleWhenOnlineTimestamp ? nil : Date(timeIntervalSince1970: TimeInterval(first.timestamp))
@@ -626,7 +619,7 @@ private func rescheduleMessages(_ targets: [Message], selection: Set<MessageId>?
     }
 }
 
-private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, entry: ChatHistoryEntry?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource, fromAdPromo: Bool, translationOrigin: AnalyticsContext, isService: Bool, protected: Bool) {
+private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: EngineRawMessage, entry: ChatHistoryEntry?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource, fromAdPromo: Bool, translationOrigin: AnalyticsContext, isService: Bool, protected: Bool) {
     let peer = data.message.peers[data.message.id.peerId]
     let peerId = data.peerId
     let messageId = data.message.id
@@ -742,7 +735,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
     }
 
     if data.isLogInteraction, let adminLog = entry?.additionalData.eventLog,
-       (context.appConfiguration.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init).map({ PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }) == adminLog.peerId {
+       (context.appConfiguration.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init).map({ EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }) == adminLog.peerId {
         facts["antiSpamEvent"] = .bool(true)
         actions["reportFalsePositive"] = {
             _ = (context.engine.peers.reportAntiSpamFalsePositive(peerId: message.id.peerId, messageId: message.id) |> deliverOnMainQueue)
@@ -791,7 +784,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
     }
 
     if data.chatLocation.threadMsgId == nil, let peer = peer, peer.isSupergroup, let attr = data.message.threadAttr, attr.count > 0 {
-        var threadMessageId: MessageId = message.id
+        var threadMessageId: EngineMessage.Id = message.id
         var modeIsReplies = true
         if let source = message.sourceReference {
             threadMessageId = source.messageId
@@ -1045,7 +1038,7 @@ private func buildChatMenuTranslationFacts(
     facts["translations"] = .record(LoomRecord(translations))
 }
 
-private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], data: ChatMenuItemsData, message: Message) {
+private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], data: ChatMenuItemsData, message: EngineRawMessage) {
     let context = data.chatInteraction.interactionContext
     facts["mediaStory"] = .bool(data.isMediaStory)
     guard let resourceData = data.resourceData else { return }
@@ -1080,7 +1073,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
             }
             actions["faveSticker"] = { toggleFavorite(gif: false, removing: saved) }
         }
-        if resourceData.complete, file.isMusic || file.isVoice, let list = data.notifications {
+        if resourceData.isComplete, file.isMusic || file.isVoice, let list = data.notifications {
             let settings = NotificationSoundSettings.extract(from: context.appConfiguration)
             let contains = list.sounds.contains(where: { $0.file.fileId.id == file.fileId.id })
             if let action = messageMenuPresentation([
@@ -1127,12 +1120,12 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
         }
         facts["media"] = .record(LoomRecord(media))
     } else if let image = data.image {
-        facts["media"] = .record(["kind": .string("image"), "complete": .bool(resourceData.complete)])
+        facts["media"] = .record(["kind": .string("image"), "complete": .bool(resourceData.isComplete)])
         actions["saveImage"] = { saveImageAs(image, context: context, message: message) }
     }
 }
 
-private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], data: ChatMenuItemsData, peer: Peer?, isService: Bool) {
+private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], data: ChatMenuItemsData, peer: EngineRawPeer?, isService: Bool) {
     let context = data.chatInteraction.interactionContext
     guard let peer else { return }
     let messageId = data.message.id
@@ -1174,7 +1167,7 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
     }
 }
 
-private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
+private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: EngineRawMessage, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
     let context = data.chatInteraction.interactionContext
     let msgs = useGroupIfNeeded ? (data.groupedMessages ?? [data.message]) : [data.message]
     let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: ([data.message] + msgs).map(EngineMessage.init))
@@ -1188,14 +1181,14 @@ private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: 
     }
 
     let destination = ChatPeerMenuItem.Forward(perform: { forwardingAction.forward(forwardObject, peerId: $0, threadId: $1) }, allows: forwardObject.possibilityPerformTo)
-    func makeItem(_ peer: Peer) -> ContextMenuItem {
+    func makeItem(_ peer: EngineRawPeer) -> ContextMenuItem {
         ChatPeerMenuItem(peer, context: context, selfSaved: true, message: message, forward: destination) {
             forwardingAction.forward(forwardObject, peerId: peer.id, threadId: nil)
         }
     }
 
-    var peers: [PeerId: Peer] = [data.accountPeer.id: data.accountPeer]
-    func row(_ peer: Peer) -> Value {
+    var peers: [EnginePeer.Id: EngineRawPeer] = [data.accountPeer.id: data.accountPeer]
+    func row(_ peer: EngineRawPeer) -> Value {
         peers[peer.id] = peer
         return .record([
             "id": .int(Int(peer.id.toInt64())),
@@ -1212,7 +1205,7 @@ private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: 
         "folders": .list(data.folders.map { Value.string($0.title) }),
     ])
     customRows["peer"] = { fields in
-        guard let id = fields["peer"]?.asInt, let peer = peers[PeerId(Int64(id))] else { return [] }
+        guard let id = fields["peer"]?.asInt, let peer = peers[EnginePeer.Id(Int64(id))] else { return [] }
         return [makeItem(peer)]
     }
     customRows["folder"] = { fields in

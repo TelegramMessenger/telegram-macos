@@ -11,7 +11,6 @@ import TelegramUtils
 import FoundationUtils
 import TelegramCore
 import TelegramEngineBackend
-import Postbox
 import TelegramMedia; import OnDeviceSpeech
 import TelegramContext
 import InputDataUI
@@ -22,9 +21,9 @@ func videoData(for media: TelegramMediaFile, resource: EngineMediaResource.Resou
 }
 
 final class SingleTimeMedia: LoomPageBackend {
-    private let message: Message, file: TelegramMediaFile?, player: LoomResourcePlayback, dissolve: (AnyObject?, String, String) -> Void
+    private let message: EngineRawMessage, file: TelegramMediaFile?, player: LoomResourcePlayback, dissolve: (AnyObject?, String, String) -> Void
 
-    init(_ message: Message, _ file: TelegramMediaFile?, _ player: LoomResourcePlayback, dissolve: @escaping (AnyObject?, String, String) -> Void) {
+    init(_ message: EngineRawMessage, _ file: TelegramMediaFile?, _ player: LoomResourcePlayback, dissolve: @escaping (AnyObject?, String, String) -> Void) {
         (self.message, self.file, self.player, self.dissolve) = (message, file, player, dissolve)
     }
 
@@ -55,7 +54,7 @@ final class SingleTimeMedia: LoomPageBackend {
     }
 }
 
-func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) {
+func showSingleTimeMedia(context: any AccountContextProtocol, message: EngineRawMessage) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
     let file = message.anyMedia as? TelegramMediaFile
     let present = {
@@ -64,7 +63,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
         let allowed = { file.map { lockdownFileRule($0, scope: .extended) != .never } ?? true }
         let player = LoomResourcePlayback(allowed: allowed, start: { publish in
             guard let file else { return {} }
-            let postbox = context.account.postbox, playing = postbox.mediaBox.keepResource(id: file.resource.id).start()
+            let resourcesEngine = context.engine.resources, playing = resourcesEngine.keepResource(id: EngineMediaResource.Id(file.resource.id)).start()
             resources.set(context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> map { data in
                 (data.isComplete ? data.storagePath : (file.resource as? LocalFileReferenceMediaResource)?.localFilePath).map { URL(fileURLWithPath: $0) }
             })
@@ -88,7 +87,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 video?.stop()
                 resources.set(.complete())
                 playing.dispose()
-                _ = postbox.removeExpiredMedia().startStandalone()
+                _ = resourcesEngine.removeExpiredMedia().startStandalone()
             }
         })
         let page = SingleTimeMedia(message, file, player) { origin, id, excluded in
