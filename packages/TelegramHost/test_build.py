@@ -131,8 +131,6 @@ class HelperCacheLockTests(unittest.TestCase):
                 first = start("first")
                 wait_for(scene / "first-build")
                 second = start("second")
-                # The second process has either started compiling (old behavior)
-                # or reached the lock while the first transaction is unfinished.
                 wait_for(scene / "second-build", scene / "second-waiting")
                 (scene / "release").touch()
                 for process in (first, second):

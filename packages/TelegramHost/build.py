@@ -376,7 +376,6 @@ def check_helpers(ready):
 
 @contextmanager
 def helper_cache_lock(ready):
-    # Keep the lock outside the cache directories that a builder replaces.
     lock = ready.with_name(ready.name + ".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("a+b") as handle:
