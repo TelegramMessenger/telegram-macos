@@ -128,6 +128,20 @@ test "An offer in Stars is the number typed, and the minimum waits for the butto
     expectCall("ui.done", args: [["currency": "XTR", "amount": 5, "nanos": 0, "date": nil]], count: 1)
 }
 
+test "An Arabic decimal stays a decimal in a TON proposal" {
+    set(currency: "TON")
+    handle("input", args: ["٢٫٥"])
+    expect(nanotons == 2500000000 && amountText == "2.5")
+}
+
+test "A grouped decimal quote pastes back as the same TON amount" {
+    set(currency: "TON")
+    handle("input", args: ["1,250.75"])
+    expect(nanotons == 1250750000000)
+    handle("input", args: ["1.250,75"])
+    expect(nanotons == 1250750000000)
+}
+
 test "An offer in TON takes two decimals after a point or a comma" {
     set(currency: "TON", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 90000000000000])
     type("price", "2")
