@@ -1,7 +1,6 @@
 import Colors; import Foundation
 import ColorPalette
 import LoomCore; import LoomGeometry; import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -70,7 +69,7 @@ final class ThemePortableTests: ThemeInkTestCase {
 
     func testAvatarsAreKeptByTheirSizeAndPicture() {
         purgeImageCachesForMemoryPressure()
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7))
         func cached(_ side: CGFloat) -> LoomPixelImage? {
             cachedEmptyPeerPhotoImage(peer, symbol: "A", color: .accent, size: CGSize(width: side, height: side), scale: 2, isForum: false, isMonoforum: false)
         }

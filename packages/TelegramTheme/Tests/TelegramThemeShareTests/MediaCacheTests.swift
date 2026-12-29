@@ -1,7 +1,6 @@
 #if canImport(AppKit)
 import AppKit
 #endif
-import Postbox
 import SwiftSignalKit; import ColorPalette; import ThemeSettings
 import TelegramCore
 import TelegramThemeShare
@@ -12,7 +11,7 @@ import LoomCore
 
 final class MediaCacheTests: BlankInkTestCase {
     func testAvatarKeysUseTheExistingResourceAndPeerComparisons() {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(37))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(37))
         let size = CGSize(width: 20, height: 20)
         func avatar(_ fileId: Int64, forum: Bool = false) -> PhotoCacheKeyEntry {
             let image = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 20, height: 20), resource: LocalFileMediaResource(fileId: fileId), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
@@ -41,7 +40,7 @@ final class MediaCacheTests: BlankInkTestCase {
     func testHistoryAndMessageCachesStorePreviewAndFullImages() {
         let size = CGSize(width: 100, height: 100)
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
-        let media = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 44_696), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 44_696), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let thumbnail = blank(size)
         let full = blank(size)
         let history = { cachedMedia(media: media, arguments: arguments, scale: 1) }
