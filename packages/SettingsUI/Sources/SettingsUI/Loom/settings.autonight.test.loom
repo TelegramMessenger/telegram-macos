@@ -10,6 +10,8 @@ test "an hour schedule shows its hours and turns into sunrise" {
     scenario("hours")
     expect(scheduled() && !sunrise() && element("from").exists && element("to").exists && !element("update").exists)
     expect(contains(element("from").text, shortTime(22, 0)) && contains(element("to").text, shortTime(7, 0)))
+    expect(hour(night.schedule.from) == shortTime(22, 0) && hour(night.schedule.to) == shortTime(7, 0) && hour(0) == shortTime(0, 0))
+    expect(hours()[0] == ["title": shortTime(0, 0), "id": 0] && hours()[9] == ["title": shortTime(9, 0), "id": 9])
     expect(count(hours()) == 24 && hours()[21] == ["title": shortTime(21, 0), "id": 21])
     tap("sunrise")
     expectCall("account.setNightMode", count: 0)
