@@ -25,6 +25,7 @@ state color = nil
 state isBlockPill = false
 state showsDelete = true
 state pickVersion = 0
+state actionDrafts = [:]
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -67,10 +68,12 @@ on actionPicked(choice) {
     if choice != actionKind {
         pickVersion += 1
         ui.unfocus()
+        actionDrafts[actionKind] = [actionText, profileId, pickedProfileName]
+        let previous = actionDrafts[choice] ?? ["", "", ""]
         actionKind = choice
-        actionText = ""
-        profileId = ""
-        pickedProfileName = ""
+        actionText = previous[0]
+        profileId = previous[1]
+        pickedProfileName = previous[2]
     }
 }
 
