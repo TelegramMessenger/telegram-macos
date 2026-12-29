@@ -575,8 +575,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 let wallpapers = self.engine.themes.wallpapers()
                 let peer = self.engine.account.postbox.loadedPeerWithId(id)
                 let loading = LoomAppDataUpdate(.record(["ready": .bool(false), "names": .list([]), "emojis": .record([:]), "stickers": .record([:]), "patterns": .list([])]))
-                return .single(loading) |> then(combineLatest(wallpapers, emojies, peer, stickers) |> mapToSignal { wallpapers, pack, peer, stickers -> AppDataSignal in
-                    guard case let .result(_, items, _) = pack else { return .complete() }
+                return .single(loading) |> then(combineLatest(wallpapers, emojies, peer, stickers) |> map { wallpapers, pack, peer, stickers in
+                    let items = if case let .result(_, items, _) = pack { items } else { [StickerPackItem]() }
                     func fileRecord(_ file: TelegramMediaFile) -> Value {
                         let width: Value = file.dimensions.map { .double(Double($0.width)) } ?? .null
                         let height: Value = file.dimensions.map { .double(Double($0.height)) } ?? .null
@@ -612,13 +612,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     let bindWallpapers = CatalogBinding { call in
                         (hostObject("avatar.wallpapers", call) as? ValuePromise<[TelegramWallpaper]>)?.set(wallpapers)
                     }
-                    return .single(LoomAppDataUpdate(.record([
+                    return LoomAppDataUpdate(.record([
                         "ready": .bool(true),
                         "names": .list(names.map { $0.map(Value.string) ?? .null }),
                         "emojis": .record(emojiFiles.mapValues(fileRecord)),
                         "stickers": .record(stickerFiles.mapValues(fileRecord)),
                         "patterns": .list(patterns),
-                    ]), native: LoomAppDataNatives(items: [nativeFiles, bindWallpapers])))
+                    ]), native: LoomAppDataNatives(items: [nativeFiles, bindWallpapers]))
                 })
             }
         case .inlineEmoji(let inputFileId):
