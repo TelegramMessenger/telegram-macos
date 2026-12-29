@@ -19,8 +19,9 @@ final class GiftCoreAnimationReferenceTests: XCTestCase {
         let context = try XCTUnwrap(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(color(0xffffff))
         context.fillEllipse(in: CGRect(x: 8, y: 8, width: size - 16, height: size - 16))
-        let pixels = Data(bytes: try XCTUnwrap(context.data), count: size * size * 4)
-        return (try XCTUnwrap(context.makeImage()), try XCTUnwrap(UniqueGiftGlyphMask(width: size, height: size, premultipliedRGBA: pixels)))
+        let image = try XCTUnwrap(context.makeImage())
+        let pixels = try XCTUnwrap(image.dataProvider?.data as Data?)
+        return (image, try XCTUnwrap(UniqueGiftGlyphMask(width: size, height: size, premultipliedRGBA: pixels)))
     }
 
     private func makeIOSLayerTree(geometry: UniqueGiftBackgroundGeometry, glyph: CGImage) -> CALayer {
