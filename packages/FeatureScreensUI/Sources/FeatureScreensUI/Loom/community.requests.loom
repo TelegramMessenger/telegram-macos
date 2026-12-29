@@ -18,15 +18,22 @@ import counts from "telegram:counts"
 import people from "telegram:people"
 
 state communityId = ""
-state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from peers.communityRequests(communityId)
+state revision = 0
+state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from peers.communityRequests(communityId, revision)
 state button = ["collapsed": true]
 state reviewed = []
+state pending = 0
+state reviewingAll = false
 
-func requests() = filter(data.requests, request => !contains(reviewed, request.id))
-func loaded() = data.hasLoadedOnce && count(requests()) > 0
-func hide(ids) {
-    reviewed = ids
-    button = ["collapsed": !loaded()]
+func currentPage() = data.hasLoadedOnce && (data.revision ?? 0) == revision
+func requests() = reviewingAll || !currentPage() ? [] : filter(data.requests, request => !contains(reviewed, request.id))
+func loaded() = count(requests()) > 0
+func canReviewAll() = pending == 0 && loaded()
+func updateButton() { button = ["collapsed": !canReviewAll()] }
+
+func showError(error) {
+    let key = ["peersTooMuch": "CommunityAdd.ErrorLimitReached", "adminRequired": "CommunityAdd.ErrorAdminRequired"][error]
+    if error != "cancelled" { ui.info(l10n(key ?? "CommunityAdd.ErrorGeneric")) }
 }
 
 func chatTitle(peer) {
@@ -44,46 +51,67 @@ func requesterName(peer) {
 }
 
 on change(slot) {
-    if slot == "data" { hide(reviewed) }
+    if slot == "data" { updateButton() }
 }
 
 on primary() {
-    if loaded() {
+    if canReviewAll() {
         ui.confirm("addAllConfirmed", nil, l10n("CommunityRequests.AddAllConfirm"))
     }
 }
 
 on cancel() {
-    if loaded() {
+    if canReviewAll() {
         ui.confirm("declineAllConfirmed", nil, l10n("CommunityRequests.DeclineAllConfirm"))
     }
 }
 
 on review(id, approve) {
-    let ids = id != nil ? [id] : map(requests(), "id")
-    hide(reviewed + ids)
-    try {
-        if id != nil { await peers.reviewCommunityRequest(communityId, id, approve) } else { await peers.reviewAllCommunityRequests(communityId, approve) }
-    } catch error {
-        hide(filter(reviewed, other => !contains(ids, other)))
-        let key = ["peersTooMuch": "CommunityAdd.ErrorLimitReached", "adminRequired": "CommunityAdd.ErrorAdminRequired"][error]
-        if error != "cancelled" { ui.info(l10n(key ?? "CommunityAdd.ErrorGeneric")) }
+    if any(requests(), request => request.id == id) {
+        pending += 1
+        reviewed = reviewed + [id]
+        updateButton()
+        try {
+            await peers.reviewCommunityRequest(communityId, id, approve)
+        } catch error {
+            reviewed = filter(reviewed, other => other != id)
+            showError(error)
+        }
+        pending -= 1
+        updateButton()
     }
 }
-on addAllConfirmed() {
-    if loaded() { emit("review", nil, true) }
+
+on reviewAll(approve) {
+    if canReviewAll() {
+        reviewingAll = true
+        updateButton()
+        var failure = nil
+        try {
+            await peers.reviewAllCommunityRequests(communityId, approve)
+            revision += 1
+            reviewed = []
+        } catch error {
+            failure = error
+        }
+        reviewingAll = false
+        updateButton()
+        if failure != nil { showError(failure) }
+    }
 }
-on declineAllConfirmed() {
-    if loaded() { emit("review", nil, false) }
+
+on addAllConfirmed() { emit("reviewAll", true) }
+on declineAllConfirmed() { emit("reviewAll", false) }
+on loadMore(id) {
+    if currentPage() && !reviewingAll && data.hasMore != false && !data.loading { peers.moreCommunityRequests(communityId) }
 }
-on loadMore(id) { if data.hasMore != false && !data.loading { peers.moreCommunityRequests(communityId) } }
 
 on link(url) {
     if url == "settings" { ui.done("settings") }
 }
 
 on preview(id) {
-    let request = data.hasLoadedOnce ? find(requests(), request => request.id == id) : nil
+    let request = find(requests(), request => request.id == id)
     if request != nil {
         if request.visible {
             ui.done()
@@ -151,7 +179,7 @@ FormPage(sections: [
     slot section(s) {
         if s.id == "approval" {
             Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
-        } else if !data.hasLoadedOnce {
+        } else if !currentPage() {
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
         } else if !loaded() {
             Label(l10n("CommunityRequests.Empty"), role: "footnote").padding(h: 34, top: 16, bottom: 14).id("empty")

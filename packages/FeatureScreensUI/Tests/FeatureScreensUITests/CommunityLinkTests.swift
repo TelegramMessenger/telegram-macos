@@ -50,7 +50,7 @@ final class CommunityLinkTests: XCTestCase {
             }
         }
         let closed = LoomTelegramReadVisibility(hiddenPeerIds: [community], isPrivate: false) { $0 != community }
-        for read in [LoomReadRequest(.communities, []), LoomReadRequest(.admins, [.string(ids[0]), 50]), LoomReadRequest(.communityRequests, [.string(ids[0])])] {
+        for read in [LoomReadRequest(.communities, []), LoomReadRequest(.admins, [.string(ids[0]), 50]), LoomReadRequest(.communityRequests, [.string(ids[0]), 0])] {
             for start in [closed, LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }] {
                 let visibility = Promise(start), cleared = expectation(description: "cleared"), shown = expectation(description: "shown")
                 (cleared.assertForOverFulfill, shown.assertForOverFulfill) = (false, false)

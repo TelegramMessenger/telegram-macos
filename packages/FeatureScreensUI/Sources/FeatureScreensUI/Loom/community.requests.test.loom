@@ -47,3 +47,35 @@ test "an accepted request stays away" {
     expect(!element("request-2").exists && element("request-1").exists)
     expectCall("ui.info", count: 0)
 }
+
+test "a delayed page cannot reopen a bulk review" {
+    scenario("delayed")
+    handle("addAllConfirmed")
+    advance(20)
+    set(data: [...data, "hasMore": true, "requests": data.requests + [[...data.requests[0], "id": "4"]]])
+    handle("change", args: ["data"])
+    expect(!element("request-4").exists && state("button").collapsed)
+    handle("review", args: ["4", false])
+    handle("declineAllConfirmed")
+    handle("loadMore", args: ["requests"])
+    expectCall("peers.reviewCommunityRequest", count: 0)
+    expectCall("peers.reviewAllCommunityRequests", count: 1)
+    expectCall("peers.moreCommunityRequests", count: 0)
+    advance(200)
+    expect(state("revision") == 1 && !element("request-4").exists)
+    set(data: ["revision": 1, "hasLoadedOnce": true, "hasMore": false, "requests": [["id": "5", "peer": ["title": "New"], "requester": ["title": "Ann"], "visible": true, "members": 1]]])
+    handle("change", args: ["data"])
+    expect(element("request-5").exists && !element("request-4").exists && !state("button").collapsed)
+}
+
+test "a single decision blocks bulk and duplicate reviews until it finishes" {
+    scenario("delayed")
+    tap("add-2")
+    handle("review", args: ["2", false])
+    handle("addAllConfirmed")
+    expectCall("peers.reviewAllCommunityRequests", count: 0)
+    expectCall("peers.reviewCommunityRequest", count: 1)
+    advance(200)
+    handle("declineAllConfirmed")
+    expectCall("peers.reviewAllCommunityRequests", args: ["9", false], count: 1)
+}

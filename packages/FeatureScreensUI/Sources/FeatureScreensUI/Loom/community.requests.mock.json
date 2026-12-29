@@ -3,6 +3,7 @@
   "communityId": "9",
   "data": {
    "hasLoadedOnce": true,
+   "hasMore": false,
    "banManageLinkedPeers": false,
    "requests": [
     {
@@ -51,6 +52,12 @@
   }
  },
  "scenarios": {
+  "delayed": {
+   "libraries": {
+    "peers.reviewCommunityRequest": {"delayMs": 100, "value": null},
+    "peers.reviewAllCommunityRequests": {"delayMs": 100, "value": null}
+   }
+  },
   "refused": {
    "libraries": {
     "peers.reviewCommunityRequest": {
