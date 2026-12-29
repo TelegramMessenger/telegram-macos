@@ -273,10 +273,6 @@ struct PeerMediaListChromeCache {
     private var lastProfile: ProfileColors?
     private var lastScale: CGFloat = 0
 
-    func dateRow(id: EngineMessage.Id, timestamp: Int32) -> Value {
-        .record(["id": .string("date_" + LoomMediaImages.key(id)), "kind": .string("date"), "timestamp": .int(Int(timestamp))])
-    }
-
     mutating func prepare(
         theme: TelegramPresentationTheme,
         profile: ProfileColors?,

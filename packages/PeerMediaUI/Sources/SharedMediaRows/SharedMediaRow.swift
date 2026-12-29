@@ -28,7 +28,7 @@ public enum SharedMediaRow: String {
         let text = covers.reduce(shown.text) { $0.spoiler(NSRange($1)) }, open = shown.entities.filter { mark in !covers.contains(where: mark.range.overlaps) }
         let visible = resolveFormattedDateEntities(text, entities: open), visibleLinks = links(visible)
         if visibleLinks.count < links(shown).count, case let .Loaded(page)? = firstPage()?.content,
-           !visibleLinks.contains(where: { [$0.url, "http://" + $0.url, "https://" + $0.url].contains(page.url) }) {
+           !visibleLinks.contains(where: { !$0.isEmail && pageKey($0.url) == pageKey(page.url) }) {
             return (visible.text, visibleLinks, nil)
         }
         return (visible.text, visibleLinks, webpage)
@@ -61,11 +61,20 @@ public enum SharedMediaRow: String {
         }
     }
 
+    private static func pageKey(_ url: String) -> String {
+        let base = url.prefix { $0 != "#" }
+        let lower = base.lowercased()
+        let rest = lower.hasPrefix("http://") ? base.dropFirst(7) : lower.hasPrefix("https://") ? base.dropFirst(8) : base
+        let end = rest.firstIndex { "/?".contains($0) } ?? rest.endIndex
+        let tail = !rest[end...].contains("?") && rest[end...].hasSuffix("/") ? rest[end...].dropLast() : rest[end...]
+        return rest[..<end].lowercased() + tail
+    }
+
     static func host(_ url: String) -> String? {
         var host = URL(string: url)?.host
         let parts = url.prefix { !"/?#".contains($0) }.split(separator: ":", omittingEmptySubsequences: false)
         if host == nil, let name = parts.first, !name.isEmpty, !name.contains("@"), parts.count == 1 || (parts.count == 2 && name.contains(".") && Int(parts[1]) != nil) { host = String(name) }
-        return host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+        return host.map { $0.lowercased().hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
     }
 
     public static func hasInstantPage(_ webpage: TelegramMediaWebpage?) -> Bool {

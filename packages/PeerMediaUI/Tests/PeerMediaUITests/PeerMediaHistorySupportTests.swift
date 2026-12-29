@@ -271,17 +271,5 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         XCTAssertEqual(artwork.updates.keys.sorted(), icons.map { "peerMedia_2_\($0)" })
         XCTAssertEqual(scaledRemoved.sorted(), icons.map { "peerMedia_1_\($0)" })
         XCTAssertEqual(scaled.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_2_empty")))
-
-        let messageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101)
-        let timestamp: Int32 = 1_700_000_000
-        let dateRow1 = cache.dateRow(id: messageId, timestamp: timestamp)
-        let dateRow2 = cache.dateRow(id: messageId, timestamp: timestamp)
-        XCTAssertEqual(dateRow1, dateRow2)
-        XCTAssertEqual(dateRow1, .record([
-            "id": .string("date_" + LoomMediaImages.key(messageId)),
-            "kind": .string("date"),
-            "timestamp": .int(Int(timestamp)),
-        ]))
-        XCTAssertNotEqual(cache.dateRow(id: messageId, timestamp: timestamp + 86400), dateRow1)
     }
 }
