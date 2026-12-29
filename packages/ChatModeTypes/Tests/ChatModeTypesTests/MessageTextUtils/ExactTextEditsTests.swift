@@ -1,5 +1,6 @@
 import Colors
 import LoomUI
+import LoomCore
 import MessageTypes
 import TelegramCore
 import XCTest
@@ -49,4 +50,19 @@ final class ExactTextEditsTests: XCTestCase {
         let spans = ChatTextSpans(boldMarked: "To **\u{200D}Ann**!", color: color, font: .normal(.text), bold: .medium(.text))
         XCTAssertEqual(Array(spans.string.utf16), Array("To \u{200D}Ann!".utf16))
     }
+    func testBoldComposerKeepsLinkAndFontAcrossMarkerRemoval() {
+        let normal = LoomFont.normal(.text), bold = LoomFont.medium(.text)
+        let text = "a **\u{200D}Ann** z **tail"
+        let composer = ChatTextComposer(text, color: color, font: normal)
+        composer.add(link: "target", for: (text as NSString).range(of: "Ann"), color: nil)
+        composer.detectBoldColorInString(with: bold)
+        XCTAssertEqual(Array(composer.string.utf16), Array("a \u{200D}Ann z tail".utf16))
+        let spans = composer.spans(color: color)
+        let name = (spans.string as NSString).range(of: "Ann"), tail = (spans.string as NSString).range(of: "tail")
+        XCTAssertEqual(spans.links.map(\.range), [name])
+        XCTAssertEqual(spans.links.first?.value as? String, "target")
+        XCTAssertEqual(spans.face(at: name.location), bold)
+        XCTAssertEqual(spans.face(at: tail.location), normal)
+    }
+
 }
