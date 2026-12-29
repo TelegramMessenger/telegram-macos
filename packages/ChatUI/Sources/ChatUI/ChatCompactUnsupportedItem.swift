@@ -43,7 +43,7 @@ final class ChatCompactUnsupportedItem: ChatHistoryMessageItem, ChatCompactPassi
 
     static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool?) -> ChatCompactUnsupportedItem? {
-        guard let message = ChatMessageEligibility.unsupportedMessage(in: entry), let itemType = entry.itemType else { return nil }
+        guard let message = ChatMessageEligibility.unsupportedMessage(in: entry)?._asMessage(), let itemType = entry.itemType else { return nil }
         return ChatCompactUnsupportedItem(size, entry: entry, message: message, itemType: itemType, interaction: interaction,
                                           presentation: presentation, channelCommentButton: channelCommentButton)
     }

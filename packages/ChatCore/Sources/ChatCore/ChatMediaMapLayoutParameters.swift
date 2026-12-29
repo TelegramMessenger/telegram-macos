@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import InAppSettings
 import InlineStickerLayer

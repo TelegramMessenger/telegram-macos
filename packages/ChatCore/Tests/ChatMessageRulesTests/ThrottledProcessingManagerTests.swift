@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import ChatMessageRules
@@ -40,17 +39,17 @@ final class ThrottledProcessingManagerTests: XCTestCase {
         }
     }
 
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
-    private func ids(_ values: [Int32]) -> [MessageId] { values.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) } }
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
+    private func ids(_ values: [Int32]) -> [EngineMessage.Id] { values.map { EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) } }
 
-    private func makeManager(_ batches: Atomic<[Set<MessageId>]>, clock: ManualClock, interval: Double? = 0.1) -> ChatMessageThrottledProcessingManager {
+    private func makeManager(_ batches: Atomic<[Set<EngineMessage.Id>]>, clock: ManualClock, interval: Double? = 0.1) -> ChatMessageThrottledProcessingManager {
         let m = ChatMessageThrottledProcessingManager(delay: 0.05, submitInterval: interval, queue: clock.workerQueue, now: { clock.now() }, schedule: { clock.schedule($0, on: $1, completion: $2) }, deliver: { $0() })
         m.process = { ids in _ = batches.modify { $0 + [ids] } }
         return m
     }
 
     func testRepollingActiveToggleAndSingleSubmitMode() {
-        let c1 = ManualClock(), b1 = Atomic<[Set<MessageId>]>(value: [])
+        let c1 = ManualClock(), b1 = Atomic<[Set<EngineMessage.Id>]>(value: [])
         let m1 = makeManager(b1, clock: c1)
         m1.add(ids([1, 2])); c1.advance(by: 0.1); m1.add(ids([3])); c1.advance(by: 0.1)
         _ = b1.swap([]); c1.advance(by: 0.6)
@@ -59,7 +58,7 @@ final class ThrottledProcessingManagerTests: XCTestCase {
         m1.add([]); c1.advance(by: 0.2); _ = b1.swap([]); c1.advance(by: 0.6)
         XCTAssertTrue(b1.with { $0 }.isEmpty)
 
-        let c2 = ManualClock(), b2 = Atomic<[Set<MessageId>]>(value: [])
+        let c2 = ManualClock(), b2 = Atomic<[Set<EngineMessage.Id>]>(value: [])
         let m2 = makeManager(b2, clock: c2)
         m2.add(ids([1, 2])); c2.advance(by: 0.3); XCTAssertFalse(b2.with { $0 }.isEmpty)
         m2.setActive(false); c2.advance(by: 0.2); _ = b2.swap([]); c2.advance(by: 0.6)
@@ -67,7 +66,7 @@ final class ThrottledProcessingManagerTests: XCTestCase {
         m2.setActive(true); c2.advance(by: 0.3)
         XCTAssertEqual(b2.with { $0 }.first, Set(ids([1, 2])))
 
-        let c3 = ManualClock(), b3 = Atomic<[Set<MessageId>]>(value: [])
+        let c3 = ManualClock(), b3 = Atomic<[Set<EngineMessage.Id>]>(value: [])
         let m3 = makeManager(b3, clock: c3, interval: nil)
         m3.add(ids([1, 2])); m3.add(ids([1, 2])); c3.advance(by: 0.5)
         XCTAssertEqual(b3.with { $0 }, [Set(ids([1, 2]))])

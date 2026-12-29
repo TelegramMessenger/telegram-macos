@@ -1,10 +1,9 @@
 import TelegramCore
-import Postbox
 import ChatHistoryModel
 import TelegramUtils
 
 public enum ChatMessageEligibility {
-    public static func hidesReply(to attribute: ReplyMessageAttribute, in message: Message, threadId: Int64?) -> Bool {
+    public static func hidesReply(to attribute: ReplyMessageAttribute, in message: EngineMessage, threadId: Int64?) -> Bool {
         if threadId == message.threadId && Int64(attribute.messageId.id) == threadId {
             return true
         }
@@ -15,18 +14,18 @@ public enum ChatMessageEligibility {
         return message.media.first is TelegramMediaGiveawayResults
     }
 
-    static func effectiveCommentMessage(_ entry: ChatHistoryEntry) -> Message? {
+    static func effectiveCommentMessage(_ entry: ChatHistoryEntry) -> EngineMessage? {
         switch entry {
         case let .MessageEntry(message, _, _, _, _, _, _):
-            return message
+            return EngineMessage(message)
         case let .groupedPhotos(entries, groupInfo: _):
-            return entries.first?.message
+            return entries.first?.message.map(EngineMessage.init)
         default:
             return nil
         }
     }
 
-    public static func hasChannelCommentButton(for message: Message?, discussionGroupId: CachedChannelData.LinkedDiscussionPeerId) -> Bool {
+    public static func hasChannelCommentButton(for message: EngineMessage?, discussionGroupId: CachedChannelData.LinkedDiscussionPeerId) -> Bool {
         guard let message, let peer = message.peers[message.id.peerId] as? TelegramChannel,
               case let .broadcast(info) = peer.info, info.flags.contains(.hasDiscussionGroup) else {
             return false
@@ -44,22 +43,23 @@ public enum ChatMessageEligibility {
         }
     }
 
-    public static func unsupportedMessage(in entry: ChatHistoryEntry) -> Message? {
-        guard let message = entry.message, isUnsupported(message) else { return nil }
+    public static func unsupportedMessage(in entry: ChatHistoryEntry) -> EngineMessage? {
+        guard let message = entry.message.map(EngineMessage.init), isUnsupported(message) else { return nil }
         return message
     }
 
-    public static func hasUnsupportedAttachment(_ message: Message) -> Bool {
-        !message.text.isEmpty && message.anyMedia is TelegramMediaUnsupported
+    public static func hasUnsupportedAttachment(_ message: EngineMessage) -> Bool {
+        !message.text.isEmpty && message._asMessage().anyMedia is TelegramMediaUnsupported
     }
 
     /// Static so a subclass can answer it before `super.init` — the layout overrides it drives are
     /// consulted from inside `ChatRowItem.init`, long before `self.message` exists.
-    public static func hasPrivateNamespace(_ message: Message) -> Bool {
-        Namespaces.Message.allEphemeral.contains(message.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(message.id.namespace)
+    public static func hasPrivateNamespace(_ id: EngineMessage.Id) -> Bool {
+        Namespaces.Message.allEphemeral.contains(id.namespace) || Namespaces.Message.allWelcomeMessages.contains(id.namespace)
     }
 
-    public static func allowsPrivateReply(_ message: Message, accountPeerId: PeerId) -> Bool {
+    public static func allowsPrivateReply(_ source: EngineMessage, accountPeerId: EnginePeer.Id) -> Bool {
+        let message = source._asMessage()
         guard message.activeEphemeralReplacementMessage == nil else { return false }
         if Namespaces.Message.allEphemeral.contains(message.id.namespace) {
             return message.flags.contains(.Incoming) && ephemeralReplyBotPeerId(message, accountPeerId: accountPeerId) != nil
@@ -67,19 +67,9 @@ public enum ChatMessageEligibility {
         return true
     }
 
-    public static func isUnsupported(_ message: Message?) -> Bool {
-        guard let message = message else {
-            return false
-        }
-        if message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
-            return false
-        }
-        guard message.text.isEmpty else {
-            return false
-        }
-        if message.anyMedia is TelegramMediaUnsupported {
-            return true
-        }
-        return message.media.isEmpty && message.inlinePeer == nil
+    public static func isUnsupported(_ source: EngineMessage?) -> Bool {
+        guard let message = source?._asMessage(), message.text.isEmpty,
+              !message.attributes.contains(where: { $0 is RichTextMessageAttribute }) else { return false }
+        return message.anyMedia is TelegramMediaUnsupported || (message.media.isEmpty && message.inlinePeer == nil)
     }
 }

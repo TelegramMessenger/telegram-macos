@@ -1,5 +1,5 @@
 import AppAnalytics
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 
@@ -18,7 +18,7 @@ final class ChatQuickForwardAction {
         disposable.set(nil)
     }
 
-    func start(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?, analyticsContext: AnalyticsContext, isCurrent: () -> Bool, request: () -> Signal<ChatHistoryForwardResult, String>) {
+    func start(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64?, analyticsContext: AnalyticsContext, isCurrent: () -> Bool, request: () -> Signal<ChatHistoryForwardResult, String>) {
         guard pending == nil, isCurrent() else { return }
         generation &+= 1
         let generation = self.generation

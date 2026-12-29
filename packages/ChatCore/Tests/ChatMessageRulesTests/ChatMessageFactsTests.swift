@@ -91,7 +91,7 @@ final class ChatMessageFactsTests: XCTestCase {
     func testADateOfAScheduledMessageDependsOnWhereItIsShown() {
         let whenOnline = message("Hi", timestamp: scheduleWhenOnlineTimestamp)
         func dates(_ message: Message, _ place: ChatMessageFullDate.UntilOnline) -> [Value] {
-            let facts = ChatMessageFullDate(message, timeDifference: 0, untilOnline: place, signature: nil, editDate: nil).facts
+            let facts = ChatMessageFullDate(EngineMessage(message), timeDifference: 0, untilOnline: place, signature: nil, editDate: nil).facts
             return [field(facts, "untilOnline"), field(facts, "untilOnlineTime")]
         }
         XCTAssertEqual(dates(whenOnline, .replacesText), [true, false])
@@ -103,8 +103,8 @@ final class ChatMessageFactsTests: XCTestCase {
     func testAHiddenEditIsNotShownAsEdited() {
         for (isHidden, isEdited) in [(false, true), (true, false)] {
             let edited = message("Hi", attributes: [EditedMessageAttribute(date: 200, isHidden: isHidden)])
-            XCTAssertEqual(field(ChatMessageFullDate(edited, timeDifference: 0, signature: nil, editDate: nil).facts, "edited"), .bool(isEdited))
+            XCTAssertEqual(field(ChatMessageFullDate(EngineMessage(edited), timeDifference: 0, signature: nil, editDate: nil).facts, "edited"), .bool(isEdited))
         }
-        XCTAssertEqual(field(ChatMessageFullDate(message("Hi"), timeDifference: 0, signature: nil, editDate: nil).facts, "edited"), false)
+        XCTAssertEqual(field(ChatMessageFullDate(EngineMessage(message("Hi")), timeDifference: 0, signature: nil, editDate: nil).facts, "edited"), false)
     }
 }

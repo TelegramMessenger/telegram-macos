@@ -372,7 +372,7 @@ func buildChatMenuItems(
     let storyMention = (data.message.media.first as? TelegramMediaStory)?.isMention == true
     let isService = data.message.extendedMedia is TelegramMediaAction || mode.isSavedMode || mode == .preview || chatInteraction.isLogInteraction || storyMention
     let isEphemeralNamespace = Namespaces.Message.allEphemeral.contains(data.message.id.namespace)
-    let canReplyToEphemeral = ChatMessageEligibility.allowsPrivateReply(data.message, accountPeerId: context.peerId)
+    let canReplyToEphemeral = ChatMessageEligibility.allowsPrivateReply(EngineMessage(data.message), accountPeerId: context.peerId)
     let copyLinkKind = chatMessageCopyLinkKind(messageId: messageId, peer: peer.map(EnginePeer.init), getPeer: { message.peers[$0].map(EnginePeer.init) }, isService: isService)
 
     var facts: [String: Value] = [
@@ -738,7 +738,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
     }
 
-    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, AppActions.perform(.featureHasWallet, context) == true, let recipient = chatWalletTransferRecipient(chatPeer: message.peers[message.id.peerId], accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
+    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, AppActions.perform(.featureHasWallet, context) == true, let recipient = chatWalletTransferRecipient(chatPeer: (message.peers[message.id.peerId] as? TelegramUser).map(EnginePeer.user), accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
         facts["sendMoney"] = .bool(true)
         actions["sendMoney"] = {
             AppActions.perform(.chatInputPresentWalletSend, context, (data.chatInteraction, recipient, false, nil))

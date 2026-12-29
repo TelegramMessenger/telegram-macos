@@ -166,7 +166,7 @@ open class ChatMediaLayoutParameters : Equatable {
             let nameText = LoomCoreTextBackend.Label(name.isEmpty ? L.audio.untitledSong : name, font: .medium(.title), color: presentation.text.cgColor)
             let durationText = LoomCoreTextBackend.Label(String.durationTransformed(elapsed: media.duration ?? 0), font: .normal(.title), color: presentation.grayText.cgColor)
             let fileSize = LoomCoreTextBackend.Label((media.size ?? 0).prettyNumber, font: .normal(.title), color: presentation.grayText.cgColor)
-            return ChatMediaMusicLayoutParameters(name: nameText, duration: durationText, fileSize: fileSize, resource: media.resource, isWebpage: isWebpage,
+            return ChatMediaMusicLayoutParameters(name: nameText, duration: durationText, fileSize: fileSize, isWebpage: isWebpage,
                                                   title: title, performer: performer, showPlayer: showPlayer, presentation: presentation,
                                                   media: media, automaticDownload: automaticDownload)
         } else {

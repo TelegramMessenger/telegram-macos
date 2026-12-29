@@ -53,7 +53,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
                 openLocationPreview(context: context, map: map, message: message)
             })
         let bubbled = data.render == .bubble
-        reply = ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        reply = ChatCompactReply(EngineMessage(message), entry: entry, interaction: interaction, presentation: presentation,
                                  incoming: message.isIncoming(context.account, bubbled), bubbled: bubbled, hasBubble: bubbled)
         neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, itemType: data.type)
         super.init(size, entry: entry, data: data, interaction: interaction, presentation: presentation, hasBubble: data.render == .bubble,

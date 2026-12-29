@@ -1,5 +1,4 @@
 import ChatMessageRules
-import Postbox
 import TelegramCore
 import XCTest
 
@@ -41,10 +40,10 @@ final class ChatRichTextDraftStoreTests: XCTestCase {
     }
 
     func testTheMediaOfAnArticleComeInTheOrderOfTheText() {
-        func id(_ value: Int64) -> MediaId { MediaId(namespace: 0, id: value) }
+        func id(_ value: Int64) -> EngineMedia.Id { EngineMedia.Id(namespace: 0, id: value) }
         func picture(_ value: Int64) -> InstantPageBlock { .image(id: id(value), caption: caption, url: nil, webpageId: nil, spoiler: false) }
         let caption = InstantPageCaption(text: .plain("Caption"), credit: .empty)
-        let media = Dictionary(uniqueKeysWithValues: (1 ... 12).map { value -> (MediaId, EngineMedia) in
+        let media = Dictionary(uniqueKeysWithValues: (1 ... 12).map { value -> (EngineMedia.Id, EngineMedia) in
             (id(value), EngineMedia(TelegramMediaImage(imageId: id(value), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])))
         })
         let blocks: [InstantPageBlock] = [

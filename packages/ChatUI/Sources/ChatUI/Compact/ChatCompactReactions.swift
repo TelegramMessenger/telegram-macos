@@ -17,7 +17,7 @@ enum ChatCompactReactions {
         layout(message, entry: entry, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: isList,
                isOutOfBounds: isOutOfBounds) { [weak interaction] in
             guard let interaction else { return false }
-            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(message)
+            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(EngineMessage(message))
         }
     }
 

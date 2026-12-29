@@ -35,7 +35,7 @@ extension ChatInteraction {
         }
         _ = (engine.failedMessage(id) |> deliverOnMainQueue).start(next: { [weak self] result in
             guard let self, let (code, peer) = result else { return }
-            let spec = ChatSendFailure.spec(code: code, peer: peer, resend: true)
+            let spec = ChatSendFailure.spec(code: code, peer: peer.map { ($0.isChannel, $0.compactDisplayTitle) }, resend: true)
             let retry = spec?["retry"]?.isTruthy != false
             LoomAppUI.ask(spec?["text"]?.asString ?? "", title: spec?["title"]?.asString, ok: spec?["ok"]?.asString,
                           third: retry ? spec?["third"]?.asString : nil, for: self.interactionContext.window) { answer in

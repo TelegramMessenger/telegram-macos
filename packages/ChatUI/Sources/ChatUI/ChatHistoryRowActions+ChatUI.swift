@@ -53,7 +53,7 @@ extension ChatHistoryRowActions {
             resendFailed: resend(interaction),
             reply: { [weak interaction] in
                 guard let interaction, interaction.presentation.canReplyInRestrictedMode,
-                      !checksMessageRestrictions || ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: interaction.interactionContext.peerId) else { return false }
+                      !checksMessageRestrictions || ChatMessageEligibility.allowsPrivateReply(EngineMessage(message), accountPeerId: interaction.interactionContext.peerId) else { return false }
                 interaction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
                 return true
             },
@@ -68,7 +68,7 @@ extension ChatHistoryRowActions {
                 guard let interaction else { return false }
                 let selecting = checksMessageRestrictions ? interaction.presentation.isSelecting : interaction.presentation.state == .selecting
                 guard !selecting,
-                      !checksMessageRestrictions || !ChatMessageEligibility.hasPrivateNamespace(message) || (!sending && !isFailed),
+                      !checksMessageRestrictions || !ChatMessageEligibility.hasPrivateNamespace(message.id) || (!sending && !isFailed),
                       canForwardMessage(message, chatInteraction: interaction) else { return false }
                 interaction.forwardMessagesObserved([message], analyticsContext: interaction.captureAnalyticsContext(sourcePeerId: message.id.peerId), entry: .rowAction)
                 return true
@@ -91,7 +91,7 @@ extension ChatHistoryRowActions {
     }
 
     static func openReplyMessage(_ message: Message, interaction chatInteraction: ChatInteraction) {
-        ChatHistoryReply.open(message, interaction: chatInteraction)
+        ChatHistoryReply.open(EngineMessage(message), interaction: chatInteraction)
     }
 
     static func share(_ message: Message, interaction: ChatInteraction) {
@@ -146,7 +146,7 @@ extension ChatHistoryRowActions {
                       !current.flags.contains(.Unsent), !current.flags.contains(.Failed),
                       current.activeEphemeralReplacementMessage == nil,
                       current.adAttribute == nil, !current.containsSecretMedia,
-                      !ChatMessageEligibility.isUnsupported(current) else { return }
+                      !ChatMessageEligibility.isUnsupported(EngineMessage(current)) else { return }
                 if current.extendedMedia is TelegramMediaAction, !current.flags.contains(.ReactionsArePossible) {
                     return
                 }
@@ -207,7 +207,7 @@ extension ChatHistoryRowActions {
             if context.isFrozen {
                 context.freezeAlert()
             } else {
-                chatAnalyticsReact(reaction, message: message, isTags: context.peerId == message.id.peerId, via: .click)
+                chatAnalyticsReact(reaction, message: EngineMessage(message), isTags: context.peerId == message.id.peerId, via: .click)
                 context.reactions.react(messageId, reaction: reaction, values: message.newReactions(with: reaction.toUpdate(), isTags: context.peerId == message.id.peerId))
             }
         }
@@ -366,11 +366,11 @@ extension ChatHistoryRowActions {
                         context.showPremium(.premium_stickers)
                     })
                 case .stars:
-                    chatAnalyticsReact(reaction, message: message, isTags: isTags, via: .rightClick)
+                    chatAnalyticsReact(reaction, message: EngineMessage(message), isTags: isTags, via: .rightClick)
                     applyStarsReaction(request.sourceRect)
                 case .react, .reactWithoutAnalytics:
                     if action == .react {
-                        chatAnalyticsReact(reaction, message: message, isTags: isTags, via: .rightClick)
+                        chatAnalyticsReact(reaction, message: EngineMessage(message), isTags: isTags, via: .rightClick)
                     }
                     applyReaction(request.value, request.sourceRect, request.isLarge)
                 }

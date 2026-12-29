@@ -97,7 +97,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
             bubbleForwardSource = nil
             listForwardSource = nil
         }
-        reply = ChatCompactReply(data.message, entry: entry, interaction: interaction, presentation: presentation,
+        reply = ChatCompactReply(EngineMessage(data.message), entry: entry, interaction: interaction, presentation: presentation,
                                         incoming: data.message.isIncoming(interaction.interactionContext.account, bubbled),
                                         bubbled: bubbled, hasBubble: false)
         super.init(size, entry: entry, data: data, interaction: interaction, presentation: presentation, hasBubble: false,

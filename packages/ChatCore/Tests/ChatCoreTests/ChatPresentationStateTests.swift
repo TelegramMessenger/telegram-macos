@@ -67,14 +67,14 @@ final class ChatPresentationStateTests: XCTestCase {
         func resolved(_ shown: String, _ original: String, _ translated: String) -> String {
             let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: tags(original)),
                                                   TranslationMessageAttribute(text: translated, entities: tags(translated), toLang: "ru")]
-            return ChatMessageEntities.originalHashtag(shown, in: message(1, version: 0, text: original).withUpdatedAttributes(attributes))
+            return ChatMessageEntities.originalHashtag(shown, in: EngineMessage(message(1, version: 0, text: original).withUpdatedAttributes(attributes)))
         }
         XCTAssertEqual(resolved("#ошибка", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#bug")
         XCTAssertEqual(resolved("#macOS", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#macOS")
         XCTAssertEqual(resolved("#ошибка", "#bug #fix", "#ошибка #исправить"), "#ошибка")
         let outside = [-2 ..< 2, 3 ..< 40].map { MessageTextEntity(range: $0, type: .Hashtag) }
         let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: outside), TranslationMessageAttribute(text: "#ошибка", entities: outside, toLang: "ru")]
-        XCTAssertEqual(ChatMessageEntities.originalHashtag("#ошибка", in: message(1, version: 0, text: "#bug").withUpdatedAttributes(attributes)), "#ошибка")
+        XCTAssertEqual(ChatMessageEntities.originalHashtag("#ошибка", in: EngineMessage(message(1, version: 0, text: "#bug").withUpdatedAttributes(attributes))), "#ошибка")
     }
 
     func testSelectionPrecedesPreviewAndPreservesFields() {

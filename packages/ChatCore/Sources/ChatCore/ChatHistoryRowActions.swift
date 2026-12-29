@@ -3,7 +3,6 @@ import LoomUI
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
-import Postbox
 import InputDataUI
 import SwiftSignalKit
 import Foundation; import LoomCore; import PlatformServices
@@ -17,7 +16,7 @@ public struct ChatHistoryRowActions {
     public var isSelectable: Bool
     public var sending: Bool
     public var isFailed: Bool
-    public var resendFailed: (MessageId) -> Void
+    public var resendFailed: (EngineMessage.Id) -> Void
     public var reply: () -> Bool
     public var edit: () -> Bool
     public var forward: () -> Bool
@@ -27,7 +26,7 @@ public struct ChatHistoryRowActions {
     public var menuSideView: () -> Signal<PlatformWindow?, NoError>
     public var menuPresentation: ColorPalette
 
-    public init(isSelectable: Bool, sending: Bool, isFailed: Bool, resendFailed: @escaping (MessageId) -> Void, reply: @escaping () -> Bool, edit: @escaping () -> Bool, forward: @escaping () -> Bool, react: @escaping () -> Bool, menuItems: @escaping (_ rowWidth: CGFloat, _ local: CGPoint) -> Signal<[ContextMenuItem], NoError>, menuAdditionView: @escaping () -> Signal<PlatformWindow?, NoError>, menuSideView: @escaping () -> Signal<PlatformWindow?, NoError>, menuPresentation: ColorPalette) {
+    public init(isSelectable: Bool, sending: Bool, isFailed: Bool, resendFailed: @escaping (EngineMessage.Id) -> Void, reply: @escaping () -> Bool, edit: @escaping () -> Bool, forward: @escaping () -> Bool, react: @escaping () -> Bool, menuItems: @escaping (_ rowWidth: CGFloat, _ local: CGPoint) -> Signal<[ContextMenuItem], NoError>, menuAdditionView: @escaping () -> Signal<PlatformWindow?, NoError>, menuSideView: @escaping () -> Signal<PlatformWindow?, NoError>, menuPresentation: ColorPalette) {
         self.isSelectable = isSelectable
         self.sending = sending
         self.isFailed = isFailed

@@ -108,7 +108,7 @@ extension ChatCompactMediaChromeRow where Self: HostedRowItem {
                   let key = list.drawnKey(for: self), list.item(for: key) === self else { return false }
             return list.interaction.native?.showMenu(key: key) ?? false
         }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, !checkPrivateReply || ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
+        if chatInteraction.presentation.canReplyInRestrictedMode, !checkPrivateReply || ChatMessageEligibility.allowsPrivateReply(EngineMessage(parent), accountPeerId: context.peerId) {
             actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
                 self?.historyRowActions.reply() ?? false
             })
