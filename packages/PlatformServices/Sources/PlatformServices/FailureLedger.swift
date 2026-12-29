@@ -9,7 +9,7 @@ public final class FailureLedger {
     private let maximumCount: Int
     private var keys: [Data] = []
     private var known = Set<Data>()
-    private var unsaved: [Data] = []
+    private var unsaved: [[Data]] = []
     private var version: String?
     private var loaded = false
 
@@ -24,7 +24,7 @@ public final class FailureLedger {
 
     public func contains(_ key: Data) -> Bool {
         lock.withLock {
-            if unsaved.contains(key) { save() }
+            if unsaved.contains(where: { $0.contains(key) }) { save() }
             return known.contains(key) || load() && known.contains(key)
         }
     }
@@ -33,10 +33,11 @@ public final class FailureLedger {
     public func record(_ key: Data) -> Bool { record([key]) }
 
     @discardableResult
-    public func record(_ keys: [Data]) -> Bool {
+    public func record(_ keys: [Data], together: Bool = false) -> Bool {
         lock.withLock {
             guard keys.allSatisfy({ $0.count == Self.keyBytes }) else { return false }
-            unsaved += keys.filter { known.insert($0).inserted }
+            let added = keys.filter { known.insert($0).inserted }
+            if !added.isEmpty { unsaved += together ? [keys] : added.map { [$0] } }
             return save()
         }
     }
@@ -88,13 +89,12 @@ public final class FailureLedger {
         let directory = file?.deletingLastPathComponent().path
         if let directory { try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
         guard let file, let directory else {
-            keep(unsaved)
+            keep(unsaved.flatMap { $0 })
             return true
         }
         return files.withLockedDirectory(directory) {
             guard refresh(file) else { return false }
-            var seen = Set(keys)
-            let added = unsaved.filter { seen.insert($0).inserted }
+            let saved = Set(keys), added = unsaved.filter { !$0.allSatisfy(saved.contains) }.flatMap { $0 }
             if version == nil || keys.count + added.count > maximumCount {
                 guard replace(keys + added) else { return false }
             } else {
