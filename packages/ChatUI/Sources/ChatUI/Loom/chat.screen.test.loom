@@ -965,7 +965,7 @@ test "custom and group calls and saved profile controls" {
     expect(!headerPeer(["peer": true, "history": true, "group": true, "participants": 1]).call)
     expect(!headerPeer(["peer": true, "history": true, "group": true, "participants": 0, "scheduled": true]).call)
     expect(!headerPeer(["peer": true, "history": true, "group": true]).call)
-    expect(headerPeer(["peer": true, "custom": true]).call)
+    expect(headerPeer(["peer": true, "custom": true, "history": false, "saved": false]) == ["call": true, "status": false])
     expect(headerPeer(["peer": true, "saved": true, "own": true]).status)
     expect(!headerPeer(["peer": true, "history": true, "own": true]).status)
 }
