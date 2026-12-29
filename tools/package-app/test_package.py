@@ -805,6 +805,13 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux package output")
+    def test_filesystem_root_is_rejected_as_package_output(self):
+        result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
+                                 "/", "--tree", str(HOST)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.strip(), "/ is already there: move it away or name a new folder")
+
     def test_missing_tree_reports_manifest_without_creating_output(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
