@@ -22,6 +22,7 @@
     "payServer": {"libraries": {"selectColor.pay": {"error": {"reason": "server", "text": "STARGIFT_RESELL_TOO_EARLY"}}}},
     "doneBought": {"libraries": {"selectColor.apply": {"value": "gift"}, "selectColor.pay": {"value": {"gift": "Plush Pepe", "price": {"currency": "stars", "value": 500}}}}},
     "topUp": {"libraries": {"selectColor.confirmBuy": {"value": false}}},
-    "nothingToBuy": {"libraries": {"selectColor.prepareBuy": {"value": null}}}
+    "nothingToBuy": {"libraries": {"selectColor.prepareBuy": {"value": null}}},
+    "formFails": {"libraries": {"selectColor.apply": {"value": "gift"}, "selectColor.prepareBuy": {"sequence": [{"error": "failed"}, {"error": "failed"}, {"error": "cancelled"}]}}}
   }
 }

@@ -74,7 +74,7 @@ final class ChatHistoryEntrySortTests: XCTestCase {
                 guard let action = media as? TelegramMediaAction, case let .customText(text, _, _) = action.action else { return nil }
                 return text
             }
-            XCTAssertEqual(texts, [L.chatHistory.diceWonYou(win)], region)
+            XCTAssertEqual(texts, [ChatHistoryModel.L.chatHistory.diceWonYou(win)], region)
         }
     }
     #endif

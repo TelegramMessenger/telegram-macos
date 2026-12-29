@@ -4,7 +4,7 @@ final class AIDuckConnection {
     static let helloWait = 2
     static let pathCapacity = MemoryLayout.size(ofValue: sockaddr_un().sun_path)
     #if os(Linux) || os(Android)
-    private static let streamSocket = Int32(SOCK_STREAM.rawValue)
+    private static let streamSocket = Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue)
     #else
     private static let streamSocket = SOCK_STREAM
     #endif

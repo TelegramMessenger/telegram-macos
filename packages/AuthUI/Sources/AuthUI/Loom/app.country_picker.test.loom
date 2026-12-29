@@ -53,6 +53,27 @@ test "return ticks the found country and saves when nothing is searched" {
     expectCall("ui.pass", count: 1)
 }
 
+test "return starts at the first country after clearing and retyping a search" {
+    set(countries: [
+        ["id": "AL", "name": "Albania", "englishName": "Albania", "flag": "", "hidden": false, "countryCodes": ["355"]],
+        ["id": "DZ", "name": "Algeria", "englishName": "Algeria", "flag": "", "hidden": false, "countryCodes": ["213"]],
+        ["id": "AE", "name": "United Arab Emirates", "englishName": "United Arab Emirates", "flag": "", "hidden": false, "countryCodes": ["971"]]
+    ])
+    handle("open", args: ["AE"])
+    handle("key", args: ["down"])
+    expect(mark.id == "AL")
+    set(query: "al")
+    expect(mark == nil)
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "DZ")
+    set(query: "")
+    expect(mark == nil && count(found()) == 3)
+    set(query: "al")
+    handle("key", args: ["return"])
+    expect(count(selected) == 2 && selected[0].id == "AE" && selected[1].id == "AL")
+}
+
 test "the first tick arms the discard question even when the list started empty" {
     tap("AL")
     expectCall("ui.unsaved", args: [true])

@@ -64,7 +64,7 @@ final class FilePanelsTests: XCTestCase {
         try Data("new".utf8).write(to: source)
         try Data("old".utf8).write(to: chosen)
         panels.answer = chosen
-        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: folder.path + "/missing", ext: "txt", for: window, completion: $0) }, [nil])
+        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(.file(folder.path + "/missing"), as: "report.txt", for: window, completion: $0) }, [nil])
         XCTAssertEqual(try Data(contentsOf: chosen), Data("old".utf8))
         XCTAssertEqual(panels.saved.last?.hasSuffix(".txt"), true)
         XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: source.path, named: "report.txt", for: window, completion: $0) }, [chosen.path])
@@ -120,7 +120,7 @@ final class FilePanelsTests: XCTestCase {
         settle()
         XCTAssertEqual(notices.count, 2)
         (panels.answer, panels.fails) = (nil, true)
-        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: "", ext: "txt", for: window, completion: $0) }, [nil])
+        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(.file(""), as: "note.txt", for: window, completion: $0) }, [nil])
         XCTAssertEqual(notices.count, 3)
     }
 
@@ -155,10 +155,10 @@ final class FilePanelsTests: XCTestCase {
         let source = folder.appendingPathComponent("source"), chosen = folder.appendingPathComponent("chosen.jpg")
         try Data("picture".utf8).write(to: source)
         panels.answer = chosen
-        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: folder.path + "/missing", ext: "jpg", for: window, completion: $0) }, [nil])
+        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(.file(folder.path + "/missing"), as: "holiday.jpg", for: window, completion: $0) }, [nil])
         settle(0.6)
         XCTAssertEqual(announced, [])
-        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: source.path, ext: "jpg", for: window, defaultName: "holiday.jpg", completion: $0) }, [chosen.path])
+        XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(.file(source.path), as: "holiday.jpg", for: window, completion: $0) }, [chosen.path])
         XCTAssertEqual(panels.saved.last, "holiday.jpg")
         settle(0.6)
         XCTAssertEqual(announced, [chosen.path])

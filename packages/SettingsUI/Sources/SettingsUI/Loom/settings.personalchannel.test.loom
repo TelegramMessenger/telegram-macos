@@ -27,6 +27,14 @@ test "a channel that the server refused is not shown as saved" {
     expectCall("ui.done", count: 0)
 }
 
+test "the checked channel closes without republishing it" {
+    scenario("few")
+    handle("pick", args: ["2"])
+    expectCall("account.setPersonalChannel", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
 test "the hide row clears the channel" {
     scenario("few")
     tap("hide")

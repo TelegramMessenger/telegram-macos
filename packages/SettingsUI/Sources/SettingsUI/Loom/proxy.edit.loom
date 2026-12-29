@@ -11,6 +11,7 @@ meta swipeBackUsesDistanceThreshold = true
 meta confirmLayout = "fullHeader"
 meta host = "SettingsUI.ProxyEditorDraft"
 
+import app
 import proxy
 import ui
 import navigate
@@ -23,6 +24,7 @@ state bar = ["title": "Navigation.Done", "enabled": true, "loading": false, "hid
 state sharing = false
 state imported = false
 state reduceMotion = false from motion.reduced()
+state appLocale = nil from app.locale()
 
 state savedKind = nil
 state kind = "socks5"
@@ -244,12 +246,12 @@ if measureButtons {
     }
 } else {
     SettingsPage(sections: [
-        ["hidden": savedKind != nil, "header": upper(l10n("ProxySettings.Type")), "rows": [
+        ["hidden": savedKind != nil, "header": capitals(l10n("ProxySettings.Type"), appLocale.language), "rows": [
             ["kind": "check", "id": "mtp", "title": l10n("ProxySettings.MTP"), "on": kind == "mtp", "event": "select"],
             ["kind": "check", "id": "socks5", "title": l10n("ProxySettings.Socks5"), "on": kind == "socks5", "event": "select"],
             ["kind": "check", "id": "web", "title": l10n("ProxySettings.WEB"), "on": kind == "web", "event": "select"]
         ]],
-        ["header": upper(l10n("ProxySettings.ConnectionHeader")), "footer": kind == "mtp" ? l10n("ProxySettings.Mtp.Sponsor") : kind == "web" ? l10n("ProxySettings.Web.FixedPort") : nil, "rows": [
+        ["header": capitals(l10n("ProxySettings.ConnectionHeader"), appLocale.language), "footer": kind == "mtp" ? l10n("ProxySettings.Mtp.Sponsor") : kind == "web" ? l10n("ProxySettings.Web.FixedPort") : nil, "rows": [
             ["kind": "input", "id": "host", "value": $host, "placeholder": l10n("ProxySettings.Server"), "limit": 400],
             ["kind": "input", "id": "port", "value": $port, "placeholder": l10n("ProxySettings.Port"), "limit": 10, "hidden": kind == "web"],
             ["kind": "secret", "id": "secret", "title": "proxy.secret", "placeholder": l10n("ProxySettings.Secret"), "hidden": kind == "socks5"]

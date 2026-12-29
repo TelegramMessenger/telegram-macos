@@ -3,10 +3,11 @@ import "./wallet.gram-format.loom"
 import "./wallet.fiat-format.loom"
 import "./wallet.address.loom"
 import giftrarity from "telegram:giftrarity"
+import dates from "telegram:dates"
 
 func reviewTon(r, value) = gramAmount(value, r.decimal, r.grouping, 9)
 func reviewPercent(r) = " (" + (r.locale == nil ? formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2) : formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2, r.locale)) + ")"
-func reviewDeadline(r) = r.zone == nil ? formatDate(r.expiresAt, "MMMMdjm") : formatDate(r.expiresAt, "MMMMdjm", r.locale, r.zone)
+func reviewDeadline(r) = dates.dateWithoutYearParts(dateParts(r.expiresAt, r.zone), r.locale)
 
 func reviewRow(label, value, detail, gram, isAddress, badge, badgeColor) = [
     "label": label, "value": value, "detail": detail, "gram": gram, "isAddress": isAddress, "badge": badge, "badgeColor": badgeColor

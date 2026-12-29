@@ -17,7 +17,6 @@ import TelegramCore
 import TelegramEngineBackend
 
 import SwiftSignalKit
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -36,7 +35,7 @@ struct UserInfoPersonalChannel : Equatable {
 
 
 class PeerInfoArguments<Context: AccountContextProtocol> {
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let context: Context
     var getController: (() -> PeerInfoSession<Context>?)? = nil
     var openedFromChat = false, sidebar = false
@@ -65,8 +64,8 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     func expandTextRow(_ stableId: AnyHashable) { _ = expandedTextRows.modify { $0.union([stableId]) } }
     func isTextRowExpanded(_ stableId: AnyHashable) -> Bool { expandedTextRows.with { $0.contains(stableId) } }
 
-    var peer: Peer?
-    var effectivePeerId: PeerId { (peer as? TelegramSecretChat)?.associatedPeerId ?? peer?.id ?? peerId }
+    var peer: EngineRawPeer?
+    var effectivePeerId: EnginePeer.Id { (peer as? TelegramSecretChat)?.associatedPeerId ?? peer?.id ?? peerId }
 
     let pullNavigation: () -> LoomNavigationHost?
     let mediaController: () -> (any PeerMediaProfileBlock)?
@@ -121,7 +120,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 
     func showBoostModal(infoOnly: Bool = false, autotranslationLevel: Int32? = nil) {
         let context = self.context
-        let signal: Signal<(Peer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.engine.profileLoadedPeer(peerId) |> mapToSignal { value in
+        let signal: Signal<(EngineRawPeer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.engine.profileLoadedPeer(peerId) |> mapToSignal { value in
             combineLatest(context.engine.peers.getChannelBoostStatus(peerId: value.id), context.engine.peers.getMyBoostStatus()) |> map { (value, $0, $1) }
         }
         let notice = self.notice
@@ -174,11 +173,11 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         })
     }
 
-    func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
+    func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: EnginePeer.Id?) {
         ChatNavigationHooks.openVoiceChat(context, peerId, current, callJoinPeerId)
     }
 
-    func openNameColor(peer: Peer) {
+    func openNameColor(peer: EngineRawPeer) {
         manageStep?(.openColor)
         pushLoomScreen("settings.selectcolor", native: ["peer": peer])
     }
@@ -200,8 +199,8 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         pushLoomScreen("channel.discussion", state: ["peerId": .string(String(peerId.toInt64()))])
     }
 
-    func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool { true }
-    func hasEdits(mainPeer: Peer?, cachedData: CachedPeerData?) -> Bool { false }
+    func updateEditable(_ editable: Bool, mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?, controller: PeerInfoSession<Context>) -> Bool { true }
+    func hasEdits(mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?) -> Bool { false }
     func dismissEdition() {}
 
     private let editRequest = MetaDisposable()
@@ -231,15 +230,15 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         editRequest.set(request.start(error: { _ in failed(true) }, completed: done))
     }
 
-    func peerInfo(_ peerId: PeerId) {
+    func peerInfo(_ peerId: EnginePeer.Id) {
         pullNavigation().map { PeerInfoSession<Context>.push(navigation: $0, context: context, peerId: peerId) }
     }
 
-    func peerChat(_ peerId: PeerId, postId: MessageId? = nil, action: ChatInitialAction? = nil) {
+    func peerChat(_ peerId: EnginePeer.Id, postId: EngineMessage.Id? = nil, action: ChatInitialAction? = nil) {
         (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController).map(pushViewController)
     }
 
-    func openPeer(_ peerId: PeerId, toChat: Bool, postId: MessageId? = nil, action: ChatInitialAction? = nil) { if toChat { peerChat(peerId, postId: postId, action: action) } else { peerInfo(peerId) } }
+    func openPeer(_ peerId: EnginePeer.Id, toChat: Bool, postId: EngineMessage.Id? = nil, action: ChatInitialAction? = nil) { if toChat { peerChat(peerId, postId: postId, action: action) } else { peerInfo(peerId) } }
 
     func searchChat() {
         if let navigation = pullNavigation(), isChat(navigation.previousController, with: peerId) {
@@ -282,7 +281,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         }))
     }
 
-    init(context: Context, peerId: PeerId, state: PeerInfoState, pushViewController: @escaping (LoomScreenHost) -> Void, pullNavigation: @escaping () -> LoomNavigationHost?, mediaController: @escaping () -> (any PeerMediaProfileBlock)?, getStarsContext: (() -> StarsRevenueStatsContext?)? = nil, getTonContext: (() -> StarsRevenueStatsContext?)? = nil, getStarGiftsContext: (() -> ProfileGiftsContext?)? = nil, getSavedMusicContext: (() -> ProfileSavedMusicContext?)? = nil) {
+    init(context: Context, peerId: EnginePeer.Id, state: PeerInfoState, pushViewController: @escaping (LoomScreenHost) -> Void, pullNavigation: @escaping () -> LoomNavigationHost?, mediaController: @escaping () -> (any PeerMediaProfileBlock)?, getStarsContext: (() -> StarsRevenueStatsContext?)? = nil, getTonContext: (() -> StarsRevenueStatsContext?)? = nil, getStarGiftsContext: (() -> ProfileGiftsContext?)? = nil, getSavedMusicContext: (() -> ProfileSavedMusicContext?)? = nil) {
         self.value = Atomic(value: state)
         _statePromise.set(.single(state))
         self.context = context
@@ -661,15 +660,15 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
     public enum Source {
         case none
-        case reaction(MessageId)
+        case reaction(EngineMessage.Id)
     }
     
-    public let peerId:PeerId
-    public let peer: Peer
+    public let peerId:EnginePeer.Id
+    public let peer: EngineRawPeer
 
     private let arguments:Promise<PeerInfoArguments<Context>> = Promise()
     
-    let peerView:Atomic<PeerView?> = Atomic(value: nil)
+    let peerView:Atomic<EngineRawPeerView?> = Atomic(value: nil)
     private var _groupArguments:GroupInfoArguments<Context>!
     var _userArguments:UserInfoArguments<Context>!
     private var _channelArguments:ChannelInfoArguments<Context>!
@@ -683,7 +682,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     var disposable:MetaDisposable = MetaDisposable()
 
     private var mediaController: PeerMediaLoomProfileBlock<Context>?
-    private let mediaPeerId: PeerId
+    private let mediaPeerId: EnginePeer.Id
     private var didCreateMediaController = false, didStartMediaLoad = false, didScheduleMediaLoad = false
     private var isProfileActive = false
     private let mediaTabsPromise = Promise<PeerMediaTabsData>()
@@ -785,14 +784,14 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         surface.setNavigationBar(bar, slots: slots, profileOwnsTitle: navigation["owns"]?.isTruthy == true)
     }
 
-    public static func push(navigation: LoomNavigationHost, context: Context, peerId: PeerId, threadInfo: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, source: Source = .none, animated: Bool = true, mediaMode: PeerMediaCollectionMode? = nil, shake: Bool = true, starGiftsProfile: ProfileGiftsContext? = nil, albumId: Int32? = nil, initialState: ViewControllerState = .Normal, analyticsContext: AnalyticsContext? = nil) {
+    public static func push(navigation: LoomNavigationHost, context: Context, peerId: EnginePeer.Id, threadInfo: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, source: Source = .none, animated: Bool = true, mediaMode: PeerMediaCollectionMode? = nil, shake: Bool = true, starGiftsProfile: ProfileGiftsContext? = nil, albumId: Int32? = nil, initialState: ViewControllerState = .Normal, analyticsContext: AnalyticsContext? = nil) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let lifetime = origin.beginPresentation()
         defer { lifetime.end() }
 
         guard !context.isFrozen else { context.freezeAlert(); return }
         let directory = LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
-        func profileThread(for peer: Peer) -> ThreadInfo? {
+        func profileThread(for peer: EngineRawPeer) -> ThreadInfo? {
             !directory || (peer.isForumOrMonoForum && threadInfo?.message.peerId == peer.id) ? threadInfo : nil
         }
         if let controller = binding(navigation.controller), controller.peerId == peerId,
@@ -806,7 +805,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             if initialState == .Edit { controller.state = .Edit }
             return
         }
-        let opened = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId)) |> mapToSignal { own, main -> Signal<Peer?, NoError> in
+        let opened = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId)) |> mapToSignal { own, main -> Signal<EngineRawPeer?, NoError> in
             guard let mainPeer = main?._asPeer() else { return .single(nil) }
             guard let channel = mainPeer as? TelegramChannel, channel.isMonoForum, !channel.groupAccess.canManageDirect else { return .single((own?._asPeer() as? TelegramSecretChat) ?? mainPeer) }
             guard let broadcastId = channel.linkedMonoforumId else { return .single(nil) }
@@ -869,7 +868,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         }
     }
 
-    public init(context: Context, peer: Peer, threadInfo: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, source: Source = .none, mediaMode: PeerMediaCollectionMode? = nil, starGiftsProfile: ProfileGiftsContext? = nil, albumId: Int32? = nil, linkedBotChannelId: PeerId? = nil, initialState: ViewControllerState = .Normal, analyticsContext: AnalyticsContext? = nil, sidebarClose: (() -> Void)? = nil) {
+    public init(context: Context, peer: EngineRawPeer, threadInfo: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, source: Source = .none, mediaMode: PeerMediaCollectionMode? = nil, starGiftsProfile: ProfileGiftsContext? = nil, albumId: Int32? = nil, linkedBotChannelId: EnginePeer.Id? = nil, initialState: ViewControllerState = .Normal, analyticsContext: AnalyticsContext? = nil, sidebarClose: (() -> Void)? = nil) {
         self.sidebarClose = sidebarClose
         let peerId = peer.id
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: linkedBotChannelId ?? peerId)
@@ -1192,7 +1191,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             }
             : .single(nil)
 
-        let transition: Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> = arguments.get() |> mapToSignal { arguments in
+        let transition: Signal<(EngineRawPeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> = arguments.get() |> mapToSignal { arguments in
             let managed = (arguments.peer as? TelegramChannel)?.groupAccess.canCreateInviteLink == true ? arguments as? PeerInfoManagedArguments<Context> : nil
             let inviteLinksCount = managed?.linksManager.effectiveCount ?? .single(0)
             let joinRequestsCount = managed.map { $0.requestManager.state |> map { Int32($0.waitingCount) } } ?? .single(0)
@@ -1203,14 +1202,14 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             let threadPeer: Signal<EnginePeer?, NoError>
             if let threadId {
                 threadData = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.ThreadData(id: peerId, threadId: threadId))
-                threadPeer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId(threadId)))
+                threadPeer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id(threadId)))
             } else {
                 threadData = .single(nil)
                 threadPeer = .single(nil)
             }
 
             return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(engine: context.engine, peerId: peerId) |> map { $0?.location?.isAllowed }, savedMuicProfileState, globalNotificationSettings)
-            |> mapToQueue { view, state, appearance, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
+            |> mapToQueue { view, state, appearance, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(EngineRawPeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                 let isEditing = (state as? UserInfoState)?.editingState != nil || (state as? PeerInfoManagedState)?.editingState != nil
                 let entries = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings)
                     .map { entry in
@@ -1404,7 +1403,7 @@ enum PeerInfoBirthdayFlight {
     }
 }
 
-func isChat(_ screen: LoomScreenHost?, with peerId: PeerId) -> Bool { chatSession(screen).map { $0.chatLocation.peerId == peerId && $0.chatLocation.threadId == nil } ?? false }
+func isChat(_ screen: LoomScreenHost?, with peerId: EnginePeer.Id) -> Bool { chatSession(screen).map { $0.chatLocation.peerId == peerId && $0.chatLocation.threadId == nil } ?? false }
 func openChatSearch(_ screen: LoomScreenHost?) { chatSession(screen)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
 
 func clockMinutes(every interval: Double = 5, now: @escaping () -> Date = Date.init) -> Signal<Int, NoError> {

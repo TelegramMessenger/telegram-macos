@@ -2,11 +2,10 @@ import Foundation; import LoomCore
 import PlatformServices
 import ImageDecodeXPC
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import FoundationUtils
 
-public func importWallpaperImage(postbox: Postbox, data: Data) -> Signal<[TelegramMediaImageRepresentation]?, NoError> {
+public func importWallpaperImage(account: Account, data: Data) -> Signal<[TelegramMediaImageRepresentation]?, NoError> {
     let load = Signal<(size: CGSize, thumbnail: (bytes: Data, size: CGSize)?)?, NoError> { subscriber in
         if data.count < 10 * 1024 * 1024,
            let image = isolatedImportCGImage(data: data, maxPixelSize: ImageDecodeLimits.maximumSide, preservingSourceColorSpace: true),
@@ -19,7 +18,7 @@ public func importWallpaperImage(postbox: Postbox, data: Data) -> Signal<[Telegr
         subscriber.putCompletion()
         return EmptyDisposable
     } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
-    return load |> map { $0.map { storeWallpaper(postbox, data, size: $0.size, thumbnail: $0.thumbnail) } }
+    return load |> map { $0.map { storeWallpaper(account, data, size: $0.size, thumbnail: $0.thumbnail) } }
 }
 
 public func prepareWallpaperThumbnail(_ image: LoomPixelImage, size: CGSize) -> (bytes: Data, size: CGSize)? {
@@ -28,10 +27,10 @@ public func prepareWallpaperThumbnail(_ image: LoomPixelImage, size: CGSize) -> 
     return (bytes, size.aspectFitted(CGSize(width: maximumPixelSize, height: maximumPixelSize)))
 }
 
-public func storeWallpaper(_ postbox: Postbox, _ data: Data, size: CGSize, thumbnail: (bytes: Data, size: CGSize)?) -> [TelegramMediaImageRepresentation] {
+public func storeWallpaper(_ account: Account, _ data: Data, size: CGSize, thumbnail: (bytes: Data, size: CGSize)?) -> [TelegramMediaImageRepresentation] {
     func store(_ bytes: Data, _ dimensions: CGSize, preview: Bool) -> TelegramMediaImageRepresentation {
         let resource = LocalFileMediaResource(fileId: arc4random64(), size: preview ? nil : Int64(bytes.count))
-        postbox.mediaBox.storeResourceData(resource.id, data: bytes)
+        TelegramEngine(account: account).resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: bytes)
         return TelegramMediaImageRepresentation(dimensions: PixelDimensions(dimensions), resource: resource, progressiveSizes: [],
                                                 immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
     }

@@ -3,10 +3,11 @@ import Foundation
 import PlatformServices
 
 #if canImport(Musl)
-private let packetSocket = SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK
+private let clientFlags = SOCK_CLOEXEC | SOCK_NONBLOCK, packetSocket = SOCK_SEQPACKET | clientFlags
 #else
-private let packetSocket = Int32(SOCK_SEQPACKET.rawValue | SOCK_CLOEXEC.rawValue | SOCK_NONBLOCK.rawValue)
+private let clientFlags = Int32(SOCK_CLOEXEC.rawValue | SOCK_NONBLOCK.rawValue), packetSocket = Int32(SOCK_SEQPACKET.rawValue) | clientFlags
 #endif
+@_silgen_name("accept4") private func accept4(_ socket: Int32, _ address: OpaquePointer?, _ length: OpaquePointer?, _ flags: Int32) -> Int32
 
 public final class LinkHandover {
     private let arrivals: DispatchSourceRead
@@ -99,8 +100,7 @@ final class HandoverSocket {
     func connects() -> Bool { connect(socket.number, address, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0 }
 
     func nextClient() -> LinuxDescriptor? {
-        let client = LinuxDescriptor(accept(socket.number, nil, nil))
-        return client.number >= 0 && fcntl(client.number, F_SETFD, FD_CLOEXEC) == 0 ? client : nil
+        Optional(accept4(socket.number, nil, nil, clientFlags)).flatMap { $0 >= 0 ? LinuxDescriptor($0) : nil }
     }
 
     static func isSameUser(_ socket: LinuxDescriptor) -> Bool {

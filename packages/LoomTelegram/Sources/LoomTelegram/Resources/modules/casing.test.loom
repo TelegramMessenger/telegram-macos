@@ -4,3 +4,8 @@ test "a label is in small letters, and German keeps the capitals of its nouns" {
     expect(small("3 Monate", "de") == "3 Monate")
     expect(small("Anruf", "de-raw") == "Anruf")
 }
+
+test "Turkish and Azerbaijani keep the dot of the letter i" {
+    expect(small("İstatistikler", "tr") == "istatistikler")
+    expect(small("Işık", "tr") == "ışık")
+}

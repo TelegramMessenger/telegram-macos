@@ -18,8 +18,23 @@ import counts from "telegram:counts"
 import people from "telegram:people"
 
 state communityId = ""
-state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from peers.communityRequests(communityId)
+state revision = 0
+state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from peers.communityRequests(communityId, revision)
 state button = ["collapsed": true]
+state reviewed = []
+state pending = 0
+state reviewingAll = false
+
+func currentPage() = data.hasLoadedOnce && (data.revision ?? 0) == revision
+func requests() = reviewingAll || !currentPage() ? [] : filter(data.requests, request => !contains(reviewed, request.id))
+func loaded() = count(requests()) > 0
+func canReviewAll() = pending == 0 && loaded()
+func updateButton() { button = ["collapsed": !canReviewAll()] }
+
+func showError(error) {
+    let key = ["peersTooMuch": "CommunityAdd.ErrorLimitReached", "adminRequired": "CommunityAdd.ErrorAdminRequired"][error]
+    if error != "cancelled" { ui.info(l10n(key ?? "CommunityAdd.ErrorGeneric")) }
+}
 
 func chatTitle(peer) {
     let title = peer.title
@@ -36,35 +51,67 @@ func requesterName(peer) {
 }
 
 on change(slot) {
-    if slot == "data" { button = ["collapsed": !loaded()] }
+    if slot == "data" { updateButton() }
 }
 
 on primary() {
-    if data.hasLoadedOnce && count(data.requests) > 0 {
+    if canReviewAll() {
         ui.confirm("addAllConfirmed", nil, l10n("CommunityRequests.AddAllConfirm"))
     }
 }
 
 on cancel() {
-    if data.hasLoadedOnce && count(data.requests) > 0 {
+    if canReviewAll() {
         ui.confirm("declineAllConfirmed", nil, l10n("CommunityRequests.DeclineAllConfirm"))
     }
 }
 
-on addAllConfirmed() {
-    if data.hasLoadedOnce && count(data.requests) > 0 { peers.reviewAllCommunityRequests(communityId, true) }
+on review(id, approve) {
+    if any(requests(), request => request.id == id) {
+        pending += 1
+        reviewed = reviewed + [id]
+        updateButton()
+        try {
+            await peers.reviewCommunityRequest(communityId, id, approve)
+        } catch error {
+            reviewed = filter(reviewed, other => other != id)
+            showError(error)
+        }
+        pending -= 1
+        updateButton()
+    }
 }
-on declineAllConfirmed() {
-    if data.hasLoadedOnce && count(data.requests) > 0 { peers.reviewAllCommunityRequests(communityId, false) }
+
+on reviewAll(approve) {
+    if canReviewAll() {
+        reviewingAll = true
+        updateButton()
+        var failure = nil
+        try {
+            await peers.reviewAllCommunityRequests(communityId, approve)
+            revision += 1
+            reviewed = []
+        } catch error {
+            failure = error
+        }
+        reviewingAll = false
+        updateButton()
+        if failure != nil { showError(failure) }
+    }
 }
-on loadMore(id) { if data.hasMore != false && !data.loading { peers.moreCommunityRequests(communityId) } }
+
+on addAllConfirmed() { emit("reviewAll", true) }
+on declineAllConfirmed() { emit("reviewAll", false) }
+on loadMore(id) {
+    if currentPage() && !reviewingAll && data.hasMore != false && !data.loading { peers.moreCommunityRequests(communityId) }
+}
 
 on link(url) {
     if url == "settings" { ui.done("settings") }
 }
 
 on preview(id) {
-    let request = data.hasLoadedOnce ? find(data.requests, request => request.id == id) : nil
+    let request = find(requests(), request => request.id == id)
     if request != nil {
         if request.visible {
             ui.done()
@@ -85,7 +132,7 @@ on messageRequester(id) {
 
 component RequestActionButton(id, title, color, background, accept, peerId) {
     TextButton(title: title, weight: "medium", color: color, background: background, radius: 999, padH: 10, padV: 6, scale: 1.03)
-        .pixelCenter().id(id).onTap { peers.reviewCommunityRequest(communityId, peerId, accept) }
+        .pixelCenter().id(id).onTap { emit("review", peerId, accept) }
 }
 
 component RequestRow(request, separator, suggestion, actions, privateStatus, privateSuffix) {
@@ -119,22 +166,20 @@ component RequestRow(request, separator, suggestion, actions, privateStatus, pri
             .id("request-" + id).onTap { emit("preview", id) }
             .accessibility(title, role: "button", value: requester + suggestion + (hasStatus ? ", " + status : ""))
             .accessibilityAction(actions) {
-                peers.reviewCommunityRequest(communityId, id, action == 1)
+                emit("review", id, action == 1)
             }
         if separator { RowSeparator().fillWidth() }
     }
 }
 
-func loaded() = data.hasLoadedOnce && count(data.requests) > 0
-
 FormPage(sections: [
     ["id": "approval", "hidden": !data.banManageLinkedPeers],
-    ["id": "requests", "gap": data.banManageLinkedPeers ? sectionGap : 10, "header": loaded() ? l10n("CommunityRequests.SuggestedHeader_other", count(data.requests)) : nil]
+    ["id": "requests", "gap": data.banManageLinkedPeers ? sectionGap : 10, "header": loaded() ? l10n("CommunityRequests.SuggestedHeader_other", count(requests())) : nil]
 ]) {
     slot section(s) {
         if s.id == "approval" {
             Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
-        } else if !data.hasLoadedOnce {
+        } else if !currentPage() {
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
         } else if !loaded() {
             Label(l10n("CommunityRequests.Empty"), role: "footnote").padding(h: 34, top: 16, bottom: 14).id("empty")
@@ -143,11 +188,11 @@ FormPage(sections: [
             let actions = [l10n("CommunityRequests.Decline"), l10n("CommunityRequests.Add")]
             let privateStatus = l10n("CommunityRequests.VisibleOnlyToMembers")
             let privateSuffix = l10n("CommunityRequests.VisibleOnlyToMembersSuffix")
-            let requestCount = count(data.requests)
+            let requestCount = count(requests())
             let lastIndex = requestCount - 1
             Card(trailing: 0) {
                 List(spacing: 0) {
-                    for request, i in data.requests key request.id {
+                    for request, i in requests() key request.id {
                         RequestRow(request: request, separator: i < lastIndex, suggestion: suggestion, actions: actions,
                                    privateStatus: privateStatus, privateSuffix: privateSuffix)
                     }

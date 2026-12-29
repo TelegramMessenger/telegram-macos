@@ -11,6 +11,7 @@ meta ready = "peer"
 meta footerListBackground = "card"
 requires account
 
+import amounts from "telegram:amounts"
 import app
 import dates from "telegram:dates"
 import format
@@ -38,17 +39,11 @@ on link(url) {
     if item.subject != "" { ui.copy(url == "copy" ? subjectLink(item) : titleSubject(item), l10n("Share.Link.Copied")) }
 }
 
-func findAt(from, offset) = offset < 0 ? -1 : from + offset
-func indexOf(s, ch, from) = from >= count(s) ? -1 : findAt(from, findIndex(range(count(s) - from), k => substring(s, from + k, from + k + 1) == ch))
 func iconSpans(span) = reduce(split(span.text, "🤡"), [], (spans, part, i) => spans + (i == 0 ? [] : [["text": "🤡", "emoji": "lottie:brilliant_static:still:plain"]])
     + (part == "" ? [] : [[...span, "text": part]]))
 func infoSpans(t) = reduce(markdown.spans(t, ["bold": ["weight": "medium"], "link": ["size": 14, "weight": "medium"]]), [],
     (spans, span) => spans + (span.link == nil ? iconSpans(span) : [[...span, "link": "copy"]]))
-func keptDigits(s, point) = filter(range(min(4, count(s) - point - 1)), k => substring(s, point + 1 + k, point + 2 + k) != "0" && substring(s, point + 1 + k, point + 2 + k) != ".")
-func cutAt(s, end) = end == count(s) ? s : substring(s, 0, end)
-func cutDigits(s, point, kept) = cutAt(s, count(kept) == 0 ? point : point + 2 + last(kept))
-func prettyPoint(s, point) = point < 0 ? s : cutDigits(s, point, keptDigits(s, point))
-func prettyAmount(amount, currency) = prettyPoint(format.currency(amount, currency), indexOf(format.currency(amount, currency), ".", 0))
+func prettyAmount(amount, currency) = amounts.fourPlaces(format.currency(amount, currency))
 func subjectText(item) = item.kind == "phoneNumber" ? app.formatPhone(item.subject) : item.subject
 func titleSubject(item) = item.kind == "username" ? "@" + item.subject : subjectText(item)
 func peerTitle(peer) = people.readyTitle(peer)

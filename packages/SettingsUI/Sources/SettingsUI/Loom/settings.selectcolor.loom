@@ -217,15 +217,12 @@ on openPremium() {
     navigate.premium("settings")
 }
 
-async func loadOffer() {
-    try { return await selectColor.prepareBuy() } catch err { return nil }
-}
-
 async func prepareBuy(control) {
     buying = control
     buyControl = control
     bar = doneBar()
-    let loaded = await loadOffer()
+    var loaded = nil
+    try { loaded = await selectColor.prepareBuy() } catch err { if err != "cancelled" { ui.toast(l10n("UnknownError")) } }
     buying = ""
     bar = doneBar()
     if loaded != nil {

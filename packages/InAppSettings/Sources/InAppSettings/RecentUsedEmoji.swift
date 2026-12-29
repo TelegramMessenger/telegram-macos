@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import Strings
@@ -105,8 +104,8 @@ private extension String {
 public class RecentUsedEmoji: Codable, ValueEquatable {
     public let emojies:[String]
     public let skinModifiers:[EmojiSkinModifier]
-    public let animated:[MediaId]
-    public init(emojies:[String], animated: [MediaId], skinModifiers: [EmojiSkinModifier]) {
+    public let animated:[EngineMedia.Id]
+    public init(emojies:[String], animated: [EngineMedia.Id], skinModifiers: [EmojiSkinModifier]) {
         self.emojies = emojies
         self.animated = animated
         self.skinModifiers = skinModifiers
@@ -119,7 +118,7 @@ public class RecentUsedEmoji: Codable, ValueEquatable {
     public required init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         
-        self.animated = try container.decode([MediaId].self, forKey: "ae")
+        self.animated = try container.decode([EngineMedia.Id].self, forKey: "ae")
         self.skinModifiers = try container.decode([EmojiSkinModifier].self, forKey: "sm_new")
         let emojies = try container.decode([String].self, forKey: "e")
         let version = try container.decodeIfPresent(Int32.self, forKey: "v") ?? 0
@@ -143,7 +142,7 @@ public class RecentUsedEmoji: Codable, ValueEquatable {
         return RecentUsedEmoji(emojies: emojies.filter { $0.recentEmojiCanonical.strippedEmoji != key }, animated: animated, skinModifiers: skinModifiers)
     }
 
-    public func removingAnimatedEmoji(_ id: MediaId) -> RecentUsedEmoji {
+    public func removingAnimatedEmoji(_ id: EngineMedia.Id) -> RecentUsedEmoji {
         return RecentUsedEmoji(emojies: emojies, animated: animated.filter { $0 != id }, skinModifiers: skinModifiers)
     }
 
@@ -166,8 +165,8 @@ extension RecentUsedEmoji {
 }
 
 
-public func saveUsedEmoji(_ list:[String], postbox:Postbox) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in
+public func saveUsedEmoji(_ list:[String], engine: TelegramEngine) -> Signal<Void, NoError> {
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in
         let used = list.map { $0.recentEmojiCanonical }
         let lastForms = Dictionary(used.map { ($0.strippedEmoji, $0) }, uniquingKeysWith: { _, last in last })
         var emojies = value.emojies
@@ -178,19 +177,19 @@ public func saveUsedEmoji(_ list:[String], postbox:Postbox) -> Signal<Void, NoEr
     }
 }
 
-public func saveAnimatedUsedEmoji(_ list:[MediaId], postbox:Postbox) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in
-        var animated: [MediaId] = value.animated
+public func saveAnimatedUsedEmoji(_ list:[EngineMedia.Id], engine: TelegramEngine) -> Signal<Void, NoError> {
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in
+        var animated: [EngineMedia.Id] = value.animated
         animated.insert(contentsOf: list, at: 0)
-        var seen = Set<MediaId>()
+        var seen = Set<EngineMedia.Id>()
         animated = animated.filter { seen.insert($0).inserted }
         animated = Array(animated.prefix(32))
         return RecentUsedEmoji(emojies: value.emojies, animated: animated, skinModifiers: value.skinModifiers)
     }
 }
 
-public func modifySkinEmoji(_ emoji:String, modifier: String?, recentEmoji: String?, postbox: Postbox) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (settings: RecentUsedEmoji) in
+public func modifySkinEmoji(_ emoji:String, modifier: String?, recentEmoji: String?, engine: TelegramEngine) -> Signal<Void, NoError> {
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (settings: RecentUsedEmoji) in
         var skinModifiers = settings.skinModifiers.filter { $0.emoji != emoji }
         if let modifier {
             skinModifiers.append(EmojiSkinModifier(emoji: emoji, modifier: modifier))
@@ -203,14 +202,14 @@ public func modifySkinEmoji(_ emoji:String, modifier: String?, recentEmoji: Stri
     }
 }
 
-public func removeUsedEmoji(_ emoji: String, postbox: Postbox) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in value.removingEmoji(emoji) }
+public func removeUsedEmoji(_ emoji: String, engine: TelegramEngine) -> Signal<Void, NoError> {
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in value.removingEmoji(emoji) }
 }
 
-public func removeAnimatedUsedEmoji(_ id: MediaId, postbox: Postbox) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in value.removingAnimatedEmoji(id) }
+public func removeAnimatedUsedEmoji(_ id: EngineMedia.Id, engine: TelegramEngine) -> Signal<Void, NoError> {
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in value.removingAnimatedEmoji(id) }
 }
 
-public func recentUsedEmoji(postbox: Postbox) -> Signal<RecentUsedEmoji, NoError> {
-    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: RecentUsedEmoji.defaultSettings) |> deliverOn(.concurrentDefaultQueue())
+public func recentUsedEmoji(engine: TelegramEngine) -> Signal<RecentUsedEmoji, NoError> {
+    return engine.observeSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: RecentUsedEmoji.defaultSettings) |> deliverOn(.concurrentDefaultQueue())
 }

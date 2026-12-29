@@ -130,7 +130,7 @@ public final class PlatformOpenFile {
     }
 
     public func forEachMember(_ body: (_ name: String?, _ open: () -> PlatformOpenFile?) throws -> Void) rethrows -> Bool {
-        let duplicate = dup(descriptor)
+        let duplicate = fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
         guard duplicate >= 0 else { return false }
         guard let directory = fdopendir(duplicate) else {
             close(duplicate)

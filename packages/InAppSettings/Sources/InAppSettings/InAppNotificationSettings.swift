@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -7,7 +6,7 @@ public enum TotalUnreadCountDisplayStyle: Int32 {
     case filtered = 0
     case raw = 1
     
-    var category: ChatListTotalUnreadStateCategory {
+    var category: EngineChatListTotalUnreadStateCategory {
         switch self {
         case .filtered:
             return .filtered
@@ -21,7 +20,7 @@ public enum TotalUnreadCountDisplayCategory: Int32 {
     case chats = 0
     case messages = 1
     
-    var statsType: ChatListTotalUnreadStateStats {
+    var statsType: EngineChatListTotalUnreadStateStats {
         switch self {
         case .chats:
             return .chats
@@ -98,7 +97,7 @@ public struct InAppNotificationSettings: Codable, SettingsRecord, Equatable {
     public var muteUntil: Int32
     public var totalUnreadCountDisplayStyle: TotalUnreadCountDisplayStyle
     public var totalUnreadCountDisplayCategory: TotalUnreadCountDisplayCategory
-    public var totalUnreadCountIncludeTags: PeerSummaryCounterTags
+    public var totalUnreadCountIncludeTags: EnginePeerSummaryCounterTags
     public var notifyAllAccounts: Bool
     public var showNotificationsOutOfFocus: Bool
     public var badgeEnabled: Bool
@@ -125,7 +124,7 @@ extension InAppNotificationSettings {
         self.totalUnreadCountDisplayCategory = TotalUnreadCountDisplayCategory(rawValue: try container.decode(Int32.self, forKey: "totalUnreadCountDisplayCategory")) ?? .chats
 
         if let value = try container.decodeIfPresent(Int32.self, forKey: "totalUnreadCountIncludeTags_2") {
-            self.totalUnreadCountIncludeTags = PeerSummaryCounterTags(rawValue: value)
+            self.totalUnreadCountIncludeTags = EnginePeerSummaryCounterTags(rawValue: value)
         } else {
             self.totalUnreadCountIncludeTags = .all
         }
@@ -161,15 +160,4 @@ public func updateInAppNotificationSettingsInteractively(accountManager: Account
 
 public func appNotificationSettings(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<InAppNotificationSettings, NoError> {
     return accountManager.observeSetting(ApplicationSharedPreferencesKeys.inAppNotificationSettings, default: InAppNotificationSettings.defaultSettings)
-}
-public func globalNotificationSettings(postbox: Postbox) -> Signal<GlobalNotificationSettingsSet, NoError> {
-    return postbox.preferencesView(keys: [PreferencesKeys.globalNotifications]) |> map { view in
-        let viewSettings: GlobalNotificationSettingsSet
-        if let settings = view.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self) {
-            viewSettings = settings.effective
-        } else {
-            viewSettings = GlobalNotificationSettingsSet.defaultSettings
-        }
-        return viewSettings
-    }
 }

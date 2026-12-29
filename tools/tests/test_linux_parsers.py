@@ -364,6 +364,63 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(report.read_bytes(), b"previous report")
 
 
+class VerdictTests(unittest.TestCase):
+    def test_child_success_cannot_hide_a_failed_xunit_report(self):
+        with tempfile.TemporaryDirectory(prefix="parser report ") as folder:
+            root = Path(folder)
+            runner = root / "tools/test-linux-parsers"
+            runner.parent.mkdir()
+            shutil.copyfile(TOOLS / "test-linux-parsers", runner)
+            shutil.copyfile(TOOLS / "native_bash.py", runner.with_name("native_bash.py"))
+            package = root / "packages/BoundedInflate"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            fixture = root / "fixture.py"
+            fixture.write_text("""
+import json
+import os
+import sys
+from pathlib import Path
+args = sys.argv[2:]
+if args == ["--version"]:
+    print("fixture tools")
+elif "dump-package" in args:
+    print(json.dumps({"targets": [{"name": "ContentDigestTests", "type": "test", "dependencies": []}]}))
+elif args[0] == "test":
+    report = Path(args[args.index("--xunit-output") + 1])
+    for key, path in (("XCTEST_REPORT", report), ("SWIFT_REPORT", report.with_name(report.stem + "-swift-testing.xml"))):
+        if key in os.environ:
+            path.write_text(os.environ[key])
+    sys.exit(int(os.environ.get("CHILD_CODE", "0")))
+else:
+    sys.exit("unexpected fixture command")
+""", encoding="utf-8")
+            prefix = [sys.executable, str(fixture)]
+            command = [sys.executable, "-B", str(runner), "--prefix",
+                       subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix), "ContentDigestTests"]
+            env = os.environ.copy()
+            for key in ("GITHUB_STEP_SUMMARY", "XCTEST_REPORT", "SWIFT_REPORT", "CHILD_CODE"):
+                env.pop(key, None)
+            passed = '<testsuite><testcase name="control"/></testsuite>'
+            skipped = '<testsuite><testcase name="skip"><skipped/></testcase></testsuite>'
+            failed = '<testsuite><testcase name="broken"><failure message="mismatch"/></testcase></testsuite>'
+            error = '<testsuite><testcase name="broken"><error message="crashed"/></testcase></testsuite>'
+            cases = [
+                ({"XCTEST_REPORT": failed}, 1, "failed"),
+                ({"XCTEST_REPORT": error}, 1, "failed"),
+                ({"XCTEST_REPORT": passed, "SWIFT_REPORT": failed}, 1, "failed"),
+                ({"XCTEST_REPORT": passed, "SWIFT_REPORT": error}, 1, "failed"),
+                ({"XCTEST_REPORT": passed, "SWIFT_REPORT": skipped}, 0, "passed"),
+                ({"XCTEST_REPORT": passed, "CHILD_CODE": "1"}, 1, "failed"),
+                ({"XCTEST_REPORT": skipped}, 1, "failed: no tests ran"),
+            ]
+            for values, expected, verdict in cases:
+                with self.subTest(values=values):
+                    result = subprocess.run(command, env=env | values, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                    self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| \d+ \| \d+ \| {verdict} \|")
+
+
 class OverlapTests(unittest.TestCase):
     def test_an_overlapping_suite_does_not_remove_the_running_suites_report(self):
         with tempfile.TemporaryDirectory(prefix="Telegram parser overlap ") as folder:

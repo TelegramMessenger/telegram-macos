@@ -1403,6 +1403,53 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(manifest.read_text(), "Telegram\n")
                 self.assertEqual(neighbor.read_text(), "keep this file")
 
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux helper script")
+    def test_uninstall_rejects_a_symlinked_helper_before_leaving_the_package(self):
+        entry = self.installed()
+        outside = self.root / "outside"
+        outside.mkdir()
+        for name in ("add-to-menu", "uninstall", "telegram.desktop", "telegram.png"):
+            shutil.copy2(self.output / name, outside / name)
+        (outside / "sentinel").write_text("keep this file")
+        (outside / package.FILES).write_text("sentinel\nadd-to-menu\nuninstall\npackage-files\n")
+        helper = self.output / "uninstall"
+        helper.unlink()
+        helper.symlink_to(outside / "uninstall")
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a regular file", result.stderr)
+        self.assertTrue((outside / "sentinel").exists())
+        self.assertTrue(entry.exists() and self.output.exists())
+
+        helper.unlink()
+        helper.write_bytes((outside / "uninstall").read_bytes())
+        helper.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux launcher script")
+    def test_add_to_menu_rejects_a_symlinked_helper_before_writing(self):
+        self.assertEqual(self.menu("Release").returncode, 0)
+        self.output = self.root / "Release"
+        entry = self.root / "data/applications/telegram.desktop"
+        original = entry.read_bytes()
+        outside = self.root / "outside"
+        outside.mkdir()
+        for name in ("add-to-menu", "telegram.desktop"):
+            shutil.copy2(self.root / "Release" / name, outside / name)
+        helper = self.root / "Release/add-to-menu"
+        helper.unlink()
+        helper.symlink_to(outside / "add-to-menu")
+
+        result = self.script("add-to-menu", "--moved")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a regular file", result.stderr)
+        self.assertEqual(entry.read_bytes(), original)
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_unrepresentable_menu_path_allows_only_a_noop_remove(self):
         self.assertEqual(self.menu("Release").returncode, 0)
@@ -1750,6 +1797,64 @@ int main(int argc, char **argv) {
             package.list_files(self.output)
         self.assertFalse((self.output / package.FILES).exists())
 
+    def test_manifest_retry_after_permission_denial_does_not_duplicate_itself(self):
+        self.put("output/Telegram")
+        self.put(f"output/lib/{package.FILES}")
+        package.list_files(self.output)
+        manifest = self.output / package.FILES
+        original = manifest.read_bytes()
+        self.assertCountEqual(manifest.read_text().splitlines(), [f"lib/{package.FILES}", "lib/", "Telegram", package.FILES])
+        with patch.object(Path, "replace", side_effect=PermissionError), self.assertRaises(PermissionError):
+            package.list_files(self.output)
+        self.assertEqual(manifest.read_bytes(), original)
+        self.assertEqual(list(self.output.glob(f".{package.FILES}.*")), [])
+
+        package.list_files(self.output)
+        self.assertEqual(manifest.read_bytes(), original)
+        package.list_files(self.output)
+        self.assertEqual(manifest.read_bytes(), original)
+
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_uninstall_manifest_is_readable_under_a_restrictive_umask(self):
+        entry = self.installed()
+        manifest = self.output / package.FILES
+        manifest.unlink()
+        previous = os.umask(0o777)
+        try:
+            package.list_files(self.output)
+        finally:
+            os.umask(previous)
+
+        self.assertEqual(stat.S_IMODE(manifest.stat().st_mode), 0o644)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_interrupted_manifest_write_keeps_the_previous_file_and_can_retry(self):
+        entry = self.installed()
+        manifest = self.output / package.FILES
+        original = manifest.read_bytes()
+
+        @contextlib.contextmanager
+        def interrupted(fd, mode):
+            with open(fd, mode) as file:
+                def write(text):
+                    file.write(text[:8])
+                    raise OSError("disk full")
+
+                yield MagicMock(write=write)
+
+        with patch.object(os, "fdopen", interrupted), self.assertRaisesRegex(OSError, "disk full"):
+            package.list_files(self.output)
+
+        self.assertEqual(manifest.read_bytes(), original)
+        self.assertEqual(list(self.output.glob(f".{package.FILES}.*")), [])
+        package.list_files(self.output)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
+
     def script(self, name, *arguments):
         return subprocess.run(["sh", str(self.output / name), *arguments], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data"), "XDG_CONFIG_HOME": str(self.root / "config")}, capture_output=True, text=True)
 
@@ -1993,6 +2098,49 @@ int main(int argc, char **argv) {
         result = self.script("uninstall")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertFalse(self.output.exists() or entry.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux uninstall script")
+    def test_uninstall_keeps_its_retry_files_when_helper_cleanup_fails(self):
+        self.installed()
+        helper = self.output / "add-to-menu"
+        original = helper.read_bytes()
+        helper.write_text("#!/bin/sh\nrm -f -- \"$0\"\nmkdir -- \"$0\"\n")
+        helper.chmod(0o755)
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.output / "uninstall").is_file())
+        self.assertTrue((self.output / package.FILES).is_file())
+
+        helper.rmdir()
+        helper.write_bytes(original)
+        helper.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux uninstall script")
+    def test_uninstall_rejects_a_partial_helper_before_removing_files(self):
+        entry = self.installed()
+        helper = self.output / "add-to-menu"
+        original = helper.read_bytes()
+        helper.unlink()
+        helper.mkdir()
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(entry.exists())
+        self.assertTrue((self.output / "en.lproj/Localizable.strings").exists())
+        self.assertTrue((self.output / package.FILES).is_file())
+
+        helper.rmdir()
+        helper.write_bytes(original)
+        helper.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_nothing_is_removed_after_a_mistake_or_when_the_accounts_stay(self):

@@ -1,6 +1,5 @@
 import TelegramCore
 
-import Postbox
 import SwiftSignalKit
 
 public enum QRLoginType : String {
@@ -47,15 +46,6 @@ private func currentUnauthorizedAppConfiguration(transaction:AccountManagerModif
     }
 }
 
-private func updateAppConfiguration(transaction: AccountManagerModifier<TelegramAccountManagerTypes>, _ f: (AppConfiguration) -> AppConfiguration) {
-    let current = currentUnauthorizedAppConfiguration(transaction: transaction)
-    let updated = f(current)
-    transaction.updateSharedData(ApplicationSharedPreferencesKeys.appConfiguration, { _ in
-        return PreferencesEntry(updated)
-    })
-}
-
-
 public func managedAppConfigurationUpdates(accountManager: AccountManager<TelegramAccountManagerTypes>, network: Network) -> Signal<Void, NoError> {
     let poll = Signal<Void, NoError> { subscriber in
         return (accountManager.transaction { transaction -> Int32 in
@@ -64,18 +54,12 @@ public func managedAppConfigurationUpdates(accountManager: AccountManager<Telegr
             return (requestAppConfiguration(network: network, hash: hash)
                            |> retryRequest
                            |> mapToSignal { result -> Signal<Void, NoError> in
-                               return accountManager.transaction { transaction -> Void in
-                                   switch result {
-                                   case let .updated(data, hash):
-                                       updateAppConfiguration(transaction: transaction, { configuration -> AppConfiguration in
-                                           var configuration = configuration
-                                           configuration.data = data
-                                           configuration.hash = hash
-                                           return configuration
-                                       })
-                                   case .notModified:
-                                       break
-                                   }
+                               guard case let .updated(data, hash) = result else { return .single(()) }
+                               return accountManager.updateSetting(ApplicationSharedPreferencesKeys.appConfiguration, default: AppConfiguration.defaultValue) { configuration in
+                                   var configuration = configuration
+                                   configuration.data = data
+                                   configuration.hash = hash
+                                   return configuration
                                }
                             })
         }).start()
