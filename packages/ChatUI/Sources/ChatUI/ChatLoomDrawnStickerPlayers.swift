@@ -452,18 +452,8 @@ private extension ChatLoomDrawnStickerPlayer {
                 cacheSlot(result, value: value, arguments: arguments, scale: scale)
             })
             states.set(spins[0].state.start(next: { [weak self] state in
-                guard let self else { return }
-                switch state {
-                case .playing:
-                    self.still.layer.isHidden = true
-                case .stoped:
-                    if case .onceEnd = spinPolicy {
-                        self.still.layer.isHidden = true
-                    } else {
-                        self.still.layer.isHidden = false
-                    }
-                default:
-                    break
+                if state == .playing || state == .stoped {
+                    self?.still.layer.isHidden = state == .playing || spinPolicy == .onceEnd
                 }
             }))
         }

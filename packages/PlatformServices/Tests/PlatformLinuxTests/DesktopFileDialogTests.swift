@@ -32,8 +32,8 @@ final class DesktopFileDialogTests: XCTestCase {
         return (result, log.split(separator: "\0").map(String.init))
     }
 
-    private func open(_ request: PlatformOpenPanelRequest) throws -> (result: String, arguments: [String]) {
-        try answer { panels, done in panels.open(request, host: .modal) { done(describe($0) { $0.map(\.path).joined(separator: "|") }) } }
+    private func open(_ request: PlatformOpenPanelRequest, reply: (FilePanelBus) -> Void = { $0.reply(handle: nil) }) throws -> (result: String, arguments: [String]) {
+        try answer(reply: reply) { panels, done in panels.open(request, host: .modal) { done(describe($0) { $0.map(\.path).joined(separator: "|") }) } }
     }
 
     private func save(_ request: PlatformSavePanelRequest) throws -> (result: String, arguments: [String]) {
@@ -41,6 +41,7 @@ final class DesktopFileDialogTests: XCTestCase {
     }
 
     func testZenityOpensAndSavesWithoutAPortal() throws {
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("kdialog"), withIntermediateDirectories: true)
         try install("zenity", "printf '%s//\\n%s//\\n%s\\n' '/tmp/мои файлы/a b.png' '/tmp/100% #1.png' '/tmp/two\n/lines.png'")
         let files = PlatformOpenPanelRequest(allowsMultipleSelection: true, allowedFileExtensions: ["png", "jpg"], directoryURL: URL(fileURLWithPath: "/tmp/мои файлы"))
         let opened = try open(files)
@@ -83,19 +84,15 @@ final class DesktopFileDialogTests: XCTestCase {
 
     func testPortalErrorDoesNotOpenAnotherDialog() throws {
         try install("zenity", "echo /tmp/other")
-        let result = try answer(reply: { bus in
+        let result = try open(PlatformOpenPanelRequest()) { bus in
             bus.reply()
             bus.respond(PortalFileChooserResponse(code: 3, uris: []))
-        }) { panels, done in
-            panels.open(PlatformOpenPanelRequest(), host: .modal) { done(describe($0) { _ in "chosen" }) }
         }
         XCTAssertEqual(result.result, "failed")
         XCTAssertTrue(result.arguments.isEmpty)
-        let early = try answer(reply: { bus in
+        let early = try open(PlatformOpenPanelRequest()) { bus in
             bus.respond(PortalFileChooserResponse(code: 2, uris: []))
             bus.reply(handle: nil)
-        }) { panels, done in
-            panels.open(PlatformOpenPanelRequest(), host: .modal) { done(describe($0) { _ in "chosen" }) }
         }
         XCTAssertEqual(early.result, "cancelled")
         XCTAssertTrue(early.arguments.isEmpty)

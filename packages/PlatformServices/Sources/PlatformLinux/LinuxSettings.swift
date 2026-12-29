@@ -5,7 +5,10 @@ enum LinuxPrograms {
     static let folders = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":") + ["/usr/bin", "/usr/local/bin", "/bin"]
 
     static func path(of names: [String], in folders: [String] = folders) -> String? {
-        names.lazy.flatMap { name in folders.lazy.filter { $0.hasPrefix("/") }.map { $0 + "/" + name } }.first(where: FileManager.default.isExecutableFile)
+        names.lazy.flatMap { name in folders.lazy.filter { $0.hasPrefix("/") }.map { $0 + "/" + name } }.first { path in
+            var isDirectory = ObjCBool(false)
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: path)
+        }
     }
 }
 

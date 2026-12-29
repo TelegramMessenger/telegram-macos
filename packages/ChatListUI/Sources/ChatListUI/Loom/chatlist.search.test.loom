@@ -187,6 +187,15 @@ test "cyrillic keyboard transform and arabic queries match community peers and f
     expect(state("results")[1].id == "topic.2" && state("results")[1].title == "ghbdtn topic")
     expect(state("results")[2].section == "messages")
     expect(state("results")[3].id == "message.50.0.2")
+    expect(capitals(sectionTitle("topics"), "en") == "TOPICS")
+    expect(element("separator.20000").text == "MESSAGES" || element("separator.20000").text == "Messages")
+    expect(element("separator.0").text == (element("separator.20000").text == "MESSAGES" ? "TOPICS" : "Topics"))
+    set(appLocale: ["language": "tr"])
+    expect(capitals(sectionTitle("topics"), state("appLocale").language) == "TOPİCS")
+    expect(element("separator.0").text == (element("separator.20000").text == "MESSAGES" ? "TOPİCS" : "Topics"))
+    set(appLocale: ["language": "az-raw"])
+    expect(capitals(sectionTitle("topics"), state("appLocale").language) == "TOPİCS")
+    expect(element("separator.0").text == (element("separator.20000").text == "MESSAGES" ? "TOPİCS" : "Topics"))
 }
 
 test "listType filters local peers to channels or webApp bots" {

@@ -1,5 +1,4 @@
 import LoomUI; import LoomCore
-import Postbox
 import TelegramCore
 
 import SwiftSignalKit
@@ -25,7 +24,7 @@ public struct GPreviewValue {
     public var hasValue: Bool { image != nil }
     public var size: NSSize? { image?.size }
 
-    func recognitionCacheId(for mediaId: MediaId?) -> MediaId? {
+    func recognitionCacheId(for mediaId: EngineMedia.Id?) -> EngineMedia.Id? {
         rotation == nil ? mediaId : nil
     }
 }
@@ -63,9 +62,9 @@ public func ==(lhs: GalleryEntry, rhs: GalleryEntry) -> Bool {
 }
 public enum GalleryEntry: Comparable {
     case message(ChatHistoryEntry)
-    case photo(index: Int, stableId: AnyHashable, photo: TelegramMediaImage, reference: TelegramMediaImageReference?, peer: Peer, message: Message?, date: TimeInterval, caption: String?, publicPhoto: TelegramMediaImage?)
-    case media(Media, Int, Message)
-    case instantMedia(GalleryInstantMedia, Message?)
+    case photo(index: Int, stableId: AnyHashable, photo: TelegramMediaImage, reference: TelegramMediaImageReference?, peer: EngineRawPeer, message: EngineRawMessage?, date: TimeInterval, caption: String?, publicPhoto: TelegramMediaImage?)
+    case media(EngineRawMedia, Int, EngineRawMessage)
+    case instantMedia(GalleryInstantMedia, EngineRawMessage?)
 
     public var stableId: AnyHashable {
         switch self {
@@ -76,12 +75,12 @@ public enum GalleryEntry: Comparable {
         }
     }
 
-    public func canShare(cachedData: CachedPeerData?) -> Bool {
+    public func canShare(cachedData: EngineCachedPeerData?) -> Bool {
         guard let message else { return false }
         return !message.isScheduledMessage && !message.containsSecretMedia && !message.isCopyProtected(cachedData: cachedData)
     }
 
-    public var interfaceState: (PeerId, TimeInterval)? {
+    public var interfaceState: (EnginePeer.Id, TimeInterval)? {
         if case let .photo(_, _, _, _, peer, _, date, _, _) = self { return (peer.id, date) }
         guard let message else { return nil }
         let timestamp = TimeInterval(message.timestamp)
@@ -100,7 +99,7 @@ public enum GalleryEntry: Comparable {
         return resolved as? TelegramMediaFile
     }
 
-    func reference<T: Media>(for media: T) -> MediaReference<T> {
+    func reference<T: EngineRawMedia>(for media: T) -> MediaReference<T> {
         switch self {
         case let .message(entry):
             return .message(message: MessageReference(entry.message!), media: media)
@@ -116,7 +115,7 @@ public enum GalleryEntry: Comparable {
         }
     }
 
-    public var peer: Peer? {
+    public var peer: EngineRawPeer? {
         guard case let .photo(_, _, _, _, peer, _, _, _, _) = self else { return nil }
         return peer
     }
@@ -140,7 +139,7 @@ public enum GalleryEntry: Comparable {
         }
     }
 
-    public var message: Message? {
+    public var message: EngineRawMessage? {
         switch self {
         case let .message(entry): return entry.message
         case let .instantMedia(_, message): return message
@@ -149,7 +148,7 @@ public enum GalleryEntry: Comparable {
         }
     }
 
-    public var media: Media? {
+    public var media: EngineRawMedia? {
         switch self {
         case let .message(entry): return entry.message?.anyMedia
         case let .instantMedia(media, _): return media.media
@@ -158,12 +157,12 @@ public enum GalleryEntry: Comparable {
         }
     }
 
-    func isProtected(cachedData: CachedPeerData?) -> Bool {
+    func isProtected(cachedData: EngineCachedPeerData?) -> Bool {
         message?.containsSecretMedia == true || message?.isCopyProtected(cachedData: cachedData) == true || message?.id.peerId.isSecretChat == true || paidMedia
     }
 
     public var paidMedia: Bool { message?.media.first is TelegramMediaPaidContent }
-    public var mediaId: MediaId? { media?.id }
+    public var mediaId: EngineMedia.Id? { media?.id }
 
     public var photo: TelegramMediaImage? {
         guard case let .photo(_, _, photo, _, _, _, _, _, _) = self else { return nil }
@@ -192,7 +191,7 @@ public class MGalleryItem {
     public let path = Promise<String>()
     public let entry: GalleryEntry
     public let context: any AccountContextProtocol
-    var cachedPeerData: CachedPeerData?
+    var cachedPeerData: EngineCachedPeerData?
     var hasRequested = false
 
     public var accessibilityIsVideo: Bool {
@@ -238,8 +237,8 @@ public class MGalleryItem {
     public var maxMagnify: CGFloat { 8.0 }
     public var backgroundColor: LoomColor { PlatformColor.black.cgColor }
     public var notFittedSize: NSSize { sizeValue }
-    public var status: Signal<MediaResourceStatus, NoError> { .single(.Local) }
-    public var realStatus: Signal<MediaResourceStatus, NoError> { status }
+    public var status: Signal<EngineMediaResourceStatus, NoError> { .single(.Local) }
+    public var realStatus: Signal<EngineMediaResourceStatus, NoError> { status }
     public func toggleFullScreen() {}
     public func togglePlayerOrPause() {}
     public func singleView() -> LoomHost { LoomLayerSlot(flipped: false, interactive: true).view }
@@ -349,7 +348,7 @@ public class MGalleryItem {
         return size.fitted(pagerSize)
     }
 
-    final func resourceFileStatus(_ file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {
+    final func resourceFileStatus(_ file: TelegramMediaFile) -> Signal<EngineMediaResourceStatus, NoError> {
         entry.message.map { chatMessageFileStatus(context: context, messageId: $0.id, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
     }
 

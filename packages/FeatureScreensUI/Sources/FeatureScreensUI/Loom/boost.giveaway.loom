@@ -188,6 +188,8 @@ on primary() {
                 } else {
                     if setup.appStore && mode == "random" && quantity > 25 && any(premium.options, p => p.months == months && p.users == 25) {
                         ui.confirm("reduceQuantity", l10n("Giveaway.PaymentOptions.Reduce.Title"), l10n("Giveaway.PaymentOptions.Reduce.Text", quantity, months), l10n("Giveaway.PaymentOptions.Reduce.OK"))
+                    } else if count(mode == "stars" ? stars : premium.options) > 0 {
+                        ui.alert(l10n("Payments.Invoice.NotExists"))
                     }
                 }
             }

@@ -209,3 +209,12 @@ test "the giveaway of a group speaks of members and the group" {
     expect(contains(element("new").text, "Only new subscribers"))
     expect(contains(element("receivers").text, "joined the channel after"))
 }
+
+test "an unavailable prize combination explains why Start did nothing" {
+    set(mode: "random", quantity: 3, months: 12)
+    handle("change", args: ["premium"])
+    expect(canSubmit)
+    handle("primary")
+    expectCall("giveaway.purchase", count: 0)
+    expectCall("ui.alert", count: 1)
+}

@@ -134,3 +134,12 @@ component GrowthChart(chart, detail = nil) {
         }.padding(h: rowInset, v: 12)
     }
 }
+
+component StatisticsLoadError() {
+    VStack(spacing: 14) {
+        Label(text: l10n("Insights.Actions.StatisticsLoadFailed"), role: .headline)
+            .textAlign(.center).id("statisticsLoadError")
+        TextButton(title: l10n("AppDelegate.TryAgain"), weight: "medium", height: 40, padH: 16)
+            .id("retryStatistics").onTap { emit("retryStatistics") }
+    }.padding(h: pageInset).fillWidth()
+}

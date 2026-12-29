@@ -24,6 +24,7 @@ test "rangeDateTitle formats timestamps as medium dates and rejects nil or out-o
 }
 
 test "the switch of the media group says which group it turns on and off" {
+    set(desktop: false)
     expect(element("allMedia").exists)
     expect(exportSwitchName("Media", 5, 7) == "Media, 5/7")
 }
@@ -57,6 +58,7 @@ test "date range rows format picked start timestamps, clamp endpoints and fall b
 }
 
 test "folder picker, media expansion, individual toggle and all-media switch work" {
+    set(desktop: false)
     tap("folder")
     expectCall("ui.pickFolder", args: ["folderPicked"], count: 1)
     tap("media")

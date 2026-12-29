@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCore
 import PlatformServices; import FoundationUtils
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -40,12 +39,12 @@ final class StorageUsageInstantVideo: LoomSlotLayer {
     private let player = GIFPlayer(), disposable = MetaDisposable()
     private let thumbnail: Signal<ImageDataTransformation, NoError>
     private var playable = false, data: AVGifData?, size: CGSize = .zero
-    init(account: Account, message: Message, file: TelegramMediaFile) {
+    init(engine: TelegramEngine, message: EngineRawMessage, file: TelegramMediaFile) {
         playbackVisibleAncestorID = LoomMediaImages.key(message.id)
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        thumbnail = chatMessagePhoto(account: account, imageReference: .message(message: MessageReference(message), media: image), scale: System.backingScale)
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        thumbnail = chatMessagePhoto(account: engine.account, imageReference: .message(message: MessageReference(message), media: image), scale: System.backingScale)
         layer.addSublayer(player.layer)
-        disposable.set((account.postbox.mediaBox.resourceData(file.resource) |> deliverOnResourceQueue |> map { $0.complete ? AVGifData.dataFrom($0.storagePath) : nil } |> deliverOnMainQueue).start(next: { [weak self] data in
+        disposable.set((engine.resources.data(id: .init(file.resource.id)) |> deliverOnResourceQueue |> map { $0.isComplete ? AVGifData.dataFrom($0.storagePath) : nil } |> deliverOnMainQueue).start(next: { [weak self] data in
             self?.data = data; self?.player.set(data: self?.playable == true ? data : nil)
         }))
     }

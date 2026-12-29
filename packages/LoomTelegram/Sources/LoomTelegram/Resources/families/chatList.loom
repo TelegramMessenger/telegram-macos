@@ -346,9 +346,9 @@ component PostSearchApprovalNotice(title, status, description = "") {
         }
     }.padding(h: infoInset).justify(.center).pixelCenter()
 }
-component ChatListSearchSectionBar(height, title = "", smooth = false) {
+component ChatListSearchSectionBar(height, title = "", smooth = false, language = "") {
     HStack(spacing: 6) {
-        if title != "" { ChatListRichText(spans: [["text": upper(title)]], role: .section, smooth: smooth).lineLimit(1) }
+        if title != "" { ChatListRichText(spans: [["text": capitals(title, language)]], role: .section, smooth: smooth).lineLimit(1) }
         content
     }.padding(h: 10).frame(height: height).fillWidth().background("surface")
 }
