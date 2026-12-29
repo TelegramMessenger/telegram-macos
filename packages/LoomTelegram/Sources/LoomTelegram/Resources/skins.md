@@ -252,6 +252,8 @@ The integer keys in `style.tokens` follow these ranges.
 | chatRowAvatar, chatRowTextLeading, chatRowTitleTop, chatRowTextTop | 28–64, 40–100, 0–30, 16–50 | Condensed chat row avatar size, text start and line positions |
 | chatRowSenderAvatar, chatRowPostAuthor | 0–1 | 0 drops the small avatar before a group sender's name; 0 names no author for a channel post shown in a group row (a community). Both 1 by default |
 | chatRowMarkGap, chatRowMentionShift | 0–12, 0–12 | Space between a chat row's unread marks, badge and pin, 4 by default; how far the mention mark moves away from an unread badge beside it, 5 by default |
+| chatRowTopicPitch | 16–30 | Distance between the topic line and the message line of a forum's row in the main chat list when chatRowHeight is set: `ChatListTopicChip` gets a plate that reaches over both lines. Without it the row keeps the built-in topic lines |
+| chatRowTopicIconSpaces, chatRowTopicIconShift | 1–4, 0–8 | Spaces between a topic's icon and its name in the chat list, 1 by default; how far the first icon of a row with an unread topic moves to the left, 5 by default |
 | drawerWidth | 200–360 | Width of the `chatList.leading` drawer |
 | dockedBars | 0–1 | 1 docks the downloads bar and the update button to the bottom of the chat list column at full width, 46 high, instead of floating capsules, and keeps the connection sign 2 pt from its lower left corner |
 | selectionInHeader | 0–1 | Where the actions for selected messages go: 0, the default, replaces the composer with them; 1 draws them in the chat header bar (`ChatSelectionActions` over the title and buttons) and keeps the composer's input. The header and the composer read the same token, so the choice stays in one place |

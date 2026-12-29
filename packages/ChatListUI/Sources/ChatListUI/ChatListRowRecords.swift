@@ -359,7 +359,7 @@ enum ChatListLoomRows {
         return result
     }
 
-    private static var topicIconGap: String { LoomSkinHost.chat?.chatRowHeight == nil ? " " : "\u{2002}" }
+    private static var topicIconGap: String { String(repeating: " ", count: LoomSkinHost.tokens["chatRowTopicIconSpaces"] ?? 1) }
     static let avatarEmojiPrefix = "avatar."
     static let signatureAvatarPrefix = "signature."
 
