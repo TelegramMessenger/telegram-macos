@@ -4,59 +4,25 @@ import PlatformTestSupport
 import XCTest
 
 final class PortableVideoMessageCaptureTests: XCTestCase {
-    private final class Bench {
-        let queue = DispatchQueue(label: "video-message-bench")
-        let devices: StoryCameraBench.Devices
-        let permissions: HeadlessCapturePermissions
-        let layer = StandInScreen()
+    private final class Bench: StoryCameraBench {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4").path
-        var time: Int64 = 1_000_000_000
-        var session: HeadlessCameraSession?
-        var opened: [String] = []
-        var writers: [StoryCameraBench.Writer] = []
-        var refusesFormats = false
-        var prepareWriter: (StoryCameraBench.Writer) -> Void = { _ in }
         var events: [PlatformVideoMessageEvent] = []
         var capture: PortableVideoMessageCapture?
 
-        init(_ inputs: [StoryCameraBench.Input] = [.init("front")], video: PlatformPermissionStatus = .granted, audio: PlatformPermissionStatus = .granted) {
-            devices = StoryCameraBench.Devices(inputs)
-            permissions = HeadlessCapturePermissions(statuses: [.video: video, .audio: audio])
-            capture = PortableVideoMessageCapture(.init(layer: layer, devices: devices, permissions: permissions, makeSession: { [unowned self] id in
-                opened.append(id)
-                session = HeadlessCameraSession(width: 64, height: 48, permissions: permissions)
-                return session
-            }, makeWriter: { [unowned self] url, format in
-                guard !refusesFormats else { return nil }
-                writers.append(StoryCameraBench.Writer(url, format))
-                prepareWriter(writers[writers.count - 1])
-                return writers[writers.count - 1]
-            }), side: 32, kilobits: (1000, 64), queue: queue, now: { [weak self] in self?.time ?? 0 }, decoration: { nil }, notify: { [weak self] in self?.events.append($0) })
+        init(_ inputs: [Input] = [.init("front")], video: PlatformPermissionStatus = .granted, audio: PlatformPermissionStatus = .granted, devices: Devices? = nil, wrapSession: ((HeadlessCameraSession) -> PlatformCameraSession)? = nil) {
+            super.init(inputs, video: video, audio: audio, devices: devices)
+            frameSize = (64, 48)
+            capture = PortableVideoMessageCapture(.init(layer: surface, devices: self.devices, permissions: permissions, makeSession: { [unowned self] in self.makeSession($0).map { wrapSession?($0) ?? $0 } }, makeWriter: { [unowned self] in self.makeWriter($0, $1) }),
+                                                  side: 32, kilobits: (1000, 64), queue: queue, now: { [weak self] in self?.time ?? 0 }, decoration: { nil }, notify: { [weak self] in self?.events.append($0) })
         }
 
         deinit { try? FileManager.default.removeItem(atPath: path) }
 
-        var writer: StoryCameraBench.Writer { writers[writers.count - 1] }
-        var microphone: HeadlessMicrophone? { devices.sound.opened.last }
         var exists: Bool { FileManager.default.fileExists(atPath: path) }
-        func drain() { (0 ..< 3).forEach { _ in queue.sync {} } }
 
         func call(_ work: (PortableVideoMessageCapture) -> Void) {
             queue.sync { capture.map(work) }
             drain()
-        }
-
-        func frame(after milliseconds: Int64 = 1) {
-            time += milliseconds * 1_000_000
-            session?.tick(timestampNanoseconds: time)
-            drain()
-        }
-
-        func hear(seconds: Double) {
-            for _ in 0 ..< Int((seconds * 100).rounded()) {
-                time += 10_000_000
-                queue.sync { microphone?.playTone(seconds: 0.01) }
-            }
         }
 
         func getReady() -> Bench {
@@ -93,7 +59,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     func testATakeGoesFromReadyToItsEnd() throws {
         let bench = Bench()
         XCTAssertEqual(bench.capture?.side, 32)
-        XCTAssertTrue(bench.capture?.preview === bench.layer)
+        XCTAssertTrue(bench.capture?.preview === bench.surface)
         bench.call { $0.start() }
         bench.hear(seconds: 0.1)
         XCTAssertEqual(bench.take(), [])
@@ -213,7 +179,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         for lose in [{ $0.removeDevice() }, { $0.removeDevice(.unavailable) }, { $0.look.matrix = .bt601 }] as [(HeadlessCameraSession) -> Void] {
             let bench = Bench().getReady()
             bench.record(seconds: 0.2)
-            bench.session.map(lose)
+            bench.sessions.last.map { lose($0.session) }
             (0 ..< 2).forEach { _ in bench.frame() }
             XCTAssertEqual(bench.take(), ["ready", "prepared", "thumbnail 32x32", "level", "failed deviceRemoved"])
             XCTAssertEqual(bench.microphone?.isStopped, true)
@@ -224,20 +190,49 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testRefusalsAreReportedAndNothingStaysOpen() {
-        let missing = Bench([])
-        let deaf = Bench()
+        let missing = Bench([]), deaf = Bench(), blocked = Bench()
         deaf.queue.sync { deaf.devices.sound.unplug("microphone") }
-        let blocked = Bench()
         blocked.devices.sound.isMicrophoneDenied = true
         for (bench, reason) in [(Bench(video: .denied), "permissionDenied"), (Bench(audio: .denied), "permissionDenied"), (missing, "unavailable"), (deaf, "unavailable"), (blocked, "unavailable"),
                                 (Bench([.init("away", isConnected: false), .init("asleep", isSuspended: true)]), "unavailable")] {
             bench.call { $0.start() }
             XCTAssertEqual(bench.take(), ["failed \(reason)"])
             bench.frame()
-            XCTAssertNil(bench.layer.frame)
+            XCTAssertNil(bench.surface.frame)
             XCTAssertNil(bench.microphone)
             bench.call { $0.stop() }
             XCTAssertEqual(bench.take(), [])
+        }
+    }
+
+    func testFailedMicrophoneStartStopsSessionAndAllowsRetry() {
+        final class SpySession: PlatformCameraSession {
+            let inner: HeadlessCameraSession
+            var (starts, stops) = (0, 0)
+            init(_ inner: HeadlessCameraSession) { self.inner = inner }
+            func start(preview: PlatformVideoSurface?, receive: @escaping (PlatformCameraEvent) -> Void) { starts += 1; inner.start(preview: preview, receive: receive) }
+            func stop() { stops += 1; inner.stop() }
+        }
+        final class FailingDevices: StoryCameraBench.Devices {
+            var onOpen: ((@escaping (PlatformMicrophoneEvent) -> Void) -> Void)?
+            override func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
+                guard let onOpen else { return try super.startMicrophone(uniqueID: uniqueID, on: queue, handler) }
+                onOpen(handler)
+                throw PlatformMicrophoneError.unavailable
+            }
+        }
+        for stopsDuringStart in [false, true] {
+            var spies: [SpySession] = []
+            let devices = FailingDevices([.init("front")]), bench = Bench(devices: devices, wrapSession: { let spy = SpySession($0); spies.append(spy); return spy })
+            devices.onOpen = { stopsDuringStart ? bench.capture?.stop() : $0(.lost) }
+            bench.call { $0.start() }
+            XCTAssertEqual(bench.take(), stopsDuringStart ? [] : ["failed unavailable"])
+            XCTAssertEqual(spies.map { [$0.starts, $0.stops] }, [[0, 1]])
+            if !stopsDuringStart {
+                devices.onOpen = nil
+                XCTAssertEqual(bench.getReady().take(), ["ready"])
+                XCTAssertEqual(spies.map(\.starts), [0, 1])
+            }
         }
     }
 
@@ -245,13 +240,13 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         let bench = Bench([.init("front"), .init("back")])
         bench.devices.chosen = "back"
         bench.call { $0.start() }
-        XCTAssertEqual(bench.opened, ["back"])
+        XCTAssertEqual(bench.sessions.map(\.id), ["back"])
         bench.time = 33_333_333 * 5
         bench.frame(after: 0)
-        let shown = try XCTUnwrap(bench.layer.frame)
+        let shown = try XCTUnwrap(bench.surface.frame)
         XCTAssertEqual(shown.planes.prefix(64).firstIndex(of: 235), 63 - 5)
         bench.call { $0.stop() }
-        XCTAssertNil(bench.layer.frame)
+        XCTAssertNil(bench.surface.frame)
     }
 
     func testAWriteErrorEndsTheTake() {
@@ -285,14 +280,14 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             XCTAssertTrue(bench.writer.isCancelled)
             XCTAssertFalse(bench.exists)
             XCTAssertEqual(bench.microphone?.isStopped, true)
-            XCTAssertNil(bench.layer.frame)
+            XCTAssertNil(bench.surface.frame)
             bench.frame()
-            bench.session?.removeDevice()
+            bench.sessions.last?.session.removeDevice()
             bench.call { $0.start() }
             bench.call { $0.begin(bench.path) }
-            XCTAssertNil(bench.layer.frame)
+            XCTAssertNil(bench.surface.frame)
             XCTAssertEqual(bench.take(), [])
-            XCTAssertEqual([bench.opened.count, bench.writers.count], [1, 1])
+            XCTAssertEqual([bench.sessions.count, bench.writers.count], [1, 1])
         }
     }
 
