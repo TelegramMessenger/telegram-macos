@@ -70,3 +70,36 @@ test "folder picker, media expansion, individual toggle and all-media switch wor
     tap("allMedia")
     expect(count(state("excluded")) == 0)
 }
+
+test "the Desktop box shows every kind of media as a checkbox and keeps the choices" {
+    set(desktop: true, size: 100, folder: ["path": "/home/lab/Downloads"])
+    expect(!element("media").exists)
+    expect(element("_id_export_photos").exists && element("_id_export_files").exists)
+    tap("_id_export_voice")
+    expect(contains(state("excluded"), "_id_export_voice"))
+    tap("_id_export_voice")
+    expect(!contains(state("excluded"), "_id_export_voice"))
+    tap("encrypted")
+    expect(state("encrypted") == false)
+}
+
+test "the Desktop size slider picks from the same sizes as the menu" {
+    set(desktop: true, sizes: [10, 50, 100, -1], size: 100)
+    expect(contains(element("sizeText").text, exportSizeText(100).title))
+    handle("select", args: ["size", 3])
+    expect(state("size") == -1)
+    handle("select", args: ["size", 0])
+    expect(state("size") == 10)
+    handle("select", args: ["size", 9])
+    expect(state("size") == -1)
+}
+
+test "the Desktop links open the folder picker and the date menus" {
+    set(desktop: true, folder: ["path": "/home/lab/Downloads"])
+    tap("folder")
+    expectCall("ui.pickFolder", args: ["folderPicked"], count: 1)
+    handle("untilPicked", args: [["start": 1709955600, "next": 1710042000]])
+    expect(contains(element("until").text, formatDate(1709955600, "medium")))
+    tap("from")
+    expect(element("from").exists)
+}
