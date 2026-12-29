@@ -110,8 +110,6 @@
  "packages/TelegramUtils:tests": 8,
  "packages/ThemeSettings": 2,
  "packages/ThemeSettings:tests": 2,
- "packages/UniqueGiftBackground": 2,
- "packages/UniqueGiftBackground:tests": 1,
  "packages/WalletUI": 1,
  "packages/WebAppUI": 12,
  "packages/WebAppUI:tests": 5
