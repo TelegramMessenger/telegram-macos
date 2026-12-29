@@ -1,6 +1,5 @@
 import AccountTestSupport
 @testable import AppWiring
-import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 @testable import ChatUI
@@ -13,7 +12,6 @@ import LoomTelegram
 import LoomUI
 import PlatformServices
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
 import TelegramUtils
@@ -82,6 +80,15 @@ final class ChatWindowsTests: WiringTestCase {
         addTeardownBlock { LoomScreenIndex.added[id] = nil }
     }
 
+    private func hiddenSlot(for hidden: HiddenChatsContext) throws -> HiddenSlot {
+        let slot = HiddenSlot(try folder())
+        addTeardownBlock {
+            hidden.leavePrivate()
+            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
+        }
+        return slot
+    }
+
     func testAChatHasOneWindowThatOwnsItUntilItCloses() throws {
         try open(accounts: 1)
         XCTAssertNil(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
@@ -135,7 +142,6 @@ final class ChatWindowsTests: WiringTestCase {
     func testAWindowWithAnUnsentSheetStaysUntilTheRemovalIsFinal() throws {
         try open(accounts: 1)
         let removals = PendingChatRemovals.get(parents[0])
-        defer { removals.undo() }
         for source in ["meta holdsInput = true\non close() {}\nRect()", "Rect()"] {
             request(friend)
             let own = try XCTUnwrap(made.last), sheet = try LoomScreenController(.source(source), environment: environment)
@@ -152,6 +158,9 @@ final class ChatWindowsTests: WiringTestCase {
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
             XCTAssertFalse(own.isVisible)
+            #if os(Windows)
+            XCTAssertFalse(LoomModals.has(in: own), "A removed chat does not keep its sheet attached")
+            #endif
         }
     }
 
@@ -216,26 +225,19 @@ final class ChatWindowsTests: WiringTestCase {
         waitUntil("The title names the friend") { made[0].title == "Ada Lovelace" + account }
         waitUntil("The title names the saved messages") { made[1].title == _NSLocalizedString("Peer.SavedMessages") + account }
         XCTAssertEqual(chatWindowTitle(chat: EnginePeer(people[1]), account: EnginePeer(people[0]), isSavedMessages: false, isLocked: true), appName + account)
-        let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
-        defer {
-            hidden.leavePrivate()
-            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
-        }
+        let hidden = HiddenChatsContext.context(for: parents[0].account), slot = try hiddenSlot(for: hidden)
         hidden.enterPrivate(slot: slot)
         waitUntil("A private space keeps the name out of the title") { made[0].title == appName + account }
     }
 
     func testTheMainWindowNamesTheOpenChatUnlessItIsHidden() throws {
         try open(accounts: 1)
-        let context = parents[0], lock = context.sharedContext.lock, hidden = HiddenChatsContext.context(for: context.account), slot = HiddenSlot(try folder())
+        let context = parents[0], lock = context.sharedContext.lock, hidden = HiddenChatsContext.context(for: context.account), slot = try hiddenSlot(for: hidden)
         let people = [wiringUser(OfflineAccount.ownId, "Owner", "One"), wiringUser(friend, "Ada", "Lovelace")]
         _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
         var titles: [String] = []
         let title = mainWindowTitle(context).start(next: { titles.append($0) })
-        defer {
-            title.dispose()
-            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
-        }
+        defer { title.dispose() }
         func follows(_ name: String, _ change: () -> Void) {
             change()
             waitUntil("The title is \(name)") { titles.last == name }
@@ -381,12 +383,8 @@ final class ChatWindowsTests: WiringTestCase {
     func testLockShortcutLeavesTheHiddenSpaceFromItsChatWindow() throws {
         try open(accounts: 1)
         parents[0].sharedContext.lock.start(.init(windows: { [unowned self] in windows.contexts }, hideContent: { _ in }, erase: { false }))
-        let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
+        let hidden = HiddenChatsContext.context(for: parents[0].account), slot = try hiddenSlot(for: hidden)
         hidden.enterPrivate(slot: slot)
-        defer {
-            hidden.leavePrivate()
-            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
-        }
         _ = hidden.hide([friend]).start()
         request(friend)
         XCTAssertEqual(hidden.current.privatePeerIds, [friend])
