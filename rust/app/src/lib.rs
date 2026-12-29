@@ -16,6 +16,7 @@ mod markdown_article;
 mod media_checks;
 mod media_mix;
 mod models;
+mod morph_plan;
 mod movie;
 mod neural;
 mod drawn_pictures;
@@ -385,6 +386,7 @@ loom_bridge::border! {
     fill telegram_image_wire_take_reply_properties = image_wire::take_reply_properties;
     fill telegram_input_context_query = input_context::query;
     fill telegram_input_context_has_non_letter = input_context::has_non_letter;
+    fill telegram_morph_plan = morph_plan::run;
 }
 
 loom_bridge::border! {
