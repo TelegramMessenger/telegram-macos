@@ -43,6 +43,6 @@ public final class GIFContainer {
 
         player.update(fileReference, context: context)
 
-        fetchDisposable.set(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(fileReference.media.resource), statsCategory: .file).start())
+        fetchDisposable.set(context.engine.resources.fetch(reference: fileReference.resourceReference(fileReference.media.resource), userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, statsCategory: .file).start())
     }
 }

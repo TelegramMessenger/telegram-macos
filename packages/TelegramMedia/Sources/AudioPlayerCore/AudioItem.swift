@@ -192,14 +192,14 @@ public final class APSongItem: APItem {
     }
 
     func pullResource() -> Signal<APPlayback.Event, NoError> {
-        let mediaBox = account.postbox.mediaBox, resource = resource
-        let request = fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: .audio, reference: reference)
+        let resources = TelegramEngine(account: account).resources, resource = EngineMediaResource(resource)
+        let request = resources.fetch(reference: reference, userLocation: userLocation, userContentType: .audio)
         return Signal { subscriber in
             let disposables = DisposableSet()
             disposables.add(request.start())
-            disposables.add((mediaBox.resourceStatus(resource) |> deliverOnMainQueue |> mapToSignal { status -> Signal<APPlayback.Event, NoError> in
+            disposables.add((resources.status(resource: resource) |> deliverOnMainQueue |> mapToSignal { status -> Signal<APPlayback.Event, NoError> in
                 switch status {
-                case .Local: return mediaBox.resourceData(resource) |> filter { $0.complete } |> map { _ in .fetched }
+                case .Local: return resources.data(resource: resource) |> filter { $0.isComplete } |> map { _ in .fetched }
                 case .Remote: return .complete()
                 case let .Fetching(_, progress), let .Paused(progress): return .single(.fetching(progress))
                 }

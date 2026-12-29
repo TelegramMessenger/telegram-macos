@@ -20,7 +20,7 @@ func fetchCategoryForFile(_ file: TelegramMediaFile) -> FetchManagerCategory {
 }
 
 public func freeMediaFileInteractiveFetched(context: any AccountContextProtocol, fileReference: FileMediaReference, range: Range<Int64>? = nil) -> Signal<FetchResourceSourceType, NoError> {
-    let fetch: Signal<FetchResourceSourceType, NoError> = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(fileReference.media.resource), range: range != nil ? (range!, .default) : nil, statsCategory: fileReference.media.isVideo ? .video : .file) |> `catch` { _ in return .complete() }
+    let fetch: Signal<FetchResourceSourceType, NoError> = context.engine.resources.fetch(reference: fileReference.resourceReference(fileReference.media.resource), userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, range: range != nil ? (range!, .default) : nil, statsCategory: fileReference.media.isVideo ? .video : .file) |> `catch` { _ in return .complete() }
     guard lockdownFileRule(fileReference.media, scope: .extended) != .allow else { return fetch }
     return confirmLockdownFileDownload(fileReference.media, for: context.hostWindow, scope: .extended) |> mapToSignal { confirmed in
         confirmed && lockdownFileRule(fileReference.media, scope: .extended) != .never ? fetch : .complete()
@@ -28,7 +28,7 @@ public func freeMediaFileInteractiveFetched(context: any AccountContextProtocol,
 }
 
 public func cancelFreeMediaFileInteractiveFetch(context: any AccountContextProtocol, resource: MediaResource) {
-    context.account.postbox.mediaBox.cancelInteractiveResourceFetch(resource)
+    context.engine.resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(resource.id))
 }
 public func messageMediaFileInteractiveFetched(context: any AccountContextProtocol, messageId: MessageId, messageReference: MessageReference, file: TelegramMediaFile, ranges: IndexSet = IndexSet(integersIn: 0 ..< Int(Int32.max) as Range<Int>), userInitiated: Bool) -> Signal<Void, NoError> {
     let mediaReference = AnyMediaReference.message(message: messageReference, media: file)

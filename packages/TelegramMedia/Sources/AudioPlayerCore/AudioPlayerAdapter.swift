@@ -19,7 +19,7 @@ final class APPlayerAdapter {
         self.streamable = streamable
         let postbox = item.account.postbox
         let size = item.resource.size ?? 0
-        ranges = postbox.mediaBox.resourceRangesStatus(item.resource) |> map { ($0, size) } |> deliverOnMainQueue
+        ranges = TelegramEngine(account: item.account).resources.resourceRangesStatus(resource: EngineMediaResource(item.resource)) |> map { ($0, size) } |> deliverOnMainQueue
         player = MediaPlayer(postbox: postbox, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, streamable: streamable, video: false, preferSoftwareDecoding: false, enableSound: true, baseRate: state.baseRate, volume: state.volume, fetchAutomatically: false, extractsAudioFeatures: profile)
         player.actionAtEnd = .action { Queue.mainQueue().async(ended) }
     }
@@ -38,7 +38,7 @@ final class APPlayerAdapter {
         neighbors.set(requests)
         guard !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) else { return }
         for item in items where item.mediaFile.map({ lockdownFileRule($0, scope: .extended) == .allow }) ?? true {
-            requests.add(fetchedMediaResource(mediaBox: item.account.postbox.mediaBox, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, statsCategory: .audio).start())
+            requests.add(TelegramEngine(account: item.account).resources.fetch(reference: item.reference, userLocation: item.userLocation, userContentType: .audio, statsCategory: .audio).start())
         }
     }
 
