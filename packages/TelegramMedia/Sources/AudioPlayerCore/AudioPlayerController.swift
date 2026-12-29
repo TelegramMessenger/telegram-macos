@@ -147,7 +147,7 @@ public class APController: Equatable {
             items[index] = song
             refreshed = true
         }
-        let tracks = items.map { APPlayback.Track(id: $0.stableId, resource: $0.resource.id) }
+        let tracks = items.map { APPlayback.Track(id: $0.stableId, resource: EngineMediaResource.Id($0.resource.id)) }
         send(.playlist(tracks, preferred: preferred, updated: refreshed, selecting: selecting), from: id)
     }
 
