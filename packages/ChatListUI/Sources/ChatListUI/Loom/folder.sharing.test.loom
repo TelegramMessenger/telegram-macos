@@ -46,7 +46,7 @@ test "the question before a shared folder is deleted has a delete button" {
 
 test "bold marks of a translation are not shown in the title of the notice and the name stays whole" {
     scenario("vietnamese")
-    set(folder: ["mode": "join", "name": "**Work**", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    set(folder: ["mode": "join", "name": "**Work**", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
     handle("joined", args: [["folderId": 10, "name": "**Work**", "joinedCount": 2]])
     expectCall("ui.toast", args: ["You also joined 2 new chats", "Đã thêm thư mục **Work**"], count: 1)
 }
@@ -119,4 +119,14 @@ test "a second answer to the question does not leave the folder again" {
     expectCall("folders.leave", count: 1)
     expectCall("ui.done", count: 1)
     expectCall("ui.confirm", count: 1)
+}
+
+test "chats added by the link of a folder that is already there update it, a new folder is added" {
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    handle("joined", args: [["folderId": 3, "name": "Work", "joinedCount": 2]])
+    expectCall("ui.toast", args: ["You also joined 2 new chats", "Folder Work Updated"], count: 1)
+    expectCall("ui.publish", args: [["navigate", 3]], count: 1)
+    set(folder: [...folder, "localFilterId": nil])
+    handle("joined", args: [["folderId": 10, "name": "Work", "joinedCount": 2]])
+    expectCall("ui.toast", args: ["You also joined 2 new chats", "Folder Work Added"], count: 1)
 }
