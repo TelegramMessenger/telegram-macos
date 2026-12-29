@@ -1,7 +1,7 @@
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
-import InlineStickerLayer
+import InlineText; import InlineStickers
 import InputView
 import LoomCore
 import LoomTelegram

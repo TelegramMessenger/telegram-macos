@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineText
 import InAppSettings
 import InputDataUI
 import Foundation; import InputTextView

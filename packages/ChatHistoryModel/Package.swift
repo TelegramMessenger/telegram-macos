@@ -61,7 +61,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
-                .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
+                .product(name: "InlineText", package: "InlineStickerLayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),

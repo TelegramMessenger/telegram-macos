@@ -10,7 +10,7 @@ import TelegramUtils
 import Colors; import FoundationUtils
 import InputView
 import InputTextView
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import ChatModeTypes
 

@@ -2,7 +2,7 @@ import InputDataUI
 import Foundation
 import ChatModeTypes
 import TelegramCore
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import ChatInputText
 import ChatHistoryModel

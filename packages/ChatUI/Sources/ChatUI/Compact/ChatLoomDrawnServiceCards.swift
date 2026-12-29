@@ -1,5 +1,5 @@
 import Colors
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
 import HostedRows
 import LoomCore

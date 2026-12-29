@@ -1,5 +1,5 @@
 import Foundation
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import LoomCore
 import LoomTelegram

@@ -2,7 +2,7 @@ import LoomUI
 import Foundation
 import ChatCore
 import ChatHistoryModel
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import Postbox
 import SwiftSignalKit

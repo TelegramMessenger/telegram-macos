@@ -10,7 +10,7 @@ import InputView
 import LoomCore
 import LoomSignalBridge
 import LoomUI
-import InlineStickerLayer
+import InlineText
 
 final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     let rows: [PeerInfoRowItem]

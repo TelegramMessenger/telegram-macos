@@ -8,7 +8,7 @@ import TelegramUtils
 import InputTextView
 import LoomCore
 import LoomUI
-import InlineStickerLayer
+import InlineText
 
 final class PeerInfoSectionTextItem: PeerInfoRowItem {
     var layout: LoomHostTextLayout?

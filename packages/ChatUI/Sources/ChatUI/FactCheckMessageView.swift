@@ -6,7 +6,7 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import ChatModeTypes
 

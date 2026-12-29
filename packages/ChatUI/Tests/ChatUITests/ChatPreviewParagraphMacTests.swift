@@ -1,6 +1,6 @@
 import AppKit
 import Colors
-import InlineStickerLayer
+import InlineText
 import InputView
 import LoomAppKit
 import LoomCore

@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import ChatCore
 import ChatHistoryModel

@@ -5,7 +5,7 @@ import LoomUI
 import Foundation
 import ChatCore
 import ChatModeTypes
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import ColorPalette
 
