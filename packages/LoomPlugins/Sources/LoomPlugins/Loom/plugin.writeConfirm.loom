@@ -7,6 +7,8 @@ meta button = "Plugins.ApproveAndRun"
 meta buttonState = "button"
 meta width = 400
 
+import time
+
 state heading = ""
 state pluginName = ""
 state permission = ""
@@ -18,10 +20,20 @@ state operation = ""
 state undoable = false
 state destructive = false
 state subtitle = ""
+state confirmDelaySeconds = 0
+state deadline = 0
+state now = 0 from time.now(1000, remaining() > 0)
 state button = ["title": "Plugins.ApproveAndRun", "destructive": false]
 
 func subtitleText() = permission == "" ? pluginName : "\(pluginName) · \(permission)"
 func confirmTitle() = primary != "" ? primary : (destructive ? l10n("Plugins.Confirm") : l10n("Plugins.ApproveAndRun"))
+func delaySeconds() = max(0, confirmDelaySeconds)
+func remaining() = deadline > 0 ? max(0, ceil(deadline - now)) : delaySeconds()
+func buttonTitle() = remaining() > 0 ? l10n("Plugins.AvailableIn", "\(remaining())s") : confirmTitle()
+func buttonDestructive() = remaining() <= 0 && (destructive || delaySeconds() > 0)
+func refreshButton() {
+    button = ["title": buttonTitle(), "destructive": buttonDestructive(), "enabled": remaining() <= 0]
+}
 func undoNote() = operation == "telegram.write.undo"
     ? "Reverting a previous action cannot itself be undone."
     : (undoable ? "This action is recorded in the journal and can be undone within 5 minutes."
@@ -29,9 +41,20 @@ func undoNote() = operation == "telegram.write.undo"
 
 on appear() {
     subtitle = subtitleText()
-    button = ["title": confirmTitle(), "destructive": destructive]
+    refreshButton()
 }
-on primary() { emit("confirm") }
+on change(name) {
+    if name == "confirmDelaySeconds" {
+        deadline = delaySeconds() > 0 && now > 0 ? now + delaySeconds() : 0
+        refreshButton()
+    } else if name == "now" {
+        if delaySeconds() > 0 && deadline == 0 { deadline = now + delaySeconds() }
+        refreshButton()
+    } else if name == "deadline" || name == "primary" || name == "destructive" {
+        refreshButton()
+    }
+}
+on primary() { if remaining() <= 0 { emit("confirm") } }
 
 InfoColumn(bottom: 20, blocks: [
     ["kind": "title", "id": "target", "title": target, "size": 14, "top": 4, "hidden": target == ""],

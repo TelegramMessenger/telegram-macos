@@ -653,13 +653,13 @@ public final class LoomPluginRuntime {
         guard let session, session.active, available, privacyGeneration == generation,
               let plugin = registry.record(session.id),
               runPrompt({ [weak self] done in
-                  var review: LoomStoreReview?
-                  if let first = writes.first?.review,
-                     writes.allSatisfy({ $0.review?.title == first.title && $0.review?.action == first.action }) {
-                      let previews = writes.compactMap { $0.review?.preview }
-                      review = LoomStoreReview(title: first.title, action: first.action,
-                                               preview: previews.isEmpty ? nil : previews.joined(separator: "\n"))
-                  }
+                  let first = writes.first?.review
+                  let same = first.map { first in writes.allSatisfy { $0.review?.title == first.title && $0.review?.action == first.action } } ?? false
+                  let previews = writes.compactMap { $0.review?.preview }
+                  let delay = writes.compactMap { $0.review?.confirmDelaySeconds }.max()
+                  let review = same ? LoomStoreReview(title: first?.title, action: first?.action,
+                                                      preview: previews.isEmpty ? nil : previews.joined(separator: "\n"), confirmDelaySeconds: delay)
+                      : delay.map { LoomStoreReview(confirmDelaySeconds: $0) }
                   if let confirmLocalWriteWithReview = self?.confirmLocalWriteWithReview {
                       confirmLocalWriteWithReview(plugin, writes.flatMap(\.fields), review, done)
                   } else if let confirmLocalWrite = self?.confirmLocalWrite {

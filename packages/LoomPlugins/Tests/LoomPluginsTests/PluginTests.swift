@@ -1095,28 +1095,27 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testLocalStoreReviewMetadataReachesTheConfirmationHost() throws {
-        let program = "import store\nimport plugin\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non twice { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non mixed(peer) { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); plugin.setBadge(peer, \"new\") }\nText(\"Storage\")"
+        let program = "import store\nimport plugin\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\", \"confirmDelaySeconds\": 3]) }\non twice { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\", \"confirmDelaySeconds\": 2]); store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip list\", \"confirmDelaySeconds\": 5]) }\non mixed(peer) { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\", \"confirmDelaySeconds\": 3]); plugin.setBadge(peer, \"new\") }\non delayOnly { store.remove(\"n.42\", [\"confirmDelaySeconds\": 2]) }\non invalid { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"confirmDelaySeconds\": 11]) }\nText(\"Storage\")"
         let (runtime, session, view) = try settingsFixture(program, grants: ["store", "chats.read"], points: [.settings, .chatListBadge])
         var decisions: [(Bool) -> Void] = []
         var review: LoomStoreReview?
-        runtime.confirmLocalWriteWithReview = { _, _, metadata, done in
-            review = metadata
-            decisions.append(done)
+        runtime.confirmLocalWriteWithReview = { _, _, metadata, done in review = metadata; decisions.append(done) }
+        let steps: [(String, [Value], String?, String?, String?, Int?)] = [
+            ("remove", [], "Delete note?", "Delete", "Trip notes", 3),
+            ("twice", [], "Delete note?", "Delete", "Trip notes\nTrip list", 5),
+            ("mixed", [.string(peer.id)], nil, nil, nil, 3),
+            ("delayOnly", [], nil, nil, nil, 2),
+            ("invalid", [], "Delete note?", "Delete", nil, nil),
+        ]
+        for (index, step) in steps.enumerated() {
+            XCTAssertTrue(view.handle(step.0, step.1))
+            XCTAssertTrue(waitFor { decisions.count == index + 1 })
+            XCTAssertEqual(review?.title, step.2)
+            XCTAssertEqual(review?.action, step.3)
+            XCTAssertEqual(review?.preview, step.4)
+            XCTAssertEqual(review?.confirmDelaySeconds, step.5)
+            decisions[index](false)
         }
-        XCTAssertTrue(view.handle("remove"))
-        XCTAssertTrue(waitFor { decisions.count == 1 })
-        XCTAssertEqual(review?.title, "Delete note?")
-        XCTAssertEqual(review?.action, "Delete")
-        XCTAssertEqual(review?.preview, "Trip notes")
-        decisions[0](false)
-        XCTAssertTrue(view.handle("twice"))
-        XCTAssertTrue(waitFor { decisions.count == 2 })
-        XCTAssertEqual(review?.preview, "Trip notes\nTrip notes")
-        decisions[1](false)
-        XCTAssertTrue(view.handle("mixed", [.string(peer.id)]))
-        XCTAssertTrue(waitFor { decisions.count == 3 })
-        XCTAssertNil(review?.title)
-        decisions[2](false)
         session.cancel()
     }
 
