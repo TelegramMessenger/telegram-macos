@@ -639,28 +639,58 @@ def place_windows_bundles(output, ready):
         previous = json.loads(record.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         previous = {}
+    previous = {Path(name): saved for name, saved in previous.items()} if isinstance(previous, dict) else {}
+    bundles = ready / "bundles"
 
     def signature(file):
         info = file.stat()
         return [info.st_ino, info.st_size, info.st_mtime_ns]
 
+    def unchanged(file):
+        saved = previous.get(file.relative_to(output))
+        return saved is not None and file.is_file() and file.resolve() == file.absolute() and signature(file) == saved
+
+    def prepare_directory(source, names):
+        path = Path(source).relative_to(bundles)
+        if len(path.parts) > 1 and unchanged(output / path):
+            (output / path).unlink()
+        return ()
+
+    def obsolete_tree(folder):
+        if folder.resolve() != folder.absolute():
+            raise IsADirectoryError(folder)
+        children = list(folder.iterdir())
+        if not children:
+            raise IsADirectoryError(folder)
+        for child in children:
+            if child.is_dir():
+                yield from obsolete_tree(child)
+            elif unchanged(child):
+                yield child
+            else:
+                raise IsADirectoryError(f"Cannot replace {folder}: {child} is not an unchanged helper resource")
+        yield folder
+
     current = {}
 
     def copy(source, destination):
         file = Path(destination)
+        if file.is_dir():
+            for entry in list(obsolete_tree(file)):
+                if entry.is_dir():
+                    entry.rmdir()
+                else:
+                    entry.unlink()
         place_helper_file(Path(source), file)
         current[file.relative_to(output)] = signature(file)
 
-    for bundle in resource_bundles(ready / "bundles"):
-        shutil.copytree(bundle, output / bundle.name, dirs_exist_ok=True, copy_function=copy)
-    for name, saved in previous.items() if isinstance(previous, dict) else ():
-        path = Path(name)
+    for bundle in resource_bundles(bundles):
+        shutil.copytree(bundle, output / bundle.name, dirs_exist_ok=True, copy_function=copy, ignore=prepare_directory)
+    for path in previous:
         if path in current or path.anchor or ".." in path.parts or len(path.parts) < 2:
             continue
         file = output / path
-        if Path(path.parts[0]).suffix not in (".bundle", ".resources") or not file.is_file():
-            continue
-        if file.resolve() != file.absolute() or signature(file) != saved:
+        if Path(path.parts[0]).suffix not in (".bundle", ".resources") or not unchanged(file):
             continue
         file.unlink()
         folder = file.parent
