@@ -131,8 +131,8 @@ test "a refused sensitive content switch says so and stays off" {
 }
 
 test "one week and one day keep the capital of a German noun" {
-    set(locale: ["language": "de", "baseLanguage": "de"])
+    set(locale: ["language": "de", "baseLanguage": ""])
     expect(weekText(1) == l10n("AutoremoveMessages.Week1") && dayText(1) == l10n("AutoremoveMessages.Day1"))
-    set(locale: ["language": "en", "baseLanguage": "en"])
+    set(locale: ["language": "en", "baseLanguage": ""])
     expect(weekText(1) == lower(l10n("AutoremoveMessages.Week1")) && dayText(1) == lower(l10n("AutoremoveMessages.Day1")))
 }

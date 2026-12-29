@@ -90,7 +90,7 @@ func nextSubtitle(model) {
     let selected = first(filter(counters, c => c.id == mode))
     let text = directoryId == nil ? selected.text : counterText(mode, model.directoryCount ?? 0, model.bot)
     if model.myStoriesOnly {
-        return ["text": total > 0 ? casing.small(l10n("ChatList.ArchiveStory.Count_other", total), appLocale.baseLanguage) : nil, "mode": mode, "member": false, "revision": model.revision]
+        return ["text": total > 0 ? casing.small(l10n("ChatList.ArchiveStory.Count_other", total), appLocale.language) : nil, "mode": mode, "member": false, "revision": model.revision]
     } else if !model.profile && data.loaded && count(data.ids) == 0 {
         return ["text": nil, "mode": nil, "member": false]
     } else if mode == nil {

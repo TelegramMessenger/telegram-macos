@@ -38,7 +38,7 @@ on appear() {
     emit("attach")
 }
 on total(value) {
-    emit("status", value > 0 ? casing.small(l10nPlural("ChatList.ArchiveStory.Count", value), appLocale.baseLanguage) : nil)
+    emit("status", value > 0 ? casing.small(l10nPlural("ChatList.ArchiveStory.Count", value), appLocale.language) : nil)
 }
 on willAppear() { emit("resume") }
 on willDisappear() { emit("suspend") }
