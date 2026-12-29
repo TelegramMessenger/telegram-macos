@@ -54,7 +54,7 @@ final class InstantPageStackTests: XCTestCase {
         screen.name = "c\(number)"
         screen.log = log
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 400))
-        screen.set("doc", .record(LoomRecord(doc)))
+        screen.set("doc", .record(doc))
         screen.loomView?.updateNow()
         return InstantPageStack.Page(webPageId: id, values: ["title": .string("Window \(number)")], controller: screen)
     }

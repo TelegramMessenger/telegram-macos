@@ -63,3 +63,12 @@ test "blockGap pair spacing is unchanged" {
     expect(blockGap("details", "paragraph") == 12)
     expect(blockGap("divider", "quote") == 16)
 }
+
+test "fontMetrics queries text.font when metrics are omitted" {
+    expect(fontMetrics(["size": 17, "serif": false], false).ascender > 0)
+    expect(fontMetrics(["size": 17, "serif": false], false).descender < 0)
+    expect(fontMetrics(["size": 17, "serif": true], false).capHeight > 0)
+    expect(fontMetrics(["size": 17, "serif": false], true).xHeight > 0)
+    expect(lineBox(["factor": 1.0], fontMetrics(["size": 17, "serif": false], false)).height > 0)
+    expect(fontMetrics(["size": 17, "serif": false, "ascender": 16, "descender": -3, "capHeight": 12, "xHeight": 9], false).ascender == 16)
+}
