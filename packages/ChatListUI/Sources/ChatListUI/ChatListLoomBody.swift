@@ -322,7 +322,7 @@ final class ChatListLoomBody {
             guard let self, let key = args.first?.asString else { return }
             if event == "applyToChats", let ids = args.last?.asList, !context.isFrozen {
                 let peers = ids.compactMap(PeerId.init(loomArgument:))
-                if key == "read" { ChatListRowItem.markAsRead(context: context, peerIds: peers) }
+                if key == "read" { ChatListRowItem.setUnread(false, context: context, peerIds: peers) }
                 else { ChatListRowItem.move(context: context, peerIds: peers, to: key == "archive" ? .archive : .root) }
                 return
             }
@@ -340,7 +340,7 @@ final class ChatListLoomBody {
                 case "read": item.toggleUnread()
                 case "archive": item.toggleArchive()
                 case "hide": item.toggleHideArchive()
-                case "collapse": item.collapseOrExpandArchive()
+                case "collapse": ChatListRowItem.collapseOrExpandArchive(context: context)
                 default: break
                 }
                 return
@@ -706,12 +706,12 @@ final class ChatListLoomBody {
         }
     }
 
-    private func folderDragPeer(_ key: String) -> Peer? {
+    private func folderDragPeer(_ key: String) -> EnginePeer? {
         guard !isHiddenRow(key) else { return nil }
         if let row = legacy[key] {
             guard let item = row as? ChatListRowItem, case .chat = item.mode, !item.isGroup, !item.isAd, !item.isSecret, !item.hideContent,
                   !context.isFrozen, let peer = item.peer, peer.id.namespace != Namespaces.Peer.SecretChat else { return nil }
-            return peer
+            return EnginePeer(peer)
         }
         guard let entry = entries[key]?.entry else { return nil }
         return chatListFolderDragPeer(entry, savedMessages: cache.savedMessages, isFrozen: context.isFrozen)

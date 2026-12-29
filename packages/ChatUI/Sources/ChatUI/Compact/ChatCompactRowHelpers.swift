@@ -71,15 +71,6 @@ enum ChatCompactRowHelpers {
     }
 }
 
-extension TelegramMediaFile {
-    var isChatStaticSticker: Bool {
-        guard mimeType == "image/webp", isSticker, !isAnimated, !isVideo, !isVoice, !isMusic else {
-            return isStaticSticker
-        }
-        return elapsedSize <= 512 * 1024
-    }
-}
-
 extension TextViewInteractions {
     func connect<Row: HostedRowItem>(_ row: Row, menu: @escaping (Row, LinkType?) -> Signal<[ContextMenuItem], NoError>, open: @escaping (Row, Any) -> Void) {
         menuItems = { [weak row] type in row.map { menu($0, type) } ?? .single([]) }

@@ -278,7 +278,7 @@ final class StoryArguments {
         session.analyticsRecordingJourney = journey
         if let video = session as? ChatRecordingVideoState {
             let send = recordingSender(analyticsContext)
-            recordingPreview = VideoRecorderModal.present(context, video, { send($0, nil) }, send, { [weak interaction] in interaction?.resetRecording() })
+            recordingPreview = VideoRecorderModal.present(context, video, { media, request in _ = media.start(next: { send($0, request) }) }, { [weak interaction] in interaction?.resetRecording() })
             guard recordingPreview != nil else { return nil }
         } else {
             recordingPreview = nil
@@ -1444,7 +1444,7 @@ public enum StoryViewerLoomLibrary {
                     let range = NSRange(string: input.inputText, range: stringRange)
                     if !input.isAnimatedEmoji(at: range) {
                         let query = String(input.inputText[stringRange])
-                        let signal = InputSwapSuggestionsPanelItems(query, peerId: chatSession.peerId, context: context)
+                        let signal = InputSwapSuggestionsPanelItems(query, peerId: chatSession.peerId, context: context, installedEmoji: context.engine.loomReadInstalledEmoji(exactly:))
                         |> deliverOnMainQueue
                         inputSwapDisposable.set(signal.start(next: { [weak self] files in
                             if let self {
@@ -2153,7 +2153,7 @@ public enum StoryViewerLoomLibrary {
             let presentation = analyticsContext.beginPresentation()
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
-            guard checkSendRateAndPermission(slice: slice, rights: sendingRights(for: file), onSlowMode: { stickerRequest?.fail(.slowMode) }, onRestricted: { stickerRequest?.fail(.chatPermission) }) else { return }
+            guard checkSendRateAndPermission(slice: slice, rights: sendingRights(for: .file(file)), onSlowMode: { stickerRequest?.fail(.slowMode) }, onRestricted: { stickerRequest?.fail(.chatPermission) }) else { return }
             guard slice?.peer.id == peerId else { stickerRequest?.end(); return }
             let context = self.context
             sendStoryReply(peerId: peerId, analyticsContext: analyticsContext, tooltip: .media([.file(file)]),
@@ -2206,7 +2206,7 @@ public enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
             guard !medias.isEmpty else { submission?.discard(); return }
-            guard checkSendRateAndPermission(slice: slice, rights: medias.flatMap { sendingRights(for: $0._asMedia()) }, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
+            guard checkSendRateAndPermission(slice: slice, rights: medias.flatMap { sendingRights(for: $0) }, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
             guard slice?.peer.id == peerId else { submission?.discard(); return }
             setLocked(true)
             let resultGroup = submission?.group(part: part, count: 1)

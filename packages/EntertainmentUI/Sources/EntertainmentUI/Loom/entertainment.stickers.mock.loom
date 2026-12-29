@@ -144,3 +144,7 @@ scenario "addFails" {
     height(520)
     library("stickers.installSet", ["error": "pack"])
 }
+
+scenario "installLater" {
+    library("stickers.installSet", ["value": "a", "delayMs": 50])
+}

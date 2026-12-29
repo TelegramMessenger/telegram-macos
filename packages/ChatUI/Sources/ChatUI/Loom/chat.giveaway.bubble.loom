@@ -1,6 +1,8 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+import counts from "telegram:counts"
+
 state plan = nil
 state measurement = nil
 state chips = []
@@ -10,8 +12,9 @@ func sticker(months, stars) = stars != nil
     ? stars <= 1000 ? "premium_gift_3" : stars < 2500 ? "premium_gift_6" : "premium_gift_12"
     : months == 12 ? "premium_gift_12" : months == 6 ? "premium_gift_6" : "premium_gift_3"
 
-func badgeText(stars, quantity) = stars == nil ? "X" + str(quantity) : str(stars)
-func starText(stars) = l10nPlural("Chat.Giveaway.Message.Stars", stars)
+func badgeText(stars, quantity) = stars == nil ? "X" + formatNumber(quantity) : formatNumber(stars)
+func groupedPlural(key, n) = counts.grouped(l10nPlural(key, n), n)
+func starText(stars) = groupedPlural("Chat.Giveaway.Message.Stars", stars)
 
 func countryText(names) {
     let size = count(names)
@@ -22,13 +25,13 @@ func countryText(names) {
 }
 
 func livePrize(a) = a.stars == nil
-    ? l10nPlural("Chat.Giveaway.Message.Subscriptions", a.quantity) + "\n" + l10nPlural("Chat.Giveaway.Message.Months", a.months)
-    : l10n("Chat.Giveaway.Message.Stars.PrizeText", starText(a.stars), l10nPlural("Chat.Giveaway.Message.StarWinners", a.quantity))
+    ? groupedPlural("Chat.Giveaway.Message.Subscriptions", a.quantity) + "\n" + l10nPlural("Chat.Giveaway.Message.Months", a.months)
+    : l10n("Chat.Giveaway.Message.Stars.PrizeText", starText(a.stars), groupedPlural("Chat.Giveaway.Message.StarWinners", a.quantity))
 
 func results(a) = [
     "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
     "header": l10nPlural("Chat.Giveaway.Message.WinnersSelectedTitle", a.quantity),
-    "prize": l10nPlural("Chat.Giveaway.Message.WinnersSelectedText", a.quantity),
+    "prize": groupedPlural("Chat.Giveaway.Message.WinnersSelectedText", a.quantity),
     "winner": a.stars == nil ? l10nPlural("Chat.Giveaway.Message.WinnersInfo", a.quantity)
         : l10nPlural("Chat.Giveaway.Message.WinnersInfo.Star", a.quantity, starText(a.stars)),
     "with": l10n("Giveaway.with")
@@ -38,7 +41,7 @@ func active(a) = [
     "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
     "header": l10n("Chat.Giveaway.Message.PrizeTitle"),
     "prize": livePrize(a),
-    "description": a.description == nil ? nil : "**" + str(a.quantity) + "** " + a.description,
+    "description": a.description == nil ? nil : "**" + formatNumber(a.quantity) + "** " + a.description,
     "participants": a.newSubscribers ? l10n("Chat.Giveaway.Message.ParticipantsNew") : l10n("Chat.Giveaway.Message.Participants"),
     "country": countryText(a.countries), "with": l10n("Giveaway.with"),
     "winner": l10n("Chat.Giveaway.Message.DateTitle")

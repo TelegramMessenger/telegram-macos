@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import ChatHistoryModel
@@ -12,7 +11,7 @@ import ColorPalette
 @testable import ChatUI
 
 final class ChatSourceHeaderHarnessTests: ChatUITestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private var presentation: TelegramPresentationTheme!
 
     override func setUp() {
@@ -22,32 +21,32 @@ final class ChatSourceHeaderHarnessTests: ChatUITestCase {
     }
 
     private func user(_ id: Int64, _ title: String) -> TelegramUser {
-        makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), firstName: title)
+        makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), firstName: title)
     }
 
     private func channel(_ id: Int64, forum: Bool) -> TelegramChannel {
-        makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), title: forum ? "Forum" : "Direct", info: .group(.init(flags: [])), flags: forum ? [.isForum] : [.isMonoforum], adminRights: .init(rights: [.canManageDirect]))
+        makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), title: forum ? "Forum" : "Direct", info: .group(.init(flags: [])), flags: forum ? [.isForum] : [.isMonoforum], adminRights: .init(rights: [.canManageDirect]))
     }
 
-    private func fixture(chat: Peer, topicInfo: Bool = false, album: Bool = false, sameSender: Bool = false) -> [MessageHistoryEntry] {
+    private func fixture(chat: EngineRawPeer, topicInfo: Bool = false, album: Bool = false, sameSender: Bool = false) -> [EngineRawMessageHistoryEntry] {
         let authors = [user(501, "Mike"), user(502, "Widget Bot")]
         return (album ? [0, 0, 1, 1] : [0, 1, 0]).enumerated().map { index, source in
             let author = authors[source]
-            var peers: [PeerId: Peer] = [chat.id: chat]
+            var peers: [EnginePeer.Id: EngineRawPeer] = [chat.id: chat]
             if !topicInfo { authors.forEach { peers[$0.id] = $0 } }
-            let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(index + 1)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-            let msg = Message(stableId: UInt32(index + 1), stableVersion: 0, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), globallyUniqueId: nil, groupingKey: album ? Int64(source + 1) : nil, groupInfo: album ? MessageGroupInfo(stableId: UInt32(source + 1)) : nil, threadId: author.id.toInt64(), timestamp: 1_793_673_600 + Int32(index), flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: sameSender ? nil : .init(author: author, source: author, sourceMessageId: MessageId(peerId: author.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 20)), date: 1_793_673_500, authorSignature: nil, psaType: nil, flags: []), author: sameSender ? authors[0] : author, text: "Source \(index + 1)", attributes: [], media: album ? [image] : [], peers: SimpleDictionary(peers), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topicInfo ? .init(title: source == 0 ? "Topic A" : "Topic B", icon: nil, iconColor: 0, isClosed: false) : nil, associatedStories: [:])
-            return MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+            let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(index + 1)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let msg = EngineRawMessage(stableId: UInt32(index + 1), stableVersion: 0, id: EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), globallyUniqueId: nil, groupingKey: album ? Int64(source + 1) : nil, groupInfo: album ? EngineMessage.GroupInfo(stableId: UInt32(source + 1)) : nil, threadId: author.id.toInt64(), timestamp: 1_793_673_600 + Int32(index), flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: sameSender ? nil : .init(author: author, source: author, sourceMessageId: EngineMessage.Id(peerId: author.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 20)), date: 1_793_673_500, authorSignature: nil, psaType: nil, flags: []), author: sameSender ? authors[0] : author, text: "Source \(index + 1)", attributes: [], media: album ? [image] : [], peers: EngineSimpleDictionary(peers), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topicInfo ? .init(title: source == 0 ? "Topic A" : "Topic B", icon: nil, iconColor: 0, isClosed: false) : nil, associatedStories: [:])
+            return EngineRawMessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
         }
     }
 
-    private func history(_ input: [MessageHistoryEntry], location: ChatLocation?, state: MonoforumUIState? = .sidebar, album: Bool = false) -> [ChatHistoryEntry] {
+    private func history(_ input: [EngineRawMessageHistoryEntry], location: ChatLocation?, state: MonoforumUIState? = .sidebar, album: Bool = false) -> [ChatHistoryEntry] {
         messageEntries(input, location: location, dayGrouping: true, renderType: .bubble, groupingPhotos: album, chatTheme: presentation, monoforumState: state, accountPeerId: accountId)
     }
 
     private func sepCount(_ entries: [ChatHistoryEntry]) -> Int { entries.filter { if case .topicSeparator = $0 { return true }; return false }.count }
 
-    private func assertPreserved(_ input: [MessageHistoryEntry], _ output: [ChatHistoryEntry]) {
+    private func assertPreserved(_ input: [EngineRawMessageHistoryEntry], _ output: [ChatHistoryEntry]) {
         let msgs = output.flatMap(\.messages).sorted { $0.id.id < $1.id.id }
         XCTAssertEqual(msgs.count, input.count)
         for (o, r) in zip(input.map(\.message), msgs) {

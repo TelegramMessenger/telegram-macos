@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Runs the Swift speech routing of loom beside the crate on the same inputs and compares the answers."""
+"""Compare the original Swift speech routing with the Rust crate on the same inputs."""
 import argparse
-import json
-import math
 import random
-import shutil
 import struct
 import subprocess
 import sys
@@ -13,7 +10,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SOURCES = ROOT / "packages/OnDeviceSpeech/Sources/SpeechRoutingCore"
+REVISION = "a12b576316b31f77e4b8670e3c0385fdd161de5f"
+SOURCES = "packages/OnDeviceSpeech/Sources/SpeechRoutingCore"
 
 DRIVER = r'''
 import Foundation
@@ -224,36 +222,32 @@ def case(rng, scripts):
 
 
 def swift_program(work):
-    library = ROOT / "rust/app/build"
-    if not library.is_dir():
-        sys.exit("Build TelegramRust first with rust/app/build.sh from the repository root.")
-    package = work / "swift"
-    sources = package / "Sources/reference"
+    sources = work / "swift"
     sources.mkdir(parents=True, exist_ok=True)
-    for name in ("SpeechRouting.swift", "SpeechModelPolicy.swift"):
-        shutil.copyfile(SOURCES / name, sources / name)
-    (sources / "main.swift").write_text(DRIVER, encoding="utf-8")
-    rust = json.dumps((ROOT / "packages/TelegramRust").as_posix(), ensure_ascii=False)
-    (package / "Package.swift").write_text(f"""// swift-tools-version:5.9
-import PackageDescription
-let package = Package(name: "Reference", platforms: [.macOS(.v13)], dependencies: [
-    .package(name: "TelegramRust", path: {rust})
-], targets: [
-    .executableTarget(name: "reference", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")])
-])
-""", encoding="utf-8")
-    command = ["swift", "build", "-c", "release"]
-    if sys.platform == "darwin":
-        command += ["-Xlinker", "-rpath", "-Xlinker", str(library)]
-    subprocess.run(command, cwd=package, check=True)
-    directory = subprocess.check_output(command + ["--show-bin-path"], cwd=package, text=True).strip()
-    return Path(directory) / ("reference.exe" if sys.platform == "win32" else "reference")
+    files = [sources / name for name in ("SpeechRouting.swift", "SpeechModelPolicy.swift")]
+    for path in files:
+        try:
+            data = subprocess.check_output(["git", "show", f"{REVISION}:{SOURCES}/{path.name}"], cwd=ROOT)
+        except subprocess.CalledProcessError:
+            sys.exit(f"The Swift reference needs Git history through {REVISION}")
+        path.write_bytes(data)
+    main = sources / "main.swift"
+    main.write_text(DRIVER, encoding="utf-8")
+    program = sources / ("reference.exe" if sys.platform == "win32" else "reference")
+    subprocess.run(["swiftc", "-O", "-package-name", "Reference", "-module-cache-path", work / "modules",
+                    *files, main, "-o", program], check=True)
+    return program
 
 
 def answers(program, lines):
     run = subprocess.run([program], input="".join(line + "\n" for line in lines), capture_output=True,
                          text=True, check=True, timeout=600)
-    return run.stdout.splitlines()
+    replies = run.stdout.splitlines()
+    if len(replies) != len(lines):
+        sys.exit(f"{program.name}: expected {len(lines)} answers, received {len(replies)}")
+    if not run.stdout.endswith("\n"):
+        sys.exit(f"{program.name}: incomplete last answer")
+    return replies
 
 
 def main():
@@ -262,10 +256,12 @@ def main():
     parser.add_argument("--seed", type=int, default=4493)
     parser.add_argument("--work", type=Path)
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     work = args.work or Path(tempfile.mkdtemp())
     work.mkdir(parents=True, exist_ok=True)
     target = work / "target"
-    subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", HERE / "Cargo.toml",
+    subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "--manifest-path", HERE / "Cargo.toml",
                     "--target-dir", target, "--example", "compare"], check=True)
     swift = swift_program(work)
     names = LANGUAGES[:9] + ["yue", "fil"]
@@ -276,9 +272,9 @@ def main():
         cases = [case(rng, scripts) for _ in range(min(5000, args.count - start))]
         rust = answers(target / "release/examples/compare", cases)
         expected = answers(swift, cases)
-        if len(rust) != len(cases) or len(expected) != len(cases):
-            sys.exit("answer count differs")
         for line, reply, wanted in zip(cases, rust, expected):
+            if not reply or not wanted:
+                sys.exit(f"empty answer for {line[:2000]}")
             if reply != wanted:
                 sys.exit(f"mismatch\ncase {line[:2000]}\nrust  {reply[:600]}\nswift {wanted[:600]}")
         total += len(cases)

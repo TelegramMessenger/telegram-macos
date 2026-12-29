@@ -45,7 +45,7 @@ public enum AnalyticsEventName: String {
     case shortcutUse = "shortcut.use"
 }
 
-public enum AnalyticsScreen: String, AnalyticsValue {
+public enum AnalyticsScreen: String, CaseIterable, AnalyticsValue {
     case affiliateLink = "affiliate.link"
     case affiliateProgram = "affiliate.program"
     case affiliatePrograms = "affiliate.programs"
@@ -481,14 +481,14 @@ public enum AnalyticsScreen: String, AnalyticsValue {
     case walletUnstake = "wallet.unstake"
 }
 
-public enum AnalyticsMenu: String, AnalyticsValue {
+public enum AnalyticsMenu: String, CaseIterable, AnalyticsValue {
     case chatListItem = "chat_list.item"
     case chatMessage = "chat.message"
     case chatHeader = "chat.header"
     case peerInfoMore = "peer_info.more"
 }
 
-public enum AnalyticsSetting: String, AnalyticsValue {
+public enum AnalyticsSetting: String, CaseIterable, AnalyticsValue {
     case notificationsPrivateChats = "notifications.private_chats"
     case notificationsGroups = "notifications.groups"
     case notificationsChannels = "notifications.channels"
@@ -508,7 +508,7 @@ public enum AnalyticsSetting: String, AnalyticsValue {
     case chatSendWith = "chat.send_with"
 }
 
-public enum AnalyticsFlowOutcome: String {
+public enum AnalyticsFlowOutcome: String, CaseIterable {
     case success = "success"
     case cancelled = "cancelled"
     case abandoned = "abandoned"
@@ -517,7 +517,7 @@ public enum AnalyticsFlowOutcome: String {
 }
 
 public enum AnalyticsValues {
-    public enum Via: String, AnalyticsValue {
+    public enum Via: String, CaseIterable, AnalyticsValue {
         case click = "click"
         case tap = "tap"
         case rightClick = "right_click"
@@ -527,7 +527,7 @@ public enum AnalyticsValues {
         case dragDrop = "drag_drop"
         case other = "other"
     }
-    public enum PeerType: String, AnalyticsValue {
+    public enum PeerType: String, CaseIterable, AnalyticsValue {
         case user = "user"
         case bot = "bot"
         case group = "group"
@@ -536,14 +536,14 @@ public enum AnalyticsValues {
         case savedMessages = "saved_messages"
         case secretChat = "secret_chat"
     }
-    public enum Count: String, AnalyticsValue {
+    public enum Count: String, CaseIterable, AnalyticsValue {
         case _1 = "1"
         case _2_5 = "2_5"
         case _6_20 = "6_20"
         case _21_100 = "21_100"
         case _101_plus = "101_plus"
     }
-    public enum MessageKind: String, AnalyticsValue {
+    public enum MessageKind: String, CaseIterable, AnalyticsValue {
         case text = "text"
         case photo = "photo"
         case video = "video"
@@ -561,21 +561,21 @@ public enum AnalyticsValues {
         case contact = "contact"
         case dice = "dice"
     }
-    public enum CallDuration: String, AnalyticsValue {
+    public enum CallDuration: String, CaseIterable, AnalyticsValue {
         case under10s = "under_10s"
         case _10s_1m = "10s_1m"
         case _1m_5m = "1m_5m"
         case _5m_30m = "5m_30m"
         case _30m_plus = "30m_plus"
     }
-    public enum Platform: String, AnalyticsValue {
+    public enum Platform: String, CaseIterable, AnalyticsValue {
         case macos = "macos"
         case ios = "ios"
         case android = "android"
         case tdesktop = "tdesktop"
         case web = "web"
     }
-    public enum Layout: String, AnalyticsValue {
+    public enum Layout: String, CaseIterable, AnalyticsValue {
         case compact = "compact"
         case regular = "regular"
         case wide = "wide"
@@ -583,7 +583,7 @@ public enum AnalyticsValues {
 }
 
 public enum AnalyticsMenuItems {
-    public enum ChatListItem: String, AnalyticsValue {
+    public enum ChatListItem: String, CaseIterable, AnalyticsValue {
         case pin = "pin"
         case unpin = "unpin"
         case mute = "mute"
@@ -596,7 +596,7 @@ public enum AnalyticsMenuItems {
         case clearHistory = "clear_history"
         case delete = "delete"
     }
-    public enum ChatMessage: String, AnalyticsValue {
+    public enum ChatMessage: String, CaseIterable, AnalyticsValue {
         case reply = "reply"
         case forward = "forward"
         case copy = "copy"
@@ -612,7 +612,7 @@ public enum AnalyticsMenuItems {
         case react = "react"
         case readBy = "read_by"
     }
-    public enum ChatHeader: String, AnalyticsValue {
+    public enum ChatHeader: String, CaseIterable, AnalyticsValue {
         case search = "search"
         case mute = "mute"
         case unmute = "unmute"
@@ -624,7 +624,7 @@ public enum AnalyticsMenuItems {
         case addToFolder = "add_to_folder"
         case peerInfo = "peer_info"
     }
-    public enum PeerInfoMore: String, AnalyticsValue {
+    public enum PeerInfoMore: String, CaseIterable, AnalyticsValue {
         case share = "share"
         case block = "block"
         case unblock = "unblock"
@@ -646,7 +646,7 @@ public protocol AnalyticsFlowSpec {
 public enum AnalyticsFlows {
     public enum ChatMediaEdit: AnalyticsFlowSpec {
         public static let id = "chat.media_edit"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case paste = "paste"
             case drop = "drop"
             case openPicker = "open_picker"
@@ -673,30 +673,30 @@ public enum AnalyticsFlows {
             case scheduled = "scheduled"
             case lastBlocker = "last_blocker"
         }
-        public enum EntryPoint: String, AnalyticsValue {
+        public enum EntryPoint: String, CaseIterable, AnalyticsValue {
             case clipboard = "clipboard"
             case dropTarget = "drop_target"
             case replacementPicker = "replacement_picker"
             case attachment = "attachment"
             case photoEditor = "photo_editor"
         }
-        public enum MediaMode: String, AnalyticsValue {
+        public enum MediaMode: String, CaseIterable, AnalyticsValue {
             case media = "media"
             case file = "file"
         }
-        public enum ReplacementCount: String, AnalyticsValue {
+        public enum ReplacementCount: String, CaseIterable, AnalyticsValue {
             case _0 = "0"
             case _1 = "1"
             case _2_3 = "2_3"
             case _4_plus = "4_plus"
         }
-        public enum RetryCount: String, AnalyticsValue {
+        public enum RetryCount: String, CaseIterable, AnalyticsValue {
             case _0 = "0"
             case _1 = "1"
             case _2_3 = "2_3"
             case _4_plus = "4_plus"
         }
-        public enum LastBlocker: String, AnalyticsValue {
+        public enum LastBlocker: String, CaseIterable, AnalyticsValue {
             case preparation = "preparation"
             case captionLimit = "caption_limit"
             case permission = "permission"
@@ -708,7 +708,7 @@ public enum AnalyticsFlows {
     }
     public enum ChatShare: AnalyticsFlowSpec {
         public static let id = "chat.share"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case request = "request"
             case sourceReady = "source_ready"
             case sourceUnavailable = "source_unavailable"
@@ -732,7 +732,7 @@ public enum AnalyticsFlows {
             case lastBlocker = "last_blocker"
             case result = "result"
         }
-        public enum EntryPoint: String, AnalyticsValue {
+        public enum EntryPoint: String, CaseIterable, AnalyticsValue {
             case messageAction = "message_action"
             case albumAction = "album_action"
             case profileContact = "profile_contact"
@@ -740,14 +740,14 @@ public enum AnalyticsFlows {
             case galleryGroup = "gallery_group"
         }
         public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
-        public enum LastBlocker: String, AnalyticsValue {
+        public enum LastBlocker: String, CaseIterable, AnalyticsValue {
             case premiumRequired = "premium_required"
             case slowModeWait = "slow_mode_wait"
             case slowModeComment = "slow_mode_comment"
             case pendingMessages = "pending_messages"
             case insufficientBalance = "insufficient_balance"
         }
-        public enum Result: String, AnalyticsValue {
+        public enum Result: String, CaseIterable, AnalyticsValue {
             case accepted = "accepted"
             case partiallyAccepted = "partially_accepted"
             case rejected = "rejected"
@@ -757,7 +757,7 @@ public enum AnalyticsFlows {
     }
     public enum ChatForwardPicker: AnalyticsFlowSpec {
         public static let id = "chat.forward_picker"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case lookupSource = "lookup_source"
             case sourceReady = "source_ready"
             case openPicker = "open_picker"
@@ -790,23 +790,23 @@ public enum AnalyticsFlows {
             case lastBlocker = "last_blocker"
             case result = "result"
         }
-        public enum EntryPoint: String, AnalyticsValue {
+        public enum EntryPoint: String, CaseIterable, AnalyticsValue {
             case messageSelection = "message_selection"
             case messageMenu = "message_menu"
             case moreMenu = "more_menu"
             case replacementMenu = "replacement_menu"
             case rowAction = "row_action"
         }
-        public enum Destination: String, AnalyticsValue {
+        public enum Destination: String, CaseIterable, AnalyticsValue {
             case chat = "chat"
             case topic = "topic"
         }
-        public enum SourceCoverage: String, AnalyticsValue {
+        public enum SourceCoverage: String, CaseIterable, AnalyticsValue {
             case complete = "complete"
             case partial = "partial"
             case unexpected = "unexpected"
         }
-        public enum Activation: String, AnalyticsValue {
+        public enum Activation: String, CaseIterable, AnalyticsValue {
             case rowAction = "row_action"
             case returnKey = "return_key"
             case numberShortcut = "number_shortcut"
@@ -815,12 +815,12 @@ public enum AnalyticsFlows {
             case sendMenu = "send_menu"
         }
         public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
-        public enum LastBlocker: String, AnalyticsValue {
+        public enum LastBlocker: String, CaseIterable, AnalyticsValue {
             case premiumRequired = "premium_required"
             case pollRestriction = "poll_restriction"
             case operationFailed = "operation_failed"
         }
-        public enum Result: String, AnalyticsValue {
+        public enum Result: String, CaseIterable, AnalyticsValue {
             case draftPrepared = "draft_prepared"
             case destinationReady = "destination_ready"
             case accepted = "accepted"
@@ -833,7 +833,7 @@ public enum AnalyticsFlows {
     }
     public enum ChatQuickForward: AnalyticsFlowSpec {
         public static let id = "chat.quick_forward"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case request = "request"
             case draftPrepared = "draft_prepared"
             case destinationReady = "destination_ready"
@@ -851,11 +851,11 @@ public enum AnalyticsFlows {
             case entryPoint = "entry_point"
             case result = "result"
         }
-        public enum EntryPoint: String, AnalyticsValue {
+        public enum EntryPoint: String, CaseIterable, AnalyticsValue {
             case directTarget = "direct_target"
             case topicTarget = "topic_target"
         }
-        public enum Result: String, AnalyticsValue {
+        public enum Result: String, CaseIterable, AnalyticsValue {
             case draftPrepared = "draft_prepared"
             case destinationReady = "destination_ready"
             case accepted = "accepted"
@@ -871,7 +871,7 @@ public enum AnalyticsFlows {
     }
     public enum PeerInfoShareOwnContact: AnalyticsFlowSpec {
         public static let id = "peer_info.share_own_contact"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case request = "request"
             case targetReady = "target_ready"
             case targetUnavailable = "target_unavailable"
@@ -888,7 +888,7 @@ public enum AnalyticsFlows {
         public enum Param: String {
             case result = "result"
         }
-        public enum Result: String, AnalyticsValue {
+        public enum Result: String, CaseIterable, AnalyticsValue {
             case targetUnavailable = "target_unavailable"
             case sourceUnavailable = "source_unavailable"
             case accepted = "accepted"
@@ -898,7 +898,7 @@ public enum AnalyticsFlows {
     }
     public enum BotPreparedShare: AnalyticsFlowSpec {
         public static let id = "bot.prepared_share"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case request = "request"
             case metadataReady = "metadata_ready"
             case openPreview = "open_preview"
@@ -916,10 +916,10 @@ public enum AnalyticsFlows {
             case entryPoint = "entry_point"
             case result = "result"
         }
-        public enum EntryPoint: String, AnalyticsValue {
+        public enum EntryPoint: String, CaseIterable, AnalyticsValue {
             case miniAppRequest = "mini_app_request"
         }
-        public enum Result: String, AnalyticsValue {
+        public enum Result: String, CaseIterable, AnalyticsValue {
             case accepted = "accepted"
             case partiallyAccepted = "partially_accepted"
             case rejected = "rejected"
@@ -930,7 +930,7 @@ public enum AnalyticsFlows {
     }
     public enum StickersEdit: AnalyticsFlowSpec {
         public static let id = "stickers.edit"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case attempt = "attempt"
             case openImagePicker = "open_image_picker"
             case imageSelected = "image_selected"
@@ -965,14 +965,14 @@ public enum AnalyticsFlows {
             case silent = "silent"
             case lastBlocker = "last_blocker"
         }
-        public enum EntryPoint: String, AnalyticsValue {
+        public enum EntryPoint: String, CaseIterable, AnalyticsValue {
             case composerCreate = "composer_create"
             case packAddImage = "pack_add_image"
             case packAddExisting = "pack_add_existing"
             case packReplace = "pack_replace"
             case packRename = "pack_rename"
         }
-        public enum Destination: String, AnalyticsValue {
+        public enum Destination: String, CaseIterable, AnalyticsValue {
             case send = "send"
             case favorites = "favorites"
             case newPack = "new_pack"
@@ -980,12 +980,12 @@ public enum AnalyticsFlows {
             case replacement = "replacement"
             case rename = "rename"
         }
-        public enum ImageMode: String, AnalyticsValue {
+        public enum ImageMode: String, CaseIterable, AnalyticsValue {
             case cutout = "cutout"
             case wholeImage = "whole_image"
         }
         public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
-        public enum LastBlocker: String, AnalyticsValue {
+        public enum LastBlocker: String, CaseIterable, AnalyticsValue {
             case imageUnreadable = "image_unreadable"
             case preparation = "preparation"
             case emptyName = "empty_name"
@@ -1000,7 +1000,7 @@ public enum AnalyticsFlows {
     }
     public enum ChatRecording: AnalyticsFlowSpec {
         public static let id = "chat.recording"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case attempt = "attempt"
             case permissionGranted = "permission_granted"
             case permissionDenied = "permission_denied"
@@ -1037,33 +1037,33 @@ public enum AnalyticsFlows {
             case lastBlocker = "last_blocker"
             case result = "result"
         }
-        public enum RecordingKind: String, AnalyticsValue {
+        public enum RecordingKind: String, CaseIterable, AnalyticsValue {
             case voice = "voice"
             case video = "video"
         }
-        public enum Surface: String, AnalyticsValue {
+        public enum Surface: String, CaseIterable, AnalyticsValue {
             case chat = "chat"
             case storyReply = "story_reply"
         }
-        public enum InitialMode: String, AnalyticsValue {
+        public enum InitialMode: String, CaseIterable, AnalyticsValue {
             case hold = "hold"
             case locked = "locked"
         }
-        public enum SubmitVia: String, AnalyticsValue {
+        public enum SubmitVia: String, CaseIterable, AnalyticsValue {
             case release = "release"
             case sendControl = "send_control"
             case keyboard = "keyboard"
             case durationLimit = "duration_limit"
             case unknown = "unknown"
         }
-        public enum LastBlocker: String, AnalyticsValue {
+        public enum LastBlocker: String, CaseIterable, AnalyticsValue {
             case permission = "permission"
             case chatPermission = "chat_permission"
             case slowMode = "slow_mode"
             case preparation = "preparation"
             case enqueueRejected = "enqueue_rejected"
         }
-        public enum Result: String, AnalyticsValue {
+        public enum Result: String, CaseIterable, AnalyticsValue {
             case mediaAccepted = "media_accepted"
             case textAccepted = "text_accepted"
             case textPartiallyAccepted = "text_partially_accepted"
@@ -1073,7 +1073,7 @@ public enum AnalyticsFlows {
     }
     public enum ChatMediaCompose: AnalyticsFlowSpec {
         public static let id = "chat.media_compose"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case acquire = "acquire"
             case acquired = "acquired"
             case prepare = "prepare"
@@ -1128,7 +1128,7 @@ public enum AnalyticsFlows {
             case retryCount = "retry_count"
             case submissionResult = "submission_result"
         }
-        public enum EntryPoint: String, AnalyticsValue {
+        public enum EntryPoint: String, CaseIterable, AnalyticsValue {
             case attachFile = "attach_file"
             case attachPhotoVideo = "attach_photo_video"
             case imagePicker = "image_picker"
@@ -1136,13 +1136,13 @@ public enum AnalyticsFlows {
             case dropTarget = "drop_target"
             case unknown = "unknown"
         }
-        public enum MediaMode: String, AnalyticsValue {
+        public enum MediaMode: String, CaseIterable, AnalyticsValue {
             case media = "media"
             case file = "file"
             case archive = "archive"
             case mixed = "mixed"
         }
-        public enum AttachmentCount: String, AnalyticsValue {
+        public enum AttachmentCount: String, CaseIterable, AnalyticsValue {
             case _0 = "0"
             case _1 = "1"
             case _2_5 = "2_5"
@@ -1150,7 +1150,7 @@ public enum AnalyticsFlows {
             case _21_100 = "21_100"
             case _101_plus = "101_plus"
         }
-        public enum SubmitVia: String, AnalyticsValue {
+        public enum SubmitVia: String, CaseIterable, AnalyticsValue {
             case sendControl = "send_control"
             case enter = "enter"
             case cmdEnter = "cmd_enter"
@@ -1158,7 +1158,7 @@ public enum AnalyticsFlows {
             case direct = "direct"
             case unknown = "unknown"
         }
-        public enum LastBlocker: String, AnalyticsValue {
+        public enum LastBlocker: String, CaseIterable, AnalyticsValue {
             case emptySelection = "empty_selection"
             case sizeLimit = "size_limit"
             case unsupportedFormat = "unsupported_format"
@@ -1171,7 +1171,7 @@ public enum AnalyticsFlows {
             case enqueueRejected = "enqueue_rejected"
         }
         public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
-        public enum SubmissionResult: String, AnalyticsValue {
+        public enum SubmissionResult: String, CaseIterable, AnalyticsValue {
             case accepted = "accepted"
             case partiallyAccepted = "partially_accepted"
             case rejected = "rejected"
@@ -1179,7 +1179,7 @@ public enum AnalyticsFlows {
     }
     public enum PeerInfoManage: AnalyticsFlowSpec {
         public static let id = "peer_info.manage"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case changePhoto = "change_photo"
             case removePhoto = "remove_photo"
             case changeTitle = "change_title"
@@ -1207,7 +1207,7 @@ public enum AnalyticsFlows {
     }
     public enum PeerInfoVisibility: AnalyticsFlowSpec {
         public static let id = "peer_info.visibility"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case selectPublic = "select_public"
             case selectPrivate = "select_private"
             case editUsername = "edit_username"
@@ -1237,22 +1237,22 @@ public enum AnalyticsFlows {
             case initial = "initial"
             case result = "result"
         }
-        public enum Entry: String, AnalyticsValue {
+        public enum Entry: String, CaseIterable, AnalyticsValue {
             case create = "create"
             case edit = "edit"
         }
-        public enum Initial: String, AnalyticsValue {
+        public enum Initial: String, CaseIterable, AnalyticsValue {
             case `public` = "public"
             case `private` = "private"
         }
-        public enum Result: String, AnalyticsValue {
+        public enum Result: String, CaseIterable, AnalyticsValue {
             case `public` = "public"
             case `private` = "private"
         }
     }
     public enum CreateGroup: AnalyticsFlowSpec {
         public static let id = "create.group"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case addMember = "add_member"
             case removeMember = "remove_member"
             case searchMembers = "search_members"
@@ -1266,7 +1266,7 @@ public enum AnalyticsFlows {
     }
     public enum SettingsPrivacyRule: AnalyticsFlowSpec {
         public static let id = "settings.privacy.rule"
-        public enum Step: String {
+        public enum Step: String, CaseIterable {
             case selectEverybody = "select_everybody"
             case selectContacts = "select_contacts"
             case selectNobody = "select_nobody"
@@ -1278,7 +1278,7 @@ public enum AnalyticsFlows {
         public enum Param: String {
             case rule = "rule"
         }
-        public enum Rule: String, AnalyticsValue {
+        public enum Rule: String, CaseIterable, AnalyticsValue {
             case lastSeen = "last_seen"
             case phoneNumber = "phone_number"
             case profilePhoto = "profile_photo"
@@ -1384,19 +1384,19 @@ extension AnalyticsFlow where Spec == AnalyticsFlows.SettingsPrivacyRule {
 }
 
 public enum AnalyticsSettingValues {
-    public enum NotificationsPrivateChats: String, AnalyticsValue {
+    public enum NotificationsPrivateChats: String, CaseIterable, AnalyticsValue {
         case enabled = "enabled"
         case disabled = "disabled"
     }
     public typealias NotificationsGroups = AnalyticsSettingValues.NotificationsPrivateChats
     public typealias NotificationsChannels = AnalyticsSettingValues.NotificationsPrivateChats
     public typealias NotificationsSound = AnalyticsSettingValues.NotificationsPrivateChats
-    public enum AppearanceThemeMode: String, AnalyticsValue {
+    public enum AppearanceThemeMode: String, CaseIterable, AnalyticsValue {
         case light = "light"
         case dark = "dark"
         case system = "system"
     }
-    public enum PrivacyLastSeen: String, AnalyticsValue {
+    public enum PrivacyLastSeen: String, CaseIterable, AnalyticsValue {
         case everybody = "everybody"
         case contacts = "contacts"
         case nobody = "nobody"
@@ -1411,7 +1411,7 @@ public enum AnalyticsSettingValues {
     public typealias PrivacyTwoStep = AnalyticsSettingValues.NotificationsPrivateChats
     public typealias DataAutoplayGifs = AnalyticsSettingValues.NotificationsPrivateChats
     public typealias DataAutoplayVideos = AnalyticsSettingValues.NotificationsPrivateChats
-    public enum ChatSendWith: String, AnalyticsValue {
+    public enum ChatSendWith: String, CaseIterable, AnalyticsValue {
         case enter = "enter"
         case cmdEnter = "cmd_enter"
     }
@@ -1439,35 +1439,21 @@ public struct AnalyticsSettingChange {
     public static func chatSendWith(_ value: AnalyticsSettingValues.ChatSendWith) -> Self { Self(setting: .chatSendWith, value: value.rawValue) }
 }
 
-public enum AnalyticsEventSpec {
-    public static let required: [AnalyticsEventName: Set<String>] = [
-        .screenShow: ["screen"],
-        .screenHide: ["screen"],
-        .menuOpen: ["menu"],
-        .menuSelect: ["menu", "item"],
-        .flowEnd: ["flow", "outcome", "steps", "step_count", "duration_ms"],
-        .chatMessageSend: ["kind"],
-        .chatSavedTagEditSelect: ["entry"],
-        .peerInfoRecommendationSelect: ["kind", "selection"],
-        .settingsChange: ["setting", "value"],
-    ]
-}
-
 public enum AnalyticsEvents {
-    public enum AppLaunchStart: String, AnalyticsValue {
+    public enum AppLaunchStart: String, CaseIterable, AnalyticsValue {
         case cold = "cold"
         case warm = "warm"
     }
-    public enum ChatListFolderSelectFolderKind: String, AnalyticsValue {
+    public enum ChatListFolderSelectFolderKind: String, CaseIterable, AnalyticsValue {
         case allChats = "all_chats"
         case custom = "custom"
     }
-    public enum ChatMessageReactReactionKind: String, AnalyticsValue {
+    public enum ChatMessageReactReactionKind: String, CaseIterable, AnalyticsValue {
         case emoji = "emoji"
         case customEmoji = "custom_emoji"
         case paid = "paid"
     }
-    public enum ChatAttachSelectKind: String, AnalyticsValue {
+    public enum ChatAttachSelectKind: String, CaseIterable, AnalyticsValue {
         case photoVideo = "photo_video"
         case camera = "camera"
         case file = "file"
@@ -1478,7 +1464,7 @@ public enum AnalyticsEvents {
         case gift = "gift"
         case miniApp = "mini_app"
     }
-    public enum SearchResultSelectResultKind: String, AnalyticsValue {
+    public enum SearchResultSelectResultKind: String, CaseIterable, AnalyticsValue {
         case recent = "recent"
         case chat = "chat"
         case message = "message"
@@ -1490,36 +1476,36 @@ public enum AnalyticsEvents {
         case globalPeer = "global_peer"
         case globalPost = "global_post"
     }
-    public enum ChatSavedTagEditSelectEntry: String, AnalyticsValue {
+    public enum ChatSavedTagEditSelectEntry: String, CaseIterable, AnalyticsValue {
         case reactionMenu = "reaction_menu"
         case searchTagMenu = "search_tag_menu"
         case accessibility = "accessibility"
     }
-    public enum PeerInfoRecommendationSelectKind: String, AnalyticsValue {
+    public enum PeerInfoRecommendationSelectKind: String, CaseIterable, AnalyticsValue {
         case channel = "channel"
         case bot = "bot"
     }
-    public enum PeerInfoRecommendationSelectSelection: String, AnalyticsValue {
+    public enum PeerInfoRecommendationSelectSelection: String, CaseIterable, AnalyticsValue {
         case peer = "peer"
         case premium = "premium"
     }
-    public enum StoriesViewOwner: String, AnalyticsValue {
+    public enum StoriesViewOwner: String, CaseIterable, AnalyticsValue {
         case `self` = "self"
         case other = "other"
     }
-    public enum CallEndReason: String, AnalyticsValue {
+    public enum CallEndReason: String, CaseIterable, AnalyticsValue {
         case hangup = "hangup"
         case missed = "missed"
         case busy = "busy"
         case failed = "failed"
         case disconnected = "disconnected"
     }
-    public enum GroupCallJoinKind: String, AnalyticsValue {
+    public enum GroupCallJoinKind: String, CaseIterable, AnalyticsValue {
         case voiceChat = "voice_chat"
         case liveStream = "live_stream"
         case conference = "conference"
     }
-    public enum BotMiniAppOpenEntry: String, AnalyticsValue {
+    public enum BotMiniAppOpenEntry: String, CaseIterable, AnalyticsValue {
         case menuButton = "menu_button"
         case attach = "attach"
         case inlineButton = "inline_button"
@@ -1527,7 +1513,7 @@ public enum AnalyticsEvents {
         case mainApp = "main_app"
         case sideMenu = "side_menu"
     }
-    public enum LinkOpenLinkKind: String, AnalyticsValue {
+    public enum LinkOpenLinkKind: String, CaseIterable, AnalyticsValue {
         case peer = "peer"
         case message = "message"
         case invite = "invite"
@@ -1538,14 +1524,14 @@ public enum AnalyticsEvents {
         case external = "external"
         case other = "other"
     }
-    public enum StarsPurchaseSuccessStars: String, AnalyticsValue {
+    public enum StarsPurchaseSuccessStars: String, CaseIterable, AnalyticsValue {
         case under100 = "under_100"
         case _100_999 = "100_999"
         case _1000_9999 = "1000_9999"
         case _10000_plus = "10000_plus"
         public init(bucketing value: Int) { self = value <= 99 ? .under100 : value <= 999 ? ._100_999 : value <= 9999 ? ._1000_9999 : ._10000_plus }
     }
-    public enum ShortcutUseShortcut: String, AnalyticsValue {
+    public enum ShortcutUseShortcut: String, CaseIterable, AnalyticsValue {
         case globalSearch = "global_search"
         case chatSearch = "chat_search"
         case nextChat = "next_chat"
@@ -1604,139 +1590,84 @@ extension AnalyticsValues.CallDuration {
 }
 
 enum AnalyticsValidationSpec {
-    static let events: [AnalyticsEventName: [String: AnalyticsParameterRule]] = [
-        .appLaunch: ["start": .values(["cold", "warm"]), "duration_ms": .integer],
-        .appForeground: [:],
-        .appBackground: ["duration_ms": .integer],
-        .screenShow: ["screen": .screen, "source": .screen, "peer_type": .values(["user", "bot", "group", "channel", "forum", "saved_messages", "secret_chat"])],
-        .screenHide: ["screen": .screen, "duration_ms": .integer],
-        .menuOpen: ["menu": .menu, "screen": .screen, "via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"])],
-        .menuSelect: ["menu": .menu, "item": .menuItem, "screen": .screen],
-        .flowEnd: ["flow": .flow, "outcome": .outcome, "steps": .steps, "step_count": .integer, "duration_ms": .integer, "source": .screen],
-        .chatListFolderSelect: ["folder_kind": .values(["all_chats", "custom"]), "via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"])],
-        .chatMessageSend: ["kind": .values(["text", "photo", "video", "album", "file", "music", "voice", "video_message", "sticker", "gif", "poll", "checklist", "location", "live_location", "contact", "dice"]), "peer_type": .values(["user", "bot", "group", "channel", "forum", "saved_messages", "secret_chat"]), "has_reply": .boolean, "scheduled": .boolean, "silent": .boolean],
-        .chatMessageForward: ["count": .values(["1", "2_5", "6_20", "21_100", "101_plus"]), "target_count": .values(["1", "2_5", "6_20", "21_100", "101_plus"])],
-        .chatMessageEdit: ["kind": .values(["text", "photo", "video", "album", "file", "music", "voice", "video_message", "sticker", "gif", "poll", "checklist", "location", "live_location", "contact", "dice"])],
-        .chatMessageDelete: ["count": .values(["1", "2_5", "6_20", "21_100", "101_plus"]), "for_everyone": .boolean],
-        .chatMessageReact: ["reaction_kind": .values(["emoji", "custom_emoji", "paid"]), "via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"])],
-        .chatMessageTranslate: [:],
-        .chatAttachOpen: ["peer_type": .values(["user", "bot", "group", "channel", "forum", "saved_messages", "secret_chat"]), "via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"])],
-        .chatAttachSelect: ["kind": .values(["photo_video", "camera", "file", "location", "poll", "checklist", "contact", "gift", "mini_app"])],
-        .chatSearchOpen: ["via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"])],
-        .searchResultSelect: ["result_kind": .values(["recent", "chat", "message", "media", "link", "file", "music", "voice", "global_peer", "global_post"])],
-        .chatSavedTagEditSelect: ["entry": .values(["reaction_menu", "search_tag_menu", "accessibility"])],
-        .peerInfoRecommendationSelect: ["kind": .values(["channel", "bot"]), "selection": .values(["peer", "premium"])],
-        .storiesView: ["owner": .values(["self", "other"]), "peer_type": .values(["user", "bot", "group", "channel", "forum", "saved_messages", "secret_chat"])],
-        .storiesReact: [:],
-        .storiesReply: [:],
-        .callStart: ["video": .boolean],
-        .callAccept: ["video": .boolean],
-        .callDecline: [:],
-        .callEnd: ["duration": .values(["under_10s", "10s_1m", "1m_5m", "5m_30m", "30m_plus"]), "video": .boolean, "reason": .values(["hangup", "missed", "busy", "failed", "disconnected"])],
-        .groupCallJoin: ["kind": .values(["voice_chat", "live_stream", "conference"])],
-        .groupCallLeave: ["duration": .values(["under_10s", "10s_1m", "1m_5m", "5m_30m", "30m_plus"])],
-        .settingsChange: ["setting": .setting, "value": .settingValue],
-        .botMiniAppOpen: ["entry": .values(["menu_button", "attach", "inline_button", "link", "main_app", "side_menu"])],
-        .linkOpen: ["link_kind": .values(["peer", "message", "invite", "stickers", "theme", "proxy", "mini_app", "external", "other"])],
-        .starsPurchaseSuccess: ["stars": .values(["under_100", "100_999", "1000_9999", "10000_plus"])],
-        .shortcutUse: ["shortcut": .values(["global_search", "chat_search", "next_chat", "previous_chat", "next_unread_chat", "edit_last_message", "reply", "settings", "lock"])],
+    static let events: [AnalyticsEventName: AnalyticsRules] = [
+        .appLaunch: .init(params: ["start": .values(rawValues(AnalyticsEvents.AppLaunchStart.self)), "duration_ms": .integer]),
+        .appForeground: .init(params: [:]),
+        .appBackground: .init(params: ["duration_ms": .integer]),
+        .screenShow: .init(params: ["screen": .screen, "source": .screen, "peer_type": .values(rawValues(AnalyticsValues.PeerType.self))], required: ["screen"]),
+        .screenHide: .init(params: ["screen": .screen, "duration_ms": .integer], required: ["screen"]),
+        .menuOpen: .init(params: ["menu": .menu, "screen": .screen, "via": .values(rawValues(AnalyticsValues.Via.self))], required: ["menu"]),
+        .menuSelect: .init(params: ["menu": .menu, "item": .menuItem, "screen": .screen], required: ["menu", "item"]),
+        .flowEnd: .init(params: ["flow": .flow, "outcome": .outcome, "steps": .steps, "step_count": .integer, "duration_ms": .integer, "source": .screen], required: ["flow", "outcome", "steps", "step_count", "duration_ms"]),
+        .chatListFolderSelect: .init(params: ["folder_kind": .values(rawValues(AnalyticsEvents.ChatListFolderSelectFolderKind.self)), "via": .values(rawValues(AnalyticsValues.Via.self))]),
+        .chatMessageSend: .init(params: ["kind": .values(rawValues(AnalyticsValues.MessageKind.self)), "peer_type": .values(rawValues(AnalyticsValues.PeerType.self)), "has_reply": .boolean, "scheduled": .boolean, "silent": .boolean], required: ["kind"]),
+        .chatMessageForward: .init(params: ["count": .values(rawValues(AnalyticsValues.Count.self)), "target_count": .values(rawValues(AnalyticsValues.Count.self))]),
+        .chatMessageEdit: .init(params: ["kind": .values(rawValues(AnalyticsValues.MessageKind.self))]),
+        .chatMessageDelete: .init(params: ["count": .values(rawValues(AnalyticsValues.Count.self)), "for_everyone": .boolean]),
+        .chatMessageReact: .init(params: ["reaction_kind": .values(rawValues(AnalyticsEvents.ChatMessageReactReactionKind.self)), "via": .values(rawValues(AnalyticsValues.Via.self))]),
+        .chatMessageTranslate: .init(params: [:]),
+        .chatAttachOpen: .init(params: ["peer_type": .values(rawValues(AnalyticsValues.PeerType.self)), "via": .values(rawValues(AnalyticsValues.Via.self))]),
+        .chatAttachSelect: .init(params: ["kind": .values(rawValues(AnalyticsEvents.ChatAttachSelectKind.self))]),
+        .chatSearchOpen: .init(params: ["via": .values(rawValues(AnalyticsValues.Via.self))]),
+        .searchResultSelect: .init(params: ["result_kind": .values(rawValues(AnalyticsEvents.SearchResultSelectResultKind.self))]),
+        .chatSavedTagEditSelect: .init(params: ["entry": .values(rawValues(AnalyticsEvents.ChatSavedTagEditSelectEntry.self))], required: ["entry"]),
+        .peerInfoRecommendationSelect: .init(params: ["kind": .values(rawValues(AnalyticsEvents.PeerInfoRecommendationSelectKind.self)), "selection": .values(rawValues(AnalyticsEvents.PeerInfoRecommendationSelectSelection.self))], required: ["kind", "selection"]),
+        .storiesView: .init(params: ["owner": .values(rawValues(AnalyticsEvents.StoriesViewOwner.self)), "peer_type": .values(rawValues(AnalyticsValues.PeerType.self))]),
+        .storiesReact: .init(params: [:]),
+        .storiesReply: .init(params: [:]),
+        .callStart: .init(params: ["video": .boolean]),
+        .callAccept: .init(params: ["video": .boolean]),
+        .callDecline: .init(params: [:]),
+        .callEnd: .init(params: ["duration": .values(rawValues(AnalyticsValues.CallDuration.self)), "video": .boolean, "reason": .values(rawValues(AnalyticsEvents.CallEndReason.self))]),
+        .groupCallJoin: .init(params: ["kind": .values(rawValues(AnalyticsEvents.GroupCallJoinKind.self))]),
+        .groupCallLeave: .init(params: ["duration": .values(rawValues(AnalyticsValues.CallDuration.self))]),
+        .settingsChange: .init(params: ["setting": .setting, "value": .settingValue], required: ["setting", "value"]),
+        .botMiniAppOpen: .init(params: ["entry": .values(rawValues(AnalyticsEvents.BotMiniAppOpenEntry.self))]),
+        .linkOpen: .init(params: ["link_kind": .values(rawValues(AnalyticsEvents.LinkOpenLinkKind.self))]),
+        .starsPurchaseSuccess: .init(params: ["stars": .values(rawValues(AnalyticsEvents.StarsPurchaseSuccessStars.self))]),
+        .shortcutUse: .init(params: ["shortcut": .values(rawValues(AnalyticsEvents.ShortcutUseShortcut.self))]),
     ]
-    static let common: [String: AnalyticsParameterRule] = ["platform": .values(["macos", "ios", "android", "tdesktop", "web"]), "app_version": .metadata, "build": .metadata, "schema_version": .integer, "session_id": .metadata, "seq": .integer, "layout": .values(["compact", "regular", "wide"])]
-    static let screens: Set<String> = ["affiliate.link", "affiliate.program", "affiliate.programs", "affiliate.programs.existing", "app.about", "app.age_verification", "app.alert", "app.calendar", "app.country_picker", "app.crash_recovery", "app.crash_recovery.reset_confirmation", "app.date_picker", "app.emoji_picker", "app.feature_info", "app.frozen_account", "app.language_suggestion", "app.link_input", "app.location_picker", "app.login_prevented", "app.low_disk_space", "app.no_chat_selected", "app.number_input", "app.option_picker", "app.password_prompt", "app.peer_picker", "app.qr_studio", "app.server_notice", "app.sticker_picker", "app.terms_of_service", "app.text_input", "app.time_range_picker", "app.too_many_chats", "app.value_picker", "app.wallpaper_preview", "auth.code", "auth.email_code", "auth.email_setup", "auth.password", "auth.phone", "auth.qr", "auth.reset_wait", "auth.signup", "auth.website_login", "auth.website_login.match_code", "auth.word", "boosts.features", "boosts.gift_link", "boosts.giveaway_create", "boosts.overview", "boosts.reassign", "bot.game", "bot.mini_app", "bot.mini_app.data_transfer", "bot.mini_app.emoji_status_request", "bot.mini_app.popup", "bot.mini_app.share_message", "browser.tonsite", "call.active", "call.conference_incoming", "call.feedback", "call.history", "call.rating", "call.share_screen", "chat", "chat.ai_editor", "chat.ai_editor.style", "chat.ai_editor.style_preview", "chat.attach.audio", "chat.attach.location", "chat.auto_delete", "chat.birthday_suggestion", "chat.checklist_add_task", "chat.checklist_create", "chat.contact_card", "chat.delete_options", "chat.dice_stake", "chat.fact_check", "chat.forum_topic_editor", "chat.forum_topics", "chat.input.emoji", "chat.input.gifs", "chat.input.stickers", "chat.location_preview", "chat.media_composer", "chat.media_composer.price", "chat.member_tag_info", "chat.message_effect_picker", "chat.message_stats", "chat.pinned", "chat.poll_add_option", "chat.poll_create", "chat.poll_results", "chat.poll_stats", "chat.preview", "chat.reaction_picker", "chat.rich_editor", "chat.rich_editor.ai_compose", "chat.rich_editor.code_language", "chat.rich_editor.formula", "chat.rich_editor.inline_button", "chat.saved_chat", "chat.saved_chats", "chat.saved_tag_name", "chat.schedule_message", "chat.scheduled", "chat.sponsored_info", "chat.suggested_post.editor", "chat.suggested_post.rejection", "chat.theme", "chat.thread", "chat.translation", "chat.video_message_recorder", "chat.view_once", "chat.wallpaper", "chat_list", "chat_list.archive", "chat_list.downloads", "chat_list.shared_folder_invite", "community", "community.add_chat", "community.admins", "community.admins.rights", "community.chats", "community.creation", "community.intro", "community.private_chat", "community.removed_users", "community.requests", "community.settings", "contacts", "contacts.add", "contacts.add_known_user", "create.bot", "create.channel", "create.channel.intro", "create.channel.visibility", "create.group", "create.group.members", "create.secret_chat", "export.account", "export.account.progress", "export.chat", "export.chat.progress", "gifts.about", "gifts.attributes", "gifts.auction", "gifts.auction.about", "gifts.auction.acquired", "gifts.auction.bid", "gifts.auction.custom_bid", "gifts.auction.list", "gifts.auction.self_bid", "gifts.catalog", "gifts.collection_picker", "gifts.craft", "gifts.craft.about", "gifts.craft.picker", "gifts.gift", "gifts.marketplace", "gifts.marketplace.picker", "gifts.offer", "gifts.preview", "gifts.purchase_message", "gifts.sale", "gifts.sold_out", "gifts.transfer.confirmation", "gifts.transfer.recipient", "gifts.unique", "gifts.upgrade", "gifts.value", "gifts.wear_preview", "group_call.active", "group_call.conference_invitation", "group_call.display_as", "group_call.invitation", "group_call.invite_link", "group_call.settings", "group_call.share_link", "group_call.stream_setup", "instant_view", "link.invite_preview", "link.join_request", "macos.account_switcher", "macos.chat_switcher", "macos.quick_switcher", "media_editor.avatar_constructor", "media_editor.drawing", "media_editor.image", "media_editor.image.cutout", "media_editor.video", "media_editor.video.crop", "media_editor.video.tools", "media_editor.video_avatar", "media_player.playlist", "media_viewer", "media_viewer.pip", "news", "passcode.lock", "payments.card", "payments.checkout", "payments.method", "payments.receipt", "payments.shipping_info", "payments.shipping_method", "payments.verification", "peer_info", "peer_info.admins", "peer_info.admins.bot", "peer_info.admins.rights", "peer_info.affiliate_program", "peer_info.boosts", "peer_info.bot_usernames", "peer_info.broadcast_group_intro", "peer_info.collectible", "peer_info.color", "peer_info.direct_messages", "peer_info.discussion", "peer_info.discussion.confirmation", "peer_info.emoji_pack", "peer_info.encryption_key", "peer_info.groups_in_common", "peer_info.history_visibility", "peer_info.invite_links", "peer_info.invite_links.editor", "peer_info.invite_links.link", "peer_info.invite_restricted", "peer_info.join_requests", "peer_info.manage", "peer_info.media.archived_stories", "peer_info.media.files", "peer_info.media.gifs", "peer_info.media.gifts", "peer_info.media.groups_in_common", "peer_info.media.links", "peer_info.media.members", "peer_info.media.music", "peer_info.media.photos", "peer_info.media.polls", "peer_info.media.saved", "peer_info.media.saved_chats", "peer_info.media.similar_bots", "peer_info.media.similar_channels", "peer_info.media.stories", "peer_info.media.voice", "peer_info.member", "peer_info.members", "peer_info.monetization", "peer_info.monetization.about", "peer_info.permissions", "peer_info.permissions.exception", "peer_info.photo_suggestion", "peer_info.rating", "peer_info.reactions", "peer_info.recent_actions", "peer_info.recent_actions.event_types", "peer_info.removed_users", "peer_info.stars_balance", "peer_info.stars_balance.withdraw", "peer_info.stats", "peer_info.sticker_set", "peer_info.topic", "peer_info.topics", "peer_info.visibility", "peer_info.wallpaper", "peer_info.welcome_messages", "premium.business", "premium.emoji_status", "premium.feature", "premium.gift", "premium.limit", "premium.privacy_upsell", "premium.promo", "report.details", "report.option", "report.reason", "search", "search.ad_info", "search.hashtag", "settings", "settings.account", "settings.account.color", "settings.account.personal_channel", "settings.account.phone_number", "settings.account.phone_number.code", "settings.account.phone_number.entry", "settings.account.reset_cancellation", "settings.account.username", "settings.app_update", "settings.appearance", "settings.appearance.accent_color", "settings.appearance.auto_night", "settings.appearance.theme_creation", "settings.appearance.theme_editor", "settings.appearance.theme_preview", "settings.appearance.wallpaper", "settings.business", "settings.business.away", "settings.business.away.messages", "settings.business.chatbots", "settings.business.greeting", "settings.business.greeting.messages", "settings.business.hours", "settings.business.hours.day", "settings.business.intro", "settings.business.links", "settings.business.links.message", "settings.business.links.name", "settings.business.location", "settings.business.quick_replies", "settings.business.quick_replies.messages", "settings.business.quick_replies.name", "settings.business.timezone", "settings.calls", "settings.data_storage", "settings.data_storage.auto_download", "settings.devices", "settings.devices.session", "settings.devices.websites", "settings.folders", "settings.folders.folder", "settings.folders.icon", "settings.folders.sharing", "settings.folders.sharing.links", "settings.general", "settings.language", "settings.language.preview", "settings.logout", "settings.network_usage", "settings.notifications", "settings.notifications.sound", "settings.power_saving", "settings.privacy", "settings.privacy.archive", "settings.privacy.auto_delete", "settings.privacy.bio", "settings.privacy.birthday", "settings.privacy.blocked", "settings.privacy.calls", "settings.privacy.exceptions", "settings.privacy.forwards", "settings.privacy.gifts", "settings.privacy.groups", "settings.privacy.last_seen", "settings.privacy.login_email", "settings.privacy.login_email.code", "settings.privacy.messages", "settings.privacy.messages.fee_exceptions", "settings.privacy.passcode", "settings.privacy.passcode.setup", "settings.privacy.passkeys", "settings.privacy.phone_number", "settings.privacy.profile_photo", "settings.privacy.saved_music", "settings.privacy.two_step", "settings.privacy.two_step.password", "settings.privacy.two_step.reset", "settings.privacy.two_step.setup", "settings.privacy.voice_messages", "settings.proxy", "settings.proxy.server", "settings.quick_reaction", "settings.search", "settings.shortcuts", "settings.stickers_emoji", "settings.stickers_emoji.archived", "settings.stickers_emoji.custom_emoji", "settings.stickers_emoji.trending", "settings.storage_usage", "settings.storage_usage.chat", "settings.storage_usage.exceptions", "share.extension", "share.extension_logged_out", "share.peer_picker", "stars.about", "stars.app_examples", "stars.balance", "stars.gift", "stars.payment", "stars.purchase", "stars.reaction", "stars.subscription", "stars.transaction", "stickers.set", "stickers.set.title", "stories.album_picker", "stories.archive", "stories.live", "stories.live.star_message", "stories.live.stars", "stories.post", "stories.privacy", "stories.search_results", "stories.stats", "stories.stealth_mode", "stories.viewer", "stories.viewers", "system.file_picker", "system.file_save", "system.folder_picker", "system.photo_picker", "ton.add_funds", "ton.balance", "wallet", "wallet.authorize", "wallet.backup", "wallet.collectible", "wallet.collectible.confirmation", "wallet.collectible.recipient", "wallet.connected_app", "wallet.connected_apps", "wallet.info", "wallet.password", "wallet.peer_balance", "wallet.protection", "wallet.receive", "wallet.recovery_phrase", "wallet.recovery_phrase.entry", "wallet.recovery_phrase.verify", "wallet.recovery_phrase.warning", "wallet.replace", "wallet.settings", "wallet.stake", "wallet.staking", "wallet.ton_connect.confirmation", "wallet.ton_connect.connect", "wallet.ton_connect.operation", "wallet.ton_connect.sign_data", "wallet.transaction", "wallet.transfer", "wallet.transfer.comment", "wallet.transfer.confirmation", "wallet.transfer.recipient", "wallet.unstake"]
-    static let outcomes: Set<String> = ["success", "cancelled", "abandoned", "fail", "interrupted"]
+    static let common: [String: AnalyticsParameterRule] = ["platform": .values(rawValues(AnalyticsValues.Platform.self)), "app_version": .metadata, "build": .metadata, "schema_version": .integer, "session_id": .metadata, "seq": .integer, "layout": .values(rawValues(AnalyticsValues.Layout.self))]
+    static let screens: Set<String> = rawValues(AnalyticsScreen.self)
+    static let outcomes = rawValues(AnalyticsFlowOutcome.self)
     static let menuItems: [String: Set<String>] = [
-        "chat_list.item": ["pin", "unpin", "mute", "unmute", "archive", "unarchive", "mark_read", "mark_unread", "add_to_folder", "clear_history", "delete"],
-        "chat.message": ["reply", "forward", "copy", "copy_link", "edit", "delete", "pin", "unpin", "select", "save", "translate", "report", "react", "read_by"],
-        "chat.header": ["search", "mute", "unmute", "call", "video_call", "clear_history", "delete", "report", "add_to_folder", "peer_info"],
-        "peer_info.more": ["share", "block", "unblock", "report", "leave", "delete", "stats", "boosts", "edit"],
+        "chat_list.item": rawValues(AnalyticsMenuItems.ChatListItem.self),
+        "chat.message": rawValues(AnalyticsMenuItems.ChatMessage.self),
+        "chat.header": rawValues(AnalyticsMenuItems.ChatHeader.self),
+        "peer_info.more": rawValues(AnalyticsMenuItems.PeerInfoMore.self),
     ]
     static let settingValues: [String: Set<String>] = [
-        "notifications.private_chats": ["enabled", "disabled"],
-        "notifications.groups": ["enabled", "disabled"],
-        "notifications.channels": ["enabled", "disabled"],
-        "notifications.sound": ["enabled", "disabled"],
-        "appearance.theme_mode": ["light", "dark", "system"],
-        "privacy.last_seen": ["everybody", "contacts", "nobody"],
-        "privacy.phone_number": ["everybody", "contacts", "nobody"],
-        "privacy.profile_photo": ["everybody", "contacts", "nobody"],
-        "privacy.forwards": ["everybody", "contacts", "nobody"],
-        "privacy.calls": ["everybody", "contacts", "nobody"],
-        "privacy.groups": ["everybody", "contacts", "nobody"],
-        "privacy.voice_messages": ["everybody", "contacts", "nobody"],
-        "privacy.passcode": ["enabled", "disabled"],
-        "privacy.two_step": ["enabled", "disabled"],
-        "data.autoplay_gifs": ["enabled", "disabled"],
-        "data.autoplay_videos": ["enabled", "disabled"],
-        "chat.send_with": ["enter", "cmd_enter"],
+        "notifications.private_chats": rawValues(AnalyticsSettingValues.NotificationsPrivateChats.self),
+        "notifications.groups": rawValues(AnalyticsSettingValues.NotificationsGroups.self),
+        "notifications.channels": rawValues(AnalyticsSettingValues.NotificationsChannels.self),
+        "notifications.sound": rawValues(AnalyticsSettingValues.NotificationsSound.self),
+        "appearance.theme_mode": rawValues(AnalyticsSettingValues.AppearanceThemeMode.self),
+        "privacy.last_seen": rawValues(AnalyticsSettingValues.PrivacyLastSeen.self),
+        "privacy.phone_number": rawValues(AnalyticsSettingValues.PrivacyPhoneNumber.self),
+        "privacy.profile_photo": rawValues(AnalyticsSettingValues.PrivacyProfilePhoto.self),
+        "privacy.forwards": rawValues(AnalyticsSettingValues.PrivacyForwards.self),
+        "privacy.calls": rawValues(AnalyticsSettingValues.PrivacyCalls.self),
+        "privacy.groups": rawValues(AnalyticsSettingValues.PrivacyGroups.self),
+        "privacy.voice_messages": rawValues(AnalyticsSettingValues.PrivacyVoiceMessages.self),
+        "privacy.passcode": rawValues(AnalyticsSettingValues.PrivacyPasscode.self),
+        "privacy.two_step": rawValues(AnalyticsSettingValues.PrivacyTwoStep.self),
+        "data.autoplay_gifs": rawValues(AnalyticsSettingValues.DataAutoplayGifs.self),
+        "data.autoplay_videos": rawValues(AnalyticsSettingValues.DataAutoplayVideos.self),
+        "chat.send_with": rawValues(AnalyticsSettingValues.ChatSendWith.self),
     ]
-    static let flowSteps: [String: Set<String>] = [
-        "chat.media_edit": ["paste", "drop", "open_picker", "attach", "open_editor", "supersede_replacement", "apply_replacement", "cancel_selection", "cancel_editor", "blocked", "retry", "submit", "cancel_submission", "supersede_submission", "applied", "rejected", "cancel"],
-        "chat.share": ["request", "source_ready", "source_unavailable", "open_picker", "blocked", "retry", "open_payment_confirmation", "confirm_payment", "cancel_payment_confirmation", "open_top_up", "submit", "accepted", "partially_accepted", "rejected", "acceptance_unknown", "cancel"],
-        "chat.forward_picker": ["lookup_source", "source_ready", "open_picker", "search", "open_forum", "open_community", "back", "choose_chat", "choose_topic", "blocked", "retry", "draft_prepared", "destination_ready", "accepted", "partially_accepted", "rejected", "acceptance_unknown", "source_unavailable", "target_unavailable", "cancel"],
-        "chat.quick_forward": ["request", "draft_prepared", "destination_ready", "accepted", "partially_accepted", "rejected", "acceptance_unknown", "source_unavailable", "target_unavailable", "restricted", "completion_unknown", "operation_failed"],
-        "peer_info.share_own_contact": ["request", "target_ready", "target_unavailable", "open_confirmation", "confirm", "cancel", "source_ready", "source_unavailable", "submit", "accepted", "rejected", "acceptance_unknown"],
-        "bot.prepared_share": ["request", "metadata_ready", "open_preview", "open_picker", "accepted", "partially_accepted", "rejected", "acceptance_unknown", "not_accepted", "metadata_unavailable", "cancel_preview", "cancel_picker"],
-        "stickers.edit": ["attempt", "open_image_picker", "image_selected", "open_editor", "apply_editor", "prepared", "open_sticker_picker", "sticker_selected", "choose_destination", "open_name", "accept_name", "cancel_name", "blocked", "retry", "prepare_send", "open_schedule", "cancel_schedule", "open_confirmation", "cancel_confirmation", "submit", "accepted", "rejected", "cancel"],
-        "chat.recording": ["attempt", "permission_granted", "permission_denied", "start", "lock", "pause", "review", "trim", "resume", "one_time_on", "one_time_off", "open_confirmation", "cancel_confirmation", "open_schedule", "cancel_schedule", "blocked", "transcribe", "prepare_submission", "submit", "accepted", "partially_accepted", "rejected", "draft_inserted", "cancel"],
-        "chat.media_compose": ["acquire", "acquired", "prepare", "preview", "add_paste", "add_drop", "add_picker", "add_paste_unchanged", "add_drop_unchanged", "remove_media", "reorder_media", "open_cover_picker", "cancel_cover_picker", "apply_cover", "remove_cover", "open_price", "apply_price", "cancel_price", "remove_price", "open_effect_premium", "open_editor", "apply_editor", "cancel_editor", "select_media", "select_file", "select_archive", "select_grouped", "select_ungrouped", "toggle_spoiler", "open_schedule", "cancel_schedule", "open_confirmation", "cancel_confirmation", "blocked", "retry", "submit", "accepted", "partially_accepted", "rejected", "cancel", "close"],
-        "peer_info.manage": ["change_photo", "remove_photo", "change_title", "change_description", "change_type", "change_username", "toggle_sign_messages", "toggle_history_visible", "toggle_forum", "toggle_join_requests", "open_permissions", "open_admins", "open_members", "open_invite_links", "open_reactions", "open_slow_mode", "open_linked_chat", "open_color", "open_stickers", "delete"],
-        "peer_info.visibility": ["select_public", "select_private", "edit_username", "username_available", "username_purchase_available", "username_taken", "username_invalid", "revoke_other_public_link", "toggle_extra_username", "reorder_usernames", "copy_link", "share_link", "open_link", "revoke_link", "manage_links", "set_write_everyone", "set_write_members", "toggle_approve_members", "toggle_restrict_forwarding", "save", "save_failed_limit", "save_failed"],
-        "create.group": ["add_member", "remove_member", "search_members", "change_title", "change_photo", "set_auto_delete"],
-        "settings.privacy.rule": ["select_everybody", "select_contacts", "select_nobody", "open_always_allow", "open_never_allow", "add_exception", "remove_exception"],
-    ]
-    static let flowParams: [String: [String: AnalyticsParameterRule]] = [
-        "chat.media_edit": ["entry_point": .values(["clipboard", "drop_target", "replacement_picker", "attachment", "photo_editor"]), "media_mode": .values(["media", "file"]), "replacement_count": .values(["0", "1", "2_3", "4_plus"]), "retry_count": .values(["0", "1", "2_3", "4_plus"]), "scheduled": .boolean, "last_blocker": .values(["preparation", "caption_limit", "permission", "request_failed", "size_limit", "file_unavailable", "empty_selection"])],
-        "chat.share": ["entry_point": .values(["message_action", "album_action", "profile_contact", "gallery_selection", "gallery_group"]), "retry_count": .values(["0", "1", "2_3", "4_plus"]), "last_blocker": .values(["premium_required", "slow_mode_wait", "slow_mode_comment", "pending_messages", "insufficient_balance"]), "result": .values(["accepted", "partially_accepted", "rejected", "acceptance_unknown", "source_unavailable"])],
-        "chat.forward_picker": ["entry_point": .values(["message_selection", "message_menu", "more_menu", "replacement_menu", "row_action"]), "destination": .values(["chat", "topic"]), "search_used": .boolean, "source_lookup": .boolean, "source_coverage": .values(["complete", "partial", "unexpected"]), "activation": .values(["row_action", "return_key", "number_shortcut", "saved_messages_shortcut", "send_button", "send_menu"]), "retry_count": .values(["0", "1", "2_3", "4_plus"]), "last_blocker": .values(["premium_required", "poll_restriction", "operation_failed"]), "result": .values(["draft_prepared", "destination_ready", "accepted", "partially_accepted", "rejected", "acceptance_unknown", "source_unavailable", "target_unavailable"])],
-        "chat.quick_forward": ["entry_point": .values(["direct_target", "topic_target"]), "result": .values(["draft_prepared", "destination_ready", "accepted", "partially_accepted", "rejected", "acceptance_unknown", "source_unavailable", "target_unavailable", "restricted", "completion_unknown", "operation_failed"])],
-        "peer_info.share_own_contact": ["result": .values(["target_unavailable", "source_unavailable", "accepted", "rejected", "acceptance_unknown"])],
-        "bot.prepared_share": ["entry_point": .values(["mini_app_request"]), "result": .values(["accepted", "partially_accepted", "rejected", "acceptance_unknown", "not_accepted", "metadata_unavailable"])],
-        "stickers.edit": ["entry_point": .values(["composer_create", "pack_add_image", "pack_add_existing", "pack_replace", "pack_rename"]), "via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"]), "destination": .values(["send", "favorites", "new_pack", "existing_pack", "replacement", "rename"]), "image_mode": .values(["cutout", "whole_image"]), "retry_count": .values(["0", "1", "2_3", "4_plus"]), "scheduled": .boolean, "silent": .boolean, "last_blocker": .values(["image_unreadable", "preparation", "empty_name", "pack_limit", "favorites_limit", "request_failed", "chat_permission", "slow_mode", "payment_required", "enqueue_rejected"])],
-        "chat.recording": ["recording_kind": .values(["voice", "video"]), "surface": .values(["chat", "story_reply"]), "initial_mode": .values(["hold", "locked"]), "via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"]), "submit_via": .values(["release", "send_control", "keyboard", "duration_limit", "unknown"]), "scheduled": .boolean, "one_time": .boolean, "last_blocker": .values(["permission", "chat_permission", "slow_mode", "preparation", "enqueue_rejected"]), "result": .values(["media_accepted", "text_accepted", "text_partially_accepted", "draft_inserted", "rejected"])],
-        "chat.media_compose": ["entry_point": .values(["attach_file", "attach_photo_video", "image_picker", "clipboard", "drop_target", "unknown"]), "via": .values(["click", "tap", "right_click", "long_press", "shortcut", "swipe", "drag_drop", "other"]), "media_mode": .values(["media", "file", "archive", "mixed"]), "attachment_count": .values(["0", "1", "2_5", "6_20", "21_100", "101_plus"]), "submit_via": .values(["send_control", "enter", "cmd_enter", "send_menu", "direct", "unknown"]), "scheduled": .boolean, "silent": .boolean, "last_blocker": .values(["empty_selection", "size_limit", "unsupported_format", "permission", "preparation", "slow_mode", "caption_limit", "missing_files", "file_unavailable", "enqueue_rejected"]), "retry_count": .values(["0", "1", "2_3", "4_plus"]), "submission_result": .values(["accepted", "partially_accepted", "rejected"])],
-        "peer_info.manage": [:],
-        "peer_info.visibility": ["peer_type": .values(["channel", "group"]), "entry": .values(["create", "edit"]), "initial": .values(["public", "private"]), "result": .values(["public", "private"])],
-        "create.group": [:],
-        "settings.privacy.rule": ["rule": .values(["last_seen", "phone_number", "profile_photo", "forwards", "calls", "groups", "voice_messages", "messages", "bio", "birthday", "gifts"])],
-    ]
-    static let flowTimingResolution: [String: Int] = [
-        "chat.media_edit": 1000,
-        "chat.share": 1000,
-        "chat.forward_picker": 1000,
-        "chat.quick_forward": 1000,
-        "peer_info.share_own_contact": 1000,
-        "bot.prepared_share": 1000,
-        "stickers.edit": 1000,
-        "chat.recording": 1000,
-        "chat.media_compose": 1000,
-        "peer_info.manage": 1,
-        "peer_info.visibility": 1,
-        "create.group": 1,
-        "settings.privacy.rule": 1,
-    ]
-    static let flowRequired: [String: Set<String>] = [
-        "chat.media_edit": ["entry_point", "media_mode", "replacement_count", "retry_count"],
-        "chat.share": ["entry_point", "retry_count"],
-        "chat.forward_picker": ["entry_point", "search_used", "source_lookup", "retry_count"],
-        "chat.quick_forward": ["entry_point"],
-        "peer_info.share_own_contact": [],
-        "bot.prepared_share": ["entry_point"],
-        "stickers.edit": ["entry_point", "retry_count"],
-        "chat.recording": ["recording_kind", "surface", "initial_mode"],
-        "chat.media_compose": ["entry_point", "media_mode", "attachment_count", "retry_count"],
-        "peer_info.manage": [],
-        "peer_info.visibility": [],
-        "create.group": [],
-        "settings.privacy.rule": [],
-    ]
-    static let flowParamOutcomes: [String: [String: Set<String>]] = [
-        "chat.share": ["result": ["success", "fail"]],
-        "chat.forward_picker": ["result": ["success", "fail"]],
-        "chat.quick_forward": ["result": ["success", "fail"]],
-        "peer_info.share_own_contact": ["result": ["success", "fail"]],
-        "bot.prepared_share": ["result": ["success", "fail"]],
-        "chat.recording": ["result": ["success", "fail"]],
-        "chat.media_compose": ["submission_result": ["success", "fail"]],
-        "peer_info.visibility": ["result": ["success"]],
+    static let flows: [String: AnalyticsRules] = [
+        "chat.media_edit": .init(params: ["entry_point": .values(rawValues(AnalyticsFlows.ChatMediaEdit.EntryPoint.self)), "media_mode": .values(rawValues(AnalyticsFlows.ChatMediaEdit.MediaMode.self)), "replacement_count": .values(rawValues(AnalyticsFlows.ChatMediaEdit.ReplacementCount.self)), "retry_count": .values(rawValues(AnalyticsFlows.ChatMediaEdit.RetryCount.self)), "scheduled": .boolean, "last_blocker": .values(rawValues(AnalyticsFlows.ChatMediaEdit.LastBlocker.self))], required: ["entry_point", "media_mode", "replacement_count", "retry_count"], steps: rawValues(AnalyticsFlows.ChatMediaEdit.Step.self), resolution: 1000),
+        "chat.share": .init(params: ["entry_point": .values(rawValues(AnalyticsFlows.ChatShare.EntryPoint.self)), "retry_count": .values(rawValues(AnalyticsFlows.ChatShare.RetryCount.self)), "last_blocker": .values(rawValues(AnalyticsFlows.ChatShare.LastBlocker.self)), "result": .values(rawValues(AnalyticsFlows.ChatShare.Result.self))], required: ["entry_point", "retry_count"], steps: rawValues(AnalyticsFlows.ChatShare.Step.self), outcomes: ["result": ["success", "fail"]], resolution: 1000),
+        "chat.forward_picker": .init(params: ["entry_point": .values(rawValues(AnalyticsFlows.ChatForwardPicker.EntryPoint.self)), "destination": .values(rawValues(AnalyticsFlows.ChatForwardPicker.Destination.self)), "search_used": .boolean, "source_lookup": .boolean, "source_coverage": .values(rawValues(AnalyticsFlows.ChatForwardPicker.SourceCoverage.self)), "activation": .values(rawValues(AnalyticsFlows.ChatForwardPicker.Activation.self)), "retry_count": .values(rawValues(AnalyticsFlows.ChatForwardPicker.RetryCount.self)), "last_blocker": .values(rawValues(AnalyticsFlows.ChatForwardPicker.LastBlocker.self)), "result": .values(rawValues(AnalyticsFlows.ChatForwardPicker.Result.self))], required: ["entry_point", "search_used", "source_lookup", "retry_count"], steps: rawValues(AnalyticsFlows.ChatForwardPicker.Step.self), outcomes: ["result": ["success", "fail"]], resolution: 1000),
+        "chat.quick_forward": .init(params: ["entry_point": .values(rawValues(AnalyticsFlows.ChatQuickForward.EntryPoint.self)), "result": .values(rawValues(AnalyticsFlows.ChatQuickForward.Result.self))], required: ["entry_point"], steps: rawValues(AnalyticsFlows.ChatQuickForward.Step.self), outcomes: ["result": ["success", "fail"]], resolution: 1000),
+        "peer_info.share_own_contact": .init(params: ["result": .values(rawValues(AnalyticsFlows.PeerInfoShareOwnContact.Result.self))], steps: rawValues(AnalyticsFlows.PeerInfoShareOwnContact.Step.self), outcomes: ["result": ["success", "fail"]], resolution: 1000),
+        "bot.prepared_share": .init(params: ["entry_point": .values(rawValues(AnalyticsFlows.BotPreparedShare.EntryPoint.self)), "result": .values(rawValues(AnalyticsFlows.BotPreparedShare.Result.self))], required: ["entry_point"], steps: rawValues(AnalyticsFlows.BotPreparedShare.Step.self), outcomes: ["result": ["success", "fail"]], resolution: 1000),
+        "stickers.edit": .init(params: ["entry_point": .values(rawValues(AnalyticsFlows.StickersEdit.EntryPoint.self)), "via": .values(rawValues(AnalyticsValues.Via.self)), "destination": .values(rawValues(AnalyticsFlows.StickersEdit.Destination.self)), "image_mode": .values(rawValues(AnalyticsFlows.StickersEdit.ImageMode.self)), "retry_count": .values(rawValues(AnalyticsFlows.StickersEdit.RetryCount.self)), "scheduled": .boolean, "silent": .boolean, "last_blocker": .values(rawValues(AnalyticsFlows.StickersEdit.LastBlocker.self))], required: ["entry_point", "retry_count"], steps: rawValues(AnalyticsFlows.StickersEdit.Step.self), resolution: 1000),
+        "chat.recording": .init(params: ["recording_kind": .values(rawValues(AnalyticsFlows.ChatRecording.RecordingKind.self)), "surface": .values(rawValues(AnalyticsFlows.ChatRecording.Surface.self)), "initial_mode": .values(rawValues(AnalyticsFlows.ChatRecording.InitialMode.self)), "via": .values(rawValues(AnalyticsValues.Via.self)), "submit_via": .values(rawValues(AnalyticsFlows.ChatRecording.SubmitVia.self)), "scheduled": .boolean, "one_time": .boolean, "last_blocker": .values(rawValues(AnalyticsFlows.ChatRecording.LastBlocker.self)), "result": .values(rawValues(AnalyticsFlows.ChatRecording.Result.self))], required: ["recording_kind", "surface", "initial_mode"], steps: rawValues(AnalyticsFlows.ChatRecording.Step.self), outcomes: ["result": ["success", "fail"]], resolution: 1000),
+        "chat.media_compose": .init(params: ["entry_point": .values(rawValues(AnalyticsFlows.ChatMediaCompose.EntryPoint.self)), "via": .values(rawValues(AnalyticsValues.Via.self)), "media_mode": .values(rawValues(AnalyticsFlows.ChatMediaCompose.MediaMode.self)), "attachment_count": .values(rawValues(AnalyticsFlows.ChatMediaCompose.AttachmentCount.self)), "submit_via": .values(rawValues(AnalyticsFlows.ChatMediaCompose.SubmitVia.self)), "scheduled": .boolean, "silent": .boolean, "last_blocker": .values(rawValues(AnalyticsFlows.ChatMediaCompose.LastBlocker.self)), "retry_count": .values(rawValues(AnalyticsFlows.ChatMediaCompose.RetryCount.self)), "submission_result": .values(rawValues(AnalyticsFlows.ChatMediaCompose.SubmissionResult.self))], required: ["entry_point", "media_mode", "attachment_count", "retry_count"], steps: rawValues(AnalyticsFlows.ChatMediaCompose.Step.self), outcomes: ["submission_result": ["success", "fail"]], resolution: 1000),
+        "peer_info.manage": .init(params: [:], steps: rawValues(AnalyticsFlows.PeerInfoManage.Step.self)),
+        "peer_info.visibility": .init(params: ["peer_type": .values(["channel", "group"]), "entry": .values(rawValues(AnalyticsFlows.PeerInfoVisibility.Entry.self)), "initial": .values(rawValues(AnalyticsFlows.PeerInfoVisibility.Initial.self)), "result": .values(rawValues(AnalyticsFlows.PeerInfoVisibility.Result.self))], steps: rawValues(AnalyticsFlows.PeerInfoVisibility.Step.self), outcomes: ["result": ["success"]]),
+        "create.group": .init(params: [:], steps: rawValues(AnalyticsFlows.CreateGroup.Step.self)),
+        "settings.privacy.rule": .init(params: ["rule": .values(rawValues(AnalyticsFlows.SettingsPrivacyRule.Rule.self))], steps: rawValues(AnalyticsFlows.SettingsPrivacyRule.Step.self)),
     ]
 }

@@ -62,7 +62,7 @@ extension ChatController {
             }
             self?.showInlineAudioPlayer(controller)
         }
-        chatInteraction.searchPeerMessages = { [weak self] in self?.genericView.header.searchMessages(from: $0) }
+        chatInteraction.searchPeerMessages = { [weak self] in self?.genericView.header.searchMessages(from: EnginePeer($0)) }
         chatInteraction.movePeerToInput = { [weak self] peer in
             guard let self, case let chat = self.chatInteraction.presentation, chat.state == .normal || chat.state == .editing, let input = chat.effectiveInput.replacingMention(with: peer) else { return }
             self.chatInteraction.update { $0.withUpdatedEffectiveInputState(input) }

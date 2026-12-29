@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
@@ -18,7 +17,7 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
     public typealias Choice = (ChatTheme?, TelegramPresentationTheme)
     private typealias Thumbnail = (item: ChatTheme, theme: TelegramPresentationTheme, image: LoomPixelImage?)
     private let context: any AccountContextProtocol
-    private let peer: Peer
+    private let peer: EnginePeer
     private let installed: ChatTheme?
     private let current: Signal<Choice, NoError>
     private let preview: (Choice?) -> Void
@@ -34,7 +33,7 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
     private let images: any LoomPeerAvatarSource
     private weak var files: LoomStickerFiles?
 
-    init(_ context: any AccountContextProtocol, _ peer: Peer, _ installed: ChatTheme?, _ current: Signal<Choice, NoError>, _ preview: @escaping (Choice?) -> Void) {
+    init(_ context: any AccountContextProtocol, _ peer: EnginePeer, _ installed: ChatTheme?, _ current: Signal<Choice, NoError>, _ preview: @escaping (Choice?) -> Void) {
         self.context = context
         self.peer = peer
         self.installed = installed
@@ -56,7 +55,7 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
         }
     }
 
-    private static func themeOwner(_ theme: ChatTheme?) -> PeerId? {
+    private static func themeOwner(_ theme: ChatTheme?) -> EnginePeer.Id? {
         guard case let .gift(.unique(gift), _) = theme else { return nil }
         return gift.themePeerId
     }
@@ -78,7 +77,7 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
                 wallpaper = choice.1.wallpaper
                 let selected = opening?.0
                 emit(LoomAppDataUpdate([
-                    "peerId": .string(String(peer.id.toInt64())), "peer": .string(peer.compactDisplayTitle),
+                    "peerId": .string(String(peer.id.toInt64())), "peer": .string(peer._asPeer().compactDisplayTitle),
                     "selectedOwner": .string(Self.themeOwner(selected).map { String($0.toInt64()) } ?? ""),
                     "selected": .string(Self.themeId(selected)), "installed": .string(Self.themeId(installed)),
                     "bubbled": .bool(bubbles), "wallpaper": .int(token(choice.1.wallpaper)),
@@ -98,7 +97,7 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
             _ = (context.engine.changeChatWallpaper(peerId: peer.id, wallpaper: nil, forBoth: false) |> deliverOnMainQueue).startStandalone(error: { [context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) })
         case .chatWallpaper(let id):
             if let wallpaper {
-                LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper.wallpaper, "source": WallpaperSource.chat(peer, nil), "complete": { (_: TelegramWallpaper?) in call.send(id, []) }], window: context.window)
+                LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper.wallpaper, "source": WallpaperSource.chat(peer._asPeer(), nil), "complete": { (_: TelegramWallpaper?) in call.send(id, []) }], window: context.window)
             }
         case .previewChatTheme(let id, let inputBubbled):
             let item = choice(id)

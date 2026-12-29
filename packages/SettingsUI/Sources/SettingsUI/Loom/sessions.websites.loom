@@ -70,7 +70,7 @@ component Session(s, separated, busy = false) {
         }
         HStack(spacing: 8) {
             Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
-            TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", loading: busy).id("logout-" + s.id).onTap { emit("logout", s.id) }
+            TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", loading: busy).accessibility(l10n("WebAuthorizations.Logout") + ", " + peerTitle(s), role: "button").id("logout-" + s.id).onTap { emit("logout", s.id) }
         }.padding(leading: rowInset, trailing: rowInset - 4, bottom: 10).fillWidth()
     }.fillWidth().id("session-" + s.id)
 }
@@ -83,7 +83,7 @@ Surface(role: .page) {
                 SettingsColumn {
                     SectionGap()
                     Card {
-                        ActionRow(title: l10n("WebAuthorizations.LogoutAll"), id: "logoutAll", color: "red", pending: contains(pending, "logoutAll")).onTap { if !contains(pending, "logoutAll") { ui.confirm("logoutAllConfirmed", nil, l10n("WebAuthorizations.Confirm.RevokeAll")) } }
+                        ActionRow(title: l10n("WebAuthorizations.LogoutAll"), id: "logoutAll", color: "red", enabled: data.count > 0, pending: contains(pending, "logoutAll")).onTap { if data.count > 0 && !contains(pending, "logoutAll") { ui.confirm("logoutAllConfirmed", nil, l10n("WebAuthorizations.Confirm.RevokeAll")) } }
                     }
                     Footer(text: l10n("WebAuthorizations.LogoutAll.Description"), tight: true)
                     SectionGap()

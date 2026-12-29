@@ -13,14 +13,14 @@ import TelegramScreenBackend
 
 private func groupAdmins(_ view: PeerView, accountPeerId: EnginePeer.Id) -> [RenderedChannelParticipant]? {
     guard let participants = (view.cachedData as? CachedGroupData)?.participants?.participants,
-          let creator = participants.compactMap({ p -> Peer? in if case .creator = p { return view.peers[p.peerId] }; return nil }).last else { return nil }
+          let creator = participants.reversed().lazy.compactMap({ p -> EnginePeer? in if case .creator = p { return view.peers[p.peerId].map(EnginePeer.init) }; return nil }).first else { return nil }
     return participants.compactMap { participant in
         guard let peer = view.peers[participant.peerId] else { return nil }
         switch participant {
         case .creator: return RenderedChannelParticipant(participant: .creator(id: peer.id, adminInfo: nil, rank: nil), peer: .init(peer))
         case .admin:
             let info = ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: .internal_groupSpecific), promotedBy: creator.id, canBeEditedByAccountPeer: creator.id == accountPeerId)
-            return RenderedChannelParticipant(participant: .member(id: peer.id, invitedAt: 0, adminInfo: info, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(peer), peers: [creator.id: .init(creator), peer.id: .init(peer)])
+            return RenderedChannelParticipant(participant: .member(id: peer.id, invitedAt: 0, adminInfo: info, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(peer), peers: [creator.id: creator, peer.id: .init(peer)])
         case .member: return nil
         }
     }

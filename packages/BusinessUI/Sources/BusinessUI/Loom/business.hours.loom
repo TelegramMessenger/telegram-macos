@@ -7,6 +7,7 @@ meta analytics = "settings.business.hours"
 meta priority = "medium"
 meta host = "BusinessUI.BusinessPage"
 
+import app
 import ui
 import business
 import time
@@ -15,6 +16,7 @@ import "./business.shared.loom"
 state loaded = nil from business.hours()
 state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil]
 state zones = nil from business.timezones()
+state ownZone = nil
 state openDay = -1
 state changed = false
 state saving = nil
@@ -23,7 +25,9 @@ state unsaved = false from ui.unsaved(changed)
 func dayTitle(i) = [l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"), l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")][i]
 func opening(d) = !d.open ? l10n("Business.Hours.Closed") : count(d.hours) == 0 || (d.hours[0].from == 0 && d.hours[0].to == 1440) ? l10n("Business.Hours.24Hours") : join(map(d.hours, h => formatTime(h.from) + " - " + formatTime(h.to)), ", ")
 func localZone(items, offset) = find(items, z => z.offset == offset)?.id ?? ""
-func zoneId() = hours.timezone != "" ? hours.timezone : localZone(zones ?? [], time.tzOffset())
+func yearOffsets(now, id) = map(range(12), month => dateParts(now + month * 2629800, id)?.tzOffset)
+func sameClockZone(items, now, offsets) = find(items, z => z.offset == offsets[0] && yearOffsets(now, z.id) == offsets)?.id
+func zoneId() = hours.timezone != "" ? hours.timezone : any(zones ?? [], z => z.id == ownZone) ? ownZone : localZone(zones ?? [], time.tzOffset())
 func coalesceRanges(list) = reduce(sortBy(filter(list, r => r[0] < r[1]), r => r[0]), [], (acc, r) => count(acc) > 0 && last(acc)[1] >= r[0] ? slice(acc, 0, count(acc) - 1) + [[last(acc)[0], max(last(acc)[1], r[1])]] : acc + [r])
 func clipDay(st, dayStart) {
     let dayEnd = dayStart + 1440
@@ -60,9 +64,13 @@ on edited() { changed = schedule() != hours.saved }
 on change(name) {
     if name == "loaded" && loaded != nil && !hours.ready {
         hours = editable(loaded.enabled ? ["timezone": loaded.timezone, "intervals": loaded.intervals] : nil)
-    } else if name == "zones" && hours.enabled && hours.timezone == "" {
-        emit("edited")
+    } else if name == "zones" {
+        emit("zonesLoaded", app.now())
     }
+}
+on zonesLoaded(now) {
+    ownZone = sameClockZone(zones ?? [], now, yearOffsets(now, nil))
+    if hours.enabled && hours.timezone == "" { emit("edited") }
 }
 on daySwitch(i) {
     hours["days"] = map(hours.days, (d, j) => j == i ? mergeRecord(d, ["open": !d.open]) : d)
@@ -83,14 +91,19 @@ on done() {
         ui.info(l10n("Business.Hours.IntersectionError"))
     } else {
         saving = ["loading": true]
+        var failure = nil
         try {
-            await business.setHours(s)
-            ui.toast(l10n("Business.Updated"))
-            ui.done()
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+            if (await race(business.setHours(s), time.sleep(businessSaveTimeout))) == true {
+                failure = "timeout"
+            } else {
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            }
+        } catch error {
+            failure = error
         }
         saving = ["loading": false]
+        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }
 
@@ -101,7 +114,10 @@ component DayRow(title, desc, on, id, index) {
     }
 }
 
-func zone() = find(zones ?? [], z => z.id == zoneId())
+func zone() {
+    let id = zoneId()
+    return find(zones ?? [], z => z.id == id)
+}
 
 on toggle(id) {
     if id == "enabled" {

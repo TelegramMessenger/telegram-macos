@@ -9,6 +9,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import WindowChrome
 import XCTest
 @testable import PeerInfoHeaderActions
 @testable import PeerInfoUI
@@ -161,21 +162,21 @@ final class PeerInfoEntryTests: XCTestCase {
                 let uView = try peerView(postbox, user.id)
                 let uRows = userInfoEntries(view: uView, arguments: uArgs, mediaTabsData: media, source: .none, stories: nil, personalChannel: nil,
                                             revenueState: nil, tonRevenueState: nil, webAppLocationAllowed: false, savedMuicProfileState: nil, mutedByDefault: false, accountPeerId: accountId)
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(uRows, arguments: uArgs, mainPeer: peerViewMainPeer(uView), peerIsContact: uView.peerIsContact)), [], "user \(editing)")
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(uRows, arguments: uArgs, mainPeer: peerViewMainPeer(uView).map(EnginePeer.init), peerIsContact: uView.peerIsContact)), [], "user \(editing)")
                 XCTAssertEqual(uArgs.hasEdits(mainPeer: peerViewMainPeer(uView), cachedData: uView.cachedData), editing)
 
                 let gArgs = testGroupArgs(context: context, peerId: supergroup.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "Draft") : nil))
                 let gView = try peerView(postbox, supergroup.id)
                 let gRows = groupInfoEntries(view: gView, arguments: gArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 1,
                                              availableReactions: nil, revenueState: nil, mutedByDefault: false, resolveMainPeer: { v, _ in peerViewMainPeer(v) })
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(gRows, arguments: gArgs, mainPeer: peerViewMainPeer(gView), peerIsContact: gView.peerIsContact)), [], "group \(editing)")
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(gRows, arguments: gArgs, mainPeer: peerViewMainPeer(gView).map(EnginePeer.init), peerIsContact: gView.peerIsContact)), [], "group \(editing)")
 
                 let cArgs = testChannelArgs(context: context, peerId: broadcast.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "") : nil))
                 let cView = try peerView(postbox, broadcast.id)
                 let cRows = channelInfoEntries(view: cView, arguments: cArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 3,
                                                availableReactions: .init(hash: 0, reactions: []), stories: nil, revenueState: nil, tonRevenueState: nil, mutedByDefault: false,
                                                resolveMainPeer: { v, _ in peerViewMainPeer(v) })
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(cRows, arguments: cArgs, mainPeer: peerViewMainPeer(cView), peerIsContact: cView.peerIsContact)), [], "channel \(editing)")
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(cRows, arguments: cArgs, mainPeer: peerViewMainPeer(cView).map(EnginePeer.init), peerIsContact: cView.peerIsContact)), [], "channel \(editing)")
             }
             let broadcastView = try peerView(postbox, broadcast.id)
             let channelArgs = testChannelArgs(context: context, peerId: broadcast.id)
@@ -304,6 +305,7 @@ final class PeerInfoEntryTests: XCTestCase {
 
     func testAnOpenPhotoKeepsTheNameOverItThroughLaterLayoutPasses() throws {
         UITestBootstrap.install()
+        WindowChrome.install()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let account = try OfflineAccount.open(at: folder.path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
@@ -320,6 +322,14 @@ final class PeerInfoEntryTests: XCTestCase {
         surface.list.attach(environment: testLightEnvironment(), account: NSObject())
         surface.list.peerInfoMerge(peerInfoInsert([header]))
         surface.updateProfileIdentity(header)
+        surface.navigationBar.set("bar", ["actions": [["id": "edit", "title": "Edit"]]])
+        root.set("width", .int(520))
+        surface.updateLayout()
+        surface.navigationBar.updateNow()
+        let edge = try XCTUnwrap(surface.navigationBar.actionsLeadingEdge)
+        root.set("width", .int(898))
+        surface.updateLayout()
+        XCTAssertEqual(try XCTUnwrap(surface.navigationBar.actionsLeadingEdge) - edge, 898 - 520, accuracy: 1)
         arguments.isAvatarExpanded = true
         _ = header.makeSize(size.width, oldWidth: 0)
         surface.list.placeInlineHeaderIdentity(header, top: 0, centerX: 300, nameTop: 400, visible: true)

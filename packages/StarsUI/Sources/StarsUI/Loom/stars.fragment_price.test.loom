@@ -26,3 +26,13 @@ test "a price typed with a comma counts to the last nanoton" {
     handle("input", args: ["price", "0"])
     expect(validAmount(amountText) == nil)
 }
+
+test "a changed price counts as unsaved until it is put back" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], initialAmount: 12500000000, amountText: "")
+    handle("appear")
+    expect(amountText == "12.5" && !hasDraft())
+    handle("input", args: ["price", "13"])
+    expect(hasDraft())
+    handle("input", args: ["price", "12.5"])
+    expect(!hasDraft())
+}

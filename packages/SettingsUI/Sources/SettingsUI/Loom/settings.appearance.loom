@@ -378,8 +378,9 @@ on shareTheme(slug) {
     if (slug ?? "") != "" { ui.share(data.linkPrefix + "addtheme/" + slug) }
 }
 on moreMenu(action) {
-    if action == "new" { ui.open("settings.newtheme", nil, "modal") } else if action == "export" { app.exportTheme() } else if action == "share" { emit("shareTheme", data.activeSlug) } else if action == "reset" { themes.reset() }
+    if action == "new" { ui.open("settings.newtheme", nil, "modal") } else if action == "export" { app.exportTheme() } else if action == "share" { emit("shareTheme", data.activeSlug) } else if action == "reset" { ui.confirm("resetConfirmed", l10n("Appearance.Reset"), l10n("Chat.Confirm.ActionUndonable"), l10n("NetworkUsage.ResetConfirm.Ok"), true) }
 }
+on resetConfirmed() { if data.activeCloud != nil || data.customAccent { themes.reset() } }
 
 func themeLoading(t) = t.hasFile == false ? t.installed != true : t.cached == false
 
@@ -478,7 +479,7 @@ SettingsPage(sections: [
                         let selectedTheme = themeSelection()
                         ThemeStrip(themes: featuredThemes() + map(localThemes(), t => localThemeCard(t)) + standaloneThemes(), selected: selectedTheme) {
                             slot card(t) {
-                                ZStack(alignment: .topLeading) {
+                                ZStack(alignment: .top) {
                                     ThemeCard(id: t.id, title: t.title, image: "theme:" + t.id, selected: t.id == selectedTheme, loading: themeLoading(t), platform: t.hasFile == false, isNew: t.isNew == true) {
                                         slot preview {
                                             if t.look != nil { SkinThumbnail(look: t.look, radius: t.radius) }
@@ -529,7 +530,7 @@ SettingsPage(sections: [
             Card(trailing: 0) {
                 ThemeStrip(themes: skinCards(), selected: selectedSkin) {
                     slot card(s) {
-                        ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .top) {
                             ThemeCard(id: s.id, title: s.title, image: "", selected: s.id == selectedSkin, platform: s.kind == "add") {
                                 slot preview { SkinPreview(card: s, thumbnail: thumbnail) }
                             }

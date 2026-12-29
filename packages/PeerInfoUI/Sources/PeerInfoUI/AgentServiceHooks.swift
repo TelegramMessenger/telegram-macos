@@ -1,12 +1,11 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramEngineBackend
 
 extension AgentSettingsContext {
-    static func forProfile(_ context: any AccountContextProtocol, _ peer: Peer) -> AgentSettingsContext? {
-        guard agentApiIsAvailable, peer.isBot, peer.id.namespace == Namespaces.Peer.CloudUser,
+    static func forProfile(_ context: any AccountContextProtocol, _ peer: EnginePeer) -> AgentSettingsContext? {
+        guard agentApiIsAvailable, peer._asPeer().isBot, peer.id.namespace == Namespaces.Peer.CloudUser,
               let ids = context.appConfiguration.data?["agent_bot_ids"] as? [Any] else {
             return nil
         }

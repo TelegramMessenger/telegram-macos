@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pages
@@ -978,6 +978,37 @@ final class Host {
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
         self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")
         self.assertEqual(pages.clean("/tmp/" + "a" * 32000 + "/B.swift failed"), "B.swift failed")
+
+    def test_source_locations_under_a_checkout_with_spaces_keep_the_source_name(self):
+        for root, path in (
+                (PurePosixPath("/Users/Lab User/source tree"), "/Users/Lab User/source tree/packages/Code.swift"),
+                (PureWindowsPath(r"C:\Users\Lab User\source tree"), r"C:\Users\Lab User\source tree\packages\Code.swift"),
+                (PureWindowsPath(r"C:\Users\Lab User\source tree"), "C:/Users/Lab User/source tree/packages/Code.swift"),
+                (PureWindowsPath(r"\\Server\Shared Folder\source tree"), r"\\Server\Shared Folder\source tree\packages\Code.swift")):
+            with self.subTest(path=path), patch.object(pages, "ROOT", root):
+                self.assertEqual(pages.clean(f"{path}:42:7: error: cannot load settings"),
+                                 "Code.swift:42:7: error: cannot load settings")
+        with patch.object(pages, "ROOT", PureWindowsPath(r"C:\Program Files (x86)\source tree")):
+            self.assertEqual(pages.clean("C:/Program Files (x86)/source tree/packages/Report.swift:42: warning: test"),
+                             "Report.swift:42: warning: test")
+
+    def test_checkout_location_cleanup_preserves_prose_and_other_paths(self):
+        for line, expected in (
+                ("/bin/sh cannot open /tmp/B.swift:14:2: error", "/bin/sh cannot open B.swift:14:2: error"),
+                ("/tmp/A.swift error opening /tmp/B.swift:14: error", "A.swift error opening B.swift:14: error"),
+                ("/usr/bin/swiftc -frontend -primary-file /tmp/Foo.swift:42:7: error: abc",
+                 "/usr/bin/swiftc -frontend -primary-file Foo.swift:42:7: error: abc"),
+                ("/usr/bin/swiftc --foo=/tmp/Foo.swift:42:7: error: abc",
+                 "/usr/bin/swiftc --foo=Foo.swift:42:7: error: abc"),
+                ("/bin/sh cannot open src/B.swift:14:2: error", "/bin/sh cannot open B.swift:14:2: error"),
+                ("/tmp/Lab User/swiftc -primary-file src/Code.swift:42:7: error",
+                 "/tmp/Lab User/swiftc -primary-file Code.swift:42:7: error"),
+                ("/tmp/Lab UserOther/packages/Code.swift:42:7: error", "/tmp/Lab Code.swift:42:7: error"),
+                ("/tmp/Lab User/../external/A.swift:42:7: error", "/tmp/Lab A.swift:42:7: error"),
+                ("/tmp/Lab User/./packages/A.swift:42:7: error", "/tmp/Lab A.swift:42:7: error"),
+                ("See https://example.com/Code.swift:42: error", "See https://example.com/Code.swift:42: error")):
+            with self.subTest(line=line), patch.object(pages, "ROOT", PurePosixPath("/tmp/Lab User")):
+                self.assertEqual(pages.clean(line), expected)
 
     def test_a_link_in_the_log_keeps_its_scheme_and_its_slashes(self):
         self.assertEqual(pages.clean("retry https://api.telegram.org/bot1/getMe failed"), "retry https://api.telegram.org/bot1/getMe failed")

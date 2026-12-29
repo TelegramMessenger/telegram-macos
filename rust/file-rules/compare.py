@@ -3,14 +3,18 @@ import os
 import random
 import struct
 import subprocess
+import tempfile
+from itertools import islice
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description="Give the Swift code of the app and the Rust crate the same names and extensions and compare the answers.")
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="generated inputs besides the fixed ones")
 parser.add_argument("--seed", type=int, default=1)
-parser.add_argument("--record", action="store_true", help="write the fixed inputs and Swift's answers to tests/recorded.txt")
+parser.add_argument("--record", action="store_true", help="write the fixed cases to tests/recorded.txt after all answers agree")
 args = parser.parse_args()
+if args.count < 0:
+    parser.error("--count must be non-negative")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
@@ -128,10 +132,20 @@ def framed(inputs):
     return b"".join(piece(wished) + piece(joined(extensions)) + piece(joined(types)) for wished, extensions, types in inputs)
 
 
-def answers(program, inputs, label):
-    (out / f"{label}.in").write_bytes(framed(inputs))
-    subprocess.run([program, out / f"{label}.in", out / f"{label}.out"], check=True)
-    return (out / f"{label}.out").read_bytes().split(b"\n")[:-1]
+def answers(program, source, label, count):
+    result = out / f"{label}.out"
+    result.unlink(missing_ok=True)
+    subprocess.run([program, source, result], check=True)
+    if not result.is_file():
+        raise SystemExit(f"{label}: no output")
+    lines = result.read_bytes().split(b"\n")
+    if lines.pop():
+        raise SystemExit(f"{label}: incomplete last answer")
+    if len(lines) != count:
+        raise SystemExit(f"{label}: expected {count} answers, got {len(lines)}")
+    if b"" in lines:
+        raise SystemExit(f"{label}: empty answer")
+    return lines
 
 
 fixed = [(stem, ["png", "tar.gz"], ["public.image"]) for stem in STEMS]
@@ -142,19 +156,53 @@ fixed += [("a." + "b" * 254, [], []), ("a" * 200 + "." + "b" * 100, ["c"], []), 
 fixed += [("con .txt", [], ["public.image", "public.png"]), ("com1  .a", ["b"], []), ("a\x7fb", ["x\u0d4e.", "y."], []), ("a" * 300 + ".b", ["c"], [])]
 fixed += [("a" * 300 + ".b" * 2, ["c" * 100], []), ("a" * 251 + ".png", ["png"], []), ("a" * 252 + ".png", ["png"], [])]
 fixed += [("con" + " " * 300 + "x.png", ["png"], [])]
-if args.record:
-    lines = [f"{framed([item]).hex()} {answer.decode()}" for item, answer in zip(fixed, answers(swift_program, fixed, "recorded"))]
-    (crate / "tests").mkdir(exist_ok=True)
-    (crate / "tests/recorded.txt").write_text("\n".join(lines) + "\n")
-alphabet = [(f"a{chr(value)}b{chr(value)}", [f"x{chr(value)}"], []) for value in range(0x110000) if not 0xD800 <= value < 0xE000]
-inputs = fixed + [one() for _ in range(args.count)] + (alphabet if args.seed == 1 and args.count else [])
-swift, rust = answers(swift_program, inputs, "swift"), answers(rust_program, inputs, "rust")
-assert len(swift) == len(rust) == len(inputs), (len(swift), len(rust), len(inputs))
-different = [(item, a, b) for item, a, b in zip(inputs, swift, rust) if a != b]
-for item, a, b in different[:10]:
+
+
+def cases():
+    yield from fixed
+    for _ in range(args.count):
+        yield one()
+    if args.seed == 1 and args.count:
+        for value in range(0x110000):
+            if not 0xD800 <= value < 0xE000:
+                letter = chr(value)
+                yield f"a{letter}b{letter}", ["x" + letter], []
+
+
+def compared():
+    inputs = cases()
+    source = out / "cases.in"
+    while batch := list(islice(inputs, 32768)):
+        source.write_bytes(framed(batch))
+        swift = answers(swift_program, source, "swift", len(batch))
+        rust = answers(rust_program, source, "rust", len(batch))
+        yield from zip(batch, swift, rust)
+
+
+recorded = []
+total = different = 0
+characters = set()
+for item, a, b in compared():
+    total += 1
+    if args.record and total <= len(fixed):
+        recorded.append(f"{framed([item]).hex()} {a.decode()}")
+    if a == b:
+        continue
+    different += 1
+    if item[1] and item[1][0]:
+        characters.add(hex(max(map(ord, item[1][0]))))
+    if different > 10:
+        continue
     first = next(i for i, (x, y) in enumerate(zip(a + b"\1", b + b"\2")) if x != y)
     print("DIFF", repr(item)[:200], "| field", len(a[:first].split(b" ")), "|", a[max(0, first - 30):first + 50], "|", b[max(0, first - 30):first + 50])
-print(f"{len(inputs)} inputs, {len(different)} differences")
+print(f"{total} inputs, {different} differences")
 if different:
-    print("first characters of the differing", sorted({hex(max(map(ord, item[1][0]))) for item, _, _ in different if item[1]})[:40])
-raise SystemExit(bool(different))
+    print("first characters of the differing", sorted(characters)[:40])
+    raise SystemExit(1)
+if args.record:
+    target = crate / "tests/recorded.txt"
+    target.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+        pending = Path(folder) / target.name
+        pending.write_bytes(("\n".join(recorded) + "\n").encode())
+        pending.replace(target)

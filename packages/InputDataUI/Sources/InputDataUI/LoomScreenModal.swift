@@ -368,7 +368,7 @@ open class LoomScreenModal: ModalPresentable {
     }
     private var tracksAppearance = false
     private func trackAppearance() {
-        guard let screen = analyticsScreen ?? AnalyticsCoverage.screenForClass[String(describing: type(of: self))] else { return }
+        guard let screen = analyticsScreen else { return }
         tracksAppearance = true
         Analytics.shared.screens.show(ObjectIdentifier(self), screen: screen, context: analyticsContext)
     }

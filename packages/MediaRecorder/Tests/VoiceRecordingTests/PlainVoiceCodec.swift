@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 @testable import VoiceRecording
 import XCTest
 
@@ -90,6 +91,10 @@ class VoiceRecordingTestCase: XCTestCase {
 
     override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
+
+    func recorder(_ name: String, devices: HeadlessCaptureDevices = HeadlessCaptureDevices(), upload: VoiceUpload? = nil) -> VoiceRecorder {
+        VoiceRecorder(path: path(name), queue: .main, codec: codec, devices: devices, upload: upload, reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
+    }
 
     func path(_ name: String) -> String { folder.appendingPathComponent(name).path }
 }

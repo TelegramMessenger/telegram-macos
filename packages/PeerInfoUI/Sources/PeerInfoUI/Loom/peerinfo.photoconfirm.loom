@@ -15,6 +15,7 @@ meta analytics = "peer_info.photo_suggestion"
 import peers
 import ui
 import people from "telegram:people"
+import markdown from "telegram:markdown"
 
 state setPhoto = false
 state headerTitle = "UserInfo.Suggest.Title"
@@ -50,7 +51,9 @@ Screen {
                     .accessibility(l10n("VoiceOver.Common.Photo"), role: "image")
             }.frame(width: 150, height: 50)
             let name = people.shortName(preview)
-            Label(text: setPhoto ? l10n("UserInfo.SetPhoto.Confirm", name, name) : l10n("UserInfo.Suggest.Confirm", name), role: .primary, tone: .muted).textAlign(.center).fillWidth().padding(h: 34, top: 12)
+            let template = setPhoto ? l10n("UserInfo.SetPhoto.Confirm", "{{name}}", "{{name}}") : l10n("UserInfo.Suggest.Confirm", "{{name}}")
+            let spans = map(markdown.spans(template, [:]), run => [...run, "text": replace(run.text, "{{name}}", name)])
+            RichLabel(spans: spans, role: .primary, tone: .muted).textAlign(.center).fillWidth().padding(h: 34, top: 12)
         }.id("preview").fillWidth()
     }
 }

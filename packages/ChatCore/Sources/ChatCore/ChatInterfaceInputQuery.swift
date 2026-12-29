@@ -44,7 +44,7 @@ func inputContextQueryForChatPresentationIntefaceState(
     case let types where types.contains(.stickers):
         return inputState.isFirstAnimatedEmoji(query) ? .none : .stickers(query.basicEmoji.0)
     case .emoji:
-        return .emoji(query, firstWord: hasNonLetterCharacter(query))
+        return .emoji(query, firstWord: query.count == 1 && hasNonLetterCharacter(query))
     case .emojiFast:
         return .emoji(query, firstWord: true)
     default:

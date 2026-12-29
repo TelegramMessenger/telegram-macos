@@ -24,6 +24,8 @@ uint32_t telegram_news_reader_evict(uint64_t id, const void *_Nonnull input, siz
 TELEGRAM_RUST_ANSWER(telegram_h264_configuration);
 TELEGRAM_RUST_ANSWER(telegram_h264_sample);
 TELEGRAM_RUST_ANSWER(telegram_mime_load);
+TELEGRAM_RUST_ANSWER(telegram_link_parts);
+TELEGRAM_RUST_ANSWER(telegram_link_query);
 TELEGRAM_RUST_ANSWER(telegram_mime_of_name);
 TELEGRAM_RUST_ANSWER(telegram_mime_of_extension);
 TELEGRAM_RUST_ANSWER(telegram_mime_icon_names);
@@ -78,6 +80,9 @@ TELEGRAM_RUST_FILL(telegram_plain_picture_decode);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_open);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_tokenize);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_languages);
+TELEGRAM_RUST_FILL(telegram_code_highlight_request);
+TELEGRAM_RUST_FILL(telegram_code_highlight_validate);
+TELEGRAM_RUST_FILL(telegram_code_highlight_language);
 TELEGRAM_RUST_ANSWER(telegram_sound_pages_open);
 uint32_t telegram_sound_pages_add(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_sound_pages_next);
@@ -86,6 +91,8 @@ uint32_t telegram_sound_stored_samples(uint64_t id, const uint8_t *_Nonnull inpu
 TELEGRAM_RUST_ANSWER(telegram_sound_rate_open);
 uint32_t telegram_sound_rate_room(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_sound_rate_convert(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_voice_pcm_samples(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_voice_pcm_bytes(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_sound_rate_finish(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_open);
 uint32_t telegram_sound_levels_add(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -93,7 +100,6 @@ uint32_t telegram_sound_levels_trim(uint64_t id, const void *_Nonnull input, siz
 uint32_t telegram_story_waveform_add(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_peaks);
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_waveform);
-TelegramRustAnswer telegram_sound_waveform(uint64_t id, const void *_Nonnull input, size_t count);
 TELEGRAM_RUST_ANSWER(telegram_sound_captions_open);
 uint32_t telegram_sound_captions_convert(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
@@ -105,6 +111,7 @@ TELEGRAM_RUST_FILL(telegram_sound_speed_render);
 TELEGRAM_RUST_ANSWER(telegram_images_file_header);
 TELEGRAM_RUST_ANSWER(telegram_images_icns_elements);
 TELEGRAM_RUST_FILL(telegram_images_icns_representation);
+TELEGRAM_RUST_FILL(telegram_images_icns_pixels);
 TELEGRAM_RUST_FILL(telegram_images_pdf_image_header);
 TELEGRAM_RUST_ANSWER(telegram_images_pdf_stream_scan);
 TELEGRAM_RUST_FILL(telegram_images_pdf_hides_filter);
@@ -123,7 +130,6 @@ TELEGRAM_RUST_ANSWER(telegram_svg_monochrome_render);
 TELEGRAM_RUST_ANSWER(telegram_svg_slots_layout);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_open);
 TELEGRAM_RUST_FILL(telegram_svg_color_size);
-TELEGRAM_RUST_ANSWER(telegram_svg_color_image);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_step);
 
 TELEGRAM_RUST_ANSWER(telegram_webp_encode);
@@ -131,8 +137,10 @@ TELEGRAM_RUST_ANSWER(telegram_webp_alpha);
 TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_ANSWER(name) TelegramRustAnswer name(uint64_t id, const void *_Nonnull input, size_t count)
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
-TELEGRAM_RUST_RAW_FILL(telegram_svg_tint);
 TELEGRAM_RUST_RAW_FILL(telegram_qr_mesh_background);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_color);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_palette);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_swatch);
 TELEGRAM_RUST_RAW_FILL(telegram_story_histograms);
 TELEGRAM_RUST_RAW_FILL(telegram_folder_badges);
 
@@ -161,7 +169,6 @@ uint32_t telegram_chat_position_engine_query(uint64_t id, const void *_Nonnull i
 TelegramRustAnswer telegram_chat_position_geometry(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_chat_position_geom_query(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_chat_position_geom_mutate(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-uint32_t telegram_chat_position_ledger(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
 TelegramRustAnswer telegram_chat_changes_open(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_chat_changes_classify(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -183,6 +190,10 @@ TELEGRAM_RUST_ANSWER(telegram_document_text_markdown);
 TELEGRAM_RUST_ANSWER(telegram_document_text_prepare);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html_blocks);
 TELEGRAM_RUST_ANSWER(telegram_document_text_encode_link);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_open);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_mono);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_stereo);
+TELEGRAM_RUST_ANSWER(telegram_voice_transcription_finish);
 TELEGRAM_RUST_FILL(telegram_speech_waveform_from_bitstream);
 TELEGRAM_RUST_FILL(telegram_speech_waveform_make_bitstream);
 uint32_t telegram_speech_waveform_peaks(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -225,6 +236,7 @@ TELEGRAM_RUST_ANSWER(telegram_sticker_prepare);
 
 TELEGRAM_RUST_ANSWER(telegram_document_records_cards);
 TELEGRAM_RUST_ANSWER(telegram_document_records_crop);
+TELEGRAM_RUST_FILL(telegram_document_records_units);
 TELEGRAM_RUST_FILL(telegram_document_records_safe_link);
 TELEGRAM_RUST_FILL(telegram_document_records_plain_link);
 TELEGRAM_RUST_ANSWER(telegram_markdown_article);
@@ -254,6 +266,7 @@ TELEGRAM_RUST_FILL(telegram_html_preview_is_widget);
 TELEGRAM_RUST_FILL(telegram_html_preview_has_markup);
 TelegramRustAnswer telegram_pixel_open(uint64_t id, const void *_Nonnull input, size_t count);
 TELEGRAM_RUST_FILL(telegram_pixel_rows);
+TELEGRAM_RUST_FILL(telegram_pixel_mirror);
 TelegramRustAnswer telegram_particles_reaction_tracks(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_particles_reaction_sample(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TelegramRustAnswer telegram_particles_burst_open(uint64_t id, const void *_Nonnull input, size_t count);
@@ -322,12 +335,7 @@ TELEGRAM_RUST_FILL(telegram_zip_writer_finish);
 
 TELEGRAM_RUST_ANSWER(telegram_export_new_password);
 TELEGRAM_RUST_ANSWER(telegram_export_viewer_html);
-TELEGRAM_RUST_FILL(telegram_export_required_space);
 TELEGRAM_RUST_FILL(telegram_export_name_check);
-TELEGRAM_RUST_ANSWER(telegram_export_lock_open);
-TELEGRAM_RUST_ANSWER(telegram_export_lock_status);
-TELEGRAM_RUST_FILL(telegram_export_lock_is_free);
-TELEGRAM_RUST_FILL(telegram_export_lock_discard);
 TELEGRAM_RUST_ANSWER(telegram_export_staging_create);
 TELEGRAM_RUST_ANSWER(telegram_export_staging_info);
 TELEGRAM_RUST_FILL(telegram_export_staging_remove);
@@ -339,7 +347,6 @@ TELEGRAM_RUST_ANSWER(telegram_export_session_start);
 TELEGRAM_RUST_ANSWER(telegram_export_session_step);
 
 TELEGRAM_RUST_ANSWER(telegram_text_paste);
-TELEGRAM_RUST_FILL(telegram_text_paste_self_ref);
 
 TELEGRAM_RUST_ANSWER(telegram_draft_shortcuts);
 TELEGRAM_RUST_ANSWER(telegram_draft_expand);
@@ -349,6 +356,8 @@ TELEGRAM_RUST_ANSWER(telegram_compile_checkout);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_unified);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_edits);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_hunks);
+TELEGRAM_RUST_FILL(telegram_plugin_update_source);
+TELEGRAM_RUST_FILL(telegram_plugin_release_asset);
 
 TELEGRAM_RUST_FILL(telegram_file_check);
 TELEGRAM_RUST_FILL(telegram_host_name_to_ascii);
@@ -369,6 +378,9 @@ TELEGRAM_RUST_ANSWER(telegram_fax_skip_end);
 TELEGRAM_RUST_ANSWER(telegram_draft_blocks);
 TELEGRAM_RUST_RAW_ANSWER(telegram_call_open);
 TELEGRAM_RUST_FILL(telegram_call_paint);
+TELEGRAM_RUST_FILL(telegram_call_part_header);
+TELEGRAM_RUST_FILL(telegram_call_film_validate);
+TELEGRAM_RUST_FILL(telegram_call_sound_validate);
 TELEGRAM_RUST_FILL(telegram_call_backdrop_frame);
 TELEGRAM_RUST_FILL(telegram_call_backdrop_bitmap);
 
@@ -384,12 +396,20 @@ TELEGRAM_RUST_ANSWER(telegram_message_search_words);
 TELEGRAM_RUST_ANSWER(telegram_message_search_analytics);
 TELEGRAM_RUST_ANSWER(telegram_message_search_rank);
 TELEGRAM_RUST_ANSWER(telegram_message_search_thread);
+uint32_t telegram_message_mentions(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_message_timecodes(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
 uint32_t telegram_text_preview_pieces(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_text_runs(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_message_entity_order(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_quote_paragraphs(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_link_overlay(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_separate_block_entities(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_bold_mark_plan(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_caption_bold_plan(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_caption_segments(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_emoji_glyphs_sequences);
+TELEGRAM_RUST_ANSWER(telegram_emoji_panel);
 TELEGRAM_RUST_RAW_FILL(telegram_canvas_strokes_arrow_head);
 TELEGRAM_RUST_RAW_FILL(telegram_canvas_strokes_marker_stamps);
 TELEGRAM_RUST_FILL(telegram_menu_icons_capture);
@@ -403,6 +423,7 @@ uint32_t telegram_studio_rank_scores(uint64_t id, const void *_Nonnull input, si
 uint32_t telegram_compact_stream_prefix(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_text_emoji_ranges(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_widget_menu_ascii_titles(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+TELEGRAM_RUST_FILL(telegram_widget_payload_header);
 uint32_t telegram_caption_offsets(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_mention_prepared_order(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_FILL(telegram_agent_markup_encode);
@@ -424,6 +445,8 @@ TELEGRAM_RUST_FILL(telegram_duck_wire_framer_feed);
 
 TELEGRAM_RUST_FILL(telegram_png_dimensions);
 TELEGRAM_RUST_ANSWER(telegram_png_pixels);
+TELEGRAM_RUST_FILL(telegram_ico_frame_count);
+TELEGRAM_RUST_ANSWER(telegram_ico_preview);
 TELEGRAM_RUST_ANSWER(telegram_png_encode);
 TELEGRAM_RUST_ANSWER(telegram_deflate);
 TELEGRAM_RUST_RAW_ANSWER(telegram_deflate_code_lengths);
@@ -458,17 +481,13 @@ TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_search);
 TELEGRAM_RUST_ANSWER(telegram_export_text_escape);
 TELEGRAM_RUST_ANSWER(telegram_export_text_style);
 TELEGRAM_RUST_ANSWER(telegram_export_text_script);
-TELEGRAM_RUST_ANSWER(telegram_export_text_userpic);
 TELEGRAM_RUST_ANSWER(telegram_export_text_page);
 TELEGRAM_RUST_ANSWER(telegram_export_text_name);
 TELEGRAM_RUST_ANSWER(telegram_export_text_json_open);
 TELEGRAM_RUST_ANSWER(telegram_export_text_json_step);
 TELEGRAM_RUST_ANSWER(telegram_export_text_chat);
-TELEGRAM_RUST_ANSWER(telegram_update_delta_check_table);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_open);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_expand_bzip2);
-TELEGRAM_RUST_ANSWER(telegram_update_delta_bzip2_open);
-TELEGRAM_RUST_ANSWER(telegram_update_delta_bzip2_step);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_patch);
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_video_captions_pcm_open);
@@ -505,7 +524,6 @@ TELEGRAM_RUST_FILL(telegram_currency_price);
 TELEGRAM_RUST_FILL(telegram_currency_short_price);
 
 TELEGRAM_RUST_FILL(telegram_frost_mask);
-TELEGRAM_RUST_FILL(telegram_frost_eroded);
 
 TELEGRAM_RUST_RAW_FILL(telegram_album_grid);
 
@@ -616,5 +634,60 @@ typedef struct {
 
 TELEGRAM_RUST_RAW_FILL(telegram_image_wire_decode_reply);
 TELEGRAM_RUST_RAW_FILL(telegram_image_wire_take_reply_properties);
+
+typedef struct {
+    uint64_t range_start;
+    uint64_t range_end;
+    uint64_t query_start;
+    uint64_t query_end;
+    uint8_t kinds;
+    uint8_t has_result;
+    uint8_t has_query;
+    uint8_t needs_single_emoji;
+    uint8_t reserved[4];
+} TelegramInputContextResult;
+
+TELEGRAM_RUST_RAW_FILL(telegram_input_context_query);
+TELEGRAM_RUST_FILL(telegram_input_context_has_non_letter);
+
+typedef struct { double v[6]; } TelegramMorphValues;
+typedef struct { TelegramMorphValues from, to, velocity; double duration, t; } TelegramMorphSample;
+typedef struct { double omega, damping, a, b, c; } TelegramMorphSpringInput;
+typedef struct { double x, v; } TelegramMorphSpringState;
+
+TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
+
+typedef struct {
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
+    uint32_t d;
+} TelegramCaptionWireQuad;
+
+typedef struct {
+    uint64_t session;
+    int64_t stream;
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
+    uint32_t payload_offset;
+    uint32_t payload_length;
+    uint32_t reserved;
+} TelegramCaptionWireRequestPacket;
+
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_samples);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_samples);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_events);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_events);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_take_quads);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_request);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_request);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_reply);
+TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_reply);
+
+TELEGRAM_RUST_ANSWER(telegram_xkb_rules_parse);
+
+TELEGRAM_RUST_FILL(telegram_lottie_chroma_ranges);
+TELEGRAM_RUST_FILL(telegram_lottie_open_validate);
 
 #endif

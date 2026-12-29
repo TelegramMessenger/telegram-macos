@@ -55,16 +55,18 @@ on primary() {
             joining = true
             button = ["title": button.title, "subtitle": button.subtitle, "loading": true]
             try {
-                let ready = await gifts.prepareUpgrade(giftId)
-                ui.done(ready ? "prepared" : nil)
-            } catch err {
-                joining = false
-                button = ["title": button.title, "subtitle": button.subtitle]
-            }
+                if await gifts.prepareUpgrade(giftId) { ui.done("prepared") } else { emit("refused", "failed") }
+            } catch err { emit("refused", err) }
         } else {
             ui.done(data.hasGift && !ended() ? "join" : nil)
         }
     }
+}
+
+on refused(err) {
+    joining = false
+    button = ["title": button.title, "subtitle": button.subtitle]
+    if err != "cancelled" { ui.toast(l10n("UnknownError")) }
 }
 
 on more() {
@@ -101,11 +103,13 @@ on link(target) {
             opening = true
             try {
                 let items = await gifts.acquired(giftId)
-                if items != nil {
+                if count(items) > 0 {
                     let gift = ["title": data.title ?? "", "perRound": data.dropSize ?? 0, "sticker": data.footerGift]
                     ui.modal("stars.auction.acquired", ["total": count(items), "gift": gift, "items": items], "", ["stickers": [data.footerGift]])
-                }
-            } catch err { }
+                } else { ui.toast(l10n("UnknownError")) }
+            } catch err {
+                if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+            }
             opening = false
         }
     } else if target == "variants" {
@@ -141,7 +145,7 @@ func emojiStep(acc, piece, index, last, style, gift, chevron) {
     return index < last ? ["parts": next.parts + [mediaPart(style, gift)], "chevron": next.chevron] : next
 }
 
-func runStyle(run, color) = run.link == nil ? ["color": color]
+func runStyle(run, color) = run.link == nil ? (run.weight == nil ? ["color": color] : ["color": color, "weight": run.weight])
     : ["color": color, "weight": "medium", "link": run.link == "" ? "about" : run.link]
 
 func runStep(acc, run, color, gift, chevron) {
@@ -152,7 +156,7 @@ func runStep(acc, run, color, gift, chevron) {
 }
 
 func auctionSpans(text, color, gift, chevron) =
-    reduce(markdown.links(text), ["parts": [], "chevron": false], (acc, run) => runStep(acc, run, color, gift, chevron)).parts
+    reduce(markdown.spans(text, ["bold": ["weight": "medium"]]), ["parts": [], "chevron": false], (acc, run) => runStep(acc, run, color, gift, chevron)).parts
 
 func backdropColors(values, filter) = values == nil ? nil : map(values, value => colors.filteredHex(value, filter))
 func roundDuration(seconds) =
@@ -170,7 +174,7 @@ func roundDetail(rounds, total, index) {
     let duration = roundDuration(round.duration)
     return [
         "id": "round-" + str(index),
-        "label": from == to ? l10n("Star.Auction.Preview.RoundSingle", str(from)) : l10n("Star.Auction.Preview.RoundsRange", str(from), str(to)),
+        "label": from == to ? l10n("Star.Auction.Preview.RoundSingle", format.number(from)) : l10n("Star.Auction.Preview.RoundsRange", format.number(from), format.number(to)),
         "value": round.extendTop != nil ? l10n("Star.Auction.Preview.DurationExtendable", duration, roundDuration(round.extendWindow), str(round.extendTop))
             : from == to ? duration : l10n("Star.Auction.Preview.DurationEach", duration)
     ]
@@ -183,11 +187,11 @@ func details(data) = [
     detail("quantity", "Star.Auction.Preview.Quantity", format.number(data.totalRounds * data.dropSize)),
     detail("rounds", "Star.Auction.Preview.Rounds", format.number(data.totalRounds))
 ] + map(range(count(data.rounds)), i => roundDetail(data.rounds, data.totalRounds, i)) : !data.finished ? [
-    detail("current", "Star.Auction.Preview.CurrentRound", l10n("Star.Auction.Preview.Of", str(data.currentRound), str(data.totalRounds))),
-    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.giftsLeft), str(data.dropSize * data.totalRounds)))
+    detail("current", "Star.Auction.Preview.CurrentRound", l10n("Star.Auction.Preview.Of", format.number(data.currentRound), format.number(data.totalRounds))),
+    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", format.number(data.giftsLeft), format.number(data.dropSize * data.totalRounds)))
 ] : data.availability != nil ? [
     detail("price", "Star.Auction.Preview.AveragePrice", format.number(data.averagePrice)),
-    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.availability.remains), str(data.availability.total)))
+    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", format.number(data.availability.remains), format.number(data.availability.total)))
 ] : [])
 
 func tableLayout(width, rows) {

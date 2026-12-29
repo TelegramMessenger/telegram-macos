@@ -5,7 +5,7 @@ import LoomCore
 import LoomUI
 import TelegramTheme; import LoomSignalBridge
 import SwiftSignalKit
-import Postbox
+import TelegramCore
 import TelegramContext
 import TelegramUtils
 import FoundationUtils
@@ -48,11 +48,11 @@ final class GMagnifyView: HostedPage {
 
     fileprivate let statusDisposable = MetaDisposable()
 
-    func updateStatus(_ status: Signal<MediaResourceStatus, NoError>) {
+    func updateStatus(_ status: Signal<EngineMediaResourceStatus, NoError>) {
         statusDisposable.set((status |> deliverOnMainQueue).start(next: { [weak self] in self?.updateProgress($0) }))
     }
 
-    private func updateProgress(_ status: MediaResourceStatus) {
+    private func updateProgress(_ status: EngineMediaResourceStatus) {
         let progress: Float?
         switch status {
         case let .Fetching(_, value), let .Paused(value): progress = value
@@ -406,7 +406,7 @@ public final class GalleryPageController: PageStripSource {
                 controller.selectedIndex = index
             }
             if currentItem != nil {
-                items[controller.selectedIndex].request(immediately: false)
+                items[controller.selectedIndex].request()
                 if currentItem !== selectedItem {
                     finishTransition(force: true)
                     currentPage = selectedMagnifyView
@@ -436,9 +436,6 @@ public final class GalleryPageController: PageStripSource {
     public var currentIndex: Int { controller.selectedIndex }
     public func zoomIn() { selectedMagnifyView?.view.zoomIn() }
     public func zoomOut() { selectedMagnifyView?.view.zoomOut() }
-
-    public func decreaseSpeed() {}
-    public func increaseSpeed() {}
 
     public func rotateLeft() {
         guard let item = selectedItem else { return }

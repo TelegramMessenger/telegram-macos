@@ -29,6 +29,8 @@ state tagInput = ""
 state saving = false
 state visible = true
 state button = ["title": "ChannelParticipant.EditTag", "enabled": false]
+state opened = false
+state unsaved = false from ui.unsaved(hasDraft())
 
 func loaded() = peer != nil && (peer.kind == "group" || peer.kind == "channel")
 func saveButton() = [
@@ -37,6 +39,8 @@ func saveButton() = [
     "loading": saving
 ]
 
+func hasDraft() = opened && trim(tagInput) != initialTag
+
 func setSaving(active) {
     saving = active
     button = saveButton()
@@ -44,7 +48,7 @@ func setSaving(active) {
 
 on willAppear() { visible = true }
 on willDisappear() { visible = false }
-on appear() { tagInput = initialTag; button = saveButton() }
+on appear() { tagInput = initialTag; opened = true; button = saveButton() }
 on change(name) {
     if name == "peer" { button = saveButton() }
     if name == "previewBox" && previewBox.height > 0 {

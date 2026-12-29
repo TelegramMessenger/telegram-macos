@@ -52,3 +52,38 @@ test "one username too many says to hide one first" {
     expect(state("items")[2].active == false)
     expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
 }
+
+test "a pending bot username change blocks a second switch and a late confirmation" {
+    scenario("failing")
+    set(items: [data.items[0], [...data.items[1], "active": false], data.items[2]],
+        pending: ["name": "forecast_bot", "active": false, "saving": true])
+    handle("toggle", args: ["rain_bot", false])
+    handle("toggleConfirmed")
+    expectCall("ui.confirm", count: 0)
+    expectCall("peers.setUsernameActive", count: 0)
+    expect(pending.name == "forecast_bot" && !items[1].active && !items[2].active)
+}
+
+test "two refused bot username changes leave both names in their original order" {
+    scenario("failing")
+    tap("external_forecast_bot")
+    handle("toggleConfirmed")
+    advance(10)
+    expect(items == data.items && pending == nil)
+    tap("external_rain_bot")
+    handle("toggleConfirmed")
+    advance(10)
+    expectCall("peers.setUsernameActive", args: ["5000", "forecast_bot", false], count: 1)
+    expectCall("peers.setUsernameActive", args: ["5000", "rain_bot", true], count: 1)
+    expectCall("ui.info", count: 2)
+    expect(items == data.items && pending == nil)
+}
+
+test "a pending bot username reorder blocks switches and more moves" {
+    set(pending: ["saving": true])
+    handle("toggle", args: ["forecast_bot", true])
+    handle("reordered", args: [1, 0])
+    expectCall("ui.confirm", count: 0)
+    expectCall("peers.reorderUsernames", count: 0)
+    expect(items == data.items)
+}

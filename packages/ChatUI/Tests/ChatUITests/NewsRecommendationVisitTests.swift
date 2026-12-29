@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 #if canImport(ChatUI)
@@ -7,8 +6,8 @@ import XCTest
 #endif
 
 final class NewsRecommendationVisitTests: XCTestCase {
-    private func message(_ id: Int32, peer: Int64 = 77) -> MessageId {
-        return MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(peer)), namespace: Namespaces.Message.Cloud, id: id)
+    private func message(_ id: Int32, peer: Int64 = 77) -> EngineMessage.Id {
+        return EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(peer)), namespace: Namespaces.Message.Cloud, id: id)
     }
 
     func testOpenedAndNeighbourInheritTheSameResponseAndRank() {

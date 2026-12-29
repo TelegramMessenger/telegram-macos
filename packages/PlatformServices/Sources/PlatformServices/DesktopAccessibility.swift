@@ -17,14 +17,6 @@ public struct DesktopAccessibilityState: Equatable {
         self.screenReaderEnabled = screenReaderEnabled
         self.switchControlEnabled = switchControlEnabled
     }
-
-    func displayOptionsDiffer(from other: DesktopAccessibilityState) -> Bool {
-        reduceMotion != other.reduceMotion || reduceTransparency != other.reduceTransparency
-    }
-
-    func assistiveTechnologyDiffers(from other: DesktopAccessibilityState) -> Bool {
-        screenReaderEnabled != other.screenReaderEnabled || switchControlEnabled != other.switchControlEnabled
-    }
 }
 
 public protocol DesktopAccessibilitySource: AnyObject {
@@ -41,15 +33,10 @@ open class DesktopAccessibility: PlatformAccessibility {
         case assistiveTechnology
     }
 
-    private struct Observer {
-        let channel: Channel
-        let handler: () -> Void
-    }
-
     private let source: DesktopAccessibilitySource
     private let deliver: (@escaping () -> Void) -> Void
     private let maxAnnouncementUTF16Units: Int
-    private let observers = PlatformObserverRegistry<Observer>()
+    private let observers = PlatformObserverRegistry<(channel: Channel, handler: () -> Void)>()
     private var lock: NSLock { observers.lock }
     private var state: DesktopAccessibilityState
     private var sourceObservation: PlatformObservation?
@@ -75,6 +62,7 @@ open class DesktopAccessibility: PlatformAccessibility {
 
     open var reduceMotion: Bool { lock.withLock { state.reduceMotion } }
     open var reduceTransparency: Bool { lock.withLock { state.reduceTransparency } }
+    open var caretBlinkInterval: TimeInterval? { nil }
     public var voiceOverEnabled: Bool { lock.withLock { state.screenReaderEnabled } }
     public var switchControlEnabled: Bool { lock.withLock { state.switchControlEnabled } }
 
@@ -86,11 +74,11 @@ open class DesktopAccessibility: PlatformAccessibility {
     }
 
     open func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation {
-        observers.register(Observer(channel: .displayOptions, handler: handler))
+        observers.register((.displayOptions, handler))
     }
 
     public func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation {
-        observers.register(Observer(channel: .assistiveTechnology, handler: handler))
+        observers.register((.assistiveTechnology, handler))
     }
 
     public func refresh() {
@@ -99,8 +87,8 @@ open class DesktopAccessibility: PlatformAccessibility {
             let previous = state
             guard next != previous else { return [] }
             state = next
-            let notifyDisplay = next.displayOptionsDiffer(from: previous)
-            let notifyAssistive = next.assistiveTechnologyDiffers(from: previous)
+            let notifyDisplay = next.reduceMotion != previous.reduceMotion || next.reduceTransparency != previous.reduceTransparency
+            let notifyAssistive = next.screenReaderEnabled != previous.screenReaderEnabled || next.switchControlEnabled != previous.switchControlEnabled
             return observers.matching { $0.channel == .displayOptions ? notifyDisplay : notifyAssistive }
         }
         guard !ids.isEmpty else { return }

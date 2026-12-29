@@ -262,6 +262,17 @@ test "profile link directory groups by local day and preserves the displayed lin
     expectCall("ui.publish", args: [["action": "openLink", "id": "first", "url": "https://www.example.org/trip"]], count: 1)
 }
 
+test "an address inside a shared link does not rename it" {
+    set(data: ["postedAt": 1729598400, "hasPage": false, "title": "example.org", "links": [["url": "https://example.org/?next=https://other.net/"]]])
+    expect(sharedLink(data, nil).headline == "Example" && sharedLink(data, nil).letter == "E")
+    expect(sharedLinkDomain("example.org:8080/save/https://other.net") == "Example" && sharedLinkDomain("https://www.example.org/#//other.net") == "Example")
+}
+
+test "a message with two links shows the letter of the page in its preview" {
+    set(data: ["postedAt": 1729598400, "hasPage": true, "title": "Trip", "initial": "b", "pageURL": "https://beta.org", "links": [["url": "https://alpha.org"], ["url": "https://beta.org"]]])
+    expect(sharedLink(data, nil).letter == "B" && sharedLink(data, nil).headline == "Trip")
+}
+
 test "file action icons switch on download state without changing row hit targets" {
     set(data: ["selecting": false, "tinted": false, "accent": "accent", "text": "text", "secondary": "secondary", "rows": [
         ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "remote", "complete": false, "size": 2048]
@@ -275,6 +286,18 @@ test "file action icons switch on download state without changing row hit target
     expect(element("fileAction_doc").exists && element("fileAction_doc").frame.width == 11)
     tap("thumb_doc")
     expectCall("media.cancel", count: 1)
+}
+
+test "a click on the name of a downloaded file opens it like a click on its picture" {
+    set(data: ["selecting": false, "rows": [["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": false, "bytes": 2048, "postedAt": 1704067200]]])
+    tap("doc")
+    expectCall("ui.publish", args: [["action": "preview", "id": "doc"]], count: 1)
+    tap("thumb_doc")
+    expectCall("ui.publish", args: [["action": "preview", "id": "doc"]], count: 2)
+    set(data: [...data, "selecting": true])
+    tap("doc")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "doc", "choice": "select"]], count: 1)
+    expectCall("ui.publish", count: 3)
 }
 
 test "a downloaded file that may not be saved has no download icon" {
@@ -341,10 +364,27 @@ test "month headers format the section timestamp at render time with stable ids"
     expect(element("date_first").frame.y < element("date_next").frame.y)
 }
 
+test "changing width keeps the scroll offset of fixed height files" {
+    scenario("paging")
+    set(data: [...data, "loading": false, "selecting": true])
+    set(viewport: ["height": 180, "y": 130, "items": [["id": "notes", "x": 0, "y": 13, "height": 64]]], width: 276)
+    expectCall("scroll.to", count: 0)
+    set(viewport: ["height": 180, "y": 130, "items": [["id": "notes", "x": 0, "y": 13, "height": 64]]], width: 368)
+    expectCall("scroll.to", count: 0)
+}
+
+test "changing width restores the visible link when its text wraps" {
+    scenario("links")
+    set(viewport: ["height": 180, "y": 12, "items": [["id": "l1", "x": 0, "y": -12, "height": 96]]], width: 276)
+    expectCall("scroll.to", args: ["l1", "top", false, 12], count: 1)
+}
+
 test "list pagination and a return from search restore the message below a date header" {
     scenario("voice")
-    set(session: "files", viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]], width: 276)
+    set(viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]],
+        data: [...data, "rows": slice(data.rows, 1)])
     expectCall("scroll.to", args: ["v2", "top", false, 12], count: 1)
+    set(session: "files")
     handle("loadMore", args: ["shared"])
     expectCall("media.page", args: ["files", "history"], count: 1)
     set(viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]],

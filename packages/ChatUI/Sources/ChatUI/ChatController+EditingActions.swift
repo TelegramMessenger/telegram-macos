@@ -63,7 +63,7 @@ extension ChatController {
             guard self?.mode != .preview else { return }
             if message != nil { self?.textSendFlight?.finishAll() }
             if #available(macOS 12, *), let self = self, let message = message, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
-                showRichTextEditor(chatInteraction: self.chatInteraction, editing: message)
+                showRichTextEditor(chatInteraction: self.chatInteraction, editing: EngineMessage(message))
                 return
             }
 

@@ -56,7 +56,8 @@ def main():
         return subprocess.check_output(["git","show",revision+":"+path],cwd=root)
     source=reference("packages/PlatformServices/Sources/PlatformServices/PlatformFormulaRaster.swift")
     coverage=reference("packages/PlatformServices/Sources/PathRaster/PathRaster.swift")
-    assert sha(source)==FORMULA and sha(coverage)==COVERAGE
+    if sha(source) != FORMULA or sha(coverage) != COVERAGE:
+        raise SystemExit("Swift reference does not match the recorded hashes")
     original=source.decode("utf-8")
     body=original[original.index("    func pixels()"):original.index("    mutating func draw(")]
     crate=Path(__file__).resolve().parent
@@ -66,7 +67,8 @@ def main():
         (d/"main.swift").write_text('import Foundation\nwhile let line=readLine() {\n var tokens=line.split(separator:" ").makeIterator()\n func value()->Int { Int(tokens.next()!)! }\n let w=value(),h=value(),colors=(0..<4).map {_ in Double(value())/255},work=value()\n let count=value()\n var shapes:[[PathPoint]]=[]\n for _ in 0..<count {\n   let n=value(); var p:[PathPoint]=[]\n   for _ in 0..<n {p.append(PathPoint(Double(value())/8,Double(value())/8))}\n   shapes.append(p)\n }\n var masks:[PlatformTextMask]=[]\n let m=value()\n for _ in 0..<m {\n  let x=value(),y=value(),mw=value(),mh=value(),rgba=value()==1\n  let bytes=(0..<mw*mh*(rgba ? 4 : 1)).map{_ in UInt8(value())}\n  masks.append(PlatformTextMask(x:x,y:y,width:mw,height:mh,isRGBA:rgba,bytes:bytes))\n }\n let c=FormulaCanvas(height:h,width:w,color:PlatformColor(components:colors),shapes:shapes,letters:masks,remainingWork:work)\n guard let result=c.pixels() else {print("none");continue}\n let hex=Array("0123456789abcdef".utf8)\n var out=[UInt8]();out.reserveCapacity(result.premultipliedRGBA.count*2)\n for b in result.premultipliedRGBA {out.append(hex[Int(b>>4)]);out.append(hex[Int(b&15)])}\n print(String(decoding:out,as:UTF8.self))\n}\n')
         (d/"PathRaster.swift").write_bytes(coverage)
         corpus(d/"cases.txt")
-        assert sha((d/"cases.txt").read_bytes())==EXPECTED_CASES
+        if sha((d/"cases.txt").read_bytes()) != EXPECTED_CASES:
+            raise SystemExit("Generated corpus does not match the recorded hash")
         suffix=".exe" if __import__("os").name=="nt" else ""
         sw=d/("reference"+suffix);ru=d/("candidate"+suffix)
         run([a.swiftc,"-O","-whole-module-optimization","-module-cache-path",d/"swift-cache",d/"PathRaster.swift",d/"Canvas.swift",d/"main.swift","-o",sw])
@@ -81,7 +83,8 @@ def main():
                 run([binary],stdin=input,stdout=output)
         old=(d/"old").read_bytes().replace(b"\r\n",b"\n")
         new=(d/"new").read_bytes().replace(b"\r\n",b"\n")
-        assert old==new and sha(old)==EXPECTED_ANSWERS and len(old.splitlines())==5000
+        if old != new or sha(old) != EXPECTED_ANSWERS or len(old.splitlines()) != 5000:
+            raise SystemExit("Swift/Rust comparison or recorded reference answers differ")
         print("5000 cases, original refusals",old.count(b"none\n"),"0 mismatches, SHA256",sha(old))
 
 if __name__=="__main__":

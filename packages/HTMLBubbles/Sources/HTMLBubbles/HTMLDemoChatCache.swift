@@ -1,5 +1,5 @@
 import Foundation
-import Postbox
+import TelegramCore
 
 public final class HTMLDemoChatCache {
     private var contents: [String: HTMLDemoChatContents] = [:]
@@ -7,7 +7,7 @@ public final class HTMLDemoChatCache {
     public init() {
     }
 
-    public func contents(chat: HTMLDemoChat, accountPeerId: PeerId, accountName: String = "You") -> HTMLDemoChatContents {
+    public func contents(chat: HTMLDemoChat, accountPeerId: EnginePeer.Id, accountName: String = "You") -> HTMLDemoChatContents {
         assert(Thread.isMainThread)
         let key = "\(accountPeerId.toInt64())|\(chat.id)"
         if let contents = contents[key] {

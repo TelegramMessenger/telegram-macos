@@ -8,8 +8,6 @@ import PlatformServices; import FoundationUtils; import Colors
 
 private final class SampleController: LoomController {}
 private final class TaggedController: LoomController {}
-private final class CalendarController: LoomController {}
-private final class WebsiteController<Page>: LoomController {}
 
 final class AnalyticsHubTests: AnalyticsFlowTestCase {
     private func makeHub() -> Analytics { hub(expectFlowEnd: false) }
@@ -103,12 +101,10 @@ final class AnalyticsHubTests: AnalyticsFlowTestCase {
 
         events.removeAll(); analytics.screens.didAppear(SampleController()); XCTAssertTrue(events.isEmpty)
 
-        XCTAssertFalse(AnalyticsCoverage.screenForClass.isEmpty)
-        for (_, screen) in AnalyticsCoverage.screenForClass { XCTAssertNotNil(AnalyticsScreen(rawValue: screen.rawValue)) }
-        let calendar = CalendarController()
-        XCTAssertEqual([calendar, WebsiteController<Int>(), SampleController()].map { AnalyticsScreenTracker.screen(for: $0) }, [.appCalendar, .browserTonsite, nil])
-        calendar.analyticsScreen = .chat
-        XCTAssertEqual(AnalyticsScreenTracker.screen(for: calendar), .chat)
+        let untagged = SampleController()
+        XCTAssertNil(AnalyticsScreenTracker.screen(for: untagged))
+        untagged.analyticsScreen = .chat
+        XCTAssertEqual(AnalyticsScreenTracker.screen(for: untagged), .chat)
         XCTAssertEqual([1, 5, 6, 500].map { AnalyticsValues.Count(bucketing: $0) }, [._1, ._2_5, ._6_20, ._101_plus])
         XCTAssertEqual([9, 10, 60, 3600].map { AnalyticsValues.CallDuration(bucketing: $0) }, [.under10s, ._10s_1m, ._1m_5m, ._30m_plus])
         XCTAssertEqual(AnalyticsEvents.StarsPurchaseSuccessStars(bucketing: 999), ._100_999)
@@ -120,8 +116,8 @@ final class AnalyticsHubTests: AnalyticsFlowTestCase {
         XCTAssertNotNil(events.last?.1["session_id"])
 
         for event in [AnalyticsEvents.menuSelect(chatMessage: .reply, screen: .chat), AnalyticsEvents.settingsChange(.notificationsGroups(.disabled)), AnalyticsEvents.callEnd(duration: .init(bucketing: 30), video: false, reason: .hangup), AnalyticsEvents.screenShow(screen: .chat, source: .chatList, peerType: .user)] {
-            XCTAssertTrue(Set(event.params.keys).isSubset(of: AnalyticsValidationSpec.events[event.name].map { Set($0.keys) } ?? []), event.name.rawValue)
-            XCTAssertTrue((AnalyticsEventSpec.required[event.name] ?? []).isSubset(of: Set(event.params.keys)), event.name.rawValue)
+            XCTAssertTrue(Set(event.params.keys).isSubset(of: AnalyticsValidationSpec.events[event.name].map { Set($0.params.keys) } ?? []), event.name.rawValue)
+            XCTAssertTrue((AnalyticsValidationSpec.events[event.name]?.required ?? []).isSubset(of: Set(event.params.keys)), event.name.rawValue)
         }
         XCTAssertEqual(Analytics.validate(type: "chat.message.send", params: ["kind": .string("text")]), [])
         XCTAssertEqual(Analytics.validate(type: "chat.message.send", params: ["text": .string("hi")]), ["chat.message.send has unknown param text", "chat.message.send is missing kind"])

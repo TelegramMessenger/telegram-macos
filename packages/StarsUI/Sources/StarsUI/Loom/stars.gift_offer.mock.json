@@ -1,5 +1,10 @@
 {
   "scenarios": {
+    "german": {
+      "strings": {
+        "Edit.PostSuggestion.Action.Offer": "%1$@ anbieten"
+      }
+    },
     "ready": {
       "libraries": {
         "account.stars": {

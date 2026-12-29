@@ -5,7 +5,6 @@ import HostedRows
 import LoomUI
 import TelegramCore
 
-import Postbox
 import SwiftSignalKit
 import LoomCore
 import InputTextView
@@ -163,8 +162,8 @@ final class SelectManager {
         return (result, copying ? ChatTextCopy(text: copied, attributes: copiedAttributes) : nil)
     }
 
-    private func protectedMessage(_ cachedData: CachedPeerData?) -> Message? {
-        ranges.with { $0.compactMap { $0.container.copyHeader?.message }.first { ChatCompactRowHelpers.mediaProtected($0, cachedData: cachedData) } }
+    private func protectedMessage(_ cachedData: EngineCachedPeerData?) -> EngineMessage? {
+        ranges.with { $0.compactMap { $0.container.copyHeader?.message }.first { ChatCompactRowHelpers.mediaProtected($0, cachedData: cachedData) } }.map(EngineMessage.init)
     }
 
     func copy(for chatInteraction: ChatInteraction? = nil) {
@@ -174,7 +173,7 @@ final class SelectManager {
             return
         }
         if let message = protectedMessage(chatInteraction?.presentation.cachedData) {
-            if let window = chatInteraction?.interactionContext.window { showProtectedCopyAlert(message, for: window) }
+            if let window = chatInteraction?.interactionContext.window { showProtectedCopyAlert(message._asMessage(), for: window) }
             return
         }
         
@@ -189,11 +188,11 @@ final class SelectManager {
             let ids = selectionState.selectedIds.sorted(by: <)
             let requests = ids.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:))
             _ = (chatInteraction.interactionContext.engine.data.get(EngineDataList(requests)) |> deliverOnMainQueue).start(next: { found in
-                let messages = found.compactMap { $0?._asMessage() }
+                let messages = found.compactMap { $0 }
                 let allowed = Self.messagesAllowedForCopy(messages, cachedData: cachedData) { blocked in
-                    showProtectedCopyAlert(blocked, for: window)
+                    showProtectedCopyAlert(blocked._asMessage(), for: window)
                 }
-                if let text = ChatSelectionCopyLoom.transcript(allowed, for: chatInteraction) {
+                if let text = ChatSelectionCopyLoom.transcript(allowed.map { $0._asMessage() }, for: chatInteraction) {
                     Platform.current.pasteboard.copy(text)
                 }
             })
@@ -201,11 +200,11 @@ final class SelectManager {
         
     }
     
-    static func messagesAllowedForCopy(_ messages: [Message], cachedData: CachedPeerData?, onBlocked: (Message) -> Void) -> [Message] {
-        if let blocked = messages.first(where: { $0.isCopyProtected(cachedData: cachedData) }) {
+    static func messagesAllowedForCopy(_ messages: [EngineMessage], cachedData: EngineCachedPeerData?, onBlocked: (EngineMessage) -> Void) -> [EngineMessage] {
+        if let blocked = messages.first(where: { $0._asMessage().isCopyProtected(cachedData: cachedData) }) {
             onBlocked(blocked)
         }
-        return messages.filter { !$0.isCopyProtected(cachedData: cachedData) }
+        return messages.filter { !$0._asMessage().isCopyProtected(cachedData: cachedData) }
     }
 
     func extendCharacterSelection(forward: Bool) -> Bool {
@@ -286,19 +285,19 @@ extension ChatSelectTextSource {
 
 struct ChatMessageDragSelection {
     let selecting: Bool
-    private(set) var changedIds: Set<MessageId> = []
+    private(set) var changedIds: Set<EngineMessage.Id> = []
 
     init(selecting: Bool) {
         self.selecting = selecting
     }
 
-    mutating func record(from before: Set<MessageId>, to after: Set<MessageId>) {
+    mutating func record(from before: Set<EngineMessage.Id>, to after: Set<EngineMessage.Id>) {
         if let changed = ChatHistoryTextSelectionLoom.changedMessages(changedIds, before: before, after: after, selecting: selecting) {
             changedIds = changed
         }
     }
 
-    mutating func restoreOutside(_ range: Set<MessageId>, selected: Set<MessageId>) -> Set<MessageId> {
+    mutating func restoreOutside(_ range: Set<EngineMessage.Id>, selected: Set<EngineMessage.Id>) -> Set<EngineMessage.Id> {
         ChatHistoryTextSelectionLoom.restoreMessages(&changedIds, inRange: range, selected: selected, selecting: selecting)
     }
 }
@@ -526,7 +525,7 @@ final class ChatSelectText {
         messageDragSelection?.record(from: before, to: selected)
         guard messageDragSelection?.changedIds.isEmpty == false else { return }
 
-        var idsInRange: Set<MessageId> = []
+        var idsInRange: Set<EngineMessage.Id> = []
         for row in rows {
             if let item = table.selectionItem(at: row) as? ChatHistoryMessageRow { idsInRange.formUnion(item.messages.lazy.map(\.id)) }
         }

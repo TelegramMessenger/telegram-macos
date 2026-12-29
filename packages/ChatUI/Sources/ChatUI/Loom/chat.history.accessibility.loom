@@ -1,5 +1,6 @@
 import "./chat.history.full-date.loom"
 import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -55,7 +56,7 @@ func label(a) = join(filter([
     kindLabel(a)
 ], part => part != nil), ". ")
 
-func durationLine(seconds) = seconds != nil && seconds > 0 ? l10n("VoiceOver.Chat.Duration", formatDuration(seconds, "full")) : nil
+func durationLine(seconds) = seconds != nil && seconds > 0 ? l10n("VoiceOver.Chat.Duration", timer.spelled(seconds)) : nil
 
 func phoneLine(phones) = count(phones) == 1 ? l10n("VoiceOver.Chat.ContactPhoneNumber") + ": " + phones[0]
     : count(phones) > 1 ? l10nPlural("VoiceOver.Chat.ContactPhoneNumberCount", count(phones)) + ": " + join(phones, ", ")

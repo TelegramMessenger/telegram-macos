@@ -1,5 +1,4 @@
 import ChatPermissions
-import Postbox
 import TelegramCore
 
 package enum ChatWritingPanel: Equatable {
@@ -21,29 +20,29 @@ package struct ChatWritingAccess {
     }
 
     package var place: Place
-    package var cachedData: CachedPeerData?
+    package var cachedData: CachedChannelData?
     package var isBlocked = false
     package var needsPremium = false
     package var topic: MessageHistoryThreadData?
     package var isGeneralTopicClosed = false
-    package var replyId: MessageId?
-    package var replyMessage: Message?
+    package var replyId: EngineMessage.Id?
+    package var replyTopicClosed: Bool?
 
     package init(place: Place) {
         self.place = place
     }
 
-    package func panel(for peer: Peer?) -> ChatWritingPanel {
+    package func panel(for peer: EnginePeer?) -> ChatWritingPanel {
         switch peer {
-        case let channel as TelegramChannel:
+        case let .channel(channel)?:
             return panel(for: channel)
-        case let group as TelegramGroup:
+        case let .legacyGroup(group)?:
             switch group.membership {
             case .Left: return .returnToGroup
             case .Removed: return .delete
             case .Member: return group.hasPermission(.sendSomething) ? .field : .refused(.nothingAllowed)
             }
-        case let chat as TelegramSecretChat:
+        case let .secretChat(chat)?:
             switch chat.embeddedState {
             case .terminated: return .delete
             case .handshake: return .refused(.secretChatWaiting)
@@ -51,7 +50,7 @@ package struct ChatWritingAccess {
             }
         case _ where needsPremium:
             return .premiumOnly
-        case let user as TelegramUser where !user.canSendMessage():
+        case let .user(user)? where !user.canSendMessage():
             return .notifications(hasInfo: false)
         default:
             return isBlocked ? .unblock : .field
@@ -82,10 +81,10 @@ package struct ChatWritingAccess {
 
     private func refusalOutsideTopics(of channel: TelegramChannel) -> ChatWritingPanel.Refusal? {
         guard channel.flags.contains(.isForum) else {
-            return channel.flags.contains(.isMonoforum) && replyMessage == nil && channel.hasPermission(.manageDirect) ? .onlyAnswers : nil
+            return channel.flags.contains(.isMonoforum) && replyTopicClosed == nil && channel.hasPermission(.manageDirect) ? .onlyAnswers : nil
         }
         guard channel.participationStatus == .member, !channel.hasPermission(.manageTopics) else { return nil }
-        if replyId?.peerId == channel.id { return replyMessage?.associatedThreadInfo?.isClosed == true ? .topicClosed : nil }
+        if replyId?.peerId == channel.id { return replyTopicClosed == true ? .topicClosed : nil }
         return isGeneralTopicClosed ? .generalTopicClosed : nil
     }
 

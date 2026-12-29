@@ -1,5 +1,7 @@
 import PlatformServices
 import SwiftSignalKit
+import TelegramContext
+import TelegramCore
 
 class BrowserPageRequest<Phase: Equatable>: BrowserRequestState<Phase, PlatformWindow> {
     private let disposable: MetaDisposable
@@ -33,4 +35,18 @@ class BrowserPageRequest<Phase: Equatable>: BrowserRequestState<Phase, PlatformW
             completed?()
         }))
     }
+}
+
+class BrowserBotRequest<Phase: Equatable, Completion>: BrowserPageRequest<Phase> {
+    let context: any AccountContextProtocol
+    let bot: EnginePeer
+    let completion: Completion
+    private let finished: (AnyObject) -> Void
+
+    init(context: any AccountContextProtocol, bot: EnginePeer, window: PlatformWindow, canPresent: @escaping () -> Bool, phase: Phase, terminalPhase: Phase, recheckAfterPresentation: Bool = true, completion: Completion, finished: @escaping (AnyObject) -> Void) {
+        self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
+        super.init(window: window, canPresent: canPresent, phase: phase, terminalPhase: terminalPhase, recheckAfterPresentation: recheckAfterPresentation)
+    }
+
+    override func requestDidFinish() { finished(self) }
 }

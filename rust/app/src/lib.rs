@@ -3,6 +3,9 @@
 mod screen_folder;
 mod blur;
 mod checkout;
+mod call_part_header;
+mod call_film_validation;
+mod call_sound_validation;
 mod call_pixels;
 mod frame_pixels;
 mod gift_pattern;
@@ -10,11 +13,13 @@ mod html_preview;
 mod image_wire;
 mod images;
 mod inflate;
+mod input_context;
 mod jpeg_writer;
 mod markdown_article;
 mod media_checks;
 mod media_mix;
 mod models;
+mod morph_plan;
 mod movie;
 mod neural;
 mod drawn_pictures;
@@ -26,10 +31,13 @@ mod code_highlight;
 mod sound;
 mod portable_sound_queue;
 mod sound_speed;
+mod voice_pcm;
 mod svg;
 mod webp_writer;
 mod folder_badges;
 mod chat_position;
+mod lottie_chroma;
+mod lottie_validation;
 mod chat_changes;
 mod photo_editing;
 mod document_text;
@@ -59,6 +67,7 @@ mod text_paste;
 
 mod draft_edits;
 mod source_diff;
+mod plugin_updates;
 mod file_check;
 mod host_names;
 mod app_manifest;
@@ -69,18 +78,26 @@ mod draft_blocks;
 mod mini_app;
 
 mod message_search;
+mod message_timecodes;
 
 mod text_runs;
+mod quote_paragraphs;
+mod link_overlay;
+mod block_split;
 mod bold_mark_plan;
+mod caption_bold;
 mod caption_segments;
 mod profile_segments;
 mod studio_rank;
 mod compact_stream;
 mod caption_offsets;
+mod caption_wire;
 mod clipboard_latin;
 mod mention_order;
 mod agent_markup;
 mod linux_mime;
+mod xkb_rules;
+mod widget_transport;
 mod canvas_strokes;
 mod currency_format;
 mod duck_wire;
@@ -93,6 +110,7 @@ mod news_reader_plan;
 mod message_preview;
 mod notification_store;
 mod png_pixels;
+mod ico_pixels;
 mod png_writer;
 mod quote_slices;
 mod selection_copy;
@@ -171,7 +189,6 @@ loom_bridge::border! {
     answer telegram_svg_monochrome_render = svg::monochrome_render;
     answer telegram_svg_slots_layout = svg::slots_layout;
     answer telegram_svg_color_open = svg::color_open;
-    answer telegram_svg_color_image = svg::color_image;
     answer telegram_svg_color_step = svg::color_step;
     answer telegram_webp_encode = webp_writer::encode;
     answer telegram_webp_alpha = webp_writer::alpha;
@@ -231,8 +248,6 @@ loom_bridge::border! {
     answer telegram_zip_writer_create = zip_archive::writer_create;
     answer telegram_export_new_password = export_archive::make_password;
     answer telegram_export_viewer_html = export_archive::viewer_html;
-    answer telegram_export_lock_open = export_archive::lock_open;
-    answer telegram_export_lock_status = export_archive::lock_status;
     answer telegram_export_staging_create = export_archive::staging_create;
     answer telegram_export_staging_info = export_archive::staging_info;
     answer telegram_export_sweep = export_archive::sweep;
@@ -272,6 +287,9 @@ loom_bridge::border! {
 }
 
 loom_bridge::border! {
+    fill telegram_code_highlight_request = code_highlight::request;
+    fill telegram_code_highlight_validate = code_highlight::validate;
+    fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_wav_pcm_copy = wav_pcm::copy;
     fill telegram_movie_is_format = movie::is_format;
@@ -284,11 +302,11 @@ loom_bridge::border! {
     fill telegram_plain_picture_needed = plain_pictures::needed;
     fill telegram_plain_picture_decode = plain_pictures::decode;
     fill telegram_images_icns_representation = images::icns_representation;
+    fill telegram_images_icns_pixels = images::icns_pixels;
     fill telegram_images_pdf_image_header = images::pdf_image_header;
     fill telegram_images_pdf_hides_filter = images::pdf_hides_filter;
     fill telegram_images_heif_has_header = images::heif_has_header;
     fill telegram_images_heif_bitstream = images::heif_bitstream;
-    fill telegram_svg_tint = svg::tint;
     fill telegram_svg_preflight = svg::preflight;
     fill telegram_svg_playback_validate = svg::playback_validate;
     fill telegram_svg_color_size = svg::color_size;
@@ -308,12 +326,14 @@ loom_bridge::border! {
     fill telegram_clipboard_bitmap_bytes = clipboard_pictures::bitmap_bytes;
     fill telegram_clipboard_probe_bitmap = clipboard_pictures::probe_bitmap;
     fill telegram_clipboard_decode_bitmap = clipboard_pictures::decode_bitmap;
+    fill telegram_document_records_units = document_records::units;
     fill telegram_document_records_safe_link = document_records::safe_link;
     fill telegram_document_records_plain_link = document_records::plain_link;
     fill telegram_html_preview_is_widget = html_preview::widget;
     fill telegram_html_preview_has_markup = html_preview::markup;
 
     fill telegram_pixel_rows = pixel::rows;
+    fill telegram_pixel_mirror = pixel::mirror;
     fill telegram_open_type_font_glyph = open_type::font_glyph;
     fill telegram_open_type_font_advance = open_type::font_advance;
     fill telegram_open_type_font_shape = open_type::font_shape;
@@ -331,13 +351,9 @@ loom_bridge::border! {
     fill telegram_zip_writer_begin = zip_archive::writer_begin;
     fill telegram_zip_writer_write = zip_archive::writer_write;
     fill telegram_zip_writer_finish = zip_archive::writer_finish;
-    fill telegram_export_required_space = export_archive::calc_required_space;
     fill telegram_export_name_check = export_archive::name_check;
-    fill telegram_export_lock_is_free = export_archive::lock_is_free;
-    fill telegram_export_lock_discard = export_archive::lock_discard;
     fill telegram_export_staging_remove = export_archive::staging_remove;
 
-    fill telegram_text_paste_self_ref = text_paste::self_referential;
     fill telegram_call_paint = call_pixels::paint;
     fill telegram_call_backdrop_frame = call_pixels::backdrop_frame;
     fill telegram_call_backdrop_bitmap = call_pixels::backdrop_bitmap;
@@ -345,7 +361,10 @@ loom_bridge::border! {
 
     fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
+    fill telegram_message_entity_order = telegram_text_runs::entity_order::order;
+    fill telegram_quote_paragraphs = quote_paragraphs::map;
     fill telegram_bold_mark_plan = bold_mark_plan::map;
+    fill telegram_caption_bold_plan = caption_bold::map;
     fill telegram_caption_segments = caption_segments::map;
     fill telegram_profile_text_pieces = profile_segments::profile_pieces;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
@@ -355,6 +374,15 @@ loom_bridge::border! {
     fill telegram_text_emoji_ranges = text_runs::emoji_ranges;
     fill telegram_widget_menu_ascii_titles = telegram_widget_render_wire::ascii_menu_title_wire;
     fill telegram_caption_offsets = caption_offsets::map;
+    fill telegram_caption_wire_encode_samples = caption_wire::encode_samples;
+    fill telegram_caption_wire_decode_samples = caption_wire::decode_samples;
+    fill telegram_caption_wire_encode_events = caption_wire::encode_events;
+    fill telegram_caption_wire_decode_events = caption_wire::decode_events;
+    fill telegram_caption_wire_take_quads = caption_wire::take_quads;
+    fill telegram_caption_wire_decode_request = caption_wire::decode_request;
+    fill telegram_caption_wire_encode_request = caption_wire::encode_request;
+    fill telegram_caption_wire_encode_reply = caption_wire::encode_reply;
+    fill telegram_caption_wire_decode_reply = caption_wire::decode_reply;
     fill telegram_formula_raster = formula_raster::raster;
     fill telegram_plugin_composer_choice = plugin_contrast::map;
     fill telegram_mention_prepared_order = mention_order::map;
@@ -372,6 +400,9 @@ loom_bridge::border! {
     fill telegram_language_hypotheses = language_model::hypotheses;
     fill telegram_image_wire_decode_reply = image_wire::decode_reply;
     fill telegram_image_wire_take_reply_properties = image_wire::take_reply_properties;
+    fill telegram_input_context_query = input_context::query;
+    fill telegram_input_context_has_non_letter = input_context::has_non_letter;
+    fill telegram_morph_plan = morph_plan::run;
 }
 
 loom_bridge::border! {
@@ -397,3 +428,4 @@ mod speech_routing;
 mod poll_rules;
 mod proxy_rules;
 mod drop_target;
+mod link_parts;

@@ -7,8 +7,14 @@ test "tiles word their duration, views and date from raw values" {
     expect(storyViewsCaption(42) == "42")
     expect(storyViewsCaption(1500) == "1.5K")
     expect(storyViewsCaption(15300) == "15.3K")
-    expect(storyDetails(["duration": 12.0, "views": 1500]) == "12 seconds, 1500 views")
+    expect(storyDetails(["duration": 12.0, "views": 1500]) == "12 seconds, " + formatNumber(1500) + " views")
     expect(storyDetails(["duration": nil, "views": nil]) == "")
+}
+
+test "the stories found are counted with the separator of the region" {
+    set(results: ["ready": true, "loading": false, "hasCache": false, "hasMore": false, "totalCount": 12345, "items": []])
+    handle("change", args: ["results"])
+    expect(subtitle == formatNumber(12345) + " stories")
 }
 
 test "the venue line spells the measured distance in the locale or falls back to the coordinate" {

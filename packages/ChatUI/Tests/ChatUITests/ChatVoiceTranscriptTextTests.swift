@@ -1,7 +1,7 @@
 import InlineStickerLayer; import Foundation
 import ChatCore; import ChatHistoryModel; import ChatModeTypes
 import LoomUI
-import Postbox; import TelegramCore; import TelegramTheme
+import TelegramCore; import TelegramTheme
 import LoomSignalBridge; import PlatformServices; import FoundationUtils; import Colors
 import InputDataUI; import InputView
 import XCTest
@@ -94,9 +94,9 @@ extension ChatHistoryMediaModeTests {
         let error = try XCTUnwrap(macEnglishStrings()["Chat.Voice.Transribe.Error"])
         let account = try sharedCardAccount()
         let context = PremiumTranscriptContext(account: account.account, accountManager: account.accountManager)
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-        let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 8), resource: LocalFileMediaResource(fileId: 8), mimeType: "audio/ogg", size: 4096, attributes: [.Audio(isVoice: true, duration: 6, title: nil, performer: nil, waveform: nil)])
+        let file = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 8), resource: LocalFileMediaResource(fileId: 8), mimeType: "audio/ogg", size: 4096, attributes: [.Audio(isVoice: true, duration: 6, title: nil, performer: nil, waveform: nil)])
         let message = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [file])
         for state in [MessageEntryAdditionalData(transribeState: .revealed(false)), MessageEntryAdditionalData(usesLocalVoiceTranscription: true, localVoiceTranscription: .failed("voice"))] {
             let item = try XCTUnwrap(ChatCompactAttachmentItem.make(CGSize(width: 460, height: 0), entry: .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, state)), interaction: interaction, presentation: theme))

@@ -212,13 +212,11 @@ enum ChatLoomDrawnCountdown {
     private final class Entry {
         weak var item: HostedRowItem?
         let id: String
-        let read: () -> Reading?
-        var value: Reading
+        let read: () -> Reading
 
-        init(item: HostedRowItem, id: String, value: Reading, read: @escaping () -> Reading?) {
+        init(item: HostedRowItem, id: String, read: @escaping () -> Reading) {
             self.item = item
             self.id = id
-            self.value = value
             self.read = read
         }
     }
@@ -226,10 +224,9 @@ enum ChatLoomDrawnCountdown {
     private static var entries: [ObjectIdentifier: Entry] = [:]
     private static var ticker: Foundation.Timer?
 
-    static func watch(_ item: HostedRowItem, id: String, read: @escaping () -> Reading?) {
-        guard let value = read() else { return }
-        entries[ObjectIdentifier(item)] = Entry(item: item, id: id, value: value, read: read)
-        guard value.live, ticker == nil else { return }
+    static func watch(_ item: HostedRowItem, id: String, initial: Reading, read: @escaping () -> Reading) {
+        entries[ObjectIdentifier(item)] = initial.live ? Entry(item: item, id: id, read: read) : nil
+        guard initial.live, ticker == nil else { return }
         let timer = PlatformTimer.runLoop(after: 1, repeats: true) { _ in
             Self.fire()
         }
@@ -238,19 +235,19 @@ enum ChatLoomDrawnCountdown {
     }
 
     private static func fire() {
-        var live = false
         for (key, entry) in entries {
             guard let item = entry.item else {
                 entries[key] = nil
                 continue
             }
-            if entry.value.live, let next = entry.read() {
-                entry.value = next
-                ChatLoomDrawnRowState.set(item, id: entry.id, value: .string(next.text))
+            let next = entry.read()
+            if !next.live {
+                entries[key] = nil
+                ChatLoomDrawnRichTextRefresh.invalidate(item)
             }
-            live = live || entry.value.live
+            ChatLoomDrawnRowState.set(item, id: entry.id, value: .string(next.text))
         }
-        if !live {
+        if entries.isEmpty {
             ticker?.invalidate()
             ticker = nil
         }
@@ -356,7 +353,7 @@ final class ChatLoomDrawnRichPlayback: APDelegate {
         let stableId = message.chatStableId
         let resource = file.resource.id
         let state = current(stableId, resource: resource)
-        let key = "\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)"
+        let key = "\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)"
         if let entry = entries[key], entry.item === item, entry.resource == resource {
             entry.phase = Self.phase(state)
         } else {
@@ -369,7 +366,7 @@ final class ChatLoomDrawnRichPlayback: APDelegate {
 
     func bars(_ message: Message, slot: String, state: APState?) -> (mode: String, since: CGFloat?, from: [CGFloat]?)? {
         barPhases.trim(limit: 256)
-        return barPhases.update("\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", state: state, stableId: message.stableId)
+        return barPhases.update("\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", state: state, stableId: message.stableId)
     }
 
     private func refresh() {
@@ -449,7 +446,7 @@ enum ChatLoomDrawnRichMediaStatus {
     }
 
     static func photoSnapshot(_ image: TelegramMediaImage, item: HostedRowItem, message: Message, slot: String, account: Account) -> ChatLoomDrawnRichSnapshot? {
-        ChatLoomDrawnRichStatus.snapshot("photo:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+        ChatLoomDrawnRichStatus.snapshot("photo:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
             chatMessagePhotoStatus(account: account, photo: image) |> map { ChatLoomDrawnRichSnapshot($0) }
         }
     }
@@ -465,12 +462,12 @@ enum ChatLoomDrawnRichMediaStatus {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let snapshot: ChatLoomDrawnRichSnapshot?
         if let image = media as? TelegramMediaImage {
-            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
                 chatMessagePhotoStatus(account: context.account, photo: image, approximateSynchronousValue: approximate) |> map { ChatLoomDrawnRichSnapshot($0) }
             }
         } else if let file = media as? TelegramMediaFile {
-            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
-                chatMessageFileStatus(context: context, message: message, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
+            snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
+                chatMessageFileStatus(context: context, messageId: message.id, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
             }
         } else {
             return true
@@ -491,7 +488,7 @@ enum ChatLoomDrawnRichMediaStatus {
     }
 
     static func fileSignal(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
-        let status = chatMessageFileStatus(context: context, message: message, file: file)
+        let status = chatMessageFileStatus(context: context, messageId: message.id, file: file)
         return fileStatus(status, message: message, context: context, archive: archives ? file.resource as? LocalFileArchiveMediaResource : nil)
     }
 
@@ -531,7 +528,7 @@ enum ChatLoomDrawnRichMediaStatus {
                         id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let archives = file.resource is LocalFileArchiveMediaResource
-        guard let snapshot = ChatLoomDrawnRichStatus.snapshot("file:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item, signal: {
+        guard let snapshot = ChatLoomDrawnRichStatus.snapshot("file:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item, signal: {
             fileSignal(file, message: message, context: context, archives: archives)
         }) else { return true }
         let status = snapshot.status
@@ -564,7 +561,7 @@ enum ChatLoomDrawnRichMediaStatus {
     static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, message: Message, slot: String, cover: CGRect,
                          id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
-        let snapshot = ChatLoomDrawnRichStatus.snapshot("music:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+        let snapshot = ChatLoomDrawnRichStatus.snapshot("music:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
             chatMusicFetchStatus(context: context, message: message, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
         }
         let playback = ChatLoomDrawnRichPlayback.shared
@@ -600,7 +597,7 @@ enum ChatLoomDrawnRichMediaStatus {
 
     static func voiceStatus(_ message: Message, item: HostedRowItem, slot: String, context: any AccountContextProtocol) -> MediaResourceStatus {
         if ChatLoomDrawnRichActions.isPending(message) {
-            let snapshot = ChatLoomDrawnRichStatus.snapshot("voice:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
+            let snapshot = ChatLoomDrawnRichStatus.snapshot("voice:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
                 context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { pending -> ChatLoomDrawnRichSnapshot in
                     if let pending = pending.0 {
                         return ChatLoomDrawnRichSnapshot(.Fetching(isActive: true, progress: pending.progress.progress))

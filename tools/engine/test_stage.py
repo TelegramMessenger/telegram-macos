@@ -367,6 +367,12 @@ class PatchTests(FolderTests):
 class SaveTests(FolderTests):
     ONE = SECTION.replace(b"one.swift", b"Sources/one.swift")
 
+    def setUp(self):
+        super().setUp()
+        for side in ("base", "tree"):
+            for part in stage.EDITED:
+                (self.root / side / part).mkdir(parents=True)
+
     def save(self, recorded):
         target = self.put("engine.patch", recorded)
         with patch.object(stage, "PATCH", target), patch.object(stage, "REPO", self.root), contextlib.redirect_stdout(io.StringIO()):
@@ -480,7 +486,7 @@ class EngineTests(FolderTests):
         self.put("out/.build/debug/a.o", b"built")
         self.put("out/native/target/release/a.a", b"built")
         self.stage(*self.NAMES)
-        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "tree/Package.swift", "notes.txt"})
+        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "cache/stage.lock", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
 
@@ -496,6 +502,45 @@ class EngineTests(FolderTests):
         with patch.object(stage, "SERVICES", self.root / "other"):
             self.stage(*self.NAMES)
             self.assertEqual(package.read_bytes(), stage.manifest().encode())
+
+    def interrupted_manifest_write(self, path, text):
+        if path.name == "Package.swift":
+            files.extended(path).write_bytes(text.encode("utf-8")[:20])
+            raise OSError("manifest write interrupted")
+        files.write(path, text)
+
+    def test_interrupted_first_manifest_write_can_be_retried(self):
+        output = self.root / "out"
+        with patch.object(stage, "write", self.interrupted_manifest_write), self.assertRaisesRegex(OSError, "manifest write interrupted"):
+            self.stage(*self.NAMES)
+        self.assertTrue((output / "cache/unfinished").exists())
+        self.assertFalse((output / "Package.swift").exists())
+        self.assertFalse(list(output.glob(".stage-manifest-*")))
+        self.stage(*self.NAMES)
+        self.assertEqual((output / "Package.swift").read_bytes(), stage.manifest().encode())
+        self.assertFalse((output / "cache/unfinished").exists())
+        self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
+
+    def test_interrupted_manifest_update_keeps_the_previous_package_and_retries(self):
+        self.stage(*self.NAMES)
+        output = self.root / "out"
+        package = output / "Package.swift"
+        original = package.read_bytes()
+        if sys.platform != "win32":
+            package.chmod(0o640)
+        mode = package.stat().st_mode
+        with patch.object(stage, "SERVICES", self.root / "other"):
+            with patch.object(stage, "write", self.interrupted_manifest_write), self.assertRaisesRegex(OSError, "manifest write interrupted"):
+                self.stage(*self.NAMES)
+            self.assertTrue((output / "cache/unfinished").exists())
+            self.assertEqual(package.read_bytes(), original)
+            self.assertEqual(package.stat().st_mode, mode)
+            self.assertFalse(list(output.glob(".stage-manifest-*")))
+            self.stage(*self.NAMES)
+            self.assertEqual(package.read_bytes(), stage.manifest().encode())
+            self.assertEqual(package.stat().st_mode, mode)
+            self.assertFalse((output / "cache/unfinished").exists())
+            self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
 
     def test_manifest_escapes_quotes_and_backslashes_in_services_path(self):
         unusual = self.root / 'Telegram "next"' / r'sub\dir'
@@ -589,6 +634,42 @@ class EngineTests(FolderTests):
             self.stage(arguments=("--save",))
         self.assertFalse((self.root / "out").exists())
 
+    def test_saving_refuses_incomplete_source_listings_and_preserves_the_patch(self):
+        self.stage(*self.NAMES)
+        added = self.put("out/Sources/TelegramCore/Extra/New.swift", CHANGED)
+        self.stage(arguments=("--save",))
+        target = self.root / "engine.patch"
+        recorded = target.read_bytes()
+        scan = os.scandir
+
+        def guarded(path):
+            if path == blocked:
+                raise PermissionError(f"cannot read {path}")
+            return scan(path)
+
+        for folder in ("Sources/TelegramCore/Extra", "engine/crates", "cache/base/Sources/TelegramCore", "cache/base/engine/crates"):
+            blocked = str(files.extended((self.root / "out" / folder).resolve()))
+            with self.subTest(folder=folder), patch("os.scandir", guarded):
+                with self.assertRaisesRegex(SystemExit, "cannot read") as caught:
+                    self.stage(arguments=("--save",), recorded=recorded)
+                self.assertIn(blocked, str(caught.exception))
+                self.assertEqual(target.read_bytes(), recorded)
+        self.stage(arguments=("--save",), recorded=recorded)
+        self.stage(*self.NAMES, recorded=target.read_bytes())
+        self.assertEqual(added.read_bytes(), CHANGED)
+
+    def test_saving_refuses_missing_source_roots(self):
+        self.stage(*self.NAMES)
+        for folder in ("cache/base/Sources", "cache/base/engine", "engine"):
+            root = self.root / "out" / folder
+            moved = root.rename(self.root / "missing")
+            with self.subTest(folder=folder):
+                with self.assertRaises(SystemExit) as caught:
+                    self.stage(arguments=("--save",))
+                self.assertIn(str(files.extended(root.resolve())), str(caught.exception))
+                self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+            moved.rename(root)
+
     def test_failed_patch_leaves_the_previous_engine_and_its_base_together(self):
         self.stage(*self.NAMES)
         self.put("out/Sources/TelegramCore/a.swift", CHANGED)
@@ -615,6 +696,103 @@ class EngineTests(FolderTests):
         self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
         self.stage(*self.NAMES)
         self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
+
+    def stage_process(self, role):
+        script = """
+import sys, time
+from pathlib import Path
+from unittest.mock import patch
+from contextlib import ExitStack
+sys.path.insert(0, sys.argv[1])
+import stage
+root, role = Path(sys.argv[2]), sys.argv[3]
+output = root / "out"
+
+def build(base, cache, *, jobs=None):
+    for part in stage.PARTS:
+        (base / part).mkdir()
+    source = base / "Sources/Version.swift"
+    source.write_bytes(f"let version = {role}\\n".encode("utf-8"))
+
+mirror = stage.files.mirror
+def interleave(source, target, kept=()):
+    if role == "1" and target == output / "Sources":
+        (root / "paused").touch()
+        deadline = time.monotonic() + 15
+        while not (root / "resume").exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("test did not resume staging")
+            time.sleep(0.01)
+    mirror(source, target, kept)
+with ExitStack() as stack:
+    stack.enter_context(patch.object(stage, "REPO", root))
+    stack.enter_context(patch.object(stage, "PATCH", root / "engine.patch"))
+    stack.enter_context(patch.object(stage, "check_tools"))
+    stack.enter_context(patch.object(stage, "build_engine", build))
+    stack.enter_context(patch.object(stage.files, "mirror", interleave))
+    stack.enter_context(patch.object(sys, "argv", [stage.__file__, *(["--save"] if role == "save" else []), str(output)]))
+    stage.main()
+"""
+        return subprocess.Popen([sys.executable, "-B", "-c", script, str(stage.HERE), str(self.root), role],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def finish_stage(self, process):
+        try:
+            stdout, stderr = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+        return process.returncode, stdout, stderr
+
+    def paused_stage(self):
+        self.put("engine.patch")
+        self.assertEqual(self.finish_stage(self.stage_process("0"))[0], 0)
+        first = self.stage_process("1")
+        def cleanup():
+            if first.poll() is None:
+                first.kill()
+                first.communicate()
+        self.addCleanup(cleanup)
+        deadline = time.monotonic() + 10
+        while not (self.root / "paused").exists():
+            if first.poll() is not None or time.monotonic() >= deadline:
+                self.fail("first staging process never reached its mirror")
+            time.sleep(0.01)
+        return first
+
+    def test_concurrent_staging_and_saving_are_refused(self):
+        first = self.paused_stage()
+        marker = self.root / "out/cache/unfinished"
+        self.assertTrue(marker.exists())
+        for role in ("2", "save"):
+            status, _, error = self.finish_stage(self.stage_process(role))
+            self.assertNotEqual(status, 0)
+            self.assertIn("another stage.py process", error)
+            self.assertTrue(marker.exists())
+            self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+        (self.root / "resume").touch()
+        self.assertEqual(self.finish_stage(first)[0], 0)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.finish_stage(self.stage_process("2"))[0], 0)
+        for parent in ("out", "out/cache/base"):
+            self.assertEqual((self.root / parent / "Sources/Version.swift").read_text(), "let version = 2\n")
+        self.assertEqual(self.finish_stage(self.stage_process("save"))[0], 0)
+        self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+
+    def test_killed_stage_releases_lock_but_keeps_marker(self):
+        first = self.paused_stage()
+        first.kill()
+        self.finish_stage(first)
+        marker = self.root / "out/cache/unfinished"
+        self.assertTrue(marker.exists())
+        status, _, error = self.finish_stage(self.stage_process("save"))
+        self.assertNotEqual(status, 0)
+        self.assertIn("stopped before its end", error)
+        self.assertEqual(self.finish_stage(self.stage_process("2"))[0], 0)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.finish_stage(self.stage_process("save"))[0], 0)
+        self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
 
     def test_manifest_has_every_engine_module_the_packages_take(self):
         shims = {shim.name for shim in (stage.HERE / "Shims").iterdir() if shim.is_dir()}
@@ -693,7 +871,7 @@ class SchemeTests(FolderTests):
         self.seen = []
         self.commands = []
         (self.root / "cache/generator").mkdir(parents=True)
-        files.write(self.root / "cache/generator/revision.stamp", stage.GENERATOR_REVISION)
+        self.put("cache/generator/revision.stamp", stage.generator_stamp(b"fixture"))
         self.put("cache/generator/build-system/SwiftTL/Package.swift", b"fixture")
         self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
         self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
@@ -1161,6 +1339,37 @@ class GeneratedTests(FolderTests):
             self.assertEqual(swift.read_bytes(), b"last")
             generated.generated_sources(self.root, cache)
             self.assertEqual((flatc.call_count, core.call_count), (5, 2))
+
+    def test_only_the_runtime_exports_affect_lean_generation(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        runtime = self.root / "third-party/lean-runtime"
+        exports = self.put(runtime / "runtime_lean_exports.txt", b"one\ntwo\n")
+        source = self.put(runtime / "lean/runtime/alloc.cpp", b"old")
+        driver = self.put("build-system/lean/lean_build.py", b"old")
+
+        def generate(output):
+            (output / "Core.c").write_bytes(files.unix_newlines(exports.read_bytes()))
+
+        with patch("shutil.which", return_value="link.exe"), patch.object(generated, "flat_serialization") as flat, patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            source.write_bytes(b"new")
+            self.put(runtime / "mimalloc/lean_static.cpp", b"added")
+            exports.write_bytes(b"one\r\ntwo\r\n")
+            generated.generated_sources(self.root, cache)
+            core.assert_called_once()
+            for roots in (b"one\nnew\n", b"one\n", b""):
+                exports.write_bytes(roots)
+                generated.generated_sources(self.root, cache)
+                self.assertEqual((output / "Core.c").read_bytes(), roots)
+            driver.write_bytes(b"new")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(core.call_count, 5)
+            exports.unlink()
+            with self.assertRaises(FileNotFoundError):
+                generated.generated_sources(self.root, cache)
+            flat.assert_called_once()
 
     def test_failed_generation_does_not_publish_partial_results_or_a_stamp(self):
         cache = self.root / "cache"

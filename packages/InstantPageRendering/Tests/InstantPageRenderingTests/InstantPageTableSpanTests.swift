@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import InstantPageRendering
 
@@ -15,7 +14,7 @@ final class InstantPageTableSpanTests: XCTestCase {
     func testReaderTableCountsColumnsThatNoSingleRowFills() {
         let rows = [row(cell(colspan: 2, rowspan: 1, text: .plain("a")), cell(colspan: 1, rowspan: 1, text: .plain("b"))),
                     row(cell(colspan: 1, rowspan: 1, text: .plain("c")), cell(colspan: 2, rowspan: 1, text: .plain("d")))]
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
         let layout = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
                                             bordered: true, striped: false, boundingWidth: 320, media: [:], webpage: webpage)
         guard layout.cells.count == 4 else { return XCTFail("Expected four laid out cells") }
@@ -29,7 +28,7 @@ final class InstantPageTableSpanTests: XCTestCase {
     func testLayoutOfAMaliciousTableReturnsPromptlyInsteadOfHanging() {
         let rows = [row(cell(colspan: Int32.max, rowspan: 1), cell(colspan: Int32.max, rowspan: Int32.max)),
                     row(cell(colspan: 2_000_000_000, rowspan: 1), cell(colspan: 2_000_000_000, rowspan: 1))]
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
 
         let started = Date()
         let layout = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(), bordered: true, striped: false, boundingWidth: 320.0, media: [:], webpage: webpage)
@@ -73,7 +72,7 @@ final class InstantPageTableSpanTests: XCTestCase {
     func testReaderTableDrawsCellsWhoseRowSpanPassesTheLastRow() {
         let rows = [row(cell(colspan: 1, rowspan: 1, text: .plain("Day")), cell(colspan: 1, rowspan: 1, text: .plain("Lesson"))),
                     row(cell(colspan: 1, rowspan: 2, text: .plain("Mon")), cell(colspan: 1, rowspan: 1, text: .plain("Math")))]
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
         let layout = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
                                             bordered: true, striped: false, boundingWidth: 320, media: [:], webpage: webpage)
         XCTAssertEqual(layout.cells.map { $0.text?.plainText }, ["Day", "Lesson", "Mon", "Math"])
@@ -87,7 +86,7 @@ final class InstantPageTableSpanTests: XCTestCase {
             row(),
             row(cell(colspan: 1, rowspan: 1, text: .plain("last")))
         ]
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
         let reader = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
                                            bordered: true, striped: true, boundingWidth: 320, media: [:], webpage: webpage)
         XCTAssertEqual(reader.cells.map { $0.text?.plainText }, ["first", "spanning", "last"])
@@ -118,7 +117,7 @@ final class InstantPageTableSpanTests: XCTestCase {
             row(cell(colspan: 1, rowspan: 1, text: .plain("i")),
                 cell(colspan: 1, rowspan: 1, text: .plain("j")))
         ]
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
         let reader = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
                                            bordered: true, striped: false, boundingWidth: 320, media: [:], webpage: webpage)
         let rich = try XCTUnwrap(richMessageLayout(rows).items.compactMap { item -> InstantPageV2TableItem? in
@@ -135,15 +134,16 @@ final class InstantPageTableSpanTests: XCTestCase {
         }
     }
 
-    func testRichTableRevealHeightGrowsInRowOrder() {
+    func testRichTableRevealHeightGrowsInRowOrder() throws {
         let rows = ["one", "two", "three"].map { row(cell(colspan: 1, rowspan: 1, text: .plain($0))) }
         let layout = richMessageLayout(rows)
         let map = layout.computeRevealCostMap()
-        guard case .hidden? = map.resolvedReveal(revealedCount: 0, layout: layout).first,
-              case .table? = map.resolvedReveal(revealedCount: 1, layout: layout).first,
-              case .full? = map.resolvedReveal(revealedCount: map.total, layout: layout).first else {
-            return XCTFail("Expected hidden, partial and full table reveal")
+        func plan(_ count: Int) throws -> InstantPageV2RevealPlan {
+            try XCTUnwrap(map.revealPlan(layout: layout, main: [(time: 0, count: count)], segments: [:], pieces: [(top: 0, kind: 3)]))
         }
+        XCTAssertEqual(try plan(0).kept, [])
+        XCTAssertNil(try plan(1).kept, "A table that is shown in part needs a new drawing")
+        XCTAssertEqual(try plan(map.total).kept, [0])
         let partial = map.revealedContentSize(revealedCount: 1, layout: layout)
         XCTAssertGreaterThan(partial.height, 0)
         XCTAssertLessThan(partial.height, map.revealedContentSize(revealedCount: map.total, layout: layout).height)

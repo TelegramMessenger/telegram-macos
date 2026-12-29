@@ -30,8 +30,8 @@ func currentExportThemeColors() -> ExportThemeColors {
 
 extension ChatExportContext {
     init(_ context: any AccountContextProtocol) {
-        self.init(peerId: context.peerId, postbox: context.account.postbox, stagingRoot: exportStagingRoot, keepsCancelled: true, colors: currentExportThemeColors, title: { $0.displayTitle }, fileExtension: fileExt, serviceText: { message in
-            let (text, entities, _) = serviceMessageText(message, context: context)
+        self.init(peerId: context.peerId, engine: context.engine, stagingRoot: exportStagingRoot, keepsCancelled: true, colors: currentExportThemeColors, title: { $0._asPeer().displayTitle }, fileExtension: fileExt, serviceText: { message in
+            let (text, entities, _) = serviceMessageText(message._asMessage(), context: context)
             return (text, entities)
         }, refresh: { peerId in
             context.engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId)
@@ -40,12 +40,12 @@ extension ChatExportContext {
         }, history: { peerId, anchor, count in
             let holder = Atomic<ChatLocationContextHolder?>(value: nil)
             return chatHistoryViewForLocation(.Navigation(index: anchor, anchorIndex: anchor, count: count, side: .lower), context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: nil, orderStatistics: [.combinedLocation], chatLocationContextHolder: holder, chatLocationInput: context.chatLocationInput(for: .peer(peerId), contextHolder: holder))
-            |> mapToSignal { update -> Signal<MessageHistoryView, NoError> in
+            |> mapToSignal { update -> Signal<EngineRawMessageHistoryView, NoError> in
                 guard case let .HistoryView(view, _, _, _) = update, !view.isLoading else { return .never() }
                 return .single(view)
             }
         }, status: { message, file in
-            chatMessageFileStatus(context: context, message: message, file: file)
+            chatMessageFileStatus(context: context, messageId: message.id, file: file)
         }, saved: { _ in })
     }
 }
@@ -63,6 +63,7 @@ struct FullExportSections: OptionSet {
     public static let publicChannels = FullExportSections(rawValue: 1 << 8)
     public static let stories = FullExportSections(rawValue: 1 << 9)
     public static let otherData = FullExportSections(rawValue: 1 << 10)
+    static let chats: FullExportSections = [.personalChats, .botChats, .privateGroups, .privateChannels, .publicGroups, .publicChannels]
 }
 
 struct FullExportSettings {
@@ -72,6 +73,8 @@ struct FullExportSettings {
     public var path: String
     var format: ExportFormat
     var encrypted: Bool = true
+    let chatList: Signal<[EnginePeer]?, NoError>
+    var chatsTimeout: Double = 60
 }
 
 enum TakeoutSessionResult {
@@ -81,22 +84,12 @@ enum TakeoutSessionResult {
 }
 
 func requestTakeoutSession(context: any AccountContextProtocol, settings: FullExportSettings) -> Signal<TakeoutSessionResult, NoError> {
+    let parts: [(FullExportSections, TakeoutSessionContents)] = [
+        (.contacts, .contacts), ([.personalChats, .botChats], .messageUsers), (.privateGroups, .messageChats),
+        ([.privateGroups, .publicGroups], .messageMegagroups), ([.privateChannels, .publicChannels], .messageChannels)
+    ]
     var contents: TakeoutSessionContents = []
-    if settings.sections.contains(.contacts) {
-        contents.insert(.contacts)
-    }
-    if settings.sections.contains(.personalChats) || settings.sections.contains(.botChats) {
-        contents.insert(.messageUsers)
-    }
-    if settings.sections.contains(.privateGroups) {
-        contents.insert(.messageChats)
-    }
-    if settings.sections.contains(.privateGroups) || settings.sections.contains(.publicGroups) {
-        contents.insert(.messageMegagroups)
-    }
-    if settings.sections.contains(.privateChannels) || settings.sections.contains(.publicChannels) {
-        contents.insert(.messageChannels)
-    }
+    for (sections, part) in parts where !settings.sections.isDisjoint(with: sections) { contents.insert(part) }
     var fileMaxSize: Int64?
     if !settings.mediaTypes.isEmpty {
         contents.insert(.files)
@@ -134,10 +127,10 @@ private final class FullExportRun {
     private let files = ExportFileSaver()
 
     private struct Contact {
-        let peer: Peer, photoSrc: String?
+        let peer: EnginePeer, photoSrc: String?
         var category = "", rating = 0.0
-        var name: String { peer.displayTitle }
-        var phone: String? { (peer as? TelegramUser)?.phone }
+        var name: String { peer._asPeer().displayTitle }
+        var phone: String? { if case let .user(user) = peer { user.phone } else { nil } }
 
         func entry(_ subtitle: String?, info: [String] = []) -> ExportListEntry {
             ExportListEntry(colorIndex: colorIndexFor(peer.id), initials: initialsFor(name), title: name, subtitle: subtitle, info: info, photoSrc: photoSrc)
@@ -149,10 +142,8 @@ private final class FullExportRun {
         public let fileName: String
     }
     private struct ChatEntry {
-        public let peer: Peer
-        public let title: String
-        public let typeLabel: String
-        public let jsonType: String
+        let peerId: EnginePeer.Id
+        let title: String, typeLabel: String, jsonType: String
     }
 
     private static let topAbout = "Machine-readable JSON export of your Telegram data."
@@ -164,25 +155,22 @@ private final class FullExportRun {
     private static let webSessionsAbout = "Websites and bots you have logged into with Telegram."
 
     init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (ExportUpdate) -> Void) {
-        self.context = context
-        self.settings = settings
-        self.cancelled = cancelled
-        self.sessionsSignal = sessionsSignal
-        self.webSessionsSignal = webSessionsSignal
-        self.outputURL = outputURL
-        self.emit = emit
+        (self.context, self.settings, self.cancelled) = (context, settings, cancelled)
+        (self.sessionsSignal, self.webSessionsSignal) = (sessionsSignal, webSessionsSignal)
+        (self.outputURL, self.emit) = (outputURL, emit)
     }
 
-    private var isCancelled: Bool {
-        return cancelled.with { $0 }
-    }
+    private var isCancelled: Bool { cancelled.with { $0 } }
 
     // MARK: - Driver
 
     func run() {
         assert(!Queue.mainQueue().isCurrent())
-        let baseURL = outputURL ?? destinationURL()
-        self.baseURL = baseURL
+        guard let chats = gatherChats() else {
+            if !isCancelled { emit(.failed(ExportFailure(.chats))) }
+            return
+        }
+        baseURL = outputURL ?? ChatExportName(Self.folderName(), isDirectory: true).availableURL(in: URL(fileURLWithPath: settings.path, isDirectory: true))
 
         let overview: ExportOverviewWriter? = settings.format.includesHtml ? ExportOverviewWriter(baseURL: baseURL, themeColors: currentExportThemeColors()) : nil
         let jsonWriter: ExportJsonWriter? = settings.format.includesJson ? ExportJsonWriter(baseURL: baseURL) : nil
@@ -194,7 +182,6 @@ private final class FullExportRun {
             return
         }
 
-        let chats = gatherChats()
         let chatCount = chats.count
         var menu: [ExportMenuItem] = []
 
@@ -204,16 +191,9 @@ private final class FullExportRun {
                 let name = info.user?.displayTitle ?? "You"
                 let colorIndex = colorIndexFor(context.account.peerId)
                 let photoSrcs = downloadAllAccountPhotos(info.user)
-                var rows: [ExportInfoRow] = []
-                rows.append(ExportInfoRow(label: "Name", value: name))
-                if let username = info.user?.username, !username.isEmpty {
-                    rows.append(ExportInfoRow(label: "Username", value: "@\(username)"))
-                }
-                if let phone = info.user?.phone, !phone.isEmpty {
-                    rows.append(ExportInfoRow(label: "Phone number", value: "+\(phone)"))
-                }
-                if let about = info.about, !about.isEmpty {
-                    rows.append(ExportInfoRow(label: "Bio", value: about))
+                let details = [("Username", "@", info.user?.username), ("Phone number", "+", info.user?.phone), ("Bio", "", info.about)]
+                let rows = [ExportInfoRow(label: "Name", value: name)] + details.compactMap { label, prefix, value in
+                    value.flatMap { $0.isEmpty ? nil : ExportInfoRow(label: label, value: prefix + $0) }
                 }
                 overview?.writePersonalInfo(fileName: "personal_information.html", title: "Personal information", colorIndex: colorIndex, initials: initialsFor(name), photoSrcs: photoSrcs, rows: rows)
                 if overview != nil {
@@ -352,28 +332,18 @@ private final class FullExportRun {
             emitStage(.other, chatCount: chatCount)
             let other = gatherOtherData()
             if overview != nil {
-                var entries: [ExportListEntry] = []
-                for (i, gif) in other.gifs.enumerated() {
-                    entries.append(ExportListEntry(colorIndex: i % 8, initials: "GIF", title: gif.fileName, subtitle: "Saved GIF", info: [], href: gif.relativePath))
-                }
-                for (i, sticker) in other.stickers.enumerated() {
+                let entries = other.gifs.enumerated().map { i, gif in
+                    ExportListEntry(colorIndex: i % 8, initials: "GIF", title: gif.fileName, subtitle: "Saved GIF", info: [], href: gif.relativePath)
+                } + other.stickers.enumerated().map { i, sticker in
                     let emoji = sticker.emojis.joined(separator: " ")
-                    entries.append(ExportListEntry(colorIndex: i % 8, initials: sticker.emojis.first ?? "S", title: emoji.isEmpty ? sticker.fileName : emoji, subtitle: "Favorite sticker", info: [], href: sticker.relativePath))
+                    return ExportListEntry(colorIndex: i % 8, initials: sticker.emojis.first ?? "S", title: emoji.isEmpty ? sticker.fileName : emoji, subtitle: "Favorite sticker", info: [], href: sticker.relativePath)
                 }
                 overview?.writeListPage(fileName: "other_data.html", title: "Miscellaneous data", about: FullExportRun.otherAbout, entries: entries)
                 menu.append(ExportMenuItem(title: "Miscellaneous data", counter: "\(other.gifs.count + other.stickers.count)", href: "other_data.html"))
             }
             jsonWriter?.writeSection("other_data", object: [
-                "saved_gifs": other.gifs.map { item -> [String: Any] in
-                    var d: [String: Any] = ["file_name": item.fileName]
-                    if let path = item.relativePath { d["file"] = path }
-                    return d
-                },
-                "favorite_stickers": other.stickers.map { item -> [String: Any] in
-                    var d: [String: Any] = ["emoji": item.emojis]
-                    if let path = item.relativePath { d["file"] = path }
-                    return d
-                }
+                "saved_gifs": other.gifs.map { ["file_name": $0.fileName, "file": $0.relativePath].compactMapValues { $0 } },
+                "favorite_stickers": other.stickers.map { ["emoji": $0.emojis as Any?, "file": $0.relativePath].compactMapValues { $0 } }
             ])
         }
 
@@ -382,18 +352,18 @@ private final class FullExportRun {
         var paneItems: [ExportChatPaneItem] = []
         for (index, chat) in chats.enumerated() {
             if isCancelled || files.error != nil || failures.fatal != nil { break }
-            let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: ChatExportContext(context), peerId: chat.peer.id), timeout: 30.0) ?? nil
+            let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: ChatExportContext(context), peerId: chat.peerId), timeout: 30.0) ?? nil
             if isRestricted != false {
                 if isRestricted == nil, !isCancelled {
-                    failures.add(ExportFailure(.unverified), peerId: chat.peer.id.toInt64())
+                    failures.add(ExportFailure(.unverified), peerId: chat.peerId.toInt64())
                 }
                 continue
             }
             let chatURL = ChatExportName(chat.title, prefix: String(format: "%04ld", index) + "_", isDirectory: true).createdFolder(in: chatsDirectory)
             let folder = chatURL.lastPathComponent
             let chatSettings = ChatExportSettings(mediaTypes: settings.mediaTypes, sizeLimit: settings.sizeLimit, path: settings.path)
-            jsonWriter?.beginChat(name: chat.title, type: chat.jsonType, id: chatExportPeerId(chat.peer.id))
-            let run = ChatExportRun(context: ChatExportContext(context), peerId: chat.peer.id, peerTitle: chat.title, settings: chatSettings, cancelled: cancelled, outputURL: chatURL, format: settings.format, jsonSink: jsonWriter != nil ? { [weak jsonWriter] object in jsonWriter?.appendMessage(object) } : nil, jsonMediaPrefix: "chats/\(folder)/", emit: { [weak self] update in
+            jsonWriter?.beginChat(name: chat.title, type: chat.jsonType, id: chatExportPeerId(chat.peerId))
+            let run = ChatExportRun(context: ChatExportContext(context), peerId: chat.peerId, peerTitle: chat.title, settings: chatSettings, cancelled: cancelled, outputURL: chatURL, format: settings.format, jsonSink: jsonWriter != nil ? { [weak jsonWriter] object in jsonWriter?.appendMessage(object) } : nil, jsonMediaPrefix: "chats/\(folder)/", emit: { [weak self] update in
                 self?.forwardChatProgress(update, chatIndex: index + 1, chatCount: chatCount, chat: chat)
             })
             let succeeded = run.run(isVerified: true)
@@ -407,7 +377,7 @@ private final class FullExportRun {
                 let subtitle = "\(chat.typeLabel) · \(run.resultMessageCount) message\(run.resultMessageCount == 1 ? "" : "s")"
                 let avatarRelative = "chats/\(folder)/photos/avatar.jpg"
                 let photoSrc = FileManager.default.fileExists(atPath: baseURL.appendingPathComponent(avatarRelative).path) ? avatarRelative : nil
-                paneItems.append(ExportChatPaneItem(colorIndex: colorIndexFor(chat.peer.id), initials: initialsFor(chat.title), title: chat.title, subtitle: subtitle, messagesHref: relative, photoSrc: photoSrc))
+                paneItems.append(ExportChatPaneItem(colorIndex: colorIndexFor(chat.peerId), initials: initialsFor(chat.title), title: chat.title, subtitle: subtitle, messagesHref: relative, photoSrc: photoSrc))
             }
         }
 
@@ -416,12 +386,8 @@ private final class FullExportRun {
         }
         if overview != nil, !paneItems.isEmpty {
             overview?.writeChatsPane(fileName: "chats.html", title: "Chats", chats: paneItems)
-            let chatsItem = ExportMenuItem(title: "Chats", counter: "\(paneItems.count)", href: "chats.html")
-            if let personalIndex = menu.firstIndex(where: { $0.href == "personal_information.html" }) {
-                menu.insert(chatsItem, at: personalIndex + 1)
-            } else {
-                menu.insert(chatsItem, at: 0)
-            }
+            let position = menu.firstIndex { $0.href == "personal_information.html" }.map { $0 + 1 } ?? 0
+            menu.insert(ExportMenuItem(title: "Chats", counter: "\(paneItems.count)", href: "chats.html"), at: position)
         }
 
         let account = overview != nil ? accountHeaderInfo() : nil
@@ -442,10 +408,10 @@ private final class FullExportRun {
     private func forwardChatProgress(_ update: ExportUpdate, chatIndex: Int, chatCount: Int, chat: ChatEntry) {
         switch update {
         case let .progress(progress):
-            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, peerId: chat.peer.id.toInt64(), processed: progress.processed, total: progress.total, media: progress.media, failedChats: failures.chats)))
+            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, peerId: chat.peerId.toInt64(), processed: progress.processed, total: progress.total, media: progress.media, failedChats: failures.chats)))
         case let .failed(reason):
             if isCancelled { return }
-            failures.add(reason, peerId: chat.peer.id.toInt64())
+            failures.add(reason, peerId: chat.peerId.toInt64())
             emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, failedChats: failures.chats)))
         case .completed, .encrypting:
             break
@@ -456,10 +422,8 @@ private final class FullExportRun {
 
     private func gatherPersonalInfo() -> (user: TelegramUser?, about: String?)? {
         let peerId = context.account.peerId
-        let signal = context.account.postbox.transaction { transaction -> (user: TelegramUser?, about: String?) in
-            let user = transaction.getPeer(peerId) as? TelegramUser
-            let about = (transaction.getPeerCachedData(peerId: peerId) as? CachedUserData)?.about
-            return (user, about)
+        let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)) |> map { peer, cachedData -> (user: TelegramUser?, about: String?) in
+            (peer?._asPeer() as? TelegramUser, (cachedData as? CachedUserData)?.about)
         }
         return blockingFirst(signal, timeout: 30.0)
     }
@@ -478,7 +442,7 @@ private final class FullExportRun {
         }
         var images: [TelegramMediaImage] = (blockingFirst(context.engine.peers.requestPeerPhotos(peerId: user.id) |> `catch` { _ in .single([]) }, timeout: 60.0) ?? []).map { $0.image }
         if images.isEmpty, !user.profileImageRepresentations.isEmpty {
-            images = [TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: user.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])]
+            images = [TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: user.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])]
         }
         var result: [String] = []
         for (index, image) in images.enumerated() {
@@ -486,7 +450,7 @@ private final class FullExportRun {
                 break
             }
             guard let resource = largestImageRepresentation(image.representations)?.resource,
-                  let data = download(resource, .avatar(peer: peerReference, resource: resource), for: .peer(user.id), as: .image, timeout: 30.0),
+                  let data = download(.avatar(peer: peerReference, resource: resource), for: .peer(user.id), as: .image, timeout: 30.0),
                   let path = files.save(data, as: index == 0 ? "photo.jpg" : "photo_\(index).jpg", in: "profile_pictures", of: baseURL) else {
                 continue
             }
@@ -497,15 +461,15 @@ private final class FullExportRun {
 
     private func gatherContacts() -> [Contact] {
         let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false))
-        let peers = blockingFirst(signal, timeout: 60.0)?.peers.map { $0._asPeer() } ?? []
+        let peers = blockingFirst(signal, timeout: 60.0)?.peers ?? []
         var contacts: [Contact] = []
         for peer in peers where !isCancelled { contacts.append(Contact(peer: peer, photoSrc: copyCachedAvatar(peer, prefix: "contact"))) }
         return contacts.sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
-    private func copyCachedAvatar(_ peer: Peer, prefix: String) -> String? {
+    private func copyCachedAvatar(_ peer: EnginePeer, prefix: String) -> String? {
         guard let representation = largestImageRepresentation(peer.profileImageRepresentations),
-              let data = blockingFirst(context.account.postbox.mediaBox.resourceData(representation.resource) |> take(1), timeout: 3.0), data.complete else {
+              let data = blockingFirst(context.engine.resources.data(resource: EngineMediaResource(representation.resource)) |> take(1), timeout: 3.0), data.isComplete else {
             return nil
         }
         return files.save(data, as: "\(prefix)_\(UInt64(bitPattern: peer.id.toInt64())).jpg", in: "avatars", of: baseURL)
@@ -513,31 +477,24 @@ private final class FullExportRun {
 
     // MARK: - Chat enumeration
 
-    private func gatherChats() -> [ChatEntry] {
-        let sections = settings.sections
-        let signal = context.account.postbox.transaction { transaction -> [ChatEntry] in
-            let ids = transaction.chatListGetAllPeerIds(groupId: .root) + transaction.chatListGetAllPeerIds(groupId: Namespaces.PeerGroup.archive)
-            let visibility = HiddenChatsContext.context(for: self.context.account).current
-            var seen = Set<PeerId>()
-            var result: [ChatEntry] = []
-            for id in ids where seen.insert(id).inserted && visibility.isVisible(id) {
-                guard let peer = transaction.getPeer(id),
-                      let categorized = self.categorize(peer),
-                      sections.contains(categorized.section) else {
-                    continue
-                }
-                result.append(ChatEntry(peer: peer, title: peer.chatTitle(for: self.context.peerId), typeLabel: categorized.label, jsonType: categorized.jsonType))
-            }
-            return result
+    private func gatherChats() -> [ChatEntry]? {
+        guard !settings.sections.isDisjoint(with: .chats) else { return [] }
+        let answers = Atomic<Float>(value: 0)
+        let whole = settings.chatList |> filter { chats in
+            _ = answers.modify { $0 + 1 }
+            return chats != nil
         }
-        return blockingFirst(signal, timeout: 60.0) ?? []
+        guard let chats = exportBlockingFirst(whole, timeout: settings.chatsTimeout, isCancelled: { isCancelled }, progress: { answers.with { $0 } }) ?? nil,
+              let visibility = blockingFirst(HiddenChatsContext.context(for: context.account).visibility |> take(1), timeout: settings.chatsTimeout), !isCancelled else { return nil }
+        return chats.compactMap { chat in
+            guard visibility.isVisible(chat.id), let kind = categorize(chat), settings.sections.contains(kind.section) else { return nil }
+            return ChatEntry(peerId: chat.id, title: chat._asPeer().chatTitle(for: context.peerId), typeLabel: kind.label, jsonType: kind.jsonType)
+        }
     }
 
-    private func categorize(_ peer: Peer) -> (section: FullExportSections, label: String, jsonType: String)? {
-        if peer is TelegramSecretChat {
-            return nil
-        }
-        if let user = peer as? TelegramUser {
+    private func categorize(_ peer: EnginePeer) -> (section: FullExportSections, label: String, jsonType: String)? {
+        switch peer {
+        case let .user(user):
             if user.id == context.account.peerId {
                 return (.personalChats, "Saved Messages", "saved_messages")
             }
@@ -545,11 +502,9 @@ private final class FullExportRun {
                 return (.botChats, "Bot chat", "bot_chat")
             }
             return (.personalChats, "Personal chat", "personal_chat")
-        }
-        if peer is TelegramGroup {
+        case .legacyGroup:
             return (.privateGroups, "Private group", "private_group")
-        }
-        if let channel = peer as? TelegramChannel {
+        case let .channel(channel):
             let isPublic = !(channel.addressName ?? "").isEmpty
             switch channel.info {
             case .broadcast:
@@ -557,8 +512,9 @@ private final class FullExportRun {
             case .group:
                 return isPublic ? (.publicGroups, "Public group", "public_supergroup") : (.privateGroups, "Private group", "private_supergroup")
             }
+        default:
+            return nil
         }
-        return nil
     }
 
     private func gatherStoryItems() -> [EngineStoryItem] {
@@ -588,11 +544,11 @@ private final class FullExportRun {
     private func downloadStoryMedia(_ item: EngineStoryItem, index: Int, peerReference: PeerReference) -> (mediaPath: String?, thumbPath: String?) {
         let media = item.media._asMedia()
 
-        func fetchCopy(resource: MediaResource, contentType: MediaResourceUserContentType, fileName: String) -> String? {
+        func fetchCopy(resource: TelegramMediaResource, contentType: MediaResourceUserContentType, fileName: String) -> String? {
             if isCancelled {
                 return nil
             }
-            return download(resource, .media(media: .story(peer: peerReference, id: item.id, media: media), resource: resource), for: .peer(context.account.peerId), as: contentType, timeout: 120.0)
+            return download(.media(media: .story(peer: peerReference, id: item.id, media: media), resource: resource), for: .peer(context.account.peerId), as: contentType, timeout: 120.0)
                 .flatMap { files.save($0, as: fileName, in: "stories", of: baseURL) }
         }
 
@@ -603,66 +559,40 @@ private final class FullExportRun {
             let path = fetchCopy(resource: representation.resource, contentType: .story, fileName: "photo_\(index).jpg")
             return (path, path)
         } else if let file = media as? TelegramMediaFile, file.isVideo {
-            var thumbPath: String?
-            if let thumbRep = largestImageRepresentation(file.previewRepresentations) {
-                thumbPath = fetchCopy(resource: thumbRep.resource, contentType: .story, fileName: "thumb_\(index).jpg")
-            }
-            var mediaPath: String?
-            if (file.size ?? 0) <= settings.sizeLimit {
-                mediaPath = fetchCopy(resource: file.resource, contentType: .story, fileName: "video_\(index).mp4")
-            }
+            let thumbPath = largestImageRepresentation(file.previewRepresentations).flatMap { fetchCopy(resource: $0.resource, contentType: .story, fileName: "thumb_\(index).jpg") }
+            let mediaPath = (file.size ?? 0) <= settings.sizeLimit ? fetchCopy(resource: file.resource, contentType: .story, fileName: "video_\(index).mp4") : nil
             return (mediaPath, thumbPath)
         }
         return (nil, nil)
     }
 
     private func gatherOtherData() -> (gifs: [OtherMediaItem], stickers: [OtherMediaItem]) {
-        let listSignal = context.account.postbox.transaction { transaction -> ([TelegramMediaFile], [(TelegramMediaFile, [String])]) in
-            let gifFiles = transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs).compactMap { entry in
-                entry.contents.get(RecentMediaItem.self)?.media._parse()
+        func gather(_ collection: Int32, _ kind: String, as contentType: MediaResourceUserContentType, _ defaultExtension: String,
+                    _ parse: @escaping (OrderedItemListEntry) -> (TelegramMediaFile, [String])?) -> [OtherMediaItem] {
+            let found = blockingFirst(context.engine.data.get(TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: collection)), timeout: 30.0)?.compactMap(parse) ?? []
+            var items: [OtherMediaItem] = []
+            for (index, (file, emojis)) in found.enumerated() where !isCancelled {
+                let folder = "other_data/\(kind)s"
+                let baseName = file.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "media_\(index).\(defaultExtension)"
+                let saved = download(.standalone(resource: file.resource), for: .other, as: contentType, timeout: 60.0)
+                    .flatMap { files.save($0, as: ChatExportName(baseName, prefix: "\(index)_"), in: folder, of: baseURL) }
+                items.append(OtherMediaItem(relativePath: saved.map { "\(folder)/\($0.lastPathComponent)" }, emojis: emojis, fileName: file.fileName ?? "\(kind)_\(index).\(defaultExtension)"))
             }
-            let stickerFiles = transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers).compactMap { entry in
-                entry.contents.get(SavedStickerItem.self).map { ($0.file._parse(), $0.stringRepresentations) }
-            }
-            return (gifFiles, stickerFiles)
+            return items
         }
-        guard let (gifFiles, stickerFiles) = blockingFirst(listSignal, timeout: 30.0) else {
-            return ([], [])
+        let gifs = gather(Namespaces.OrderedItemList.CloudRecentGifs, "gif", as: .file, "mp4") { entry in
+            entry.contents.get(RecentMediaItem.self).map { ($0.media._parse(), []) }
         }
-        var gifs: [OtherMediaItem] = []
-        for (index, file) in gifFiles.enumerated() {
-            if isCancelled { break }
-            let path = downloadOtherMedia(file, subdir: "other_data/gifs", index: index, contentType: .file, defaultExtension: "mp4")
-            gifs.append(OtherMediaItem(relativePath: path, emojis: [], fileName: file.fileName ?? "gif_\(index).mp4"))
-        }
-        var stickers: [OtherMediaItem] = []
-        for (index, entry) in stickerFiles.enumerated() {
-            if isCancelled { break }
-            let path = downloadOtherMedia(entry.0, subdir: "other_data/stickers", index: index, contentType: .sticker, defaultExtension: "webp")
-            stickers.append(OtherMediaItem(relativePath: path, emojis: entry.1, fileName: entry.0.fileName ?? "sticker_\(index).webp"))
-        }
-        return (gifs, stickers)
-    }
-
-    private func downloadOtherMedia(_ file: TelegramMediaFile, subdir: String, index: Int, contentType: MediaResourceUserContentType, defaultExtension: String) -> String? {
-        let baseName = file.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "media_\(index).\(defaultExtension)"
-        return download(file.resource, .standalone(resource: file.resource), for: .other, as: contentType, timeout: 60.0)
-            .flatMap { files.save($0, as: ChatExportName(baseName, prefix: "\(index)_"), in: subdir, of: baseURL) }.map { "\(subdir)/\($0.lastPathComponent)" }
+        return (gifs, gather(Namespaces.OrderedItemList.CloudSavedStickers, "sticker", as: .sticker, "webp") { entry in
+            entry.contents.get(SavedStickerItem.self).map { ($0.file._parse(), $0.stringRepresentations) }
+        })
     }
 
     private func gatherFrequentContacts() -> [Contact] {
-        let botsSignal = context.account.postbox.transaction { transaction -> [(Peer, String, Double)] in
-            transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentInlineBots).compactMap { entry in
-                let peerId = RecentPeerItemId(entry.id).peerId
-                guard let peer = transaction.getPeer(peerId), let contents = entry.contents.get(RecentPeerItem.self) else {
-                    return nil
-                }
-                return (peer, "inline_bots", contents.rating)
-            }
-        }
-        var raw = blockingFirst(botsSignal, timeout: 30.0) ?? []
+        let bots = blockingFirst(context.engine.peers.recentlyUsedInlineBots(), timeout: 30.0) ?? []
+        var raw = bots.map { ($0, "inline_bots", $1) }
         if let recent = blockingFirst(context.engine.peers.recentPeers() |> take(1), timeout: 30.0), case let .peers(peers) = recent {
-            raw += peers.map { ($0, "people", 0) }
+            raw += peers.map { (EnginePeer($0), "people", 0) }
         }
         return raw.map { Contact(peer: $0, photoSrc: copyCachedAvatar($0, prefix: "frequent"), category: $1, rating: $2) }
     }
@@ -676,12 +606,8 @@ private final class FullExportRun {
         return "Telegram_Export_" + formatter.string(from: Date())
     }
 
-    private func destinationURL() -> URL {
-        return ChatExportName(FullExportRun.folderName(), isDirectory: true).availableURL(in: URL(fileURLWithPath: settings.path, isDirectory: true))
-    }
-
-    private func download(_ resource: MediaResource, _ reference: MediaResourceReference, for location: MediaResourceUserLocation, as type: MediaResourceUserContentType, timeout: Double) -> MediaResourceData? {
-        return downloadedForExport(resource, reference, in: context.account.postbox.mediaBox, for: location, as: type, timeout: timeout, isCancelled: { isCancelled })
+    private func download(_ reference: MediaResourceReference, for location: MediaResourceUserLocation, as type: MediaResourceUserContentType, timeout: Double) -> EngineMediaResource.ResourceData? {
+        return downloadedForExport(reference, with: context.engine, for: location, as: type, timeout: timeout, isCancelled: { isCancelled })
     }
 
     private func formatDate(_ timestamp: Int32, template: String = "yMMMdjmm") -> String {

@@ -5,18 +5,30 @@ import struct
 import subprocess
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description="Give the Swift code of the app and the Rust crate the same clipboard formats and data and compare the answers.")
+parser = argparse.ArgumentParser(description="Compare the original Swift clipboard implementation with Rust on Linux.")
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="generated inputs besides the fixed ones")
 parser.add_argument("--seed", type=int, default=1)
-parser.add_argument("--record", action="store_true", help="write the fixed inputs and Swift's answers to tests/recorded.txt")
+parser.add_argument("--record", action="store_true", help="write the fixed inputs and Swift's answers to tests/recorded.txt after a clean comparison")
 args = parser.parse_args()
+if args.count < 0:
+    parser.error("--count must be nonnegative")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-sources = crate.parents[1] / "packages/PlatformServices/Sources"
-linux = (sources / "PlatformLinux/DesktopClipboardFormat.swift").read_text(encoding="utf-8")
-pasteboard = (sources / "PlatformServices/PlatformPasteboard.swift").read_text(encoding="utf-8")
+revision = "6196563b58ed8fd3237fa4157210aff23daff2b5"
+
+
+def original(path):
+    source = f"{revision}:packages/PlatformServices/Sources/{path}"
+    try:
+        return subprocess.check_output(["git", "show", source], cwd=crate, encoding="utf-8")
+    except subprocess.CalledProcessError:
+        raise SystemExit(f"The Swift reference needs Git history through {revision}")
+
+
+linux = original("PlatformLinux/DesktopClipboardFormat.swift")
+pasteboard = original("PlatformServices/PlatformPasteboard.swift")
 
 
 def between(source, start, end):
@@ -66,7 +78,7 @@ try Data(lines).write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
 swift_program = out / "swift-reference"
 subprocess.run([os.environ.get("SWIFTC", "swiftc"), "-O", "-module-cache-path", out / "modules", driver, "-o", swift_program], check=True, cwd=out)
 env = dict(os.environ, CARGO_TARGET_DIR=str(out / "target"), RUSTFLAGS="-C overflow-checks=on")
-subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
+subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
 rust_program = out / "target/release/examples/compare"
 rng = random.Random(args.seed)
 NAMES = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "text/html", "text/rtf", "application/rtf", "image/png", "image/tiff", "application/pdf", "x-kde-passwordManagerHint",
@@ -157,10 +169,6 @@ fixed += [(format, "public.html", value, "") for format in ["STRING", "text/plai
           for value in [b"\xe9a\0\0\0", b"\xef\xbb\xbfa\0", b"\xff\xfea\0\0\0", b"a\0\0", b"\0a\0\0", b"\xfe\xff\0a"]]
 fixed += [("text/plain;x\u0600;charset=iso-8859-1", "public.html", b"\xe9", "")]
 fixed += [("application/x-telegram-pasteboard." + name, "public.url", b"", "") for name in ["%A9", "a%A9b", "%C3%A9%A9", "%E2%A9", "%E2%82%A9", "%A9%80", "%80", "%C3%A9"]]
-if args.record:
-    (crate / "tests").mkdir(exist_ok=True)
-    lines = [f"{framed([item]).hex()} {answer.decode()}" for item, answer in zip(fixed, answers(swift_program, fixed, "recorded"))]
-    (crate / "tests/recorded.txt").write_text("\n".join(lines) + "\n")
 inputs = fixed + [one() for _ in range(args.count)]
 swift, rust = answers(swift_program, inputs, "swift"), answers(rust_program, inputs, "rust")
 different = [(item, a, b) for item, a, b in zip(inputs, swift, rust) if a != b]
@@ -168,4 +176,9 @@ for item, a, b in different[:10]:
     first = next(i for i, (x, y) in enumerate(zip(a + b"\1", b + b"\2")) if x != y)
     print("DIFF", repr(item)[:300], "| field", a[:first].split(b" ").__len__(), "|", a[max(0, first - 40):first + 60], "|", b[max(0, first - 40):first + 60])
 print(f"{len(inputs)} inputs, {len(different)} differences")
-raise SystemExit(bool(different))
+if different:
+    raise SystemExit(1)
+if args.record:
+    (crate / "tests").mkdir(exist_ok=True)
+    lines = [f"{framed([item]).hex()} {answer.decode()}" for item, answer in zip(fixed, swift[:len(fixed)], strict=True)]
+    (crate / "tests/recorded.txt").write_bytes(("\n".join(lines) + "\n").encode())

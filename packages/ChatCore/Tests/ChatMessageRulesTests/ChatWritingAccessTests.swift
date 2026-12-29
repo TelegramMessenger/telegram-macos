@@ -1,5 +1,4 @@
 import ChatMessageRules
-import Postbox
 import TelegramCore
 import XCTest
 
@@ -9,28 +8,28 @@ final class ChatWritingAccessTests: XCTestCase {
     private let broadcast = TelegramChannelInfo.broadcast(.init(flags: []))
 
     private func channel(_ info: TelegramChannelInfo = .group(.init(flags: [])), _ flags: TelegramChannelFlags = [], _ status: TelegramChannelParticipationStatus = .member,
-                         rights: TelegramChatAdminRightsFlags? = nil, banned: TelegramChatBannedRightsFlags = [], personal: TelegramChatBannedRightsFlags = []) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0,
+                         rights: TelegramChatAdminRightsFlags? = nil, banned: TelegramChatBannedRightsFlags = [], personal: TelegramChatBannedRightsFlags = []) -> EnginePeer {
+        .channel(TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0,
                         participationStatus: status, info: info, flags: flags, restrictionInfo: nil, adminRights: rights.map { TelegramChatAdminRights(rights: $0) },
                         bannedRights: TelegramChatBannedRights(flags: personal, untilDate: Int32.max), defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: Int32.max), usernames: [],
                         storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
-                        subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+                        subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil))
     }
 
-    private func group(_ membership: TelegramGroupMembership = .Member, _ role: TelegramGroupRole = .member, banned: TelegramChatBannedRightsFlags = []) -> TelegramGroup {
-        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 10, role: role, membership: membership, flags: [],
-                      defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: Int32.max), migrationReference: nil, creationDate: 0, version: 0)
+    private func group(_ membership: TelegramGroupMembership = .Member, _ role: TelegramGroupRole = .member, banned: TelegramChatBannedRightsFlags = []) -> EnginePeer {
+        .legacyGroup(TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 10, role: role, membership: membership, flags: [],
+                      defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: Int32.max), migrationReference: nil, creationDate: 0, version: 0))
     }
 
-    private func user(_ id: Int64) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil,
+    private func user(_ id: Int64) -> EnginePeer {
+        .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil,
                      restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-                     subscriberCount: nil, verificationIconFileId: nil)
+                     subscriberCount: nil, verificationIconFileId: nil))
     }
 
-    private func secret(_ state: SecretChatEmbeddedPeerState) -> TelegramSecretChat {
-        TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: user(5).id, accessHash: 0, role: .creator, embeddedState: state,
-                           messageAutoremoveTimeout: nil)
+    private func secret(_ state: SecretChatEmbeddedPeerState) -> EnginePeer {
+        .secretChat(TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: user(5).id, accessHash: 0, role: .creator, embeddedState: state,
+                           messageAutoremoveTimeout: nil))
     }
 
     private func topic(isClosed: Bool = true, isMine: Bool = false) -> MessageHistoryThreadData {
@@ -38,21 +37,14 @@ final class ChatWritingAccessTests: XCTestCase {
                                  maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0, isClosed: isClosed, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
     }
 
-    private func reply(in peer: PeerId, closed: Bool?) -> Message {
-        Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0,
-                flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: SimpleDictionary(),
-                associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
-                associatedThreadInfo: closed.map { .init(title: "Topic", icon: nil, iconColor: 0, isClosed: $0) }, associatedStories: [:])
-    }
-
-    private func panel(_ peer: Peer?, _ place: ChatWritingAccess.Place = .chat, _ change: (inout ChatWritingAccess) -> Void = { _ in }) -> ChatWritingPanel {
+    private func panel(_ peer: EnginePeer?, _ place: ChatWritingAccess.Place = .chat, _ change: (inout ChatWritingAccess) -> Void = { _ in }) -> ChatWritingPanel {
         var access = ChatWritingAccess(place: place)
         change(&access)
         return access.panel(for: peer)
     }
 
     func testAClosedTopicIsOpenForWhoManagesTopicsAndForItsAuthor() {
-        func inTopic(_ peer: TelegramChannel, isMine: Bool = false, isClosed: Bool = true) -> ChatWritingPanel { panel(peer, .topic) { $0.topic = topic(isClosed: isClosed, isMine: isMine) } }
+        func inTopic(_ peer: EnginePeer, isMine: Bool = false, isClosed: Bool = true) -> ChatWritingPanel { panel(peer, .topic) { $0.topic = topic(isClosed: isClosed, isMine: isMine) } }
         XCTAssertEqual(inTopic(channel(flags: .isForum)), .refused(.topicClosed))
         XCTAssertEqual(inTopic(channel(flags: .isForum, rights: .canDeleteMessages)), .refused(.topicClosed))
         XCTAssertEqual(inTopic(channel(flags: .isForum, rights: .canManageTopics)), .field)
@@ -65,17 +57,17 @@ final class ChatWritingAccessTests: XCTestCase {
     }
 
     private func channel(flags: TelegramChannelFlags, status: TelegramChannelParticipationStatus = .member, rights: TelegramChatAdminRightsFlags? = nil,
-                         banned: TelegramChatBannedRightsFlags = []) -> TelegramChannel {
+                         banned: TelegramChatBannedRightsFlags = []) -> EnginePeer {
         channel(.group(.init(flags: [])), flags, status, rights: rights, banned: banned)
     }
 
     func testOutsideTheTopicsOfAForum() {
         let member = channel(flags: .isForum), manager = channel(flags: .isForum, rights: .canManageTopics)
-        func outside(_ peer: TelegramChannel, general: Bool, reply closed: Bool?, elsewhere: Bool = false) -> ChatWritingPanel {
+        func outside(_ peer: EnginePeer, general: Bool, reply closed: Bool?, elsewhere: Bool = false) -> ChatWritingPanel {
             panel(peer) {
                 $0.isGeneralTopicClosed = general
-                $0.replyMessage = closed.map { reply(in: elsewhere ? user(5).id : peer.id, closed: $0) }
-                $0.replyId = $0.replyMessage?.id
+                $0.replyId = closed.map { _ in EngineMessage.Id(peerId: elsewhere ? user(5).id : peer.id, namespace: Namespaces.Message.Cloud, id: 1) }
+                $0.replyTopicClosed = closed
             }
         }
         XCTAssertEqual(outside(member, general: false, reply: nil), .field)
@@ -83,6 +75,7 @@ final class ChatWritingAccessTests: XCTestCase {
         XCTAssertEqual(outside(member, general: true, reply: false), .field)
         XCTAssertEqual(outside(member, general: false, reply: true), .refused(.topicClosed))
         XCTAssertEqual(outside(member, general: true, reply: false, elsewhere: true), .refused(.generalTopicClosed))
+        XCTAssertEqual(outside(member, general: false, reply: true, elsewhere: true), .field)
         XCTAssertEqual(outside(channel(flags: .isForum, rights: .canDeleteMessages), general: true, reply: nil), .refused(.generalTopicClosed))
         XCTAssertEqual(outside(manager, general: true, reply: true), .field)
         XCTAssertEqual(outside(channel(flags: .isForum, status: .left), general: true, reply: nil), .join(byRequest: false))
@@ -95,7 +88,8 @@ final class ChatWritingAccessTests: XCTestCase {
         XCTAssertEqual(panel(channel(flags: .isMonoforum)), .field)
         XCTAssertEqual(panel(channel(flags: .isMonoforum, banned: silent)), .refused(.nothingAllowed))
         XCTAssertEqual(panel(channel(flags: .isMonoforum, status: .left)), .field)
-        XCTAssertEqual(panel(channel(flags: .isMonoforum, rights: .canManageDirect)) { $0.replyMessage = reply(in: channel(flags: []).id, closed: nil) }, .field)
+        XCTAssertEqual(panel(channel(flags: .isMonoforum, rights: .canManageDirect)) { $0.replyTopicClosed = false }, .field)
+        XCTAssertEqual(panel(channel(flags: .isMonoforum, rights: .canManageDirect)) { $0.replyTopicClosed = true }, .field)
         XCTAssertEqual(panel(channel(flags: .isMonoforum, rights: .canManageDirect), .other), .field)
     }
 
@@ -181,7 +175,7 @@ final class ChatWritingAccessTests: XCTestCase {
     }
 
     func testPinnedMessagesAreUnpinnedForAllOnlyByWhoMayPin() {
-        func pinned(_ peer: Peer?, _ count: Int = 5, dialog: Bool = true) -> PinnedMessagesPanel { PinnedMessagesPanel(peer: peer, count: count, allowedInDialog: dialog) }
+        func pinned(_ peer: EnginePeer?, _ count: Int = 5, dialog: Bool = true) -> PinnedMessagesPanel { PinnedMessagesPanel(peer: peer, count: count, allowedInDialog: dialog) }
         XCTAssertEqual(pinned(channel(broadcast)), .hide)
         XCTAssertEqual(pinned(channel(broadcast, rights: .canDeleteMessages)), .hide)
         XCTAssertEqual(pinned(channel(broadcast, rights: .canEditMessages)), .unpinAll(5))

@@ -10,7 +10,13 @@ import ui
 
 state name = ""
 state limit = 32
+state openedName = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state systemName = "" from device.systemName()
+
+func hasDraft() = openedName != nil && name != openedName
+
+on appear() { openedName = name }
 
 func saveName() {
     if utf16(name) > limit {

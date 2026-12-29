@@ -88,7 +88,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func configureAgent(peer: Peer) {
         guard !configuredAgent else { return }
         configuredAgent = true
-        guard let service = AgentSettingsContext.forProfile(context, peer) else { return }
+        guard let service = AgentSettingsContext.forProfile(context, EnginePeer(peer)) else { return }
         agentSettings = service
         agentStateDisposable.set((service.state |> deliverOnMainQueue).start(next: { [weak self] state in
             self?.updateState {
@@ -541,7 +541,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             let addSimple:()->Void = {
                 LoomAppUI.ask(L.confirm.addBotToGroup(values.source.displayTitle), for: context.window) { [weak self] answer in
                     guard answer.ok else { return }
-                    PeerInfoUIHooks.addBotAsMember(context, values.dest, values.source, { [weak self] peerId in
+                    PeerInfoUIHooks.addBotAsMember(context, EnginePeer(values.dest), EnginePeer(values.source), { [weak self] peerId in
                         self?.peerChat(peerId, postId: nil)
                     }, { error in
                         LoomAppUI.info(error, for: context.window)

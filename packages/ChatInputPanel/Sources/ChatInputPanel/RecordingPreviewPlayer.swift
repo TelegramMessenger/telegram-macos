@@ -3,7 +3,7 @@ import FoundationUtils
 import LoomUI
 import PlatformServices
 import TelegramCore
-import Postbox
+import TelegramEngineBackend
 import SwiftSignalKit
 import TelegramMedia
 import MediaRecorder
@@ -20,12 +20,12 @@ final class RecordingPreviewPlayer {
 
     var onUpdate: (() -> Void)?
 
-    init(postbox: Postbox, preview: ChatRecordingPreviewData, trimRange: Range<Double>) {
+    init(account: Account, preview: ChatRecordingPreviewData, trimRange: Range<Double>) {
         self.trimRange = trimRange
         self.position = trimRange.lowerBound
 
-        let resource = LocalFileReferenceMediaResource(localFilePath: preview.path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: false, size: fileSize(preview.path))
-        self.player = MediaPlayer(postbox: postbox, userLocation: .other, userContentType: preview.waveform == nil ? .video : .audio, reference: .standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, fetchAutomatically: true)
+        let resource = LocalFileReferenceMediaResource(localFilePath: preview.path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: false, size: loomReadStoredFileSize(preview.path))
+        self.player = MediaPlayer(postbox: account.postbox, userLocation: .other, userContentType: preview.waveform == nil ? .video : .audio, reference: .standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, fetchAutomatically: true)
 
         player.actionAtEnd = .action { [weak self] in
             Queue.mainQueue().async { self?.restartFromTrimStart() }

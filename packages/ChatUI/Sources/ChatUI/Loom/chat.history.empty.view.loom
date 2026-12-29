@@ -29,7 +29,6 @@ func paidCovered(balance, stars) = stars > 0 ? floor(balance / stars) : 0
 func paidShort(balance, stars) = balance != nil && balance < stars
 func paidCoverage(balance, stars) = balance == nil ? "" : paidCovered(balance, stars) < 1 ? l10n("Chat.EmptyPaid.NotEnough") : l10n("Chat.EmptyPaid.Covers_other", paidCovered(balance, stars))
 func paidBalanceText(balance) = paidBefore(l10n("Chat.EmptyPaid.Balance")) + paidAmount(balance) + paidAfter(l10n("Chat.EmptyPaid.Balance"))
-func paidShortfall(balance, stars) = paidShort(balance, stars) ? stars - balance : nil
 
 component PaidHero(size, reduced) {
     PaidChatHero(size: size, reduced: reduced, gold: paidGold())
@@ -46,7 +45,7 @@ component PaidBalanceLine(p, stars) {
 component PaidBuyButton(p, stars) {
     ActionButton(variant: .compact, title: l10n("Chat.EmptyPaid.BuyStars"))
         .accessibility(l10n("Chat.EmptyPaid.BuyStars"), role: "button")
-        .onTap { navigate.buyStars(paidShortfall(paidKnown(stars), p.stars)) }
+        .onTap { navigate.buyStars(paidShort(paidKnown(stars), p.stars) ? p.stars : nil) }
         .id("paid-buy")
 }
 

@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import InputView
 import ChatHistoryModel
@@ -12,10 +11,10 @@ final class ChatInterfaceInputContextTests: XCTestCase {
     }
 
     private func state(_ input: ChatTextInputState, editing: Bool = false, botMenu: Bool = false) -> ChatPresentationInterfaceState {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         var s = ChatPresentationInterfaceState(chatLocation: .peer(peerId), chatMode: .history)
         if editing {
-            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 100, text: input.inputText)
+            let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 100, text: input.inputText)
             s = s.updatedInterfaceState { $0.updatedEditState { _ in ChatEditState(message: msg, state: input) } }
         } else {
             s = s.updatedInterfaceState { $0.withUpdatedInputState(input) }
@@ -34,7 +33,8 @@ final class ChatInterfaceInputContextTests: XCTestCase {
             (input("😀", attributes: [.animated(0 ..< 2, "😀", 99, nil, nil)]), false, false, .none),
             (input(":"), false, false, .emoji("", firstWord: false)),
             (input(":smile"), false, false, .emoji("smile", firstWord: false)),
-            (input(":smile1"), false, false, .emoji("smile1", firstWord: true)),
+            (input(":smile1"), false, false, .emoji("smile1", firstWord: false)),
+            (input(":3"), false, false, .emoji("3", firstWord: true)),
             (input("happy"), false, false, .emoji("happy", firstWord: true)),
             (input("hi 😀"), false, false, .none),
             (input("@gif dogs"), true, false, .contextRequest(addressName: "gif", query: "dogs")),

@@ -23,13 +23,13 @@ struct APPlayback {
         case start, cleanup, playlist([Track], preferred: Int?, updated: Bool, selecting: Bool = false)
         case select(Int), play, pause, step(forward: Bool), ended, stop, complete, closed
         case authorized(UUID, Bool, MediaPlayerStatus?), order(APPlaybackState.OrderState), cycleRepeat(oneFirst: Bool), rate(Double), volume(Float)
-        case status(MediaPlayerStatus), seek(Double), tick(MediaPlayerStatus, Double), fetching(Float), fetched
+        case status(MediaPlayerStatus), seek(Double), fetching(Float), fetched
     }
     enum Notice { case state, changed, refresh, stopped, completed, timebase }
     enum Effect {
         case subscribe, unsubscribe, ready, detach, bind, authorize(UUID), open, resume, pause, rate, volume, observe, mark
         case notify(Notice), close, finish, advance(Int)
-        case display(APState), timer(MediaPlayerStatus?), seek(Double), prefetch([Int])
+        case display(APState), timer(Bool), seek(Double), prefetch([Int])
     }
     private enum Phase: Equatable {
         case waiting, opening(UUID), playing, paused, resuming(UUID), stopped, completing
@@ -200,22 +200,17 @@ struct APPlayback {
             return [.volume, .notify(.state)]
         case let .status(value):
             if value.isFailed { return end(request, choice: choice, failed: true) }
-            let status = value.withUpdatedDuration(max(value.duration, position?.duration ?? 0))
+            var status = value
+            status.duration = max(value.duration, position?.duration ?? 0)
+            if let position, status.continues(position) { return [] }
             position = status
-            let interpolate = status.status == .playing && status.timestamp.isFinite && status.duration.isFinite && status.duration > 0
-                && status.baseRate.isFinite && status.baseRate > 0 && status.generationTimestamp.isFinite && status.generationTimestamp > 0
-            return [.timer(interpolate ? status : nil), .display(status.audioState)]
-        case let .tick(status, time):
-            guard position == status else { return nil }
-            let value = status.timestamp + max(0, time - status.generationTimestamp) * status.baseRate
-            guard value.isFinite else { return nil }
-            return [.display(status.withUpdatedTimestamp(min(status.duration, max(0, value))).audioState)]
+            return [.display(status.audioState), .timer(status.moves)]
         case let .seek(value):
             guard phase != .stopped, let status = position, value.isFinite, status.duration.isFinite, status.duration > 0 else { return nil }
             let seconds = min(status.duration, max(0, value))
             position = apItemStatusAfterSeek(status, progress: seconds / status.duration)
-            return [.timer(nil), .seek(seconds), .notify(.refresh)]
-        case let .fetching(progress): return [.display(.fetching(progress))]
+            return [.timer(false), .seek(seconds), .notify(.refresh)]
+        case let .fetching(progress): return position?.moves == true ? [] : [.display(.fetching(progress))]
         case .fetched:
             guard let current else { return nil }
             return [.prefetch([current - 1, current + 1].filter(tracks.indices.contains))]

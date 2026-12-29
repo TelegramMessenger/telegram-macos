@@ -1,6 +1,5 @@
 import Foundation
 import InstantPageDocument
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages
@@ -30,7 +29,7 @@ extension InstantPageDrawnMedia {
             })
         }
         guard let image, let reference = imageReference else {
-            return LoomMediaImages.Item(media: media, dimensions: nil, signal: { _ in .complete() })
+            return LoomMediaImages.Item(media: media._asMedia(), dimensions: nil, signal: { _ in .complete() })
         }
         let dimensions = largestImageRepresentation(image.representations)?.dimensions.size
         if usesSnippet {

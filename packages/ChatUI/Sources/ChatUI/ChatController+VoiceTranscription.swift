@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes
@@ -25,7 +24,7 @@ extension ChatController {
     }
 
     @available(macOS 10.15, *)
-    func transcribeVoiceMessageLocally(_ message: Message, file: TelegramMediaFile, expand: Bool) {
+    func transcribeVoiceMessageLocally(_ message: EngineMessage, file: TelegramMediaFile, expand: Bool) {
         let id = message.id
         let resourceId = file.resource.id.stringRepresentation
         let current = uiState.localVoiceTranscriptions[id]
@@ -53,8 +52,9 @@ extension ChatController {
             }
         }
         localVoiceTranscriptionRequests.removeValue(forKey: id)?.dispose()
-        let fallback = LocalVoiceTranscript.finishedCloud(in: message, resourceId: resourceId)
-        if let stored = LocalVoiceTranscript.stored(in: message, resourceId: resourceId) ?? (file.isVoice ? fallback : nil) {
+        let raw = message._asMessage()
+        let fallback = LocalVoiceTranscript.finishedCloud(in: raw, resourceId: resourceId)
+        if let stored = LocalVoiceTranscript.stored(in: raw, resourceId: resourceId) ?? (file.isVoice ? fallback : nil) {
             setState(expand || file.isInstantVideo ? .revealed(stored) : .collapsed(stored))
             return
         }

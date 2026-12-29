@@ -140,7 +140,7 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
             self.birthday = cache?.birthday
             if updateColors || self.nameColors == nil || self.nameColorIsDark != appearance.presentation.colors.isDark {
                 self.nameColorIsDark = appearance.presentation.colors.isDark
-                self.nameColors = settingsPeerColorFacts(peer: peer, context: self.context, isDark: self.nameColorIsDark)
+                self.nameColors = settingsPeerColorFacts(peer: .user(peer), context: self.context, isDark: self.nameColorIsDark)
             }
             if self.uploadImage !== upload?.image {
                 if let name = self.uploadName { self.picked.remove(name) }

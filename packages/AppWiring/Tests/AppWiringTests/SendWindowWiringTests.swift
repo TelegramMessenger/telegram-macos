@@ -47,7 +47,7 @@ final class SendWindowWiringTests: WiringTestCase {
     }
 
     private func makeGif(_ id: Int64) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [],
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [],
                           videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 5_000, attributes: [.Animated], alternativeRepresentations: [])
     }
 
@@ -159,13 +159,18 @@ final class SendWindowWiringTests: WiringTestCase {
         let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
         let modal = try open(chat, ["urls": [first]])
         XCTAssertEqual(session("hasChanges", modal), .bool(false))
+        for (file, isNew) in [(second, true), (first, false)] {
+            let old = try XCTUnwrap(fields(session("rows", modal)?.asList?.first)["key"])
+            panels.answer = file
+            modal.screen.loomView?.handle("editPicked", [["key": old, "action": "replace"]])
+            waitUntil("\(file.lastPathComponent) takes the place, closing loses it: \(isNew)") { fields(session("rows", modal)?.asList?.first)["key"] != old && session("hasChanges", modal) == .bool(isNew) }
+        }
         XCTAssertTrue(AttachmentComposer.add([second], toWindowOf: chat))
-        waitUntil("the second file joins the window") { session("mediaCount", modal) == .int(2) }
-        waitUntil("closing would lose it") { session("hasChanges", modal) == .bool(true) }
+        waitUntil("the second file joins the window, closing would lose it") { session("mediaCount", modal) == .int(2) && session("hasChanges", modal) == .bool(true) }
     }
 
     func testTheSendWindowKeepsTheFilesTheChatNoLongerTakes() throws {
-        let context = try start(), note = try file("note.txt"), id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
+        let context = try start(), note = try file("note.txt"), id = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
         let chat = ChatInteraction(chatLocation: .peer(id), context: context)
         let modal = try open(chat, ["urls": [note]])
         for (membership, answers) in [(TelegramGroupMembership.Removed, [0, 1]), (.Member, [1, 1])] {

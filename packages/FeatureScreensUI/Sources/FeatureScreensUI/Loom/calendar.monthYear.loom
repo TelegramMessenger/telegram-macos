@@ -4,6 +4,7 @@ meta width = 400
 meta fixedHeight = 220
 meta button = "Gift.Context.Show"
 meta cancelButton = "Modal.Cancel"
+meta returnKey = "primary"
 meta buttonHeight = 60
 meta background = "card"
 meta modalBackground = "card"
@@ -23,6 +24,7 @@ state last = ["year": 2026, "month": 12]
 
 func minMonth() = year == first.year ? first.month : 1
 func maxMonth() = year == last.year ? last.month : 12
+func monthNumber(date) = date.year * 12 + date.month - 1
 func months() = map(range(minMonth(), maxMonth() + 1), m => ["value": m, "title": dates.monthLabel(time.dayStart(year, m, 1), "LLLL", appLocale.language)])
 func years() = map(range(first.year, last.year + 1), y => ["value": y, "title": str(y)])
 
@@ -35,6 +37,15 @@ on wheelDelta(id, dy, precise) {
 on wheelChoice(id, value) {
     if id == "years" { year = min(last.year, max(first.year, value)) }
     month = min(maxMonth(), max(minMonth(), id == "months" ? value : month))
+}
+on monthsChosen(steps) {
+    let chosen = max(monthNumber(first), min(monthNumber(last), monthNumber(["year": year, "month": month]) + steps))
+    year = (chosen - chosen % 12) / 12
+    month = chosen % 12 + 1
+}
+on key(name) {
+    let steps = ["up": -1, "down": 1, "pageUp": -12, "pageDown": 12][name]
+    if steps == nil { ui.pass() } else { emit("monthsChosen", steps) }
 }
 on primary() { ui.done(time.dayStart(year, month, 1)) }
 on cancel() { ui.done() }

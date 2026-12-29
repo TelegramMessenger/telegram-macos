@@ -54,6 +54,11 @@ test "too many requests for a recovery code or a reset are named" {
     expectCall("ui.info", args: ["Attempts exceeded, please try again later."], count: 2)
 }
 
+test "a refused reset names the day in the words of the app and the time in the clock of the system" {
+    handle("resetDone", args: [["result": "limit", "at": 1763380800]])
+    expectCall("ui.info", args: ["Unable to reset password, please try again at Nov 17, 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute)], count: 1)
+}
+
 test "a password that can't be removed says so" {
     handle("aborted", args: ["generic"])
     handle("disabled", args: ["generic"])

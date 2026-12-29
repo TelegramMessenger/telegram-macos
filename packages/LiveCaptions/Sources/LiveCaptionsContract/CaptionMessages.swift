@@ -1,5 +1,5 @@
 import Foundation
-import PlatformServices
+import TelegramRust
 
 public enum CaptionOperation: UInt16, CaseIterable, Sendable {
     case beginLoad = 1, modelPart, finishLoad, open, append, finish, close, release
@@ -52,77 +52,72 @@ public enum CaptionRequest: Equatable, Sendable {
         }
     }
 
-    public var isValid: Bool {
-        switch self {
-        case let .beginLoad(recognizerBytes, voiceDetectorBytes, threads):
-            return (1 ... LiveCaptionsXPCInterface.maximumModelBytes).contains(recognizerBytes)
-                && (1 ... LiveCaptionsXPCInterface.maximumVoiceDetectorBytes).contains(voiceDetectorBytes)
-                && (1 ... LiveCaptionsXPCInterface.maximumThreads).contains(threads)
-        case let .modelPart(_, offset, bytes):
-            return (0 ... LiveCaptionsXPCInterface.maximumModelBytes).contains(offset) && (1 ... Self.maximumPartBytes).contains(bytes.count)
-        case .finishLoad, .release: return true
-        case let .open(stream, languages):
-            return stream > 0 && (1 ... LiveCaptionsXPCInterface.maximumLanguagesLength).contains(languages.utf8.count)
-        case let .append(stream, _, samples):
-            let size = MemoryLayout<Float>.size
-            return stream > 0 && samples.count % size == 0 && (1 ... LiveCaptionsXPCInterface.maximumAppendSamples).contains(samples.count / size)
-        case let .finish(stream, _), let .close(stream): return stream > 0
-        }
+    public var isValid: Bool { encodeHeader(session: nil) != nil }
+
+    public func encode() -> Data? { encode(session: nil) }
+
+    func encode(session: UInt64?) -> Data? {
+        guard let (head, payload) = encodeHeader(session: session) else { return nil }
+        guard let payload else { return Data(head) }
+        var result = Data(capacity: head.count + payload.count)
+        result.append(contentsOf: head)
+        result.append(payload)
+        return result
     }
 
-    public func encode() -> Data? {
-        guard isValid else { return nil }
-        return IsolatedWriter.write { write(to: &$0) }
-    }
-
-    func write(to writer: inout IsolatedWriter) {
+    private func encodeHeader(session: UInt64?) -> (ArraySlice<UInt8>, Data?)? {
+        var stream: Int64 = 0, a: UInt64 = 0, b: UInt64 = 0, c: Int32 = 0
+        var payload: Data?, text: String?
         switch self {
-        case let .beginLoad(recognizerBytes, voiceDetectorBytes, threads):
-            writer.put(UInt32(recognizerBytes))
-            writer.put(UInt32(voiceDetectorBytes))
-            writer.put(threads)
-        case let .modelPart(part, offset, bytes):
-            writer.put(part.rawValue)
-            writer.put(UInt32(offset))
-            writer.put(bytes)
+        case let .beginLoad(r, v, t): (a, b, c) = (UInt64(bitPattern: Int64(r)), UInt64(bitPattern: Int64(v)), t)
+        case let .modelPart(part, offset, bytes): (stream, a, b, payload) = (Int64(bytes.count), UInt64(part.rawValue), UInt64(bitPattern: Int64(offset)), bytes)
         case .finishLoad, .release: break
-        case let .open(stream, languages):
-            writer.put(stream)
-            writer.put(languages)
-        case let .append(stream, sequence, samples):
-            writer.put(stream)
-            writer.put(sequence)
-            writer.put(samples)
-        case let .finish(stream, sequence):
-            writer.put(stream)
-            writer.put(sequence)
-        case let .close(stream): writer.put(stream)
+        case let .open(s, languages): (stream, text) = (s, languages)
+        case let .append(s, sequence, samples): (stream, a, b, payload) = (s, UInt64(sequence), UInt64(samples.count), samples)
+        case let .finish(s, sequence): (stream, a) = (s, UInt64(sequence))
+        case let .close(s): stream = s
         }
+        var input: [UInt8] = []
+        input.reserveCapacity(36 + (text?.utf8.count ?? 0))
+        input.append(littleEndian: session ?? 0)
+        input.append(littleEndian: stream)
+        input.append(littleEndian: a)
+        input.append(littleEndian: b)
+        input.append(littleEndian: c)
+        if let text { input.append(contentsOf: text.utf8) }
+        let id = ((session != nil ? UInt64(1) : 0) << 56) | (UInt64(operation.rawValue) << 48)
+        let capacity = 4 + (session != nil ? 8 : 0) + (text.map { 12 + $0.utf8.count } ?? 16)
+        guard let head = CaptionEventWire.framed(capacity, { telegram_caption_wire_encode_request(id, input, input.count, &$0, $0.count) }) else { return nil }
+        return (head, payload)
     }
 
     public init?(_ operation: CaptionOperation, _ data: Data) {
-        guard data.count <= operation.maximumRequestBytes,
-              let request = IsolatedReader.read(data, { try Self.read(operation, from: &$0) }),
-              request.isValid else { return nil }
+        guard let (_, request) = Self.decode(operation, data, hasSession: false) else { return nil }
         self = request
     }
 
-    static func read(_ operation: CaptionOperation, from reader: inout IsolatedReader) throws -> CaptionRequest {
+    static func decode(_ operation: CaptionOperation, _ data: Data, hasSession: Bool) -> (UInt64, CaptionRequest)? {
+        guard data.count <= (hasSession ? operation.maximumCallBytes : operation.maximumRequestBytes) else { return nil }
+        let extra = hasSession ? 8 : 0
+        let raw = [UInt8](operation == .modelPart ? data.prefix(extra + 9) : operation == .append ? data.prefix(extra + 16) : data)
+        var packet = TelegramCaptionWireRequestPacket()
+        let id = ((hasSession ? UInt64(1) : 0) << 56) | (UInt64(operation.rawValue) << 48) | UInt64(data.count)
+        guard telegram_caption_wire_decode_request(id, raw, raw.count, &packet, MemoryLayout<TelegramCaptionWireRequestPacket>.size) == TELEGRAM_RUST_DONE else { return nil }
+        let off = Int(packet.payload_offset), len = Int(packet.payload_length), start = data.startIndex + off
+        let request: CaptionRequest
         switch operation {
-        case .beginLoad:
-            return .beginLoad(recognizerBytes: Int(try reader.integer(UInt32.self)), voiceDetectorBytes: Int(try reader.integer(UInt32.self)), threads: try reader.integer())
+        case .beginLoad: request = .beginLoad(recognizerBytes: Int(packet.a), voiceDetectorBytes: Int(packet.b), threads: Int32(bitPattern: packet.c))
         case .modelPart:
-            return .modelPart(try reader.raw(), offset: Int(try reader.integer(UInt32.self)), bytes: try reader.bytes(maximum: maximumPartBytes))
-        case .finishLoad: return .finishLoad
-        case .open:
-            return .open(try reader.integer(), languages: try reader.string(maximum: LiveCaptionsXPCInterface.maximumLanguagesLength))
-        case .append:
-            return .append(try reader.integer(), sequence: try reader.integer(), samples: try reader.bytes(maximum: LiveCaptionsXPCInterface.maximumAppendSamples * MemoryLayout<Float>.size))
-        case .finish:
-            return .finish(try reader.integer(), sequence: try reader.integer())
-        case .close: return .close(try reader.integer())
-        case .release: return .release
+            guard let part = ModelPart(rawValue: UInt8(packet.a)) else { return nil }
+            request = .modelPart(part, offset: Int(packet.b), bytes: data[start ..< start + len])
+        case .finishLoad: request = .finishLoad
+        case .open: request = .open(packet.stream, languages: String(decoding: raw[off ..< off + len], as: UTF8.self))
+        case .append: request = .append(packet.stream, sequence: packet.a, samples: data[start ..< start + len])
+        case .finish: request = .finish(packet.stream, sequence: packet.a)
+        case .close: request = .close(packet.stream)
+        case .release: request = .release
         }
+        return (packet.session, request)
     }
 }
 
@@ -141,69 +136,58 @@ public enum CaptionReply: Equatable, Sendable {
     case loadFailed(String)
     case refused(CaptionRefusal)
 
-    public func answers(_ request: CaptionRequest) -> Bool {
-        switch (self, request) {
-        case (.refused, _), (.accepted, .beginLoad), (.accepted, .modelPart), (.accepted, .open), (.accepted, .close), (.accepted, .release), (.loadFailed, .finishLoad): return true
-        case let (.languages(codes), .finishLoad):
-            return codes.count <= Self.maximumLanguages && codes.allSatisfy { (1 ... Self.maximumLanguageBytes).contains($0.utf8.count) }
-        case let (.transcript(stream, sequence, _), .append(requested, expected, _)), let (.transcript(stream, sequence, _), .finish(requested, expected)):
-            return stream == requested && sequence == expected
-        default: return false
-        }
-    }
-
     public func encode() -> Data? {
         if case let .transcript(stream, sequence, events) = self {
-            guard let body = CaptionEventWire.encode(events) else { return nil }
-            return IsolatedWriter.write { $0.put(UInt8(2)); $0.put(stream); $0.put(sequence); $0.put(body) }
+            return CaptionEventWire.encode(events, transcript: (stream, sequence))
         }
-        return IsolatedWriter.write { writer in
-            switch self {
-            case .accepted: writer.put(UInt8(0))
-            case let .languages(codes):
-                writer.put(UInt8(1))
-                writer.put(codes) { $0.put($1) }
-            case let .loadFailed(reason):
-                writer.put(UInt8(3))
-                writer.put(Self.shortened(reason))
-            case let .refused(refusal):
-                writer.put(UInt8(4))
-                writer.put(refusal.rawValue)
-            case .transcript: break
+        var input: [UInt8] = []
+        switch self {
+        case .accepted: input = [0]
+        case let .languages(codes):
+            input.append(1)
+            input.append(littleEndian: UInt32(clamping: codes.count))
+            for code in codes {
+                input.append(littleEndian: UInt32(clamping: code.utf8.count))
+                input.append(contentsOf: code.utf8)
             }
+        case let .loadFailed(reason):
+            input.reserveCapacity(1 + reason.utf8.count)
+            input.append(3)
+            input.append(contentsOf: reason.utf8)
+        case let .refused(refusal): input = [4, refusal.rawValue]
+        case .transcript: return nil
         }
+        return CaptionEventWire.framed(8 + input.count) { telegram_caption_wire_encode_reply(0, input, input.count, &$0, $0.count) }.map { Data($0) }
     }
 
     public init?(_ data: Data, answering request: CaptionRequest) {
-        guard data.count <= request.operation.maximumReplyBytes,
-              let reply = IsolatedReader.read(data, { try Self.read(from: &$0) }),
-              reply.answers(request) else { return nil }
-        self = reply
-    }
-
-    private static func read(from reader: inout IsolatedReader) throws -> CaptionReply {
-        switch try reader.integer(UInt8.self) {
-        case 0: return .accepted
-        case 1: return .languages(try reader.array(maximum: maximumLanguages, minimumBytes: 4) { try $0.string(maximum: maximumLanguageBytes) })
+        guard data.count <= request.operation.maximumReplyBytes else { return nil }
+        var stream: Int64 = 0, sequence: UInt32 = 0
+        switch request {
+        case let .append(s, seq, _), let .finish(s, seq): (stream, sequence) = (s, seq)
+        default: break
+        }
+        var raw: [UInt8] = []
+        raw.reserveCapacity(8 + data.count)
+        raw.append(littleEndian: stream)
+        raw.append(contentsOf: data)
+        var quads = [TelegramCaptionWireQuad](repeating: .init(), count: min(max(2, 2 + data.count / 5), 128))
+        let id = (UInt64(request.operation.rawValue) << 32) | UInt64(sequence)
+        guard telegram_caption_wire_decode_reply(id, raw, raw.count, &quads, quads.count * 16) == TELEGRAM_RUST_DONE else { return nil }
+        let h0 = quads[0], h1 = quads[1], handle = UInt64(h0.d) | (UInt64(h1.a) << 32)
+        switch h0.a {
+        case 0: self = .accepted
+        case 1:
+            guard let (items, base) = CaptionEventWire.takeQuads(quads, offset: 2, count: Int(h0.b), handle: handle) else { return nil }
+            self = .languages(items[base ..< base + Int(h0.b)].map { String(decoding: raw[Int($0.a) ..< Int($0.a + $0.b)], as: UTF8.self) })
         case 2:
-            let stream: Int64 = try reader.integer(), sequence: UInt32 = try reader.integer()
-            guard let events = CaptionEventWire.decode(try reader.slice(maximum: CaptionEventWire.maximumBytes)) else {
-                throw IsolatedFailureCode.malformedInput
-            }
-            return .transcript(stream, sequence: sequence, events: events)
-        case 3: return .loadFailed(try reader.string(maximum: maximumReasonBytes))
-        case 4: return .refused(try reader.raw())
-        default: throw IsolatedFailureCode.malformedInput
+            guard let events = CaptionEventWire.unpack(raw, quads: quads, offset: 2, eventCount: Int(h0.b), wordCount: Int(h0.c), handle: handle) else { return nil }
+            self = .transcript(Int64(bitPattern: UInt64(h1.b) | (UInt64(h1.c) << 32)), sequence: h1.d, events: events)
+        case 3: self = .loadFailed(String(decoding: raw[Int(h1.b) ..< Int(h1.b + h1.c)], as: UTF8.self))
+        case 4:
+            guard let refusal = CaptionRefusal(rawValue: UInt8(h1.b)) else { return nil }
+            self = .refused(refusal)
+        default: return nil
         }
-    }
-
-    private static func shortened(_ reason: String) -> String {
-        var result = "", size = 0
-        for character in reason {
-            size += character.utf8.count
-            if size > maximumReasonBytes { break }
-            result.append(character)
-        }
-        return result
     }
 }

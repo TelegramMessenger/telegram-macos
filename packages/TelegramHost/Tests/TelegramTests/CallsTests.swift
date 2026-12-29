@@ -50,7 +50,7 @@ private final class SharedWindow: PlatformScreenSharing {
 }
 
 extension AccountMediaTests {
-    private static let otherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+    private static let otherFriend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_003))
 
     private func openStage() -> CallStage {
         (Platform.current.captureDevices as? HeadlessCaptureDevices)?.microphones = [HeadlessMicrophoneInput(uniqueID: "microphone")]
@@ -59,7 +59,7 @@ extension AccountMediaTests {
 
     private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, sharedContext: Self.shared, peerId: Self.friend)) }
 
-    private func ring(from peer: PeerId) throws -> CallSessionInternalId {
+    private func ring(from peer: EnginePeer.Id) throws -> CallSessionInternalId {
         let versions = Api.PhoneCallProtocol.phoneCallProtocol(.init(flags: 0, minLayer: 65, maxLayer: 92, libraryVersions: [CallSessionManagerImplementationVersion].supported.map(\.version)))
         var id: CallSessionInternalId?
         Self.account.callSessionManager.updateSession(.phoneCallRequested(.init(flags: 0, id: .random(in: 1 ... .max), accessHash: 1, date: 1_700_000_000, adminId: peer.id._internalGetInt64Value(),
@@ -115,7 +115,7 @@ extension AccountMediaTests {
             _ = Self.outcome(HiddenChatsStorage.update(postbox: Self.account.postbox, userId: Self.account.peerId, change))
         }
         update { $0.adding(hidden) }
-        var shown: Set<PeerId> = []
+        var shown: Set<EnginePeer.Id> = []
         let requests = [Self.otherFriend, Self.friend].map { id in
             avatars.loadImage(LoomPeerAvatars.name(id), size: CGSize(width: 40, height: 40), scale: 1) { image, _ in if image != nil { shown.insert(id) } }
         }
@@ -303,7 +303,7 @@ extension AccountMediaTests {
     }
 
     func testTheCallsTabListsAStoredCallAndCallsBack() throws {
-        let stage = openStage(), id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: GlobalMessageTags = [.Calls, .MissedCalls]
+        let stage = openStage(), id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: GlobalMessageTags = [.Calls, .MissedCalls]
         let missed = TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: true))
         let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: tags, localTags: [], forwardInfo: nil,
                                    authorId: Self.friend, text: "", attributes: [], media: [missed])

@@ -4,3 +4,10 @@ test "Claude Desktop is not marked as added when the setup did not confirm it" {
     expectCall("aiTools.addToClaude", count: 1)
     expect(!isDone("claude"))
 }
+
+test "the day a tool was allowed is written in the language of the app" {
+    set(appLocale: ["language": "en"])
+    expect(toolDetail(["remembered": true, "time": 1763380800]) == "Nov 17, 2025")
+    set(appLocale: ["language": "de"])
+    expect(toolDetail(["remembered": true, "time": 1763380800]) == "17.11.2025")
+}

@@ -50,13 +50,12 @@ state searchAnimated = true
 state searchFade = true
 state hasResponder = false
 state searchEscapeHandled = false
-state folders = nil
 state backingScale = 0
 state settingsOffset = 0
 state bottomInset = 0
 state navigation = ["back": false, "focus": false]
 state hasAppeared = false
-state searchInput = nil from account.settingsCatalog(!searching ? "off" : query == "" ? "recent" : "all")
+state searchInput = nil from account.settingsCatalog(searchCatalogMode())
 state results = nil
 state resultRounds = 0
 state recentOrder = []
@@ -198,6 +197,8 @@ func icon(name) = rowIcon(name) ?? (name == "money" ? toned("icon.settingsMoney"
     : name == "notificationsDenied" ? toned("theme:Icon_MessageSentFailed")
     : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
+
+func searchCatalogMode() = !searching || features == nil ? "off" : query == "" ? "recent" : "all"
 
 func updateRecentOrder(previous, stored) {
     let ids = unique(stored)
@@ -573,6 +574,8 @@ component SectionRow(id, title, image, active = "", value = "", trailing = "", a
     }
 }
 
+func accountLabel(title, trust, unread) = join(filter([title, trust, unread > 0 ? l10n("VoiceOver.Common.Unread") + ": " + str(unread) : ""], part => part != ""), ", ")
+
 component AccountRow(a, isCurrent = false) {
     let trust = nameMark.trust(a)
     let markWidth = statusWidth(a, false)
@@ -598,7 +601,7 @@ component AccountRow(a, isCurrent = false) {
                 ["id": ["action": "delete", "id": a.id], "title": l10n("AccountSettings.DeleteAccount"), "destructive": true, "icon": "menu_delete"]
             ])
         }
-    }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
+    }.accessibility(accountLabel(title, trust, a.unread), role: "button").id("account:\(a.id)")
 }
 
 component AccountHeader(header) {
@@ -841,7 +844,7 @@ component AdditionalPreferences() {
 }
 
 component SettingsHeader() {
-    let sidebar = folders.sidebar && folders.count > 0 && !(folders.count == 1 && folders.firstIsAllChats)
+    let sidebar = data.folders.sidebar && data.folders.count > 0 && !(data.folders.count == 1 && data.folders.firstIsAllChats)
     SettingsRootHeader(title: l10n("AccountViewController.Title"), hasCover: data.header != nil, modal: data.modal, sidebar: sidebar, smooth: backingScale == 1, searching: searching || query != "", scrolled: settingsOffset > 0) {
         BorderedSearchInput(text: $query)
             .frame(height: 30).fillWidth().id("search")

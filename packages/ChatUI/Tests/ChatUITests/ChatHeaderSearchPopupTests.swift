@@ -8,7 +8,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -201,12 +200,12 @@ extension ChatHistoryMediaModeTests {
         let window = UITestBootstrap.window(size: bounds.size)
         context.playbackWindow = window
         defer { context.playbackWindow = nil; window.close() }
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(30))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(30))
         let channel = makeChatTestChannel(id: channelId, title: "Direct", info: .group(.init(flags: [])), flags: [.isMonoforum])
         let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
         let chat = ChatControllerView(frame: bounds, chatInteraction: interaction)
         func open(_ id: Int64, _ name: String, stars: Int64) throws -> LoomRecord {
-            let payer = EnginePeer(user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: name))
+            let payer = EnginePeer(user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: name))
             interaction.update { $0.updatingHeader {
                 $0.peer = channel
                 $0.mainPeer = channel
@@ -224,7 +223,7 @@ extension ChatHistoryMediaModeTests {
         }
         for (id, name, stars) in [(Int64(31), "Ada", Int64(10)), (32, "Grace", 10), (32, "Grace", 25)] {
             let panel = try open(id, name, stars: stars)
-            XCTAssertEqual(panel["targetId"]?.asString, String(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)).toInt64()))
+            XCTAssertEqual(panel["targetId"]?.asString, String(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)).toInt64()))
             XCTAssertEqual(panel["scopeId"]?.asString, String(channelId.toInt64()))
             XCTAssertEqual(panel["peerTitle"]?.asString, name)
             XCTAssertEqual(panel["amount"]?.asFiniteDouble, Double(stars))

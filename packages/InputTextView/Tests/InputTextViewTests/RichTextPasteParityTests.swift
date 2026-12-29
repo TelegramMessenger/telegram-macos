@@ -97,7 +97,8 @@ final class RichTextPasteParityTests: XCTestCase {
         }
         modified.enumerateAttribute(TextInputAttributes.textUrl, in: NSRange(location: 0, length: modified.length)) { value, range, _ in
             guard let attribute = value as? TextInputTextUrlAttribute else { return }
-            if PastedText.isSelfReferential(label: modified.string.nsstring.substring(with: range), url: attribute.url) {
+            let pasted = PastedText(runs: [.init(text: modified.string.nsstring.substring(with: range), link: attribute.url)])
+            if pasted.styles.isEmpty, !pasted.text.isEmpty {
                 modified.removeAttribute(TextInputAttributes.textUrl, range: range)
             }
         }

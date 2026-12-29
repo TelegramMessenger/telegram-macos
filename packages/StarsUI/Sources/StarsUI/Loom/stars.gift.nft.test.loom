@@ -12,7 +12,7 @@ test "owned menu and header" {
         ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
         ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"],
         ["id": "moveToGifts", "title": "Move to My Gifts", "icon": "menu_replace"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "gift preview rotates independent traits and fades only after the first frame" {
@@ -40,7 +40,7 @@ test "creator menu and header" {
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
         ["id": "share", "title": "Share", "icon": "menu_share"],
         ["id": "transfer", "title": "Transfer", "icon": "menu_replace"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "hidden menu and header" {
@@ -54,7 +54,7 @@ test "hidden menu and header" {
         ["id": "toggleVisibility", "title": "Show on Profile", "icon": "menu_eye"],
         ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
         ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "starsListing menu and header" {
@@ -66,7 +66,7 @@ test "starsListing menu and header" {
         ["id": "share", "title": "Share", "icon": "menu_share"],
         ["id": "unlist", "title": "Unlist", "icon": "menu_fragment_list"],
         ["id": "editPrice", "title": "edit", "icon": "menu_edit"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "fragmentListing menu and header" {
@@ -78,7 +78,7 @@ test "fragmentListing menu and header" {
         ["id": "share", "title": "Share", "icon": "menu_share"],
         ["id": "editPrice", "title": "Change Fragment Price", "icon": "menu_edit"],
         ["id": "unlist", "title": "Remove from Fragment", "icon": "menu_fragment_list"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "fixedListing menu and header" {
@@ -90,7 +90,7 @@ test "fixedListing menu and header" {
         ["id": "share", "title": "Share", "icon": "menu_share"],
         ["id": "editPrice", "title": "Change Price", "icon": "menu_edit"],
         ["id": "unlist", "title": "Remove Listing", "icon": "menu_fragment_list"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "unlistedOnchain menu and header" {
@@ -101,7 +101,7 @@ test "unlistedOnchain menu and header" {
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
         ["id": "share", "title": "Share", "icon": "menu_share"],
         ["id": "sell", "title": "List on Blockchain", "icon": "menu_fragment_list"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "restrictedOnchain menu and header" {
@@ -111,7 +111,7 @@ test "restrictedOnchain menu and header" {
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
         ["id": "share", "title": "Share", "icon": "menu_share"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "confirming menu and header" {
@@ -121,7 +121,7 @@ test "confirming menu and header" {
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
         ["id": "share", "title": "Share", "icon": "menu_share"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "offering menu and header" {
@@ -135,7 +135,7 @@ test "offering menu and header" {
         ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
         ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"],
         ["id": "makeOffer", "title": "Offer to Buy", "icon": "menu_paid"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "peerOffer menu and header" {
@@ -146,7 +146,7 @@ test "peerOffer menu and header" {
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
         ["id": "share", "title": "Share", "icon": "menu_share"],
         ["id": "makeOffer", "title": "Offer to Buy", "icon": "menu_paid"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "marketListing menu and header" {
@@ -158,7 +158,7 @@ test "marketListing menu and header" {
         ["id": "share", "title": "Share", "icon": "menu_share"],
         ["id": "makeOffer", "title": "Offer to Buy", "icon": "menu_paid"],
         ["id": "viewInProfile", "title": "View in Profile", "icon": "menu_eye"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "accepting menu and header" {
@@ -172,7 +172,7 @@ test "accepting menu and header" {
         ["id": "setAsTheme", "title": "Set as Theme in...", "icon": "menu_change_colors"],
         ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
         ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"]
-    ]])
+    ], "", ["glassAnchor": "actionsButton"]])
 }
 
 test "wearing menu and header" {

@@ -100,6 +100,25 @@ test "automatic quality stays selected even when there are no manual choices" {
     ], "", ["open": "optionsMenuOpen", "close": "optionsMenuClose", "slide": "rateSlid"]])
 }
 
+test "the speed keys reveal the controls and move by one displayed tenth" {
+    handle("controlsAttached", args: [false])
+    handle("stepRate", args: [1])
+    expect(element("controlsPanel").exists)
+    expectCall("ui.publish", args: [["setRate", 1.1]])
+    handle("playbackChanged", args: [["videoRate": 1.1]])
+    handle("stepRate", args: [-1])
+    expectCall("ui.publish", args: [["setRate", 1]])
+}
+
+test "the speed keys stay inside the slider range" {
+    handle("playbackChanged", args: [["videoRate": 0.24]])
+    handle("stepRate", args: [-1])
+    expectCall("ui.publish", args: [["setRate", 0.2]])
+    handle("playbackChanged", args: [["videoRate": 2.48]])
+    handle("stepRate", args: [1])
+    expectCall("ui.publish", args: [["setRate", 2.5]])
+}
+
 test "moving the speed slider sets the rate and keeps the open menu's slider and reset row live" {
     handle("rateSlid", args: [["kind": "rate"], 1.5, false])
     expectCall("ui.publish", args: [["setRate", 1.5]])

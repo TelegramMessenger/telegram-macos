@@ -10,6 +10,7 @@ requires account
 
 import paidReaction
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 import account
 import peers
 import messages
@@ -163,7 +164,7 @@ on openSender(id) {
 on reactionHeaderTap() { ui.done() }
 
 component ReactionHeader(peer, hasChoices) {
-    StarReactionReactionHeader(peer: peer, hasChoices: hasChoices, inlineStar: inlineStar(l10n("Star.Purchase.Balance", "🤡  " + str(balance())), "lottie:star_currency_new:once:plain"), balance: balance())
+    StarReactionReactionHeader(peer: peer, hasChoices: hasChoices, inlineStar: inlineStar(l10n("Star.Purchase.Balance", "🤡  " + format.number(balance())), "lottie:star_currency_new:once:plain"), balance: balance())
 }
 
 component AmountControl(value) {
@@ -207,7 +208,7 @@ component TopSenders(rows) {
 }
 
 component LivePreview(peer, value) {
-    StarReactionLivePreview(peer: peer, value: value, inlineStar: inlineStar("🤡" + str(value), "theme:star_small:white"), colorsFor: colorsFor(value))
+    StarReactionLivePreview(peer: peer, value: value, inlineStar: inlineStar("🤡" + format.number(value), "theme:star_small:white"), colorsFor: colorsFor(value))
 }
 
 ScrollPage(role: "card") {
@@ -243,7 +244,7 @@ ScrollPage(role: "card") {
                     .accessibility(l10n("Stars.ReactScreen.ShowMeInTop"), role: "checkBox", value: visibleIdentity()).id("show-me")
             }.pixelCenter().fillWidth().frame(height: 50)
         }
-        StarReactionSendButton(value: value, inlineStar: inlineStar(l10n("Stars.ReactScreen.Send_other", "🤡  ", value), "image:Icon_Peer_Premium"))
+        StarReactionSendButton(value: value, inlineStar: inlineStar(counts.grouped(l10n("Stars.ReactScreen.Send_other", "🤡  ", value), value), "image:Icon_Peer_Premium"))
         Spacer().frame(height: 10)
         Label(text: l10n("Stars.ReactScreen.Footer"), role: .note, tone: .secondary).accessibility(role: "").textAlign(.center)
             .markdown().onLink { navigate.link(url) }.padding(h: 27, top: 6, bottom: 5).fillWidth().id("terms")

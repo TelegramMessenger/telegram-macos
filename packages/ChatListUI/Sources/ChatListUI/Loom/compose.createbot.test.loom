@@ -237,6 +237,23 @@ test "a new bot stays unsaved until it is created" {
     expect(!hasDraft())
 }
 
+test "the cross asks before a changed name of a new bot is dropped" {
+    handle("appear")
+    set(botName: botName + " Weather")
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("discarded")
+    expectCall("ui.done", count: 1)
+}
+
+test "the cross closes a new bot that wasn't changed at once" {
+    handle("appear")
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
 test "Only locally valid and eligible names are checked" {
     expect(botLookup("a", false, []) == "")
     expect(botLookup("ab", false, []) == "abbot")

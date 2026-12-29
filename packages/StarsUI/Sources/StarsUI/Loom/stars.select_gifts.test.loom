@@ -45,3 +45,14 @@ test "only changed picks ask before closing" {
     handle("gift", args: ["a"])
     expect(!hasDraft())
 }
+
+test "a gift is spoken as selected while it is chosen or in the collection" {
+    set(collectionId: 42, data: ["ready": true, "loading": false, "sorting": "date", "filter": [:], "gifts": [["asset": "a", "key": "a", "id": "gift.a", "title": "Moon", "toggle": false, "scale": 2, "palette": ["dark": false, "accent": "#2481cc", "background": "#ffffff", "text": "#000000", "filter": ["saturation": 1, "tint": nil]]]]])
+    expect(pickedGift(data.gifts[0]).value == "Not Selected")
+    handle("gift", args: ["a"])
+    expect(pickedGift(data.gifts[0]).value == "Selected")
+    set(selected: [], data: [...data, "gifts": [[...data.gifts[0], "collectionIds": [42]]]])
+    expect(pickedGift(data.gifts[0]).value == "Selected")
+    handle("gift", args: ["a"])
+    expect(pickedGift(data.gifts[0]).value == "Not Selected")
+}

@@ -815,6 +815,7 @@ func cardSpan() = fold > 0 ? foldedSpan(viewportWidth, fold) : viewportWidth
 func bidNotice() = auctionNotice(activeBids.items, activeBids.timestamp, max(41, cardSpan()))
 
 func bannerViewport() = viewportWidth > 0 ? cardSpan() : (rows.width ?? 320)
+func isEmptyRow(row) = row.kind == "empty" || row.kind == "emptyArchive"
 func leavesWithFold(row) = contains(["birthday", "graceBanner", "session"], row.kind) || row.kind == "banner" && !contains(["hidden", "frozen"], row.data.kind ?? "")
 
 func precedingHeight(r) {
@@ -857,7 +858,7 @@ component AnyRow(row, selected, highlighted, next = "", fill = -1) {
         let displayed = openedRow(row, chosen)
         ChatRow(chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill)
     }
-    else if row.kind == "empty" { ChatListEmpty(row: row, height: stateRowHeight(row)) }
+    else if isEmptyRow(row) { ChatListEmpty(row: row, height: stateRowHeight(row)) }
     else if row.kind == "loading" { ChatListLoading(row: row, height: stateRowHeight(row)) }
     else if leavesWithFold(row) {
         ZStack(alignment: .topLeading) {
@@ -931,7 +932,9 @@ component ChatListEmptyForumButton(title, color, kind, padH, padV, exposed) {
 
 component ChatListEmpty(row, height) {
     let hidden = row.hideContent || minimised
-    let text = row.isFolder ? l10n("ChatList.Filter.Empty") : (row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText"))
+    let text = row.kind == "emptyArchive" ? l10n("Folders.List.Empty")
+        : row.isFolder ? l10n("ChatList.Filter.Empty")
+        : row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText")
     let caption = !hidden && viewportWidth > 40 ? stateCaption(text, 14) : nil
     let label = hidden ? "" : caption.spoken ?? markdown.plain(text)
     ZStack {
@@ -1070,7 +1073,7 @@ func noticePresentation(row) {
            "top": 10, "gap": 0, "trailing": "close", "center": true, "tapRow": true, "label": row.label ?? title]
         : row.titleHeight != nil
         ? [...row, "top": 6, "gap": 2, "trailing": "button", "center": false, "tapRow": false,
-           "auctionStatusY": 8 + row.titleHeight, "button": l10n("ChatList.AuctionInfo.View")]
+           "auctionStatusY": 8 + row.titleHeight, "button": l10n("Chat.Service.Gift.View")]
         : row
 }
 
@@ -1179,7 +1182,7 @@ func sessionLayout(labels, width, scale) {
 
 func sessionLayoutFor(row) {
     let labels = ["title": l10n("NewSessionReview.Item.Title"), "info": l10n("NewSessionReview.Item.Text", row.device, row.location),
-                            "accept": l10n("NewSession.ItsMe"), "revoke": l10n("NewSession.IsntMe")]
+                            "accept": markdown.plain(l10n("NewSession.ItsMe")), "revoke": markdown.plain(l10n("NewSession.IsntMe"))]
     return viewportWidth > 40 ? sessionLayout(labels, cardSpan(), smoothText ? 1 : 2) : nil
 }
 
@@ -1209,8 +1212,8 @@ component ChatListSessionFallback(row) {
             Label(text: l10n("NewSessionReview.Item.Title"), role: .listMedium).textAlign(.center).fillWidth().padding(h: 10).margin(top: 10)
             Label(text: l10n("NewSessionReview.Item.Text", row.device, row.location), role: .text, tone: .secondary).textAlign(.center).fillWidth().padding(h: 10).margin(top: 4)
             HStack(spacing: 0) {
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.ItsMe"), size: 13, weight: "medium", color: "accent", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, true) } }.justify(.center).pixelCenter("floor").fillWidth()
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.IsntMe"), size: 13, weight: "medium", color: "red", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, false) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.ItsMe")), size: 13, weight: "medium", color: "accent", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, true) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.IsntMe")), size: 13, weight: "medium", color: "red", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, false) } }.justify(.center).pixelCenter("floor").fillWidth()
             }.fillWidth().margin(top: 10)
             Spacer()
         }.margin(leading: 5, top: 5, trailing: 5, bottom: 5).fillWidth().fillHeight()
@@ -1327,7 +1330,7 @@ func archiveBarHeight(row) = tokens.chatArchiveBarHeight ?? row.height ?? 35
 func archiveRowHeight(row) = row.collapsed && !narrowForm ? archiveBarHeight(row) * (1 - fold) + (tokens.chatRowHeight ?? 70) * fold : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
 
 func headRowHeight(row) = row.kind == "archive" ? archiveRowHeight(row)
-    : row.folderUpdate || contains(["space", "empty", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) || row.kind == "session" && narrowness() > 0 ? nil : row.height
+    : row.folderUpdate || isEmptyRow(row) || contains(["space", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) || row.kind == "session" && narrowness() > 0 ? nil : row.height
 
 component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fade, folded = false) {
     let plate = highlighted || menuHighlighted(row) ? rowPlateFill(false, highlighted) : "card"

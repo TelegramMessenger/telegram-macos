@@ -44,7 +44,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         return LoomMessageImages.file(account: context.account, reference: reference.withMedia(file.withUpdatedPreviewRepresentations([preview])), scale: scale)
     }
 
-    private func palette(_ peer: Peer) -> Value {
+    private func palette(_ peer: EnginePeer) -> Value {
         let colors = peer.profileColor.map { context.peerNameColors.getProfile($0) }, name = peer.emojiStatus.flatMap { _ in peer.nameColor?.profileColors(context) }
         func color(_ value: PlatformColor?) -> Value { value.map { .int(Int($0.rgb)) } ?? .null }
         var gift: Value = .null
@@ -62,7 +62,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         let images = LoomImagePipeline()
         LoomMessageImages.register(images, prefix: "playlist-artwork:") { [weak self, context] name, scale in
             guard let message = self?.messages[String(name.dropFirst("playlist-artwork:".count))]?.message, let file = audioMessageFile(message), let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
-            return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: message, resource: resource), scale: scale))
+            return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource), scale: scale))
         }
         LoomMessageImages.register(images, prefix: "playlist-cover:") { [weak self, player] name, scale in
             guard let song = player.currentSong, case .song = song.entry else { return .single(nil) }
@@ -81,7 +81,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
             }
         }
         screen.images = images
-        if let profile { screen.state["palette"] = palette(profile.peer._asPeer()) } else { screen.state["chatQueue"] = true }
+        if let profile { screen.state["palette"] = palette(profile.peer) } else { screen.state["chatQueue"] = true }
     }
 
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("audioPlaylist") { self } }

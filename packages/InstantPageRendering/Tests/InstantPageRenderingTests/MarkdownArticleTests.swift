@@ -2,7 +2,6 @@ import Colors
 import DocumentXPC
 import Foundation
 import InstantPageCore
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 import XCTest
@@ -142,7 +141,7 @@ final class MarkdownArticleTests: XCTestCase {
     }
 
     func testFormulasAreDrawnOnceAndFallBackToTheirText() throws {
-        let id = MediaId(namespace: Namespaces.Media.LocalImage, id: 1), second = MediaId(namespace: Namespaces.Media.LocalImage, id: 2)
+        let id = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 1), second = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 2)
         let inline = RichText.image(id: id, dimensions: PixelDimensions(width: 11, height: 5))
         let page = try XCTUnwrap(article([
             part("🦆 TGMDMATH1TGMD, TGMDMATH1TGMD TGMDMATH9TGMD", [paragraph]), part("TGMDMATH2TGMD", [Component(identity: 2, kind: 0)]), part("TGMDMATH3TGMD", [Component(identity: 3, kind: 0)]),
@@ -212,10 +211,10 @@ final class MarkdownArticleTests: XCTestCase {
 
     func testTheWebpageTakesItsTitleFromTheHeadingOrTheFile() throws {
         func webpage(_ parts: [Part], _ name: String?) throws -> TelegramMediaWebpageLoadedContent? {
-            let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [],
+            let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [],
                                          immediateThumbnailData: nil, mimeType: "text/markdown", size: nil, attributes: name.map { [.FileName(fileName: $0)] } ?? [], alternativeRepresentations: [])
             let page = try XCTUnwrap(read(markdown(parts))).webpage(file: file, fileURL: url)
-            XCTAssertEqual(page.webpageId, MediaId(namespace: Namespaces.Media.LocalWebpage, id: file.fileId.id))
+            XCTAssertEqual(page.webpageId, EngineMedia.Id(namespace: Namespaces.Media.LocalWebpage, id: file.fileId.id))
             guard case let .Loaded(content) = page.content else { return nil }
             return content
         }
@@ -227,7 +226,7 @@ final class MarkdownArticleTests: XCTestCase {
     }
 
     func testEachMarkdownFileHasItsOwnPageId() {
-        let ids = [1, 2, 1].map { MarkdownArticle.webpageId(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: $0)) }
+        let ids = [1, 2, 1].map { MarkdownArticle.webpageId(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: $0)) }
         XCTAssertNotEqual(ids[0], ids[1])
         XCTAssertEqual(ids[0], ids[2])
         XCTAssertEqual(ids[0].namespace, Namespaces.Media.LocalWebpage)

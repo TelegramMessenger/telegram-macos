@@ -1,10 +1,9 @@
-import LocalAnimations; import Foundation; import PlatformServices
+import LocalAnimations; import Foundation; import PlatformServices; import InAppSettings; import FeatureNavigation
 import InlineStickerLayer
 import LoomCore
 import LoomUI
 import InputDataUI
 import TelegramContext
-import Postbox
 import TelegramCore
 import TelegramUtils
 import SwiftSignalKit
@@ -97,7 +96,7 @@ struct ChatListRowMenu {
     let perform: (Value) -> Void
     var hover: (Value) -> Void = { _ in }
 
-    static func birthdays(_ peers: [EnginePeer], accountId: PeerId, open: @escaping (PeerId) -> Void) -> ChatListRowMenu {
+    static func birthdays(_ peers: [EnginePeer], accountId: EnginePeer.Id, open: @escaping (EnginePeer.Id) -> Void) -> ChatListRowMenu {
         let records: [Value] = peers.map { $0._asPeer() }.enumerated().map { index, peer in
             var fields: LoomRecord = ["id": .int(index), "title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))]
             if peer.id != accountId, let size = PremiumStatusControl.controlSize(peer, false, left: false) {
@@ -118,6 +117,14 @@ struct ChatListRowMenu {
     static func action(_ id: Value) -> String { id.asList?.first?.text ?? "" }
 
     static func argument(_ id: Value) -> Value? { id.asList?.dropFirst().first }
+
+    static func mute(_ id: Value, context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64?) {
+        let mute: (PeerMuteRules.Change) -> Void = { change in
+            _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: change.muteInterval).start()
+        }
+        if let seconds = argument(id)?.asInt { return mute(PeerMuteRules.Change(seconds: seconds)) }
+        presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in mute(.until(date)) })
+    }
 
     static func soundId(_ sound: PeerMessageSound) -> String {
         switch sound {
@@ -145,7 +152,7 @@ struct ChatListRowMenu {
         }
     }
 
-    static func folderRecords(_ filters: [ChatListFilter], peer: Peer, state: SearchPeerFolderState, styled: Bool = true, showTags: Bool, files: [Int64: TelegramMediaFile]) -> [Value] {
+    static func folderRecords(_ filters: [ChatListFilter], peer: EnginePeer, state: SearchPeerFolderState, styled: Bool = true, showTags: Bool, files: [Int64: TelegramMediaFile]) -> [Value] {
         filters.compactMap { item -> Value? in
             guard case let .filter(_, _, emoticon, data) = item else { return nil }
             var record: [String: Value] = [

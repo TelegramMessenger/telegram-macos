@@ -18,11 +18,11 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard let engine = context?.engine else { return nil }
-        switch read.operation {
-        case .recentCalls:
-            let list = engine.messages.callList(scope: .all, index: EngineMessage.Index.absoluteUpperBound(), itemCount: 100)
+        switch read.fields {
+        case let .recentCalls(limit):
+            let list = engine.messages.callList(scope: .all, index: EngineMessage.Index.absoluteUpperBound(), itemCount: limit)
             return combineLatest(queue: .mainQueue(), list, backend.visibility).start(next: { [weak self] list, visibility in
-                if let self { emit(self.history(list, visibility)) }
+                if let self { emit(self.history(list, limit, visibility)) }
             }).dispose
         case .displayAs:
             guard let peerId else { return nil }
@@ -80,7 +80,7 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
         return (id, accessHash)
     }
 
-    private func history(_ list: EngineCallList, _ visibility: LoomTelegramReadVisibility) -> LoomAppDataUpdate {
+    private func history(_ list: EngineCallList, _ limit: Int, _ visibility: LoomTelegramReadVisibility) -> LoomAppDataUpdate {
         (calls, messages) = ([:], [:])
         var peers: [EnginePeer] = [], records: [Value] = []
         for case let .message(message, group) in list.items {
@@ -93,7 +93,7 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
             records.append(CallHistory.entry(message, messages: shown, peer: peer, id: key, messageIds: keys))
             peers.append(peer)
         }
-        return LoomAppDataUpdate(["ready": true, "calls": .list(records)], native: peers.map { $0._asPeer() })
+        return LoomAppDataUpdate(["ready": true, "limit": .int(limit), "more": .bool(list.hasEarlier), "calls": .list(records)], native: peers.map { $0._asPeer() })
     }
 
     private func redial(_ key: String, _ call: LoomCall, _ context: any AccountContextProtocol) {

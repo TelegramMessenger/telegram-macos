@@ -24,15 +24,24 @@ test "turning reactions on picks contacts" {
 test "turning message reactions back on restores the last audience" {
     scenario("everyone")
     tap("messages")
+    expectCall("store.set", args: ["previousAudience", "everyone"], count: 1)
     expectCall("notifications.setReactions", args: ["nobody"], count: 1)
     set(settings: ["loaded": true, "messages": "nobody"])
     tap("messages")
     expectCall("notifications.setReactions", args: ["everyone"], count: 1)
     set(settings: ["loaded": true, "messages": "contacts"])
     tap("messages")
+    expectCall("store.set", args: ["previousAudience", "contacts"], count: 1)
     set(settings: ["loaded": true, "messages": "nobody"])
     tap("messages")
     expectCall("notifications.setReactions", args: ["contacts"], count: 1)
+}
+
+test "the audience menu checks only the selected option" {
+    scenario("everyone")
+    expect(first(fromMenu()).checked == true && last(fromMenu()).checked == false)
+    set(settings: [...settings, "messages": "contacts"])
+    expect(first(fromMenu()).checked == false && last(fromMenu()).checked == true)
 }
 
 test "the sound row names the saved tone inherited from this device" {

@@ -3,7 +3,7 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
-import Postbox
+import TelegramCore
 import ChatModeTypes
 import ColorPalette
 import TelegramTheme
@@ -45,34 +45,31 @@ private struct ChatAccessoryTextSource {
     let spans: ChatTextSpans
     let paragraph: ChatTextSpans.Paragraph
     let lineLimit: Int32
-    let cutout: TextSystem.AttributedParagraphOptions.Cutouts?
+    let hasCutout: Bool
     private(set) var measured: ChatAccessoryHistoryText?
 
-    init(_ text: ChatTextSpans, lineLimit: Int32, cutout: TextSystem.AttributedParagraphOptions.Cutouts?) {
-        self.init(spans: text, paragraph: text.paragraph, lineLimit: lineLimit, cutout: cutout)
-    }
-
-    init(spans: ChatTextSpans, paragraph: ChatTextSpans.Paragraph, lineLimit: Int32, cutout: TextSystem.AttributedParagraphOptions.Cutouts?) {
-        self.spans = spans
-        self.paragraph = paragraph
+    init(_ text: ChatTextSpans, lineLimit: Int32, hasCutout: Bool) {
+        self.spans = text
+        self.paragraph = text.paragraph
         self.lineLimit = lineLimit
-        self.cutout = cutout
+        self.hasCutout = hasCutout
     }
 
-    mutating func measure(width: CGFloat) -> CGSize {
-        if let measured {
+    mutating func measure(width: CGFloat, cutout: TextSystem.AttributedParagraphOptions.Cutouts? = nil) -> CGSize {
+        let active = hasCutout ? cutout : nil
+        if let measured, measured.layout.cutouts.topLeading == active?.topLeading, measured.layout.cutouts.topTrailing == active?.topTrailing {
             let layout = measured.layout
             if width == measured.constrainedWidth { return layout.size }
             if width > 0, !layout.isTruncated, layout.quotes.isEmpty,
-               cutout?.topTrailing == nil, cutout?.bottomTrailing == nil,
+               active?.topTrailing == nil, active?.bottomTrailing == nil,
                layout.lines.count == 1, let line = layout.lines.first,
                !line.isRightToLeft, line.range.location == 0, line.range.length == layout.label.length,
-               lineLimit == 1 ? width > max(cutout?.topLeading?.width ?? 0, layout.size.width) : width >= measured.constrainedWidth {
+               lineLimit == 1 ? width > max(active?.topLeading?.width ?? 0, layout.size.width) : width >= measured.constrainedWidth {
                 return layout.size
             }
         }
         let effectiveWidth = width == 0 ? (measured?.constrainedWidth ?? 0) : width
-        let layout = paragraph.layout(width: effectiveWidth, lineLimit: Int(lineLimit), cutouts: cutout ?? .init())
+        let layout = paragraph.layout(width: effectiveWidth, lineLimit: Int(lineLimit), cutouts: active ?? .init())
         measured = ChatAccessoryHistoryText(constrainedWidth: effectiveWidth, lineLimit: Int(lineLimit), layout: layout)
         return layout.size
     }
@@ -104,7 +101,10 @@ public struct ChatAccessoryPlate: Equatable {
         return CGSize(width: side, height: side)
     }
     var radius: CGFloat { values["radius"]?.asFiniteDouble ?? 0 }
-    var cutout: TextSystem.AttributedParagraphOptions.Cutouts { .init(topLeading: .init(width: mediaInset, height: values["cutoutHeight"]?.asFiniteDouble ?? 0)) }
+    var cutout: TextSystem.AttributedParagraphOptions.Cutouts {
+        let size = CGSize(width: mediaInset, height: values["cutoutHeight"]?.asFiniteDouble ?? 0)
+        return LoomView.interfaceRightToLeft ? .init(topTrailing: size) : .init(topLeading: size)
+    }
 }
 
 open class ChatAccessoryModel {
@@ -116,18 +116,12 @@ open class ChatAccessoryModel {
     public let nodeReady = Promise<Bool>()
     public let context: any AccountContextProtocol
     public let drawLine: Bool
-    public var plate = ChatAccessoryPlate() {
-        didSet {
-            if oldValue != plate, let source = message, source.cutout != nil {
-                message = ChatAccessoryTextSource(spans: source.spans, paragraph: source.paragraph, lineLimit: source.lineLimit, cutout: cutout)
-            }
-        }
-    }
+    public var plate = ChatAccessoryPlate()
     public private(set) var measuredInset: CGFloat = 0
 
     open var modelType: ModelType { .modern }
     open var quoteIcon: LoomPixelImage? { nil }
-    open var updatedMedia: Media? { nil }
+    open var updatedMedia: EngineRawMedia? { nil }
     open var cutout: TextSystem.AttributedParagraphOptions.Cutouts? { updatedMedia != nil ? plate.cutout : .init() }
     open var leftInset: CGFloat { plate.leading }
     open var mediaInset: CGFloat { 0 }
@@ -169,8 +163,8 @@ open class ChatAccessoryModel {
     }
 
     public func setReplyText(header: ChatTextSpans?, message: ChatTextSpans, messageLineLimit: Int32 = 1, messageCutout: TextSystem.AttributedParagraphOptions.Cutouts? = nil) {
-        self.header = header.map { ChatAccessoryTextSource($0, lineLimit: 1, cutout: nil) }
-        self.message = ChatAccessoryTextSource(message, lineLimit: messageLineLimit, cutout: messageCutout)
+        self.header = header.map { ChatAccessoryTextSource($0, lineLimit: 1, hasCutout: false) }
+        self.message = ChatAccessoryTextSource(message, lineLimit: messageLineLimit, hasCutout: messageCutout != nil)
     }
 
     open func measureSize(_ width: CGFloat = 0, sizeToFit: Bool = false) {
@@ -181,7 +175,7 @@ open class ChatAccessoryModel {
                             "top": .double(topOffset), "loading": .bool(loading != nil), "story": .bool(loading?.story == true)]
         let widths = ChatAccessoryPlate.plan("widths", [.record(plate.values), facts])
         let title = header?.measure(width: widths["header"]?.asFiniteDouble ?? 0)
-        let body = message?.measure(width: widths["message"]?.asFiniteDouble ?? 0)
+        let body = message?.measure(width: widths["message"]?.asFiniteDouble ?? 0, cutout: cutout)
         func extent(_ size: CGSize?) -> Value {
             size.map { .list([.double($0.width), .double($0.height)]) } ?? .null
         }

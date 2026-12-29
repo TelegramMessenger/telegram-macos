@@ -149,6 +149,27 @@ test "chats the bot is limited to have no chat types among the exceptions" {
     expect(cfg.exclude == ["contacts", "100"])
 }
 
+test "a save with no answer gives Done back and can be retried" {
+    scenario("saveTimeout")
+    handle("addBot", args: [["id": "42", "title": "Helper", "username": "helperbot", "avatar": "", "business": true]])
+    expect(changed)
+    handle("done")
+    advance(29999)
+    expect(saving.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving.loading && changed && cfg.bot.id == "42")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(1)
+    expectCall("business.setChatbot", count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
 test "the page waits for the server and keeps a refused change" {
     scenario("refused")
     set(changed: true)

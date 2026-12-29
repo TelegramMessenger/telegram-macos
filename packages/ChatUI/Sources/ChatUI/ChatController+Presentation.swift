@@ -1,4 +1,4 @@
-import TelegramCore; import InputDataUI
+import TelegramCore; import TelegramEngineBackend; import InputDataUI
 import TelegramMedia
 import SwiftSignalKit
 import InAppSettings
@@ -242,7 +242,7 @@ extension ChatController {
         let input = value.effectiveInput
         if let (stringRange, types, _) = textInputStateContextQueryRangeAndType(input, includeContext: false), types.contains(.swapEmoji),
            case let range = NSRange(string: input.inputText, range: stringRange), !input.isAnimatedEmoji(at: range) {
-            let signal = InputSwapSuggestionsPanelItems(String(input.inputText[stringRange]), peerId: chatInteraction.peerId, context: chatInteraction.interactionContext) |> deliverOnMainQueue
+            let signal = InputSwapSuggestionsPanelItems(String(input.inputText[stringRange]), peerId: chatInteraction.peerId, context: chatInteraction.interactionContext, installedEmoji: chatInteraction.interactionContext.engine.loomReadInstalledEmoji(exactly:)) |> deliverOnMainQueue
             run(.suggestions, signal.start(next: { [weak self] files in
                 self?.genericView.updateTextInputSuggestions(files, range: range, animated: animated)
             }))
@@ -326,7 +326,7 @@ extension ChatController {
         if newState != nil {
             let recursive = (Signal<Void, NoError>.single(()) |> then(.single(()) |> suspendAwareDelay(4, queue: .mainQueue()))) |> restart
             run(.recording, recursive.start(next: { [weak self] in
-                guard let self, self.chatInteraction.peerIsAccountPeer, (newState as? ChatRecordingAudioState)?.isResting != true else { return }
+                guard let self, self.chatInteraction.peerIsAccountPeer, newState?.isResting != true else { return }
                 self.context.account.updateLocalInputActivity(peerId: .init(peerId: self.chatLocation.peerId, category: mode.activityCategory(threadId)), activity: activity, isPresent: true)
             }))
         } else if let state = oldState {

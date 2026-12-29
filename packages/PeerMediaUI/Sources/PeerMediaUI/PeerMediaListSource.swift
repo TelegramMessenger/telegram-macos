@@ -301,7 +301,7 @@ final class PeerMediaListSource: LoomPageBackend {
             guard let file = message.file, tags != .webPage, resources[key] == nil else { continue }
             let resource = RowResource(file.resource.id.stringRepresentation)
             resources[key] = resource
-            let status = chatMessageFileStatus(context: context, message: message, file: file)
+            let status = chatMessageFileStatus(context: context, messageId: message.id, file: file)
             let data = context.engine.observeSharedMedia(message.id, file.resource.id, tags == .voiceOrInstantVideo && isUnsent(message.flags), status)
             resource.observation.set((data |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, complete, path in
                 guard let self, let resource else { return }
@@ -432,13 +432,11 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     func openLink(_ key: String, url: String) {
-        guard let message = rows[key] else { return }
-        if !interaction.presentation.isSelecting {
-            if SharedMediaRow.links(message).contains(where: { $0.url == url }) {
-                presentation.chatLink(url, interface: interaction).open()
-            } else if let link = presentation.previewLink(url, message: message, interface: interaction) {
-                link.open()
-            }
+        guard !interaction.presentation.isSelecting, let message = rows[key] else { return }
+        if SharedMediaRow.links(message.shownText).contains(where: { $0.url == url }) {
+            presentation.chatLink(url, interface: interaction).open()
+        } else {
+            presentation.previewLink(url, webpage: message.anyMedia as? TelegramMediaWebpage, interface: interaction)?.open()
         }
     }
 

@@ -91,7 +91,7 @@ test "A raw group request builds its localized title, measures styled runs and o
     expect(headerRequestData(panel, width).overflowY == 0)
     expect(headerRequestData(panel, 160).overflowY == -22)
     tap("request")
-    expectCall("ui.info", args: ["You received this message because you requested to join Book Club on " + formatDate(1767225600, "dateTimeSeconds") + "."])
+    expectCall("ui.info", args: ["You received this message because you requested to join Book Club on " + (dateParts(1767225600).year == 2025 ? "Dec 31, 2025" : "Jan 1, 2026") + " at " + formatDate(1767225600, "jms") + "."])
     expectEvent("requestChat", args: [""])
     tap("dismiss")
     expectEvent("dismiss", args: [])
@@ -105,7 +105,7 @@ test "A raw channel request chooses the channel phrase and preserves names" {
     expect(headerRequestData(panel, width).spans[0] == ["text": "ليلى", "weight": "medium"])
     expect(headerRequestData(panel, width).spans[2] == ["text": "Science 👩‍🔬", "weight": "medium"])
     tap("request")
-    expectCall("ui.info", args: ["You received this message because you requested to join Science 👩‍🔬 on " + formatDate(1767225600, "dateTimeSeconds") + "."])
+    expectCall("ui.info", args: ["You received this message because you requested to join Science 👩‍🔬 on " + (dateParts(1767225600).year == 2025 ? "Dec 31, 2025" : "Jan 1, 2026") + " at " + formatDate(1767225600, "jms") + "."])
     expectEvent("requestChat", args: [""])
 }
 
@@ -116,4 +116,9 @@ test "names with stars and brackets stay whole and bold" {
     expect(headerRequestData(panel, width).spans[2] == ["text": "[Club] **", "weight": "medium"])
     set(panel: [...panel, "requester": "{{chat}}"])
     expect(element("request").text == "{{chat}} is an admin of [Club] **, a group you requested to join.")
+}
+
+test "the day of a request is written in the language of the app" {
+    set(width: 380, panel: [...panel, "requester": "Alice", "chat": "Book Club", "timestamp": 1763380800])
+    expect(headerRequestData(panel, width).info == "You received this message because you requested to join Book Club on Nov " + str(dateParts(1763380800).day) + ", 2025 at " + formatDate(1763380800, "jms") + ".")
 }

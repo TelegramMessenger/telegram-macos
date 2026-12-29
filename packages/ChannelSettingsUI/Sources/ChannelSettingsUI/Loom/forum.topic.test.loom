@@ -109,7 +109,7 @@ test "the name of a new topic counts as unsaved until it is saved" {
     set(icon: ["kind": "emoji", "fileId": "7", "color": 0, "title": ""])
     expect(hasDraft())
     set(name: "News", saving: true)
-    expect(!hasDraft())
+    expect(hasDraft())
 }
 
 test "a topic page is ready once its icon picker is" {
@@ -209,6 +209,7 @@ test "a new topic locks its name and icon until refusal and opens only once" {
     handle("appear")
     type("name", "Design")
     handle("done")
+    expect(saving && hasDraft())
     handle("done")
     type("name", "Late")
     handle("pick", args: [["kind": "emoji", "fileId": "88"]])
@@ -224,6 +225,7 @@ test "a new topic locks its name and icon until refusal and opens only once" {
     handle("done")
     expectCall("peers.createForumTopic", count: 2)
     expectCall("navigate.openTopic", args: ["1", "9"], count: 1)
+    expect(!saving && !hasDraft())
     type("name", "Now")
     handle("done")
     expectCall("peers.createForumTopic", count: 2)
@@ -239,7 +241,7 @@ test "a rename finishing during Back cannot pop the next page" {
     handle("input", args: ["name", "Design"])
     expect(hasDraft())
     handle("input", args: ["name", "DesignNews"])
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("willDisappear")
     advance(500)
     expectCall("navigate.back", count: 0)

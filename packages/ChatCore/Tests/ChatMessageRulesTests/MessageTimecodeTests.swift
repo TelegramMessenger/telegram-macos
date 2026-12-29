@@ -49,4 +49,12 @@ final class MessageTimecodeTests: XCTestCase {
         XCTAssertEqual(addTimecodeEntities("x0:10 (0:10) [0:20] 0:30abc 0:40a50 😀0:50", entities: [], mediaDuration: 600), [.init(range: 7 ..< 11, type: tc), .init(range: 14 ..< 18, type: tc), .init(range: 20 ..< 24, type: tc), .init(range: 38 ..< 42, type: tc)])
         XCTAssertNil(addTimecodeEntities("0:10", entities: [.init(range: 0 ..< 4, type: .Code)], mediaDuration: 600))
     }
+    func testTimecodesKeepUnsortedAndEmptyExistingEntities() {
+        let code = MessageTextEntityType.Custom(type: ApplicationSpecificEntityType.Timecode)
+        let text = "😀 0:10 1:20 2:30"
+        let existing: [MessageTextEntity] = [.init(range: 13 ..< 17, type: .Code), .init(range: 3 ..< 7, type: .Url), .init(range: 9 ..< 9, type: .Mention)]
+        XCTAssertEqual(addTimecodeEntities(text, entities: existing, mediaDuration: 200), existing + [.init(range: 8 ..< 12, type: code)])
+        XCTAssertEqual(parseTimecodeString(String(repeating: "0", count: 10_000) + ":59"), 59)
+    }
+
 }

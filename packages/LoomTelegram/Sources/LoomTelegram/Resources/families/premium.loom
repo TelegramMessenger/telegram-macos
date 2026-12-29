@@ -284,7 +284,7 @@ component BoostFeaturesIntro() {
     Text {
         Span(l10n("ChannelBoost.AdditionalFeatures.Title") + "\n").font(size: 15, weight: .medium)
         Span(l10n("ChannelBoost.AdditionalFeatures.Text")).font(size: 13)
-    }.textAlign(.center).color(.text).lineHeight(points: 19).padding(top: 8.5, bottom: 1.5).fillWidth()
+    }.markdown().textAlign(.center).color(.text).lineHeight(points: 19).padding(top: 8.5, bottom: 1.5).fillWidth()
 }
 component BoostGiftLinkNotUsedInfo() {
     Text(l10n("GiftLink.Info.NotUsed.Info")).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().onLink { emit("link", url) }.id("info")

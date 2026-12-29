@@ -65,3 +65,13 @@ test "closing during a save ignores a late member tag reply" {
     expectCall("ui.done", count: 0)
     expectCall("ui.toast", count: 0)
 }
+
+test "a typed member tag counts as unsaved until it is put back" {
+    scenario("slowSave")
+    handle("appear")
+    expect(!hasDraft())
+    handle("input", args: ["tag_input", "Lead"])
+    expect(hasDraft())
+    handle("input", args: ["tag_input", initialTag])
+    expect(!hasDraft())
+}

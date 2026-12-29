@@ -6,7 +6,6 @@ import FeatureNavigation
 import TelegramUtils
 import AppAnalytics
 import ChatCore
-import Postbox
 import TelegramCore
 import PlatformServices
 import SwiftSignalKit
@@ -30,7 +29,7 @@ final class PeerInfoWiringTests: WiringTestCase {
         let context = try account()
         AppHooks.install { nil }
         let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-        let page = try XCTUnwrap(LoomScreens.controller("peermedia.photos", context: context, native: ["peerId": context.peerId, "tags": MessageTags.photoOrVideo, "interaction": chat, "analytics": Analytics.shared.unresolvedContext()]) as? LoomScreenController)
+        let page = try XCTUnwrap(LoomScreens.controller("peermedia.photos", context: context, native: ["peerId": context.peerId, "tags": EngineMessage.Tags.photoOrVideo, "interaction": chat, "analytics": Analytics.shared.unresolvedContext()]) as? LoomScreenController)
         let search: AnyObject? = page.hostObject("peermedia.search")
         XCTAssertTrue(search is any PeerMediaSearchable)
     }

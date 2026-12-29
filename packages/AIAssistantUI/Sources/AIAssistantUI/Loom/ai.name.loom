@@ -7,7 +7,13 @@ meta width = 340
 import ui
 
 state text = ""
+state openedText = nil
 state finished = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = openedText != nil && text != openedText
+
+on appear() { openedText = text }
 
 on primary() {
     if !finished {

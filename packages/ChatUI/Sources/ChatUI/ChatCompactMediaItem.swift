@@ -161,9 +161,9 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         } else {
             paidGroup = nil
         }
-        paidPresentation = paid.flatMap { ChatPaidMedia.presentation(parent, media: $0, preview: Self.isPreview($0)) }
+        paidPresentation = paid.flatMap { ChatPaidMedia.presentation(isAdmin: coreMessageMainPeer(parent)?.isAdmin == true, media: $0, preview: Self.isPreview($0)) }
         let incoming = parent.isIncoming(context.account, bubbled)
-        let visibilityTitle = ChatCompactVisibilityBadge.title(parent, incoming: incoming)
+        let visibilityTitle = ChatCompactVisibilityBadge.title(EngineMessage(parent), incoming: incoming)
         self.visibilityTitle = visibilityTitle
         let delivery = ChatCompactChrome.Delivery.state(messages, updating: entry.additionalData.updatingMedia != nil)
         let list = bubbled ? nil : Self.makeListChrome(parent, entry: entry, first: first, group: messages, itemType: type,
@@ -174,7 +174,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
                                                      chat: list?.chat ?? ChatCompactChrome.chat(parent, interaction: interaction)) else { return nil }
         let overlay = captionMessage == nil || Self.invertsMedia(captionMessage)
         guard let look = ChatHistoryStatus.look(.init(incoming: incoming, overlay: overlay, media: true), presentation: presentation) else { return nil }
-        self.markupSource = ChatCompactChrome.markupSource(parent, entry: first, presentation: presentation, isIncoming: incoming).source
+        self.markupSource = ChatCompactChrome.markupSource(EngineMessage(parent), entry: first, presentation: presentation, isIncoming: incoming).source
         var chrome: ChatCompactChrome.Layout?
         if bubbled {
             guard var layout = ChatCompactChrome.layout(parent, itemType: type, interaction: interaction, presentation: presentation,
@@ -220,7 +220,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         self.captionState = captionState
         let reactionsMessage = messages.first(where: Self.hasReactions) ?? parent
         let overlaysReactions = bubbled && captionMessage == nil
-        let reactions = ChatCompactReactions.layout(reactionsMessage, entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
+        let reactions = ChatCompactReactions.layout(EngineMessage(reactionsMessage), entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
                                                     isOutOfBounds: overlaysReactions)
         let prepared = Self.measure(width: size.width, messages: messages, caption: captionState, incoming: incoming, scale: presentation.scaleFactor,
                                     date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: delivery.sending,
@@ -459,7 +459,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
             let parameters = paidParameters
             return paidItems.enumerated().compactMap { index, item in
                 guard case let .full(full) = item, parameters.indices.contains(index) else { return nil }
-                return (message: parent, media: full.media, frame: full.rect.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY),
+                return (message: parent, media: full.media._asMedia(), frame: full.rect.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY),
                              position: full.position, parameters: parameters[index])
             }
         }

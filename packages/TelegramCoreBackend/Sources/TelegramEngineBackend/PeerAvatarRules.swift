@@ -1,17 +1,16 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 package struct PeerAvatarName {
     package static let prefix = "peer:"
-    package let peerId: PeerId, letters: CGFloat?, forceForum: Bool
+    package let peerId: EnginePeer.Id, letters: CGFloat?, forceForum: Bool
 
     package init?(_ name: String) {
         guard name.hasPrefix(Self.prefix) else { return nil }
         forceForum = name.hasSuffix(":forum")
         let parts = name.dropFirst(Self.prefix.count).dropLast(forceForum ? 6 : 0).split(separator: ":", omittingEmptySubsequences: false)
         guard let value = Int64(parts[0]) else { return nil }
-        peerId = PeerId(value)
+        peerId = EnginePeer.Id(value)
         guard parts.count > 1 else { letters = nil; return }
         guard parts.count == 3, parts[1] == "letters", let points = Double(parts[2]), points >= 1, points <= 200 else { return nil }
         letters = CGFloat(points)
@@ -19,13 +18,13 @@ package struct PeerAvatarName {
 }
 
 package struct PeerAvatarRules {
-    let roundsForumAvatars: Bool, isSynthetic: (Peer) -> Bool, letters: (Peer) -> [String]
+    let roundsForumAvatars: Bool, isSynthetic: (EngineRawPeer) -> Bool, letters: (EngineRawPeer) -> [String]
 
-    package init(roundsForumAvatars: Bool, isSynthetic: @escaping (Peer) -> Bool, letters: @escaping (Peer) -> [String]) {
+    package init(roundsForumAvatars: Bool, isSynthetic: @escaping (EngineRawPeer) -> Bool, letters: @escaping (EngineRawPeer) -> [String]) {
         (self.roundsForumAvatars, self.isSynthetic, self.letters) = (roundsForumAvatars, isSynthetic, letters)
     }
 
-    package func looksSame(_ lhs: Peer, _ rhs: Peer, knows: (PeerId) -> Bool) -> Bool {
+    package func looksSame(_ lhs: EngineRawPeer, _ rhs: EngineRawPeer, knows: (EnginePeer.Id) -> Bool) -> Bool {
         if lhs === rhs { return true }
         let lu = lhs as? TelegramUser, ru = rhs as? TelegramUser
         let ld = lu.map { $0.firstName == nil && $0.lastName == nil } ?? false
@@ -47,7 +46,7 @@ package struct PeerAvatarRules {
         return letters(lhs) == letters(rhs)
     }
 
-    private func presetColor(_ peer: Peer) -> PeerNameColor? {
+    private func presetColor(_ peer: EngineRawPeer) -> PeerNameColor? {
         if case let .preset(color)? = peer.nameColor { return color }
         return nil
     }

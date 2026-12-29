@@ -1,14 +1,13 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatListUI
 
 final class FolderSharingUITests: XCTestCase {
     private func group(_ value: Int64, creator: Bool = true) -> TelegramGroup {
-        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(value)), title: "Group \(value)", photo: [], participantCount: 3, role: creator ? .creator(rank: nil) : .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(value)), title: "Group \(value)", photo: [], participantCount: 3, role: creator ? .creator(rank: nil) : .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
     }
     private func channel(_ value: Int64, username: String? = nil, flags: TelegramChannelFlags = [], member: Bool = true) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(value)), accessHash: nil, title: "Channel", username: username, photo: [], creationDate: 0, version: 0, participationStatus: member ? .member : .left, info: .broadcast(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(value)), accessHash: nil, title: "Channel", username: username, photo: [], creationDate: 0, version: 0, participationStatus: member ? .member : .left, info: .broadcast(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
     private func filter(hasLinks: Bool = false) -> ChatListFilter {
         var includes = ChatListFilterIncludePeers(); includes.setPeers([group(1).id, group(2).id])
@@ -24,7 +23,7 @@ final class FolderSharingUITests: XCTestCase {
         XCTAssertEqual(value.entities, [.init(range: 0..<2, type: .Bold)]); XCTAssertTrue(value.data!.isShared)
         XCTAssertEqual(ChatListFilter.allChats.folderId, -1); XCTAssertEqual(ChatListFilter.allChats.id, 0); XCTAssertNil(ChatListFilter.allChats.data)
 
-        for (peer, ok) in [(group(1) as Peer, true), (group(1, creator: false), false), (channel(1, username: "public"), true), (channel(1), false), (channel(1, flags: [.isCreator]), true), (channel(1, username: "public", flags: [.isCreator, .requestToJoin]), false)] {
+        for (peer, ok) in [(EnginePeer(group(1)), true), (EnginePeer(group(1, creator: false)), false), (EnginePeer(channel(1, username: "public")), true), (EnginePeer(channel(1)), false), (EnginePeer(channel(1, flags: [.isCreator])), true), (EnginePeer(channel(1, username: "public", flags: [.isCreator, .requestToJoin])), false)] {
             XCTAssertEqual(peerCanBeSharedInFolder(peer), ok)
         }
         let contents = ChatFolderLinkContents(localFilterId: 10, title: .init(text: "Invite", entities: [.init(range: 0..<6, type: .Italic)], enableAnimations: true), peers: [.legacyGroup(group(2)), .legacyGroup(group(1))], alreadyMemberPeerIds: [group(1).id], memberCounts: [:])

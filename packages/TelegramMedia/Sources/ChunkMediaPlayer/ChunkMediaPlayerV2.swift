@@ -216,7 +216,6 @@ public final class ChunkMediaPlayerV2 {
     private var pendingContinuePlaybackAfterSeekToTimestamp: Double?
     private var shouldNotifySeeked: Bool = false
     private var stoppedAtEnd: Bool = false
-    private var bufferingStartTime: Double?
     
     private var renderSynchronizerRate: Double = 0.0
     private var renderSynchronizerRateReapplyNotBefore: Double = 0.0
@@ -479,15 +478,7 @@ public final class ChunkMediaPlayerV2 {
                 }
             }
 
-            var removedKeys: [ChunkMediaPlayerPart.Id] = []
-            for (id, _) in loadedPartsMediaData.parts {
-                if !loadedPartsMediaData.ids.contains(id) {
-                    removedKeys.append(id)
-                }
-            }
-            for id in removedKeys {
-                loadedPartsMediaData.parts.removeValue(forKey: id)
-            }
+            loadedPartsMediaData.parts = loadedPartsMediaData.parts.filter { loadedPartsMediaData.ids.contains($0.key) }
 
             if isSoundEnabled, !loadedPartsMediaData.notifiedHasSound, let part = loadedPartsMediaData.parts.values.first,
                part.audio?.reader?.isOpening != true {
@@ -554,13 +545,7 @@ public final class ChunkMediaPlayerV2 {
             isPlaying: self.isPlaying
         )
         
-        var duration: Double = 0.0
-        if let partsStateDuration = self.partsState.duration {
-            duration = partsStateDuration
-        }
-        if !duration.isFinite {
-            duration = 0.0
-        }
+        let duration = self.partsState.duration.flatMap { $0.isFinite ? $0 : nil } ?? 0.0
 
         let isBuffering: Bool
         
@@ -607,12 +592,7 @@ public final class ChunkMediaPlayerV2 {
         
         let isTooShortToPlay = duration > 0.0 && duration <= ChunkMediaPlayerV2.endTolerance
 
-        var effectiveRate: Double = 0.0
-        if self.isPlaying {
-            if !isBuffering && self.pendingVideoFrameTimestamp == nil && !isTooShortToPlay {
-                effectiveRate = self.baseRate
-            }
-        }
+        let effectiveRate = self.isPlaying && !isBuffering && self.pendingVideoFrameTimestamp == nil && !isTooShortToPlay ? self.baseRate : 0.0
         if !isBuffering {
             self.pendingContinuePlaybackAfterSeekToTimestamp = nil
         }
@@ -634,14 +614,6 @@ public final class ChunkMediaPlayerV2 {
             self.triggerRequestMediaData(now: now, requestAudio: true)
         } else if self.pendingVideoFrameTimestamp != nil {
             self.triggerRequestMediaData(now: now, requestAudio: false)
-        }
-        
-        if isBuffering {
-            if self.bufferingStartTime == nil {
-                self.bufferingStartTime = CFAbsoluteTimeGetCurrent()
-            }
-        } else {
-            self.bufferingStartTime = nil
         }
         
         let playbackStatus: MediaPlayerPlaybackStatus
@@ -678,7 +650,6 @@ public final class ChunkMediaPlayerV2 {
                         self.stoppedAtEnd = true
                         self.pause()
                     } else {
-                        self.stoppedAtEnd = false
                         self.seek(timestamp: 0.0, play: true, notify: true)
                     }
                     f?()
@@ -694,7 +665,6 @@ public final class ChunkMediaPlayerV2 {
                         self.stoppedAtEnd = true
                         self.pause()
                     } else {
-                        self.stoppedAtEnd = false
                         self.isSoundEnabled = false
                         self.seek(timestamp: 0.0, play: true, notify: true)
                     }
@@ -729,11 +699,7 @@ public final class ChunkMediaPlayerV2 {
             self.seek(timestamp: 0.0, play: true)
             return
         }
-        if self.isPlaying {
-            self.isPlaying = false
-        } else {
-            self.isPlaying = true
-        }
+        self.isPlaying.toggle()
         self.resetMediaDataStarvation()
         self.updateInternalState()
     }
@@ -975,14 +941,7 @@ public final class ChunkMediaPlayerV2 {
                             guard let self, self.seekId == seekId else {
                                 return
                             }
-                            if self.didNotifySentVideoFrames {
-                                return
-                            }
-                            self.didNotifySentVideoFrames = true
-                            if #available(macOS 14.4, *) {
-                            } else {
-                                self.playerNode?.hasSentFramesToDisplay?()
-                            }
+                            self.notifySentVideoFrames()
                         }
                     }
                 }
@@ -1035,14 +994,15 @@ public final class ChunkMediaPlayerV2 {
         }
         guard let presentation else { return }
         self.pendingVideoFramePresentation = presentation
-        if !self.didNotifySentVideoFrames {
-            self.didNotifySentVideoFrames = true
-            if #available(macOS 14.4, *) {
-            } else {
-                self.playerNode?.hasSentFramesToDisplay?()
-            }
-        }
+        self.notifySentVideoFrames()
         self.updateInternalState()
+    }
+
+    private func notifySentVideoFrames() {
+        guard !self.didNotifySentVideoFrames else { return }
+        self.didNotifySentVideoFrames = true
+        if #available(macOS 14.4, *) { return }
+        self.playerNode?.hasSentFramesToDisplay?()
     }
 
     private static func sampleBufferForImmediateDisplay(_ sampleBuffer: AnyObject) -> AnyObject? {

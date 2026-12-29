@@ -185,7 +185,7 @@ private final class VideoExportOutput {
     private var descriptor: Int32
 
     init?(path: String) {
-        descriptor = open(path, O_RDWR | O_CREAT | O_TRUNC, 0o644)
+        descriptor = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0o644)
         guard descriptor >= 0 else { return nil }
     }
 

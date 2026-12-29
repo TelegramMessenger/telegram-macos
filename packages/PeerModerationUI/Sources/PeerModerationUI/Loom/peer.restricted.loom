@@ -65,7 +65,7 @@ func attributionDate(timestamp) = dates.sameDay(dateParts(timestamp), dateParts(
     : dates.fullDate(timestamp)
 func memberStatus(peer) = dates.userPresence(peerInfo.presence(peer, true), now, timeDifference) ?? l10n(peer.kind == "bot" ? "Presence.bot" : "Peer.Status.recently")
 func memberOnline(peer) = dates.userOnline(peerInfo.presence(peer, true), now, timeDifference)
-func duration(expiry) = expiry == forever ? l10n("Timer.Forever") : timer.periodTitle(expiry - clock())
+func duration(expiry) = expiry == forever ? l10n("Channel.BanForever") : timer.periodTitle(expiry - clock())
 
 func selectedInterval() = until() == forever ? forever : editedUntil != nil ? editedInterval
     : first([86400, 604800], seconds => seconds == timer.wholePeriod(until() - clock())) ?? until() - clock()

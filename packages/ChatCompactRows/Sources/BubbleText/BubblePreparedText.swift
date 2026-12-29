@@ -72,9 +72,10 @@ public struct BubblePreparedText {
     let spoilers: [NSRange]
     let hasCutout: Bool
     let features: ChatLoomHostTextFeatures
+    let size: CGSize?
 
     public init(shape: Shape, string: String, quotes: [(frame: CGRect, isCode: Bool)] = [], emojis: [BubbleTextEmoji] = [],
-                spoilers: [NSRange] = [], hasCutout: Bool = false, features: ChatLoomHostTextFeatures) {
+                spoilers: [NSRange] = [], hasCutout: Bool = false, features: ChatLoomHostTextFeatures, size: CGSize? = nil) {
         self.shape = shape
         self.string = string
         self.quotes = quotes
@@ -82,13 +83,14 @@ public struct BubblePreparedText {
         self.spoilers = spoilers
         self.hasCutout = hasCutout
         self.features = features
+        self.size = size
     }
 
     public func hostLayout(fold: ChatLoomDrawnTextFold? = nil, drawingSize: CGSize? = nil, drawsEmoji: Bool = true, emojiMinWidth: CGFloat = 10,
                            borderSize: CGFloat, vouchedKeys: Set<String> = [], ink: @autoclosure () -> LoomColor, spoilerColor: @autoclosure () -> LoomColor?,
                            origins glyphOrigins: () -> [CGPoint], emojiId: (Int) -> String?, linkStrokes: () -> [Fill],
                            decoration: () -> LoomHostTextDecoration?) -> LoomHostTextLayout? {
-        let size = shape.size
+        let size = self.size ?? shape.size
         guard !shape.lines.isEmpty, shape.lineHeight.isFinite, shape.lineHeight > 0,
               BubbleTextGeometry.validRect(CGRect(origin: .zero, size: size)),
               BubbleTextGeometry.validRect(CGRect(origin: .zero, size: drawingSize ?? size)),
@@ -99,7 +101,7 @@ public struct BubblePreparedText {
 
         let origins = glyphOrigins()
         guard origins.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
-        let spoilers = Self.spoilerRects(self.spoilers, in: shape, fold: fold)
+        let spoilers = Self.spoilerRects(self.spoilers, in: shape, fold: fold, origins: origins)
         guard spoilers.isEmpty || features.contains(.spoilers) else { return nil }
         let placed = drawsEmoji ? BubbleTextEmoji.placed(emojis, fold: fold, minWidth: emojiMinWidth, id: emojiId) : []
         return LoomHostTextLayout(lines: shape.lines.map(\.line), origins: origins, size: fold?.size ?? size,
@@ -118,27 +120,29 @@ public struct BubblePreparedText {
         }
     }
 
-    public static func spoilerRects(_ ranges: [NSRange], in shape: Shape, fold: ChatLoomDrawnTextFold? = nil) -> [(range: NSRange, rect: CGRect)] {
+    public static func spoilerRects(_ ranges: [NSRange], in shape: Shape, fold: ChatLoomDrawnTextFold? = nil, origins: [CGPoint]? = nil) -> [(range: NSRange, rect: CGRect)] {
         var result: [(range: NSRange, rect: CGRect)] = []
         let clip = fold.flatMap { $0.isClipped ? CGRect(origin: .zero, size: $0.size) : nil }
+        let raw = origins.map { _ in shape.glyphOrigins() }
         for range in ranges {
-            for (_, frame) in shape.coverRects(for: range) where BubbleTextGeometry.validNonNegativeRect(frame) {
+            for (line, rect) in shape.coverRects(for: range) {
+                let frame = rect.offsetBy(dx: (origins?[line].x ?? 0) - (raw?[line].x ?? 0), dy: 0)
                 let visible = clip.map { frame.intersection($0) } ?? frame
-                if !visible.isNull, !visible.isEmpty { result.append((range, visible)) }
+                if BubbleTextGeometry.validNonNegativeRect(frame), !visible.isNull, !visible.isEmpty { result.append((range, visible)) }
             }
         }
         return result.sorted { $0.rect.minY < $1.rect.minY || ($0.rect.minY == $1.rect.minY && $0.range.location < $1.range.location) }
     }
 
-    public static func linkStrokeFills(_ links: [(range: NSRange, color: LoomColor)], in shape: Shape, offset: (LoomShapedLine, Int) -> CGFloat) -> [Fill] {
+    public static func linkStrokeFills(_ links: [(range: NSRange, color: LoomColor)], in shape: Shape, origins: [CGPoint]? = nil, offset: (LoomShapedLine, Int) -> CGFloat) -> [Fill] {
         var result: [Fill] = []
         for (range, color) in links {
-            for line in shape.lines {
+            for (index, line) in shape.lines.enumerated() {
                 guard let intersection = range.intersection(line.range), intersection.length > 0 else { continue }
                 let start = intersection.location == line.range.location ? 0 : floor(offset(line.line, intersection.location))
                 let end = ceil(offset(line.line, NSMaxRange(intersection)))
-                let rtlOffset = line.isRightToLeft ? shape.size.width - line.frame.width : 0
-                let frame = CGRect(x: line.frame.minX + start + rtlOffset, y: line.frame.minY + 1, width: end - start, height: 1)
+                let lineX = origins?[index].x ?? (line.frame.minX + (line.isRightToLeft ? shape.size.width - line.frame.width : 0))
+                let frame = CGRect(x: lineX + start, y: line.frame.minY + 1, width: end - start, height: 1)
                 result.append((frame, color))
             }
         }

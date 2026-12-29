@@ -9,8 +9,10 @@ test "off shows no schedule and no themes" {
 test "an hour schedule shows its hours and turns into sunrise" {
     scenario("hours")
     expect(scheduled() && !sunrise() && element("from").exists && element("to").exists && !element("update").exists)
-    expect(hour(night.schedule.from) == "22:00" && hour(night.schedule.to) == "07:00" && hour(0) == "00:00")
-    expect(count(hours()) == 24 && hours()[9] == ["title": "09:00", "id": 9])
+    expect(contains(element("from").text, shortTime(22, 0)) && contains(element("to").text, shortTime(7, 0)))
+    expect(hour(night.schedule.from) == shortTime(22, 0) && hour(night.schedule.to) == shortTime(7, 0) && hour(0) == shortTime(0, 0))
+    expect(hours()[0] == ["title": shortTime(0, 0), "id": 0] && hours()[9] == ["title": shortTime(9, 0), "id": 9])
+    expect(count(hours()) == 24 && hours()[21] == ["title": shortTime(21, 0), "id": 21])
     tap("sunrise")
     expectCall("account.setNightMode", count: 0)
     expectCall("account.locateNight", count: 1)
@@ -101,7 +103,7 @@ test "a failed first location lookup shows the error and keeps the hours" {
     advance(500)
     expectCall("ui.alert", count: 1)
     expect(!locating && !sunrise() && !element("update").exists)
-    expect(contains(element("from").text, "21:00") && contains(element("to").text, "07:00"))
+    expect(contains(element("from").text, shortTime(21, 0)) && contains(element("to").text, shortTime(7, 0)))
     expectCall("account.setNightHours", count: 0)
     expectCall("account.setNightMode", count: 0)
 }

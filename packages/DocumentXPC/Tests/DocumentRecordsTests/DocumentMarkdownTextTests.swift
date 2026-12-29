@@ -57,6 +57,14 @@ final class DocumentMarkdownTextTests: XCTestCase {
         }
     }
 
+    func testAttachmentAfterASurrogatePairAcrossBlocks() {
+        let text = String(repeating: "a", count: 27) + "😀\u{fffc}"
+        let file = DocumentTextAttachment(data: Data([1]), filename: "a.png", preview: nil)
+        XCTAssertTrue(DocumentAttributedText(text: text, runs: [.init(location: 29, length: 1, attachment: file)]).isValid)
+        XCTAssertFalse(DocumentAttributedText(text: text, runs: [.init(location: 26, length: 1, attachment: file)]).isValid)
+        XCTAssertFalse(DocumentInlineMarkdown(text: text, entities: [], wantsPage: false).isValid)
+    }
+
     func testSanitizedTextHasNoImagesAndOnlySafeLinks() {
         XCTAssertTrue(DocumentMarkdownText(text: "x", runs: [run([paragraph], link: "https://example.com")]).isSanitized)
         XCTAssertFalse(DocumentMarkdownText(text: "x", runs: [run([paragraph], link: "file:///etc/hosts")]).isSanitized)

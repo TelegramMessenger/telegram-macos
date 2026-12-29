@@ -248,8 +248,12 @@ on deletedPack(ok) {
 }
 
 on renamedPack(title) {
-    renamed = title
-    header = title
+    if title == nil {
+        ui.alert(l10n("UnknownError"))
+    } else {
+        renamed = title
+        header = title
+    }
 }
 
 on stickerPressed(pack, file) {

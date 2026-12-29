@@ -530,6 +530,26 @@ test "attachment rows scroll between the header and the composer" {
     expect(element("row.single_b").frame.y == (sendDialogWidth == 364 ? 186 : 164))
 }
 
+test "a long list of files builds previews as they scroll into view" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 10, "isAppFile": false, "composerHeight": 40,
+                  "rows": [["id": "file0", "key": "file0", "height": 300],
+                           ["id": "file1", "key": "file1", "height": 300],
+                           ["id": "file2", "key": "file2", "height": 300],
+                           ["id": "file3", "key": "file3", "height": 300],
+                           ["id": "file4", "key": "file4", "height": 300],
+                           ["id": "file5", "key": "file5", "height": 300],
+                           ["id": "file6", "key": "file6", "height": 300],
+                           ["id": "file7", "key": "file7", "height": 300],
+                           ["id": "file8", "key": "file8", "height": 300],
+                           ["id": "file9", "key": "file9", "height": 300]]])
+    expect(element("row.file0").exists)
+    expect(!element("row.file9").exists)
+    scroll(to: 10000, id: "mediaScroll")
+    expect(element("row.file9").visible)
+    move("row.file9", to: 8)
+    expectCall("app.reorderAttachments", args: [9, 8])
+}
+
 test "changing an effect starts one flight and ignores stale arrivals" {
     set(session: ["effectId": "14", "effectOrigin": true])
     handle("change", args: ["session"])
@@ -785,4 +805,15 @@ test "an attachment with nothing to edit or remove shows no bar under the pointe
     expect(!element("gbar").exists)
     set(session: ["ready": true, "mode": "media", "totalCount": 1, "canMedia": true, "composerHeight": 40, "rows": [["id": "g", "key": "g", "attachment": ["kind": "gif", "width": 320, "interactive": true, "deletable": true]]]])
     expect(element("gbar").exists)
+}
+
+test "a caption over the limit names the characters to remove" {
+    set(limits: ["premium": true, "current": ["captionLength": 4096]])
+    handle("send", args: [false, false, false, "button"])
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "isCollage": true, "captionLength": 4098, "sendMode": "normal", "rows": []])
+    handle("sendReady")
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove 2 characters."], count: 1)
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "isCollage": true, "captionLength": 6000, "sendMode": "normal", "rows": []])
+    handle("sendReady")
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."], count: 1)
 }

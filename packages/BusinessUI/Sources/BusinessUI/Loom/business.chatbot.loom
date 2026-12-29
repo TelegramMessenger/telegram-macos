@@ -11,6 +11,7 @@ import ui
 import navigate
 import account
 import business
+import time
 import peers
 import "./business.shared.loom"
 import usernames from "telegram:usernames"
@@ -176,14 +177,19 @@ on applyRight(id) {
 on done() {
     if changed && saving?.loading != true {
         saving = ["loading": true]
+        var failure = nil
         try {
-            await business.setChatbot(current())
-            ui.toast(l10n("Business.Updated"))
-            ui.done()
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+            if (await race(business.setChatbot(current()), time.sleep(businessSaveTimeout))) == true {
+                failure = "timeout"
+            } else {
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            }
+        } catch error {
+            failure = error
         }
         saving = ["loading": false]
+        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }
 

@@ -2,7 +2,6 @@ import Colors
 import Foundation
 import Strings
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageRendering
@@ -36,13 +35,13 @@ final class InstantPageFormattingTests: XCTestCase {
     }
 
     func testInlineFileImageHeightIsAvailableToTableLayout() {
-        let id = MediaId(namespace: Namespaces.Media.CloudFile, id: 1)
+        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1)
         let file = TelegramMediaFile(fileId: id, partialReference: nil, resource: LocalFileMediaResource(fileId: 1),
                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                      mimeType: "image/png", size: 25, attributes: [], alternativeRepresentations: [])
         let webpage = TelegramMediaWebpage(webpageId: id, content: .Pending(0, nil))
         let text = instantPageText(.image(id: id, dimensions: PixelDimensions(width: 40, height: 90)), styleStack: InstantPageTextStyleStack())
-        let (_, imageHeights, _) = layoutTextItemWithString(text, boundingWidth: 200, offset: .zero, media: [id: file], webpage: webpage)
+        let (_, imageHeights, _) = layoutTextItemWithString(text, boundingWidth: 200, offset: .zero, media: [id: .file(file)], webpage: webpage)
         XCTAssertEqual(imageHeights, [90])
     }
 }

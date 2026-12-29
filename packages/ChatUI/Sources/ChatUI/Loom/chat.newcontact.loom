@@ -12,6 +12,7 @@ meta analytics = "contacts.add_known_user"
 import app
 import contacts
 import typedName from "telegram:typedName"
+import people from "telegram:people"
 import peers
 import ui
 
@@ -35,6 +36,10 @@ func hasDraft() = initialized && ([firstName, lastName] != opened || note != "")
 func phoneNumber() = candidate.phone ?? ""
 func hasPhone() = phoneNumber() != ""
 func canSharePhone() = chat != nil && chat.needPhoneException == true
+func helpName() {
+    let typed = typedName.person(firstName, lastName).first
+    return typed != "" ? typed : people.shortName(candidate)
+}
 func isPerson(p) = p != nil && (p.kind == "user" || p.kind == "bot")
 
 on change(slot) {
@@ -94,8 +99,8 @@ on close() {
 
 FormPage(ready: candidate != nil, sections: [
     ["id": "info"],
-    ["trailing": 0, "footer": hasPhone() ? nil : l10n("NewContact.Phone.Hidden.Text", firstName), "footerId": "phoneHelp", "rows": [["kind": "phone", "id": "phone"]]],
-    ["hidden": !canSharePhone(), "footer": l10n("NewContact.Exception.ShareMyPhoneNumber.Desc", firstName), "footerId": "sharePhoneHelp", "rows": [
+    ["trailing": 0, "footer": hasPhone() ? nil : l10n("NewContact.Phone.Hidden.Text", helpName()), "footerId": "phoneHelp", "rows": [["kind": "phone", "id": "phone"]]],
+    ["hidden": !canSharePhone(), "footer": l10n("NewContact.Exception.ShareMyPhoneNumber.Desc", helpName()), "footerId": "sharePhoneHelp", "rows": [
         ["kind": "switch", "id": "sharePhone", "title": l10n("NewContact.Exception.ShareMyPhoneNumber"), "on": sharePhone]]],
     ["trailing": 0, "rows": [["kind": "note", "id": "note"]]]
 ]) {

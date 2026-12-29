@@ -1,7 +1,6 @@
 import Foundation
 import TelegramCore
 import MediaPlayerCore
-import Postbox
 import SwiftSignalKit
 import PlatformServices; import FoundationUtils
 import LoomUI
@@ -88,7 +87,7 @@ class MGalleryGIFItem: MGalleryItem {
         if playbackRetention.disappeared() { releasePlayerIfDistant() }
     }
 
-    override var status: Signal<MediaResourceStatus, NoError> { resourceFileStatus(media) }
+    override var status: Signal<EngineMediaResourceStatus, NoError> { resourceFileStatus(media) }
     override func singleView() -> LoomHost {
         let slot = LoomLayerSlot(interactive: true)
         let container = MGalleryGIFContainerView()
@@ -118,18 +117,16 @@ class MGalleryGIFItem: MGalleryItem {
 
     override func releaseResources() {
         releasePlayerIfDistant()
-        releaseRequestedImage()
+        super.releaseResources()
     }
 
-    override func request(immediately: Bool) {
-        guard lockdownAllowsRequest else { return }
-        playbackRetention.cancelPendingRelease()
-        guard !hasRequested else { return }
-        hasRequested = true
+    override func keepPlayer() { playbackRetention.cancelPendingRelease() }
+
+    override func load() {
         let size = media.dimensions?.size.fitted(pagerSize) ?? sizeValue
         let signal = chatMessageVideo(account: context.account, fileReference: entry.reference(for: media), scale: System.backingScale)
         bindResourcePath(media.resource, extension: kMediaGifExt)
-        publishBackingPreview(renderVideoPreview(signal, size: size))
+        publishVideoPreview(signal, size: size)
         fetch()
     }
 

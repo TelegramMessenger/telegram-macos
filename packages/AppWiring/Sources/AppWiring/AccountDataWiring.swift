@@ -5,7 +5,6 @@ import ChatUI
 import HiddenChats
 import InputDataUI
 import LoomCore
-import Postbox
 import StarsUI
 import SwiftSignalKit
 import TelegramContext
@@ -14,7 +13,6 @@ import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramUtils
-import WebAppUI
 
 public extension HiddenChatsVisibility {
     var readVisibility: LoomTelegramReadVisibility { LoomTelegramReadVisibility(hiddenPeerIds: hiddenPeerIds, isPrivate: isPrivate, isVisible: isVisible) }
@@ -40,7 +38,6 @@ public extension LoomAppDataAccountHooks {
             guard let context, let avatars = LoomPeerRecords.avatars(call, context) else { return }
             for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
         }, icon: { TopicIcon.file(title: $0, iconColor: $1, isGeneral: $2) })
-        openMiniApp = { [weak context] peer in guard let context else { return false }; BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic)); return true }
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }
             ChatListUI.createSupergroup(with: context, defaultText: title) { [weak screen, weak nav = context.bindings.rootNavigation()] id in if let screen, nav?.previousController === screen { created(id) } }
@@ -62,8 +59,8 @@ public extension LoomAppDataAccountHooks {
             media.update(images.webFiles.mapValues { photo in LoomMediaImages.Item(media: photo, dimensions: photo.dimensions?.size) { starsWebPhoto(account: account, photo: photo, scale: $0) } })
             media.update(images.items.mapValues { reference in
                 var cacheMedia = reference.media
-                if cacheMedia.imageId == MediaId(namespace: 0, id: 0), let resource = cacheMedia.representations.first?.resource {
-                    let cacheId = MediaId(namespace: Namespaces.Media.LocalImage, id: Int64(bitPattern: resource.id.stringRepresentation.persistentHashValue))
+                if cacheMedia.imageId == EngineMedia.Id(namespace: 0, id: 0), let resource = cacheMedia.representations.first?.resource {
+                    let cacheId = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: Int64(bitPattern: resource.id.stringRepresentation.persistentHashValue))
                     cacheMedia = TelegramMediaImage(imageId: cacheId, representations: cacheMedia.representations, immediateThumbnailData: cacheMedia.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
                 }
                 return LoomMediaImages.Item(media: cacheMedia, dimensions: nil, signal: { chatWebpageSnippetPhoto(account: account, imageReference: reference, scale: $0, small: true) })
@@ -76,7 +73,7 @@ public extension LoomAppDataAccountHooks {
     }
 }
 
-private func setBlocked(_ peerId: PeerId, _ block: Bool, _ context: any AppAccountContext) {
+private func setBlocked(_ peerId: EnginePeer.Id, _ block: Bool, _ context: any AppAccountContext) {
     _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { peer in
         guard let peer else { return }
         var target = peer.id

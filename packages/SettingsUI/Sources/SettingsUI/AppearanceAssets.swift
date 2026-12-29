@@ -54,11 +54,17 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func perform(_ action: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        func savePreference(_ change: @escaping (ThemePaletteSettings) -> ThemePaletteSettings) {
+            _ = updateThemeInteractivetly(accountManager: accountManager, f: change).startStandalone()
+        }
         switch action.fields {
         case let .toggleDark(confirmed): toggleDark(confirmed, call: call)
         case let .removeTheme(id): if let cloud = clouds[id] { removeTheme(cloud) }
         case let .dockIcon(id): selectDockIcon(id)
         case .resetTheme: resetTheme()
+        case let .themeFontSize(size): savePreference { $0.withUpdatedFontSize(.init(size)) }
+        case let .themeMonochrome(on): savePreference { $0.withUpdatedContentFilter(on ? .monochrome : .none) }
+        case let .themeFontFamily(family): savePreference { $0.withUpdatedFontFamily(.init(rawValue: family) ?? $0.fontFamily) }
         default: return false
         }
         return true
@@ -428,7 +434,7 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
             previewKey = (presentation, peerKey)
             preview.update(presentation: presentation)
         }
-        let nameColors = settingsPeerColorFacts(peer: myPeer, context: context, isDark: colors.isDark)
+        let nameColors = settingsPeerColorFacts(peer: myPeer.map(EnginePeer.user), context: context, isDark: colors.isDark)
 
         #if BETA || STABLE || DEBUG
         let dock = Platform.current.application.canChangeIcon ? dockRecords(snapshot.dockIcons) : []

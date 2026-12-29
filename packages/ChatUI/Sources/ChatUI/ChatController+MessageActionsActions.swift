@@ -24,7 +24,7 @@ extension ChatController {
         chatInteraction.requestMessageActionCallback = { [weak self] messageId, isGame, data in
             if let strongSelf = self {
                 switch strongSelf.mode {
-                case .history, .thread, .customChatContents:
+                case .history, .thread, .pinned, .customChatContents:
                     if let contents = strongSelf.mode.customChatContents, contents.keyboardCallback(messageId: messageId, data: data?.data) {
                         return
                     }
@@ -84,7 +84,7 @@ extension ChatController {
                         }
                         
                     }))
-                case .scheduled, .pinned, .customLink, .preview:
+                case .scheduled, .customLink, .preview:
                     break
                 }
                 
@@ -122,11 +122,7 @@ extension ChatController {
                         if answer.checked {
                             let _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
                             let messages = self?.historyView?.originalView?.entries.compactMap { $0.message } ?? []
-                            self?.mutateState { current in
-                                for message in messages {
-                                    current.mediaRevealed.insert(message.id)
-                                }
-                            }
+                            self?.mutateState { $0.mediaRevealed.formUnion(messages.map(\.id)) }
                         }
                     }
 
@@ -151,7 +147,7 @@ extension ChatController {
             if #available(macOS 10.15, *), let file = voiceFile,
                LocalVoiceTranscript.canOpenOnDevice(in: message, resourceId: file.resource.id.stringRepresentation,
                                                     preferred: strongSelf.uiState.prefersLocalVoiceTranscription, enabled: strongSelf.uiState.useLocalVoiceTranscription) {
-                strongSelf.transcribeVoiceMessageLocally(message, file: file, expand: tap == .expand)
+                strongSelf.transcribeVoiceMessageLocally(EngineMessage(message), file: file, expand: tap == .expand)
                 return
             }
 

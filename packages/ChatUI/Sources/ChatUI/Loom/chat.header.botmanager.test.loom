@@ -73,11 +73,19 @@ test "missing bot data leaves the empty panel without a stop button" {
     expect(element("setup").exists)
 }
 
-test "the settings menu revokes the bot's access" {
+test "the settings menu asks before it revokes the bot's access" {
     scenario("revoke")
     menu("setup")
     advance(25)
     expectCall("ui.menu", count: 1)
+    expectCall("ui.ask", args: [["title": nil, "text": "Remove the bot from this chat?", "ok": "Remove", "cancel": "Cancel", "destructive": true]], count: 1)
+    advance(200)
+    expectCall("chats.removeManagingBot", count: 0)
+    tap("setup")
+    advance(25)
+    expectCall("ui.ask", count: 2)
+    expectCall("chats.removeManagingBot", count: 0)
+    advance(200)
     expectCall("chats.removeManagingBot", args: ["7"], count: 1)
     expectEvent("botSettingsManage", count: 0)
 }

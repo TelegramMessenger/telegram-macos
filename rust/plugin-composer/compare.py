@@ -6,8 +6,12 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-src = root.parents[1] / "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift"
-code = src.read_text()
+revision = "6196563b58ed8fd3237fa4157210aff23daff2b5"
+source = "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift"
+try:
+    code = subprocess.check_output(["git", "show", f"{revision}:{source}"], cwd=root, encoding="utf-8")
+except subprocess.CalledProcessError:
+    raise SystemExit(f"The Swift reference needs Git history through {revision}")
 
 def section(start, end):
     a = code.index(start)
@@ -109,12 +113,22 @@ if CommandLine.arguments.count == 2 {
 } else { for seed in 0..<200000 { print(answer(seed)) } }
 '''
 
+def answers(program):
+    output = subprocess.check_output([program])
+    lines = output.splitlines()
+    if len(lines) != 200000:
+        raise SystemExit(f"{program.name}: expected 200000 answers, got {len(lines)}")
+    if not output.endswith(b"\n") or b"" in lines:
+        raise SystemExit(f"{program.name}: incomplete or empty answer")
+    return lines
+
+
 with tempfile.TemporaryDirectory() as tmp:
     main = Path(tmp) / "main.swift"
-    main.write_text(probe + driver)
+    main.write_text(probe + driver, encoding="utf-8")
     swift = Path(tmp) / "swift"
     subprocess.run(["swiftc", "-O", main, "-o", swift], check=True)
-    subprocess.run(["cargo", "build", "--release", "--example", "compare"], cwd=root, check=True)
+    subprocess.run(["cargo", "build", "--locked", "--release", "--example", "compare"], cwd=root, check=True)
     rust = Path(os.environ.get("CARGO_TARGET_DIR", root.parent / "target")) / "release/examples/compare"
     if "--bench" in sys.argv:
         for n in ["144", "3600"]:
@@ -124,11 +138,11 @@ with tempfile.TemporaryDirectory() as tmp:
                     ns, total = subprocess.check_output([binary, n]).split()
                     samples.append(float(ns))
                     sums.add(total)
-            assert len(sums) == 1
+            if len(sums) != 1:
+                raise SystemExit(f"Swift and Rust contrast totals disagree for {n} samples")
             print(n, "Swift, Rust ns (min, median)", [(min(t), statistics.median(t)) for t in times])
     else:
-        expected, actual = [subprocess.check_output([exe]).splitlines() for exe in [swift, rust]]
-        assert len(expected) == len(actual) == 200000
+        expected, actual = answers(swift), answers(rust)
         errors = [i for i, (a, b) in enumerate(zip(expected, actual)) if a != b]
         print(len(expected), "cases,", len(errors), "differences")
         for i in errors[:3]:

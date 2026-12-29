@@ -21,3 +21,22 @@ test "wheel month names use the Telegram language" {
     expect(months()[0].title == "Январь")
     expect(months()[11].title == "Декабрь")
 }
+
+test "the arrow keys choose a month, Page Up and Page Down a year, both within the bounds" {
+    set(year: 2026, month: 1, first: ["year": 2013, "month": 8], last: ["year": 2026, "month": 4])
+    key("up")
+    expect(year == 2025 && month == 12)
+    key("down")
+    key("down")
+    expect(year == 2026 && month == 2)
+    key("pageDown")
+    expect(year == 2026 && month == 4)
+    key("pageUp")
+    expect(year == 2025 && month == 4)
+    set(year: 2013, month: 9)
+    key("pageUp")
+    expect(year == 2013 && month == 8)
+    expectCall("ui.pass", count: 0)
+    key("tab")
+    expectCall("ui.pass", count: 1)
+}

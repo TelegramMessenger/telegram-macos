@@ -21,6 +21,7 @@ state sample = nil
 state title = ""
 state slug = ""
 state savedSlug = nil
+state savedFields = nil
 state initialized = false
 state query = nil
 state check = nil from account.checkThemeSlug(query)
@@ -28,11 +29,13 @@ state saveError = ""
 state operation = ""
 state button = ["loading": false]
 state visible = true
+state unsaved = false from ui.unsaved(hasDraft())
 
 func slugError() = saveError != "" ? saveError : query != nil && check.slug == slug ? check.status : ""
 func themeLinkPrefix() = data.linkPrefix + "addtheme/"
 func previewCopy() = chatPreview.editorSample()
-func fields() = ["title": title, "slug": slug]
+func fields() = ["title": title, "slug": slug, "revision": data.revision]
+func hasDraft() = savedFields != nil && fields() != savedFields
 func slugQuery(value) = utf16(value) >= 5 && value != (savedSlug ?? data.slug) ? value : nil
 func setSaving(active) {
     operation = active ? "save" : ""
@@ -47,6 +50,7 @@ on change(slot) {
     if slot == "data" && data.ready && !initialized {
         title = data.title
         slug = data.slug
+        savedFields = fields()
         initialized = true
     }
 }
@@ -86,6 +90,7 @@ on primary() {
                 if !visible { return }
                 if saved != true { setSaving(false); return }
                 savedSlug = submitted.slug
+                savedFields = submitted
                 query = slugQuery(slug)
                 if fields() != submitted { setSaving(false); return }
                 after(0.2) {
@@ -110,7 +115,7 @@ on primary() {
 }
 
 component Description(text) {
-    Label(text, role: .footnote).padding(h: infoInset, top: 4, bottom: 2).fillWidth()
+    Label(text, role: .footnote).markdown().padding(h: infoInset, top: 4, bottom: 2).fillWidth()
 }
 
 ZStack(alignment: .topLeading) {

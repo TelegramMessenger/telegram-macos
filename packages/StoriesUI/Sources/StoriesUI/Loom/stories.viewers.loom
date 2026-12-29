@@ -12,6 +12,8 @@ meta modalBackground = "card"
 import account
 import stories
 import ui
+import dates from "telegram:dates"
+import counts from "telegram:counts"
 import names from "telegram:names"
 import searchField from "telegram:searchfield"
 
@@ -22,13 +24,15 @@ state mode = 0
 state sort = ""
 state query = ""
 state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, viewerQuery())
+state baseTotal = nil
 state opening = ""
 state mark = nil
 
 func calendarDay(seconds) = formatDate(seconds, ["pattern": "yyyyMMdd"])
-func viewDate(seconds) = calendarDay(seconds) == calendarDay(story.timestamp) ? l10n("Time.TodayAt", formatDate(seconds, "time")) : formatDate(seconds, "mediumDateTime")
+func viewDate(seconds) = calendarDay(seconds) == calendarDay(story.timestamp) ? l10n("Time.TodayAt", formatDate(seconds, "time")) : dates.preciseDate(seconds)
 func seen() = story.views.seen ?? 0
 func reacted() = story.views.reacted ?? 0
+func titleText() = story.channel ? l10n("StoryViews.Title.Channel") : counts.grouped(l10n("StoryViews.Title_other", seen()), seen())
 func total() = story.channel ? reacted() + (story.views.forwarded ?? 0) : seen()
 func hasPremium() = isPremium ?? story.premium ?? false
 func expired() = !hasPremium() && story.expiresAt + 86400 < story.timestamp
@@ -53,10 +57,15 @@ func viewerMenu(row) = [
             menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
 
-func filtersLocally() = story.channel && (page != nil ? page.total > 100 : total() > 100)
+func filtersLocally() = story.channel && (baseTotal ?? (page != nil ? page.total : total())) > 100
 func viewerQuery() = filtersLocally() ? "" : query
 func shownRows() = page == nil || (expired() && story.views != nil && reacted() == 0) ? [] : filtersLocally() && query != "" ? names.matching(page.rows, "name", query) : page.rows
 func searchPending() = page.pending == true || (filtersLocally() && page.loaded < page.total)
+func isBaseList() = page != nil && mode == 0 && (sort == "" || sort == "reposts") && viewerQuery() == ""
+
+on change(name) {
+    if name == "page" && isBaseList() { baseTotal = page.total }
+}
 
 on key(name, modifiers, repeated) {
     if name == "escape" && query != "" {
@@ -76,7 +85,10 @@ on key(name, modifiers, repeated) {
 on closeButton() { ui.done() }
 on loadMore(id) { stories.loadViewers() }
 on select(id, index) { if id == "mode" { mode = index } }
-on sorted(value) { sort = value }
+on sorted(value) {
+    if baseTotal == nil && isBaseList() { baseTotal = page.total }
+    sort = value
+}
 on premium() { ui.publish(["openPremium"]) }
 on storyOpened(id) { if opening == id { opening = "" } }
 on openStory(id) {
@@ -101,7 +113,7 @@ component ViewersHeader() {
                     SegmentBar(titles: [l10n("StoryViewers.All"), l10n("StoryViewers.Contacts")], selected: mode, width: 240, height: 30, id: "mode")
                         .id("mode").accessibility(l10n("VoiceOver.Common.Filter"), role: "tabGroup")
                 } else {
-                    Label(story.channel ? l10n("StoryViews.Title.Channel") : l10n("StoryViews.Title_other", seen()), role: .title)
+                    Label(titleText(), role: .title)
                         .lineLimit(1).textAlign(.center).padding(top: 2)
                 }
                 HStack(spacing: 0) {
@@ -198,7 +210,7 @@ component ViewerEmpty() {
         Spacer()
         VStack(spacing: 0) {
             Media("lottie:duck_empty").frame(width: 120, height: 120)
-            Label(emptyText(), role: .secondary).textAlign(.center).margin(top: 10)
+            Label(emptyText(), role: .secondary).textAlign(.center).markdown().margin(top: 10)
             if offersPremium() {
                 Label(premiumText(), role: .text, tone: .secondary).textAlign(.center).markdown().margin(top: 10)
                     .onLink { emit("premium") }

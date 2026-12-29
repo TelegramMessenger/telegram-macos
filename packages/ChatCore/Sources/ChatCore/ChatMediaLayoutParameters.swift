@@ -1,7 +1,6 @@
 import PlatformServices
 import TelegramCore
 import InAppSettings
-import Postbox
 import Colors
 import SwiftSignalKit
 import TelegramMedia; import OnDeviceSpeech
@@ -15,8 +14,8 @@ import LoomUI
 open class ChatMediaLayoutParameters : Equatable {
     
     public weak var feedInteraction: ChatInteraction?
-    public var showMedia:(Message)->Void = {_ in }
-    public var showMessage:(Message)->Void = {_ in }
+    public var showMedia:(EngineRawMessage)->Void = {_ in }
+    public var showMessage:(EngineRawMessage)->Void = {_ in }
     
     public let isRevealed: Bool
     public var forceSpoiler: Bool = false
@@ -26,9 +25,9 @@ open class ChatMediaLayoutParameters : Equatable {
     public var colors: [LottieColor]
 
 
-    public var revealMedia:(Message)->Void = { _ in }
+    public var revealMedia:(EngineRawMessage)->Void = { _ in }
     
-    public var chatLocationInput:(Message)->ChatLocationInput = { _ in fatalError() }
+    public var chatLocationInput:(EngineRawMessage)->EngineChatLocationInput = { _ in fatalError() }
     public var chatMode:ChatMode = .history
 
     private var playsSingleAudioResource: Bool {
@@ -39,14 +38,14 @@ open class ChatMediaLayoutParameters : Equatable {
         return false
     }
     
-    private func singleAudioId(for message: Message) -> AnyHashable {
+    private func singleAudioId(for message: EngineRawMessage) -> AnyHashable {
         if let video = self as? ChatMediaVideoMessageLayoutParameters, video.isWebpage, let file = media as? TelegramMediaFile {
             return AnyHashable(file.fileId)
         }
         return AnyHashable(APEntryId.message(message))
     }
 
-    public func toggleAudio(_ message: Message, resource: MediaResourceId, context: any AccountContextProtocol) -> Bool {
+    public func toggleAudio(_ message: EngineRawMessage, resource: EngineRawMediaResourceId, context: any AccountContextProtocol) -> Bool {
         guard let controller = APController.current(context) else { return false }
         if playsSingleAudioResource {
             guard let song = controller.currentSong, case let .single(wrapper) = song.entry,
@@ -56,7 +55,7 @@ open class ChatMediaLayoutParameters : Equatable {
         return controller.playOrPause(message.id)
     }
 
-    public func audioController(for message: Message, file: TelegramMediaFile, context: any AccountContextProtocol) -> APController {
+    public func audioController(for message: EngineRawMessage, file: TelegramMediaFile, context: any AccountContextProtocol) -> APController {
         let music = self as? ChatMediaMusicLayoutParameters
         if playsSingleAudioResource {
             let name = music != nil ? music?.title : (file.isInstantVideo ? L.audioController.videoMessage : L.audioController.voiceMessage)
@@ -66,24 +65,24 @@ open class ChatMediaLayoutParameters : Equatable {
             return APSingleResourceController(context: context, wrapper: wrapper, streamable: music != nil, volume: (self as? ChatMediaVideoMessageLayoutParameters)?.isWebpage == true ? 1 : FastSettings.volumeRate)
         }
         if music != nil {
-            return APChatMusicController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: MessageIndex(message), volume: FastSettings.volumeRate)
+            return APChatMusicController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: EngineMessage.Index(message), volume: FastSettings.volumeRate)
         }
-        return APChatController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: MessageIndex(message), volume: FastSettings.volumeRate, voice: true)
+        return APChatController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: EngineMessage.Index(message), volume: FastSettings.volumeRate, voice: true)
     }
 
-    public var getUpdatingMediaProgress:(MessageId)->Signal<Float?, NoError> = { _ in return .single(nil) }
-    public var cancelOperation:(Message, Media)->Void = { _, _ in }
+    public var getUpdatingMediaProgress:(EngineMessage.Id)->Signal<Float?, NoError> = { _ in return .single(nil) }
+    public var cancelOperation:(EngineRawMessage, EngineRawMedia)->Void = { _, _ in }
     
     public let presentation: ChatMediaPresentation
-    public let media: Media
+    public let media: EngineRawMedia
     
     
     public var runEmojiScreenEffect:(String)->Void = { _ in }
     
-    public var runPremiumScreenEffect:(Message)->Void = { _ in }
+    public var runPremiumScreenEffect:(EngineRawMessage)->Void = { _ in }
     
-    public var markDiceAsPlayed:(Message)->Void = { _ in }
-    public var dicePlayed:(Message)->Bool = { _ in return true }
+    public var markDiceAsPlayed:(EngineRawMessage)->Void = { _ in }
+    public var dicePlayed:(EngineRawMessage)->Bool = { _ in return true }
     
     public var mirror: Bool = false
     
@@ -112,12 +111,12 @@ open class ChatMediaLayoutParameters : Equatable {
         return autoplayMedia.preloadVideos
     }
     
-    public var automaticDownloadFunc:(Message)->Bool
+    public var automaticDownloadFunc:(EngineRawMessage)->Bool
     
     public var fillContent: Bool? = nil
     public var bubbleCorners: () -> LoomImageOptions? = { nil }
 
-    public init(presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool = true, autoplayMedia: AutoplayMediaPreferences = .defaultSettings, isRevealed: Bool? = nil, colors: [LottieColor] = []) {
+    public init(presentation: ChatMediaPresentation, media: EngineRawMedia, automaticDownload: Bool = true, autoplayMedia: AutoplayMediaPreferences = .defaultSettings, isRevealed: Bool? = nil, colors: [LottieColor] = []) {
         self.automaticDownloadFunc = { _ in
             return automaticDownload
         }
@@ -181,7 +180,7 @@ open class ChatMediaLayoutParameters : Equatable {
 }
 
 open class ChatMediaGalleryParameters : ChatMediaLayoutParameters {
-    public init(showMedia:@escaping(Message)->Void = { _ in }, showMessage:@escaping(Message)->Void = { _ in }, presentation: ChatMediaPresentation = .Empty, media: Media, automaticDownload: Bool, autoplayMedia: AutoplayMediaPreferences = AutoplayMediaPreferences.defaultSettings, isRevealed: Bool? = nil) {
+    public init(showMedia:@escaping(EngineRawMessage)->Void = { _ in }, showMessage:@escaping(EngineRawMessage)->Void = { _ in }, presentation: ChatMediaPresentation = .Empty, media: EngineRawMedia, automaticDownload: Bool, autoplayMedia: AutoplayMediaPreferences = AutoplayMediaPreferences.defaultSettings, isRevealed: Bool? = nil) {
         super.init(presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: autoplayMedia, isRevealed: isRevealed)
         self.showMedia = showMedia
         self.showMessage = showMessage

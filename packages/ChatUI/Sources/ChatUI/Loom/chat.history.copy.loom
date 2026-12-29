@@ -1,9 +1,11 @@
 meta background = "clear"
 
+import dates from "telegram:dates"
+
 state output = []
 
 func messageAuthor(m) = m.forwardAuthor ?? m.author
-func messageDate(m) = formatDate(m.date, "dateTimeSeconds")
+func messageDate(m) = dates.preciseDate(m.date)
 func messageHeader(m) = messageAuthor(m) + (m.date == nil ? "" : ", [" + messageDate(m) + "]")
 func replyAuthor(r) = r.quote ? r.author : r.forwardAuthor ?? r.author
 func replyTitle(r) = r.quote ? l10n("Chat.ReplyQuotePanelTitle", replyAuthor(r)) : l10n("Chat.ReplyMessagePanelTitle", replyAuthor(r))

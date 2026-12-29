@@ -214,7 +214,7 @@ fn tiff(entries: Vec<Entry>, cells: &[Vec<u8>], pages: usize) -> Vec<u8> {
         for Entry(tag, kind, values) in &entries {
             directory.extend(tag.to_le_bytes());
             directory.extend(kind.to_le_bytes());
-            directory.extend((values.len() as u32).to_le_bytes());
+            directory.extend((values.len() as u32 * if *kind == 7 { 4 } else { 1 }).to_le_bytes());
             let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
             if bytes.len() > 4 && page == 0 {
                 directory.extend((file.len() as u32).to_le_bytes());
@@ -390,4 +390,85 @@ fn clear_rows_still_count_in_a_vertical_average() {
     let pixels = picture.premultiplied_bgra(size, false, &Fake::new(0..0)).unwrap();
     assert_eq!(&pixels[..128], &[0; 128]);
     assert_eq!(&pixels[128..], &[127; 128]);
+}
+
+fn adobe_rgb(intent: [u8; 4]) -> Vec<u8> {
+    let lights = [[0x9c18, 0x4fa5, 0x04fc], [0x348d, 0xa02c, 0x0f95], [0x2631, 0x102f, 0xbe9c]];
+    let tags = [(b"rXYZ", 204, 20), (b"gXYZ", 224, 20), (b"bXYZ", 244, 20)];
+    let curves = [b"rTRC", b"gTRC", b"bTRC"].map(|name| (name, 264, 14));
+    let mut profile = Vec::new();
+    for word in [[0, 0, 1, 24], [0; 4], [2, 16, 0, 0], *b"mntr", *b"RGB ", *b"XYZ "] {
+        profile.extend(word);
+    }
+    profile.extend([[0; 4], [0; 4], [0; 4], *b"acsp"].concat());
+    profile.extend([0; 24]);
+    profile.extend([intent, [0, 0, 0xf6, 0xd6], [0, 1, 0, 0], [0, 0, 0xd3, 0x2d]].concat());
+    profile.resize(128, 0);
+    profile.extend(6u32.to_be_bytes());
+    for (name, start, length) in tags.into_iter().chain(curves) {
+        profile.extend(name);
+        profile.extend([start, length].into_iter().flat_map(u32::to_be_bytes));
+    }
+    for light in lights {
+        profile.extend(b"XYZ \0\0\0\0");
+        profile.extend(light.into_iter().flat_map(u32::to_be_bytes));
+    }
+    profile.extend(b"curv\0\0\0\0\0\0\0\x01\x02\x33\0\0");
+    profile
+}
+
+#[test]
+fn a_profile_of_an_older_photoshop_keeps_its_colors() {
+    let color = [200, 100, 50];
+    let size = Size { width: 1, height: 1 };
+    let host = Fake::new(0..0);
+    for intent in [[0; 4], [0, 0, 0, 1], [1, 0, 0, 0]] {
+        let profile = adobe_rgb(intent);
+        let words = profile.as_chunks().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+        let entries = [(256, 1), (257, 1), (258, 8), (262, 2), (277, 3)];
+        let mut entries: Vec<Entry> = entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into();
+        entries.push(Entry(34675, 7, words));
+        let file = tiff(entries, &[color.to_vec()], 1);
+        let pixels = TiffPicture::new(&file, 0).unwrap().premultiplied_bgra(size, false, &host);
+        assert_eq!(pixels.as_deref(), Some(&[42, 100, 227, 255][..]), "TIFF, {intent:?}");
+
+        let mut file = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x01\0\0\0\x01\0\x08\0\x03\0\0\0\0".to_vec();
+        file.extend((profile.len() as u32 + 12).to_be_bytes());
+        file.extend(b"8BIM\x04\x0f\0\0");
+        file.extend((profile.len() as u32).to_be_bytes());
+        file.extend(profile);
+        file.extend([0; 6]);
+        file.extend(color);
+        let pixels = PhotoshopPicture::new(&file).unwrap().premultiplied_bgra(size, false, &host);
+        assert_eq!(pixels.as_deref(), Some(&[42, 100, 227, 255][..]), "PSD, {intent:?}");
+    }
+}
+
+fn bitmap(info: u32, compression: u32, space: u32, alpha: u32) -> Option<(Vec<u8>, bool)> {
+    let masks = if compression == 3 { [0xff_0000, 0xff00, 0xff, alpha] } else { [0; 4] };
+    let words = [info, 1, 1, 32 << 16 | 1, compression, 4, 0, 0, 0, 0].into_iter().chain(masks).chain([space]);
+    let mut file = b"BM".to_vec();
+    file.extend([18 + info, 0, 14 + info].into_iter().flat_map(u32::to_le_bytes));
+    file.extend(words.chain([0; 16]).take(info as usize / 4).flat_map(u32::to_le_bytes));
+    file.extend([20, 40, 200, 128]);
+    WindowsBitmap::new(&file)?.premultiplied_bgra(Size { width: 1, height: 1 }, &Fake::new(0..0))
+}
+
+#[test]
+fn bitmaps_with_a_device_color_space_or_a_photoshop_header_open() {
+    let opaque = Some((vec![20, 40, 200, 255], true));
+    let clear = Some((vec![10, 20, 100, 128], false));
+    for info in [108, 124] {
+        for space in [0, 1, 0x7352_4742, 0x5769_6e20] {
+            assert_eq!(bitmap(info, 3, space, 0xff00_0000), clear, "{info}, {space:x}");
+            assert_eq!(bitmap(info, 3, space, 0), opaque, "{info}, {space:x}");
+        }
+        assert_eq!(bitmap(info, 3, 2, 0), None);
+    }
+    for info in [52, 56] {
+        assert_eq!(bitmap(info, 3, 0, 0), opaque);
+        assert_eq!(bitmap(info, 0, 0, 0), clear);
+    }
+    assert_eq!(bitmap(56, 3, 0, 0xff00_0000), clear);
+    assert_eq!(bitmap(40, 0, 0, 0), opaque);
 }

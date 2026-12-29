@@ -87,6 +87,16 @@ test "audio browse and search distinguish empty lists from pending results" {
     expect(element("empty").exists && !element("select_from_files").exists)
 }
 
+test "no music and a search without a match say so in words" {
+    set(query: "", browse: ["saved": [], "shared": [], "savedLoading": false])
+    expect(element("empty_label").text == "No music files here yet")
+    set(query: "Sample", results: ["query": "Old", "tracks": []])
+    expect(!element("empty_label").exists)
+    set(results: ["query": "Sample", "tracks": []])
+    expect(element("empty_label").visible && element("empty_label").text != "")
+    expect(!headed || contains(element("empty_label").text, "Sample"))
+}
+
 test "only saved music and matching chats collapse after ten tracks" {
     expect(!collapsedMusic("saved", 10) && collapsedMusic("saved", 11))
     expect(!collapsedMusic("shared", 11) && !collapsedMusic("global", 11))
@@ -135,7 +145,7 @@ test "escape clears the music search before the window closes" {
     expectCall("ui.pass", count: 1)
 }
 
-test "Down and Return send a found track from the search field" {
+test "Down and Return send a found track or add it to the music draft" {
     set(showSearch: true, query: "velvet", results: ["query": "velvet", "tracks": [["id": "one", "resource": "r1", "title": "One"], ["id": "two", "resource": "r2", "title": "Two"]]])
     focus("search")
     expect(count(foundTracks()) == 2)
@@ -143,7 +153,8 @@ test "Down and Return send a found track from the search field" {
     expect(mark.id == "one")
     handle("key", args: ["down", [], false])
     handle("key", args: ["return", [], false])
-    expectCall("ui.publish", args: [["tracks": ["two"]]], count: 1)
+    expectCall("ui.publish", args: [["tracks": ["two"]]], count: headed ? 1 : 0)
+    expect(headed || (picks == ["two"] && hasDraft()))
 }
 
 test "a typed caption counts as unsaved until it is cleared" {
@@ -152,4 +163,37 @@ test "a typed caption counts as unsaved until it is cleared" {
     expect(hasDraft())
     set(comment: "")
     expect(!hasDraft())
+}
+
+test "the chosen tracks alone count as a draft until the last one is unchecked" {
+    scenario("browse")
+    handle("toggleMusic", args: ["saved_0_1_1"])
+    handle("toggleMusic", args: ["saved_0_2_1"])
+    expect(hasDraft())
+    handle("toggleMusic", args: ["saved_0_1_1"])
+    expect(hasDraft())
+    handle("toggleMusic", args: ["saved_0_2_1"])
+    expect(!hasDraft())
+}
+
+test "declining to discard keeps both tracks and caption" {
+    scenario("keepMusic")
+    set(picks: ["two", "one"], comment: "Notes")
+    handle("dismiss", args: [nil])
+    handle("filesSelected", args: [["song.mp3"]])
+    expectCall("ui.confirm", count: 2)
+    expectCall("ui.focus", args: ["caption"], count: 2)
+    expectCall("ui.done", count: 0)
+    expect(picks == ["two", "one"] && comment == "Notes")
+}
+
+test "confirmed discard returns the new files, an empty picker closes directly" {
+    scenario("discardMusic")
+    set(picks: ["one"])
+    handle("filesSelected", args: [["song.mp3"]])
+    expectCall("ui.done", args: [["paths": ["song.mp3"]]], count: 1)
+    set(picks: [])
+    handle("dismiss", args: [nil])
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", args: [nil], count: 1)
 }

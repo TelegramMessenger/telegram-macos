@@ -4,6 +4,10 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 
+public enum HiddenChatsError: Error {
+    case notStored
+}
+
 public final class HiddenChatsContext {
     private static let lock = NSLock()
     private static var contexts: [AccountRecordId: HiddenChatsContext] = [:]
@@ -341,16 +345,6 @@ public final class HiddenChatsContext {
     }
 
     public func endMainSession(peerId: EnginePeer.Id, floor: Int32, now: Int32) {
-        guard !self.isPrivate else {
-            _ = self.openMainSessions.modify { sessions in
-                var sessions = sessions
-                if sessions[peerId]?.start == floor {
-                    sessions[peerId] = nil
-                }
-                return sessions
-            }
-            return
-        }
         var wasOpen = false
         _ = self.openMainSessions.modify { sessions in
             var sessions = sessions
@@ -361,7 +355,7 @@ public final class HiddenChatsContext {
             return sessions
         }
         let wasStored = self.mainSessionsValue.with { $0[peerId]?.contains(where: { $0.start == floor }) ?? false }
-        guard wasOpen || wasStored else {
+        guard !self.isPrivate, wasOpen || wasStored else {
             return
         }
         let end = self.clampedMainSessionEnd(floor: floor, end: now + HiddenChatsContext.mainSessionGrace)
@@ -486,42 +480,37 @@ public final class HiddenChatsContext {
         return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.removing(Array(current.peerIds)) })
     }
 
-    public func hide(_ peerIds: [EnginePeer.Id]) -> Signal<Never, NoError> {
-        guard !peerIds.isEmpty, let updated = self.updatePrivate({ $0.union(peerIds) }) else {
-            return .complete()
-        }
-        self.privatePromise.set(updated)
-        HiddenChatsEntry.shared.refreshSlotFiles()
-        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.adding(peerIds) })
+    public func hide(_ peerIds: [EnginePeer.Id]) -> Signal<Never, HiddenChatsError> {
+        return self.updatePrivate({ $0.union(peerIds) }, settings: { $0.adding(peerIds) })
     }
 
-    public func unhide(_ peerIds: [EnginePeer.Id]) -> Signal<Never, NoError> {
-        guard !peerIds.isEmpty, let updated = self.updatePrivate({ $0.subtracting(peerIds) }) else {
-            return .complete()
-        }
-        self.privatePromise.set(updated)
-        HiddenChatsEntry.shared.refreshSlotFiles()
-        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.removing(peerIds) })
+    public func unhide(_ peerIds: [EnginePeer.Id]) -> Signal<Never, HiddenChatsError> {
+        return self.updatePrivate({ $0.subtracting(peerIds) }, settings: { $0.removing(peerIds) })
     }
 
-    private func updatePrivate(_ f: (Set<EnginePeer.Id>) -> Set<EnginePeer.Id>) -> PrivateState? {
-        var result: PrivateState?
+    private func updatePrivate(_ f: (Set<EnginePeer.Id>) -> Set<EnginePeer.Id>, settings: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, HiddenChatsError> {
+        guard self.isPrivate else {
+            return .complete()
+        }
+        var stored: PrivateState?
         _ = self.privateValue.modify { current in
             guard var current = current else {
                 return nil
             }
             let updated = f(current.peerIds)
-            do {
-                try current.slot.writePaddedSealedFile(HiddenChatsContext.encode(updated), name: self.chatsFileName, label: HiddenChatsContext.chatsLabel)
-            } catch {
-                result = nil
+            guard (try? current.slot.writePaddedSealedFile(HiddenChatsContext.encode(updated), name: self.chatsFileName, label: HiddenChatsContext.chatsLabel)) != nil else {
                 return current
             }
             current.peerIds = updated
-            result = PrivateState(peerIds: updated, addHintDismissed: current.addHintDismissed)
+            stored = PrivateState(peerIds: updated, addHintDismissed: current.addHintDismissed)
             return current
         }
-        return result
+        guard let stored = stored else {
+            return .fail(.notStored)
+        }
+        self.privatePromise.set(stored)
+        HiddenChatsEntry.shared.refreshSlotFiles()
+        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, settings) |> castError(HiddenChatsError.self)
     }
 
     private static func encode(_ peerIds: Set<EnginePeer.Id>) -> Data {

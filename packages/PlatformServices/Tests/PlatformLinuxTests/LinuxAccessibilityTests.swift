@@ -5,32 +5,10 @@ import PlatformTestSupport
 import XCTest
 
 final class LinuxAccessibilityTests: XCTestCase {
-    private final class Source: StandInAccessibilitySource<LinuxAccessibilityState>, LinuxAccessibilitySource {
-        override init(_ state: LinuxAccessibilityState = LinuxAccessibilityState()) { super.init(state) }
-        func currentState() -> LinuxAccessibilityState { read() }
-        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
-    }
+    private typealias Source = StandInAccessibility
+    private typealias Node = Source.Node
 
-    private final class Node: PlatformAccessibilityNode {
-        let label: String?
-        let role: PlatformAccessibilityRole
-        let value: Any?
-        let isElement: Bool
-        let screenFrame: CGRect
-        let parent: Any? = nil
-        var makeChildren: () -> [Any]
-        var children: [Any]? { makeChildren() }
-
-        init(_ label: String?, _ role: PlatformAccessibilityRole = .group, value: Any? = nil, isElement: Bool = true,
-             screenFrame: CGRect = .zero, children: @escaping () -> [Any] = { [] }) {
-            self.label = label
-            self.role = role
-            self.value = value
-            self.isElement = isElement
-            self.screenFrame = screenFrame
-            makeChildren = children
-        }
-    }
+    private let labels = Source.labels
 
     func testReadsChangesMadeWhileInstallingSourceObserver() {
         let source = Source()
@@ -133,10 +111,6 @@ final class LinuxAccessibilityTests: XCTestCase {
         let accessibility = LinuxAccessibility(source: Source(), deliver: { $0() })
         XCTAssertEqual(accessibility.readingOrder(["a", "b"], header: nil) as? [String], ["a", "b"])
         XCTAssertEqual(accessibility.readingOrder(["a", "b"], header: (items: ["h"], frame: .zero)) as? [String], ["h", "a", "b"])
-    }
-
-    private func labels(_ elements: [Any]) -> [String] {
-        elements.map { ($0 as? Node)?.label ?? "?" }
     }
 
     func testReadingOrderFollowsTheScreenInBothDirections() {

@@ -146,6 +146,30 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         XCTAssertNil(ChatLoomDrawnWebpage.stickerFile(argument: "gsticker.t1~2", host: host))
         XCTAssertNil(ChatLoomDrawnWebpage.stickerFile(argument: "tile.t1~0", host: host))
     }
+
+    func testTopLeadingCutoutDecorationsDatesAndSingleLineReply() throws {
+        let reply = TelegramTextLayout(NSAttributedString.initialize(string: "مرحبا", color: .black, font: .normal(.text)), width: 180, lineLimit: 1, cutouts: .init(topLeading: CGSize(width: 36, height: 18)))
+        let replyX = try XCTUnwrap(reply.glyphOrigins().first?.x)
+        XCTAssertTrue(replyX >= 36 && replyX + reply.lines[0].frame.width <= reply.size.width)
+        XCTAssertEqual(reply.glyphOrigins(drawingSize: reply.size), reply.glyphOrigins())
+        XCTAssertEqual(ChatLoomPreparedText(reply).hostLayout()?.size, reply.size)
+        let latinReply = TelegramTextLayout(NSAttributedString.initialize(string: "Hello", color: .black, font: .normal(.text)), width: 180, lineLimit: 1, cutouts: .init(topLeading: CGSize(width: 36, height: 18)))
+        XCTAssertEqual(latinReply.size, latinReply.shape.size)
+        let rtl = NSMutableAttributedString(attributedString: .initialize(string: "مثال\nنص قصير عن الجهاز وعيناته في المعاينة.", color: .black, font: .normal(.text)))
+        let first = NSRange(location: 0, length: 4)
+        rtl.addAttribute(TextInputAttributes.embedded, value: NSObject(), range: NSRange(location: 3, length: 1))
+        rtl.addAttribute(TextInputAttributes.spoiler, value: true, range: first)
+        rtl.add(link: "https://example.org", for: first)
+        let rtlLayout = TelegramTextLayout(rtl, width: 250, cutouts: .init(topLeading: CGSize(width: 70, height: 64))).selectable(strokeLinks: true)
+        let prepared = ChatLoomPreparedText(rtlLayout), host = try XCTUnwrap(prepared.hostLayout())
+        XCTAssertLessThanOrEqual(try XCTUnwrap(rtlLayout.embeddedItems.first?.rect.maxX), rtlLayout.size.width)
+        XCTAssertTrue((try XCTUnwrap(host.spoilers.first?.rect.maxX)) <= rtlLayout.size.width && prepared.spoilerRects().first?.rect == host.spoilers.first?.rect)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(host.backgroundFills.first?.rect.maxX), rtlLayout.size.width)
+        let date = NSMutableAttributedString(attributedString: .initialize(string: "Meet noon\nSecond line below cutout", color: .black, font: .normal(.text)))
+        date.addAttribute(TextInputAttributes.formattedDate, value: TextViewFormattedDateData(text: "noon", date: 1000), range: NSRange(location: 0, length: 9))
+        let dateLayout = TelegramTextLayout(date, width: 250, cutouts: .init(topLeading: CGSize(width: 70, height: 64)))
+        XCTAssertTrue(dateLayout.formattedDate(at: CGPoint(x: 78, y: 4)) != nil && dateLayout.formattedDate(at: CGPoint(x: 5, y: 4)) == nil)
+    }
 }
 
 extension ChatHistoryMediaModeTests {
@@ -205,6 +229,9 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(prepared, isRunning ? 2 : 0, "\(label): another second")
                 pass(2.2)
                 XCTAssertEqual(prepared > 2, isRunning, "\(label): time goes on without a report")
+                var measured = 0; _ = store.playerBadge(source, runs: false) { _ in measured += 1; return nil }
+                for step in 1 ... 60 { report(20 + Double(step)) }
+                XCTAssertEqual(measured, 1, "\(label): reports that wait for the row's turn measure no badge")
                 owner.end(lifetime)
             }
         }
@@ -215,9 +242,9 @@ extension ChatHistoryMediaModeTests {
             let wasRTL = LoomView.interfaceRightToLeft
             defer { LoomView.setInterfaceRightToLeft(wasRTL) }
             let pres = WPLayoutPresentation(text: theme.colors.text, activity: .init(main: theme.colors.accent), link: theme.colors.link, selectText: theme.colors.selectText, renderType: .bubble, pattern: nil)
-            func page(_ site: String, _ title: String, _ body: String, large: Bool = false) -> WPArticleLayout {
+            func page(_ site: String, _ title: String, _ body: String, large: Bool = false, parent: Message? = nil) -> WPArticleLayout {
                 let c = TelegramMediaWebpageLoadedContent(url: "https://example.org", displayUrl: "example.org", hash: 0, type: large ? "photo" : "article", websiteName: site, title: title, text: body, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: large, imageIsVideoCover: false, image: localTestPhoto(77), file: nil, story: nil, attributes: [], instantPage: nil)
-                let wp = WPArticleLayout(with: c, context: context, chatInteraction: interaction, parent: cardMessage(chat: peer, media: []), fontSize: 13, presentation: pres, approximateSynchronousValue: true, downloadSettings: .defaultSettings, autoplayMedia: .defaultSettings, theme: theme, mayCopyText: true)
+                let wp = WPArticleLayout(with: c, context: context, chatInteraction: interaction, parent: parent ?? cardMessage(chat: peer, media: []), fontSize: 13, presentation: pres, approximateSynchronousValue: true, downloadSettings: .defaultSettings, autoplayMedia: .defaultSettings, theme: theme, mayCopyText: true)
                 wp.measure(width: 314)
                 return wp
             }
@@ -231,6 +258,15 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertTrue(zip(text.lines, text.glyphOrigins()).filter { $0.0.frame.minY <= cutout.height }.allSatisfy { rtl ? textX + $0.1.x >= imgX + size.width && textX + $0.1.x + $0.0.frame.width <= wp.size.width : textX + $0.1.x >= 0 && textX + $0.1.x + $0.0.frame.width <= imgX })
             }
             XCTAssertEqual(ChatLoomDrawnWebpage.imageOrigin(page("Example", "Big", "Caption", large: true), size: CGSize(width: 240, height: 180)).x, 0)
+            let ad = AdMessageAttribute(opaqueId: Data([7]), messageType: .sponsored, url: "https://t.me/telegram", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)
+            let adMsg = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Local, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "Ad", attributes: [ad], media: [], peers: SimpleDictionary([peer.id: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let adLayout = page("Example", "Sponsor", "Short ad text.", parent: adMsg)
+            var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 314, height: 100)), content: CGRect(x: 0, y: 0, width: 314, height: 100), stamp: .zero, time: nil, state: nil, read: nil, fillMode: "none", families: [])
+            XCTAssertTrue(ChatLoomDrawnWebpageMedia.addWhatThis(adLayout, container: adLayout.contentRect, textOrigin: .zero, to: &chrome))
+            XCTAssertEqual(try XCTUnwrap(chrome.extras.anchors.first { $0.id == "webpage:whatThis" }?.frame.minX), try adLayout.contentRect.minX + XCTUnwrap(adLayout.textLayout?.lines.first?.frame.width) + 5)
+            LoomView.setInterfaceRightToLeft(false)
+            adLayout.measureText(width: adLayout.contentRect.width, cutout: adLayout.textCutout)
+            XCTAssertEqual(adLayout.textLayout?.cutouts.topTrailing, adLayout.textCutout)
         }
     }
 }

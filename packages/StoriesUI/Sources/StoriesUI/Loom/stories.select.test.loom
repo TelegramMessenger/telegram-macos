@@ -1,3 +1,18 @@
+test "undoing picks follows later album additions and removals" {
+    tap("s1")
+    tap("s1")
+    tap("s2")
+    tap("s2")
+    expect(!hasDraft())
+    set(data: [...data, "albumIds": ["s1"], "albumTotal": 1])
+    handle("change", args: ["data"])
+    expect(isSelected("s1") && !isSelected("s2"))
+    expect(!hasDraft() && selectedCount() == 1)
+    tap("s4")
+    handle("primary")
+    expectCall("stories.selectAlbumItems", args: [["s4"], []], count: 1)
+}
+
 test "view counts read as Telegram counters" {
     expect(viewsText(nil) == "")
     expect(viewsText(0) == "0")

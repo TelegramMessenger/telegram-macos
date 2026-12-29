@@ -15,9 +15,9 @@ test "active Premium prizes include a second line, sponsor country join, and sel
 test "active Stars prize chooses the sticker threshold and one country has no delimiter" {
     handle("present", args: [["quantity": 2, "stars": 1000, "countries": ["Canada"]]])
     expect(state("plan").sticker == "premium_gift_3")
-    expect(state("plan").badge == "1000")
+    expect(state("plan").badge == formatNumber(1000))
     expect(!state("plan").premium)
-    expect(state("plan").prize == "**1000** Stars will be distributed\namong **2** winners.")
+    expect(state("plan").prize == "**" + formatNumber(1000) + "** Stars will be distributed\namong **2** winners.")
     expect(state("plan").country == "from Canada")
     expect(state("plan").participants == "All subscribers of this channel:")
     handle("present", args: [["quantity": 2, "stars": 1001, "countries": ["Canada", "Brazil"]]])
@@ -36,8 +36,8 @@ test "results preserve the Giveaway link and distinguish Premium and Stars winne
     expect(state("plan").winner == "All winners received gift links in private messages.")
     expect(state("plan").participants == nil)
     handle("present", args: [["results": true, "quantity": 2, "stars": 2300]])
-    expect(state("plan").badge == "2300")
-    expect(state("plan").winner == "All winners received a total of **2300** Stars.")
+    expect(state("plan").badge == formatNumber(2300))
+    expect(state("plan").winner == "All winners received a total of **" + formatNumber(2300) + "** Stars.")
 }
 
 test "gift code, unclaimed giveaway, and Stars prize retain their distinct actions" {
@@ -91,4 +91,13 @@ test "gift card placement keeps its artwork, title, and outlined action anchored
     expect(state("measurement").info == [13, 127, 175, 42])
     expect(state("measurement").action == [45, 179, 110, 27])
     expect(state("measurement").title == [55, 184, 90, 17])
+}
+
+test "the Stars and winners of a giveaway have a separator from a thousand on" {
+    handle("present", args: [["quantity": 1500, "stars": 25000, "description": "Mugs", "countries": []]])
+    expect(state("plan").badge == formatNumber(25000) && count(state("plan").badge) > 5)
+    expect(contains(state("plan").prize, formatNumber(25000)) && contains(state("plan").prize, formatNumber(1500)))
+    expect(state("plan").description == "**" + formatNumber(1500) + "** Mugs")
+    handle("present", args: [["results": true, "quantity": 1500, "months": 12]])
+    expect(state("plan").badge == "X" + formatNumber(1500) && contains(state("plan").prize, formatNumber(1500)))
 }

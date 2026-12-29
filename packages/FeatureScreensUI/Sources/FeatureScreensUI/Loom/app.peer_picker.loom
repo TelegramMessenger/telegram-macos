@@ -51,6 +51,8 @@ func isSingle() = initData.limit == 1
 func searchAnswered() = (list.facts.request ?? list.query ?? "") == usernames.searched(query)
 func isSelected(peerId) = selectedMap[peerId] == true
 func selectedIds() = map(selected, s => s.peerId)
+func picksChanged() = initialized && !isSingle() && !confirming && picksDiffer(selected, initialSelected(initData.selected, initialPeers))
+state unsaved = false from ui.unsaved(picksChanged())
 func tokenItems() = pickerTokens(selected)
 func purposeTitle(p) = p == "groupCall.conference" ? "VoiceChat.Invite.Conference.Title"
     : p == "groupCall.channel" ? "VoiceChat.Invite.Channels.Title"

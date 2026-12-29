@@ -16,7 +16,8 @@ final class LocalizedStringTable {
         }
 
         @inline(__always)
-        mutating func set(_ value: String, forKey key: String, suffix: String = "") {
+        mutating func set(_ value: String?, forKey key: String, suffix: String = "") {
+            guard let value else { return }
             if (suffix.isEmpty || isASCII(suffix)) && isASCII(key) {
                 keyBytes.append(contentsOf: key.utf8)
                 if !suffix.isEmpty {

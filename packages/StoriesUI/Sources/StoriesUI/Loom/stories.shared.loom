@@ -8,7 +8,7 @@ export func storyMenuItem(title, id, icon) = storyMenuFlagged(title, id, icon, f
 export func storyMenuSep() = ["separator": true]
 
 export func storyDurationText(seconds) = seconds == nil ? "" : timer.clock(seconds)
-export func spokenStoryDuration(seconds) = seconds == nil || seconds < 1 ? nil : formatDuration(floor(seconds), "full")
+export func spokenStoryDuration(seconds) = seconds == nil || seconds < 1 ? nil : timer.spelled(seconds)
 export func storySpokenValue(seconds, views) = spokenValue(["seenCount": views], spokenStoryDuration(seconds))
 export func storyTilePrivacyIcon(audience) = audience == "closeFriends" ? "theme:Icon_PeerStory_CloseFriends:white"
     : audience == "contacts" ? "theme:Icon_PeerStory_Contacts:white"

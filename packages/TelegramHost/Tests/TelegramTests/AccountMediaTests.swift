@@ -116,7 +116,7 @@ final class AccountMediaTests: XCTestCase {
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
     private static let oldFrames = "old-" + UUID().uuidString, newFrames = "new-" + UUID().uuidString
     private static var framesBeforeTheStart = 0
-    static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
+    static let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
     static var account: Account!, shared: StartShared!
     private static var usual: PlatformServicing!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
@@ -196,11 +196,11 @@ final class AccountMediaTests: XCTestCase {
     }
 
     static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                           mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
-    static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[MessageId?], NoError> {
+    static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[EngineMessage.Id?], NoError> {
         enqueueMessages(account: account, peerId: friend, messages: [.message(text: name, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file(name, resource, type)), threadId: nil, replyToMessageId: nil, replyToStoryId: nil,
                                                                               localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
@@ -269,9 +269,9 @@ final class AccountMediaTests: XCTestCase {
     func testAFolderThatHeldOtherFilesIsNeverErased() { XCTAssertFalse(StartFolder.isOwn(Self.root)) }
 
     func testAFixedFirstRunNeverSetsTheLineHeightOfALargerText() throws {
-        let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
+        let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
         let preview = WPLayout.previewSpans(site: "Site", title: "Title", separatesBody: false, body: nil, entities: [], parent: parent, context: context, chatInteraction: chat, fontSize: 18, presentation: WPLayoutPresentation(text: look.text, activity: .init(main: look.link), link: look.link, selectText: look.selectText, renderType: .bubble, pattern: nil), parsing: nil, dotInMention: false)
-        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)]), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
+        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(EngineMessage(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)])), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
     }
 
     func testEveryChatOfTheSampleTakesAMessage() throws {
@@ -282,9 +282,9 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheMessageGroupOfTheSampleHasEveryKindOfMessage() throws {
-        let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7_770_300))
+        let group = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(7_770_300))
         let lab = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction in
-            (1 ... 22).compactMap { transaction.getMessage(MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: $0)) }
+            (1 ... 22).compactMap { transaction.getMessage(EngineMessage.Id(peerId: group, namespace: Namespaces.Message.Cloud, id: $0)) }
         }).value)
         XCTAssertEqual(lab.count, 21)
         let marked = lab.flatMap { message in (message.textEntitiesAttribute?.entities ?? []).map { (message.text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) } }
@@ -905,7 +905,7 @@ final class AccountMediaTests: XCTestCase {
         box.storeResourceData(small.id, data: icns("is32", side: 16), synchronous: true)
         box.storeResourceData(large.id, data: icns("il32", side: 32), synchronous: true)
         let peer = try XCTUnwrap(Self.outcome(Self.account.postbox.loadedPeerWithId(Self.friend)).value)
-        let reference = MessageReference(peer: peer, author: nil, id: MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, incoming: false, secret: false, threadId: nil)
+        let reference = MessageReference(peer: peer, author: nil, id: EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, incoming: false, secret: false, threadId: nil)
         let encoder = PostboxEncoder(), key = ValueBoxKey(length: 1)
         encoder.encodeObjectArray([("Small.icns", small), ("Large.icns", large)].map { StoredIcon(Self.file($0, $1, "image/icns"), reference) }, forKey: "i")
         key.setInt8(0, value: 0)
@@ -963,7 +963,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testTheSampleAccountOpensItsArchiveAndHiddenChats() {
         let hidden = HiddenChatsVisibility(hiddenPeerIds: [Self.friend], privatePeerIds: [Self.friend])
-        let lists: [(PeerGroupId, ChatListFilter?, [PeerId])] = [(.root, hidden.privateFolder, [Self.friend]), (Namespaces.PeerGroup.archive, nil, [])]
+        let lists: [(PeerGroupId, ChatListFilter?, [EnginePeer.Id])] = [(.root, hidden.privateFolder, [Self.friend]), (Namespaces.PeerGroup.archive, nil, [])]
         for (group, folder, peerIds) in lists {
             let view = chatListViewForLocation(chatListLocation: .chatList(groupId: group), location: .Initial(50, nil), filter: folder, account: Self.account)
             let shown = Self.outcome(view |> filter { !$0.list.isLoading }, 10).value
@@ -1006,22 +1006,20 @@ final class AccountMediaTests: XCTestCase {
         }
         XCTAssertNil(VideoRecorderModal.current)
 
-        let first = VideoRecorderModal.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
+        let first = VideoRecorderModal.present(context, state, { _, _ in }, { resets += 1 })
         XCTAssertNotNil(first)
         XCTAssertTrue(VideoRecorderModal.current === first)
         XCTAssertTrue(values["recording"] as? ChatRecordingVideoState === state)
-        XCTAssertNotNil(values["send"])
-        XCTAssertNotNil(values["sendRecorded"])
+        XCTAssertNotNil(values["submit"])
 
         finish?("stopped")
         XCTAssertEqual(resets, 0)
         finish?("cancelled")
         XCTAssertEqual(resets, 1)
 
-        let second = VideoRecorderModal.present(context, state, { _ in }, nil, {})
+        let second = VideoRecorderModal.present(context, state, { _, _ in }, {})
         XCTAssertTrue(VideoRecorderModal.current === second)
         XCTAssertFalse(first === second)
-        XCTAssertNil(values["sendRecorded"])
     }
 
     func testAPublicShareInTheStatisticsOpensItsPostOrItsStory() throws {
@@ -1033,7 +1031,7 @@ final class AccountMediaTests: XCTestCase {
         }
         let context = showAccount(libraries), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), context.window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
-        var posts: [MessageId?] = [], stories: [StoryId] = []
+        var posts: [EngineMessage.Id?] = [], stories: [StoryId] = []
         ChatUIHooks.showSingleStory = { _, story, _, _, _ in stories.append(story) }
         AppActions.register(.chatPush) { posts.append($1.0.focus?.messageId) }
         defer {
@@ -1044,10 +1042,10 @@ final class AccountMediaTests: XCTestCase {
         _ = page.view
 
         page.handle("open", [.string(post)])
-        XCTAssertEqual(posts, [MessageId(peerId: PeerId(7), namespace: 0, id: 5)])
+        XCTAssertEqual(posts, [EngineMessage.Id(peerId: EnginePeer.Id(7), namespace: 0, id: 5)])
         XCTAssertTrue(stories.isEmpty)
         page.handle("open", [.string(story)])
-        XCTAssertEqual(stories, [StoryId(peerId: PeerId(7), id: 9)])
+        XCTAssertEqual(stories, [StoryId(peerId: EnginePeer.Id(7), id: 9)])
         XCTAssertEqual(posts.count, 1)
 
         let call = LoomCall(origin: page.loomView, send: { _, _ in })
@@ -1097,8 +1095,8 @@ final class AccountMediaTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window })
         let resource = LocalFileMediaResource(fileId: .random(in: 1 ... .max), size: 64)
         let size = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 8, height: 8), resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [size], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let message = Self.outcome(Self.account.postbox.transaction { $0.getMessage(MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [size], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let message = Self.outcome(Self.account.postbox.transaction { $0.getMessage(EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil
         let photo = try ChatPhotoSaveAction.Item(message: XCTUnwrap(message), image: image, representation: size)
         let usual = box.fetchResource
         defer { box.fetchResource = usual }
@@ -1165,7 +1163,7 @@ final class AccountMediaTests: XCTestCase {
         StartChat.install(StartChatWindows.make())
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
-        let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
+        let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
         box.storeResourceData(file.resource.id, data: model, synchronous: true)
         let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [.Incoming], tags: [.file], globalTags: [], localTags: [], forwardInfo: nil,
                                    authorId: Self.friend, text: "", attributes: [], media: [file])
@@ -1278,7 +1276,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func photoMessage() throws -> Message {
-        let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)
+        let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)
         return try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(id) }).value ?? nil)
     }
 
@@ -1350,8 +1348,8 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertFalse(account.canDispatch(message.withUpdatedFlags([.Incoming, .CopyProtected])))
         XCTAssertFalse(account.canDispatch(message.withUpdatedPeers(SimpleDictionary([Self.friend: group]))))
         XCTAssertFalse(account.canDispatch(message.withUpdatedAttributes([AutoremoveTimeoutMessageAttribute(timeout: 5, countdownBeginTime: nil)])))
-        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: MessageId(peerId: Self.friend, namespace: Namespaces.Message.Local, id: 1))))
-        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: MessageId(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1))))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Local, id: 1))))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1))))
     }
 
     func testAPluginGetsThePhotoOfAMessageOnlyWhileItIsNotProtected() throws {
@@ -1499,7 +1497,7 @@ final class AccountMediaTests: XCTestCase {
         return try XCTUnwrap(Self.outcome(cards |> mapToSignal { card -> Signal<ChatListCrashReportCard, NoError> in card.map { .single($0) } ?? .complete() }).value)
     }
 
-    private func nameTheCrashBot(_ peer: PeerId?) throws {
+    private func nameTheCrashBot(_ peer: EnginePeer.Id?) throws {
         let entry = try XCTUnwrap(CodableEntry(CachedResolvedByNamePeer(peerId: peer, timestamp: Int32(Date().timeIntervalSince1970))))
         _ = Self.outcome(Self.account.postbox.transaction {
             $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: crashReportsBotUsername)), entry: entry)

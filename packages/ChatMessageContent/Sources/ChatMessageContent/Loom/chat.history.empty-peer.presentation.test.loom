@@ -128,3 +128,9 @@ test "the measured text width follows the card's picture and the chat's width" {
     handle("measureWidth", args: [["width": 280, "art": false, "stand": 280, "margin": 80, "maximum": 250]])
     expect(output == 200)
 }
+
+test "bold marks of a translation are not shown in the price of a message and the name stays whole" {
+    scenario("marked")
+    handle("initial", args: [["mode": "history", "peer": "A ** B", "stars": 5]])
+    expect(output.parts == [["text": "Every message to A ** B costs 5 Stars ⭐️.", "style": "medium"]] && output.compact)
+}

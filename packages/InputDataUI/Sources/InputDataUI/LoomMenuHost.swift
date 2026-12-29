@@ -50,6 +50,7 @@ public final class LoomMenuHost: ContextMenuSource {
         public var trailingAnchor: CGPoint?
         public weak var glassSource: LoomView?
         public var glassAnchor: String?
+        public var glassFrame: CGRect?
         public var images: LoomImageSource?
         public var topWindow: PlatformWindow?, sideWindow: PlatformWindow?
         public var onShow: (() -> Void)?, onClose: (() -> Void)?
@@ -99,13 +100,9 @@ public final class LoomMenuHost: ContextMenuSource {
         }
     }
 
-    public static func rows(_ id: String, bundle: Bundle, data: Value, handler: String = "menu") -> Value {
-        evaluate(id, bundle: bundle, handler: handler, arguments: [data], slot: "items") ?? .list([])
-    }
+    public static func rows(_ id: String, bundle: Bundle, data: Value, handler: String = "menu") -> Value { evaluate(id, bundle: bundle, handler: handler, arguments: [data], slot: "items") ?? .list([]) }
 
-    public static func evaluate(_ id: String, bundle: Bundle, handler: String, arguments: [Value], slot: String = "result") -> Value? {
-        runtime(id, bundle: bundle)?.run(handler, arguments, reading: slot)
-    }
+    public static func evaluate(_ id: String, bundle: Bundle, handler: String, arguments: [Value], slot: String = "result") -> Value? { runtime(id, bundle: bundle)?.run(handler, arguments, reading: slot) }
 
     public static func items(_ id: String, bundle: Bundle, data: Value, handler: String = "menu", custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
         items(rows(id, bundle: bundle, data: data, handler: handler), custom: custom, pick: pick)
@@ -127,6 +124,29 @@ public final class LoomMenuHost: ContextMenuSource {
         let menu = LoomMenuHost(options: Options(presentation: presentation, betterInside: betterInside, bottomAnchor: bottomAnchor))
         (menu.options.topWindow, menu.items) = (topWindow, items)
         return menu
+    }
+
+    public static func editingItems(_ commands: [PlatformTextCommand]) -> [ContextMenuItem] {
+        commands.flatMap { command -> [ContextMenuItem] in
+            let title: String = switch command.kind {
+            case let .correction(word): word
+            case .ignoreSpelling: L.richTextEditor.menuIgnoreSpelling
+            case .learnSpelling: L.richTextEditor.menuLearnSpelling
+            case .cut: L.richTextEditor.menuCut
+            case .copy: L.richTextEditor.menuCopy
+            case .paste: L.richTextEditor.menuPaste
+            case .selectAll: L.richTextEditor.menuSelectAll
+            case .checkSpelling: L.generalSettings.spellingCheckWhileTyping
+            case .correctSpelling: L.generalSettings.spellingCheckSpellingAutomatically
+            }
+            let checked = command.kind == .checkSpelling(isOn: true) || command.kind == .correctSpelling(isOn: true)
+            let row = ContextMenuItem(title, handler: command.perform, state: checked ? .on : nil)
+            switch command.kind {
+            case .ignoreSpelling, .checkSpelling: return [ContextMenuItem.separator(), row]
+            case .learnSpelling: return [row, ContextMenuItem.separator()]
+            default: return [row]
+            }
+        }
     }
 
     public static func items(_ rows: Value, custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {

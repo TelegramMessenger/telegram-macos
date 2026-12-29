@@ -9,11 +9,13 @@ import "./chat.monoforum.order.loom"
 
 func searchPixelFloor(value, scale) = floor(value * scale) / scale
 
-func searchResultText(current, total) = l10n("Chat.SearchCount", current, total)
+func searchResultText(current, total) = total < 0 ? l10n("News.SearchController.NoResults") : l10n("Chat.SearchCount", current, total)
 
-func searchResultGeometry(width, buttons, reserved) {
+func searchResultGeometry(width, buttons, reserved) = searchResultPlace(width, buttons, reserved, 160)
+
+func searchResultPlace(width, buttons, reserved, least) {
     let available = width - 16 - sum(buttons, button => button + 8)
-    let countWidth = reserved > 0 && available - reserved - 8 >= 160 ? reserved : 0
+    let countWidth = reserved > 0 && available - reserved - 8 >= least ? reserved : 0
     let field = max(0, available - (countWidth > 0 ? countWidth + 8 : 0))
     return ["field": field, "countWidth": countWidth]
 }
@@ -21,8 +23,8 @@ func searchResultGeometry(width, buttons, reserved) {
 func searchResultMotion(previous, text, width, animated, oldTotal, total) {
     return width <= 0 ? nil : previous != nil && previous.text == text ? previous : [
         "text": text,
-        "fadeIn": previous == nil ? animated && oldTotal == 0 && total > 0 : previous.fadeIn,
-        "fadeText": previous != nil && animated && oldTotal > 0 && total > 0
+        "fadeIn": previous == nil ? animated && oldTotal == 0 && total != 0 : previous.fadeIn,
+        "fadeText": previous != nil && animated && oldTotal != 0 && total != 0
     ]
 }
 
@@ -35,12 +37,12 @@ func searchBarField(width) = max(0, width - searchBarLead() - searchBarTrail())
 
 func searchRowPlan(f) {
     let old = f.previous
-    let shown = f.total > 0
+    let shown = f.total != 0
     let text = shown ? (f.refresh || old.current != f.current || old.total != f.total ? searchResultText(f.current, f.total) : old.text) : ""
     let measured = shown ? (f.refresh || old.text != text ? searchResultMetrics(text) : old.metrics) : nil
     let reserved = !shown ? 0 : old.total == f.total && old.reserved > 0 ? old.reserved
         : ceil(searchResultMetrics(searchResultText(f.total, f.total)).width ?? 0)
-    let geometry = f.bar == true ? ["field": searchBarField(f.width), "countWidth": reserved] : searchResultGeometry(f.width, f.buttons, reserved)
+    let geometry = f.bar == true ? ["field": searchBarField(f.width), "countWidth": reserved] : searchResultPlace(f.width, f.buttons, reserved, f.total < 0 ? 120 : 160)
     let motion = searchResultMotion(old.motion, text, geometry.countWidth, f.animated, old.total ?? 0, f.total)
     return [
         "field": geometry.field, "plate": f.bar != true,

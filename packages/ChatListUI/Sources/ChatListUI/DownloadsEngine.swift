@@ -100,7 +100,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
                     "previewCount": .int(file.previewRepresentations.count), "copyProtected": .bool(message.isCopyProtected()),
                     "canForward": .bool(canForwardMessage(message, chatInteraction: self)), "canResume": .bool(lockdownFileRule(file) == .allow)
                 ]
-                let statuses = Signal<MediaResourceStatus?, NoError>.single(nil) |> then(chatMessageFileStatus(context: permissionContext, message: message, file: file) |> map(Optional.some))
+                let statuses = Signal<MediaResourceStatus?, NoError>.single(nil) |> then(chatMessageFileStatus(context: permissionContext, messageId: message.id, file: file) |> map(Optional.some))
                 rows.append(statuses |> map { status -> Value in
                     let (name, progress): (String, Value) = switch status {
                     case .Local?: ("local", 0)

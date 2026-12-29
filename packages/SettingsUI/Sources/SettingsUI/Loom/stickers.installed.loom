@@ -1,5 +1,6 @@
 title "Telegram.InstalledStickerPacksController"
 meta analytics = "settings.stickers_emoji"
+meta ready = "ready"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 
@@ -10,7 +11,7 @@ import stickers
 import ui
 import "./stickers.shared.loom"
 
-state data = ["suggest": "all", "loop": false, "dynamicOrder": false] from stickers.preferences()
+state data = nil from stickers.preferences()
 state packs = nil from stickers.packs("stickers")
 state emojiPacks = nil from stickers.packs("emoji")
 state featured = nil from stickers.featured()
@@ -18,6 +19,7 @@ state archivedPreload = nil from stickers.archived("stickers")
 state quick = nil from stickers.quickReaction()
 state premium = false from account.isPremium()
 state theme = nil from app.theme()
+state ready = nil
 
 func unreadFeatured() = count(filter(featured ?? [], pack => pack.unread))
 func unreadFeaturedText() = unreadFeatured() > 0 ? str(unreadFeatured()) : ""
@@ -29,9 +31,19 @@ state removing = ""
 
 func toned(name) = theme.monochrome == true ? "gray:" + name : name
 func suggestTitle(mode) = mode == "none" ? l10n("Stickers.SuggestNone") : mode == "installed" ? l10n("Stickers.SuggestAdded") : l10n("Stickers.SuggestAll")
+func loaded() = data != nil && packs != nil && emojiPacks != nil && featured != nil && quick != nil && theme != nil
 
-on appear() {
-    if focus != "" { ui.reveal(focus) }
+func revealFocus() {
+    if ready == true && focus != "" {
+        ui.reveal(focus)
+        focus = ""
+    }
+}
+
+on appear() { revealFocus() }
+on change(name) {
+    if ready == nil && loaded() { ready = true }
+    revealFocus()
 }
 func suggestMenu() = [
     ["title": l10n("Stickers.SuggestAll"), "id": "all", "icon": "menu_view_sticker_set"],
@@ -110,8 +122,8 @@ SettingsPage(sections: [
             }.onTap { ui.menu("suggestPicked", suggestMenu()) }
         } else if r.kind == "loop" {
             IconRow(id: "loopAnimatedStickers", icon: "icon.installedStickersLoop", title: l10n("InstalledStickers.LoopAnimated")) {
-                RowSwitch(on: data.loop)
-            }.onTap { stickers.setLoop(!data.loop) }
+                RowSwitch(on: data.loop == true)
+            }.onTap { stickers.setLoop(!(data.loop == true)) }
         } else if r.kind == "trending" {
             IconRow(id: "trending", icon: "icon.installedStickersTrending", title: l10n("InstalledStickers.Tranding")) {
                 if featured == nil {
@@ -143,7 +155,7 @@ SettingsPage(sections: [
             }.onTap { if quickMedia() != "" { app.pickQuickReaction("quickReactionIcon") } }
         } else {
             IconRow(id: "dynamicPackOrder", icon: "icon.installedStickersDynamicOrder", title: l10n("InstalledStickers.DynamicPackOrder")) {
-                RowSwitch(on: data.dynamicOrder)
+                RowSwitch(on: data.dynamicOrder == true)
             }.onTap { stickers.toggleDynamicOrder() }
         }
     }

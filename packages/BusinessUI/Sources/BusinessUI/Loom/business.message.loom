@@ -10,6 +10,7 @@ requires account
 
 import app
 import business
+import time
 import nameMark from "telegram:peerStatus"
 import navigate
 import previews from "telegram:preview"
@@ -206,14 +207,19 @@ on done() {
             ui.shake(shortcut() == nil ? "create_message" : "message")
         } else {
             saving = ["loading": true]
+            var failure = nil
             try {
-                await business.setMessage(kind, saveDraft())
-                ui.toast(l10n("Business.Updated"))
-                ui.done()
-            } catch e {
-                if e != "cancelled" { ui.info(l10n("UnknownError")) }
+                if (await race(business.setMessage(kind, saveDraft()), time.sleep(businessSaveTimeout))) == true {
+                    failure = "timeout"
+                } else {
+                    ui.toast(l10n("Business.Updated"))
+                    ui.done()
+                }
+            } catch error {
+                failure = error
             }
             saving = ["loading": false]
+            if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }
@@ -252,7 +258,7 @@ SettingsPage(sections: [
     ["id": "message", "header": upper(l10n(messageKey() + ".Title")), "hidden": off()],
     ["header": l10n("Business.Message.Schedule.Title"), "hidden": off() || !away(), "rows": [
         ["kind": "check", "id": "schedule_always", "title": l10n("Business.Message.Schedule.AlwaysSend"), "on": draft.schedule == "always"],
-        ["kind": "check", "id": "schedule_outside", "title": l10n("Business.Message.Schedule.OutsideHours"), "on": draft.schedule == "outside"],
+        ["kind": "check", "id": "schedule_outside", "title": l10n("Business.Message.Schedule.OutsideHours"), "on": draft.schedule == "outside", "hidden": data.hasHours == false && !contains([draft.schedule, savedState().schedule], "outside")],
         ["kind": "check", "id": "schedule_custom", "title": l10n("Business.Message.Schedule.Custom"), "on": draft.schedule == "custom"]]],
     ["footer": l10n("Business.Away.OnlyOffline.Info"), "hidden": off() || !away(), "rows": [
         ["kind": "switch", "id": "only_offline", "title": l10n("Business.Away.OnlyOffline"), "on": draft.offline]]],

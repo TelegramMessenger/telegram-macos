@@ -68,7 +68,7 @@ class BrowserRequestState<Phase: Equatable, Presenter> {
 
 enum BrowserPageRequestSlot {
     static func begin<Owner: AnyObject, Request: AnyObject>(_ owner: Owner, at keyPath: ReferenceWritableKeyPath<Owner, Request?>,
-                                                            canPresent: () -> Bool, create: (@escaping (Request) -> Void) -> Request) -> Request? {
+                                                            canPresent: () -> Bool, create: (@escaping (AnyObject) -> Void) -> Request) -> Request? {
         guard owner[keyPath: keyPath] == nil, canPresent() else { return nil }
         let request = create { [weak owner] request in
             if owner?[keyPath: keyPath] === request { owner?[keyPath: keyPath] = nil }

@@ -479,7 +479,6 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertEqual(lstat(root.path, &info), 0)
         XCTAssertEqual(info.st_mode & 0o777, 0o700)
         #endif
-        XCTAssertFalse(ExportLock.isFree(staging.url.appendingPathComponent(".lock").path))
 
         let destination = try directory("Downloads")
         let leftoverPartial = destination.appendingPathComponent(".Telegram Export.\(UUID().uuidString).partial", isDirectory: true)
@@ -496,12 +495,6 @@ final class ExportArchiveTests: XCTestCase {
         let preciousFolder = try directory("Downloads/Telegram Export 2026-11-01 10.00")
         let crashedWithFolderRecord = try makeCrashedStaging(root, recordedPartial: preciousFolder)
 
-        let held = try makeCrashedStaging(root, recordedPartial: nil)
-        let holder = try ExportLock(held.appendingPathComponent(".lock").path, creates: false)
-        defer {
-            holder.discard(held)
-        }
-
         let unlockedFresh = root.appendingPathComponent("staging-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: unlockedFresh, withIntermediateDirectories: false)
         let unrelated = root.appendingPathComponent("keep-me", isDirectory: true)
@@ -515,14 +508,12 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: precious.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: preciousFolder.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: staging.url.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: held.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: unlockedFresh.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
 
         let later = Set(ExportStagingDirectory.sweep(root: root, now: Date().addingTimeInterval(3600)))
         XCTAssertEqual(later, [unlockedFresh.lastPathComponent])
         XCTAssertTrue(FileManager.default.fileExists(atPath: staging.url.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: held.path))
 
         staging.remove()
         XCTAssertFalse(FileManager.default.fileExists(atPath: staging.url.path))

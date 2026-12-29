@@ -43,7 +43,7 @@ let package = Package(
             ]),
         .target(
             name: "LiveCaptionsContract",
-            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")],
             path: "Sources/LiveCaptionsContract"),
         .target(
             name: "LiveCaptionsStreams",

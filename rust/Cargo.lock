@@ -418,6 +418,14 @@ name = "telegram-broadcast-timeline"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-call-parts"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-isolated-payload",
+]
+
+[[package]]
 name = "telegram-call-pixels"
 version = "0.1.0"
 
@@ -673,6 +681,13 @@ name = "telegram-html-widgets"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-ico-pixels"
+version = "0.1.0"
+dependencies = [
+ "telegram-png-pixels",
+]
+
+[[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
 
@@ -746,6 +761,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-link-parts"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-linux-mime"
 version = "0.1.0"
 dependencies = [
@@ -758,6 +780,10 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "telegram-lottie-chroma"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-lottie-request"
@@ -1048,9 +1074,11 @@ dependencies = [
  "telegram-animation-catalog",
  "telegram-app-manifest",
  "telegram-assistant-motion",
+ "telegram-call-parts",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
+ "telegram-caption-wire",
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
@@ -1082,24 +1110,30 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
+ "telegram-ico-pixels",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
+ "telegram-input-context",
  "telegram-installed-fonts",
  "telegram-jpeg-writer",
  "telegram-language-model",
+ "telegram-link-parts",
  "telegram-linux-mime",
+ "telegram-lottie-chroma",
+ "telegram-lottie-request",
  "telegram-localized-format",
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
- "telegram-menu-icons",
  "telegram-mention-order",
+ "telegram-menu-icons",
  "telegram-message-parts",
  "telegram-message-preview",
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
+ "telegram-morph-plan",
  "telegram-music-beats",
  "telegram-neural-motion",
  "telegram-news-avatars",
@@ -1118,6 +1152,7 @@ dependencies = [
  "telegram-pixel-buffer",
  "telegram-plain-pictures",
  "telegram-plugin-composer",
+ "telegram-plugin-rules",
  "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-poll-rules",
@@ -1157,14 +1192,16 @@ dependencies = [
  "telegram-update-feed",
  "telegram-video-thumbnail",
  "telegram-video-trim",
+ "telegram-voice-pcm",
  "telegram-wav-pcm",
  "telegram-webp-writer",
  "telegram-widget-render-wire",
- "telegram-windows-clipboard",
  "telegram-windows-capture-devices",
+ "telegram-windows-clipboard",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
+ "xkb-rules",
 ]
 
 [[package]]
@@ -1382,6 +1419,9 @@ dependencies = [
 [[package]]
 name = "telegram-widget-wire"
 version = "0.1.0"
+dependencies = [
+ "telegram-isolated-payload",
+]
 
 [[package]]
 name = "telegram-windows-capture-devices"

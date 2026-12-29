@@ -121,7 +121,7 @@ final class ChatWindowsTests: WiringTestCase {
         ui.libraries.implementAction("ui.confirm") { _, _ in asked += 1 }
         for changed in [false, true] {
             request(friend)
-            let own = try XCTUnwrap(made.last), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil, editing: message)
+            let own = try XCTUnwrap(made.last), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil, editing: EngineMessage(message))
             let sheet = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", environment: LoomUIEnvironment { ui }, account: context, state: ["isEditing": true], native: ["session": session]))
             XCTAssertTrue(LoomScreens.present(sheet, for: own, style: .overlay.animated(false)))
             defer { LoomModals.closeAll(in: own) }
@@ -354,10 +354,9 @@ final class ChatWindowsTests: WiringTestCase {
         addSheet("quick.switcher")
         var selection: ChatOpening?
         AppActions.register(.chatOpen) { _, opening in selection = opening }
-        defer {
-            AppActions.unregister(.chatOpen)
-            LoomModals.closeAll(in: window)
-        }
+        defer { AppActions.unregister(.chatOpen); LoomModals.closeAll(in: window) }
+        window.set(shortcut: "switch_account", with: self) { _ in .invoked }
+        XCTAssertEqual(made[0].perform(shortcut: "switch_account"), .invoked)
         XCTAssertEqual(made[0].perform(shortcut: "quick_search"), .invoked)
         let switcher = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
         XCTAssertTrue(switcher.screen.account === main)

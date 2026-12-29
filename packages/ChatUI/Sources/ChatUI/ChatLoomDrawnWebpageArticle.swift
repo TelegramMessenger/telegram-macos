@@ -2,7 +2,6 @@ import Foundation
 import ChatModeTypes
 import LoomCore
 import LoomTelegram
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -15,10 +14,10 @@ extension ChatLoomDrawnWebpage {
               let representation = image.representationForDisplayAtSize(PixelDimensions(1280, 1280)) else { return true }
         let resource = representation.resource.id.stringRepresentation
         let id = "wpProgress.\(resource)"
-        let local = ChatLoomDrawnRichStatus.Local(id: id) { .string(statusName($0.status)) }
+        let local = ChatLoomDrawnRichStatus.Local(id: id) { .string(statusName($0)) }
         let status = ChatLoomDrawnRichStatus.snapshot("article:\(token):\(resource)", item: item, local: local) {
-            layout.context.account.postbox.mediaBox.resourceStatus(representation.resource, approximateSynchronousValue: false) |> map { .init($0) }
-        }?.status
+            layout.context.engine.resources.status(resource: EngineMediaResource(representation.resource), approximateSynchronousValue: false) |> map { .init($0._asStatus()) }
+        }
         let play = layout.isFullImageSize ? ExternalVideo.playIcon(layout.content) : nil
         return chrome.element(custom("wpProgress", id: id, frame: frame, Progress(
             st: status.map(statusName),
@@ -26,8 +25,8 @@ extension ChatLoomDrawnWebpage {
         )))
     }
 
-    private static func statusName(_ status: MediaResourceStatus) -> String {
-        ChatLoomDrawnRichMediaStatus.fetching(status)?.state ?? "local"
+    private static func statusName(_ snapshot: ChatLoomDrawnRichSnapshot) -> String {
+        ChatLoomDrawnRichMediaStatus.fetching(snapshot.status)?.state ?? "local"
     }
 
     private static func custom(_ kind: String, id: String, media: String? = nil, frame: CGRect, _ facts: some LoomEncodableRecord) -> ChatLoomDrawnElement {

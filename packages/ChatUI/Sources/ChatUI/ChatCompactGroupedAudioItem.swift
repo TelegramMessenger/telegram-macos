@@ -127,7 +127,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
         let failedSize = delivery.failed ? statusLook.icon("failedIcon")?.backingSize : nil
         let right = ChatCompactRowGeometry.Right(date: stamp.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: delivery.sending, failed: failedSize)
         let reactionsMessage = messages.first(where: ChatCompactMediaItem.hasReactions) ?? parent
-        let reactions = ChatCompactReactions.layout(reactionsMessage, entry: first, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: !bubbled)
+        let reactions = ChatCompactReactions.layout(EngineMessage(reactionsMessage), entry: first, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: !bubbled)
         guard let layout = Self.measure(size.width, incoming: isIncoming, right: right, chrome: chrome, list: list, group: group, tracks: tracks, reactions: reactions,
                                         reply: compactReply, captions: builtCaptions, comments: comments) else { return nil }
         self.captions = builtCaptions

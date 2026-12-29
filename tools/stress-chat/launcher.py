@@ -1,6 +1,7 @@
 import errno
 import json
 import os
+import platform
 import plistlib
 import re
 import secrets
@@ -45,10 +46,18 @@ def application(given, *, sampling=False):
             return max(paths, key=lambda path: path.stat().st_mtime)
     name = "Telegram gpui.app" if MAC else "Telegram.exe" if os.name == "nt" else "Telegram"
     products = ROOT / "packages/TelegramHost/.build"
+    arches = ()
+    if os.name == "nt":
+        machine = platform.machine().lower()
+        arches = next((pair for pair in (("amd64", "x86_64"), ("arm64", "aarch64")) if machine in pair), ())
     for config in ("debug", "release"):
         paths.extend(products.glob(f"*/{config}/{name}"))
         paths.extend(products.glob(f"{config}/{name}"))
         paths.extend(products.glob(f"*/Products/{config.capitalize()}/{name}"))
+        for arch in arches:
+            path = products / f"out/Products/{config.capitalize()}-windows-{arch}/{name}"
+            if path.is_file():
+                paths.append(path)
     if not paths:
         raise ValueError("No app found. Build Telegram in Xcode (Debug) or run python3 packages/TelegramHost/build.py --engine FOLDER, then pass --app PATH")
     return max(paths, key=lambda path: path.stat().st_mtime)
@@ -167,6 +176,14 @@ def _inspector(owner):
     return info
 
 
+def session_home():
+    owner = _owner.get()
+    if owner is None:
+        raise ValueError("No managed stress chat session")
+    _inspector(owner)
+    return CACHE / "sessions" / owner
+
+
 def dev(*args, timeout=130):
     owner = _owner.get()
     info = _inspector(owner)
@@ -238,6 +255,7 @@ def _start_locked(args, rate, profile, rows=None):
         env["TG_OFFLINE_SEED_STRESS_FRAMES"] = str(args.frames)
         env["TG_OFFLINE_SEED_STRESS_DRAFT"] = fixtures.CONTENT["text"]["draft"]
     log = CACHE / "app.log"
+    process = None
     if FARM and native:
         if app.resolve() != (CACHE.parent / "dd/Build/Products/Debug/Telegram.app").resolve():
             raise ValueError("fw runs the slot's Debug product")
@@ -264,8 +282,22 @@ def _start_locked(args, rate, profile, rows=None):
         pid = process.pid
     inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
     pending = home / "running.json"
-    pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
-    pending.replace(STATE)
+    try:
+        pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
+        pending.replace(STATE)
+    except OSError as error:
+        if process is not None:
+            try:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=6)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=6)
+            except (OSError, subprocess.SubprocessError) as cleanup:
+                raise OSError(f"{error}; could not stop unpublished child {pid}: {cleanup}") from error
+        raise
     return home, native, peer, pid, marker, log
 
 

@@ -29,6 +29,32 @@ final class LoomCommunityReadTests: XCTestCase {
                           flags: [], collapsedInDialogs: collapsed, adminRights: nil, defaultBannedRights: nil)
     }
 
+    func testAllChatsComeOnceNoGapIsLeftInTheListAndTheArchive() throws {
+        let chats = try PrivateChats(), postbox = chats.engine.account.postbox, ids = [chats.open.id.peerId, chats.locked.id.peerId]
+        defer { chats.close() }
+        func gap(_ time: Int32) -> ChatListHole { ChatListHole(index: MessageIndex(id: MessageId(peerId: ids[0], namespace: Namespaces.Message.Cloud, id: 1), timestamp: time)) }
+        _ = try chats.value(postbox.transaction { transaction in
+            for (id, group) in zip(ids, [PeerGroupId.root, Namespaces.PeerGroup.archive]) {
+                transaction.updatePeerChatListInclusion(id, inclusion: .ifHasMessagesOrOneOf(groupId: group, pinningIndex: nil, minTimestamp: nil))
+                transaction.replaceChatListHole(groupId: group, index: gap(12).index, hole: nil)
+                for hole in transaction.allChatListHoles(groupId: group) { transaction.replaceChatListHole(groupId: group, index: hole.index, hole: gap(12)) }
+            }
+        })
+        let server = postbox.chatListHolesView().start(next: { view in
+            for entry in view.entries {
+                let next = entry.hole.index.timestamp - 1
+                _ = (postbox.transaction { $0.replaceChatListHole(groupId: entry.groupId, index: entry.hole.index, hole: next > 9 ? gap(next) : nil) } |> delay(0.05, queue: .concurrentDefaultQueue())).start()
+            }
+        })
+        defer { server.dispose() }
+        var answers: [[EnginePeer.Id]?] = []
+        let ended = expectation(description: "the whole list")
+        let request = (chats.engine.loadAllChats() |> deliverOnMainQueue).start(next: { answers.append($0?.map(\.id)) }, completed: { ended.fulfill() })
+        defer { request.dispose() }
+        wait(for: [ended], timeout: 20)
+        XCTAssertEqual(answers, Array(repeating: nil, count: 6) + [ids])
+    }
+
     func testLiveCommunitiesFollowStoredPeersInMembershipOrder() throws {
         let postbox = try OfflineAccount.database(at: root.path)
         let first = community(1, "One")

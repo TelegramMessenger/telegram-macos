@@ -1,5 +1,5 @@
 import ChatInputText
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramUtils
 
@@ -28,7 +28,7 @@ public final class ChatContextQuerySubscription {
 }
 
 extension ChatTextInputState {
-    public func replacingMention(with peer: Peer) -> ChatTextInputState? {
+    public func replacingMention(with peer: EngineRawPeer) -> ChatTextInputState? {
         guard let (range, types, _) = textInputStateContextQueryRangeAndType(self, includeContext: false), types.contains(.mention) else { return nil }
         let address = peer.addressName
         let name = address ?? peer.compactDisplayTitle

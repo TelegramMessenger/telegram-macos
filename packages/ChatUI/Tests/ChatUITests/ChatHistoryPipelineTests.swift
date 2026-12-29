@@ -2,7 +2,6 @@ import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -15,18 +14,18 @@ extension ChatHistoryMediaModeTests {
     func testMakeHistoryEntriesRoutingScrollStatesAndOpeningPolicies() throws {
         try cardContext { _, peer, interaction in
             let imageRep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: 101), progressiveSizes: [], immediateThumbnailData: nil)
-            let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 101), representations: [imageRep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 101), representations: [imageRep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             func file(_ id: Int64, _ mime: String, _ size: Int64, preview: [TelegramMediaImageRepresentation] = [], _ attrs: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
-                makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id), previewRepresentations: preview, mimeType: mime, size: size, attributes: attrs)
+                makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id), previewRepresentations: preview, mimeType: mime, size: size, attributes: attrs)
             }
-            func msgEntry(_ id: Int32, text: String = "", media: [Media] = [], groupInfo: MessageGroupInfo? = nil, timestamp: Int32 = 1_800_000_000, version: UInt32 = 0, data: ChatHistoryEntryData = .init()) -> ChatHistoryEntry {
-                let m = makeChatTestMessage(stableId: UInt32(id), stableVersion: version, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: groupInfo.map { Int64($0.stableId) }, groupInfo: groupInfo, timestamp: timestamp, flags: [.Incoming], author: peer, text: text, media: media, peers: SimpleDictionary([peer.id: peer]))
+            func msgEntry(_ id: Int32, text: String = "", media: [EngineRawMedia] = [], groupInfo: EngineMessage.GroupInfo? = nil, timestamp: Int32 = 1_800_000_000, version: UInt32 = 0, data: ChatHistoryEntryData = .init()) -> ChatHistoryEntry {
+                let m = makeChatTestMessage(stableId: UInt32(id), stableVersion: version, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: groupInfo.map { Int64($0.stableId) }, groupInfo: groupInfo, timestamp: timestamp, flags: [.Incoming], author: peer, text: text, media: media, peers: EngineSimpleDictionary([peer.id: peer]))
                 return .MessageEntry(m, m.index, true, .bubble, groupInfo == nil ? .Full(rank: nil, rankType: .none, header: .normal) : .Short(rank: nil, rankType: .none, header: .short), nil, data)
             }
 
-            let gi = MessageGroupInfo(stableId: 500)
-            let baseIndex = MessageIndex(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 100), timestamp: 1_700_000_100)
-            let nextIndex = MessageIndex(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 101), timestamp: 1_700_000_101)
+            let gi = EngineMessage.GroupInfo(stableId: 500)
+            let baseIndex = EngineMessage.Index(id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 100), timestamp: 1_700_000_100)
+            let nextIndex = EngineMessage.Index(id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 101), timestamp: 1_700_000_101)
             let routingCases: [(String, ChatHistoryEntry, HostedRowItem.Type)] = [
                 ("plainText", msgEntry(1, text: "Hello world"), ChatCompactTextItem.self),
                 ("emptyFallback", msgEntry(2), ChatCompactUnsupportedItem.self),
@@ -35,7 +34,7 @@ extension ChatHistoryMediaModeTests {
                 ("audio", msgEntry(5, media: [file(103, "audio/mpeg", 4096, [.Audio(isVoice: false, duration: 90, title: "Song", performer: "Artist", waveform: nil), .FileName(fileName: "song.mp3")])]), ChatCompactMediaAudioItem.self),
                 ("sticker", msgEntry(6, media: [file(104, "image/webp", 2048, [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])]), ChatCompactStickerItem.self),
                 ("document", msgEntry(7, media: [file(105, "application/pdf", 16384, [.FileName(fileName: "report.pdf")])]), ChatCompactAttachmentItem.self),
-                ("webpage", msgEntry(8, text: "https://example.com", media: [TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 106), content: .Pending(0, "https://example.com"))]), ChatCompactTextItem.self),
+                ("webpage", msgEntry(8, text: "https://example.com", media: [TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 106), content: .Pending(0, "https://example.com"))]), ChatCompactTextItem.self),
                 ("phoneCall", msgEntry(9, media: [TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: false))]), ChatCompactCardItem.self),
                 ("groupCreated", msgEntry(10, media: [TelegramMediaAction(action: .groupCreated(title: "Team"))]), ChatLoomHistoryServiceItem.self),
                 ("location", msgEntry(11, media: [TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)]), ChatCompactLocationItem.self),
@@ -81,7 +80,7 @@ extension ChatHistoryMediaModeTests {
             var entries: [ChatHistoryEntry] = []
             for id: Int32 in 1...30 {
                 entries.append(msgEntry(id, text: "Line \(id)", timestamp: 1_800_000_000 + id))
-                if id == 15 { entries.append(.UnreadEntry(MessageIndex(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 15), timestamp: 1_800_000_015), .bubble, theme, .init())) }
+                if id == 15 { entries.append(.UnreadEntry(EngineMessage.Index(id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 15), timestamp: 1_800_000_015), .bubble, theme, .init())) }
             }
             let fullView = makeHistoryView(entries, interaction: interaction)
             let unread = collectTransitions(from: nil, to: fullView, interaction: interaction, scrollPosition: .unread(index: entries[15].index), reason: .Initial(fadeIn: false))

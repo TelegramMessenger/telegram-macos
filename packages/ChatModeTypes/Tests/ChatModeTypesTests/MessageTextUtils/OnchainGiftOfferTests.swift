@@ -2,7 +2,6 @@ import CurrencyFormat
 import Foundation
 import Localization
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatModeTypes
 
@@ -28,7 +27,7 @@ final class OnchainGiftOfferTests: XCTestCase {
         super.tearDown()
     }
 
-    private let servicePeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))
+    private let servicePeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))
 
     private struct OfferFixture: Encodable {
         let flags: StarGiftOnchainOffer.Flags
@@ -52,9 +51,9 @@ final class OnchainGiftOfferTests: XCTestCase {
         return try JSONDecoder().decode(StarGiftOnchainOffer.self, from: data)
     }
 
-    private func message(_ offer: StarGiftOnchainOffer, id: Int32, peerId: PeerId? = nil, incoming: Bool = true, replyTo: MessageId? = nil) -> Message {
+    private func message(_ offer: StarGiftOnchainOffer, id: Int32, peerId: EnginePeer.Id? = nil, incoming: Bool = true, replyTo: EngineMessage.Id? = nil) -> EngineRawMessage {
         let service = MessageTextTestFixtures.user(peerId: servicePeerId, firstName: "Telegram")
-        let attributes: [MessageAttribute] = replyTo.map {
+        let attributes: [EngineMessage.Attribute] = replyTo.map {
             [ReplyMessageAttribute(messageId: $0, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)]
         } ?? []
         return MessageTextTestFixtures.message(peerId: peerId ?? servicePeerId, id: id, timestamp: 100, flags: incoming ? [.Incoming] : [], author: service, attributes: attributes, media: [TelegramMediaAction(action: .starGiftOnchainOffer(offer))])
@@ -72,7 +71,7 @@ final class OnchainGiftOfferTests: XCTestCase {
         XCTAssertFalse(buyer.allows(.accept, at: 100))
         XCTAssertFalse(buyer.allows(.decline, at: 100))
         XCTAssertTrue(buyer.allows(.cancel, at: 100))
-        let otherChat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let otherChat = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         XCTAssertNil(StarGiftOnchainOfferCard(message: message(buyer.offer, id: 47, peerId: otherChat)))
         XCTAssertNil(StarGiftOnchainOfferCard(message: message(buyer.offer, id: 47, incoming: false)))
         XCTAssertNil(StarGiftOnchainOfferCard(message: message(buyer.offer, id: 0)))
@@ -124,9 +123,9 @@ final class OnchainGiftOfferTests: XCTestCase {
     }
 
     func testRepliesCannotPerformOfferActionsOrNavigateAcrossChats() throws {
-        let remotePeer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let otherChat = MessageId(peerId: remotePeer, namespace: Namespaces.Message.Cloud, id: 47)
-        let original = MessageId(peerId: servicePeerId, namespace: Namespaces.Message.Cloud, id: 47)
+        let remotePeer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let otherChat = EngineMessage.Id(peerId: remotePeer, namespace: Namespaces.Message.Cloud, id: 47)
+        let original = EngineMessage.Id(peerId: servicePeerId, namespace: Namespaces.Message.Cloud, id: 47)
         let activeReply = try XCTUnwrap(StarGiftOnchainOfferCard(message: message(fixture(.buyer), id: 48, replyTo: original)))
         XCTAssertNil(activeReply.originalMessageId)
         XCTAssertFalse(activeReply.allows(.cancel, at: 100))

@@ -174,7 +174,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
             value["premium"] = .bool(premium)
             value["selectedId"] = selected.map { .string(String($0)) } ?? .null
             value["focusFilter"] = .bool(focus)
-            value["expirationDate"] = status ? me?._asPeer().emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null : .null
+            value["expirationDate"] = status ? me?.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null : .null
             value["now"] = status ? .int(Int(context.timestamp)) : .null
             value["packs"] = .list(packs)
             value["categories"] = .list(groups)

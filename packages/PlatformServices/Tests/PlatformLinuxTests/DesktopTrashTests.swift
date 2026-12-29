@@ -13,13 +13,10 @@ final class DesktopTrashTests: XCTestCase {
     private let volumeTop = "/dev/shm"
     private var createdTrash: [String] = []
 
-    override func setUpWithError() throws {
-        try files.createDirectory(atPath: root + "/home", withIntermediateDirectories: true)
-    }
+    override func setUpWithError() throws { try files.createDirectory(atPath: root + "/home", withIntermediateDirectories: true) }
 
     override func tearDownWithError() throws {
-        for volume in volumes { try? files.removeItem(atPath: volume) }
-        for path in createdTrash { try? files.removeItem(atPath: path) }
+        for path in volumes + createdTrash { try? files.removeItem(atPath: path) }
         try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: data + "/Trash/files")
         try? files.removeItem(atPath: root)
     }
@@ -29,9 +26,7 @@ final class DesktopTrashTests: XCTestCase {
         try Data(contents.utf8).write(to: URL(fileURLWithPath: path))
     }
 
-    private func exists(_ path: String) -> Bool {
-        (try? files.attributesOfItem(atPath: path)) != nil
-    }
+    private func exists(_ path: String) -> Bool { (try? files.attributesOfItem(atPath: path)) != nil }
 
     private func recycle(_ paths: [String] = [], urls: [URL] = []) -> (moved: [URL: URL], error: Error?) {
         var result: ([URL: URL], Error?) = ([:], nil)
@@ -140,8 +135,7 @@ final class DesktopTrashTests: XCTestCase {
     }
 
     func testEqualNamesNeverReplaceEachOther() throws {
-        let first = root + "/home/a/report.txt"
-        let second = root + "/home/b/report.txt"
+        let first = root + "/home/a/report.txt", second = root + "/home/b/report.txt"
         try write(first, "first")
         try write(second, "second")
         try write(data + "/Trash/files/report.2.txt", "orphan")
@@ -176,8 +170,7 @@ final class DesktopTrashTests: XCTestCase {
     }
 
     func testUnusableTrashDirectoriesLeaveTheFileInPlace() throws {
-        let path = root + "/home/keep.txt"
-        let missing = root + "/home/missing.txt"
+        let path = root + "/home/keep.txt", missing = root + "/home/missing.txt"
         try write(path, "keep")
         try write(data + "/Trash/files", "not a directory")
         let result = recycle([path, missing])
@@ -240,8 +233,7 @@ final class DesktopTrashTests: XCTestCase {
     }
 
     func testAmbiguousFileURLsNeverMoveALocalFile() throws {
-        let path = root + "/home/keep"
-        let encodedSlash = root + "/home%2fkeep"
+        let path = root + "/home/keep", encodedSlash = root + "/home%2fkeep"
         try write(path)
         try write(encodedSlash)
         let file = URL(fileURLWithPath: path).absoluteString
@@ -260,8 +252,7 @@ final class DesktopTrashTests: XCTestCase {
     }
 
     func testFilesOnAnotherVolumeUseItsOwnTrashWithRelativePaths() throws {
-        let volume = try mountVolume()
-        let path = volume + "/docs/photo.jpg"
+        let volume = try mountVolume(), path = volume + "/docs/photo.jpg"
         try write(path, "photo")
         let result = recycle([path])
         XCTAssertNil(result.error)
@@ -314,6 +305,25 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertTrue(result.moved.isEmpty)
         XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "stay")
         XCTAssertFalse(exists(data + "/Trash/files/stay.txt"))
+    }
+
+    func testRepeatedSlashesBeforeNonASCIINameDoNotCrash() throws {
+        let missingResult = recycle(urls: [try XCTUnwrap(URL(string: "file:///missing//%C3%A9"))])
+        XCTAssertEqual((missingResult.error as? CocoaError)?.code, .fileNoSuchFile)
+        XCTAssertTrue(missingResult.moved.isEmpty)
+
+        let path = root + "/home/é"
+        try write(path, "hello")
+        let base = URL(fileURLWithPath: root + "/home", isDirectory: false).absoluteString
+        let url = try XCTUnwrap(URL(string: base + "//%C3%A9"))
+        let repeatedData = root + "/missing//é"
+        trash = DesktopTrash(dataDirectory: repeatedData, userID: UInt32(getuid()))
+        let result = recycle(urls: [url])
+        XCTAssertNil(result.error)
+        let destination = try XCTUnwrap(result.moved[url])
+        XCTAssertEqual(destination.path, repeatedData + "/Trash/files/é")
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "hello")
+        XCTAssertFalse(exists(path))
     }
 
     func testLongNamesLeaveRoomForTheInfoSuffix() throws {

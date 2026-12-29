@@ -135,6 +135,7 @@
         }
       }
     },
+    "belarusian": {"strings": {"Widget.Recent.Popular": "Папулярныя", "Widget.Recent.Recent": "Нядаўнія", "Widget.Recent.Mixed": "Абодва"}},
     "noPopular": {
       "libraries": {
         "peers.top": {

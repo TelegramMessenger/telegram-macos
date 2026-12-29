@@ -5,6 +5,7 @@ import InputView
 import LoomCore
 import LoomUI
 import Colors
+import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
@@ -104,7 +105,7 @@ enum PeerInfoEditActionRecords {
                 var values = row.record(id: "a\(index)", index: index, kind: "action")
                 values["editor"] = row.profileRole["editor"]
                 values["peerStyle"] = row.profileRole["peerStyle"]
-                if let peer = row.avatarPeer {
+                if let peer = row.avatarPeer?._asPeer() {
                     values = values.merging(["peerId": .string(String(peer.id.toInt64())), "tableWidth": .double(row.width),
                                              "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "verified": .bool(peer.isVerified || peer.verificationIconFileId != nil)] as LoomRecord)
                 }

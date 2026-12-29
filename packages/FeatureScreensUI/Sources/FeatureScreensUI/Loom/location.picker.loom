@@ -99,7 +99,8 @@ func venueColor(v) {
 }
 
 // Only rows that answer the typed text: Return must not send a place that an older search found.
-func resultIds() = focusedField == "search" && venues.query == query && !venues.loading ? map(filterEq(venueRows, "message", "mapLocation"), "id") : []
+func venuesReady() = venues.query == query && !venues.loading
+func resultIds() = focusedField == "search" && venuesReady() ? map(filterEq(venueRows, "message", "mapLocation"), "id") : []
 
 on key(name, modifiers, repeated) {
     let hit = searchField.pressResult(name, modifiers, repeated, expanded() ? resultIds() : [], mark, query)
@@ -431,7 +432,7 @@ Surface(role: .card) {
                     for v in venueRows key v.id {
                         Surface(role: searchField.marksResult(mark, query, v.id) ? "selection" : "plain") { VenueRow(v: v) }
                             .id(v.id)
-                            .onTap { if v.message == "mapLocation" { emit("requestSend", v.id) } }
+                            .onTap { if venuesReady() && v.message == "mapLocation" { emit("requestSend", v.id) } }
                     }
                 } else if venues.loading {
                     ZStack {

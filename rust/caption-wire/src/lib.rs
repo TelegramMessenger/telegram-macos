@@ -9,7 +9,7 @@ mod wire;
 pub use events::{Event, Word, decode_events, encode_events};
 pub use reply::{Refusal, Reply};
 pub use request::{Call, ModelPart, Operation, Request};
-pub use samples::{decode_samples, encode_samples};
+pub use samples::{decode_samples, decode_samples_into_ne, encode_ne_samples_into, encode_samples};
 
 pub const MAXIMUM_MODEL_BYTES: usize = 256 * 1024 * 1024;
 pub const MAXIMUM_VOICE_DETECTOR_BYTES: usize = 16 * 1024 * 1024;

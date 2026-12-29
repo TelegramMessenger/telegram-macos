@@ -53,6 +53,20 @@ test "a classic theme with no saved themes or dock icons keeps the built-in orde
     expectCall("themes.fontSize", args: [13])
 }
 
+test "a long theme name widens only its own place in the strip" {
+    scenario("russian")
+    expect(element("theme.nightAccent").text == "Ночная цветная" && element("theme.nightAccent").frame.width > 100)
+    expect(element("nightAccent").frame.width == 80 && element("theme.day").frame.width == 90)
+    expect(abs(element("nightAccent").frame.x + 35 - element("theme.nightAccent").frame.x - element("theme.nightAccent").frame.width / 2) <= 0.5)
+    expect(element("theme.system").frame.x == element("theme.nightAccent").frame.x + element("theme.nightAccent").frame.width)
+    expect(element("theme.nightAccent").frame.height == 74 && element("theme_list").frame.height == 98)
+}
+
+test "a typed theme name of any length stops at 130 points" {
+    scenario("single")
+    expect(element("theme.c7").frame.width > 110 && element("theme.c7").frame.width <= 130 && element("theme.c7").frame.height == 74)
+}
+
 test "name color opens the account color editor directly" {
     handle("open", args: ["name_color"])
     expectCall("ui.open", args: ["settings.selectcolor", [:], "push"], count: 1)
@@ -174,6 +188,22 @@ test "the More menu offers only theme actions" {
     expectCall("ui.menu", args: ["moreMenu", [["title": "New Theme", "id": "new", "icon": "menu_change_colors"], ["title": "Export Theme", "id": "export", "icon": "menu_save_as"]]])
     handle("moreMenu", args: ["skin"])
     expectCall("ui.open", count: 0)
+}
+
+test "Reset to Defaults asks and changes nothing before the answer" {
+    scenario("single")
+    handle("moreMenu", args: ["reset"])
+    expectCall("ui.confirm", args: ["resetConfirmed", "Reset to Defaults", "This action can't be undone", "Reset", true])
+    expectCall("themes.reset", count: 0)
+}
+
+test "a confirmed reset happens once, and not when the theme is the default by then" {
+    scenario("single")
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 1)
+    set(data: ["ready": true, "activeCloud": nil, "customAccent": false])
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 1)
 }
 
 test "skin cards list the built-in design, every installed skin and the creation and import cards" {

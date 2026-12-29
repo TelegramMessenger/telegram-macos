@@ -21,6 +21,29 @@
           }
         }
       }
+    },
+    "finnish": {
+      "strings": {"Wallet.LinkedRecipientRowItem.LinkedTo": "Tämä TON-lohkoketjuosoite on kytketty Telegram-tiliin **%1$@**."},
+      "state": {
+        "peerId": "42",
+        "linksPeer": true,
+        "address": "UQAREREREREREREREREREREREREREREREREREREREREREbvW"
+      },
+      "libraries": {
+        "peers.peer": {
+          "value": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alice Kowalski",
+            "firstName": "Alice",
+            "lastName": "Kowalski",
+            "username": "alice",
+            "phone": "",
+            "deleted": false,
+            "avatar": "peer:42"
+          }
+        }
+      }
     }
   }
 }

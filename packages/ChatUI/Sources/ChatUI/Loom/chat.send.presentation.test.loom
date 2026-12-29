@@ -112,3 +112,50 @@ test "secret chat fallback takes priority over the premium prompt" {
     handle("format", args: [["kind": "editorSend", "content": false, "editing": true]])
     expect(state("output") == "delete")
 }
+
+test "Send Now checks the slow mode clock at the click" {
+    handle("format", args: [["kind": "scheduledSend", "restricted": true, "until": 165, "now": 100, "groups": [nil]]])
+    expect(output.text == "Slow Mode is active.\nYou can send your next message in 01:05.")
+    handle("format", args: [["kind": "scheduledSend", "restricted": true, "until": 165, "now": 165, "groups": [nil]]])
+    expect(output.send == true)
+}
+
+test "Slow mode allows one album but not separate messages or a second send in flight" {
+    handle("format", args: [["kind": "scheduledSend", "restricted": true, "groups": ["1", "1"]]])
+    expect(output.send == true)
+    handle("format", args: [["kind": "scheduledSend", "restricted": true, "groups": ["1", "2"]]])
+    expect(output.text == "Slow Mode is active. You can't send more than one message at once.")
+    handle("format", args: [["kind": "scheduledSend", "restricted": true, "groups": [nil, nil]]])
+    expect(output.send != true)
+    handle("format", args: [["kind": "scheduledSend", "restricted": true, "groups": [nil], "pending": true]])
+    expect(output.send != true)
+}
+
+test "Send Now leaves unrestricted and boosted senders alone" {
+    handle("format", args: [["kind": "scheduledSend", "restricted": false, "until": 165, "now": 100, "groups": [nil, nil]]])
+    expect(output.send == true)
+    handle("format", args: [["kind": "scheduledSend", "restricted": true, "boosted": true, "until": 165, "now": 100, "groups": [nil, nil]]])
+    expect(output.send == true)
+}
+
+test "Send Now asks only after checking slow mode and uses the full selection count" {
+    handle("format", args: [["kind": "scheduledSend", "confirm": true, "restricted": true, "until": 165, "now": 100, "groups": [nil]]])
+    expect(output.ask == nil && output.text != nil && output.send != true)
+    handle("format", args: [["kind": "scheduledSend", "confirm": true, "groups": [nil]]])
+    expect(output.ask == "Send message now?" && output.ok == "Send" && output.send != true)
+    handle("format", args: [["kind": "scheduledSend", "confirm": true, "restricted": true, "groups": ["1", "1", "1"]]])
+    expect(output.ask == "Send 3 messages now?" && output.ok == "Send" && output.send != true)
+    handle("format", args: [["kind": "scheduledSend", "confirm": true, "groups": [nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]]])
+    expect(output.ask == "Send 12 messages now?" && output.ok == "Send" && output.send != true)
+    handle("format", args: [["kind": "scheduledSend", "processing": true, "groups": [nil]]])
+    expect(output.title == "Wait!" && count(output.ask) > 0 && output.ok == "Send Anyway" && output.send != true)
+}
+
+test "a caption over the limit names the characters to remove" {
+    handle("format", args: [["kind": "captionLimit", "length": 1025, "limit": 1024, "premium": false, "premiumBlocked": false]])
+    expect(state("output").text == "Your message is too long to be saved. Please remove 1 character.")
+    handle("format", args: [["kind": "captionLimit", "length": 1026, "limit": 1024, "premium": false, "premiumBlocked": false]])
+    expect(state("output").text == "Your message is too long to be saved. Please remove 2 characters.")
+    handle("format", args: [["kind": "captionLimit", "length": 2928, "limit": 1024, "premium": false, "premiumBlocked": false]])
+    expect(state("output").text == "Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters.")
+}

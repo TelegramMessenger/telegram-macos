@@ -13,6 +13,7 @@ import "./chatlist.shared.loom"
 import ui
 import folders
 import numbers from "telegram:counts"
+import markdown from "telegram:markdown"
 
 state folder = ["mode": "join", "name": "", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []]
 state selected = []
@@ -120,7 +121,7 @@ on removeConfirmed() {
 on joined(result) {
     ui.done()
     if folder.mode == "join" {
-        let title = l10n("SharedFolder.Tooltip.Added.Title", result.name)
+        let title = replace(markdown.plain(l10n("SharedFolder.Tooltip.Added.Title", "{{name}}")), "{{name}}", result.name)
         if result.joinedCount > 0 {
             ui.toast(l10n("SharedFolder.Tooltip.Added.Text_other", result.joinedCount), title)
         } else {

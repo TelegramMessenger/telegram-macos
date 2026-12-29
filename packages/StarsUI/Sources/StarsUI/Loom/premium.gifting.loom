@@ -142,6 +142,10 @@ on perkClosed() {
     ui.publish("perkClosed")
 }
 
+on key(name) {
+    if contains(["escape", "return"], name) && openedPerk != "" { emit("perkClosed") } else { ui.pass() }
+}
+
 on link(target) {
     if target == "terms" { navigate.link("https://telegram.org/tos") }
     if target == "privacy" { navigate.link("https://telegram.org/privacy") }

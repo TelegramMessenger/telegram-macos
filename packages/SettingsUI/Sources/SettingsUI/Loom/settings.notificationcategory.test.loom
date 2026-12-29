@@ -20,6 +20,8 @@ test "the account itself is not offered as an exception" {
     set(me: ["id": "1"], settings: ["ready": true, "loaded": true, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "muteUntil": 0, "mute": "unmuted", "tone": "default", "previews": "default"]], "automatic": []])
     tap("addException")
     expectCall("ui.pickPeer", args: ["exceptionPicked", "Add an Exception", ["contacts", "remote", "bots"], ["101", "1"]], count: 1)
+    handle("open", args: ["deleteAll"])
+    expectCall("ui.confirm", count: 1)
     handle("deleteAll")
     expectCall("notifications.removeExceptions", args: ["privateChats", ["101"]], count: 1)
     set(stories: true, category: "stories", settings: [...settings, "category": "stories", "exceptions": []])
@@ -44,6 +46,8 @@ test "a saved story sound replaces the suggestion and participates in Delete All
     expect(suggested("1") && rows()[1].automatic)
     set(settings: [...settings, "automatic": []])
     expect(count(rows()) == 1 && exceptionIds() == ["1"])
+    handle("open", args: ["deleteAll"])
+    expectCall("ui.confirm", count: 1)
     handle("deleteAll")
     expectCall("notifications.removeExceptions", args: ["stories", ["1"]])
 }
@@ -60,6 +64,21 @@ test "stories suggest the first five recent peers" {
 test "the sound row names the saved tone inherited from this device" {
     set(stories: true, appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["ready": true, "loaded": true, "enabled": true, "storyMute": "default", "hideSender": "default", "tone": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil, "exceptions": [], "automatic": []])
     expect(element("sound").text == "Sound Default (Night)")
+}
+
+test "Delete All excludes exceptions received after the question opened" {
+    set(settings: [...settings, "category": "privateChats", "loaded": false, "exceptions": [
+        ["id": "1", "kind": "user", "title": "Ada", "mute": "default", "tone": "default", "previews": "hide"]]])
+    tap("deleteAll")
+    expectCall("ui.confirm", count: 1)
+    expectCall("notifications.removeExceptions", count: 0)
+    set(settings: [...settings, "loaded": true, "exceptions": settings.exceptions + [
+        ["id": "2", "kind": "user", "title": "Bo", "mute": "unmuted", "tone": "default", "previews": "default"]]])
+    expect(exceptionIds() == ["1", "2"])
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", args: ["privateChats", ["1"]], count: 1)
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", count: 1)
 }
 
 test "Delete All includes chats with only a message preview override" {

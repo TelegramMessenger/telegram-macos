@@ -53,6 +53,9 @@ on primary() {
     if !finished {
         if trim(name) == "" {
             ui.shake("name")
+        } else if renaming && name == opened {
+            finished = true
+            ui.done()
         } else {
             finished = true
             submitted = name

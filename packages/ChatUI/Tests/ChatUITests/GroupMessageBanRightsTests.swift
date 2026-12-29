@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatUI
@@ -11,7 +10,7 @@ final class GroupMessageBanRightsTests: XCTestCase {
     }
 
     private func user(_ id: Int64) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)), accessHash: nil, firstName: "U", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil,
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(id)), accessHash: nil, firstName: "U", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil,
                      restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
                      subscriberCount: nil, verificationIconFileId: nil)
     }

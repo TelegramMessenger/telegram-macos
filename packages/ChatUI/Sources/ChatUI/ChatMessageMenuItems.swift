@@ -235,7 +235,7 @@ private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRang
 
 private func copyRichTextMessage(_ message: Message, text: String, page: InstantPage, isTranslated: Bool) {
     var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
-    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
+    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: EngineMessage(message))) {
         contents.append((PlatformPasteboardType("TelegramRichTextMessagePboardType"), data))
     }
     if !isTranslated, !page.media.isEmpty {
@@ -430,7 +430,7 @@ func buildChatMenuItems(
             let isThread = copyLinkKind != .directMessages && data.chatLocation.threadMsgId != nil
             _ = data.chatInteraction.messageWait(context.engine.messages.exportMessageLink(peerId: messageId.peerId, messageId: messageId, isThread: isThread), on: messageId)?.start(next: { exportedLink in
                 guard var link = chatMessageCopyLink(exportedLink: exportedLink, messageId: messageId, kind: copyLinkKind) else {
-                    return
+                    return LoomAppUI.info(L.unscoped.unknownError, for: context.window)
                 }
                 if case let .pollOption(opaqueIdentifier) = source {
                     let optionBase64 = opaqueIdentifier.base64EncodedString().trimmingCharacters(in: CharacterSet(charactersIn: "=")).replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
@@ -482,6 +482,7 @@ func buildChatMenuItems(
             "reschedule": .bool(loadedSelection && selectedMessages.allSatisfy { $0.pendingProcessingAttribute == nil }),
             "photos": .int(photos.count),
         ])
+        actions["selectionSendNow"] = { chatInteraction.sendScheduledNow() }
         actions["selectionReschedule"] = { rescheduleMessages(ordered, selection: selectedIds, interaction: chatInteraction) }
         actions["selectionReply"] = {
             chatInteraction.update { $0.withoutSelectionState() }
@@ -515,8 +516,8 @@ func buildChatMenuItems(
         }
         let canForwardReplacement = canForwardMessage(replacementMessage, chatInteraction: data.chatInteraction)
         if canForwardReplacement {
-            let forwardingAction = ChatForwardMenuAction(chatInteraction: data.chatInteraction, sources: [data.message, replacementMessage])
-            actions["replacementForward"] = { forwardingAction.openPicker(messages: [replacementMessage], entry: .replacementMenu) }
+            let forwardingAction = ChatForwardMenuAction(chatInteraction: data.chatInteraction, sources: [data.message, replacementMessage].map(EngineMessage.init))
+            actions["replacementForward"] = { forwardingAction.openPicker(messages: [EngineMessage(replacementMessage)], entry: .replacementMenu) }
         }
         actions["revert"] = {
             let _ = context.engine.messages.revertAnchoredEphemeralMessage(messageId: data.message.id).startStandalone()
@@ -558,7 +559,7 @@ func buildChatMenuItems(
         buildChatMenuGeneralFacts(&facts, actions: &actions, customRows: &customRows, data: data, message: message, entry: entry, chatInteraction: chatInteraction, useGroupIfNeeded: useGroupIfNeeded, source: source, fromAdPromo: fromAdPromo, translationOrigin: translationOrigin, isService: isService, protected: protected)
     }
 
-    var scheduledTargets: Set<MessageId>?
+    actions["sendNow"] = { chatInteraction.sendScheduledNow(targets: [messageId], single: true) }
     if selectionIds == nil, chatInteraction.canSendScheduledMessage(data.message), data.updatingMessageMedia[messageId] == nil {
         facts["canReschedule"] = .bool(true)
         actions["rescheduleScheduled"] = { rescheduleMessages([message], selection: nil, interaction: chatInteraction) }
@@ -567,7 +568,7 @@ func buildChatMenuItems(
         let ids = Set(targets.map(\.id))
         if ids.contains(messageId), ids.count == targets.count, ids.isDisjoint(with: data.updatingMessageMedia.keys),
            targets.allSatisfy({ $0.groupingKey == message.groupingKey && chatInteraction.canSendScheduledMessage($0) }) {
-            scheduledTargets = ids
+            actions["sendScheduled"] = { chatInteraction.sendScheduledNow(targets: ids) }
             facts["scheduledCount"] = .int(ids.count)
         }
     }
@@ -575,10 +576,6 @@ func buildChatMenuItems(
         customRows[fields["custom"]?.text ?? ""]?(fields) ?? []
     }, pick: { id in
         if selectionIds != nil && (chatInteraction.presentation.selectionState?.selectedIds != selectionIds || chatInteraction.presentation.reportMode != nil) { return }
-        if let args = id.asList, args.count == 4, args[0].asString == (selectionIds == nil ? "sendScheduled" : "selectionSendNow") {
-            chatInteraction.confirmSendSelectionNow(args[1].text, ok: args[2].text, failure: args[3].text, targets: scheduledTargets)
-            return
-        }
         actions[chatMenuKey(id)]?()
     })
     if facts["ad"] == nil {
@@ -655,7 +652,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             "mine": .bool(message.author?.id == context.peerId),
             "completed": .bool(completion != nil),
         ])
-        actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: message, canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
+        actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: EngineMessage(message), canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
         actions["todoCopy"] = {
             Platform.current.pasteboard.copy(task?.text ?? "")
             LoomAppUI.toast(L.share.linkCopied, for: context.window)
@@ -669,7 +666,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
                 let mediaUpdated = TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId })
                 LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
                     guard answer.ok else { return }
-                    context.editChecklist(message, to: mediaUpdated)
+                    context.editChecklist(EngineMessage(message), to: mediaUpdated)
                 }
             }
         }
@@ -722,12 +719,6 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
     }
 
-    actions["sendNow"] = {
-        let send = { _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start() }
-        guard data.message.pendingProcessingAttribute != nil else { return send() }
-        ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in send() }
-    }
-
     if let action = data.message.media.first as? TelegramMediaAction, case .starGift = action.action {
         facts["starGift"] = .bool(true)
         facts["chatTitle"] = .string(message.peers[message.id.peerId]?.displayTitle ?? "")
@@ -749,8 +740,8 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
        (context.appConfiguration.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init).map({ PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }) == adminLog.peerId {
         facts["antiSpamEvent"] = .bool(true)
         actions["reportFalsePositive"] = {
-            _ = context.engine.peers.reportAntiSpamFalsePositive(peerId: message.id.peerId, messageId: message.id).start()
-            LoomAppUI.toast(L.chat.contextReportFalsePositiveThanks, for: context.window)
+            _ = (context.engine.peers.reportAntiSpamFalsePositive(peerId: message.id.peerId, messageId: message.id) |> deliverOnMainQueue)
+                .start(next: { LoomAppUI.toast($0 ? L.chat.contextReportFalsePositiveThanks : L.unscoped.unknownError, for: context.window) })
         }
     }
 
@@ -1181,9 +1172,9 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
 private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
     let context = data.chatInteraction.interactionContext
     let msgs = useGroupIfNeeded ? (data.groupedMessages ?? [data.message]) : [data.message]
-    let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: [data.message] + msgs)
-    actions["forward"] = { forwardingAction.openPicker(messages: msgs, entry: .messageMenu) }
-    actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs, entry: .moreMenu) }
+    let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: ([data.message] + msgs).map(EngineMessage.init))
+    actions["forward"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .messageMenu) }
+    actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .moreMenu) }
     let lookup = source.forwardMessageLookup(chatInteraction.getMessages)
     let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
     guard let forwardObject, data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {

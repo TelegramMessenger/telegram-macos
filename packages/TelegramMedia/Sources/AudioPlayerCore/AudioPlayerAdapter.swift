@@ -1,4 +1,5 @@
 import Foundation
+import LoomSignalBridge
 import MediaPlayerCore
 import PlatformServices
 import RangeSet
@@ -12,7 +13,7 @@ final class APPlayerAdapter {
     private let streamable: Bool
     private var subscriptions: DisposableSet? = DisposableSet()
     private let neighbors = MetaDisposable()
-    private var timer: SwiftSignalKit.Timer?
+    private let ticks = MetaDisposable()
 
     init(item: APSongItem, state: APPlaybackState, streamable: Bool, profile: Bool, ended: @escaping () -> Void) {
         self.item = item
@@ -42,27 +43,25 @@ final class APPlayerAdapter {
         }
     }
 
-    func interpolate(_ status: MediaPlayerStatus?, tick: @escaping (APPlayback.Event) -> Void) {
-        timer?.invalidate()
-        timer = nil
-        guard let status else { return }
-        timer = SwiftSignalKit.Timer(timeout: 0.2, repeat: true, completion: {
-            tick(.tick(status, PlatformClock.now))
-        }, queue: .mainQueue())
-        timer?.start()
+    static func ticks(while exposed: Signal<Bool, NoError>) -> Signal<Void, NoError> {
+        exposed |> mapToSignal { $0 ? .single(()) |> then(.complete() |> delay(0.2, queue: .mainQueue())) |> restart : .complete() }
+    }
+
+    func interpolate(_ moves: Bool) {
+        ticks.set(moves ? Self.ticks(while: windowsExposed()).start(next: { [weak item] in item?.tick() }) : nil)
     }
 
     func stop() {
         player.actionAtEnd = .stop
         player.pause()
-        timer?.invalidate()
+        ticks.dispose()
         subscriptions?.dispose()
         subscriptions = nil
         neighbors.dispose()
     }
 
     deinit {
-        timer?.invalidate()
+        ticks.dispose()
         subscriptions?.dispose()
         neighbors.dispose()
     }

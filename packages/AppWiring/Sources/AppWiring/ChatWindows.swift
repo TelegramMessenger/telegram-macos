@@ -8,7 +8,6 @@ import InputDataUI
 import LockdownDialogs
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -55,10 +54,10 @@ public final class ChatWindow<Context: AppAccountContext>: WindowPanes {
 
 public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol, Context: AppContext<Shared> & AppAccountContext> {
     private let content: (_ parent: Context, _ size: CGSize, _ minimum: CGSize) -> Context?, show: (ChatWindow<Context>) -> Void, account: (AccountRecordId) -> Context?
-    private struct Key: Hashable { let peerId: PeerId, accountId: AccountRecordId }
+    private struct Key: Hashable { let peerId: EnginePeer.Id, accountId: AccountRecordId }
 
     private var windows: [Key: ChatWindow<Context>] = [:]
-    var page: (Context, PeerId) -> LoomScreenController = { LoomScreens.controller("chat.screen", context: $0, state: ["peerId": .int(Int($1.toInt64()))]) as! LoomScreenController }
+    var page: (Context, EnginePeer.Id) -> LoomScreenController = { LoomScreens.controller("chat.screen", context: $0, state: ["peerId": .int(Int($1.toInt64()))]) as! LoomScreenController }
 
     public init(open: @escaping (_ parent: Context, _ size: CGSize, _ minimum: CGSize) -> Context?, show: @escaping (ChatWindow<Context>) -> Void, account: @escaping (AccountRecordId) -> Context?) {
         (content, self.show, self.account) = (open, show, account)
@@ -73,9 +72,9 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     }
 
     public var contexts: [Context] { windows.values.map(\.context) }
-    public func context(peerId: PeerId, accountId: AccountRecordId) -> Context? { windows[Key(peerId: peerId, accountId: accountId)]?.context }
+    public func context(peerId: EnginePeer.Id, accountId: AccountRecordId) -> Context? { windows[Key(peerId: peerId, accountId: accountId)]?.context }
     public func isOpen(_ context: any AccountContextProtocol) -> Bool { windows.values.contains { $0.context === context } }
-    public func close(peerIds: Set<PeerId>, accountId: AccountRecordId) {
+    public func close(peerIds: Set<EnginePeer.Id>, accountId: AccountRecordId) {
         for (key, chat) in windows where key.accountId == accountId {
             if peerIds.contains(key.peerId) {
                 close(key)
@@ -87,7 +86,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         }
     }
 
-    public func open(_ peerId: PeerId, from parent: Context) {
+    public func open(_ peerId: EnginePeer.Id, from parent: Context) {
         let key = Key(peerId: peerId, accountId: parent.account.id)
         guard !bringToFront(key) else { return }
         confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
@@ -130,7 +129,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             return .invoked
         }
         chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
-        let removals = PendingChatRemovals.get(context), leave = { [weak self, weak chat] (removed: Set<PeerId>, isFinal: Bool) in
+        let removals = PendingChatRemovals.get(context), leave = { [weak self, weak chat] (removed: Set<EnginePeer.Id>, isFinal: Bool) in
             guard let chat, removed.contains(chat.navigation.openChatLocation?.peerId ?? key.peerId),
                   isFinal || !LoomModals.controllers(in: chat.context.window).contains(where: { $0.holdsInput }) else { return }
             if (chat.navigation.controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: { self?.close(key) }) != true { self?.close(key) }
@@ -158,18 +157,16 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             pendingSearch.set(shared.inMainWindow(of: chat.context) { if let main = $0 as? any AppAccountContext { _ = open(main) } })
             return .invoked
         }
-        chat.context.window.set(shortcut: "quick_search", with: chat.navigation) { [weak chat] event in
-            guard let chat, !LoomModals.has(in: chat.context.window) else { return .rejected }
-            return inMainWindow { $0.window.perform(shortcut: "quick_search", event: event) }
+        for command in ["quick_search", "switch_account"] {
+            chat.context.window.set(shortcut: command, with: chat.navigation, priority: command == "switch_account" ? .supreme : .low) { [weak chat] event in
+                guard let chat, !LoomModals.has(in: chat.context.window) else { return .rejected }
+                return inMainWindow { $0.window.perform(shortcut: command, event: event) }
+            }
         }
+        installNumberKeys(in: chat.context.window, for: chat.navigation, openChat: nil) { index in _ = inMainWindow { switchAccount(number: index, of: $0); return .invoked } }
         chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? LoomNavigationHost(LoomScreenHost(), nil) },
                                                        mainController: { [account] in account(key.accountId)?.bindings.mainController() ?? LoomScreenHost() },
-                                                       globalSearch: { query, peer, cached in
-                                                           _ = inMainWindow {
-                                                               $0.bindings.globalSearch(query, peer, cached)
-                                                               return .invoked
-                                                           }
-                                                       },
+                                                       globalSearch: { query, peer, cached in _ = inMainWindow { $0.bindings.globalSearch(query, peer, cached); return .invoked } },
                                                        entertainment: { [weak chat, weak context = chat.context] in
                                                            guard let context else { fatalError("Account context no longer exists") }
                                                            return chat?.entertainment ?? EntertainmentPanel.screen(context: context, size: .zero)
@@ -202,7 +199,7 @@ public func mainWindowTitle(_ context: any AppAccountContext) -> Signal<String, 
 }
 
 private extension HiddenChatsVisibility {
-    func conceals(_ id: PeerId) -> Bool { isPrivate || hiddenPeerIds.contains(id) }
+    func conceals(_ id: EnginePeer.Id) -> Bool { isPrivate || hiddenPeerIds.contains(id) }
 }
 
 func chatWindowTitle(chat: EnginePeer?, account: EnginePeer?, isSavedMessages: Bool, isLocked: Bool) -> String {

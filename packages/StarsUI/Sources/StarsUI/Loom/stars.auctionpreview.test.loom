@@ -133,6 +133,10 @@ test "The document builds the link spans with the gift emoji and the first chevr
     expect(auctionSpans("Plain > text 🤡", "accent", nil, nil) == [["color": "accent", "text": "Plain > text 🤡"]])
 }
 
+test "Bold words of a translated introduction are drawn bold, without their marks" {
+    expect(auctionSpans("Die **10**-höchsten Bieter erhalten **Loom**-Geschenke.\n[Mehr >]()", "white@0.8", nil, nil) == [["color": "white@0.8", "text": "Die "], ["color": "white@0.8", "weight": "medium", "text": "10"], ["color": "white@0.8", "text": "-höchsten Bieter erhalten "], ["color": "white@0.8", "weight": "medium", "text": "Loom"], ["color": "white@0.8", "text": "-Geschenke.\n"], ["color": "white@0.8", "weight": "medium", "link": "about", "text": "Mehr >"]])
+}
+
 test "The backdrop goes through the content filter" {
     expect(backdropColors(nil, nil) == nil)
     expect(backdropColors([5737149, -13545088], ["saturation": 1, "tint": nil]) == ["#578abd", "#315180"])
@@ -150,4 +154,48 @@ test "a cancelled opening of the auction is no refusal" {
     handle("link", args: ["variants"])
     expectCall("navigate.giftAuction", count: 1)
     expectCall("ui.toast", count: 0)
+}
+
+test "a prepared gift closes the window with the answer" {
+    scenario("prepared")
+    set(prepareSelfGift: true)
+    handle("primary")
+    expectCall("gifts.prepareUpgrade", count: 1)
+    expectCall("ui.done", args: ["prepared"], count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "a gift that couldn't be prepared keeps the window, says so and gives the button back" {
+    scenario("refused")
+    set(prepareSelfGift: true)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(!joining && button.loading == nil)
+    handle("primary")
+    expectCall("gifts.prepareUpgrade", count: 2)
+}
+
+test "bought gifts open when they came" {
+    scenario("prepared")
+    handle("link", args: ["acquired"])
+    expectCall("ui.modal", count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "bought gifts that couldn't be loaded say so instead of an empty list" {
+    scenario("refused")
+    handle("link", args: ["acquired"])
+    expectCall("ui.modal", count: 0)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(!opening)
+}
+
+test "the round and the gifts left are written like the quantity" {
+    set(data: ["dropSize": 40, "finished": false, "startDate": 1, "endDate": 2000, "auctionStart": 0, "totalRounds": 1500, "currentRound": 1245, "giftsLeft": 18340])
+    expect(details(data)[2].value == formatNumber(1245) + " of " + formatNumber(1500))
+    expect(details(data)[3].value == formatNumber(18340) + " of " + formatNumber(60000))
+    set(data: ["dropSize": 40, "finished": true, "startDate": 1, "endDate": 2000, "totalRounds": 1500, "averagePrice": 2500, "availability": ["remains": 1200, "total": 60000]])
+    expect(details(data)[3].value == formatNumber(1200) + " of " + formatNumber(60000))
+    expect(contains(roundDetail([["num": 1000, "duration": 60]], 1500, 0).label, formatNumber(1000) + "-" + formatNumber(1500)))
 }

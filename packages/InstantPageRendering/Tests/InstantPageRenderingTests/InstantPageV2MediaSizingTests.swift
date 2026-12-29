@@ -1,6 +1,5 @@
 import Foundation
 import InAppSettings
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageRendering
@@ -13,7 +12,7 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
     func testButtonRowsPreserveSourceOrderActionsAndMirroredGeometry() throws {
         let buttons = (0 ..< 9).map { index -> InstantPageButton in
             let title: RichText = index == 2 ? instantPageDisabledButtonText(.plain("Off")) : .plain("\(index)")
-            let data = MemoryBuffer(data: Data([UInt8(index)]))
+            let data = EngineMemoryBuffer(data: Data([UInt8(index)]))
             let action: ReplyMarkupButtonAction = index == 1 ? .url("🦆") : .callback(requiresPassword: false, data: data)
             return InstantPageButton(text: title, action: action, color: .danger, isLink: index == 1)
         }
@@ -36,7 +35,7 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
 
     func testMediaPlaceholdersKeepPerBlockHeightAndFallbackRules() throws {
         let caption = InstantPageCaption(text: .empty, credit: .empty)
-        let id = MediaId(namespace: Namespaces.Media.CloudFile, id: 1)
+        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1)
         let blocks: [InstantPageBlock] = [.image(id: id, caption: caption, url: nil, webpageId: nil, spoiler: false),
                                          .audio(id: id, caption: caption), .document(id: id, caption: caption),
                                          .collage(items: [], caption: caption), .slideshow(items: [], caption: caption)]
@@ -62,7 +61,7 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
     }
 
     func testCoverCaptionAndVisualGroupsKeepTheirMediaAndFrames() throws {
-        let id = MediaId(namespace: Namespaces.Media.LocalImage, id: 1)
+        let id = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 1)
         let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 120, height: 80),
                                                                 resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)
         let image = TelegramMediaImage(imageId: id, representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])

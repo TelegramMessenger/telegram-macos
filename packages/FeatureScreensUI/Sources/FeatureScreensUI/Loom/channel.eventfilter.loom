@@ -6,6 +6,7 @@ meta height = 300
 meta button = "Modal.Done"
 meta buttonEnabled = "events"
 meta closeButton = true
+meta returnKey = "primary"
 meta ready = "model"
 meta analytics = "peer_info.recent_actions.event_types"
 

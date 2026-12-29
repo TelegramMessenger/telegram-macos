@@ -1,6 +1,5 @@
 import AccountTestSupport
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest

@@ -47,7 +47,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     }
 
     func currentOutgoing() -> [RichTextOutgoingBlock]? { nil }
-    func currentMedia() -> [String: Media] { [:] }
+    func currentMedia() -> [String: EngineMedia] { [:] }
     func reseedEditorOnNextUpdate() {}
     func undoInline() {}
     func redoInline() {}

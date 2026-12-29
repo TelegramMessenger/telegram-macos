@@ -286,25 +286,24 @@ public class GalleryViewer {
             guard let self else { return }
             context.openLink(url, from: self.window, confirm: true, completed: { [weak self] in if $0 { self?.close() } }) { self.openInfo($0, $1, $2, $3) }
         }
-        window.setGalleryKeyHandler({ [weak self] event in
-            guard let self else { return .rejected }
-            if let video = self.pager.selectedItem as? MGalleryVideoItem { video.togglePlayerOrPause(); return .invoked }
-            return self.interactions.dismiss(event)
-        }, with: self, for: .Space)
         window.setGalleryKeyHandler(interactions.dismiss, with: self, for: .Escape)
         window.closeInterceptor = { [weak self] in self?.interactions.close(); return true }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
             (.RightArrow, nil, GalleryPageController.next),
             (.LeftArrow, nil, GalleryPageController.prev),
+            (.Space, nil, { pager in { pager.selectedItem?.togglePlayerOrPause() } }),
             (.F, nil, GalleryPageController.toggleFullScreen),
             (.Minus, nil, GalleryPageController.zoomOut),
             (.Equal, nil, GalleryPageController.zoomIn),
-            (.Minus, [.command, .option], GalleryPageController.decreaseSpeed),
-            (.Equal, [.command, .option], GalleryPageController.increaseSpeed),
             (.R, .command, GalleryPageController.rotateLeft),
         ]
         for (key, modifiers, action) in pagerKeys {
-            window.setGalleryKeyHandler({ [weak self] _ in if let self { action(self.pager)() }; return .invoked }, with: self, for: key, modifierFlags: modifiers)
+            window.setGalleryKeyHandler({ [weak self] event in
+                guard let self, !((key == .Minus || key == .Equal) && event.modifiers.contains([.command, .option])) else { return .rejected }
+                if key == .Space, !(self.pager.selectedItem is MGalleryVideoItem) { return self.interactions.dismiss(event) }
+                if event.isARepeat && (key == .Space || key == .F) { return .invoked }
+                action(self.pager)(); return .invoked
+            }, with: self, for: key, modifierFlags: modifiers)
         }
         window.setGalleryKeyHandler({ [weak self] _ in self?.saveAs(); return .invoked }, with: self, for: .S, priority: .high, modifierFlags: [.command])
         window.copyhandler = { [weak self] in self?.copy(nil) }
@@ -340,7 +339,7 @@ public class GalleryViewer {
     private var keyObservers: [NSObjectProtocol] = []
 
     public func windowDidResignKey() {
-        if Platform.current.application.isActive, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
+        if Platform.current.application.isActive, !window.isPutAway, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
     }
 
     func observeKeyWindow() {
@@ -348,7 +347,7 @@ public class GalleryViewer {
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResize), object: window, queue: nil) { [weak self] _ in self?.layoutForWindow() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: nil) { [weak self] _ in self?.windowDidResignKey() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
-                if let self { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
+                if let self, !self.window.isPutAway { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
             }]
     }
 
@@ -507,7 +506,7 @@ public class GalleryViewer {
             return context.chatLocationInput(for: resolvedLocation, contextHolder: contextHolder)
         }
         func history(at location: ChatLocationInput, tag: HistoryViewInputTag?) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
-            context.account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tag, orderStatistics: [.combinedLocation], additionalData: [])
+            context.account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tag, orderStatistics: [.tag(.photoOrVideo), .tag(.photo), .tag(.video)].contains(tag) ? [.combinedLocation] : [], additionalData: [])
         }
         let historyViewSignal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
         switch mode {
@@ -597,7 +596,7 @@ public class GalleryViewer {
         pagerSize: NSSize, reversed: Bool, state: GalleryHistoryState, loadMore: @escaping (Bool) -> Void
     ) {
         let previous = state.history.with(\.entries)
-        let entries = state.history.modify { history in
+        let history = state.history.modify { history in
             var history = history
             if let bounds = update.bounds {
                 history.merge(update.entries, edges: (bounds.earlierId, bounds.laterId), window: update.window)
@@ -605,10 +604,16 @@ public class GalleryViewer {
                 history.replace(with: update.entries)
             }
             return history
-        }.entries
+        }
+        let entries = history.entries
         let transition = update.bounds == nil ? update.transition(previous) : galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)(previous)
         let new = reversed ? entries.reversed() : entries
         _ = state.current.swap(new)
+        pager.thumbsControl.ends = [true, false].map { atStart in
+            let side = (atStart ? new : new.reversed()).enumerated().first { $0.element.location != nil }
+            guard history.edge(atStart: atStart, reversed: reversed) != nil, let side, let place = side.element.location else { return .null }
+            return .record(["skipped": .int(side.offset), "index": .int(place.index), "count": .int(place.count), "newer": .bool(atStart == reversed)])
+        }
         let selectedMessage = state.selectedMessageIndex.with { $0 }
         if let pending = state.pendingLoad.with({ $0 }), let anchor = update.anchor, pending.anchor == anchor {
             _ = state.pendingLoad.swap(nil)
@@ -627,16 +632,13 @@ public class GalleryViewer {
         }
         let shown = pager.selectedItem.map { (id: $0.stableId, index: pager.currentIndex) }
         _ = state.restoringSelection.swap(true)
-        let isEmpty = pager.merge(with: transition)
-        _ = state.restoringSelection.swap(false)
-        if isEmpty {
+        if pager.merge(with: transition) {
             close()
         } else if let newIndex = update.pages.flatMap({ galleryPageIndex(showing: shown, in: reversed ? $0.reversed() : $0) }) ?? nextIndex {
-            _ = state.restoringSelection.swap(true)
             pager.selectedIndex.set(newIndex)
             pager.set(index: newIndex, animated: false)
-            _ = state.restoringSelection.swap(false)
         }
+        _ = state.restoringSelection.swap(false)
         ready.set(.single(true))
     }
     private func attachedStickersAction(_ item: MGalleryItem?) -> (() -> Void)? {
@@ -781,13 +783,7 @@ public class GalleryViewer {
         guard let window = control.hostWindow else { return }
         let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
         guard let event = Platform.current.input.pointerEvent(.mouseUp, at: point, in: window) else { return }
-        let _savedGifsCount: Signal<[RecentMediaItem], NoError> = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentGifs], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: nil, count: 100) |> take(1) |> map {
-            $0.orderedItemListsViews[0].items.compactMap {
-                $0.contents.get(RecentMediaItem.self)
-            }
-        } |> deliverOnMainQueue
-
-        _ = _savedGifsCount.start(next: { [weak control, weak self] savedGifs in
+        _ = (GalleryHooks.savedGifs(context.engine) |> take(1) |> deliverOnMainQueue).start(next: { [weak control, weak self] savedGifs in
             if let self, let control, control.window === self.window, self.window.isVisible {
                 self.showControlsPopoverReady(control, event: event, savedGifs: savedGifs)
             }
@@ -1117,6 +1113,7 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         return QuickLookPreview.current.show(context: context, with: file, of: parent, source)
     }
+    if viewer?.window.isPutAway == true { closeGalleryViewer(false) }
     guard viewer == nil else { return }
     _ = (galleryCachedData(for: opening, of: parent?.id.peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: {
         if viewer == nil { showGallery(context: context, opening, cachedData: $0, from: source, interactions) }

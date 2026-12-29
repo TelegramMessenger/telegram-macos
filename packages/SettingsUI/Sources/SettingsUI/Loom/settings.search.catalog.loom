@@ -181,6 +181,11 @@ func generalEntries() {
     ] + map(generalRows, (row, i) => entry("general", 9 + i, row[1], nil, root, spot("settings.general", row[0])))
 }
 
+func startupEntries() = [
+    entry("general", 20, "GeneralSettings.Autostart", nil, ["AccountSettings.General"], spot("settings.general", "autostart")),
+    entry("general", 21, "GeneralSettings.CloseAction", nil, ["AccountSettings.General"], spot("settings.general", "closeAction"))
+]
+
 func translationEntry(number, title, focus) = [
     ...entry("general", number, title, nil, ["AccountSettings.Language", "Language.TranslateMessages.Header"], spot("settings.language", focus)), "icon": "language"
 ]
@@ -196,7 +201,8 @@ func languageEntries(languages) =
     ])
 
 func settingsEntries(facts) = profileEntries(facts.canAddAccount) + stickerEntries() + notificationEntries(facts.accountCount) + privacyEntries() + dataEntries()
-    + proxyEntries(facts.proxyKinds) + appearanceEntries() + generalEntries() + languageEntries(facts.languages) + [
+    + proxyEntries(facts.proxyKinds) + appearanceEntries() + generalEntries()
+    + (facts.features?.autostart == true ? startupEntries() : []) + languageEntries(facts.languages) + [
         entry("support", 0, "AccountSettings.AskQuestion", "Support", [], ["kind": "support"]),
         entry("faq", 0, "AccountSettings.FAQ", "FAQ", [], ["kind": "faq"])
     ]

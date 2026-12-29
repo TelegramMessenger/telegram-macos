@@ -2,7 +2,6 @@ import Foundation
 import HostedRows
 import InAppSettings
 import InputDataUI
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 import XCTest
@@ -17,7 +16,7 @@ import LoomSignalBridge; import FoundationUtils; import Colors
 final class ChatTopicSeparatorTests: ChatUITestCase {
     func testDateHoverCounterAndThreadInsets() throws {
         applyMacEnglishStrings()
-        let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))
         func source(_ thread: Int64, _ start: Int32) -> Value {
             ChatLoomDrawnDateHover.cacheSource(for: .peer(peerId: peer, fromId: nil, tags: nil, reactions: nil, threadId: thread, minDate: start, maxDate: 199))
         }
@@ -48,7 +47,7 @@ extension ChatHistoryMediaModeTests {
         let context = try sharedCardAccount(), revisions = LoomLiveRevisions()
         LoomScreenSource.liveDocuments = (revisions, { _, _ in })
         defer { LoomScreenSource.liveDocuments = nil }
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))), context: context, mode: .history)
+        let interaction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))), context: context, mode: .history)
         var opened: [Int64] = []
         interaction.updateChatLocationThread = { if let id = $0 { opened.append(id) } }
         let frame = CGRect(x: 0, y: 0, width: 400, height: 200)

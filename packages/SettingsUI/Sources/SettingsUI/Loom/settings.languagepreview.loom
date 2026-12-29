@@ -3,10 +3,12 @@ meta presentation = "modal"
 meta button = "ApplyLanguage.ApplyLanguageAction"
 meta buttonState = "button"
 meta closeButton = true
+meta returnKey = "primary"
 meta headerContentInset = 56
 meta keepsHeaderEdgeVisible = true
 meta analytics = "settings.language.preview"
 
+import amounts from "telegram:amounts"
 import language
 import navigate
 import ui
@@ -36,7 +38,7 @@ func translatedPercent(translated, total) {
     return str(percent < 0 ? ceil(percent) : floor(percent))
 }
 
-func translationProgress(translated, total) = total == nil || translated == nil ? "" : (total > 0 ? translatedPercent(translated, total) : "0")
+func translationProgress(translated, total) = total == nil || translated == nil ? "" : amounts.percentArgument(l10n("ApplyLanguage.ChangeLanguageUnofficialText1"), total > 0 ? translatedPercent(translated, total) : "0")
 
 on primary() {
     if !applying {

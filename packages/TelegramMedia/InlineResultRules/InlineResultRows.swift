@@ -1,18 +1,17 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public let inlineMediaRowHeight: CGFloat = 100
 
 public enum InlineResultRow {
     case restricted(String)
-    case switchPeer(PeerId, ChatContextResultSwitchPeer)
-    case webView(PeerId, ChatContextResultWebView)
+    case switchPeer(EnginePeer.Id, ChatContextResultSwitchPeer)
+    case webView(EnginePeer.Id, ChatContextResultWebView)
     case result(ChatContextResultCollection, ChatContextResult)
     case media(ChatContextResultCollection, InputMediaContextRow, index: Int)
 }
 
-public func inlineResultRows(_ collection: ChatContextResultCollection?, bot: Peer, width: CGFloat, restriction: String?) -> [InlineResultRow] {
+public func inlineResultRows(_ collection: ChatContextResultCollection?, bot: EnginePeer, width: CGFloat, restriction: String?) -> [InlineResultRow] {
     if let restriction { return [.restricted(restriction)] }
     guard let collection else { return [] }
     var rows: [InlineResultRow] = []
@@ -23,7 +22,7 @@ public func inlineResultRows(_ collection: ChatContextResultCollection?, bot: Pe
     case .list:
         rows += collection.results.map { .result(collection, $0) }
     case .media:
-        guard let peer = PeerReference(bot) else { break }
+        guard let peer = PeerReference(bot._asPeer()) else { break }
         let size = NSSize(width: width, height: inlineMediaRowHeight)
         rows += makeMediaEnties(collection.results, peer: peer, isSavedGifs: false, initialSize: size).enumerated().compactMap { $1.results.isEmpty ? nil : .media(collection, $1, index: $0) }
     }

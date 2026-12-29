@@ -469,6 +469,12 @@ test "toast text wraps inside a narrow chat" {
     expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
 }
 
+test "bold marks of a translation are neither shown nor measured in the stars notice" {
+    scenario("stars-german")
+    expect(element("star.info").text == "Du hast mit 2 Sternen reagiert.")
+    expect(starPanel(star, area).info.tw == overlayText("Du hast mit 2 Sternen reagiert.", 13, "regular", "#FFFFFFB3", 1, 100000).tw)
+}
+
 test "stars add up for one message, start again for another and undo once" {
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("star", args: ["a", 2, "#3E88F7FF"])
@@ -702,6 +708,15 @@ test "Search counter reserves the widest result and preserves a 160 point field"
     expect(searchRowPlan(["width": 315, "buttons": [30, 30], "current": 3, "total": 12, "animated": true]).counter.fadeIn)
 }
 
+test "Search counter gives its place to the words of a search that finds nothing" {
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1, "animated": true]).counter.text == "No Results")
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1, "animated": true]).counter.shown)
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1]).counter.width == ceil(searchResultMetrics("No Results").width))
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1, "bar": true]).counter.shown)
+    expect(!searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": 0, "previous": ["current": 0, "total": -1, "text": "No Results"]]).counter.shown)
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 1, "total": 12, "previous": ["current": 0, "total": -1, "text": "No Results"]]).counter.text == "1 of 12")
+}
+
 test "Search counter distinguishes first appearance, changed text and repeated layout passes" {
     expect(searchResultMotion(nil, "1 of 12", 55, true, 0, 12) == ["text": "1 of 12", "fadeIn": true, "fadeText": false])
     expect(searchResultMotion(["text": "1 of 12", "fadeIn": true, "fadeText": false], "2 of 12", 55, true, 12, 12) ==
@@ -884,6 +899,16 @@ test "connection, modes and topics name the title and status" {
     expect(headerTitlePlan(["mode": "history", "connection": "", "own": true]) == ["title": "Saved Messages", "status": "", "plain": false, "ink": "secondary"])
     expect(headerKind(["mode": "history", "monoforum": true, "own": true]) == "monoforum")
     expect(headerStatusText("monoforum", ["connection": "", "chats": 2]) == "2 Chats")
+}
+
+test "large numbers in the header have the separator of the region" {
+    expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 12345]).status == formatNumber(12345) + " Messages")
+    expect(headerTitlePlan(["mode": "comments", "connection": "", "replies": 1234]).status == formatNumber(1234) + " Comments")
+    expect(headerTitlePlan(["mode": "comments", "connection": "", "replies": 0]).status == l10nPlural("Chat.Title.Comments", 0))
+    expect(headerTitlePlan(["mode": "replies", "connection": "", "replies": 1234]).status == formatNumber(1234) + " Replies")
+    expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Alice", "replies": 1234]).status == formatNumber(1234) + " messages")
+    expect(headerTitlePlan(["mode": "pinned", "connection": "", "pins": 1234]).title == replace(l10nPlural("Chat.Title.PinnedMessages", 1234), "1234", formatNumber(1234)))
+    expect(headerTitlePlan(["mode": "history", "connection": "", "subject": ["kind": "channel", "title": "Club", "broadcast": false, "members": 12345, "online": 1234]]).status == formatNumber(12345) + " members, " + formatNumber(1234) + " online")
 }
 
 test "the subject's presence, kind and members name the default status" {
@@ -1305,7 +1330,7 @@ test "panel heights come from the skin tokens and centre the panel content" {
 test "a translate toggle morphs its title for 0.2 s only when animated on a laid out panel" {
     set(width: 380, stackWidth: 380, doc: ["on": true, "height": 36],
         stack: ["shown": true, "x": 0, "y": 0, "h": 36, "slots": [["key": "tr", "kind": "translate", "h": 36]]],
-        parts: ["tr": ["translation": ["targetKey": "Translate.Language.English", "original": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 36, "width": 380, "resize": 0, "resizeCurve": "easeOut"]])
+        parts: ["tr": ["translation": ["targetKey": "Translate.Language.English", "originalKey": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 36, "width": 380, "resize": 0, "resizeCurve": "easeOut"]])
     handle("translateUpdate", args: ["tr", false, true])
     expect(translateMorphKey == "")
     handle("translateUpdate", args: ["tr", true, true])
@@ -1450,16 +1475,16 @@ test "ordinary chat opens in place and only returns from active selection" {
     expect(selectionTransition(true) == "" && selectionTransition(false) == "")
 }
 
-test "send scheduled selection now is exclusive to an eligible header and confirms the count" {
+test "send scheduled selection now is exclusive to an eligible header" {
     set(width: 380, stripMetrics: ["headerBand": 54, "tokens": ["selectionInHeader": 1]], doc: ["on": true, "bar": true, "band": 54, "height": 54, "duration": 0])
     handle("headerSelection", args: [["selection": ["count": 1, "canSendNow": true]]])
     expect(element("selection.sendNow").exists && !element("selection.forward").exists && !element("selection.delete").exists)
     tap("selection.sendNow")
-    expectEvent("selection", args: ["sendNow", "Send message now?", "Send", "An error occurred, please try again later."])
+    expectEvent("selection", args: ["sendNow"])
     handle("headerSelection", args: [["selection": ["count": 12, "canSendNow": true, "canDelete": true]]])
     expect(element("selection.sendNow").frame.y == 10 && element("selection.delete").exists)
     tap("selection.sendNow")
-    expectEvent("selection", args: ["sendNow", "Send 12 messages now?", "Send", "An error occurred, please try again later."])
+    expectEvent("selection", args: ["sendNow"], count: 2)
     handle("headerSelection", args: [["selection": ["count": 2, "canDelete": true, "canSendNow": false]]])
     expect(!element("selection.sendNow").exists)
     handle("headerSelection", args: [["selection": ["count": 1, "report": true, "canSendNow": true]]])
@@ -4231,12 +4256,11 @@ test "empty paid chat: enough balance opens the purchase without a preset" {
     expectCall("navigate.buyStars", args: [nil], count: 1)
 }
 
-test "empty paid chat: short balance warns and buys the missing Stars for one message" {
+test "empty paid chat: short balance warns and asks for the price of one message" {
     scenario("empty-paid-short")
     expect(element("paid-coverage").text == "Not enough Stars to send a message")
-    expect(paidShortfall(1200, 10000) == 8800)
     tap("paid-buy")
-    expectCall("navigate.buyStars", args: [8800], count: 1)
+    expectCall("navigate.buyStars", args: [10000], count: 1)
 }
 
 test "empty paid chat: a user without a known balance gets the user wording and no balance line" {
@@ -4393,4 +4417,19 @@ test "A floating topic goes away together with the date" {
     expect(element("topic-press").exists)
     advance(2000)
     expect(!element("topic-press").exists)
+}
+
+test "The button that takes the place of the input has a name for screen readers" {
+    expect(statePanelLayout(["kind": "action", "title": "Join", "accent": true], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Join")
+    expect(statePanelLayout(["kind": "action", "title": "Join", "accent": true], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.role == "button")
+    expect(statePanelLayout(["kind": "action", "title": "Unpin All 2 Messages"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Unpin All 2 Messages")
+    expect(statePanelLayout(["kind": "botStart", "title": "Start"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Start")
+    expect(statePanelLayout(["kind": "restricted", "text": "Read only"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "")
+}
+
+test "a message over the limit names the characters to remove" {
+    handle("returnKey", args: [["length": 4098, "limit": 4096, "premium": true, "sendShortcut": true]])
+    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 2 characters."]])
+    handle("returnKey", args: [["length": 6000, "limit": 4096, "premium": true, "sendShortcut": true]])
+    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."]])
 }

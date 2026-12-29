@@ -246,9 +246,9 @@ public class MGalleryItem {
     public func toggleFullScreen() {}
     public func togglePlayerOrPause() {}
     public func singleView() -> LoomHost { LoomLayerSlot(flipped: false, interactive: true).view }
-    public func request(immediately: Bool = true) {}
+    func keepPlayer() {}
+    func load() {}
     public func fetch() {}
-    public func releaseResources() {}
     func export(for window: PlatformWindow) -> MediaExport? { entry.file.map { export($0, for: window) } }
     public func appear(for view: PlatformHost?) { appearSignal.set(true) }
     public func disappear(for view: PlatformHost?) { appearSignal.set(false) }
@@ -327,8 +327,12 @@ public class MGalleryItem {
         viewDisposable.set(image.start())
     }
 
-    var lockdownAllowsRequest: Bool {
-        entry.file.map { lockdownFileRule($0, scope: .extended) == .allow } ?? true
+    public final func request() {
+        guard entry.file.map({ lockdownFileRule($0, scope: .extended) == .allow }) ?? true else { return }
+        keepPlayer()
+        guard !hasRequested else { return }
+        hasRequested = true
+        load()
     }
 
     final func orientedPreview(_ image: LoomPixelImage?, orientation: GalleryTurn?, size: NSSize?, preserveNilOrientation: Bool) -> GPreviewValue {
@@ -349,12 +353,12 @@ public class MGalleryItem {
     }
 
     final func resourceFileStatus(_ file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {
-        entry.message.map { chatMessageFileStatus(context: context, message: $0, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
+        entry.message.map { chatMessageFileStatus(context: context, messageId: $0.id, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
     }
 
-    final func renderVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) -> Signal<LoomPixelImage?, NoError> {
+    final func publishVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) {
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
-        return signal |> mapToThrottled { data -> Signal<LoomPixelImage?, NoError> in
+        image.set(signal |> mapToThrottled { data -> Signal<GPreviewValue, NoError> in
             Signal<ImageDataTransformation, NoError> { subscriber in
                 let prepared = {
                     subscriber.putNext(data)
@@ -362,8 +366,8 @@ public class MGalleryItem {
                 }
                 if let prepare = data.prepare { prepare(arguments, data.data, prepared) } else { prepared() }
                 return EmptyDisposable
-            } |> deliverOn(graphicsThreadPool) |> map { $0.execute(arguments, $0.data)?.makeImage() }
-        }
+            } |> deliverOn(graphicsThreadPool) |> map { .image($0.execute(arguments, $0.data)?.makeImage().map { LoomImage($0, size: $0.backingSize) }, nil) }
+        } |> deliverOnMainQueue)
     }
 
     final func export(_ file: TelegramMediaFile, for window: PlatformWindow) -> MediaExport {
@@ -376,19 +380,12 @@ public class MGalleryItem {
             |> map { $0.storagePath })
     }
 
-    func publishBackingPreview(_ result: Signal<LoomPixelImage?, NoError>) {
-        let preview = result |> map { cgImage in
-            GPreviewValue.image(cgImage.map { LoomImage($0, size: $0.backingSize) }, nil)
-        }
-        image.set(preview |> deliverOnMainQueue)
-    }
-
     func releaseDisplayedImage() {
         image.set(.single(.image(nil, nil)))
         (displayedView as? LoomPlatformView)?.layer?.contents = nil
     }
 
-    func releaseRequestedImage() {
+    public func releaseResources() {
         guard hasRequested else { return }
         hasRequested = false
         releaseDisplayedImage()

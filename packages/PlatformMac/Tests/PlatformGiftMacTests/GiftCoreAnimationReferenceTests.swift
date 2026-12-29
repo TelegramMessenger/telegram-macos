@@ -2,18 +2,34 @@ import XCTest
 import GiftBackgroundTestSupport
 import QuartzCore
 import Metal
-import PlatformGiftMac
 @testable import UniqueGiftRenderer
 
 final class GiftCoreAnimationReferenceTests: XCTestCase {
     let colors = UniqueGiftColors(centerRGB: 0x7cc06e, edgeRGB: 0x3f8a52, patternRGB: 0x1d4a26)
+
+    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    private func color(_ rgb: UInt32, alpha: CGFloat = 1.0) -> CGColor {
+        let (red, green, blue) = channels(rgb)
+        return CGColor(colorSpace: colorSpace, components: [CGFloat(red) / 255.0, CGFloat(green) / 255.0, CGFloat(blue) / 255.0, alpha])!
+    }
+
+    private func makeCircleGlyph() throws -> (image: CGImage, mask: UniqueGiftGlyphMask) {
+        let size = UniqueGiftBackgroundRenderer.glyphPixelSize
+        let context = try XCTUnwrap(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(color(0xffffff))
+        context.fillEllipse(in: CGRect(x: 8, y: 8, width: size - 16, height: size - 16))
+        let image = try XCTUnwrap(context.makeImage())
+        let pixels = try XCTUnwrap(image.dataProvider?.data as Data?)
+        return (image, try XCTUnwrap(UniqueGiftGlyphMask(width: size, height: size, premultipliedRGBA: pixels)))
+    }
 
     private func makeIOSLayerTree(geometry: UniqueGiftBackgroundGeometry, glyph: CGImage) -> CALayer {
         let root = CALayer()
         root.isGeometryFlipped = true
         root.frame = CGRect(origin: .zero, size: geometry.size)
         root.masksToBounds = true
-        root.backgroundColor = MacGiftBackgroundRenderer.color(colors.edge)
+        root.backgroundColor = color(colors.edge)
 
         let gradient = CAGradientLayer()
         gradient.type = .radial
@@ -21,7 +37,7 @@ final class GiftCoreAnimationReferenceTests: XCTestCase {
         gradient.frame = gradientFrame
         gradient.startPoint = CGPoint(x: 0.5, y: geometry.patternCenter.y / gradientFrame.height)
         gradient.endPoint = CGPoint(x: 1.0, y: 1.0)
-        gradient.colors = [MacGiftBackgroundRenderer.color(colors.center), MacGiftBackgroundRenderer.color(colors.edge)]
+        gradient.colors = [color(colors.center), color(colors.edge)]
         root.addSublayer(gradient)
 
         let tint = CAGradientLayer()
@@ -29,7 +45,7 @@ final class GiftCoreAnimationReferenceTests: XCTestCase {
         tint.startPoint = CGPoint(x: 0.5, y: 0.5)
         tint.endPoint = CGPoint(x: 1.0, y: 1.0)
         tint.frame = geometry.patternTintFrame
-        tint.colors = [MacGiftBackgroundRenderer.color(colors.pattern, alpha: 0.6), MacGiftBackgroundRenderer.color(colors.pattern, alpha: 0.0)]
+        tint.colors = [color(colors.pattern, alpha: 0.6), color(colors.pattern, alpha: 0.0)]
         let mask = CALayer()
         mask.frame = tint.bounds
         for item in geometry.patternItems() {
@@ -61,7 +77,7 @@ final class GiftCoreAnimationReferenceTests: XCTestCase {
         layer.position = .zero
         layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
         top.addSublayer(layer)
-        let renderer = CARenderer(mtlTexture: texture, options: [kCARendererMetalCommandQueue as String: queue, kCARendererColorSpace as String: MacGiftBackgroundRenderer.colorSpace])
+        let renderer = CARenderer(mtlTexture: texture, options: [kCARendererMetalCommandQueue as String: queue, kCARendererColorSpace as String: colorSpace])
         renderer.layer = top
         renderer.bounds = top.bounds
         CATransaction.flush()
@@ -94,25 +110,22 @@ final class GiftCoreAnimationReferenceTests: XCTestCase {
     }
 
     private func compare(geometry: UniqueGiftBackgroundGeometry, scale: CGFloat, name: String) throws {
-        let glyph = makeCircleGlyph()
-        let mask = try XCTUnwrap(UniqueGiftGlyphMask(width: glyph.width, height: glyph.height, premultipliedRGBA: Data(Bitmap(image: glyph).bytes)))
-        let reference = try renderWithCoreAnimation(makeIOSLayerTree(geometry: geometry, glyph: glyph), size: geometry.size, scale: scale)
-        let native = Bitmap(image: try XCTUnwrap(MacGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: glyph, scale: scale)))
-        let portable = Bitmap(try XCTUnwrap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: mask, scale: scale)))
-        for (ours, renderer) in [(native, "CoreGraphics"), (portable, "portable")] {
-            XCTAssertEqual([ours.width, ours.height], [reference.width, reference.height])
-            let differences = zip(ours.bytes, reference.bytes).enumerated().filter { $0.offset % 4 != 3 }.map { abs(Int($0.element.0) - Int($0.element.1)) }
-            XCTAssertLessThanOrEqual(Double(differences.reduce(0, +)) / Double(differences.count), 1.0, "\(renderer) \(name)")
-            XCTAssertLessThanOrEqual(Double(differences.filter { $0 > 4 }.count) / Double(differences.count), 0.02 / Double(scale), "\(renderer) \(name)")
-        }
+        let glyph = try makeCircleGlyph()
+        let reference = try renderWithCoreAnimation(makeIOSLayerTree(geometry: geometry, glyph: glyph.image), size: geometry.size, scale: scale)
+        let ours = Bitmap(try XCTUnwrap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: glyph.mask, scale: scale)))
+        XCTAssertEqual([ours.width, ours.height], [reference.width, reference.height])
+        let differences = zip(ours.bytes, reference.bytes).enumerated().filter { $0.offset % 4 != 3 }.map { abs(Int($0.element.0) - Int($0.element.1)) }
+        XCTAssertLessThanOrEqual(Double(differences.reduce(0, +)) / Double(differences.count), 1.0, name)
+        XCTAssertLessThanOrEqual(Double(differences.filter { $0 > 4 }.count) / Double(differences.count), 0.02 / Double(scale), name)
     }
 
-    func testBothRenderersMatchTheIOSLayerTree() throws {
+    func testTheRendererMatchesTheIOSLayerTree() throws {
         for scale in [1.0, 2.0] as [CGFloat] {
             try compare(geometry: .item(size: CGSize(width: 110.0, height: 154.0), giftCenterY: 60.0, cornerRadius: 0.0), scale: scale, name: "option cell 110x154")
             try compare(geometry: .item(size: CGSize(width: 114.0, height: 114.0), giftCenterY: 57.0, cornerRadius: 0.0), scale: scale, name: "profile cell 114x114")
             try compare(geometry: .header(size: CGSize(width: 390.0, height: 240.0)), scale: scale, name: "header 390x240")
             try compare(geometry: .item(size: CGSize(width: 60.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 0.0), scale: scale, name: "tile 60x60")
+            try compare(geometry: .profile(size: CGSize(width: 300.0, height: 240.0), avatarCenter: CGPoint(x: 150.0, y: 90.0), avatarSize: 90.0, defaultHeight: 240.0, gradientCenter: CGPoint(x: 0.5, y: 0.375)), scale: scale, name: "profile 300x240")
         }
     }
 }

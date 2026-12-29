@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -19,17 +18,17 @@ private func newsPreloadMedia(context: any AccountContextProtocol, post: NewsPos
     guard let message = post.mediaMessage, let media = post.media else {
         return .complete()
     }
-    if let image = media as? TelegramMediaImage {
-        return newsPreloadImage(context: context, reference: .message(message: MessageReference(message), media: image), size: CGSize(width: 240, height: 240))
+    if case let .image(image) = media {
+        return newsPreloadImage(context: context, reference: .message(message: MessageReference(message._asMessage()), media: image), size: CGSize(width: 240, height: 240))
     }
-    if let file = media as? TelegramMediaFile {
+    if case let .file(file) = media {
         if let cover = file.videoCover {
-            return newsPreloadImage(context: context, reference: .message(message: MessageReference(message), media: cover), size: CGSize(width: 1280, height: 1280))
+            return newsPreloadImage(context: context, reference: .message(message: MessageReference(message._asMessage()), media: cover), size: CGSize(width: 1280, height: 1280))
         }
         guard let representation = firstImageRepresentation(file.previewRepresentations) else {
             return .complete()
         }
-        let reference = FileMediaReference.message(message: MessageReference(message), media: file)
+        let reference = FileMediaReference.message(message: MessageReference(message._asMessage()), media: file)
         return fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file), reference: reference.resourceReference(representation.resource), statsCategory: .image)
         |> ignoreValues
         |> `catch` { _ -> Signal<Never, NoError> in
@@ -39,8 +38,8 @@ private func newsPreloadMedia(context: any AccountContextProtocol, post: NewsPos
     return .complete()
 }
 
-private func newsPreloadAvatar(context: any AccountContextProtocol, peer: Peer) -> Signal<Never, NoError> {
-    guard let representation = peer.smallProfileImage, let reference = PeerReference(peer) else {
+private func newsPreloadAvatar(context: any AccountContextProtocol, peer: EnginePeer) -> Signal<Never, NoError> {
+    guard let representation = peer.smallProfileImage, let reference = PeerReference(peer._asPeer()) else {
         return .complete()
     }
     return fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .avatar, reference: .avatar(peer: reference, resource: representation.resource), statsCategory: .image)
@@ -79,7 +78,7 @@ final class NewsContentPreloader {
     func update(posts: [NewsPost]) {
         let context = self.context
         let postsById = Dictionary(posts.map { ($0.message.id, $0) }, uniquingKeysWith: { lhs, _ in lhs })
-        var peers: [EnginePeer.Id: Peer] = [:]
+        var peers: [EnginePeer.Id: EnginePeer] = [:]
         var peerIds: [EnginePeer.Id] = []
         for post in posts where peers[post.peer.id] == nil {
             peers[post.peer.id] = post.peer
