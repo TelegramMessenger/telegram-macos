@@ -684,7 +684,7 @@ def main():
         save(options.output, text)
     else:
         sys.stdout.reconfigure(encoding="utf-8")
-        print(text)
+        print(text, end="")
     if conflicts or (options.fail_on_crash_or_hang and interrupted.is_set()):
         sys.exit(1)
 
