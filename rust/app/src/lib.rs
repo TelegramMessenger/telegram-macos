@@ -355,6 +355,7 @@ loom_bridge::border! {
 
     fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
+    fill telegram_message_entity_order = telegram_text_runs::entity_order::order;
     fill telegram_quote_paragraphs = quote_paragraphs::map;
     fill telegram_bold_mark_plan = bold_mark_plan::map;
     fill telegram_caption_bold_plan = caption_bold::map;

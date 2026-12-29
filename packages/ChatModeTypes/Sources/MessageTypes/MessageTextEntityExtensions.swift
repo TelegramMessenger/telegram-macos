@@ -1,4 +1,5 @@
 import TelegramCore
+import TelegramRust
 
 public extension MessageTextEntity {
     func intersectsOrAdjacent(with attribute: MessageTextEntity) -> Bool {
@@ -70,6 +71,10 @@ public extension MessageTextEntity {
     }
 }
 
+private func payloadRanks<T: Hashable & Comparable>(_ values: [T]) -> [T: Int64] {
+    Dictionary(uniqueKeysWithValues: Set(values).sorted().enumerated().map { ($0.element, Int64($0.offset + 1)) })
+}
+
 private func compareSameWeightEntityPayloads(_ lhs: MessageTextEntityType, _ rhs: MessageTextEntityType) -> Int {
     switch (lhs, rhs) {
     case let (.Pre(lLang), .Pre(rLang)):
@@ -97,23 +102,52 @@ private func compareSameWeightEntityPayloads(_ lhs: MessageTextEntityType, _ rhs
     }
 }
 
+private func orderedMessageAttributes(_ attributes: [MessageTextEntity]) -> [MessageTextEntity] {
+    let pre = payloadRanks(attributes.compactMap { if case let .Pre(language?) = $0.type { return language }; return nil })
+    let urls = payloadRanks(attributes.compactMap { if case let .TextUrl(url) = $0.type { return url }; return nil })
+    let mentions = payloadRanks(attributes.compactMap { if case let .TextMention(peer) = $0.type { return peer }; return nil })
+    var input = [Int64]()
+    input.reserveCapacity(5 * attributes.count)
+    for attribute in attributes {
+        let first: Int64, second: Int64
+        switch attribute.type {
+        case let .Pre(language): first = language.map { pre[$0]! } ?? 0; second = 0
+        case let .TextUrl(url): first = urls[url]!; second = 0
+        case let .TextMention(peer): first = mentions[peer]!; second = 0
+        case let .Custom(kind): first = Int64(kind); second = 0
+        case let .FormattedDate(format, date): first = Int64(date); second = Int64(format?.rawValue ?? -1)
+        default: first = 0; second = 0
+        }
+        input.append(Int64(attribute.weight)); input.append(first); input.append(second)
+        input.append(Int64(attribute.range.lowerBound)); input.append(Int64(attribute.range.upperBound))
+    }
+    var order = [Int64](repeating: 0, count: attributes.count)
+    let status = telegram_message_entity_order(0, input, input.count * 8, &order, order.count * 8)
+    precondition(status == TELEGRAM_RUST_DONE)
+    return order.map { attributes[Int($0)] }
+}
+
 public func concatMessageAttributes(_ attributes: [MessageTextEntity]) -> [MessageTextEntity] {
     guard attributes.count > 1 else { return attributes }
-
-    let sortedAttributes = attributes.sorted { lhs, rhs in
-        let lWeight = lhs.weight
-        let rWeight = rhs.weight
-        if lWeight != rWeight {
-            return lWeight < rWeight
+    let sortedAttributes: [MessageTextEntity]
+    if attributes.count <= 32 {
+        sortedAttributes = attributes.sorted { lhs, rhs in
+            let lWeight = lhs.weight
+            let rWeight = rhs.weight
+            if lWeight != rWeight {
+                return lWeight < rWeight
+            }
+            let payloadOrder = compareSameWeightEntityPayloads(lhs.type, rhs.type)
+            if payloadOrder != 0 {
+                return payloadOrder < 0
+            }
+            if lhs.range.lowerBound != rhs.range.lowerBound {
+                return lhs.range.lowerBound < rhs.range.lowerBound
+            }
+            return lhs.range.upperBound < rhs.range.upperBound
         }
-        let payloadOrder = compareSameWeightEntityPayloads(lhs.type, rhs.type)
-        if payloadOrder != 0 {
-            return payloadOrder < 0
-        }
-        if lhs.range.lowerBound != rhs.range.lowerBound {
-            return lhs.range.lowerBound < rhs.range.lowerBound
-        }
-        return lhs.range.upperBound < rhs.range.upperBound
+    } else {
+        sortedAttributes = orderedMessageAttributes(attributes)
     }
     var mergedAttributes = [MessageTextEntity]()
     mergedAttributes.reserveCapacity(sortedAttributes.count)
