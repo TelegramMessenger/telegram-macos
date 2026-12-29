@@ -94,7 +94,7 @@ test "Limited reactions respect server ordering and omit unavailable builtins" {
     expect(!state("output").more)
 }
 
-test "Distinct-count limits show current reactions and keep custom assets for restricted peers" {
+test "Distinct-count limits show every current reaction with its custom asset" {
     handle("palette", args: [["tags": false, "channel": true, "premium": true, "catalog": true, "allowedKind": "all",
         "enabled": [["source": "enabled", "key": "bA"]],
         "allowed": [], "recent": [],
@@ -107,8 +107,14 @@ test "Distinct-count limits show current reactions and keep custom assets for re
         "allowed": [], "recent": [],
         "onMessage": [["source": "message", "kind": "custom", "value": 2], ["kind": "builtin", "key": "bA"]], "limit": 2, "stars": false
     ]])
-    expect(state("output").choices == [["source": "enabled", "key": "bA"]])
+    expect(state("output").choices == [["source": "message", "kind": "custom", "value": 2], ["source": "enabled", "key": "bA"]])
     expect(!state("output").more)
+    handle("palette", args: [["tags": false, "channel": false, "premium": false, "catalog": true, "allowedKind": nil,
+        "enabled": [["source": "enabled", "key": "bA"]],
+        "allowed": [], "recent": [["kind": "builtin", "value": "A"]],
+        "onMessage": [["source": "message", "kind": "custom", "value": 2], ["source": "message", "kind": "custom", "value": 3]], "limit": 2, "stars": false
+    ]])
+    expect(state("output").choices == [["source": "message", "kind": "custom", "value": 2], ["source": "message", "kind": "custom", "value": 3]])
 }
 
 test "Saved tag preview counts stars within seven slots and hides premium reveal" {
