@@ -62,6 +62,12 @@ test "an empty link means the peers can only be told" {
     expect(invitation.ready && !invitation.hasLink && invitation.peers[0].name == "News")
 }
 
+test "the invitation removes translated marks but keeps the name literal" {
+    scenario("markedName")
+    set(invitation: [...invitation, "hasLink": true])
+    expect(inviteText([["id": "1", "name": "[Alice](test)"]]) == "Send [Alice](test) a link.")
+}
+
 test "the texts hold for a group and for a channel" {
     set(invitation: [...invitation, "hasLink": true])
     expect(inviteText([["id": "1", "name": "Alice"]]) == "Alice restricts adding them to groups and channels. You can send them an invite link as a message instead.")

@@ -10,4 +10,6 @@ test "the example follows its own role while the circle follows the member" {
 test "bold names of a translated description come without their marks" {
     scenario("croatian")
     expect(element("description").text == l10n("UserTag.Info.ThisGreenTag") + " mod je oznaka administratora Ann u grupi Loom Club.")
+    set(authorName: "**Ann** {{group}}", groupName: "[Club](test) {{author}}")
+    expect(element("description").text == l10n("UserTag.Info.ThisGreenTag") + " mod je oznaka administratora **Ann** {{group}} u grupi [Club](test) {{author}}.")
 }
