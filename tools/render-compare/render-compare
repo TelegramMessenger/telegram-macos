@@ -68,7 +68,10 @@ class App(apps.App):
         found = []
         for line in output("ps", "-axo", "pid=,comm=").splitlines():
             pid, _, path = line.strip().partition(" ")
-            if path.strip().startswith(prefix) and int(pid) != self.pid:
+            path = path.strip()
+            if path.startswith(prefix) and int(pid) != self.pid:
+                if path == prefix + "Contents/MacOS/Telegram":
+                    sys.exit(f"{NAMES[self.side]}: another instance (pid {pid}) is running from {self.bundle}. Quit it before comparing")
                 found.append(int(pid))
         return found
 

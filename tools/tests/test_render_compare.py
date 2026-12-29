@@ -82,6 +82,26 @@ class RenderCompareTests(unittest.TestCase):
                         self.assertEqual(watched["frames"], 0 if candidate else None)
                         self.assertIn("nothing changes" if candidate else "capture", watched["gone"])
 
+    def test_another_instance_of_the_same_app_is_not_an_idle_helper(self):
+        app = MODULE["App"].__new__(MODULE["App"])
+        app.bundle, app.pid, app.side = Path("/tmp/Release build/Telegram.app"), 42, "ca"
+        binary = app.bundle / "Contents/MacOS/Telegram"
+        listing = (f"  42 {binary}\n  43 {app.bundle}/Contents/XPCServices/Photo.xpc/Contents/MacOS/Photo\n"
+                   f"  44 {app.bundle}.other/Contents/MacOS/Telegram\n")
+        interval = Interval.__new__(Interval)
+        interval.gpu = {}
+        costs = {42: 10, 43: 2, 45: 108}
+
+        def measure(processes):
+            with patch.dict(app.measure.__globals__, output=lambda *args: processes, usage=lambda pid: sample()):
+                interval.before = {app.side: app.measure()}
+            with patch.dict(app.measure.__globals__, output=lambda *args: processes, usage=lambda pid: sample(user=costs[pid] * 1_000_000)):
+                return interval.of(app, {})["app_cpu"]
+
+        self.assertAlmostEqual(measure(listing), 12)
+        with self.assertRaisesRegex(SystemExit, "another.*45"):
+            measure(listing + f"  45 {binary}\n")
+
     def test_incomplete_process_samples_are_rejected(self):
         interval = Interval.__new__(Interval)
         interval.gpu = {}
