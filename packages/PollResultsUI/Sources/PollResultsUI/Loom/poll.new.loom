@@ -166,6 +166,7 @@ on appear() {
 }
 
 on fieldInput(id, raw, entities) {
+    if adding { return }
     if id == "question" {
         let filtered = filterText("question", raw, entities)
         question = filtered.text
@@ -189,6 +190,7 @@ on fieldInput(id, raw, entities) {
 }
 
 on openAttach(slotKey) {
+    if adding { return }
     pendingAttachSlot = slotKey
     let isOption = slotKey != "description" && slotKey != "solution"
     var items = [["id": "photoVideo", "title": l10n("NewPoll.AttachPhotoVideo"), "icon": "menu_shared_media"]]
@@ -207,7 +209,7 @@ on openAttach(slotKey) {
 
 on attachPicked(choice) {
     let slot = pendingAttachSlot
-    if slot != "" {
+    if !adding && slot != "" {
         if choice == "delete" {
             messages.removePollMedia(slot)
         } else if choice == "sticker" {
@@ -617,7 +619,7 @@ FormPage(sections: [
                         att: attachments[opt.id]
                     )
                 }
-            }
+            }.busy(adding)
         } else if s.id == "question" {
             Card(trailing: 0) {
                 PollInputRow(
