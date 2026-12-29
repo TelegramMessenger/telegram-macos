@@ -75,6 +75,26 @@ test "Return does not start editing while the Edit button is hidden" {
     expectCall("channelAdmins.open", args: ["10", "3"], count: 1)
 }
 
+test "an owner without other administrators is not offered Edit" {
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "1", "title": "Alice", "isOwner": true, "promotedById": nil, "promotedBy": nil]]])
+    handle("change", args: ["data"])
+    expect(state("bar").hidden)
+    handle("done")
+    expect(state("editing") == false)
+}
+
+test "the page leaves edit mode with the last administrator who can be removed" {
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "1", "title": "Alice", "isOwner": true, "promotedById": nil, "promotedBy": nil], ["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
+    handle("change", args: ["data"])
+    handle("done")
+    expect(state("editing") == true)
+    handle("change", args: ["data"])
+    expect(state("editing") == true && state("bar") == ["title": "Navigation.Done", "enabled": true, "hidden": false])
+    set(data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "1", "title": "Alice", "isOwner": true, "promotedById": nil, "promotedBy": nil]]])
+    handle("change", args: ["data"])
+    expect(state("editing") == false && state("bar") == ["title": "Navigation.Edit", "enabled": true, "hidden": true])
+}
+
 test "signature toggles update local state and notify library" {
     set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
     handle("change", args: ["data"])
