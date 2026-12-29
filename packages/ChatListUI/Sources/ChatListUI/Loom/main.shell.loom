@@ -105,7 +105,10 @@ on restoreChat(current, present, ready) {
 }
 
 on routeSearch(minimized, single, depth, animated, text) {
-    if !minimized {
+    if minimized {
+        emit("fullsize")
+        emit("search", text)
+    } else {
         if single { emit("closeRoot") }
         emit("focusTab", animated && (!single || depth == 1), text)
     }
