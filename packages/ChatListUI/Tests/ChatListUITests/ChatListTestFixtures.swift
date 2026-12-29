@@ -1,6 +1,5 @@
 import Foundation
 import LoomUI; import Colors
-import Postbox
 import TelegramCore
 import TelegramTheme
 @testable import ChatListUI
@@ -40,27 +39,27 @@ enum ChatListLoomBench {
     static let sampleNames = ["Alice", "Bob", "Carol", "Dmitry", "Eve", "Frank", "Grace", "Heidi", "Ivan", "Judy"]
     static let sampleTexts = ["See you tomorrow at the station", "A much longer message that certainly needs two lines of preview text in the chat list row to show it", "Short", "Did you see the photos from the trip?", "The quarterly report is attached, please review the numbers before Friday"]
 
-    static func sampleUsers(_ count: Int) -> [Peer] {
+    static func sampleUsers(_ count: Int) -> [EngineRawPeer] {
         (0 ..< count).map { i in
-            TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_772_000 + Int64(i))), accessHash: nil, firstName: sampleNames[i % sampleNames.count], lastName: "Lab \(i)", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: i % 11 == 0 ? [.isVerified] : [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+            TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7_772_000 + Int64(i))), accessHash: nil, firstName: sampleNames[i % sampleNames.count], lastName: "Lab \(i)", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: i % 11 == 0 ? [.isVerified] : [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         }
     }
 
-    static func sampleItems(_ users: [Peer], base: Int32, mix: String = "") -> [EngineChatList.Item] {
+    static func sampleItems(_ users: [EngineRawPeer], base: Int32, mix: String = "") -> [EngineChatList.Item] {
         if mix == "topics" { return sampleTopicItems(users, base: base) }
         let forums = mix == "forum" || mix == "peerChips" || mix.hasPrefix("hidden")
         return users.enumerated().map { i, user in
-            let mono: (Peer, Peer)? = mix == "mono" && i % 3 == 1 ? sampleMonoforum(user, index: i) : nil
-            let community: (Peer, Peer)? = mix == "community" && i % 3 == 1 ? sampleCommunity(user, index: i) : nil
-            let peer: Peer
+            let mono: (EngineRawPeer, EngineRawPeer)? = mix == "mono" && i % 3 == 1 ? sampleMonoforum(user, index: i) : nil
+            let community: (EngineRawPeer, EngineRawPeer)? = mix == "community" && i % 3 == 1 ? sampleCommunity(user, index: i) : nil
+            let peer: EngineRawPeer
             if mix == "anonSaved" && i == 1 {
-                peer = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(anonymousSavedMessagesId)), accessHash: nil, firstName: "Author Hidden", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+                peer = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(anonymousSavedMessagesId)), accessHash: nil, firstName: "Author Hidden", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
             } else if forums && i % 3 == 1 {
-                peer = TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: user.id.id), accessHash: nil, title: user.compactDisplayTitle + " Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+                peer = TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: user.id.id), accessHash: nil, title: user.compactDisplayTitle + " Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
             } else if let commPeer = community?.0 {
                 peer = commPeer
             } else if (mix == "community" || forums) && i % 3 == 2 {
-                peer = TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: user.id.id), accessHash: nil, title: user.compactDisplayTitle + " Team", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+                peer = TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: user.id.id), accessHash: nil, title: user.compactDisplayTitle + " Team", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
             } else if let monoPeer = mono?.0 {
                 peer = monoPeer
             } else {
@@ -68,16 +67,17 @@ enum ChatListLoomBench {
             }
             let timestamp: Int32 = base - Int32(i) * 3_600
             let incoming = i % 4 != 1 || forums || community != nil
-            var peers = SimpleDictionary<PeerId, Peer>()
+            var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
             peers[peer.id] = peer
-            let author: Peer = peer is TelegramUser ? peer : user
+            let author: EngineRawPeer = peer is TelegramUser ? peer : user
             peers[author.id] = author
             if let child = community?.1 { peers[child.id] = child }
-            let id = MessageId(peerId: community?.1.id ?? peer.id, namespace: Namespaces.Message.Cloud, id: 1000 + Int32(i))
-            let message = Message(stableId: UInt32(1000 + i), stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? author : nil, text: sampleTexts[i % sampleTexts.count], attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let id = EngineMessage.Id(peerId: community?.1.id ?? peer.id, namespace: Namespaces.Message.Cloud, id: 1000 + Int32(i))
+            let message = EngineRawMessage(stableId: UInt32(1000 + i), stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? author : nil, text: sampleTexts[i % sampleTexts.count], attributes: [], media: [], peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let unread: Int32 = i % 3 == 0 ? Int32(i % 9 + 1) : 0
-            let readState = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: unread > 0 ? 0 : 2000, maxOutgoingReadId: i % 8 == 1 ? 0 : 2000, maxKnownId: 2000, count: unread, markedUnread: false))])
+            var counters = EnginePeerReadCounters(incomingReadId: unread > 0 ? 0 : 2000, outgoingReadId: i % 8 == 1 ? 0 : 2000, count: unread, markedUnread: false)
             let muted = i % 5 == 2
+            counters.isMuted = muted
             let pinned: UInt16? = i < 3 ? UInt16(3 - i) : nil
             let renderedPeer: EngineRenderedPeer
             if mix == "noPeer" && i == 1 {
@@ -89,26 +89,26 @@ enum ChatListLoomBench {
             }
             let forumTopicData = forums && i % 6 == 4 ? sampleTopics(i, peerId: peer.id).first : nil
             let topForumTopicItems = forums && i % 6 == 1 ? sampleTopics(i, peerId: peer.id, threadPeers: mix == "peerChips" ? users : []) : []
-            return EngineChatList.Item(id: .chatList(peer.id), index: .chatList(ChatListIndex(pinningIndex: pinned, messageIndex: MessageIndex(message))), messages: [EngineMessage(message)], readCounters: EnginePeerReadCounters(state: readState, isMuted: muted), isMuted: muted, draft: nil, threadData: nil, renderedPeer: renderedPeer, presence: nil, hasUnseenMentions: i % 13 == 6, hasUnseenReactions: i % 17 == 8, hasUnseenPollVotes: false, forumTopicData: forumTopicData, topForumTopicItems: topForumTopicItems, hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+            return EngineChatList.Item(id: .chatList(peer.id), index: .chatList(EngineChatListIndex(pinningIndex: pinned, messageIndex: EngineMessage.Index(message))), messages: [EngineMessage(message)], readCounters: counters, isMuted: muted, draft: nil, threadData: nil, renderedPeer: renderedPeer, presence: nil, hasUnseenMentions: i % 13 == 6, hasUnseenReactions: i % 17 == 8, hasUnseenPollVotes: false, forumTopicData: forumTopicData, topForumTopicItems: topForumTopicItems, hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
         }.sorted { $0.index > $1.index }
     }
 
     static let sampleTopicNames = ["General", "Design review", "Releases", "Random"]
 
-    static func sampleTopicItems(_ users: [Peer], base: Int32) -> [EngineChatList.Item] {
+    static func sampleTopicItems(_ users: [EngineRawPeer], base: Int32) -> [EngineChatList.Item] {
         guard let first = users.first else { return [] }
-        let forum: Peer = TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_781_000)), accessHash: .genericPublic(1), title: first.compactDisplayTitle + " Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum, .isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        let forum: EngineRawPeer = TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(7_781_000)), accessHash: .genericPublic(1), title: first.compactDisplayTitle + " Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum, .isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         let colors: [Int32] = [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98]
         return users.enumerated().map { i, user in
             let threadId: Int64 = i == 0 ? 1 : 100 + Int64(i)
             let timestamp: Int32 = base - Int32(i) * 3_600
-            var peers = SimpleDictionary<PeerId, Peer>()
+            var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
             peers[forum.id] = forum; peers[user.id] = user
-            let message = Message(stableId: UInt32(5000 + i), stableVersion: 0, id: MessageId(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: 1000 + Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: sampleTexts[i % sampleTexts.count], attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let message = EngineRawMessage(stableId: UInt32(5000 + i), stableVersion: 0, id: EngineMessage.Id(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: 1000 + Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: sampleTexts[i % sampleTexts.count], attributes: [], media: [], peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let data = MessageHistoryThreadData(creationDate: base - 86_400, isOwnedByMe: i % 2 == 0, author: user.id, info: .init(title: sampleTopicNames[i % sampleTopicNames.count], icon: nil, iconColor: colors[i % colors.count]), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 2000, maxKnownMessageId: 2000, maxOutgoingReadId: 2000, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-            let readState = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 2000, maxOutgoingReadId: 2000, maxKnownId: 2000, count: 0, markedUnread: false))])
+            let counters = EnginePeerReadCounters(incomingReadId: 2000, outgoingReadId: 2000, count: 0, markedUnread: false)
             let pinned: UInt16? = i < 2 ? UInt16(2 - i) : nil
-            return EngineChatList.Item(id: .forum(threadId), index: .forum(pinnedIndex: pinned.map { .index(Int($0)) } ?? .none, timestamp: timestamp, threadId: threadId, namespace: Namespaces.Message.Cloud, id: message.id.id), messages: [EngineMessage(message)], readCounters: EnginePeerReadCounters(state: readState, isMuted: false), isMuted: false, draft: nil, threadData: data, renderedPeer: EngineRenderedPeer(peer: EnginePeer(forum)), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+            return EngineChatList.Item(id: .forum(threadId), index: .forum(pinnedIndex: pinned.map { .index(Int($0)) } ?? .none, timestamp: timestamp, threadId: threadId, namespace: Namespaces.Message.Cloud, id: message.id.id), messages: [EngineMessage(message)], readCounters: counters, isMuted: false, draft: nil, threadData: data, renderedPeer: EngineRenderedPeer(peer: EnginePeer(forum)), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
         }.sorted { $0.index > $1.index }
     }
 
@@ -119,25 +119,25 @@ enum ChatListLoomBench {
         return FilterData(filter: .allChats, tabs: [.allChats] + tabs, showTags: true)
     }()
 
-    static func sampleMonoforum(_ user: Peer, index i: Int) -> (Peer, Peer) {
-        let mainId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_778_000 + Int64(i)))
-        let monoId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: user.id.id)
+    static func sampleMonoforum(_ user: EngineRawPeer, index i: Int) -> (EngineRawPeer, EngineRawPeer) {
+        let mainId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(7_778_000 + Int64(i)))
+        let monoId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: user.id.id)
         let main = TelegramChannel(id: mainId, accessHash: nil, title: user.compactDisplayTitle + " News", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: monoId)
         let mono = TelegramChannel(id: monoId, accessHash: nil, title: user.compactDisplayTitle + " News", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isMonoforum], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: mainId)
         return (mono, main)
     }
 
-    static func sampleTopics(_ i: Int, peerId: PeerId, threadPeers: [Peer] = []) -> [EngineChatList.ForumTopicData] {
+    static func sampleTopics(_ i: Int, peerId: EnginePeer.Id, threadPeers: [EngineRawPeer] = []) -> [EngineChatList.ForumTopicData] {
         (0 ..< 3).map { k in
             let threadPeer = threadPeers.isEmpty ? nil : threadPeers[(i + k + 1) % threadPeers.count]
-            return EngineChatList.ForumTopicData(id: Int64(k == 0 ? 1 : 10 + k), title: threadPeer?.compactDisplayTitle ?? sampleTopicNames[(i + k) % sampleTopicNames.count], iconFileId: nil, iconColor: 0x6FB9F0, maxOutgoingReadMessageId: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 0), isUnread: k == 1, threadPeer: threadPeer.map { EnginePeer($0) })
+            return EngineChatList.ForumTopicData(id: Int64(k == 0 ? 1 : 10 + k), title: threadPeer?.compactDisplayTitle ?? sampleTopicNames[(i + k) % sampleTopicNames.count], iconFileId: nil, iconColor: 0x6FB9F0, maxOutgoingReadMessageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 0), isUnread: k == 1, threadPeer: threadPeer.map { EnginePeer($0) })
         }
     }
 
-    static func sampleCommunity(_ user: Peer, index i: Int) -> (Peer, Peer) {
-        let communityId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: user.id.id)
+    static func sampleCommunity(_ user: EngineRawPeer, index i: Int) -> (EngineRawPeer, EngineRawPeer) {
+        let communityId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: user.id.id)
         let community = TelegramCommunity(id: communityId, accessHash: nil, title: user.compactDisplayTitle + " Community", photo: [], creationDate: 0, participationStatus: .member, flags: TelegramCommunityFlags(), collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-        let childId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_780_000 + Int64(i)))
+        let childId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(7_780_000 + Int64(i)))
         let child = TelegramChannel(id: childId, accessHash: nil, title: "Announcements", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil, linkedCommunityId: communityId)
         return (community, child)
     }
