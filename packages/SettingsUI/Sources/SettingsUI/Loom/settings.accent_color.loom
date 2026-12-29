@@ -35,6 +35,11 @@ func modes(messages) = messages ? [l10n("Appearance.Theme.Accent"), l10n("Appear
 func rgbComponent(value) = padStart(upper(hex(round(value * 255))), 2, "0")
 func swatchColor(rgb) = "#" + rgbComponent(rgb[0]) + rgbComponent(rgb[1]) + rgbComponent(rgb[2])
 func selectedColor() = count(colors) == 0 ? "#ffffff" : swatchColor(colors[index])
+func previewSample() {
+    let chat = chatPreview.sample()
+    let last = count(chat.messages) - 1
+    return mergeRecord(chat, ["messages": map(reverse(chat.messages), m => m.replyTo == nil ? m : mergeRecord(m, ["replyTo": last - m.replyTo]))])
+}
 func previewHeight() = modalSize == nil ? 170 : max(90, modalSize[1] - 210)
 func messagesAvailable(data) = data.bubbled && data.supportsTransparentFontDrawing
 func replacedColor(colors, index, rgb) = map(colors, (color, i) => i == index ? rgb : color)
@@ -117,7 +122,7 @@ VStack(spacing: 0) {
     ZStack(alignment: .topLeading) {
         if data.bubbled { Wallpaper().frame(height: 220).fillWidth() }
         else { AccentPreviewBackdrop(color: backdropColor(data.backdrop)).frame(height: 220).fillWidth() }
-        Media("appearance.preview:" + str((data.revision ?? 0) + revision), state: chatPreview.sample()).frame(height: previewHeight()).fillWidth()
+        Media("appearance.preview:" + str((data.revision ?? 0) + revision), state: previewSample()).frame(height: previewHeight()).fillWidth()
     }.frame(height: previewHeight()).fillWidth().id("preview").accessibility(l10n("AppearanceSettings.ChatPreview.Header"))
     AccentPickerSheet {
         ColorStrip(colors: map(colors, rgb => swatchColor(rgb)), selected: index, hex: $hexText, add: selected == 1, id: "colors", band: "accentStrip", ring: "accentStrip")
