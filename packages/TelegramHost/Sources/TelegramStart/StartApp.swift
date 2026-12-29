@@ -279,7 +279,10 @@ final class StartApp {
 
     private func leave(_ windows: ArraySlice<(HandlerWindow, LoomNavigationHost)>, then quit: @escaping () -> Void) {
         let window = windows.first?.0 ?? window, next = { [weak self] in
-            guard let self, !windows.isEmpty else { return quit() }
+            guard let self, !windows.isEmpty else {
+                AppQuit.isAgreed = self?.shared.lock.state.isLocked == false
+                return quit()
+            }
             leave(windows.dropFirst(), then: quit)
         }
         guard windows.first?.1.asksBeforeClosing(window, then: next) ?? (!shared.lock.state.isLocked && shared.asksBeforeStoppingExport(in: window, then: next)) else { return next() }
