@@ -2239,7 +2239,7 @@ component CallListRow(id, call, avatar, title, status, date, failed = false, out
                         Label(text: title, role: .title, tone: failed ? "destructive" : "").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
                     }
                     HStack(spacing: 0, alignment: .top) {
-                        Icon(name: statusIcon).margin(top: 2, trailing: 4)
+                        if statusIcon != "" { Icon(name: statusIcon).margin(top: 2, trailing: 4) }
                         Label(text: status, role: .secondary).lineLimit(1)
                     }
                 }.padding(leading: 10)
