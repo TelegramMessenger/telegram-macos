@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import XCTest
