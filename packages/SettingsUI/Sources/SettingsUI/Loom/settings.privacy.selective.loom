@@ -173,7 +173,7 @@ func phoneWarning() {
     let link = phoneLink()
     return setting == "nobody" && discovery == false ? l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp") : ruleInfo("phoneNumber", false) + (link == "" ? "" : "\n\n" + l10n("PrivacyRule.PhoneLink") + "\n[" + link + "](phone)")
 }
-func hideTimeOption() = hideReadTime != nil && (!groupedExceptions || setting != "everybody" || count(data.exceptionUsers.disable ?? []) > 0)
+func hideTimeOption() = hideReadTime != nil && (setting != "everybody" || count(data.exceptionUsers.disable ?? []) > 0)
 
 on link(url) {
     if groupedExceptions && data.kind == "phoneNumber" {
@@ -200,7 +200,7 @@ on secondary() { if groupedExceptions && !saved { navigate.back() } }
 on finishRule() {
     if hasDraft() {
         opened = choices()
-        account.savePrivacyRule(["setting": setting, "p2p": p2p, "discovery": discovery, "hideReadTime": hideReadTime, "gifts": gifts, "showGiftButton": showGiftButton])
+        account.savePrivacyRule(["setting": setting, "p2p": p2p, "discovery": discovery, "hideReadTime": hideTimeOption() ? hideReadTime : nil, "gifts": gifts, "showGiftButton": showGiftButton])
     }
     if groupedExceptions && !saved && setting != nil {
         saved = true
@@ -282,7 +282,7 @@ component RuleBody() {
                 RowSeparator()
                 RuleChoice(title: l10n(groupedExceptions ? "PrivacyRule.MyContacts" : "PrivacySettingsController.MyContacts"), id: "discovery.contacts", on: discovery == false)
             }
-            if !groupedExceptions { Footer(text: l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp"), tight: true).markdown(false) }
+            if !groupedExceptions { Footer(text: discovery == false ? l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp") : ruleInfo(data.kind, data.premium), tight: true).markdown(false).id("discoveryInfo") }
             SectionGap()
         }
         if !modesLocked() {
