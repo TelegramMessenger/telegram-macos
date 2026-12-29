@@ -86,7 +86,15 @@ public struct ChatServiceContent {
             giftText(action)
         case .walletTonConnectRequest, .gramTransfer:
             walletText(action)
-        case .unknown, .historyCleared, .phoneNumberRequest, .phoneCall, .conferenceCall, .giftCode, .prizeStars, .suggestedPostApprovalStatus, .suggestedBirthday, .starGiftPurchaseOffer:
+        case .phoneNumberRequest:
+            botText(action)
+        case .suggestedBirthday:
+            chatText(action)
+        case .suggestedPostApprovalStatus:
+            paymentText(action)
+        case .starGiftPurchaseOffer:
+            giftText(action)
+        case .unknown, .historyCleared, .phoneCall, .conferenceCall, .giftCode, .prizeStars:
             break
         }
     }

@@ -212,7 +212,7 @@ extension ChatServiceContent {
 
                 self.giftData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: header, info: info, infoLineLimit: 4, source: .starGift(amount: 0, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: nil, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: false)
             }
-        case .starGiftPurchaseOfferDeclined:
+        case .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined:
             composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(.text))
         case let .starGiftOnchainOffer(offer):
             let originalMessageId = StarGiftOnchainOfferCard(message: message)?.originalMessageId
