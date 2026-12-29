@@ -1,6 +1,5 @@
 import ChatCore
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import PlatformServices; import FoundationUtils; import TelegramTheme
@@ -44,13 +43,13 @@ private enum PeerMediaPhotoExports {
     struct Variant: Encodable { let height: Int; let bytes: Int64? }
     struct Options: Encodable { let premium: Bool; let originalBytes: Int64?; let variants: [Variant] }
 
-    static func qualities(_ message: Message, file: TelegramMediaFile, context: any AccountContextProtocol) -> Options? {
+    static func qualities(_ message: EngineRawMessage, file: TelegramMediaFile, context: any AccountContextProtocol) -> Options? {
         guard isHLSVideo(file: file), let quality = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else { return nil }
         let variants = quality.qualityFiles.map { Variant(height: $0.key, bytes: $0.value.media.size) }
         return Options(premium: context.isPremium, originalBytes: file.size, variants: variants)
     }
 
-    static func save(_ message: Message, quality: Int?, context: any AccountContextProtocol, reply: @escaping (String) -> Void) {
+    static func save(_ message: EngineRawMessage, quality: Int?, context: any AccountContextProtocol, reply: @escaping (String) -> Void) {
         guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile else {
             if let image = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage {
                 saveImageAs(image, context: context, message: message)
@@ -70,7 +69,7 @@ private enum PeerMediaPhotoExports {
         downloadToShow(target, from: message, context: context, in: { context.hostWindow }) { _, isLocal, _ in reply(isLocal ? "downloaded" : "downloading") }
     }
 
-    static func qualityFile(_ message: Message, quality: Int?) -> TelegramMediaFile? {
+    static func qualityFile(_ message: EngineRawMessage, quality: Int?) -> TelegramMediaFile? {
         guard let quality, let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile, isHLSVideo(file: file),
               let set = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else { return nil }
         return quality == -1 ? file : set.qualityFiles[quality]?.media
@@ -90,12 +89,12 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     }
 
     private struct Cached {
-        let message: Message
+        let message: EngineRawMessage
         let record: Photo
         let images: [String]
     }
 
-    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: Message]) -> [String: Bool] {
+    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: EngineRawMessage]) -> [String: Bool] {
         var ids: [String: Bool] = [:]
         for id in selection {
             let key = LoomMediaImages.key(id)
@@ -119,15 +118,15 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     private var pendingLocation: ChatHistoryLocation?
     private var pendingScheduled = false
     private var lastNavigationTime: CFTimeInterval = 0
-    private var historyView: MessageHistoryView?
-    private var messages: [Message] = []
+    private var historyView: EngineRawMessageHistoryView?
+    private var messages: [EngineRawMessage] = []
     private var isLoading = false
     private var searchState = SearchState(state: .None, request: nil)
     private var items: [Photo] = []
     private var cache: [EngineMessage.Id: Cached] = [:]
-    private var indexed: [String: Message] = [:]
+    private var indexed: [String: EngineRawMessage] = [:]
     private var theme: ProfileColors?
-    private var cachedData: CachedPeerData?
+    private var cachedData: EngineCachedPeerData?
     private var received = false
     private var update: ((Value) -> Void)?
     private weak var view: LoomView?
@@ -290,14 +289,14 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         }
     }
 
-    static func historyMessages(_ view: MessageHistoryView?, replacing previous: MessageHistoryView?) -> [Message]? {
+    static func historyMessages(_ view: EngineRawMessageHistoryView?, replacing previous: EngineRawMessageHistoryView?) -> [EngineRawMessage]? {
         if let previous, !previous.entries.isEmpty {
             guard let view, !(view.isLoading && view.entries.isEmpty) else { return nil }
         }
         return view?.entries.map(\.message) ?? []
     }
 
-    private func apply(_ next: [Message]?, loading: Bool, reset: Bool = false) {
+    private func apply(_ next: [EngineRawMessage]?, loading: Bool, reset: Bool = false) {
         page.measure(view, messages: indexed)
         if reset { historyView = nil }
         if let next = next ?? (reset ? [] : nil) {
@@ -372,7 +371,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         if !searchState.request.isEmpty { searchLoadMore.putNext(()) }
     }
 
-    func message(_ key: String?) -> Message? { key.flatMap { indexed[$0] } }
+    func message(_ key: String?) -> EngineRawMessage? { key.flatMap { indexed[$0] } }
 
     func toggle(_ key: String) {
         guard let message = indexed[key], chatInteraction.presentation.isSelecting else { return }
@@ -443,7 +442,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             holeLater: historyView?.holeLater ?? false, holeEarlier: historyView?.holeEarlier ?? false, items: items).loomValue)
     }
 
-    private func record(_ message: Message, key: String) -> Cached {
+    private func record(_ message: EngineRawMessage, key: String) -> Cached {
         let file = message.media.first as? TelegramMediaFile
         let image = message.media.first as? TelegramMediaImage
         let dimensions = image.flatMap { largestImageRepresentation($0.representations)?.dimensions }
@@ -491,7 +490,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         key + ".ink"
     }
 
-    private func inkPreview(_ message: Message) -> LoomMediaImages.Item? {
+    private func inkPreview(_ message: EngineRawMessage) -> LoomMediaImages.Item? {
         let image: TelegramMediaImage
         if let media = message.media.first as? TelegramMediaImage {
             image = media
@@ -507,7 +506,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         })
     }
 
-    private func thumbnail(_ message: Message) -> LoomMediaImages.Item? {
+    private func thumbnail(_ message: EngineRawMessage) -> LoomMediaImages.Item? {
         let account = context.account
         let secret = message.isMediaSpoilered || message.containsSecretMedia
         if let image = message.media.first as? TelegramMediaImage, let dimensions = largestImageRepresentation(image.representations)?.dimensions.size {

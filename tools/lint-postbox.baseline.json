@@ -48,8 +48,6 @@
  "packages/OnDeviceSpeech:tests": 1,
  "packages/PeerInfoUI": 18,
  "packages/PeerInfoUI:tests": 1,
- "packages/PeerMediaUI": 8,
- "packages/PeerMediaUI:tests": 3,
  "packages/PeerModerationUI": 1,
  "packages/PollResultsUI": 3,
  "packages/SettingsUI": 6,
