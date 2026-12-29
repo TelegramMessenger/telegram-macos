@@ -68,7 +68,7 @@ public final class InstalledFonts: PlatformFonts {
         }
         func wire(_ values: [String]) -> [UInt8] { OpenTypeCodec.u32(UInt32(values.count)) + values.flatMap { value in let bytes = Array(value.decomposedStringWithCanonicalMapping.utf8); return OpenTypeCodec.u32(UInt32(bytes.count)) + bytes } }
         let order = Set(all.flatMap { $0.names.family + $0.names.postScript }).filter { $0.lowercased().contains("emoji") }.sorted()
-        let input = OpenTypeCodec.u32(UInt32(all.count)) + all.flatMap { wire($0.names.family) + OpenTypeCodec.u32($0.names.style.contains { style in ["Bold", "Italic", "Oblique"].contains { style.contains($0) } } ? 1 : 0) + wire($0.names.postScript) } + wire(order)
+        let input: [UInt8] = OpenTypeCodec.u32(UInt32(all.count)) + all.flatMap { face -> [UInt8] in wire(face.names.family) + OpenTypeCodec.u32(face.names.style.contains { style in ["Bold", "Italic", "Oblique"].contains { style.contains($0) } } ? 1 : 0) + wire(face.names.postScript) } + wire(order)
         let answer = telegram_installed_fonts_open(0, input, input.count)
         listed = all
         guard answer.state == TELEGRAM_RUST_DONE else { return }
