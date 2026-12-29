@@ -16,8 +16,7 @@ final class DragSurfaceTests: XCTestCase {
     }
 
     private func view(_ source: String, size: CGSize = CGSize(width: 240, height: 180)) throws -> LoomView {
-        let document = try LoomCompiler.compile(source)
-        let view = LoomView(document: document, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
+        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
         view.preferLayerBackedListRendering()
         window?.close()
         window = TestWindow.hosting(view)
@@ -31,8 +30,7 @@ final class DragSurfaceTests: XCTestCase {
 
     func testSameElementRetargetInvalidatesLease() throws {
         let view = try view("state id = \"first\"\nRect().frame(width: 50, height: 50).background(.accent).id(id)")
-        let first = try XCTUnwrap(view.element(id: "first"))
-        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: first))
+        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: "first"))
         surface.hide()
         view.runtime.set("id", .string("second"))
         view.updateNow()
@@ -41,21 +39,28 @@ final class DragSurfaceTests: XCTestCase {
         surface.restore()
     }
 
-    func testViewportExitAndRemovalNeverResolveStaleSource() throws {
+    func testLazyAvatarPickupAndViewportExitNeverResolveStaleSource() throws {
         let view = try view("""
         state rows = ["a", "b", "c", "d", "e", "f", "g", "h"]
         ScrollView {
             List(spacing: 0) {
                 for row in rows key row {
-                    Rect().frame(height: 60).fillWidth().background(.accent).id(row)
-                }
+                    HStack { Image("photo").frame(width: 50, height: 50).id("avatar-" + row) }.frame(height: 60).fillWidth().id(row)
+                }.rowHeight(60)
             }
         }.id("list")
         """, size: CGSize(width: 200, height: 120))
+        view.theme.images = { _ in testPicture() }
+        view.updateNow()
         let scroll = try XCTUnwrap(view.element(id: "list"))
-        let source = try XCTUnwrap(view.element(id: "a"))
-        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: source))
-        XCTAssertNotNil(surface.visibleFrame)
+        let frame = try XCTUnwrap(view.displayedPart(id: "avatar-a")).visible
+        let id = try XCTUnwrap(view.hitID(at: CGPoint(x: frame.midX, y: frame.midY)) { $0.hasPrefix("avatar-") })
+        XCTAssertEqual(id, "avatar-a")
+        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: id))
+        XCTAssertEqual(surface.visibleFrame, frame)
+        XCTAssertNotNil(surface.snapshot())
+        surface.hide()
+        surface.restore()
         view.scroll(scroll, by: 300)
         view.updateNow()
         XCTAssertNil(surface.visibleFrame)
@@ -99,23 +104,14 @@ final class DragSurfaceTests: XCTestCase {
             }
         }.id("list")
         """, size: CGSize(width: 200, height: 150))
-        let rowElement = try XCTUnwrap(view.element(id: "b"))
-        let iconElement = try XCTUnwrap(view.element(id: "icon-b"))
-        let rowSurface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: rowElement))
-        var iconDiagnostics: [String] = []
-        var current: Element? = iconElement
-        while let node = current {
-            iconDiagnostics.append("\(node.kind):\(node.style.id), rendered=\(node.rendered), hidden=\(node.style.hidden), opacity=\(node.style.opacity), layer=\(String(describing: node.renderObject)), child=\(node.parent?.children.contains(where: { $0 === node }) ?? true)")
-            current = node.parent
-        }
-        let iconSurface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: iconElement), iconDiagnostics.joined(separator: "\n"))
-        XCTAssertNotNil(rowSurface.visibleFrame)
-        XCTAssertNotNil(iconSurface.visibleFrame)
+        let rowElement = try XCTUnwrap(view.element(id: "b")), iconElement = try XCTUnwrap(view.element(id: "icon-b"))
         let originalSubviews = view.subviews
         let targets = ChatListFolderLoomTargets(view: view)
         targets.update([("b", ["icon-b", "", "title-b"])])
         let first = try XCTUnwrap(targets.row("b"))
         let contents = try XCTUnwrap(targets.contents("b"))
+        XCTAssertNotNil(first.visibleFrame)
+        XCTAssertNotNil(contents.first?.visibleFrame)
         XCTAssertEqual(contents.count, 2)
         XCTAssertEqual(view.subviews, originalSubviews)
         XCTAssertEqual(first.targetFrame, view.renderedFrame(rowElement))
@@ -134,9 +130,9 @@ final class DragSurfaceTests: XCTestCase {
         let scroll = try XCTUnwrap(view.element(id: "list"))
         let feedback = ChatListFolderDropFeedback(filterId: 1, row: first, contents: contents, appearance: appearance)
         feedback.update(scale: 1, selected: true)
-        let originalHighlight = feedback.highlightFrame
-        let y = first.targetFrame.minY
+        let originalHighlight = feedback.highlightFrame, y = first.targetFrame.minY
         view.scroll(scroll, by: 10)
+        view.updateNow()
         targets.update([("b", ["icon-b", "", "title-b"])])
         XCTAssertTrue(targets.row("b") === first)
         XCTAssertTrue(targets.contents("b")?.first === contents.first)
@@ -156,8 +152,7 @@ final class DragSurfaceTests: XCTestCase {
 
     func testRejectsModifiersNonAvatarAndInvalidationBeforeRelease() throws {
         let view = try view("state clicks = 0\nRect().frame(width: 50, height: 50).background(.accent).id(\"avatar\").onTap { clicks = clicks + 1 }")
-        let element = try XCTUnwrap(view.element(id: "avatar"))
-        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
+        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: "avatar"))
         let plugin = ChatListFolderLoomPointer()
         var eligible = true
         plugin.candidate = { point in
@@ -181,9 +176,8 @@ final class DragSurfaceTests: XCTestCase {
         Rect().frame(width: 50, height: 50).background(.accent).id("avatar").onTap { clicks = clicks + 1 }
             .onLongPress { previews = previews + 1 }
         """)
-        let element = try XCTUnwrap(view.element(id: "avatar"))
-        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
-        let point = try XCTUnwrap(surface.frame).origin + CGPoint(x: 20, y: 20)
+        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: "avatar"))
+        let frame = try XCTUnwrap(surface.frame), point = CGPoint(x: frame.midX, y: frame.midY)
         let plugin = ChatListFolderLoomPointer()
         var hold: DispatchWorkItem?
         plugin.scheduleHold = { hold = $1 }
@@ -196,12 +190,13 @@ final class DragSurfaceTests: XCTestCase {
         let event = try press(at: point)
         XCTAssertTrue(plugin.mouseDown(view, at: point, event: event))
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 0)
-        XCTAssertTrue(plugin.mouseDragged(view, at: point + CGPoint(x: 4, y: 0)))
+        XCTAssertTrue(plugin.mouseDragged(view, at: CGPoint(x: point.x + 4, y: point.y)))
         XCTAssertEqual(starts, 0)
         XCTAssertTrue(plugin.mouseUp(view, at: point))
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 1)
         XCTAssertTrue(plugin.mouseDown(view, at: point, event: event))
-        XCTAssertTrue(plugin.mouseDragged(view, at: point + CGPoint(x: 5, y: 0)))
+        let drag = CGPoint(x: point.x + 5, y: point.y)
+        XCTAssertTrue(plugin.mouseDragged(view, at: drag))
         hold?.perform()
         XCTAssertEqual(starts, 1)
         XCTAssertEqual(view.runtime.value(of: "previews")?.asInt, 0)
@@ -211,14 +206,10 @@ final class DragSurfaceTests: XCTestCase {
         XCTAssertEqual(cancels, 1)
         XCTAssertTrue(plugin.mouseDown(view, at: point, event: event))
         try XCTUnwrap(hold).perform()
-        XCTAssertTrue(plugin.mouseDragged(view, at: point + CGPoint(x: 5, y: 0)))
+        XCTAssertTrue(plugin.mouseDragged(view, at: drag))
         XCTAssertTrue(plugin.mouseUp(view, at: point))
         XCTAssertEqual(starts, 1)
         XCTAssertEqual(view.runtime.value(of: "previews")?.asInt, 1)
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 1)
     }
-}
-
-private func + (lhs: CGPoint, rhs: CGPoint) -> CGPoint {
-    CGPoint(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
 }
