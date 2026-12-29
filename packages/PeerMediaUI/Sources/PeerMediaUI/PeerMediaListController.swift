@@ -10,33 +10,9 @@ import ChatHistoryModel
 import ChatModeTypes
 import TelegramTheme
 
-enum PeerMediaSharedEntryStableId: Hashable {
-    case messageId(EngineMessage.Id)
-    case date(EngineMessage.Index)
-}
-
-public enum PeerMediaRowPosition: String {
-    case first, inner, last, single
-
+public enum PeerMediaRowPosition {
     static var isPlainMode: Bool {
         theme.colors.listBackground == theme.colors.background
-    }
-}
-
-public enum PeerMediaSharedEntry {
-    case messageEntry(EngineRawMessage, PeerMediaRowPosition)
-    case date(EngineMessage.Index)
-
-    public var stableId: AnyHashable {
-        switch self {
-        case let .messageEntry(message, _): return PeerMediaSharedEntryStableId.messageId(message.id)
-        case let .date(index): return PeerMediaSharedEntryStableId.date(index)
-        }
-    }
-
-    public var message: EngineRawMessage? {
-        if case let .messageEntry(message, _) = self { return message }
-        return nil
     }
 }
 

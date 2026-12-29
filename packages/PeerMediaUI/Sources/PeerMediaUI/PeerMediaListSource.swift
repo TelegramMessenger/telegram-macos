@@ -336,9 +336,6 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
             if let id = stableId.base as? ChatHistoryEntryId, case let .message(message) = id {
                 return "thumb_" + LoomMediaImages.key(message.id)
             }
-            if let id = stableId.base as? PeerMediaSharedEntryStableId, case let .messageId(messageId) = id {
-                return "thumb_" + LoomMediaImages.key(messageId)
-            }
             return nil
         }
         galleryContent = content
