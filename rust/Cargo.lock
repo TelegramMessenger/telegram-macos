@@ -1099,6 +1099,7 @@ dependencies = [
  "telegram-jpeg-writer",
  "telegram-language-model",
  "telegram-linux-mime",
+ "telegram-lottie-request",
  "telegram-localized-format",
  "telegram-markdown-article",
  "telegram-media-checks",

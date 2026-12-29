@@ -33,6 +33,7 @@ mod svg;
 mod webp_writer;
 mod folder_badges;
 mod chat_position;
+mod lottie_validation;
 mod chat_changes;
 mod photo_editing;
 mod document_text;
