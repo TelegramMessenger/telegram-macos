@@ -65,8 +65,6 @@ final class ChatWindowsTests: WiringTestCase {
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
     private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
-        let previous = Platform.current
-        addTeardownBlock { Platform.install(previous) }
         Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, panel in started(panel) })))
     }
 
@@ -85,7 +83,8 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(own.minSize, CGSize(width: 400, height: 550))
         request(friend)
         XCTAssertEqual(made.count, 1)
-        XCTAssertTrue(own.isVisible && own.fronts == fronts + 1)
+        XCTAssertEqual(own.fronts, fronts + 1)
+        XCTAssertTrue(own.isVisible)
         let owner = try XCTUnwrap(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
         XCTAssertTrue(owner.isExternal && owner.hostWindow === made[0])
         XCTAssertEqual([owner, parents[0]].map { AppActions.perform(.groupCallIsExternalChatOpen, $0) }, [true, false])
@@ -127,6 +126,7 @@ final class ChatWindowsTests: WiringTestCase {
     func testAWindowWithAnUnsentSheetStaysUntilTheRemovalIsFinal() throws {
         try open(accounts: 1)
         let removals = PendingChatRemovals.get(parents[0])
+        defer { removals.undo() }
         for source in ["meta holdsInput = true\non close() {}\nRect()", "Rect()"] {
             request(friend)
             let own = try XCTUnwrap(made.last), sheet = try LoomScreenController(.source(source), environment: environment)
