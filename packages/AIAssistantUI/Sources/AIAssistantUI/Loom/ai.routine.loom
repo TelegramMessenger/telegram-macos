@@ -71,12 +71,12 @@ on every(minutes) { everyMinutes = minutes }
 on nextPicked(seconds) { nextRun = seconds }
 on chatPicked(chat) { if count(filterEq(chats, "id", chat.id)) == 0 { chats.append(chat) }; allChats = false }
 on chatMenu(index) { chats.remove(at: index) }
-on deleteConfirmed() { ui.done("delete") }
+on deleteConfirmed() { if !saving { ui.done("delete") } }
 
 on open(id) {
     if id == "save" { emit("save") }
     if id == "next_run" { ui.pickDate("nextPicked", nextRun, l10n("AIRoutine.EditorController.NextRun"), l10n("AIRoutine.EditorController.Done"), 60) }
-    if id == "delete" { ui.confirm("deleteConfirmed", routine.kind == "hook" ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", editorRoutineTitle(routine)), l10n("AIAgent.ProfileController.Delete")) }
+    if id == "delete" && !saving { ui.confirm("deleteConfirmed", routine.kind == "hook" ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", editorRoutineTitle(routine)), l10n("AIAgent.ProfileController.Delete")) }
 }
 on disabled(id) { if id == "save" { emit("save") } }
 on select(id) { if id == "repeat" { ui.menu("every", intervalMenu(routine.kind, everyMinutes)) } }
@@ -94,7 +94,7 @@ SettingsPage(sections: [
     ["id": "watch", "gap": 0, "hidden": routine.kind != "watch"],
     ["rows": [
         ["kind": "action", "id": "save", "title": saving ? l10n("AIRoutine.EditorController.Saving") : l10n("AIRoutine.EditorController.Save"), "enabled": !saving, "loading": saving],
-        ["kind": "action", "id": "delete", "title": routine.kind == "hook" ? l10n("AIRoutine.EditorController.DeleteHook") : l10n("AIRoutine.EditorController.DeleteRoutine"), "color": "red"]]]
+        ["kind": "action", "id": "delete", "enabled": !saving, "title": routine.kind == "hook" ? l10n("AIRoutine.EditorController.DeleteHook") : l10n("AIRoutine.EditorController.DeleteRoutine"), "color": "red"]]]
 ]) {
     slot section(s) {
         if s.id == "chats" {

@@ -173,8 +173,11 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         samples = list(cases())
         records = run(prefix + [swift], "".join(encode(*s) for s in samples))
+        if len(samples) != len(records):
+            raise SystemExit(f"expected {len(samples)} Swift records, got {len(records)}")
         answers = run(rust, "".join(s.split(" => ")[0]+"\n" for s in records))
-        assert len(samples) == len(records) == len(answers)
+        if len(samples) != len(answers):
+            raise SystemExit(f"expected {len(samples)} Rust replies, got {len(answers)}")
         bad = [i for i, (s, a) in enumerate(zip(records, answers)) if s.split(" => ")[1] != a]
         for i in bad[:5]:
             print(i, samples[i][1][:120], records[i][:500], answers[i][:500])

@@ -20,7 +20,7 @@ final class PluginHapticTests: XCTestCase {
         Text("Haptics")
         """
         let files = try pluginFixtureFiles(id: "org.example.haptics", name: "Haptics", source: source, engine: "1.6.0")
-        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-haptics-", files: files, consent: [])
+        let runtime = try pluginTestRuntime(LoomPluginPackage(files: files), consent: [])
         let performer = RecordingHapticPerformer()
         let saved = LoomHaptics.performer
         LoomHaptics.performer = performer

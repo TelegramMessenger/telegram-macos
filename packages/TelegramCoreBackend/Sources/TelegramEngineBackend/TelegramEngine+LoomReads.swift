@@ -45,6 +45,22 @@ extension TelegramEngine.EngineData {
     }
 }
 
+public extension TelegramEngine.Peers {
+    func resolvePeerByNameOnce(_ name: String) -> Signal<EnginePeer?, NoError> {
+        resolvePeerByName(name: name, referrer: nil) |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
+            if case let .result(peer) = result { return .single(peer) }
+            return .complete()
+        } |> take(1)
+    }
+
+    func recentEnginePeers() -> Signal<[EnginePeer], NoError> {
+        recentPeers() |> map { recent in
+            if case let .peers(peers) = recent { return peers.map(EnginePeer.init) }
+            return []
+        }
+    }
+}
+
 extension TelegramEngine {
     func loomReviewLogin(_ id: Int64, accept: Bool, in sessions: ActiveSessionsContext) -> Signal<Never, TerminateSessionError> {
         newSessionReviews(postbox: account.postbox) |> take(1) |> castError(TerminateSessionError.self) |> mapToSignal { [self] reviews in

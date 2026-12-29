@@ -194,3 +194,10 @@ test "focus reveals after local privacy data is ready" {
     handle("change", args: ["data"])
     expectCall("ui.reveal", args: ["topPeers"], count: 1)
 }
+
+test "the menu of the account's removal marks the current time" {
+    set(data: ["loaded": true, "privacy": ["accountRemovalTimeout": 15552000]])
+    expect(count(where(timeoutMenu(), "checked", true)) == 1 && where(timeoutMenu(), "checked", true)[0].id == 15552000)
+    set(data: [...data, "accountTimeout": 31536000])
+    expect(count(where(timeoutMenu(), "checked", true)) == 1 && where(timeoutMenu(), "checked", true)[0].id == 31536000)
+}

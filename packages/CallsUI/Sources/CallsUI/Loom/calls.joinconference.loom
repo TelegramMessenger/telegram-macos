@@ -46,10 +46,8 @@ FillScreen(bottom: 0) {
                 }
                 Label(text: joinedText(participantNames())).markdown("medium").textAlign(.center).padding(h: infoInset, bottom: 20).fillWidth().id("joined")
             }.fillWidth().pixelCenter("round")
-            CallPanel(kind: "glassButton") {
-                ImageButton(image: "icon.joinGroupCallClose", width: 36, height: 36, scale: 1.03, hardImage: true)
-                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("close")
-            }.margin(top: 10, leading: 10)
+            SheetIconButton(image: "icon.glassClose", hardImage: true).margin(top: 10, leading: 10)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("close")
         }.fillWidth()
     }
 }

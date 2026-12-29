@@ -40,13 +40,9 @@ final class PluginShareTests: XCTestCase {
 
     private func open(size: CGSize = CGSize(width: 600, height: 400), source: String? = nil, grants: [String] = ["share"],
                       visible: @escaping (LoomPluginPeer) -> Bool = { _ in true }) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView) {
-        startPluginTestApplication()
         let package = try LoomPluginPackage(files: files(grants: grants, source: source))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-share-"))
-        try registry.install(registry.prepare(package), consent: Set(grants))
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: visible)
-        let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
-        let session = try runtime.open(item, context: .settings)
+        let runtime = try pluginTestRuntime(package, consent: Set(grants), isPeerVisible: visible)
+        let session = try runtime.open(.settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(origin: .zero, size: size)))
         addTeardownBlock { _ = runtime; session.cancel() }
         return (runtime, session, view)

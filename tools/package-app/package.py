@@ -1433,7 +1433,10 @@ def main():
         if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
     check_output_name_lengths(output.parent, [path for path in (output, symbols, *related) if path is not None])
-    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        sys.exit(f"cannot prepare output directory {output.parent}: {error.strerror}")
     if sys.platform == "linux":
         try:
             with tempfile.TemporaryDirectory(prefix="package-publish-", dir=output.parent) as scratch:
