@@ -716,10 +716,7 @@ extension ChatController {
                         
             return origin.preservingPresentation(reactions) |> map { [weak self] reactions in
                 let openPremium = {
-                    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: chatInteraction.peerId, inherited: origin)
-                    let presentation = origin.beginPresentation()
-                    defer { presentation.end() }
-                    context.showPremium(.message_effects, features: true, analyticsContext: origin)
+                    withChatPresentation(context, chatInteraction.peerId, inherited: origin) { context.showPremium(.message_effects, features: true, analyticsContext: $0) }
                 }
                 let selected = presentation.interfaceState.messageEffect?.effect.effectSticker.fileId.id
                 let selectedItems = selected.map { [ChatHistoryEmojiSelectedItem(source: .custom($0), type: .transparent)] } ?? []
@@ -976,10 +973,7 @@ extension ChatController {
                                 stickerRequest?.end()
                             }
                         }, cancelled: {
-                            let presentation = origin.beginPresentation()
-                            defer { presentation.end() }
-                            stickerRequest?.step(.cancelSchedule)
-                            stickerRequest?.cancel()
+                            origin.withChatPresentation { stickerRequest?.step(.cancelSchedule); stickerRequest?.cancel() }
                         }, dismissed: {
                             origin.withChatPresentation { stickerRequest?.end() }
                         })
@@ -992,24 +986,16 @@ extension ChatController {
                     stickerRequest?.step(.openConfirmation)
                 }, accept: { interaction, apply in
                     let origin = interaction.captureAnalyticsContext(inherited: analyticsContext)
-                    let presentation = origin.beginPresentation()
-                    defer { presentation.end() }
                     stickerRequest?.restrict(to: origin)
-                    apply()
+                    origin.withChatPresentation(apply)
                 }, cancel: {
-                    let presentation = analyticsContext.beginPresentation()
-                    defer { presentation.end() }
-                    stickerRequest?.step(.cancelConfirmation)
-                    stickerRequest?.cancel()
+                    analyticsContext.withChatPresentation { stickerRequest?.step(.cancelConfirmation); stickerRequest?.cancel() }
                 }, dismissed: {
                     stickerRequest?.end()
                 }, purchase: { [weak chatInteraction = strongSelf.chatInteraction] price in
                     guard let chatInteraction else { return }
                     let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
-                    let presentation = origin.beginPresentation()
-                    defer { presentation.end() }
-                    stickerRequest?.fail(.paymentRequired)
-                    context.showStars(.buy(amount: price), analyticsContext: origin)
+                    origin.withChatPresentation { stickerRequest?.fail(.paymentRequired); context.showStars(.buy(amount: price), analyticsContext: origin) }
                 }, send: invoke)
             } else {
                 stickerRequest?.fail(.chatPermission)
