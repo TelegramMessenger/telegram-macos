@@ -70,6 +70,7 @@ mod mini_app;
 mod message_search;
 
 mod text_runs;
+mod caption_segments;
 mod profile_segments;
 mod studio_rank;
 mod compact_stream;
@@ -339,6 +340,7 @@ loom_bridge::border! {
 
     fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
+    fill telegram_caption_segments = caption_segments::map;
     fill telegram_profile_text_pieces = profile_segments::profile_pieces;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_studio_rank_scores = studio_rank::map;

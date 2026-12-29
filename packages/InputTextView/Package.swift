@@ -15,7 +15,7 @@ let loomText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")
 let layoutTargets: [Target] = [
     .target(name: "RichTextPasteCore", dependencies: [rust]),
     .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
-    .target(name: "CaptionText", dependencies: loomText + (standalone ? [.product(name: "FoundationUtils", package: "FoundationUtils")] : [.product(name: "SharedCore", package: "SharedCore")])),
+    .target(name: "CaptionText", dependencies: loomText + [rust] + (standalone ? [.product(name: "FoundationUtils", package: "FoundationUtils")] : [.product(name: "SharedCore", package: "SharedCore")])),
     .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + loomText),
     .target(name: "MessageSelection", dependencies: [platformServices, .product(name: "LoomUI", package: "Loom")]),
     .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),

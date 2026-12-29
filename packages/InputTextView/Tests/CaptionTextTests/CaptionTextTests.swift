@@ -67,6 +67,22 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertTrue(content.runs.contains { $0.embedded && $0.customEmoji })
     }
 
+    func testEqualObjectOccurrencesKeepFirstValueAcrossSpanAndFormatEdges() {
+        final class EqualMarker: NSObject {
+            override func isEqual(_ object: Any?) -> Bool { object is EqualMarker }
+            override var hash: Int { 7 }
+        }
+        let first = EqualMarker(), next = EqualMarker()
+        let spans = LoomCaptionSpans(spans: [Span("ab", font: font, color: ink), Span("cd", font: font, color: blue)], formats: [
+            (NSRange(location: 0, length: 2), .embedded(first)), (NSRange(location: 2, length: 2), .embedded(next)),
+            (NSRange(location: 1, length: 2), .underline),
+        ])
+        let content = LoomCaptionContent(spans)
+        XCTAssertEqual(content.marks.map(\.range), [NSRange(location: 0, length: 4)])
+        XCTAssertTrue(content.marks[0].value as AnyObject === first)
+        XCTAssertEqual(content.runs.map(\.underline), [false, true, true, false])
+    }
+
     func testEqualityComparesValues() {
         func content(_ link: String, _ emoji: Emoji) -> LoomCaptionContent {
             LoomCaptionContent(caption("link x", [("link", .link(link)), ("x", .embedded(emoji))]))
