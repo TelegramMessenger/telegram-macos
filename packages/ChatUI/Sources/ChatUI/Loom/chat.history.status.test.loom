@@ -361,6 +361,14 @@ test "poll card size and answer hit frames share caption and media offsets" {
     expect(state("plan").wrap)
 }
 
+test "A timed multiple choice poll keeps its answers below the countdown" {
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[180, 44], [150, 44]], "bubbled": true, "deadline": true, "action": true]])
+    expect(state("plan").answers[0].y == 56)
+    expect(state("plan").answers[1].y == 100)
+    expect(state("plan").height == 173)
+}
+
 test "poll option tracks and voters follow the chosen metrics" {
     handle("pollOptionFrames", args: [["x": 30, "y": 45, "w": 300, "h": 46, "scale": 2, "border": 0.5,
         "m": ["pollBarHeight": 4, "pollVoterStep": 13, "pollVoterSize": 18], "nameHeight": 16, "left": 43,

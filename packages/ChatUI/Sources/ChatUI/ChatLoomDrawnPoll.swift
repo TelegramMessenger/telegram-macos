@@ -271,7 +271,7 @@ extension ChatLoomDrawnPoll {
         guard addText("pt", type, at: typeFrame.origin, to: &chrome) else { return nil }
         y += type.layoutSize.height
 
-        let optionsTop = y
+        let optionsTop = y + (card.showResultsIn && card.total == nil ? resultsInHeight + 2 : 0)
         var optionsHeight: CGFloat = 0
         let now = Date().timeIntervalSinceReferenceDate
         let scale = listScale ?? System.backingScale
