@@ -337,15 +337,9 @@ extension ChatLoomDrawnPoll {
             guard chrome.element(element) else { return nil }
             if let item = chrome.rowItem {
                 let difference = card.timeDifference
-                var wasLive = reading.live
-                var armed = false
-                ChatLoomDrawnCountdown.watch(item, id: resultsInID) { [weak item] in
-                    let reading = resultsIn(until: deadlineEnd, now: currentTimestamp(difference), hidden: hidden)
-                    if armed, wasLive, !reading.live, let item { ChatLoomDrawnRichTextRefresh.invalidate(item) }
-                    wasLive = reading.live
-                    return reading
+                ChatLoomDrawnCountdown.watch(item, id: resultsInID, initial: reading) {
+                    resultsIn(until: deadlineEnd, now: currentTimestamp(difference), hidden: hidden)
                 }
-                armed = true
             }
         }
 
