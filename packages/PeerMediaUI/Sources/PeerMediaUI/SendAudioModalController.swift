@@ -90,7 +90,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
             let id = "\(section.rawValue)_\(message.id.namespace)_\(message.id.id)_\(message.id.peerId.toInt64())"
             guard tracks[id] == nil else { return nil }
             tracks[id] = message
-            var record = SharedMediaRow.music.fields(message, file)
+            var record = SharedMediaRow.music.fields(file)
             record["id"] = .string(id)
             record["resource"] = .string(file.resource.id.stringRepresentation)
             record["artworkResource"] = .optionalString(peerMediaMusicArtworkResource(file)?.id.stringRepresentation)
