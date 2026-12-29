@@ -18,13 +18,19 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(actualAction, action, file: file, line: line)
     }
 
-    private func assertExternal(_ links: String..., line: UInt = #line) {
+    private func assertExternal(_ links: String..., options: InAppLinkParsingOptions? = nil, line: UInt = #line) {
         for link in links {
-            guard case let .external(value, _) = parse(link) else {
+            guard case let .external(value, _) = parse(link, options: options) else {
                 XCTFail("Expected an external link: \(link)", line: line)
                 continue
             }
             XCTAssertEqual(value, link, line: line)
+        }
+    }
+
+    private func assertNothing(_ value: String, options: InAppLinkParsingOptions? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        guard case .nothing = parse(value, options: options) else {
+            return XCTFail("Expected nothing: \(value)", file: file, line: line)
         }
     }
 
@@ -49,20 +55,11 @@ final class LinkParsingTests: XCTestCase {
 
     func testBotInvitationLinksRejectInvalidTargets() {
         for value in ["https://t.me/botinvite/", "https://t.me/botinvite/a/b", "https://t.me/botinvite/a%2Fb", "https://t.me/botinvite/@Some_Bot", "tg://botinvite", "tg://botinvite?username=a&username=b", "tg://botinvite/path?username=Some_Bot"] {
-            guard case .nothing = parse(value) else {
-                XCTFail("Accepted an invalid bot invitation: \(value)")
-                continue
-            }
+            assertNothing(value)
         }
-        guard case .external = parse("https://t.me.example.com/botinvite/Some_Bot") else {
-            return XCTFail("Accepted a different host")
-        }
-        guard case .nothing = parse("tg://botinvite?username=Some_Bot", options: .init()) else {
-            return XCTFail("Accepted an in-app invitation without navigation")
-        }
-        guard case .external = parse("https://t.me/botinvite/Some_Bot", options: .init()) else {
-            return XCTFail("Expected an external fallback without navigation")
-        }
+        assertExternal("https://t.me.example.com/botinvite/Some_Bot")
+        assertNothing("tg://botinvite?username=Some_Bot", options: .init())
+        assertExternal("https://t.me/botinvite/Some_Bot", options: .init())
     }
 
     func testSubdomainLinkKeepsItsQueryWithoutASlash() {
@@ -144,7 +141,28 @@ final class LinkParsingTests: XCTestCase {
         }
         XCTAssertEqual(link, "t.me/+AbCdEf")
         XCTAssertEqual(hash, "AbCdEf")
-        assertExternal("https://Example.com/T.me/Alice", "https://Not-T.me/Alice", "Example.com/?to=T.me/Alice")
+        assertExternal("https://Example.com/T.me/Alice", "https://Not-T.me/Alice", "Example.com/?to=T.me/Alice", "https://user:T.ME@Example.com:443/path", "https://Alice.T.Me@Example.com:443/path")
+        for value in ["https://Alice.T.Me:443", "https://Alice.T.Me:443/path", "https://user:PASS@Alice.T.Me:443/path"] {
+            assertPeer(value, username: "Alice")
+        }
+        let loweredPortCases = [
+            ("https://T.ME:443/alice", "https://t.me:443/alice"),
+            ("https://Telegram.Me:443/alice", "https://telegram.me:443/alice"),
+            ("https://Telegram.Dog:443/alice", "https://telegram.dog:443/alice"),
+            ("https://user:PASS@T.ME:443/alice", "https://user:PASS@t.me:443/alice"),
+            ("https://user:PASS@T.ME/alice", "https://user:PASS@t.me/alice"),
+            ("https://user:PASS@Telegram.Dog:443/alice", "https://user:PASS@telegram.dog:443/alice"),
+            ("https://T.ME:443/T.ME", "https://t.me:443/T.ME"),
+            ("T.ME:443/alice", "t.me:443/alice"),
+            ("https://T.ME:/alice", "https://t.me:/alice"),
+        ]
+        for (input, expected) in loweredPortCases {
+            guard case let .external(actual, _) = parse(input) else {
+                XCTFail("Expected an external link: \(input)")
+                continue
+            }
+            XCTAssertEqual(actual, expected, input)
+        }
     }
 
     func testFreeMessageLinks() {
@@ -190,12 +208,8 @@ final class LinkParsingTests: XCTestCase {
 
     func testContactLinksRequireNavigation() {
         for options in [InAppLinkParsingOptions(), InAppLinkParsingOptions(hasContext: true), InAppLinkParsingOptions(hasOpenInfo: true)] {
-            guard case .external = parse("https://t.me/contact/XXXX:YYYZZZ?free=AABBCC", options: options) else {
-                return XCTFail("Web contact links require navigation")
-            }
-            guard case .nothing = parse("tg://contact?token=XXXX:YYYZZZ&free=AABBCC", options: options) else {
-                return XCTFail("Contact scheme links require navigation")
-            }
+            assertExternal("https://t.me/contact/XXXX:YYYZZZ?free=AABBCC", options: options)
+            assertNothing("tg://contact?token=XXXX:YYYZZZ&free=AABBCC", options: options)
         }
     }
 
@@ -208,31 +222,19 @@ final class LinkParsingTests: XCTestCase {
         }
         for options in [InAppLinkParsingOptions(), InAppLinkParsingOptions(hasContext: true), InAppLinkParsingOptions(hasOpenInfo: true)] {
             for value in ["https://t.me/user?free=AAAA", "https://t.me/+1112223333?free=AAAA"] {
-                guard case .external = parse(value, options: options) else {
-                    XCTFail("A free message web link requires context and openInfo: \(value)")
-                    continue
-                }
+                assertExternal(value, options: options)
             }
             for value in ["tg://resolve?username=user&free=AAAA", "tg://resolve?domain=user&free=AAAA", "tg://resolve?phone=1112223333&free=AAAA"] {
-                guard case .nothing = parse(value, options: options) else {
-                    XCTFail("A free message scheme link requires context and openInfo: \(value)")
-                    continue
-                }
+                assertNothing(value, options: options)
             }
         }
-        guard case .nothing = parse("tg://resolve?free=AAAA") else {
-            return XCTFail("A free message link requires a recipient")
-        }
+        assertNothing("tg://resolve?free=AAAA")
     }
 
     func testContextAndCallbackAvailabilityPreservesFallback() {
         for options in [InAppLinkParsingOptions(), InAppLinkParsingOptions(hasContext: true), InAppLinkParsingOptions(hasOpenInfo: true)] {
-            guard case .external = parse("https://t.me/alice", options: options) else {
-                return XCTFail("A peer web link requires context and openInfo")
-            }
-            guard case .nothing = parse("tg://resolve?domain=alice", options: options) else {
-                return XCTFail("A recognized scheme without its requirements returns nothing")
-            }
+            assertExternal("https://t.me/alice", options: options)
+            assertNothing("tg://resolve?domain=alice", options: options)
         }
         guard case let .external(value, confirm) = parse("https://example.com", options: InAppLinkParsingOptions(confirm: true)) else {
             return XCTFail("Expected external link")
@@ -648,9 +650,7 @@ final class LinkParsingTests: XCTestCase {
         for url in ["tg://socks?server=localhost&port=bad", "tg://proxy?server=localhost&port=443&secret=invalid"] {
             guard case .nothing = parse(url) else { return XCTFail("Malformed proxy must not be accepted") }
         }
-        guard case .nothing = parse("tg://socks?server=localhost&port=1080", options: InAppLinkParsingOptions(hasContext: true)) else {
-            return XCTFail("Proxy links require applyProxy")
-        }
+        assertNothing("tg://socks?server=localhost&port=1080", options: InAppLinkParsingOptions(hasContext: true))
         let (socks, matched) = proxySettings(from: "tg://socksExtra?server=ignored&SERVER=example.com&port=bad&PORT=1080&user=a%2Bb&pass=%2520")
         XCTAssertTrue(matched); XCTAssertEqual(socks?.host, "example.com"); XCTAssertEqual(socks?.port, 1080)
         guard case let .socks5(username, password)? = socks?.connection else { return XCTFail("Expected SOCKS5 settings") }
@@ -883,9 +883,7 @@ final class LinkParsingTests: XCTestCase {
             XCTAssertEqual(settings.colors, colors)
             XCTAssertEqual(settings.intensity, intensity)
         }
-        guard case .nothing = parse("tg://bg?bg_color=111111-222222-333333") else {
-            return XCTFail("The scheme rejects three hyphen-separated colors")
-        }
+        assertNothing("tg://bg?bg_color=111111-222222-333333")
     }
 
     func testWallpaperGradientPreservesEveryComponentValue() {
@@ -1181,12 +1179,8 @@ final class LinkParsingTests: XCTestCase {
 
     func testPeerByIdLinksNeedNavigation() {
         for link in ["tg://user?id=42", "tg://openmessage?user_id=42", "tg://openmessage?chat_id=4001&message_id=3"] {
-            guard case .nothing = parse(link, options: InAppLinkParsingOptions(hasContext: true)) else {
-                return XCTFail("A peer link without navigation must do nothing: \(link)")
-            }
-            guard case .nothing = parse(link, options: InAppLinkParsingOptions()) else {
-                return XCTFail("A peer link without context must do nothing: \(link)")
-            }
+            assertNothing(link, options: InAppLinkParsingOptions(hasContext: true))
+            assertNothing(link, options: InAppLinkParsingOptions())
         }
     }
 
@@ -1200,9 +1194,7 @@ final class LinkParsingTests: XCTestCase {
             "tg://openmessage?channel_id=42", "tg://openmessage?user_id=&message_id=4"
         ]
         for link in malformed {
-            guard case .nothing = parse(link) else {
-                return XCTFail("A malformed peer link must do nothing: \(link)")
-            }
+            assertNothing(link)
         }
         assertPeerById("tg://user?id=4503599627370495", namespace: Namespaces.Peer.CloudUser, id: 4503599627370495, openChat: false)
         assertPeerById("tg://openmessage?user_id=42&message_id=2147483647", namespace: Namespaces.Peer.CloudUser, id: 42, message: 2147483647, openChat: true)
@@ -1229,9 +1221,7 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("tg://resolve?domain=first&domain=last", username: "last")
         assertPeer("tg://resolve?domain=alice&text=hello%2520world", username: "alice", action: .inputText(text: "hello world", behavior: .automatic))
         assertPeer("tg://resolve?domain=alice&post=invalid", username: "alice", post: 0)
-        guard case .nothing = parse("tg://stars_topup?balance=invalid&purpose=test") else {
-            return XCTFail("Invalid numeric payload must not produce a top-up")
-        }
+        assertNothing("tg://stars_topup?balance=invalid&purpose=test")
         assertExternal("https://example.com/?text=%ZZ")
     }
 
