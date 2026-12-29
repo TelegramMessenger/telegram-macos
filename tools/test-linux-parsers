@@ -336,7 +336,10 @@ def test_output(output, code):
 
 def sibling_keeping_relative_paths(package, cleanup):
     copy = package.with_name(f"{package.name}.{PLATFORM}")
-    copy.mkdir()
+    try:
+        copy.mkdir()
+    except FileExistsError:
+        sys.exit(f"{copy} already exists. Another parser run may be using it; if no parser or Swift build is using it, move it aside before running again.")
     cleanup.callback(shutil.rmtree, copy, ignore_errors=True)
     return copy
 
@@ -426,21 +429,22 @@ def run(entry, scratch, prefix):
     os.environ.pop("LOOM_PORTABLE_WEBP", None)
     if entry.get("webp"):
         os.environ["LOOM_PORTABLE_WEBP"] = "1"
-    if entry.get("loom_media"):
-        build_rust_library("core-xprojects/loom-media")
     package = ROOT / "packages" / entry["package"]
-    targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
-    print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
-    libraries = build_webp(scratch, prefix) if entry.get("webp") else []
-    if "SecurityKeyFixtures" in targets:
-        libraries.extend(["-Xswiftc", "-DTEST_SECURITY_KEY_FIXTURES"])
-    if entry.get("tlottie"):
-        build_rust_library("core-xprojects/tlottie")
-    report = scratch / (entry["suite"] + ".xml")
-    for path in reports(report):
-        path.unlink(missing_ok=True)
     with ExitStack() as cleanup:
+        # Reserve the package before touching its build or report, and keep it until the report is read.
         copy = sibling_keeping_relative_paths(package, cleanup)
+        if entry.get("loom_media"):
+            build_rust_library("core-xprojects/loom-media")
+        targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
+        print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
+        libraries = build_webp(scratch, prefix) if entry.get("webp") else []
+        if "SecurityKeyFixtures" in targets:
+            libraries.extend(["-Xswiftc", "-DTEST_SECURITY_KEY_FIXTURES"])
+        if entry.get("tlottie"):
+            build_rust_library("core-xprojects/tlottie")
+        report = scratch / (entry["suite"] + ".xml")
+        for path in reports(report):
+            path.unlink(missing_ok=True)
         shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
