@@ -243,14 +243,17 @@ public protocol PlatformTextEditing: AnyObject {
     func clearHistory()
 }
 
+public enum PlatformSelectionCommand: String {
+    case copy = "copy:", delete = "delete:", uppercase = "uppercaseWord:", lowercase = "lowercaseWord:", capitalize = "capitalizeWord:"
+}
+
 public protocol PlatformTextEditor: PlatformTextEditing {
     var host: PlatformTextEditorHost? { get set }
     var surface: PlatformHost { get }
     var layout: PlatformTextLayout { get }
     var isSettled: Bool { get }
     var defaultAttributes: [NSAttributedString.Key: Any] { get set }
-    func copySelection()
-    func deleteSelection()
+    func performSelectionCommand(_ command: PlatformSelectionCommand)
 
     var textInset: CGSize { get set }
     var alignment: PlatformTextAlignment { get set }
