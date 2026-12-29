@@ -6,6 +6,15 @@ test "the top-up header stops asking for Stars once the balance covers the purch
     expect(element("header-title").text == "Get Stars")
 }
 
+test "a top-up larger than every package still offers the largest one" {
+    set(data: ["source": "purchase", "currency": "stars", "requested": 2600, "balance": 100, "options": [["id": "s", "amount": 250, "price": 499, "currency": "USD"], ["id": "l", "amount": 2500, "price": 4999, "currency": "USD"]]])
+    expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
+    set(data: ["source": "purchase", "currency": "stars", "requested": 9000, "balance": 100, "options": [["id": "s", "amount": 250, "price": 499, "currency": "USD"], ["id": "l", "amount": 2500, "price": 4999, "currency": "USD"]]])
+    expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
+    set(data: ["source": "purchase", "currency": "stars", "requested": 9000, "balance": 100, "options": []])
+    expect(filteredOptions() == [])
+}
+
 test "a scrolled top-up waits for the new balance before showing a shortfall" {
     set(scrollOffset: 1, data: ["source": "buy", "currency": "stars", "requested": 500, "balance": nil])
     expect(element("loading").exists)
