@@ -1995,6 +1995,41 @@ int main(int argc, char **argv) {
         self.assertFalse(self.output.exists() or entry.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_rejects_file_paths_outside_the_package(self):
+        entry = self.installed()
+        outside = self.root / "outside"
+        outside.write_bytes(b"protected")
+        (self.output / package.FILES).write_text("../outside\n")
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a relative package path", result.stderr)
+        self.assertTrue(outside.exists() and entry.exists() and self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_rejects_directory_paths_outside_the_package(self):
+        entry = self.installed()
+        outside = self.root / "outside-dir"
+        outside.mkdir()
+        (self.output / package.FILES).write_text("../outside-dir/\n")
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a relative package path", result.stderr)
+        self.assertTrue(outside.exists() and entry.exists() and self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_accepts_normal_relative_manifest_paths(self):
+        entry = self.installed()
+
+        result = self.script("uninstall")
+
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(entry.exists() or self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_does_not_partly_remove_files_when_a_file_is_a_dangling_symlink(self):
         entry = self.installed()
         dangling = self.output / "lib/sound/lib with space.so"
