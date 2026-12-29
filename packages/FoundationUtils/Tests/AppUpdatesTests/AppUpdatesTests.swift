@@ -32,9 +32,11 @@ private final class UpdateServer: URLProtocol {
 }
 
 private final class ServerNetwork: PlatformNetwork {
+    static var redirect: ((URLRequest) -> URLRequest?)?
     func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { Platform.headless().network.observePath(on: queue, handler) }
 
     func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
+        Self.redirect = handlers.redirect
         configuration.protocolClasses = [UpdateServer.self]
         #if canImport(FoundationNetworking)
         return PortableNetworkSession.make(configuration, handlers: handlers)
@@ -75,7 +77,7 @@ final class AppUpdatesTests: XCTestCase {
     override func setUpWithError() throws {
         scratch = manager.temporaryDirectory.appendingPathComponent("App Updates é \(UUID().uuidString)")
         try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
-        (UpdateServer.files, UpdateServer.requested, UpdateServer.ranges, UpdateServer.end, UpdateServer.ignoresRanges) = ([:], [], [], nil, false)
+        (UpdateServer.files, UpdateServer.requested, UpdateServer.ranges, UpdateServer.end, UpdateServer.ignoresRanges, ServerNetwork.redirect) = ([:], [], [], nil, false, nil)
     }
 
     override func tearDown() { try? manager.removeItem(at: scratch) }
@@ -213,17 +215,20 @@ final class AppUpdatesTests: XCTestCase {
         try write(["build": "100"], to: app)
         let archive = try pack([program: "new", "build": "101", "lib/a": "a"])
         UpdateServer.files = ["feed": feed(item(enclosure("101", archive))), "101": archive]
-        let installation = installation
-        let states = check(installation)
+        let states = check(self.installation)
         guard case let .ready(item)? = states.last else { return XCTFail("\(states)") }
         XCTAssertEqual(item.build, "101")
         XCTAssertEqual(states.first, .checking)
         XCTAssertTrue(states.contains(.preparing(item)))
         XCTAssertEqual(read("build"), "100")
         UpdateServer.requested = []
-        guard case .ready? = check(installation).last else { return XCTFail("the kept archive isn't used") }
+        guard case .ready? = check(self.installation).last else { return XCTFail("the kept archive isn't used") }
         XCTAssertEqual(UpdateServer.requested, ["feed"])
-        XCTAssertEqual(check(installation, build: "101").last, .upToDate)
+        XCTAssertEqual(check(self.installation, build: "101").last, .upToDate)
+        let redirect = try XCTUnwrap(ServerNetwork.redirect)
+        let target = URLRequest(url: try XCTUnwrap(URL(string: "HTTPS://example.org/next")))
+        XCTAssertEqual(redirect(target), target)
+        XCTAssertNil(redirect(URLRequest(url: try XCTUnwrap(URL(string: "http://example.org/next")))))
     }
 
     func testADownloadThatIsCutOffContinues() throws {

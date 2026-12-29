@@ -472,6 +472,7 @@ public enum StoryViewerLoomLibrary {
         .init(key: .DownArrow, modifiers: nil, name: "down", defaultPass: .invokeNext, requiresEmptyInput: false),
         .init(key: .Space, modifiers: nil, name: "space", defaultPass: .rejected, requiresEmptyInput: false),
         .init(key: .Delete, modifiers: nil, name: "delete", defaultPass: .rejected, requiresEmptyInput: false),
+        .init(key: .ForwardDelete, modifiers: nil, name: "delete", defaultPass: .rejected, requiresEmptyInput: false),
         .init(key: .R, modifiers: [.command], name: "record", defaultPass: .rejected, requiresEmptyInput: true),
         .init(key: .Equal, modifiers: [.command], name: "zoomIn", defaultPass: .rejected, requiresEmptyInput: false),
         .init(key: .Minus, modifiers: [.command], name: "zoomOut", defaultPass: .rejected, requiresEmptyInput: false),
@@ -829,10 +830,7 @@ public enum StoryViewerLoomLibrary {
 
             for binding in StoryViewerLoomLibrary.keyBindings {
                 window.set(binding.key, binding.modifiers, with: self, priority: .modal) { [weak self] _ in
-                    guard let self, !self.isNotMainScreen else { return .rejected }
-                    if binding.requiresEmptyInput, !self.interactions.presentation.input.inputText.isEmpty {
-                        return .rejected
-                    }
+                    guard let self, !self.isNotMainScreen, !binding.requiresEmptyInput || self.interactions.presentation.input.inputText.isEmpty else { return .rejected }
                     return self.dispatchKey(binding.name, defaultPass: binding.defaultPass)
                 }
             }

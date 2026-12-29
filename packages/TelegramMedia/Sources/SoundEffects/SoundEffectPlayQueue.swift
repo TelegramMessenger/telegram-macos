@@ -6,7 +6,7 @@ public final class SoundEffectPlay {
     private static var players: [String: MediaPlayer] = [:]
 
     public static func play(engine: TelegramEngine, resource: TelegramMediaResource, volume: Float = 1.0) {
-        let player = MediaPlayer(postbox: engine.account.postbox, userLocation: .other, userContentType: .other, reference: .standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, volume: cbrt(volume), fetchAutomatically: true)
+        let player = MediaPlayer(engine: engine, userLocation: .other, userContentType: .other, reference: .standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, volume: cbrt(volume), fetchAutomatically: true)
         players[resource.id.stringRepresentation] = player
         player.play()
         player.actionAtEnd = .action({

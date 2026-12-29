@@ -323,8 +323,8 @@ on buy() {
     }
 }
 
-func explain(key) {
-    let answer = await ui.ask(["title": l10n(key + "Title"), "text": l10n(key + "Info"), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
+func explain(title, text) {
+    let answer = await ui.ask(["title": title, "text": text, "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
 }
 
 on buyResult(status) {
@@ -334,9 +334,9 @@ on buyResult(status) {
     } else {
         buying = false
         if status == "unavailable" {
-            explain("Wallet.ReceiveController.PurchaseUnavailable")
+            explain(l10n("Wallet.ReceiveController.PurchaseUnavailableTitle"), l10n("Wallet.ReceiveController.PurchaseUnavailableInfo"))
         } else if status == "failed" {
-            explain("Wallet.ReceiveController.PurchaseFailed")
+            explain(l10n("Wallet.ReceiveController.PurchaseFailedTitle"), l10n("Wallet.ReceiveController.PurchaseFailedInfo"))
         }
     }
 }

@@ -5,7 +5,9 @@ public enum LoomCardCommand {
     case export(Destination), animate(String), pan(Double, Double, Bool)
     case link(String, Int?, Double?, Bool)
 
-    static func decode(_ name: String, _ args: [Value]) -> Self? {
+    public static let actions = ["app.exportCard", "app.animateCard", "app.panCard", "app.setCardLink"]
+
+    public static func decode(_ name: String, _ args: [Value]) -> Self? {
         var decoder = AppDataDecoder(args)
         switch name {
         case "app.exportCard":
@@ -25,20 +27,4 @@ public enum LoomCardCommand {
         default: return nil
         }
     }
-
-    public static func install(_ libraries: LoomLibraries, surface: any LoomCardSurface) {
-        for name in ["app.exportCard", "app.animateCard", "app.panCard", "app.setCardLink"] {
-            libraries.implementAction(name) { args, call in
-                if let command = decode(name, args) { surface.apply(command, call) }
-            }
-        }
-        libraries.implementSource("app.cardSurface") { _, call, emit in surface.observe(call, emit) }
-        libraries.implementSource("app.cardBadge") { _, _, emit in surface.badge(emit) }
-    }
-}
-
-public protocol LoomCardSurface: AnyObject {
-    func observe(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void
-    func badge(_ emit: @escaping (Value) -> Void) -> () -> Void
-    func apply(_ command: LoomCardCommand, _ call: LoomCall)
 }

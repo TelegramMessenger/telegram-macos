@@ -18,12 +18,10 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
     private weak var stickers: LoomStickerFiles?
     private var peer: EnginePeer?, disallowed: TelegramDisallowedGifts = []
     private var lockedGiftInfo: (id: String, text: String, entities: [MessageTextEntity])?
-    private var prepared: LoomScreenModal?
-    private var appearance: Appearance?
+    private var prepared: LoomScreenModal?, appearance: Appearance?
     private typealias Asset = (option: GiftCardAsset, revision: Int)
     private var previous: [String: Asset] = [:], items: [String: Asset] = [:], revision = 0
-    private var owned: ProfileGiftsContext?
-    private var available: [String: StarGift.Gift] = [:]
+    private var owned: ProfileGiftsContext?, available: [String: StarGift.Gift] = [:]
     private var transferable: [String: ProfileGiftsContext.State.StarGift] = [:]
     lazy var preview: GiftUpgradePreview = GiftUpgradePreview { [weak self] attributes in
         guard let self, let auction = self.preview.auction, self.peerId == self.context.peerId else { return false }
@@ -40,10 +38,18 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["selfGift"] = .bool(peerId == context.peerId)
-        (screen.layers, screen.images) = (cards.layers, cards.images)
+        (screen.layers, screen.images) = (cards.layers(stillPolicy: .framesCount(1)), cards.images)
     }
 
-    public func attach(_ screen: LoomScreenController) { stickers = screen.stickerFiles }
+    public func attach(_ screen: LoomScreenController) {
+        stickers = screen.stickerFiles
+        screen.hostModal?.onAppear = { modal in
+            guard let view = modal.screen.loomView else { return }
+            view.claimsHitBeforeSubviews = { _ in true }
+            view.pacesHostedStartsWhileScrolling = true
+            view.prioritizesScrollFrames = true
+        }
+    }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .giftCatalog else { return preview.observe(read, call, backend, emit) }
@@ -142,13 +148,9 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func card(_ key: String, _ option: GiftCardAsset, _ fields: [String: Value] = [:]) -> Value {
-        let version: Int
-        if let old = previous.removeValue(forKey: key), old.option == option {
-            version = old.revision
-        } else {
-            revision += 1
-            version = revision
-        }
+        let reused = previous.removeValue(forKey: key).flatMap { $0.option == option ? $0.revision : nil }
+        if reused == nil { revision += 1 }
+        let version = reused ?? revision
         items[key] = (option, version)
         guard case var .record(record) = cards.record(option, key: "\(key).\(version)") else { return .null }
         record["id"] = .string("gift." + key)

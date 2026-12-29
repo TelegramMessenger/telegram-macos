@@ -208,7 +208,7 @@ test "a started checklist counts as unsaved" {
     expectCall("ui.done", count: 1)
 }
 
-test "an edited checklist is unsaved only while its text differs from the original" {
+test "undoing the text on the same task and leaving a new row blank make no changes" {
     set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [], "taskId": 2]]])
     handle("change", args: ["premium"])
     handle("addTask")
@@ -219,6 +219,22 @@ test "an edited checklist is unsaved only while its text differs from the origin
     expect(!hasDraft())
     handle("removeTask", args: ["task.2"])
     expect(hasDraft())
+}
+
+test "replacing a saved task with a new one of the same name keeps the discard prompt" {
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [], "taskId": 2]]])
+    handle("change", args: ["premium"])
+    expect(!hasDraft())
+    handle("removeTask", args: ["task.2"])
+    expect(hasDraft())
+    handle("addTask")
+    handle("input", args: ["task.3", "Tickets", []])
+    expect(canSave())
+    expect(savedTodo(nil).tasks[1].text == "Tickets")
+    expect(savedTodo(nil).tasks[1].taskId == nil)
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    expectCall("ui.unsaved", args: [false], count: 1)
 }
 
 test "a changed checklist title alone counts as unsaved" {

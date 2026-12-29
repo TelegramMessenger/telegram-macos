@@ -70,6 +70,14 @@ final class PaletteImportTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 
+    func testWallpaperURLPrefixesIgnoreCase() throws {
+        XCTAssertEqual(try XCTUnwrap(importPalette(contents: "name = Upper\nwallpaper = HTTPS://t.me/bg/Sample?mode=blur")).wallpaper, .url("HTTPS://t.me/bg/Sample?mode=blur"))
+        XCTAssertEqual(try XCTUnwrap(importPalette(contents: "name = Host\nwallpaper = https://T.ME/bg/Sample")).wallpaper, .url("https://T.ME/bg/Sample"))
+        XCTAssertEqual(try XCTUnwrap(importPalette(contents: "name = Bare\nwallpaper = T.ME/bg/Sample")).wallpaper, .url("T.ME/bg/Sample"))
+        XCTAssertEqual(PaletteWallpaper("HTTP://t.me/bg/Sample"), .url("HTTP://t.me/bg/Sample"))
+        XCTAssertNil(PaletteWallpaper("https://t.me/notbg/Sample"))
+    }
+
     #if os(Windows)
     func testAPaletteOnAShareIsImported() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "//localhost/C$"), "this computer has no administrative share")

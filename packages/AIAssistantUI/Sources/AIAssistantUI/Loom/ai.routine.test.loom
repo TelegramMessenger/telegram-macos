@@ -68,6 +68,16 @@ test "schedule descriptions keep the interval and optional next run time" {
     expect(routineDescription(["kind": "schedule", "everyMinutes": 2880, "nextRunText": "09:00"]) == "Every 2 days around 09:00")
 }
 
+test "a repeat change survives a reply for the earlier schedule" {
+    handle("appear")
+    set(name: "Digest")
+    tap("save")
+    handle("every", args: [60])
+    handle("saved", args: ["", [...routine, "title": "Digest", "everyMinutes": 1440]])
+    expectCall("ui.done", count: 0)
+    expect(!saving && hasDraft() && everyMinutes == 60)
+}
+
 test "the menu, selector and profile use the same localized week labels" {
     scenario("fortnight")
     expect(element("repeat").text == "Wiederholen Alle 2 Wochen")

@@ -386,7 +386,7 @@ public final class SVideoController {
         bind(player: mediaPlayer)
 
         if !mediaPlayer.isAdaptive, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
-            partDisposable.set(preloadVideoPrefix(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0).start())
+            partDisposable.set(preloadVideoPrefix(engine: context.engine, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0).start())
         }
 
         if let message, let peer = message.peers[message.id.peerId], peer.isChannel {

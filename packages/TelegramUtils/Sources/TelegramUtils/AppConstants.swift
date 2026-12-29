@@ -57,11 +57,6 @@ public enum ListViewScrollToItemDirectionHint {
 
 public protocol LoomPeerLookup: AnyObject { func peer(_ peerId: EnginePeer.Id) -> EngineRawPeer? }
 
-public struct ReportReasonValue: Equatable {
-    public let reason: ReportReason, comment: String
-    public init(reason: ReportReason, comment: String) { self.reason = reason; self.comment = comment }
-}
-
 public struct UIChatListBirthday: Equatable {
     public let birthday: TelegramBirthday, peer: EnginePeer
     public init(birthday: TelegramBirthday, peer: EnginePeer) { self.birthday = birthday; self.peer = peer }

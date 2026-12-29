@@ -429,6 +429,23 @@ test "paste drag undo and redo restore the same image handle" {
     expect(count(state("items")) == 0)
 }
 
+test "a pasted picture, its move and its removal are edits, a click on it is not" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [400, 400])
+    handle("insertImages", args: [[]])
+    expectEvent("statusChanged", args: [["reframed": true]], count: 0)
+    handle("insertImages", args: [[["id": "a", "image": "asset:a", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    expectEvent("statusChanged", args: [["reframed": true]], count: 1)
+    handle("pickItem", args: ["a", true])
+    expectEvent("statusChanged", args: [["reframed": true]], count: 1)
+    handle("itemMovePress", args: ["a", true])
+    handle("itemMoveDrag", args: ["a", 9, 7])
+    handle("itemMovePress", args: ["a", false])
+    expectEvent("statusChanged", args: [["reframed": true]], count: 2)
+    handle("canvasCommand", args: ["deleteSelectedImage"])
+    expectEvent("statusChanged", args: [["reframed": true]], count: 3)
+}
+
 test "clicking a pasted image keeps Redo and adds no undo step" {
     set(sourceWidth: 600, sourceHeight: 400)
     handle("canvasSize", args: [400, 400])

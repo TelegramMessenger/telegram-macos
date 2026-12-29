@@ -50,6 +50,17 @@ class ImageDecodeProcessTestCase: XCTestCase {
         return ImageDecodeClient(cachesResults: false) { service }
     }
 
+    func submit(_ service: IsolatedService, _ request: ImageDecodeRequest, timeout: TimeInterval = 30) -> Result<IsolatedMessage, IsolatedServiceError> {
+        let done = expectation(description: "answer")
+        var outcome = Result<IsolatedMessage, IsolatedServiceError>.failure(.unavailable)
+        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+            outcome = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: timeout)
+        return outcome
+    }
+
     func decode(_ client: ImageDecodeClient, _ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeOutcome {
         let done = expectation(description: "answer")
         var outcome = ImageDecodeOutcome.unavailable
@@ -182,16 +193,9 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         var request = ImageDecodeRequest(PictureSample.png, options: options)
         let valid = try XCTUnwrap(request.profile)
         request.profile = Data(valid.enumerated().map { $0.offset == valid.count / 2 ? $0.element ^ 1 : $0.element })
-        let refused = expectation(description: "refused"), accepted = expectation(description: "accepted")
-        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
-            if case .failure(.rejected(.malformedInput)) = $0 { refused.fulfill() }
-        }
-        wait(for: [refused], timeout: 30)
+        guard case .failure(.rejected(.malformedInput)) = submit(service, request) else { return XCTFail("Expected malformedInput") }
         request.profile = nil
-        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
-            if case .success = $0 { accepted.fulfill() }
-        }
-        wait(for: [accepted], timeout: 30)
+        guard case .success = submit(service, request) else { return XCTFail("Expected success") }
     }
 
     func testUnsupportedFormatsWithDisplayP3AreRefusedCleanly() throws {
@@ -472,12 +476,8 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         XCTAssertNotNil(decode(client, PictureSample.bmp).result?.raster)
         for options in [ImageDecodeOptions(), ImageDecodeOptions(probeOnly: true), ImageDecodeOptions(incremental: true)] {
             let request = ImageDecodeRequest(PictureSample.bmp, options: options, restrictsFormats: true)
-            let done = expectation(description: "refused")
-            service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
-                defer { done.fulfill() }
-                guard case .failure(.rejected(.unsupportedInput)) = $0 else { return XCTFail("Expected policy rejection") }
-            }
-            wait(for: [done], timeout: 10)
+            if case .failure(.rejected(.unsupportedInput)) = submit(service, request, timeout: 10) { continue }
+            XCTFail("Expected policy rejection")
         }
         XCTAssertNil(decode(client, PictureSample.bmp).result)
         XCTAssertNil(decode(client, PictureSample.photoshop(width: 64, height: 32)).result)
@@ -515,12 +515,7 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         }
         for (data, isAllowed) in [(photo, true), (other, false)] {
             let request = ImageDecodeRequest(data, options: ImageDecodeOptions(probeOnly: true), restrictsFormats: true)
-            let done = expectation(description: "answered")
-            service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
-                defer { done.fulfill() }
-                if case .success = $0 { XCTAssertTrue(isAllowed) } else { XCTAssertFalse(isAllowed) }
-            }
-            wait(for: [done], timeout: 10)
+            if case .success = submit(service, request, timeout: 10) { XCTAssertTrue(isAllowed) } else { XCTAssertFalse(isAllowed) }
         }
         XCTAssertEqual(backend.launches, 1)
     }
@@ -603,12 +598,8 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
         for restrict in [true, false] {
             let request = ImageDecodeRequest(data, options: ImageDecodeOptions(), restrictsFormats: restrict)
-            let done = expectation(description: "restricted helper refuses ICO")
-            service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
-                defer { done.fulfill() }
-                guard case .failure(.rejected(.unsupportedInput)) = $0 else { return XCTFail("Expected a restricted format refusal") }
-            }
-            wait(for: [done], timeout: 30)
+            if case .failure(.rejected(.unsupportedInput)) = submit(service, request) { continue }
+            XCTFail("Expected a restricted format refusal")
         }
     }
 
@@ -963,11 +954,16 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
             guard case .terminalFailure = decode(client, data, options) else { return XCTFail("accepted invalid SVG") }
             XCTAssertFalse(client.isPayloadPoisoned(data))
         }
-        var slotted = options, oversize = options, framed = options
+        var slotted = options, oversize = options, framed = options, nanSize = options, infSize = options, hugeSize = options, nanScale = options, infScale = options
         slotted.svgSlots = [try XCTUnwrap(ImageDecodeSVGSlot(pixels: Data([0, 0, 0, 255]), width: 1, height: 1, pattern: false))]
         oversize.size = CGSize(width: 65, height: 64)
         framed.frameIndex = 1
-        for invalid in [slotted, oversize, framed] {
+        nanSize.size = CGSize(width: .nan, height: 8)
+        infSize.size = CGSize(width: .infinity, height: 8)
+        hugeSize.size = CGSize(width: 1e30, height: 8)
+        nanScale.scale = .nan
+        infScale.scale = .infinity
+        for invalid in [slotted, oversize, framed, nanSize, infSize, hugeSize, nanScale, infScale] {
             guard case .terminalFailure = decode(client, svg, invalid) else { return XCTFail("accepted unsupported SVG option") }
             XCTAssertFalse(client.isPayloadPoisoned(svg))
         }
@@ -976,11 +972,7 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         var request = ImageDecodeRequest(svg, options: profiled)
         let valid = try XCTUnwrap(request.profile)
         request.profile = Data(valid.enumerated().map { $0.offset == valid.count / 2 ? $0.element ^ 1 : $0.element })
-        let refused = expectation(description: "refused unknown SVG profile")
-        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
-            if case .failure(.rejected(.malformedInput)) = $0 { refused.fulfill() }
-        }
-        wait(for: [refused], timeout: 30)
+        guard case .failure(.rejected(.malformedInput)) = submit(service, request) else { return XCTFail("refused unknown SVG profile") }
         XCTAssertNotNil(decode(client, svg, options).result?.raster)
         XCTAssertEqual(backend.launches, 1)
     }
@@ -1017,11 +1009,8 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
             XCTAssertEqual(decode(client, try plainPNG(side, Self.red), ImageDecodeOptions(maxPixelSize: 64, format: .pluginPNG)).result != nil, isRead)
         }
         XCTAssertEqual(backend.launches, 1)
-        let refused = expectation(description: "refused"), service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
-        service.submit(ImageDecodeOperation.decode.id, message: ImageDecodeRequest(PictureSample.longPNG, options: ImageDecodeOptions()).message, timeout: 6, priority: .user) {
-            if case .failure(.rejected(.unsupportedInput)) = $0 { refused.fulfill() }
-        }
-        wait(for: [refused], timeout: 30)
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        guard case .failure(.rejected(.unsupportedInput)) = submit(service, ImageDecodeRequest(PictureSample.longPNG, options: ImageDecodeOptions())) else { return XCTFail("Expected unsupportedInput") }
         let missing = makeClient(ProcessIsolatedBackend(directory: FileManager.default.temporaryDirectory))
         guard case .unavailable = decode(missing, PictureSample.png) else { return XCTFail("decoded without the program") }
     }
@@ -1254,12 +1243,7 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         let client = ImageDecodeClient(cachesResults: false) { service }
         let valid = icnsFile([icnsChunk("icp4", try quadrantPNG(16))])
 
-        let restrict = expectation(description: "restrict")
-        service.submit(ImageDecodeOperation.decode.id, message: ImageDecodeRequest(PictureSample.bmp, options: ImageDecodeOptions(), restrictsFormats: true).message, timeout: 6, priority: .user) {
-            defer { restrict.fulfill() }
-            guard case .failure(.rejected(.unsupportedInput)) = $0 else { return XCTFail("Expected BMP rejection under lockdown") }
-        }
-        wait(for: [restrict], timeout: 10)
+        guard case .failure(.rejected(.unsupportedInput)) = submit(service, ImageDecodeRequest(PictureSample.bmp, options: ImageDecodeOptions(), restrictsFormats: true), timeout: 10) else { return XCTFail("Expected BMP rejection under lockdown") }
 
         let allowed = try XCTUnwrap(decode(client, valid).result)
         XCTAssertEqual(allowed.typeIdentifier, "com.apple.icns")

@@ -72,6 +72,13 @@ test "language search filters localized names and restores all results on escape
     expectCall("language.apply", count: 0)
 }
 
+test "Down starts on the first visible saved language" {
+    set(packs: ["saved": [["code": "custom", "title": "Mine", "localized": "Mine"]], "official": [["code": "de", "title": "German", "localized": "Deutsch"]]], query: "")
+    focus("search")
+    handle("key", args: ["down"])
+    expect(mark.id == "custom")
+}
+
 test "an empty language result keeps the search editor available" {
     set(packs: packSections(data), query: "zz-no-match")
     expect(element("search").exists && !element("pack.de").exists && !element("pack.en").exists)

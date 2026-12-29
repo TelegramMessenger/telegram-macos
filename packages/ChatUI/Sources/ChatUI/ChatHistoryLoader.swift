@@ -48,6 +48,7 @@ protocol ChatHistoryHost: AnyObject {
     var visibleHistoryRows: NSRange { get }
     func applyHistory(_ step: ChatHistoryStep)
     func performHistory(_ effect: ChatHistoryMachine.Effect)
+    func afterHistoryFrame(_ work: @escaping () -> Void) -> () -> Void
 }
 
 final class ChatHistoryLoader {
@@ -66,17 +67,22 @@ final class ChatHistoryLoader {
     private var request: Disposable?
     private var preload: Disposable?
     private var openingView: ChatHistoryViewSignal?
+    private let customAnswers: ((ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError>)?
     private var landing: Subscriber<Void, NoError>?
     private var isProjecting = false
     private var appliedAt: Double?
+    private var applied: ChatHistoryProjector.Applied?
+    private var pendingRemainder: (() -> Void)?
+    private let projectionToken = Atomic(value: 0)
     private let isClosed = Atomic(value: false)
 
     init(context: any AccountContextProtocol, interaction: ChatInteraction, holder: Atomic<ChatLocationContextHolder?>, queue: Queue, size: Atomic<CGSize>,
-         plainLayout: Bool, openingView: ChatHistoryViewSignal?, host: ChatHistoryHost) {
+         plainLayout: Bool, openingView: ChatHistoryViewSignal?, answers: ((ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError>)? = nil, host: ChatHistoryHost) {
         self.context = context
         self.holder = holder
         self.queue = queue
         self.openingView = openingView
+        self.customAnswers = answers
         self.host = host
         mode = interaction.mode
         peerId = interaction.peerId
@@ -95,6 +101,7 @@ final class ChatHistoryLoader {
 
     func close() {
         guard !isClosed.swap(true) else { return }
+        cancelProjection()
         request?.dispose()
         preload?.dispose()
         edge.dispose()
@@ -161,6 +168,7 @@ final class ChatHistoryLoader {
     private func perform(_ effect: ChatHistoryMachine.Effect) {
         switch effect {
         case let .load(input):
+            cancelProjection()
             request?.dispose()
             request = start(input)
             locations.set(input.chatLocation)
@@ -168,6 +176,7 @@ final class ChatHistoryLoader {
             preload?.dispose()
             preload = start(input)
         case .promotePreload:
+            cancelProjection()
             request?.dispose()
             (request, preload) = (preload, nil)
         case .cancelPreload:
@@ -189,7 +198,7 @@ final class ChatHistoryLoader {
     }
 
     private func start(_ input: ChatHistoryLocationInput) -> Disposable {
-        (answers(to: input) |> deliverOnMainQueue).start(next: { [weak self] answer in
+        ((customAnswers?(input) ?? answers(to: input)) |> deliverOnMainQueue).start(next: { [weak self] answer in
             guard let self, let host = self.host else { return }
             self.send(.answered(answer, host.historyPlace))
         })
@@ -251,30 +260,56 @@ final class ChatHistoryLoader {
         |> runOn(queue)
     }
 
-    private func schedule() {
-        guard !isProjecting, machine.isWaitingForFrame else { return }
-        isProjecting = true
-        guard let appliedAt else { return project() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, appliedAt + 1 / 60 - ProcessInfo.processInfo.systemUptime)) { [weak self] in self?.project() }
+    private func cancelProjection() {
+        guard isProjecting else { return }
+        _ = projectionToken.modify { $0 + 1 }
+        isProjecting = false
+        if let cancel = pendingRemainder {
+            pendingRemainder = nil
+            if Thread.isMainThread { cancel() } else { DispatchQueue.main.async(execute: cancel) }
+        }
     }
 
-    private func project() {
+    private func schedule() {
+        guard !isClosed.with({ $0 }), machine.isWaitingForFrame else { return }
+        if pendingRemainder != nil { cancelProjection() }
+        guard !isProjecting else { return }
+        isProjecting = true
+        let token = projectionToken.modify { $0 + 1 }
+        guard let appliedAt else { return project(token) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, appliedAt + 1 / 60 - ProcessInfo.processInfo.systemUptime)) { [weak self] in self?.project(token) }
+    }
+
+    private func project(_ token: Int) {
+        guard token == projectionToken.with({ $0 }) else { return }
         guard let visible = host?.visibleHistoryRows, let frame = machine.frame(timeDifference: context.timeDifference) else {
             isProjecting = false
             return
         }
-        queue.async { [weak self, projector, isClosed] in
-            projector.project(frame, visible: visible, isCancelled: { isClosed.with { $0 } }) { step in
-                DispatchQueue.main.async { self?.apply(step) }
-            }
+        let previous = applied
+        queue.async { [weak self, projector, isClosed, projectionToken] in
+            let step = projector.project(frame, after: previous, visible: visible, isCancelled: { isClosed.with { $0 } || projectionToken.with { $0 } != token })
+            DispatchQueue.main.async { self?.apply(step, token: token) }
         }
     }
 
-    private func apply(_ step: ChatHistoryStep) {
-        guard !isClosed.with({ $0 }) else { return }
+    private func apply(_ step: ChatHistoryStep, token: Int) {
+        guard !isClosed.with({ $0 }), token == projectionToken.with({ $0 }) else { return }
+        pendingRemainder = nil
         if step.isLast { _ = machine.handle(.applied(request: step.view.locationInput.id)) }
+        applied = step.applied
         if !step.isUnchanged { host?.applyHistory(step) }
-        guard step.isLast else { return }
+        guard token == projectionToken.with({ $0 }) else { return }
+        if let next = step.next, let host {
+            pendingRemainder = host.afterHistoryFrame { [weak self] in
+                guard let self, !self.isClosed.with({ $0 }), self.projectionToken.with({ $0 }) == token else { return }
+                self.queue.async { [weak self, isClosed, projectionToken] in
+                    guard !isClosed.with({ $0 }), projectionToken.with({ $0 }) == token, let continuation = next() else { return }
+                    DispatchQueue.main.async { self?.apply(continuation, token: token) }
+                }
+            }
+            return
+        }
         appliedAt = ProcessInfo.processInfo.systemUptime
         isProjecting = false
         schedule()

@@ -19,7 +19,17 @@ public enum SelectLocationDestination: Equatable {
     }
 }
 
-final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend {
+protocol AnalyticsOriginPage: LoomBoundLibrary {
+    var origin: AnalyticsContext { get }
+}
+extension AnalyticsOriginPage {
+    func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("page") { self }
+        origin.apply(to: screen)
+    }
+}
+
+final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPage {
     let context: any AccountContextProtocol, chatId: EnginePeer.Id
     let destination: SelectLocationDestination, origin: AnalyticsContext, confirm: (@escaping () -> Void) -> Void
     private let select: (TelegramMediaMap) -> Void, story: ((MediaArea.Venue, String, String?) -> Void)?
@@ -72,11 +82,6 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend {
             (mapView, pendingFocus) = (control, nil)
             return control
         }
-    }
-
-    func attach(_ screen: LoomScreenController) {
-        _ = screen.hostObject("page") { self }
-        origin.apply(to: screen)
     }
 
     func finish(_ result: Value) {

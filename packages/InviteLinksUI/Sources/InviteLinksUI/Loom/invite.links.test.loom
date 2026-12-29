@@ -1,3 +1,32 @@
+test "only the first invite page can time out and create works throughout" {
+    scenario("loading")
+    set(data: ["ready": true, "active": nil])
+    expect(listLoadDelay() == 20 && element("loading").exists && !element("invite-list-error").exists)
+    tap("add_link")
+    expectCall("ui.modal", count: 1)
+
+    set(listTimedOut: true)
+    expect(element("invite-list-error").exists && !element("loading").exists && !element("primary").exists)
+    tap("add_link")
+    expectCall("ui.modal", count: 2)
+
+    set(data: [...data, "active": []])
+    expect(listLoadDelay() == 0 && !element("invite-list-error").exists && !element("loading").exists)
+
+    set(data: [...data, "active": [["url": "https://t.me/+Next"]], "moreActive": true])
+    handle("scrollEnd")
+    expectCall("peers.moreInviteLinks", count: 1)
+    expect(element("active:https://t.me/+Next").exists && !element("invite-list-error").exists)
+}
+
+test "a public invite link stays usable when the first page times out" {
+    scenario("public")
+    set(data: [...data, "active": nil], listTimedOut: true)
+    expect(element("invite-list-error").exists && element("primary").exists)
+    tap("primary")
+    expectCall("ui.copy", count: 1)
+}
+
 test "a newly revoked link needs a fresh delete all answer" {
     tap("delete_all")
     set(data: [...data, "revoked": data.revoked + [["url": "https://t.me/+Later", "revoked": true, "date": 1765800000, "joined": 0]]])
@@ -175,4 +204,24 @@ test "a link with a long status has room for both lines, and the card for all li
     expect(element("active:https://t.me/+Short").frame.height == 54)
     expect(element("active:https://t.me/+Long").frame.height > 54)
     expect(element("active:https://t.me/+Long").frame.y == element("active:https://t.me/+Short").frame.y + 54)
+}
+
+test "deleting a revoked link waits for the answer" {
+    handle("linkAction", args: [["action": "delete", "url": "https://t.me/+Older"]])
+    expectCall("ui.ask", args: [["title": nil, "text": "Are you sure you want to delete this link?", "ok": "Delete", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("peers.deleteInviteLink", count: 0)
+}
+
+test "Cancel keeps the revoked link" {
+    scenario("cancelled")
+    handle("linkAction", args: [["action": "delete", "url": "https://t.me/+Older"]])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.deleteInviteLink", count: 0)
+    expect(busy == "")
+}
+
+test "a yes deletes the revoked link once" {
+    scenario("confirmed")
+    handle("linkAction", args: [["action": "delete", "url": "https://t.me/+Older"]])
+    expectCall("peers.deleteInviteLink", args: ["", "https://t.me/+Older"], count: 1)
 }

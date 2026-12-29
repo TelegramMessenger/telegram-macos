@@ -559,7 +559,7 @@ public final class ChatInputView {
             "allowedKinds": .bool(value.allowedSendingKinds != oldValue.allowedSendingKinds),
             "input": .bool(value.effectiveInput != oldValue.effectiveInput),
             "inputText": .bool(value.effectiveInput.inputText != oldValue.effectiveInput.inputText),
-            "state": .bool(value.state != oldValue.state || value.reportMode != oldValue.reportMode),
+            "state": .bool(value.state != oldValue.state),
             "pluginMounted": .bool(pluginAccessory != nil),
             "pluginAvailable": .bool(ChatPluginHooks.inputAccessory != nil),
             "stars": .bool(value.sendPaidMessageStars != oldValue.sendPaidMessageStars),
@@ -791,12 +791,12 @@ public final class ChatInputView {
 
     private static func emptyBlock(_ state: ChatState) -> Bool { if case .block("") = state { true } else { false } }
 
-    static func stateKind(_ state: ChatState, reporting: Bool = false) -> String {
+    static func stateKind(_ state: ChatState) -> String {
         switch state {
         case .normal: return "normal"
         case .editing: return "editing"
         case .recording: return "recording"
-        case .selecting: return reporting ? "reporting" : "selecting"
+        case .selecting: return "selecting"
         case .action: return "action"
         case .newsChannel: return "newsChannel"
         case .botStart: return "botStart"
@@ -865,7 +865,7 @@ public final class ChatInputView {
         if case let .recording(recorder) = state { recording = recorder as? ChatRecordingState } else { recording = nil }
         let startsDictation = (recording as? ChatRecordingAudioState)?.startsDictation == true
         let facts: Value = [
-            "kind": .string(Self.stateKind(state, reporting: self.chatInteraction.presentation.reportMode != nil)), "emptyBlock": .bool(Self.emptyBlock(state)),
+            "kind": .string(Self.stateKind(state)), "emptyBlock": .bool(Self.emptyBlock(state)),
             "animated": .bool(animated), "glass": .bool(canMorphGlass), "transcribing": .bool(isTranscribing),
             "starts": .bool(startsDictation), "wasRecording": .bool(recordingPanel != nil),
             "now": canMorphGlass ? container.rootGlass.visibleFrames : .null, "panel": morphPanel
@@ -949,7 +949,7 @@ public final class ChatInputView {
 
     public func updateInput(_ state: ChatPresentationInterfaceState, prevState: ChatPresentationInterfaceState, animated: Bool = true, updatesLoomActions: Bool = true) {
         let plan = ChatInputRootPlanner.shared.resolve("editorState", [
-            .string(Self.stateKind(state.state, reporting: state.reportMode != nil)), .bool(Self.emptyBlock(state.state)), .bool(isTranscribing), .bool(state.textRestriction != nil)
+            .string(Self.stateKind(state.state)), .bool(Self.emptyBlock(state.state)), .bool(isTranscribing), .bool(state.textRestriction != nil)
         ], document: document)
         if case let .bool(editable)? = plan["editable"] { textView.isEditable = editable }
         if case let .bool(hidden)? = plan["hidden"] { textView.scrollView.isHidden = hidden }
@@ -1083,7 +1083,7 @@ public final class ChatInputView {
         let presentation = chatInteraction.presentation
         let custom = chatInteraction.mode.customChatContents
         return ChatInputRootPlanner.shared.resolve("inputAccess", [
-            .string(Self.stateKind(chatState, reporting: presentation.reportMode != nil)), .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
+            .string(Self.stateKind(chatState)), .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
             .bool(isTranscribing), .bool(presentation.textRestriction != nil), .bool(custom?.kind == .welcomeMessages),
             custom?.messageLimit.map(Value.int) ?? .null, presentation.historyCount.map(Value.int) ?? .null
         ], document: document)["enabled"]?.isTruthy == true

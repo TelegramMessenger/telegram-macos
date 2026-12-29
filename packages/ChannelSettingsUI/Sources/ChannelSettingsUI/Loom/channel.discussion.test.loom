@@ -125,3 +125,24 @@ test "a list of groups that could not be loaded is told apart from no groups" {
     handle("candidatesFailed")
     expect(element("loadFailed").exists)
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(isChannel: true, peerId: "100", peerTitle: "Release Notes",
+        available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+        linked: ["id": "", "channel": false, "mainCanPin": true, "linkedCanPin": false],
+        groups: [
+            ["id": "1", "title": "Alpha", "avatar": "peer:1", "group": true, "username": ""],
+            ["id": "2", "title": "Alpine", "avatar": "peer:2", "group": true, "username": ""]
+        ])
+    handle("rightButton")
+    expect(searching)
+    handle("search", args: ["al"])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "2")
+    handle("search", args: [""])
+    handle("search", args: ["al"])
+    handle("key", args: ["return"])
+    expectCall("ui.modal", count: 1)
+    expect(pendingGroup == "1")
+}

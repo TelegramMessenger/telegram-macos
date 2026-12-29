@@ -73,6 +73,13 @@ final class DesktopMapViewTests: XCTestCase {
         return map
     }
 
+    private func focusedMap(_ width: CGFloat = 600, _ height: CGFloat = 400, span: Double = 0.05, isFlipped: Bool = true, clearEvents: Bool = false) -> (Surface, DesktopMapView) {
+        let surface = Surface(CGSize(width: width, height: height), isFlipped: isFlipped), map = map(surface)
+        map.focus(dubai, span: span, animated: false)
+        if clearEvents { events = [] }
+        return (surface, map)
+    }
+
     private func assertNear(_ found: PlatformCoordinate?, _ wanted: PlatformCoordinate, _ accuracy: Double = 1e-6, line: UInt = #line) {
         XCTAssertEqual(found?.latitude ?? .nan, wanted.latitude, accuracy: accuracy, line: line)
         XCTAssertEqual(found?.longitude ?? .nan, wanted.longitude, accuracy: accuracy, line: line)
@@ -116,9 +123,15 @@ final class DesktopMapViewTests: XCTestCase {
         XCTAssertTrue(camera.tiles(in: .zero).isEmpty)
     }
 
+    func testTilesReturnEmptyOutsideWorldOrCollapsedView() {
+        let view = CGSize(width: 100, height: 100)
+        XCTAssertTrue(DesktopMapCamera(x: 0.5, y: 2, zoom: 0).tiles(in: view).isEmpty)
+        XCTAssertTrue(DesktopMapCamera(x: 0.5, y: -1, zoom: 0).tiles(in: view).isEmpty)
+        XCTAssertTrue(DesktopMapCamera(x: 1, y: 0.5, zoom: 0).tiles(in: CGSize(width: 1e-16, height: 100)).isEmpty)
+    }
+
     func testDraggingMovesThePlaceWithThePointer() throws {
-        let surface = Surface(CGSize(width: 600, height: 400)), map = map(surface)
-        map.focus(dubai, span: 0.05, animated: false)
+        let (surface, map) = focusedMap()
         XCTAssertEqual(events, ["will", "did"])
         events = []
         let held = try XCTUnwrap(map.coordinate(at: CGPoint(x: 200, y: 150)))
@@ -134,9 +147,8 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testTheWheelZoomsAroundThePointerAndSettles() throws {
-        let surface = Surface(CGSize(width: 600, height: 400)), map = map(surface), place = CGPoint(x: 90, y: 310)
-        map.focus(dubai, span: 0.05, animated: false)
-        events = []
+        let (surface, map) = focusedMap(clearEvents: true)
+        let place = CGPoint(x: 90, y: 310)
         let under = try XCTUnwrap(map.coordinate(at: place)), corner = try XCTUnwrap(map.coordinate(at: .zero))
         for _ in 0 ..< 4 {
             surface.send(.scroll, place.x, place.y, scroll: CGPoint(x: 0, y: 1))
@@ -158,8 +170,7 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testAScreenWithAnotherScaleGetsTheMapAgain() {
-        let surface = Surface(CGSize(width: 300, height: 200)), map = map(surface)
-        map.focus(dubai, span: 0.05, animated: false)
+        let (surface, map) = focusedMap(300, 200)
         var scales: [CGFloat] = []
         map.setPin(PlatformMapPin(.avatar { scale, _ in scales.append(scale); return PlatformBlockObservation {} }), at: dubai)
         for scale in [1.25, 1.25] {
@@ -171,9 +182,8 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testAPinchZoomsAroundThePointerAndSettles() throws {
-        let surface = Surface(CGSize(width: 400, height: 300)), map = map(surface), point = CGPoint(x: 90, y: 210)
-        map.focus(dubai, span: 0.05, animated: false)
-        events = []
+        let (surface, map) = focusedMap(400, 300, clearEvents: true)
+        let point = CGPoint(x: 90, y: 210)
         let place = try XCTUnwrap(map.coordinate(at: point)), beside = CGPoint(x: 190, y: 210)
         let before = try XCTUnwrap(map.coordinate(at: beside)).longitude - place.longitude
         for _ in 0 ..< 2 { surface.onMagnify?(0.25, point) }
@@ -190,9 +200,8 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testAnAnimatedFocusArrivesAndAPressStopsIt() throws {
-        let surface = Surface(CGSize(width: 600, height: 400)), map = map(surface), near = try XCTUnwrap(PlatformCoordinate(latitude: 25.21, longitude: 55.28))
-        map.focus(dubai, span: 0.05, animated: false)
-        events = []
+        let (surface, map) = focusedMap(clearEvents: true)
+        let near = try XCTUnwrap(PlatformCoordinate(latitude: 25.21, longitude: 55.28))
         map.focus(near, span: 0.02, animated: true)
         XCTAssertEqual(events, ["will"])
         clock.run(0.15)
@@ -212,8 +221,7 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testTwoQuickZoomsAddUp() throws {
-        let surface = Surface(CGSize(width: 600, height: 400)), map = map(surface)
-        map.focus(dubai, span: 0.08, animated: false)
+        let (surface, map) = focusedMap(span: 0.08)
         func width() throws -> Double { try XCTUnwrap(map.coordinate(at: CGPoint(x: 600, y: 200))).longitude - XCTUnwrap(map.coordinate(at: CGPoint(x: 0, y: 200))).longitude }
         let before = try width()
         map.zoom(by: 0.5)
@@ -229,9 +237,8 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testAPressOnThePinIsNotADrag() throws {
-        let surface = Surface(CGSize(width: 600, height: 400), isFlipped: false), map = map(surface)
+        let (surface, map) = focusedMap(isFlipped: false)
         var presses = 0
-        map.focus(dubai, span: 0.05, animated: false)
         map.setPin(PlatformMapPin(.icon(.empty), accessibilityLabel: "Place") { presses += 1 }, at: dubai)
         XCTAssertEqual(surface.scene?.pinLabel, "Place")
         XCTAssertEqual(try XCTUnwrap(surface.scene?.pin?.frame.maxY), 200, accuracy: 1e-6)
@@ -257,9 +264,8 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testThePictureOfAPersonArrivesLater() throws {
-        let surface = Surface(CGSize(width: 600, height: 400)), map = map(surface)
+        let (surface, map) = focusedMap()
         var show: ((PlatformImage?) -> Void)?, cancelled = false
-        map.focus(dubai, span: 0.05, animated: false)
         map.setPin(PlatformMapPin(.avatar { scale, ready in
             XCTAssertEqual(scale, 2)
             show = ready
@@ -274,14 +280,13 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testAnotherPersonNeverKeepsTheOldPicture() throws {
-        let surface = Surface(CGSize(width: 600, height: 400)), map = map(surface), near = try XCTUnwrap(PlatformCoordinate(latitude: 25.21, longitude: 55.28))
+        let (surface, map) = focusedMap(), near = try XCTUnwrap(PlatformCoordinate(latitude: 25.21, longitude: 55.28))
         var shows: [(PlatformImage?) -> Void] = []
         let pin = PlatformMapPin(.avatar { _, show in
             shows.append(show)
             return PlatformBlockObservation {}
         })
         func hasPicture() -> Bool { if case .avatar(.some, _)? = surface.scene?.pin { return true } else { return false } }
-        map.focus(dubai, span: 0.05, animated: false)
         map.setPin(pin, at: dubai)
         shows[0](.empty)
         map.setPin(pin, at: near)
@@ -295,8 +300,7 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testMovingTheMapEndsTheWaitForTheUser() throws {
-        let surface = Surface(CGSize(width: 600, height: 400)), map = map(surface)
-        map.focus(dubai, span: 0.05, animated: false)
+        let (surface, map) = focusedMap()
         map.showsUserLocation = true
         map.focus(nil, span: 0.05, animated: false)
         surface.send(.mouseDown, 100, 100)
@@ -347,8 +351,7 @@ final class DesktopMapViewTests: XCTestCase {
 
     func testTilesLoadAFewAtATimeAndStopWhenTheyLeave() throws {
         tiles.answers = false
-        let surface = Surface(CGSize(width: 900, height: 700)), map = map(surface)
-        map.focus(dubai, span: 0.05, animated: false)
+        let (surface, map) = focusedMap(900, 700)
         let asked = Array(tiles.waiting.keys)
         XCTAssertEqual(asked.count, 6)
         XCTAssertEqual(surface.scene?.pieces.count, 0)
@@ -363,8 +366,7 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testAFlightAsksOnlyForTheTilesOfItsEnd() throws {
-        let surface = Surface(CGSize(width: 360, height: 300)), map = map(surface)
-        map.focus(dubai, span: 90, animated: false)
+        let (surface, map) = focusedMap(360, 300, span: 90)
         (tiles.answers, tiles.asked) = (false, [])
         map.focus(dubai, span: 0.005, animated: true)
         clock.run(0.15)
@@ -382,8 +384,7 @@ final class DesktopMapViewTests: XCTestCase {
 
     func testAFailedTileIsAskedAgainLater() throws {
         tiles.answers = false
-        let surface = Surface(CGSize(width: 200, height: 200)), map = map(surface)
-        map.focus(dubai, span: 0.05, animated: false)
+        let (surface, map) = focusedMap(200, 200)
         let tile = try XCTUnwrap(tiles.waiting.keys.first)
         func count() -> Int { tiles.asked.filter { $0 == tile }.count }
         tiles.reply(tile, nil)
@@ -435,8 +436,7 @@ final class DesktopMapViewTests: XCTestCase {
     func testCoarserAndFinerTilesStandInForMissingOnes() throws {
         for factor in [0.25, 2] {
             tiles.answers = true
-            let surface = Surface(CGSize(width: 512, height: 512)), map = map(surface)
-            map.focus(dubai, span: 0.05, animated: false)
+            let (surface, map) = focusedMap(512, 512)
             tiles.answers = false
             map.zoom(by: factor)
             clock.run(1)
@@ -459,8 +459,7 @@ final class DesktopMapViewTests: XCTestCase {
     }
 
     func testStylesWithoutTilesFallBackAndAppearanceReachesTheSurface() {
-        let surface = Surface(CGSize(width: 300, height: 300)), map = map(surface)
-        map.focus(dubai, span: 0.05, animated: false)
+        let (surface, map) = focusedMap(300, 300)
         let first = tiles.asked.count
         map.style = .satellite
         XCTAssertGreaterThan(tiles.asked.count, first)

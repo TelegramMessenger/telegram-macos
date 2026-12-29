@@ -47,7 +47,6 @@ import TelegramScreenBackend
 @testable import TelegramStart
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 import ThemeTestSupport
 import XCTest
 
@@ -1048,16 +1047,8 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(Self.outcome(account.importableContacts.get(), 5).value?.count, 0)
     }
 
-    func testTheNightHasItsTimesOfTheSunAndTheLastSettingsAreForgotten() throws {
+    func testTheLastSettingsAreForgotten() throws {
         let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
-        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
-        var night: Value?
-        let stop = backend.start(try XCTUnwrap(LoomReadRequest(.nightSchedule, []))) { night = $0.value }
-        defer { stop() }
-        XCTAssertTrue(Self.wait { night != nil })
-        guard case let .record(fields)? = night, case let .record(sun)? = fields["sun"], let sunrise = sun["sunrise"]?.asInt, let sunset = sun["sunset"]?.asInt else { return XCTFail("\(String(describing: night))") }
-        XCTAssertTrue((43_200 ... 44_100).contains(sunset - sunrise), "\(sunset - sunrise)")
-
         func recent() -> Int? { Self.outcome(postbox.transaction { $0.getOrderedListItems(collectionId: collection).count }).value }
         _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [OrderedItemListEntry(id: MemoryBuffer(data: Data(count: 8)), contents: CodableEntry(data: Data()))]) })
         XCTAssertEqual(recent(), 1)

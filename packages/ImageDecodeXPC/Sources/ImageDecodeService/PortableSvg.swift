@@ -39,8 +39,8 @@ extension PortableImageDecodeService {
             height = Int(ceil(vector.size.height * scale))
             draw = { vector.image(scale: scale) }
         } else {
-            width = Int(ceil(options.outputSize.width * options.scale))
-            height = Int(ceil(options.outputSize.height * options.scale))
+            guard let w = Int(exactly: (options.outputSize.width * options.scale).rounded(.up)), let h = Int(exactly: (options.outputSize.height * options.scale).rounded(.up)), w > 0, h > 0 else { return nil }
+            (width, height) = (w, h)
             reply = ImageDecodeReply(width: width, height: height, type: "public.svg-image")
             draw = { createSvgImageNano(data, CGSize(width: width, height: height), nil) }
         }

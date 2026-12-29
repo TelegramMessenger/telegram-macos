@@ -223,7 +223,8 @@ on buy(id) {
 on purchased() {
     closable = true
     ui.done()
-    if bought > 0 { ui.toast(replace(l10n("Star.List.Buy.Success_other", bought), str(bought), format.number(bought))) }
+    if data.source == "gift" { ui.toast(l10n("ChatReaction.Undo.StarsSent")) }
+    else if bought > 0 { ui.toast(replace(l10n("Star.List.Buy.Success_other", bought), str(bought), format.number(bought))) }
 }
 
 component FloatingHeader() {

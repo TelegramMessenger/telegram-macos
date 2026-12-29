@@ -82,8 +82,7 @@ impl Blend {
             Self::Darken => each(least),
             Self::Lighten => each(most),
             Self::Difference => each(|below, above| (below - above).abs()),
-            Self::Dodge if bgr => each(|below, above| if below <= 0.0 { 0.0 } else { dodge(below, above) }),
-            Self::Dodge => each(|below, above| if below == 0.0 { 0.0 } else { dodge(below, above) }),
+            Self::Dodge => each(dodge),
             Self::Burn => each(burn),
             Self::SoftLight => each(soft),
             Self::Hue => toned(spread(above, range(below)), below, bgr),
@@ -124,7 +123,13 @@ fn hard(below: f32, above: f32) -> f32 {
 }
 
 fn dodge(below: f32, above: f32) -> f32 {
-    if above >= 1.0 { 1.0 } else { least(1.0, below / (1.0 - above)) }
+    if below <= 0.0 {
+        0.0
+    } else if above >= 1.0 {
+        1.0
+    } else {
+        least(1.0, below / (1.0 - above))
+    }
 }
 
 fn burn(below: f32, above: f32) -> f32 {

@@ -17,7 +17,7 @@ final class HLSNativePlaylistLoaderTests: MediaBoxTestCase {
     }
 
     private func start(_ files: [HLSNativeQualityFile], startLevel: Int = 0) -> HLSNativePlaylistLoader {
-        let loader = HLSNativePlaylistLoader(mediaBox: box, userLocation: .other, files: files, startLevel: startLevel)
+        let loader = HLSNativePlaylistLoader(engine: engine, userLocation: .other, files: files, startLevel: startLevel)
         loader.onPlaylist = { self.events.append("playlist \($0) \($1.segments.map(\.byteRange))") }
         loader.onPlaylistUnavailable = { self.events.append("unavailable \($0)") }
         loader.onPlaylistRejected = { self.events.append("rejected \($0)") }
@@ -26,7 +26,7 @@ final class HLSNativePlaylistLoaderTests: MediaBoxTestCase {
     }
 
     private func store(_ file: HLSNativeQualityFile, _ data: Data) {
-        box.storeResourceData(file.playlistFile.media.resource.id, data: data, synchronous: true)
+        engine.resources.storeResourceData(id: EngineMediaResource.Id(file.playlistFile.media.resource.id), data: data, synchronous: true)
     }
 
     func testAStoredPlaylistNeedsNoRequest() {

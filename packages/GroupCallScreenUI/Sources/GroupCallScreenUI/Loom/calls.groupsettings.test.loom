@@ -178,6 +178,13 @@ test "a typed title is sent once, when the settings close" {
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
 }
 
+test "a stale recording name cannot request a stop" {
+    set(recordName: "Friday", call: [...call, "recordingStart": 100])
+    handle("submit", args: ["recordName"])
+    expectCall("ui.ask", count: 0)
+    expectCall("calls.recordGroup", count: 0)
+}
+
 test "a refused speaker link reset can be retried" {
     scenario("resetFailed")
     tap("resetLink")

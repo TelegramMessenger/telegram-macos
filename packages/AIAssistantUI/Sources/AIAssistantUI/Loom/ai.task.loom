@@ -128,7 +128,7 @@ func transcriptTitle() = stepCount > 0 ? l10n("AIAssistant.TaskController.Transc
 
 FillPage(bottom: detail != nil ? 20 : 0, sections: [
     ["id": "task"],
-    ["id": "status", "hidden": detail != nil],
+    ["id": "status", "hidden": detail != nil && error == nil],
     ["hidden": detail == nil || detail.prompt == "", "header": l10n("AIAssistant.TaskController.Task"), "trailing": 0, "rows": [["kind": "markdown", "id": "task-prompt"]]],
     ["id": "transcript", "hidden": detail == nil, "header": transcriptTitle()],
     ["hidden": resultText() == "", "header": l10n(finished() ? "AIAssistant.TaskController.Result" : "AIAssistant.TaskController.WhatHappened"), "trailing": 0, "rows": [["kind": "markdown", "id": "task-result"]]]

@@ -91,7 +91,7 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
                 Platform.current.pasteboard.copy(link)
             }
         case "openWatch":
-            if let links = latest?["links"] as? [String: String], let text = links["watch"], let url = URL(string: text), url.host == endpoint.host {
+            if let links = latest?["links"] as? [String: String], let text = links["watch"], let host = endpoint.host, HTMLMultiplayerLink(text, host: host, forceWatch: true) != nil, let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 if LockdownMode.effectiveRule(for: .links, scope: .extended) == .allow {
                     Platform.current.workspace.open(url)
                 } else {

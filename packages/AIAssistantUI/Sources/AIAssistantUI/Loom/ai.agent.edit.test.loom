@@ -20,6 +20,16 @@ test "custom avatar starts unchanged and preserves its other values when recolor
     expectCall("ai.saveAgent", args: ["saved", 7, "Translator", "Translate", ["emoji": "👩🏽‍💻", "palette": 4, "shape": 3]])
 }
 
+test "a later avatar stays editable after the name is saved" {
+    handle("appear")
+    set(name: "Scout")
+    tap("save")
+    set(emoji: "📚")
+    handle("saved", args: ["", ["id": 7, "name": "Scout"]])
+    expectCall("ui.done", count: 0)
+    expect(!saving && hasDraft() && draftAvatar().emoji == "📚")
+}
+
 test "save checks the name, then the instructions" {
     set(name: " ")
     tap("save")

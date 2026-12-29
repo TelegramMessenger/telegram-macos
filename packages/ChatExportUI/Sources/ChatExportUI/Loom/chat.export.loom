@@ -21,7 +21,6 @@ state from = nil
 state until = nil
 state encrypted = true
 state submitting = false
-state desktop = accountInfoLayout == 1
 
 func rangeDateTitle(seconds) = formatDate(seconds, "medium", appLocale.language)
 func sizeStep() = max(0, findIndex(sizes, mb => mb == size))
@@ -43,12 +42,14 @@ on select(id, step) {
 }
 
 on menu(id) { emit("select", id) }
+on disabled(id) { }
 on pickFolder() { ui.pickFolder("folderPicked") }
 on sizePicked(mb) { size = mb }
 on folderPicked(value) { folder = value }
 on toggleExpanded(id) { expanded = !expanded }
 on toggleAll(id) { excluded = count(exportSelectedMedia(excluded)) == 0 ? [] : map(exportMediaItems(), "id") }
 on toggleMedia(id) { excluded = exportToggleId(excluded, id) }
+on toggle(id) { if id == "encrypted" { encrypted = !encrypted } else { excluded = exportToggleId(excluded, id) } }
 
 on fromMenu(choice) {
     if choice == "clear" { from = nil }
@@ -78,56 +79,18 @@ on primary() {
     }
 }
 
-component DesktopLink(title, value, id) {
-    HStack(spacing: 4) {
-        Label(text: "\(title):", role: .row).lineLimit(1)
-        Label(text: value, role: .row, tone: .accent).lineLimit(1).accessibility("\(title), \(value)", role: "button").onTap { if id == "folder" { emit("pickFolder") } else { emit("select", id) } }.id(id)
-    }
-}
-
-if desktop {
-    Screen {
-        Card(trailing: 0) {
-            for item in exportMediaItems() key item.id {
-                ChoiceRow(id: item.id, title: l10n(item.title), on: !contains(excluded, item.id), multiple: true).onTap { emit("toggleMedia", item.id) }
-            }
-            VStack(spacing: 4, alignment: .leading) {
-                HStack(spacing: 0) {
-                    Spacer()
-                    Label(text: "\(l10n("ChatExport.SizeLimit")): \(exportSizeText(size).title)", role: .row).lineLimit(1).id("sizeText")
-                }.fillWidth()
-                StepControl(value: sizeStep(), steps: map(sizes, mb => ["label": exportSizeText(mb).title]), variant: "inline", id: "size").id("sizeSlider")
-            }.padding(h: rowInset, v: 8).fillWidth()
-            HStack(spacing: 0) {
-                DesktopLink(title: l10n("ChatExport.Folder"), value: exportFolderTitle(folder.path) ?? l10n("ChatExport.ChoosePath"), id: "folder")
-                Spacer()
-            }.padding(h: rowInset, v: 8).fillWidth()
-            HStack(spacing: 0) {
-                DesktopLink(title: l10n("ChatExport.Controller.RangeFrom"), value: rangeDateTitle(from.start) ?? l10n("ChatExport.Controller.RangeOldest"), id: "from")
-                Label(text: ",", role: .row)
-                Spacer().frame(width: 4)
-                DesktopLink(title: l10n("ChatExport.Controller.RangeTo"), value: rangeDateTitle(until.start) ?? l10n("ChatExport.Controller.RangePresent"), id: "until")
-                Spacer()
-            }.padding(h: rowInset, v: 8).fillWidth()
-            ChoiceRow(id: "encrypted", title: l10n("EncryptedExport.EncryptExport"), on: encrypted, multiple: true).onTap { encrypted = !encrypted }
-            Label(text: l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"), role: .secondary).padding(h: rowInset, v: 8).fillWidth()
-        }
-    }
-} else {
-    FormPage(sections: [
-        ["id": "media"],
-        ["header": l10n("ChatExport.SizeLimitHeader"), "footer": exportSizeText(size).caption, "rows": [
-            ["kind": "selector", "id": "size", "title": l10n("ChatExport.SizeLimit"), "value": exportSizeText(size).title]]],
-        ["header": l10n("ChatExport.Controller.DateRange"), "rows": [
-            ["kind": "selector", "id": "from", "title": l10n("ChatExport.Controller.RangeFrom"), "value": rangeDateTitle(from.start) ?? l10n("ChatExport.Controller.RangeOldest")],
-            ["kind": "selector", "id": "until", "title": l10n("ChatExport.Controller.RangeTo"), "value": rangeDateTitle(until.start) ?? l10n("ChatExport.Controller.RangePresent")]]],
-        ["header": l10n("ChatExport.PathHeader"), "footer": folderDisplayPath(folder.path), "plain": true, "rows": [["kind": "folder", "id": "folder"]]],
-        ["footer": l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"), "rows": [
-            ["kind": "switch", "id": "encrypted", "title": l10n("EncryptedExport.EncryptExport"), "value": $encrypted]]]
-    ]) {
-        slot row(r) { ExportFolderRow(id: r.id, path: folder.path) }
-        slot section(s) {
-            Card { ExportMediaGroup(excluded: excluded, expanded: expanded, allId: "allMedia") }
-        }
-    }
+BoxPage(sections: [
+    ["rows": [["kind": "checks", "id": "media", "value": map(exportMediaItems(), item => ["id": item.id, "title": l10n(item.title), "on": !contains(excluded, item.id)])]]],
+    ["header": l10n("ChatExport.SizeLimitHeader"), "footer": exportSizeText(size).caption, "rows": [
+        ["kind": "selector", "id": "size", "title": l10n("ChatExport.SizeLimit"), "value": exportSizeText(size).title,
+            "option": ["index": sizeStep(), "steps": map(sizes, mb => ["label": exportSizeText(mb).title])]]]],
+    ["header": l10n("ChatExport.Controller.DateRange"), "rows": [
+        ["kind": "selector", "id": "from", "title": l10n("ChatExport.Controller.RangeFrom"), "value": rangeDateTitle(from.start) ?? l10n("ChatExport.Controller.RangeOldest")],
+        ["kind": "selector", "id": "until", "title": l10n("ChatExport.Controller.RangeTo"), "value": rangeDateTitle(until.start) ?? l10n("ChatExport.Controller.RangePresent")]]],
+    ["header": l10n("ChatExport.PathHeader"), "footer": folderDisplayPath(folder.path), "plain": true, "rows": [
+        ["kind": "folder", "id": "folder", "title": l10n("ChatExport.Folder"), "value": exportFolderTitle(folder.path) ?? l10n("ChatExport.ChoosePath")]]],
+    ["footer": l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"), "rows": [
+        ["kind": "switch", "id": "encrypted", "title": l10n("EncryptedExport.EncryptExport"), "value": $encrypted]]]
+]) {
+    slot row(r) { if r.kind == "checks" { ExportMediaGroup(excluded: excluded, expanded: expanded) } else { ExportFolderRow(id: r.id, path: folder.path) } }
 }

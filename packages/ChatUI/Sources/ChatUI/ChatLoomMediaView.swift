@@ -23,36 +23,18 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         case voice
     }
 
-    private struct Request {
-        let media: Media
-        let spoiler: Bool
-        let context: any AccountContextProtocol
-        let parent: Message?
-        let parameters: ChatMediaLayoutParameters?
-        let payAmount: Int64?
-        let squareCorners: Bool
-        var size: CGSize
-    }
-
     public static let documentId = "chat.media.preview"
     public static let stickerPrefix = "chatmediapreview.sticker:"
     private static let source = LoomScreenSource.bundled(id: documentId, bundle: .module)
-    private static let document = try? source.bundledDocument()
-    private static let key = 0
-    private static var nextStableId: UInt32 = 1
+    static let document = try? source.bundledDocument()
 
     private let owner: ChatLoomDrawnRows
-    private let stableId: UInt32
     public let view: LoomView
     private var installed = false
-    private var lease: DrawnRowLease?
-    private var revision = 0
-    private var request: Request?
-    private lazy var artwork = ChatLoomMediaArtwork(owner: owner, stableId: stableId, key: Self.key)
-    private var themeIdentity: Int?
+    private var request: ChatLoomMediaArtwork.RenderInput?
+    private lazy var artwork = ChatLoomMediaArtwork(owner: owner)
 
-    public private(set) var kind: Kind = .none
-
+    public var kind: Kind { request?.kind ?? .none }
     public var media: Media? { request?.media }
     public var parent: Message? { request?.parent }
 
@@ -60,8 +42,6 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
         guard let view = Self.makeLoom(frame: frameRect, owner: owner) else { return nil }
         self.owner = owner
-        stableId = Self.nextStableId
-        Self.nextStableId &+= 1
         self.view = view
         owner.visual.attach(refresh: { [weak self] _ in
             self?.render()
@@ -71,13 +51,9 @@ public final class ChatLoomMediaView: ChatMediaHostView {
             self?.resize(size)
         }
         view.onWindowChange = { [weak self] change in
-            guard let self, case .attachment(let window) = change, window != nil, request != nil, view.theme.identity != themeIdentity else { return }
+            guard let self, case .attachment(let window) = change, window != nil, request != nil, view.theme.identity != artwork.themeIdentity else { return }
             render()
         }
-    }
-
-    deinit {
-        if let lease { owner.end(lease) }
     }
 
     public static func kind(for media: Media, isFile: Bool = false) -> Kind {
@@ -96,10 +72,10 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     public func update(with media: EngineMedia, size: NSSize, context: any AccountContextProtocol, parent: EngineMessage? = nil,
                        parameters: ChatMediaLayoutParameters? = nil, spoiler: Bool = false, payAmount: Int64? = nil,
                        squareCorners: Bool = false, isFile: Bool = false) {
-        request = Request(media: media._asMedia(), spoiler: spoiler || parameters?.forceSpoiler == true, context: context,
-                          parent: parent?._asMessage(), parameters: parameters, payAmount: payAmount ?? parameters?.payAmount,
-                          squareCorners: squareCorners, size: size)
-        kind = Self.kind(for: media._asMedia(), isFile: isFile)
+        let media = media._asMedia()
+        request = .init(media: media, kind: Self.kind(for: media, isFile: isFile), context: context, parent: parent?._asMessage(),
+                        size: size, parameters: parameters, spoiler: spoiler, payAmount: payAmount ?? parameters?.payAmount,
+                        squareCorners: squareCorners)
         render()
     }
 
@@ -111,10 +87,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
 
     public func clear() {
         request = nil
-        kind = .none
-        let ended = lease
-        lease = nil
-        artwork.clear(view, ending: ended)
+        artwork.clear(on: view)
     }
 
     private static func makeLoom(frame: NSRect, owner: ChatLoomDrawnRows) -> LoomView? {
@@ -144,90 +117,45 @@ public final class ChatLoomMediaView: ChatMediaHostView {
 
     private func render() {
         guard let request, install(context: request.context) else { return }
-        let loom = view
-        themeIdentity = loom.theme.identity
-        revision += 1
-        let previous = lease
-        var value: Value = .null
-        let presentation = ChatMediaPresentation.make(theme: theme)
-        switch kind {
-        case .visual, .round:
-            if let bubble = visualBubble(request, presentation: presentation) {
-                let next = DrawnRowLease()
-                owner.begin(next, key: Self.key, revision: revision, palette: loom.theme.identity, candidate: .visual(bubble))
-                lease = next
-                let drawn = owner.presentation(key: Self.key, revision: revision)
-                if drawn != .null {
-                    value = visualValue(drawn, request: request)
-                }
-            }
-        case .sticker:
-            if let file = request.media as? TelegramMediaFile {
-                value = artwork.sticker(file, context: request.context, size: request.size)
-            }
-        case .file, .music, .voice:
-            if let file = request.media as? TelegramMediaFile {
-                value = artwork.audio(file, kind: kind, context: request.context, parent: request.parent, size: request.size,
-                                      presentation: presentation, page: loom)
-            }
-        case .none:
-            break
-        }
-        if let previous, previous !== lease { owner.end(previous) }
-        loom.publish("media", value)
-        loom.updateNow()
-    }
-
-    private func synthesizedParent(_ media: Media) -> Message {
-        let id = MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: MessageId.Id(Int32(truncatingIfNeeded: Int(stableId) &* 16)))
-        return Message(media, stableId: stableId &* 16, messageId: id)
-    }
-
-    private func cellParameters(_ request: Request, presentation: ChatMediaPresentation) -> ChatMediaLayoutParameters {
-        let media = request.media
-        if let map = media as? TelegramMediaMap, let source = request.parameters as? ChatMediaMapLayoutParameters, source.map.isEqual(to: map) {
-            return source
-        }
-        let source = request.parameters
-        let parameters = ChatMediaLayoutParameters(presentation: presentation, media: media, automaticDownload: source?.automaticDownload ?? true,
-                                                   autoplayMedia: source?.autoplayMedia ?? .defaultSettings)
-        parameters.forceSpoiler = request.spoiler || request.payAmount != nil
-        parameters.isProtected = source?.isProtected ?? false
-        parameters.fillContent = source?.fillContent
-        if request.squareCorners {
-            parameters.bubbleCorners = { LoomImageOptions() }
-        }
-        return parameters
-    }
-
-    private func visualBubble(_ request: Request, presentation: ChatMediaPresentation) -> ChatLoomVisualBubble? {
-        let flags: PlatformCorners? = request.squareCorners ? .all : nil
-        return ChatLoomVisualBubble.standalone(request.media, parent: request.parent ?? synthesizedParent(request.media), size: request.size,
-                                              flags: flags, parameters: cellParameters(request, presentation: presentation),
-                                              context: request.context, key: Self.key, store: owner.visual)
-    }
-
-    private func visualValue(_ drawn: Value, request: Request) -> Value {
-        .record(LoomRecord([
-            "kind": .string(kind.rawValue), "b": drawn,
-            "w": .double(Double(request.size.width)), "h": .double(Double(request.size.height)),
-            "a": .list([ChatLoomMediaArtwork.accessibilityFacts(request.media)]), "amount": request.payAmount.map { .int(Int($0)) } ?? .null
-        ]))
+        artwork.render(request, on: view)
     }
 
 }
 
 final class ChatLoomMediaArtwork {
+    struct RenderInput {
+        let media: Media
+        let kind: ChatLoomMediaView.Kind
+        let context: any AccountContextProtocol
+        var parent: Message? = nil
+        var size: CGSize
+        let parameters: ChatMediaLayoutParameters?
+        let spoiler: Bool
+        var payAmount: Int64? = nil
+        var squareCorners = false
+        var packedBytes: Int64? = nil
+        var passiveMusic = false
+    }
+
+    private static var nextStableId: UInt32 = 1
+
     private let owner: ChatLoomDrawnRows
     private let stableId: UInt32
-    private let key: Int
+    private let key = 0
+    private var lease: DrawnRowLease?
+    private var revision = 0
     private var stickerLayers: [String: ChatLoomDrawnFileStickerLayer] = [:]
     private var waveform: (id: MediaId, value: AudioWaveform?)?
+    var themeIdentity: Int?
 
-    init(owner: ChatLoomDrawnRows, stableId: UInt32, key: Int) {
+    init(owner: ChatLoomDrawnRows) {
         self.owner = owner
-        self.stableId = stableId
-        self.key = key
+        stableId = Self.nextStableId
+        Self.nextStableId &+= 1
+    }
+
+    deinit {
+        if let lease { owner.end(lease) }
     }
 
     static func imageContext(_ base: LoomUIContext, images: ChatLoomBubbleImages) -> LoomUIContext {
@@ -243,11 +171,77 @@ final class ChatLoomMediaArtwork {
         owner.installHostedLayers(on: view)
     }
 
-    func clear(_ view: LoomView, ending lease: DrawnRowLease?) {
-        if let lease { owner.end(lease) }
+    func clear(on view: LoomView) {
+        if let lease {
+            owner.end(lease)
+            self.lease = nil
+        }
         stickerLayers.removeAll()
         view.publish("media", .null)
         view.updateNow()
+    }
+
+    func render(_ input: RenderInput, on view: LoomView) {
+        themeIdentity = view.theme.identity
+        revision += 1
+        let previous = lease
+        lease = nil
+        let presentation = ChatMediaPresentation.make(theme: theme)
+        let value: Value
+        switch input.kind {
+        case .visual, .round:
+            value = visual(input, presentation: presentation, palette: view.theme.identity)
+        case .sticker:
+            value = (input.media as? TelegramMediaFile).map { sticker($0, context: input.context, size: input.size) } ?? .null
+        case .file, .music, .voice:
+            value = (input.media as? TelegramMediaFile).map {
+                audio($0, kind: input.kind, context: input.context, parent: input.parent, size: input.size,
+                      presentation: presentation, page: view, packedBytes: input.packedBytes, passiveMusic: input.passiveMusic)
+            } ?? .null
+        case .none:
+            value = .null
+        }
+        if let previous { owner.end(previous) }
+        view.publish("media", value)
+        view.updateNow()
+    }
+
+    private func synthesizedParent(_ media: Media) -> Message {
+        let id = MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: MessageId.Id(Int32(truncatingIfNeeded: stableId)))
+        return Message(media, stableId: stableId, messageId: id)
+    }
+
+    private func cellParameters(_ input: RenderInput, presentation: ChatMediaPresentation) -> ChatMediaLayoutParameters {
+        if let map = input.media as? TelegramMediaMap, let source = input.parameters as? ChatMediaMapLayoutParameters, source.map.isEqual(to: map) {
+            return source
+        }
+        let source = input.parameters
+        let result = ChatMediaLayoutParameters(presentation: presentation, media: input.media,
+                                               automaticDownload: source?.automaticDownload ?? true,
+                                               autoplayMedia: source?.autoplayMedia ?? .defaultSettings)
+        result.forceSpoiler = input.spoiler || source?.forceSpoiler == true || input.payAmount != nil
+        result.isProtected = source?.isProtected ?? false
+        result.fillContent = source?.fillContent
+        if input.squareCorners {
+            result.bubbleCorners = { LoomImageOptions() }
+        }
+        return result
+    }
+
+    private func visual(_ input: RenderInput, presentation: ChatMediaPresentation, palette: Int) -> Value {
+        let flags: PlatformCorners? = input.squareCorners ? .all : nil
+        guard let bubble = ChatLoomVisualBubble.standalone(input.media, parent: input.parent ?? synthesizedParent(input.media), size: input.size,
+                                                           flags: flags, parameters: cellParameters(input, presentation: presentation),
+                                                           context: input.context, key: key, store: owner.visual) else { return .null }
+        let next = DrawnRowLease()
+        owner.begin(next, key: key, revision: revision, palette: palette, candidate: .visual(bubble))
+        lease = next
+        let drawn = owner.presentation(key: key, revision: revision)
+        guard drawn != .null else { return .null }
+        return .record(LoomRecord([
+            "kind": .string(input.kind.rawValue), "b": drawn, "w": .double(Double(input.size.width)), "h": .double(Double(input.size.height)),
+            "a": .list([Self.accessibilityFacts(input.media)]), "amount": input.payAmount.map { .int(Int($0)) } ?? .null
+        ]))
     }
 
     static func accessibilityFacts(_ media: Media) -> Value {

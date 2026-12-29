@@ -107,3 +107,25 @@ test "Down and Return tick a found collection from the search field" {
     handle("key", args: ["return", [], false])
     expect(checked == ["b"])
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(items: [
+        ["id": "a", "name": "Moon", "count": 3], ["id": "b", "name": "Moonlight", "count": 2],
+        ["id": "c", "name": "Sun", "count": 1]
+    ], checked: ["c"], query: "moon")
+    focus("search")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "b")
+    set(query: "mo")
+    expect(mark == nil)
+    set(query: "moon")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "b")
+    set(query: "")
+    expect(mark == nil)
+    set(query: "moon")
+    handle("key", args: ["return"])
+    expect(checked == ["c", "a"])
+}

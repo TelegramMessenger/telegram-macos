@@ -32,18 +32,18 @@ final class PDFDocumentTests: XCTestCase {
     }
 
     func testImagesUseTheirColorsMasksAndFilters() throws {
-        let image = "/XObject<</I 5 0 R>>", draw = "1 0 0 rg 40 0 0 20 0 0 cm /I Do"
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Type/XObject/Subtype/Image/Width 2/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8>>", [0, 0, 255, 0, 255, 0])]), [(5, 10, PDFSample.blue), (35, 10, PDFSample.green)])
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/Width 4/Height 1/ColorSpace[/Indexed/DeviceRGB 1<FF00000000FF>]/BitsPerComponent 1>>", [0x50])]), [(5, 10, PDFSample.red), (15, 10, PDFSample.blue), (25, 10, PDFSample.red), (35, 10, PDFSample.blue)])
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/ImageMask true/Width 4/Height 1/BitsPerComponent 1>>", [0x50])]), [(5, 10, PDFSample.red), (15, 10, PDFSample.white)])
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/SMask 6 0 R>>", [0]), ("<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8>>", [255, 0])]), [(5, 10, PDFSample.black), (35, 10, PDFSample.white)])
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/SMask 6 0 R>>", [128, 0, 0]), ("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Matte[0 0 0]>>", [128])]), [(20, 10, [255, 127, 127, 255])])
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Mask[0 10]>>", [0, 128])]), [(5, 10, PDFSample.white), (35, 10, [128, 128, 128, 255])])
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/Width 2/Height 2/ColorSpace/DeviceGray/BitsPerComponent 8/Filter[/ASCIIHexDecode/RunLengthDecode]>>", Array("FF00 FFFF 80>".utf8))]), [(5, 5, PDFSample.black), (35, 15, PDFSample.white)])
-        let fax: [UInt8] = [0x26, 0xA2, 0xFF, 0xE0, 0x02, 0x00, 0x20]
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/Width 16/Height 4/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 16/Rows 4/BlackIs1 true>>>>", fax)]), [(5, 10, PDFSample.white), (35, 10, PDFSample.black)])
-        let photo = Array(try XCTUnwrap(Data(base64Encoded: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wgARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAVAQEBAAAAAAAAAAAAAAAAAAAEBf/aAAwDAQACEAMQAAABiB6//8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQABBQIf/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQAGPwIf/8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQABPyEf/9oADAMBAAIAAwAAABD7/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQABPxAf/9k=")))
-        try PDFSample.check(PDFSample.file(draw, resources: image, [("<</Subtype/Image/Width 16/Height 16/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode>>", photo)]), [(20, 10, [200, 40, 40, 255])], tolerance: 6)
+        func check(_ objects: [(String, [UInt8]?)], _ points: [(Int, Int, [UInt8])], tolerance: Int = 3, line: UInt = #line) throws { try PDFSample.check(PDFSample.file("1 0 0 rg 40 0 0 20 0 0 cm /I Do", resources: "/XObject<</I 5 0 R>>", objects), points, tolerance: tolerance, line: line) }
+        try check([("<</Type/XObject/Subtype/Image/Width 2/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8>>", [0, 0, 255, 0, 255, 0])], [(5, 10, PDFSample.blue), (35, 10, PDFSample.green)])
+        try check([("<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 16/Decode[0 257 0 257 0 257]>>", [0, 0, 0, 0, 0, 0, 0, 255, 0, 255, 0, 255])], [(5, 10, PDFSample.black), (35, 10, PDFSample.white)])
+        try check([("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceCMYK/BitsPerComponent 16>>", Array(repeating: 255, count: 8))], [(20, 10, [7, 7, 7, 255])])
+        try check([("<</Subtype/Image/Width 4/Height 1/ColorSpace[/Indexed/DeviceRGB 1<FF00000000FF>]/BitsPerComponent 1>>", [0x50])], [(5, 10, PDFSample.red), (15, 10, PDFSample.blue), (25, 10, PDFSample.red), (35, 10, PDFSample.blue)])
+        try check([("<</Subtype/Image/ImageMask true/Width 4/Height 1/BitsPerComponent 1>>", [0x50])], [(5, 10, PDFSample.red), (15, 10, PDFSample.white)])
+        try check([("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/SMask 6 0 R>>", [0]), ("<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8>>", [255, 0])], [(5, 10, PDFSample.black), (35, 10, PDFSample.white)])
+        try check([("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/SMask 6 0 R>>", [128, 0, 0]), ("<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Matte[0 0 0]>>", [128])], [(20, 10, [255, 127, 127, 255])])
+        try check([("<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Mask[0 10]>>", [0, 128])], [(5, 10, PDFSample.white), (35, 10, [128, 128, 128, 255])])
+        try check([("<</Subtype/Image/Width 2/Height 2/ColorSpace/DeviceGray/BitsPerComponent 8/Filter[/ASCIIHexDecode/RunLengthDecode]>>", Array("FF00 FFFF 80>".utf8))], [(5, 5, PDFSample.black), (35, 15, PDFSample.white)])
+        try check([("<</Subtype/Image/Width 16/Height 4/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 16/Rows 4/BlackIs1 true>>>>", [0x26, 0xA2, 0xFF, 0xE0, 0x02, 0x00, 0x20])], [(5, 10, PDFSample.white), (35, 10, PDFSample.black)])
+        try check([("<</Subtype/Image/Width 16/Height 16/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode>>", Array(try XCTUnwrap(Data(base64Encoded: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wgARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAVAQEBAAAAAAAAAAAAAAAAAAAEBf/aAAwDAQACEAMQAAABiB6//8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQABBQIf/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQAGPwIf/8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQABPyEf/9oADAMBAAIAAwAAABD7/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQABPxAf/9k="))))], [(20, 10, [200, 40, 40, 255])], tolerance: 6)
         try PDFSample.check(PDFSample.file("40 0 0 20 0 0 cm BI /W 2 /H 1 /CS /G /BPC 8 /F /AHx ID 00FF> EI"), [(5, 10, PDFSample.black), (35, 10, PDFSample.white)])
     }
 
@@ -139,8 +139,7 @@ final class PDFDocumentTests: XCTestCase {
     }
 
     func testDamagedFilesAreRepairedOrRefused() throws {
-        let content = "1 0 0 rg 0 0 40 20 re f"
-        let good = PDFSample.file(content), text = String(decoding: good, as: UTF8.self)
+        let good = PDFSample.file("1 0 0 rg 0 0 40 20 re f"), text = String(decoding: good, as: UTF8.self)
         try PDFSample.check(Data(text.replacingOccurrences(of: "startxref\n", with: "startxref\n9").utf8), [(10, 10, PDFSample.red)])
         try PDFSample.check(Data(text.components(separatedBy: "xref\n0")[0].utf8), [(10, 10, PDFSample.red)])
         for bad in ["", "%PDF-1.4", "%PDF-1.4\nnot a page\n%%EOF", "GIF89a"] { XCTAssertNil(PDFSample.open(Data(bad.utf8))) }

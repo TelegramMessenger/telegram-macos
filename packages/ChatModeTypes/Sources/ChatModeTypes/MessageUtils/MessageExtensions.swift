@@ -164,7 +164,6 @@ public extension EngineRawMessage {
 
     var replyAttribute: ReplyMessageAttribute? { firstAttribute() }
     var suggestPostAttribute: SuggestedPostMessageAttribute? { firstAttribute() }
-    var quoteAttribute: QuotedReplyMessageAttribute? { firstAttribute() }
     var boostAttribute: BoostCountMessageAttribute? { firstAttribute() }
     var storyAttribute: ReplyStoryAttribute? { firstAttribute() }
     var editedAttribute: EditedMessageAttribute? {

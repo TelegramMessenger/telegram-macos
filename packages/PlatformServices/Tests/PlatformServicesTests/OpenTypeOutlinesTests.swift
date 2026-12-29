@@ -1,3 +1,4 @@
+import FontFixtures
 import Foundation
 import PathRaster
 @testable import PlatformServices
@@ -7,34 +8,25 @@ final class OpenTypeOutlinesTests: XCTestCase {
     private typealias Point = (x: Int, y: Int, isOnCurve: Bool)
     private typealias Part = (glyph: Int, flags: Int, values: [Int])
 
-    private func words(_ values: [Int]) -> [UInt8] { values.flatMap { [UInt8(truncatingIfNeeded: $0 >> 8), UInt8(truncatingIfNeeded: $0)] } }
-
-    private func longs(_ values: [Int]) -> [UInt8] { values.flatMap { words([$0 >> 16, $0]) } }
-
     private func simple(_ contours: [[Point]]) -> [UInt8] {
         let points = contours.joined(), ends = contours.reduce(into: [Int]()) { $0.append(($0.last ?? -1) + $1.count) }
         func steps(_ values: [Int]) -> [Int] { zip(values, [0] + values).map { $0 - $1 } }
-        return words([contours.count, 0, 0, 0, 0] + ends + [0]) + points.map { $0.isOnCurve ? 1 : 0 } + words(steps(points.map(\.x)) + steps(points.map(\.y)))
+        return TestFont.words([contours.count, 0, 0, 0, 0] + ends + [0]) + points.map { $0.isOnCurve ? 1 : 0 } + TestFont.words(steps(points.map(\.x)) + steps(points.map(\.y)))
     }
 
     private func composite(_ parts: [Part]) -> [UInt8] {
-        words([-1, 0, 0, 0, 0]) + parts.enumerated().flatMap { index, part in words([part.flags | 3 | (index + 1 < parts.count ? 0x20 : 0), part.glyph] + part.values) }
+        TestFont.words([-1, 0, 0, 0, 0]) + parts.enumerated().flatMap { index, part in TestFont.words([part.flags | 3 | (index + 1 < parts.count ? 0x20 : 0), part.glyph] + part.values) }
     }
 
     private func font(_ glyphs: [[UInt8]], isLong: Bool = true) -> [UInt8] {
         let glyphs = glyphs.map { $0 + [UInt8](repeating: 0, count: $0.count % 2) }, places = glyphs.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1.count) }
-        let short = words([4, 32, 0, 4, 0, 0, 0, 0x63, 0xFFFF, 0, 0x61, 0xFFFF, 1 - 0x61, 1, 0, 0]), long = words([12, 0]) + longs([28, 0, 1, 0x1F600, 0x1F601, 2])
+        let short = TestFont.words([4, 32, 0, 4, 0, 0, 0, 0x63, 0xFFFF, 0, 0x61, 0xFFFF, 1 - 0x61, 1, 0, 0]), long = TestFont.words([12, 0]) + TestFont.longs([28, 0, 1, 0x1F600, 0x1F601, 2])
         let tables: [(String, [UInt8])] = [
-            ("OS/2", words([2] + [Int](repeating: 0, count: 42) + [500, 700])), ("cmap", words([0, 1, 3, isLong ? 10 : 1]) + longs([12]) + (isLong ? long : short)), ("glyf", glyphs.flatMap { $0 }),
-            ("head", words([Int](repeating: 0, count: 9) + [1000] + [Int](repeating: 0, count: 15) + [isLong ? 1 : 0, 0])), ("hhea", words([1, 0, 800, -200] + [Int](repeating: 0, count: 13) + [2])), ("hmtx", words([600, 0, 250, 0, 0, 0])),
-            ("kern", words([0, 1, 0, 26, 1, 2, 0, 0, 0, 1, 2, -80, 1, 3, 40])), ("loca", isLong ? longs(places) : words(places.map { $0 / 2 })), ("maxp", words([1, 0, glyphs.count])),
+            ("OS/2", TestFont.words([2] + [Int](repeating: 0, count: 42) + [500, 700])), ("cmap", TestFont.words([0, 1, 3, isLong ? 10 : 1]) + TestFont.longs([12]) + (isLong ? long : short)), ("glyf", glyphs.flatMap { $0 }),
+            ("head", TestFont.words([Int](repeating: 0, count: 9) + [1000] + [Int](repeating: 0, count: 15) + [isLong ? 1 : 0, 0])), ("hhea", TestFont.words([1, 0, 800, -200] + [Int](repeating: 0, count: 13) + [2])), ("hmtx", TestFont.words([600, 0, 250, 0, 0, 0])),
+            ("kern", TestFont.words([0, 1, 0, 26, 1, 2, 0, 0, 0, 1, 2, -80, 1, 3, 40])), ("loca", isLong ? TestFont.longs(places) : TestFont.words(places.map { $0 / 2 })), ("maxp", TestFont.words([1, 0, glyphs.count])),
         ]
-        var start = 12 + tables.count * 16, records: [UInt8] = []
-        for (name, bytes) in tables {
-            records += Array(name.utf8) + longs([0, start, bytes.count])
-            start += bytes.count
-        }
-        return words([1, 0, tables.count, 0, 0, 0]) + records + tables.flatMap(\.1)
+        return TestFont.sfnt(tables)
     }
 
     private func outlines(_ file: [UInt8]) -> OpenTypeOutlines? {
@@ -80,7 +72,7 @@ final class OpenTypeOutlinesTests: XCTestCase {
     func testAMissingPartIsReportedAndTheOthersAreDrawn() {
         let parts = composite([(9, 0, [0, 0]), (0, 0, [100, 0])]), file = FontBytes(square + parts)
         for places in [[0, square.count, file.count], [0, square.count]] {
-            let outlines = TrueTypeOutlines(locations: FontBytes(longs(places)), hasLongLocations: true, glyphs: 2, unitsPerEm: 1000, size: file.count, read: file.part)
+            let outlines = TrueTypeOutlines(locations: FontBytes(TestFont.longs(places)), hasLongLocations: true, glyphs: 2, unitsPerEm: 1000, size: file.count, read: file.part)
             var room = TrueTypeOutlines.mostSteps
             let whole = outlines.outline(0, &room), damaged = outlines.outline(1, &room)
             XCTAssertEqual([whole.isWhole, damaged.isWhole], [true, false])
@@ -102,6 +94,21 @@ final class OpenTypeOutlinesTests: XCTestCase {
                     XCTAssertLessThan(font.glyph(for: "a") ?? 0, 1 << 16)
                 }
             }
+        }
+    }
+
+    func testCFFCharsetCapsRangesToGlyphCount() {
+        XCTAssertEqual(FontBytes([1, 0, 10, 2]).cffCharset(at: 0, glyphs: 3), [0, 10, 11])
+        XCTAssertEqual(FontBytes([1, 0, 10, 2]).cffCharset(at: 0, glyphs: 4), [0, 10, 11, 12])
+        XCTAssertEqual(FontBytes([2, 0, 10, 0, 2]).cffCharset(at: 0, glyphs: 3), [0, 10, 11])
+        XCTAssertEqual(FontBytes([2, 0, 10, 0, 2]).cffCharset(at: 0, glyphs: 5), [0, 10, 11, 12])
+        XCTAssertEqual(FontBytes([0, 0, 10, 0, 11]).cffCharset(at: 0, glyphs: 3), [0, 10, 11])
+    }
+
+    func testColorDodgeClampsNegativeBaseRegardlessOfOrder() {
+        for bgr in [false, true] {
+            XCTAssertEqual(PathBlend.dodge.mix(SIMD4(-0.5, 0, 0.25, 1), SIMD4(1, 0.5, 0.5, 1), bgr: bgr), SIMD4(0, 0, 0.5, 1))
+            XCTAssertEqual(PathBlend.dodge.mix(SIMD4(-0.5, 0, 0.25, 1), SIMD4(0.5, 1, 0.5, 1), bgr: bgr), SIMD4(0, 0, 0.5, 1))
         }
     }
 }

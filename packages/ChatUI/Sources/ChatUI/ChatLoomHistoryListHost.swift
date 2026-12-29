@@ -216,9 +216,9 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         let items = model.list
         let sync = widthChanged && (!items.isEmpty || !list.order.isEmpty)
         if widthChanged {
-            drawnWidth = .init(points: frame.width, epoch: drawnWidth.epoch + 1, isSettled: false)
+            drawnWidth = .init(points: frame.width, epoch: drawnWidth.epoch + 1, isSettled: !sync)
             completedDrawnMeasurement = nil
-            pendingDrawnResize = true
+            pendingDrawnResize = sync
         }
         let prepared = sync ? model.prepareEngineRepublish(cause: .width) : nil
         let structural = surfaceView.structuralAnimation
@@ -234,8 +234,10 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         }
         surfaceView.structuralAnimation = structural
         if let prepared { model.finishEngineRepublish(prepared.decision) }
-        if widthChanged { scheduleDrawnRefresh() }
-        if sync { pins.update() }
+        if sync {
+            scheduleDrawnRefresh()
+            pins.update()
+        }
         guard changed else { return }
         surfaceDidChange()
     }

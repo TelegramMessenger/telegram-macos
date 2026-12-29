@@ -72,6 +72,7 @@ enum L {
         static func accessAudioVideo(_ p1: String) -> String { Localization.translate(key: "WebApp.Access.AudioVideo", hash: 0x923e9ec27b83a537, [p1]) }
         static var accessDeny: String { Localization.translate(key: "WebApp.Access.Deny", hash: 0xdeecfe0072eff241) }
         static func accessVideo(_ p1: String) -> String { Localization.translate(key: "WebApp.Access.Video", hash: 0xdc5bd361de402d15, [p1]) }
+        static func attachRemoveSuccess(_ p1: String) -> String { Localization.translate(key: "WebApp.AttachRemove.Success", hash: 0xdd384e65ba3456b1, [p1]) }
         static func attachSuccess(_ p1: String) -> String { Localization.translate(key: "WebApp.Attach.Success", hash: 0xb753071b9fff5c9e, [p1]) }
         static func biometryConfirmFaceId(_ p1: String) -> String { Localization.translate(key: "WebApp.Biometry.Confirm.FaceId", hash: 0x378fb069a28dd476, [p1]) }
         static func biometryConfirmTouchId(_ p1: String) -> String { Localization.translate(key: "WebApp.Biometry.Confirm.TouchId", hash: 0x97681b0e41b37482, [p1]) }
@@ -88,6 +89,7 @@ enum L {
         static var accountDisclaimerText: String { Localization.translate(key: "WebBot.Account.Disclaimer.Text", hash: 0x47a32b088ba29b4b) }
         static var accountDisclaimerThird: String { Localization.translate(key: "WebBot.Account.Disclaimer.Third", hash: 0x4140d86d37ba44d6) }
         static var accountDisclaimerTitle: String { Localization.translate(key: "WebBot.Account.Disclaimer.Title", hash: 0xa73a28f1a9191287) }
+        static var accountDisclaimerWrite: String { Localization.translate(key: "WebBot.Account.Disclaimer.Write", hash: 0x4eaea6d8aea6b7f9) }
     }
 
     enum webBrowser {

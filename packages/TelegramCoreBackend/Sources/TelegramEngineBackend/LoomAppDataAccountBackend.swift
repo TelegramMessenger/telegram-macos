@@ -72,7 +72,6 @@ public struct LoomAppDataAccountHooks {
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
-    public var nightModeChanged: (Bool) -> Void = { _ in }
     package var chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }
@@ -97,7 +96,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public let hub = LoomAppDataHub()
     public let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
     public let privacyChanges: LoomPrivacyChanges
-    private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let archivedRefresh = ValuePromise(true)
     private let stickerPackInfos = Atomic<[Int64: (info: StickerPackCollectionInfo, value: Value)]>(value: [:])
     public func emojiPackInfo(_ id: Int64) -> (info: StickerPackCollectionInfo, value: Value)? { stickerPackInfos.with { $0[id] }.flatMap { $0.info.kind == "emoji" ? $0 : nil } }
@@ -180,28 +178,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if case let .transferStatus(session, keys) = requestRead.fields {
             guard let source = transfers[session] else { emit(.record([:])); return {} }
             return source.observe(engine, keys, emit)
-        }
-        if read == .mediaInfo {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(.null); return {} }
-            let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-            let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback
-            let account = engine.account.peerId
-            let group: Bool
-            if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .group = channel.info { group = true } else { group = false }
-            let flags = file?.attributes.compactMap { attribute -> Value? in
-                if case let .Audio(voice, _, _, _, _) = attribute { return .bool(voice) }
-                return nil
-            } ?? []
-            emit(["audioVoiceFlags": .list(flags), "incoming": .bool(message.effectivelyIncoming(account)),
-                  "supergroup": .bool(group), "own": .bool(message.author?.id == account),
-                  "authorized": .bool(file != nil && player?.allowsConsumption == true)])
-            return {}
-        }
-        if read == .mediaExists {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(false); return {} }
-            let stream = engine.data.subscribe(EngineItem.Messages.Message(id: message.id)) |> deliverOnMainQueue
-            let subscription = stream.startStrict(next: { emit(.bool($0 != nil)) })
-            return { subscription.dispose() }
         }
         if read == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
         if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
@@ -458,7 +434,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(.record(["premium": .bool(isPremium), "current": records.limits(isPremium ? premium : free), "free": records.limits(free),
                     "max": records.limits(premium), "maxGroupMembers": .integer(chat.maxGroupMemberCount), "maxSupergroupMembers": .integer(chat.maxSupergroupMemberCount)]))
             }
-        case .nightSchedule: return night?.schedule
         case .config(let key):
             return engine.data.subscribe(EngineItem.Configuration.App())
             |> map { configuration in LoomAppDataUpdate(LoomAppDataRecords.json(configuration.data?[key], depth: 0)) }
@@ -955,40 +930,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .direct: break
         }
         switch requestAction.fields {
-        case .prepareDraft, .commitDraft:
-            guard let draft = hooks.hostObject("messages.draft", call) as? any LoomDraftSession else { return }
-            if case let .prepareDraft(event) = requestAction.fields {
-                let (id, kind) = draft.prepareDraft()
-                call.send(event, [.int(id), .string(kind)])
-            } else if case let .commitDraft(id, mode) = requestAction.fields {
-                draft.commitSend(snapshotId: id, mode: mode)
-            }
-        case .consumeMedia, .playMedia, .stopMedia, .releaseMedia, .dissolveMedia:
-            if case let .playMedia(session?, key?) = requestAction.fields {
-                transfers[session]?.activate(key, play: true)
-                return
-            }
-            guard let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback else { return }
-            switch requestAction.fields {
-            case .consumeMedia:
-                guard player.allowsConsumption, let message = hooks.hostObject("media.message", call) as? Message else { return }
-                _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).startStandalone()
-            case .playMedia:
-                let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-                player.play { [weak self, weak player] receive in
-                    guard let self, let file, player?.allowsConsumption == true else { return {} }
-                    let stream = self.engine.resources.data(resource: EngineMediaResource(file.resource))
-                    let subscription = stream.startStrict(next: { data in
-                        let path = data.isComplete ? data.storagePath : (file.resource as? LocalFileReferenceMediaResource)?.localFilePath
-                        receive(path.map { URL(fileURLWithPath: $0) })
-                    })
-                    return { subscription.dispose() }
-                }
-            case .stopMedia: player.stop()
-            case .releaseMedia: player.releasePlayback()
-            case .dissolveMedia(let element, let excluding): player.dissolve(call.origin, element: element, excluding: excluding)
-            default: break
-            }
+        case .playMedia:
+            if case let .playMedia(session?, key?) = requestAction.fields { transfers[session]?.activate(key, play: true) }
         case .moderate:
             call.send("applied", ["cancelled"])
         case .finishFeeException(let inputToken, let inputConfirmed, let inputRefund):
@@ -1045,8 +988,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
         case let .themeBubbles(on):
             if let manager = hooks.accountManager { _ = updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedBubbled(on) }.startStandalone() }
-        case .setNightMode(let inputMode): night?.setMode(inputMode)
-        case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
             _ = engine.orderedLists.clear(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems).startStandalone()
         case .setStickerSuggestion(let inputMode):
@@ -1190,9 +1131,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }, completed: { call.reply() })
         case let .applyBoosts(peer, slots): applyBoosts(peer, slots, call)
         case .setDataSensitive: setDataSensitive(requestWrite, call)
-        case .locateNight:
-            guard let night else { return call.fail("unavailable") }
-            night.locate(call)
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
         case let .clearPaymentInfo(includeShipping, payment):
             let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []

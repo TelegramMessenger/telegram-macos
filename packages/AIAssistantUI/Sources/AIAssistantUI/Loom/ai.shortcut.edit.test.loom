@@ -68,6 +68,14 @@ test "pinned shortcut preserves the saved visibility and emoji reference" {
     expect(state("iconFileId") == 88)
 }
 
+test "generated steps keep the title typed while waiting" {
+    set(name: "", script: "", describe: "Read the weather")
+    handle("write")
+    set(name: "Morning")
+    handle("written", args: ["", ["title": "Weather", "icon": "🌦", "script": "ask: Weather", "problem": ""]])
+    expect(name == "Morning" && script == "ask: Weather")
+}
+
 test "generate writes only with a description, delete confirms" {
     tap("generate")
     expectCall("ai.writeShortcut", count: 0)
@@ -86,6 +94,16 @@ test "generate writes only with a description, delete confirms" {
 test "an existing shortcut is titled for editing" {
     handle("appear")
     expect(heading == "AIShortcut.EditorController.EditShortcut")
+}
+
+test "Save waits for a requested rewrite of existing steps" {
+    set(describe: "Include tomorrow")
+    handle("write")
+    handle("primary")
+    expectCall("ai.saveShortcut", count: 0)
+    handle("written", args: [["kind": "stopped"], nil])
+    handle("primary")
+    expectCall("ai.saveShortcut", count: 1)
 }
 
 test "a changed shortcut counts as unsaved until it is put back" {

@@ -177,8 +177,10 @@ public final class GiftCardsLoom: LoomPageBackend {
         return value
     }
 
-    public var layers: LoomHostedLayerFactory {
-        GiftStickerHost.layers(context) { [weak self] in self?.cards[$0]?.file }
+    public var layers: LoomHostedLayerFactory { layers(stillPolicy: .framesCount(2)) }
+
+    func layers(stillPolicy: LottiePlayPolicy) -> LoomHostedLayerFactory {
+        GiftStickerHost.layers(context, stillPolicy: stillPolicy) { [weak self] in self?.cards[$0]?.file }
     }
 
     public var images: LoomImageSource {
@@ -205,9 +207,7 @@ public final class GiftCardsLoom: LoomPageBackend {
         return playingStickerRequest(holder)
     }
 
-    fileprivate func handles(_ name: String) -> Bool {
-        name.hasPrefix("emoji:" + Self.starPrefix)
-    }
+    fileprivate func handles(_ name: String) -> Bool { name.hasPrefix("emoji:" + Self.starPrefix) }
 
     private static let starPrefix = "giftStar."
 
@@ -246,14 +246,14 @@ final class GiftLoomImages<Owner: AnyObject>: LoomLayeredImageSource {
 }
 
 public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomSlotLayer {
-    static func layers(_ context: (any AccountContextProtocol)?, file: @escaping (String) -> TelegramMediaFile?) -> LoomHostedLayerFactory {
+    static func layers(_ context: (any AccountContextProtocol)?, stillPolicy: LottiePlayPolicy = .framesCount(2), file: @escaping (String) -> TelegramMediaFile?) -> LoomHostedLayerFactory {
         { [weak context] element in
             let name = element.style.image
             let once = name.hasPrefix("giftStickerOnce:")
             let end = name.hasPrefix("giftStickerEnd:")
             let prefix = once ? "giftStickerOnce:" : end ? "giftStickerEnd:" : "giftSticker:"
             guard name.hasPrefix(prefix), let context, let asset = file(String(name.dropFirst(prefix.count))) else { return nil }
-            return GiftStickerHost(account: context.account, file: asset, playPolicy: once ? .onceEnd : end ? .toEnd(from: .max) : .framesCount(2))
+            return GiftStickerHost(account: context.account, file: asset, playPolicy: once ? .onceEnd : end ? .toEnd(from: .max) : stillPolicy)
         }
     }
 
@@ -297,8 +297,13 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomSlotLayer {
         }
         guard !sameFile || sticker?.frame.size != size else { return }
         sticker?.removeFromSuperlayer()
-        let current = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, shimmerColor: .init(color: .clear))
-        current.superview = view as? PlatformHost
+        let still = playPolicy == .framesCount(1)
+        let current = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, shimmerColor: still ? .init() : .init(color: .clear))
+        current.superview = view
+        current.frame = CGRect(origin: .zero, size: size)
+        layer.addSublayer(current)
+        sticker = current
+        if still { return }
         didReportReady = false
         current.triggerNextState = { [weak current, weak self] state in
             current?.ignorePreview = true
@@ -307,14 +312,8 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomSlotLayer {
                 if let current, self?.sticker === current { self?.reportReady() }
             }
         }
-        current.frame = CGRect(origin: .zero, size: size)
         current.isPlayable = true
-        layer.addSublayer(current)
-        sticker = current
-        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: file.dimensions?.size.aspectFitted(size) ?? size, boundingSize: size)
-        var cached: TransformImageResult?
-        _ = cachedMedia(media: file, arguments: arguments, scale: System.backingScale).start(next: { cached = $0 })
-        if cached?.image == nil && current.playerState != .playing {
+        if current.contents == nil && current.playerState != .playing {
             showPlaceholder(file: file, size: size)
             current.contentDidUpdate = { [weak self, weak current] image in
                 guard let self, self.placeholder != nil, GiftStickerAlphaProbe.drawsSomething(PlatformImage(image)) else { return }
@@ -329,9 +328,8 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomSlotLayer {
     }
 
     private func reportReady() {
-        guard !didReportReady, onPlaybackEvent != nil else { return }
+        guard reportsLoaded, !didReportReady, onPlaybackEvent != nil else { return }
         didReportReady = true
-        guard reportsLoaded else { return }
         DispatchQueue.main.async { [weak self] in
             self?.onPlaybackEvent?(LoomMediaPlaybackEvent.loaded(frames: 0))
         }

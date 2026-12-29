@@ -109,6 +109,7 @@
     },
     "scenarios": {
         "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+        "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
         "channelEmpty": {
             "libraries": {
                 "peers.inviteLinks": {

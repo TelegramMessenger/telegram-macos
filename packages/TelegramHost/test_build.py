@@ -2572,6 +2572,27 @@ class UnchangedTests(unittest.TestCase):
                 change()
                 self.check_builds_once()
 
+    def test_external_client_library_relinks_the_app_even_with_unchanged_sources(self):
+        external = self.root / "external library"
+        archive = self.write(external / "libclient_native.a", "one")
+        executable = self.output / "Telegram"
+        self.during = lambda: self.assertFalse(executable.exists())
+        with patch.dict(os.environ, CLIENT_NATIVE_LIBRARY=str(external)):
+            self.check_builds_once()
+            self.write(archive, "two")
+            self.check_builds_once()
+            self.write(external / "unrelated.txt", "not a library")
+            self.assertFalse(self.is_built())
+            archive.unlink()
+            self.assertTrue(self.is_built())
+            self.assertTrue(self.is_built())
+            self.write(archive, "three")
+            self.check_builds_once()
+        self.check_builds_once()
+        self.during = lambda: self.assertTrue(executable.exists())
+        self.write(self.source, "four")
+        self.check_builds_once()
+
     def test_a_copied_build_folder_cannot_return_the_original_program(self):
         other = self.root / "other scratch"
         shutil.copytree(self.output.parent, other, symlinks=True)

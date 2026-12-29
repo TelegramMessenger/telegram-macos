@@ -56,7 +56,7 @@ on saved(error) {
     }
 }
 
-on toggle(id) { callNotes = !callNotesEnabled() }
+on toggle(id) { if !saving { callNotes = !callNotesEnabled() } }
 
 FormPage(sections: [
     ["gap": 20, "header": l10n("AIAssistant.SidebarController.NameHeader"), "rows": [
@@ -68,4 +68,4 @@ FormPage(sections: [
     ["hidden": !creating, "rows": [["kind": "action", "id": "create", "title": l10n("AIAssistant.SidebarController.CreateAgent")]]]
 ]) {
     Spacer().frame(height: sectionGap)
-}
+}.busy(saving)

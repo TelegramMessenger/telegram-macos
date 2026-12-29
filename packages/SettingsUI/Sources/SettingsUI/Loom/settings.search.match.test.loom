@@ -91,6 +91,12 @@ test "a page is found by the other names it has and by what stands on it" {
     expect(contains(indexedText(generalEntries()[7]), "Speakers and Camera") && contains(lower(indexedText(generalEntries()[7])), "microphone"))
 }
 
+test "the notifications of a category are found by the words of the Desktop skin" {
+    expect(contains(indexedText(categoryEntries("privateChats", 30, "NotificationSettings.PrivateChats")[1]), "Enable notifications"))
+    expect(contains(indexedText(categoryEntries("privateChats", 30, "NotificationSettings.PrivateChats")[3]), "Notification Tone"))
+    expect(!contains(indexedText(categoryEntries("stories", 50, "NotificationSettings.Stories")[4]), "Notification Tone"))
+}
+
 test "All Accounts is searchable only when the notifications switch is visible" {
     handle("catalog", args: [["canAddAccount": true, "accountCount": 1, "proxyKinds": [], "languages": []]])
     expect(filterEq(entries, "id", entryId("notifications", 23)) == [])

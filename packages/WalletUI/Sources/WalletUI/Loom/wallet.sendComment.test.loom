@@ -63,3 +63,24 @@ test "clearing a transfer comment counts as an edit until restored or saved" {
     expectCall("ui.done", args: [["comment": "", "isPublic": true]], count: 1)
     expect(!hasDraft())
 }
+
+test "switching who can read a comment is an edit until saved" {
+    scenario("filled")
+    handle("appear")
+    tap("public")
+    expect(!isPublic)
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    tap("public")
+    expect(!hasDraft())
+    tap("public")
+    handle("primary")
+    expectCall("ui.done", args: [["comment": "Dinner at Luigi's, split three ways", "isPublic": false]], count: 1)
+    expect(!hasDraft())
+}
+
+test "without a comment there is nothing to lose" {
+    handle("appear")
+    tap("public")
+    expect(!hasDraft())
+}

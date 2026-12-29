@@ -32,6 +32,28 @@ extension ChatController: ChatHistoryHost {
         applyModePolicy(step.transition, removed: removed)
     }
 
+    func afterHistoryFrame(_ work: @escaping () -> Void) -> () -> Void {
+        var fired = false
+        var stopFrames: (() -> Void)?
+        var timer: DispatchWorkItem?
+        let cancel = {
+            fired = true
+            stopFrames?()
+            stopFrames = nil
+            timer?.cancel()
+            timer = nil
+        }
+        let run = {
+            guard !fired else { return }
+            cancel()
+            work()
+        }
+        timer = DispatchWorkItem(block: run)
+        stopFrames = genericView.view.loomFrames(maxFps: 0) { _ in run() }
+        timer.map { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: $0) }
+        return cancel
+    }
+
     func performHistory(_ effect: ChatHistoryMachine.Effect) {
         switch effect {
         case .leaveMessage:

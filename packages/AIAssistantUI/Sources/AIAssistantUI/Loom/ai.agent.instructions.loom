@@ -9,6 +9,7 @@ state agentId = 0
 state name = ""
 state instructions = ""
 state saving = false
+state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -20,6 +21,7 @@ on save() {
     if trim(instructions) == "" {
         ui.shake("instructions")
     } else if !saving {
+        submitted = instructions
         saving = true
         ai.saveAgent("saved", agentId, name, trim(instructions), nil)
     }
@@ -29,7 +31,13 @@ on disabled(id) { emit("save") }
 on saved(error, agent) {
     saving = false
     let message = assistantErrorText(error)
-    if message == "" { ui.done(agent) } else { ui.info(message) }
+    if message != "" {
+        ui.info(message)
+    } else if submitted != nil && instructions != submitted {
+        opened = submitted
+    } else {
+        ui.done(agent)
+    }
 }
 
 SettingsPage(sections: [

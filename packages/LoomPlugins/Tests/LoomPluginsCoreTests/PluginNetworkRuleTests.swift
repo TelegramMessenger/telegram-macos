@@ -191,10 +191,13 @@ final class PluginNetworkRuleTests: XCTestCase {
     }
 
     func testASocketStaysOnItsHostAndScheme() throws {
-        for (final, accepted) in [("https://127.0.0.1/room", true), ("wss://127.0.0.1/room", true), ("https://127.0.0.2/room", false),
-                                  ("http://127.0.0.1/room", false), ("ws://127.0.0.1/room", false)] {
-            let events = try socketEvents { $0.open(URLRequest(url: URL(string: final)!)) }
-            XCTAssertEqual(events.first, accepted ? .opened : .closed(code: 1008, reason: "redirect"), final)
+        for (initial, final, accepted) in [
+            ("wss://127.0.0.1/room", "https://127.0.0.1/room", true), ("wss://127.0.0.1/room", "wss://127.0.0.1/room", true),
+            ("WSS://LocalHost/room", "https://localhost/room", true), ("wss://localhost/room", "HTTPS://LocalHost/room", true),
+            ("wss://127.0.0.1/room", "https://127.0.0.2/room", false), ("wss://127.0.0.1/room", "http://127.0.0.1/room", false), ("wss://127.0.0.1/room", "ws://127.0.0.1/room", false)
+        ] {
+            let events = try socketEvents(initial) { $0.open(URLRequest(url: URL(string: final)!)) }
+            XCTAssertEqual(events.first, accepted ? .opened : .closed(code: 1008, reason: "redirect"), "\(initial) -> \(final)")
         }
         XCTAssertEqual(try socketEvents { $0.open(nil) }, [.closed(code: 1008, reason: "redirect")])
         XCTAssertEqual(try socketEvents {
@@ -203,10 +206,10 @@ final class PluginNetworkRuleTests: XCTestCase {
         }, [.closed(code: 1006, reason: "redirect")])
     }
 
-    private func socketEvents(_ drive: (PlatformSessionHandlers) -> Void) throws -> [LoomPluginSocketEvent] {
+    private func socketEvents(_ initial: String = "wss://127.0.0.1/room", _ drive: (PlatformSessionHandlers) -> Void) throws -> [LoomPluginSocketEvent] {
         guard #available(macOS 10.15, *) else { throw XCTSkip("URLSessionWebSocketTask needs macOS 10.15") }
         var events: [LoomPluginSocketEvent] = []
-        let connection = LoomPluginSocketURLSession().connect(try XCTUnwrap(URL(string: "wss://127.0.0.1/room"))) { events.append($0) }
+        let connection = LoomPluginSocketURLSession().connect(try XCTUnwrap(URL(string: initial))) { events.append($0) }
         drive(try XCTUnwrap(network.handlers.last))
         connection.close(code: 1000)
         return events

@@ -101,7 +101,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             }
             if let action = card.source.actionText, card.source.actionEnabled, card.source.rules.button != .none { choices.append((action, "poll:action")) }
         }
-        let actions = drawnActions(choices, markup: markup, comments: chrome.comments) { [weak self] in self?.activate($0) ?? false }
+        let actions = drawnActions(choices, markup: markup, comments: chrome.comments, reservingMenu: chatInteraction.isLogInteraction) { [weak self] in self?.activate($0) ?? false }
         return actions.isEmpty ? nil : actions
     }
 
@@ -451,13 +451,13 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         }
         switch card {
         case let .contact(contact):
-            return ChatLoomDrawnContact.draw(contact.drawn(context: context, scale: presentation.scaleFactor), size: geometry.contentSize, chrome: &chrome)
+            return ChatLoomDrawnContact.draw(contact, context: context, size: geometry.contentSize, chrome: &chrome)
         case let .call(call):
             return ChatLoomDrawnCall.draw(call, size: geometry.contentSize, chrome: &chrome)
         case let .todo(todo):
             return todo.draw(presentation: presentation, chrome: &chrome)
         case let .poll(poll):
-            return ChatLoomDrawnPoll.draw(poll.drawn(presentation: presentation), chrome: &chrome, listScale: isBubbled ? nil : backingScale)
+            return ChatLoomDrawnPoll.draw(poll, presentation: presentation, chrome: &chrome, listScale: isBubbled ? nil : backingScale)
         case let .invoice(invoice):
             return invoice.draw(chrome: &chrome)
         case let .giveaway(giveaway):
@@ -553,20 +553,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        switch region {
-        case .share:
-            guard isSharable, let message = firstMessage else { return false }
-            ChatHistoryRowActions.share(message, interaction: chatInteraction)
-            return true
-        case .comments:
-            guard let comments = chrome.comments else { return false }
-            ChatCompactChrome.openComments(comments, interaction: chatInteraction)
-            return true
-        case .verification:
-            return openVerification()
-        default:
-            return false
-        }
+        region == .verification ? openVerification() : performChrome(region, message: firstMessage, isSharable: isSharable, chrome: chrome)
     }
 
     func openInfo() {
