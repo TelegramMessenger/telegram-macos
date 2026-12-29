@@ -51,6 +51,7 @@ state includeUpgrade = false
 state payWithStars = false
 state count = 1
 state messageText = ""
+state pendingWish = nil
 state messageEntities = []
 state unsaved = false from ui.unsaved(hasDraft())
 state auctionClosed = false
@@ -320,7 +321,7 @@ Screen {
                     .id("emojiButton")
                     .onTap { ui.insertEmoji("message", "emojiButton") }
                     .margin(top: -12, bottom: -12, trailing: -rowInset)
-            }
+            }.busy(sending || buyingPremium)
         }
     }
 
@@ -454,6 +455,10 @@ on toggle(id) {
 
 on input(id, raw, list) {
     if id == "message" {
+        if sending || buyingPremium {
+            messageText = pendingWish ?? messageText
+            return
+        }
         let filtered = filteredMessage(raw, list)
         messageText = filtered.text
         messageEntities = filtered.entities
@@ -498,6 +503,7 @@ on primary() {
                 if starFunds.balance < needed {
                     navigate.buyStars(needed)
                 } else {
+                    pendingWish = messageText
                     sending = true
                     canClose = false
                     button = shownButton()
@@ -527,6 +533,7 @@ on primary() {
                     )
                 }
             } else {
+                pendingWish = messageText
                 buyingPremium = true
                 button = shownButton()
                 try {
@@ -553,6 +560,7 @@ on auctionBidOpened(opened) {
 
 on confirmPremStars() {
     if !sending && !buyingPremium {
+        pendingWish = messageText
         sending = true
         canClose = false
         button = shownButton()
