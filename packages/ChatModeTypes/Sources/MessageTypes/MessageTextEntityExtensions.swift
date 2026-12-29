@@ -75,27 +75,37 @@ private func payloadRanks<T: Hashable & Comparable>(_ values: [T]) -> [T: Int64]
     Dictionary(uniqueKeysWithValues: Set(values).sorted().enumerated().map { ($0.element, Int64($0.offset + 1)) })
 }
 
-public func concatMessageAttributes(_ attributes: [MessageTextEntity]) -> [MessageTextEntity] {
-    guard attributes.count > 1 else { return attributes }
-
-    if attributes.count == 2, attributes[0].weight != attributes[1].weight || attributes[0].isSameAttribute(attributes[1]) {
-        var a = attributes[0], b = attributes[1]
-        if (a.weight, a.range.lowerBound, a.range.upperBound) > (b.weight, b.range.lowerBound, b.range.upperBound) { swap(&a, &b) }
-        if a.isSameAttribute(b), a.intersectsOrAdjacent(with: b) { a.merge(with: b); return [a] }
-        return [a, b]
+private func compareSameWeightEntityPayloads(_ lhs: MessageTextEntityType, _ rhs: MessageTextEntityType) -> Int {
+    switch (lhs, rhs) {
+    case let (.Pre(lLang), .Pre(rLang)):
+        if lLang == rLang { return 0 }
+        guard let lLang else { return -1 }
+        guard let rLang else { return 1 }
+        return lLang < rLang ? -1 : 1
+    case let (.TextUrl(lUrl), .TextUrl(rUrl)):
+        if lUrl == rUrl { return 0 }
+        return lUrl < rUrl ? -1 : 1
+    case let (.TextMention(lPeer), .TextMention(rPeer)):
+        if lPeer == rPeer { return 0 }
+        return lPeer < rPeer ? -1 : 1
+    case let (.Custom(lType), .Custom(rType)):
+        if lType == rType { return 0 }
+        return lType < rType ? -1 : 1
+    case let (.FormattedDate(lFmt, lDate), .FormattedDate(rFmt, rDate)):
+        if lDate != rDate { return lDate < rDate ? -1 : 1 }
+        let lRaw = lFmt?.rawValue ?? -1
+        let rRaw = rFmt?.rawValue ?? -1
+        if lRaw == rRaw { return 0 }
+        return lRaw < rRaw ? -1 : 1
+    default:
+        return 0
     }
-    let pre = payloadRanks(attributes.compactMap { attribute in
-        if case let .Pre(language?) = attribute.type { return language }
-        return nil
-    })
-    let urls = payloadRanks(attributes.compactMap { attribute in
-        if case let .TextUrl(url) = attribute.type { return url }
-        return nil
-    })
-    let mentions = payloadRanks(attributes.compactMap { attribute in
-        if case let .TextMention(peer) = attribute.type { return peer }
-        return nil
-    })
+}
+
+private func orderedMessageAttributes(_ attributes: [MessageTextEntity]) -> [MessageTextEntity] {
+    let pre = payloadRanks(attributes.compactMap { if case let .Pre(language?) = $0.type { return language }; return nil })
+    let urls = payloadRanks(attributes.compactMap { if case let .TextUrl(url) = $0.type { return url }; return nil })
+    let mentions = payloadRanks(attributes.compactMap { if case let .TextMention(peer) = $0.type { return peer }; return nil })
     var input = [Int64]()
     input.reserveCapacity(5 * attributes.count)
     for attribute in attributes {
@@ -114,13 +124,38 @@ public func concatMessageAttributes(_ attributes: [MessageTextEntity]) -> [Messa
     var order = [Int64](repeating: 0, count: attributes.count)
     let status = telegram_message_entity_order(0, input, input.count * 8, &order, order.count * 8)
     precondition(status == TELEGRAM_RUST_DONE)
+    return order.map { attributes[Int($0)] }
+}
+
+public func concatMessageAttributes(_ attributes: [MessageTextEntity]) -> [MessageTextEntity] {
+    guard attributes.count > 1 else { return attributes }
+    let sortedAttributes: [MessageTextEntity]
+    if attributes.count <= 32 {
+        sortedAttributes = attributes.sorted { lhs, rhs in
+            let lWeight = lhs.weight
+            let rWeight = rhs.weight
+            if lWeight != rWeight {
+                return lWeight < rWeight
+            }
+            let payloadOrder = compareSameWeightEntityPayloads(lhs.type, rhs.type)
+            if payloadOrder != 0 {
+                return payloadOrder < 0
+            }
+            if lhs.range.lowerBound != rhs.range.lowerBound {
+                return lhs.range.lowerBound < rhs.range.lowerBound
+            }
+            return lhs.range.upperBound < rhs.range.upperBound
+        }
+    } else {
+        sortedAttributes = orderedMessageAttributes(attributes)
+    }
     var mergedAttributes = [MessageTextEntity]()
-    mergedAttributes.reserveCapacity(attributes.count)
+    mergedAttributes.reserveCapacity(sortedAttributes.count)
 
-    var currentAttribute = attributes[Int(order[0])]
+    var currentAttribute = sortedAttributes[0]
 
-    for index in order.dropFirst() {
-        let attribute = attributes[Int(index)]
+    for i in 1 ..< sortedAttributes.count {
+        let attribute = sortedAttributes[i]
         if currentAttribute.isSameAttribute(attribute) && currentAttribute.intersectsOrAdjacent(with: attribute) {
             currentAttribute.merge(with: attribute)
         } else {
