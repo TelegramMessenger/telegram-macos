@@ -6,6 +6,7 @@ meta host = "StatisticsUI.StatisticsPage"
 
 import amounts from "telegram:amounts"
 import dates from "telegram:dates"
+import numbers from "telegram:counts"
 import account
 import boosts
 import navigate
@@ -132,7 +133,7 @@ component Overview(status) {
         HStack(spacing: 8) {
             OverviewTile(title: l10n("Stats.Boosts.ExistingBoosts"), value: format.number(status.boosts))
             if status.next != nil {
-                OverviewTile(title: l10n("Stats.Boosts.BoostsToLevelUp"), value: str(max(0, status.next - status.boosts)))
+                OverviewTile(title: l10n("Stats.Boosts.BoostsToLevelUp"), value: format.number(max(0, status.next - status.boosts)))
             } else {
                 Spacer().grow()
             }
@@ -147,8 +148,9 @@ component BoostLink(link) {
 
 func expiryDate(timestamp) = dates.fullDate(timestamp)
 
+func countText(key, n) = numbers.grouped(l10n(key, n), n)
 func boosterTitle(booster) = booster.peer != nil ? people.readyTitle(booster.peer)
-    : booster.stars != nil ? l10n("ChannelBoost.Booster.Stars_other", booster.stars)
+    : booster.stars != nil ? countText("ChannelBoost.Booster.Stars_other", booster.stars)
     : booster.unclaimed ? l10n("ChannelBoost.Booster.Unclaimed")
     : booster.giveaway ? l10n("ChannelBoost.Booster.ToBeDistributed") : l10n("VoiceOver.Chat.Unknown")
 
@@ -198,8 +200,8 @@ FillScreen(bottom: 0) {
                     Card {
                         for prize, i in data.prepaid key prize.id {
                             if i > 0 { RowSeparator(inset: 46) }
-                            let title = prize.stars != nil ? l10n("Giveaway.Stars.Prepaid.Title", prize.stars) : l10n("Giveaway.Type.Prepaid.Title", prize.quantity)
-                            let subtitle = prize.stars != nil ? l10n("Giveaway.Stars.Prepaid.Desc_other", prize.quantity) : l10n("Giveaway.Type.Prepaid.Desc", prize.months)
+                            let title = prize.stars != nil ? countText("Giveaway.Stars.Prepaid.Title", prize.stars) : countText("Giveaway.Type.Prepaid.Title", prize.quantity)
+                            let subtitle = prize.stars != nil ? countText("Giveaway.Stars.Prepaid.Desc_other", prize.quantity) : l10n("Giveaway.Type.Prepaid.Desc", prize.months)
                             Row(id: "prepaid." + prize.id, height: 48) {
                                 if prize.stars != nil {
                                     RowIcon(name: "theme:Icon_Giveaway_Stars")
@@ -216,7 +218,7 @@ FillScreen(bottom: 0) {
                 }
                 if data.boosterCount != nil && (count(data.boosters) > 0 || data.loadingMore != true) {
                     SectionGap()
-                    Header(text: l10n("Stats.Boosts.Boosters_other", data.boosterCount))
+                    Header(text: countText("Stats.Boosts.Boosters_other", data.boosterCount))
                     if count(data.boosters) > 0 {
                         Card(trailing: boosterTail() ? 1 : 0) {
                             List(spacing: 0) {

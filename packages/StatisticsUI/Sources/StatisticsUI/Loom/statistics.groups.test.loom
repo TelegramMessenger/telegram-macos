@@ -95,3 +95,8 @@ test "the overview compares the theme inks itself" {
     expect(overviewInks([[0, 0, 0, 1], [0, 1, 0, 1], [1, 0, 0, 1]]) == ["textMatchesGreen": false, "textMatchesRed": false, "redMatchesGreen": false])
     expect(overviewInks([[0, 1, 0, 1], [0, 1, 0, 1], [0, 1, 0, 1]]) == ["textMatchesGreen": true, "textMatchesRed": true, "redMatchesGreen": true])
 }
+
+test "large numbers of the top members are grouped" {
+    expect(contains(status("posters", ["messageCount": 12345, "averageChars": 40]), "12,345 messages"))
+    expect(contains(status("inviters", ["inviteCount": 1234]), "1,234 invitations"))
+}
