@@ -401,7 +401,7 @@ final class LibraryWiringTests: WiringTestCase {
 
     func testAGiveawayAndABoostAreForTheirChat() throws {
         watch("boost.giveaway", "boost.reassign")
-        let context = try account()
+        let server = PendingPageServer("getMyBoosts"), context = try account(server: server)
         for name in ["navigate.giveaway", "navigate.boost"] { try act(name, [.string("chat"), .string("reassign"), .bool(true)], from: context) }
         settle()
         XCTAssertEqual(opened, [])
@@ -412,6 +412,12 @@ final class LibraryWiringTests: WiringTestCase {
         try act("navigate.boost", [.string("42"), .string("reassign")], from: context)
         XCTAssertEqual(OpenedScreen.opened.last?.id, "boost.reassign")
         XCTAssertEqual(OpenedScreen.opened.last?.state["peer"], .string("42"))
+        try act("navigate.giveaway", [.string("42"), .string("1")], from: context)
+        waitUntil("A prize that can't be read is told") { notices == 1 }
+        try act("navigate.boost", [.string("42")], from: context)
+        waitUntil("The boosts are asked for") { server.requestCount == 1 }
+        server.refuse("REFUSED")
+        waitUntil("A level that can't be read is told") { notices == 2 }
     }
 
     func testAReachedLimitNamesWhatIsFull() throws {

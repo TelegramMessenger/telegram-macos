@@ -103,6 +103,16 @@ final class LinkWiringTests: WiringTestCase {
         XCTAssertTrue(OpenedScreen.opened.isEmpty)
     }
 
+    func testALinkToABotNobodyHasSaysSo() throws {
+        let server = PendingPageServer("resolveUsername"), context = try account(server: server)
+        for (index, action) in ["startgroup", "startchannel"].enumerated() {
+            AppLinks.open("https://t.me/nobodybot?" + action, startsInteractively: true, in: context)
+            waitUntil("The bot is looked for") { server.requestCount > 0 }
+            server.refuse("USERNAME_NOT_OCCUPIED")
+            waitUntil("The person hears it: \(action)") { notices == index + 1 }
+        }
+    }
+
     func testTextOfAPageKeepsItsFormatWhenCopied() throws {
         var page = LoomUIContext(theme: LoomTheme(colors: [:], isDark: false), localize: { $0 })
         page.connectLinks()

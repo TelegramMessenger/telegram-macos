@@ -283,7 +283,7 @@ public enum AppLibrary {
                 context.engine.peers.getChannelBoostStatus(peerId: peerId) |> take(1) |> map { $0?.prepaidGiveaways.first { String($0.id) == id } }
             } ?? .single(nil)
             _ = (prepaid |> deliverOnMainQueue).startStandalone(next: { prize in
-                guard prepaidId == nil || prize != nil else { return }
+                guard prepaidId == nil || prize != nil else { return LoomAppUI.info(L.unscoped.unknownError, for: window(call) ?? context.window) }
                 LoomScreens.present("boost.giveaway", context: context, native: ["peerId": peerId, "prepaid": prize as Any, "isGroup": group], window: window(call) ?? context.window)
             })
         }
@@ -294,7 +294,7 @@ public enum AppLibrary {
             let features = boostSource == nil && args.count > 1 && args[1].isTruthy
             let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
             _ = (combineLatest(peer, context.engine.peers.getChannelBoostStatus(peerId: peerId), context.engine.peers.getMyBoostStatus()) |> take(1) |> deliverOnMainQueue).startStandalone(next: { peer, status, myStatus in
-                guard let peer, let status else { return }
+                guard let peer, let status else { return LoomAppUI.info(L.unscoped.unknownError, for: window(call) ?? context.window) }
                 var native: [String: Any] = ["peer": peer._asPeer(), "boosts": status, "myStatus": myStatus as Any, "onlyFeatures": features]
                 if let boostSource { native["infoOnly"] = true; native["source"] = boostSource }
                 LoomScreens.present("boosts.overview", context: context, native: native, window: window(call) ?? context.window)
@@ -504,7 +504,7 @@ public enum AppLibrary {
         accountAction("navigate.username") { context, args, _ in
             guard !args[0].text.isEmpty else { return }
             _ = (namedPeer(args[0].text, context: context) |> deliverOnMainQueue).start(next: { peer in
-                if let peer { context.pushChat(peer.id) }
+                if let peer { context.pushChat(peer.id) } else { LoomAppUI.info(L.alert.userDoesntExists, for: context.window) }
             })
         }
         func communityAction(_ name: String, _ body: @escaping (CommunityDialogs, [Value], LoomCall) -> Void) {
