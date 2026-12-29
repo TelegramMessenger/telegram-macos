@@ -154,7 +154,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func reactionImages(fallback: LoomImageSource?) -> LoomMediaImages {
-        let postbox = context.account.postbox
+        let engine = context.engine
         let available = Dictionary((context.reactions.available?.enabled ?? []).map { ("reaction:" + $0.value.loomReaction.id, $0) }, uniquingKeysWith: { first, _ in first })
         return LoomMediaImages(fallback: fallback) { key in
             guard let reaction = available[key] else { return nil }
@@ -162,7 +162,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
             return LoomMediaImages.Item(media: file, dimensions: nil, arguments: { size, _, _ in
                 TransformImageArguments(corners: .init(), imageSize: CGSize(width: size.width * 2, height: size.height * 2), boundingSize: size)
             }) { scale in
-                chatMessageSticker(postbox: postbox, file: .standalone(media: file), small: false, scale: scale)
+                chatMessageSticker(engine: engine, file: .standalone(media: file), small: false, scale: scale)
             }
         }
     }

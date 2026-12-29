@@ -244,7 +244,7 @@ extension ChatLoomDrawnWebpage {
         let reference = stickerPackFileReference(file)
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimensions, boundingSize: frame.size)
         let name = store("\(imagePrefix)sticker:\(file.resource.id.stringRepresentation):\(argumentsToken(arguments))", .transform(signal: { scale in
-            chatMessageSticker(postbox: account.postbox, file: reference, small: small, scale: scale, fetched: true)
+            chatMessageSticker(engine: TelegramEngine(account: account), file: reference, small: small, scale: scale, fetched: true)
         }, arguments: arguments))
         return .source(id, name, frame, mode: "stretch")
     }

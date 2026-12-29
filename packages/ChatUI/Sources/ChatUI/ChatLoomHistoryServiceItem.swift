@@ -5,7 +5,6 @@ import ChatHistoryModel
 import ChatMessageContent
 import LoomUI
 import ChatModeTypes
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -31,7 +30,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     let entry: ChatHistoryEntry
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
-    let firstMessage: Message?
+    let firstMessage: EngineRawMessage?
     var cardMessage: EngineMessage? { message.map(EngineMessage.init) }
     let historyChannelCommentButton: Bool?
     let walletTransferData: ChatServicePayloads.WalletTransferData?
@@ -135,12 +134,12 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         return message.media.first as? TelegramMediaAction
     }
 
-    static func lifetimeMessage(in entry: ChatHistoryEntry) -> Message? {
+    static func lifetimeMessage(in entry: ChatHistoryEntry) -> EngineRawMessage? {
         guard case let .MessageEntry(message, _, _, _, _, _, _) = entry, message.media.count == 1, let media = message.media.first else { return nil }
         return media is TelegramMediaExpiredContent || message.hasVanishingMedia ? message : nil
     }
 
-    static func storyMentionMessage(in entry: ChatHistoryEntry) -> Message? {
+    static func storyMentionMessage(in entry: ChatHistoryEntry) -> EngineRawMessage? {
         guard case let .MessageEntry(message, _, _, _, _, _, _) = entry, message.media.count == 1,
               let story = message.media.first as? TelegramMediaStory, story.isMention else { return nil }
         return message
@@ -235,14 +234,14 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         text.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: file.fileId.id, file: file, emoji: clown))), color: color, font: font), at: 0)
     }
 
-    private static func isSharable(_ message: Message, interaction: ChatInteraction) -> Bool {
+    private static func isSharable(_ message: EngineRawMessage, interaction: ChatInteraction) -> Bool {
         let username = message.author?.addressName
         guard username == "reviews_bot" || username == "ReviewInsightsBot" else { return false }
         return !interaction.assistantLayout
             && !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
     }
 
-    private static func hasPhoto(_ message: Message, interaction: ChatInteraction) -> Bool {
+    private static func hasPhoto(_ message: EngineRawMessage, interaction: ChatInteraction) -> Bool {
         if message.id.peerId == verifyCodePeerId { return true }
         if let peer = message.peers[message.id.peerId] {
             guard interaction.chatLocation.threadMsgId != message.id else { return false }
@@ -305,7 +304,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     }
 
     private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                 message: Message, sharable: Bool,
+                 message: EngineRawMessage, sharable: Bool,
                  channelCommentButton: Bool?, walletTransferData: ChatServicePayloads.WalletTransferData?,
                  text: ChatTextSpans, constraints: Value, sizing: LoomRecord, prepared: PreparedText) {
         self.entry = entry
@@ -403,7 +402,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         serviceLayout(width: rowWidth, textSize: prepared.layout.size).frame("text")
     }
 
-    func allowsForward(_ message: Message) -> Bool { !chatInteraction.presentation.isSelecting }
+    func allowsForward(_ message: EngineRawMessage) -> Bool { !chatInteraction.presentation.isSelecting }
 
     override var menuAdditionView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }

@@ -46,24 +46,3 @@ test "local confirmation" {
     handle("primary")
     expectEvent("confirm", count: 1)
 }
-
-test "confirmation delay counts down before enabling the action" {
-    set(operation: "", undoable: false, fields: [], primary: "Delete 3 notes", destructive: false, confirmDelaySeconds: 3)
-    expect(state("button").title == l10n("Plugins.AvailableIn", "3s"))
-    expect(state("button").enabled == false)
-    expect(state("button").destructive == false)
-    handle("primary")
-    expectEvent("confirm", count: 0)
-    set(now: 1700000000)
-    expect(state("button").title == l10n("Plugins.AvailableIn", "3s"))
-    set(now: 1700000001)
-    expect(state("button").title == l10n("Plugins.AvailableIn", "2s"))
-    set(now: 1700000002)
-    expect(state("button").title == l10n("Plugins.AvailableIn", "1s"))
-    set(now: 1700000003)
-    expect(state("button").title == "Delete 3 notes")
-    expect(state("button").enabled == true)
-    expect(state("button").destructive == true)
-    handle("primary")
-    expectEvent("confirm", count: 1)
-}

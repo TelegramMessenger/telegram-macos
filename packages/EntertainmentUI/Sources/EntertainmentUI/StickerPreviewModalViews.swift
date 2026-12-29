@@ -246,7 +246,7 @@ public enum QuickPreviewPlayback {
         case let .file(reference, .sticker):
             return QuickPreviewImageLayer { image, size, scale in
                 let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
-                image.display(chatMessageSticker(postbox: context.account.postbox, file: reference, small: false, scale: scale, fetched: true), arguments: arguments, animate: true)
+                image.display(chatMessageSticker(engine: context.engine, file: reference, small: false, scale: scale, fetched: true), arguments: arguments, animate: true)
             }
         case let .image(reference):
             return QuickPreviewImageLayer { image, size, scale in

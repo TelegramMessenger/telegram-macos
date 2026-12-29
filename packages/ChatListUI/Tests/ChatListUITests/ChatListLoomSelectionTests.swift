@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import XCTest
@@ -74,23 +73,18 @@ final class ChatListLoomSelectionTests: XCTestCase {
         defer { window.close() }
         let users = ChatListLoomBench.sampleUsers(5)
         let topics = ChatListLoomBench.sampleTopicItems(users, base: 1_700_000_000)
-        let forum = PeerAndThreadId(peerId: topics[0].renderedPeer.peerId, threadId: nil)
+        let forumId = topics[0].renderedPeer.peerId
         var items = Dictionary(uniqueKeysWithValues: zip(list.keys, topics))
-        func visible() -> Set<PeerAndThreadId> {
-            ChatListMessageCounters.visibleThreads(in: list.view) { items[$0] }
-        }
-        func topic(_ index: Int) -> PeerAndThreadId {
-            PeerAndThreadId(peerId: forum.peerId, threadId: topics[index].messages[0].threadId)
-        }
-        XCTAssertEqual(visible(), [forum, topic(0), topic(1)])
+        let visible = { ChatListMessageCounters.visibleThreads(in: list.view) { items[$0] } }
+        XCTAssertEqual(visible(), [.init(peerId: forumId, threadId: nil), .init(peerId: forumId, threadId: topics[0].messages[0].threadId), .init(peerId: forumId, threadId: topics[1].messages[0].threadId)])
         list.view.scroll(list.scroll, toOffset: 175, animated: false)
-        XCTAssertEqual(visible(), [forum, topic(2), topic(3), topic(4)])
+        XCTAssertEqual(visible(), [.init(peerId: forumId, threadId: nil), .init(peerId: forumId, threadId: topics[2].messages[0].threadId), .init(peerId: forumId, threadId: topics[3].messages[0].threadId), .init(peerId: forumId, threadId: topics[4].messages[0].threadId)])
         let chats = ChatListLoomBench.sampleItems(users, base: 1_700_000_000)
         items = Dictionary(uniqueKeysWithValues: zip(list.keys, chats))
-        XCTAssertEqual(visible(), Set(chats[2...4].map { PeerAndThreadId(peerId: $0.renderedPeer.peerId, threadId: nil) }))
+        XCTAssertEqual(visible(), Set(chats[2...4].map { .init(peerId: $0.renderedPeer.peerId, threadId: nil) }))
         list.view.scrollerInsets.top = 35
         list.view.setScrollInsets(top: 0, bottom: 35)
-        XCTAssertEqual(visible(), [PeerAndThreadId(peerId: chats[3].renderedPeer.peerId, threadId: nil)])
+        XCTAssertEqual(visible(), [.init(peerId: chats[3].renderedPeer.peerId, threadId: nil)])
         items.removeAll()
         XCTAssertTrue(visible().isEmpty)
     }

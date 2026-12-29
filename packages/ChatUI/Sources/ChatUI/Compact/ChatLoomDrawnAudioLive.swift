@@ -7,7 +7,6 @@ import InputTextView
 import LocalAnimations
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -33,7 +32,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             return time
         }
 
-        mutating func update(_ status: MediaResourceStatus, at time: TimeInterval) -> Bool {
+        mutating func update(_ status: EngineMediaResourceStatus, at time: TimeInterval) -> Bool {
             guard status == .Local else {
                 self = .visible
                 return false
@@ -56,7 +55,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let kind: ChatLoomDrawnAudio.Kind
         let parameters: ChatMediaLayoutParameters
         weak var item: ChatHistoryMessageRow?
-        let message: Message
+        let message: EngineRawMessage
         let file: TelegramMediaFile
         let status = MetaDisposable(), fetch = MetaDisposable(), open = MetaDisposable()
         var roundDownloadProgress = RoundDownloadProgress.absent
@@ -65,7 +64,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         var previewState: APState?
         #endif
 
-        init(id: String, key: Int, prefix: String, kind: ChatLoomDrawnAudio.Kind, item: ChatHistoryMessageRow, parameters: ChatMediaLayoutParameters, message: Message, file: TelegramMediaFile) {
+        init(id: String, key: Int, prefix: String, kind: ChatLoomDrawnAudio.Kind, item: ChatHistoryMessageRow, parameters: ChatMediaLayoutParameters, message: EngineRawMessage, file: TelegramMediaFile) {
             self.id = id
             self.parameters = parameters
             self.key = key
@@ -98,8 +97,8 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     }
 
     private struct ResourceKey: Hashable {
-        let message: MessageId
-        let resource: MediaResourceId
+        let message: EngineMessage.Id
+        let resource: EngineRawMediaResourceId
     }
 
     private weak var root: LoomView?
@@ -118,7 +117,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     private weak var player: APController?
     private var scrubbing: (id: String, resume: Bool)?
     private var transcribeTransitions: [UInt32: TranscribeTransition] = [:]
-    private var players: [String: MessageId] = [:]
+    private var players: [String: EngineMessage.Id] = [:]
     private let mirrors = NSMapTable<NSString, GIFPlayerMirror>.strongToWeakObjects()
     private var previousEmit: ((String, [Value]) -> Void)?
 
@@ -150,7 +149,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
 
     static func live(for owner: ChatLoomDrawnRows) -> ChatLoomDrawnAudioLive? { owners.object(forKey: owner) }
 
-    func draggableAttachment(key: Int, at point: CGPoint) -> (Media, Message, CGRect)? {
+    func draggableAttachment(key: Int, at point: CGPoint) -> (EngineRawMedia, EngineRawMessage, CGRect)? {
         guard let registration = owner?.registration(for: key), registration.families.contains(.files),
               case let .record(record) = registration.value, case let .record(audio)? = record["audio"],
               let target = ChatLoomDrawnAudio.attachmentDragTarget(in: audio, at: point),
@@ -191,7 +190,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    func track(key: Int, slot: String, prefix: String, kind: ChatLoomDrawnAudio.Kind, item: ChatHistoryMessageRow, parameters: ChatMediaLayoutParameters, message: Message, file: TelegramMediaFile) {
+    func track(key: Int, slot: String, prefix: String, kind: ChatLoomDrawnAudio.Kind, item: ChatHistoryMessageRow, parameters: ChatMediaLayoutParameters, message: EngineRawMessage, file: TelegramMediaFile) {
         let id = slot.isEmpty ? "\(key)" : "\(key)/\(slot)"
         let entry = Tracked(id: id, key: key, prefix: prefix, kind: kind, item: item, parameters: parameters, message: message, file: file)
         tracked[id] = entry
@@ -205,7 +204,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let file = entry.file
         let message = entry.message
         let kind = entry.kind
-        let signal: Signal<MediaResourceStatus, NoError>
+        let signal: Signal<EngineMediaResourceStatus, NoError>
         switch kind {
         case .music:
             signal = chatMusicFetchStatus(context: context, message: message, file: file)
@@ -220,7 +219,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let key = ResourceKey(message: message.id, resource: file.resource.id)
         entry.status.set((combineLatest(transfer, updating) |> deliverOnMainQueue).start(next: { [weak self, weak entry] snapshot, updating in
             guard let self, let entry, self.tracked[entry.id] === entry else { return }
-            let status = updating.map { MediaResourceStatus.Fetching(isActive: true, progress: $0) } ?? snapshot.status
+            let status = updating.map { EngineMediaResourceStatus.Fetching(isActive: true, progress: $0) } ?? snapshot.status
             if self.resourceStates.count >= 2048, self.resourceStates[key] == nil {
                 self.resourceStates.removeAll(keepingCapacity: true)
             }
@@ -255,7 +254,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     private func preload(_ entry: Tracked) {
         guard !isLite(.any) else { return }
         let reference = FileMediaReference.message(message: MessageReference(entry.message), media: entry.file)
-        entry.open.set(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(entry.file.resource), range: (0 ..< 500 * 1024, .default), statsCategory: .audio).start())
+        entry.open.set(context.engine.resources.fetch(reference: reference.resourceReference(entry.file.resource), userLocation: reference.userLocation, userContentType: reference.userContentType, range: (0 ..< 500 * 1024, .default), statsCategory: .audio).start())
     }
 
     private func fetch(_ entry: Tracked, userInitiated: Bool) {
@@ -277,7 +276,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         if let outgoingSong { refreshRoundPlayback(for: outgoingSong) }
     }
 
-    private func songState(_ message: Message, file: TelegramMediaFile) -> APState? {
+    private func songState(_ message: EngineRawMessage, file: TelegramMediaFile) -> APState? {
         guard let song = player?.currentSong, song.resource.id == file.resource.id, song.entry.isEqual(to: message) else { return nil }
         return song.state
     }
@@ -332,12 +331,12 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    func initial(kind: ChatLoomDrawnAudio.Kind, parameters: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: Message, file: TelegramMediaFile) -> [String: ChatLoomDrawnAudio.Field] {
+    func initial(kind: ChatLoomDrawnAudio.Kind, parameters: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: EngineRawMessage, file: TelegramMediaFile) -> [String: ChatLoomDrawnAudio.Field] {
         attachPlayer()
         return record(kind: kind, parameters: parameters, item: item, message: message, file: file)
     }
 
-    private func transferFacts(_ status: MediaResourceStatus?, message: Message) -> ChatLoomDrawnAudio.Field {
+    private func transferFacts(_ status: EngineMediaResourceStatus?, message: EngineRawMessage) -> ChatLoomDrawnAudio.Field {
         .value(Self.transferFacts(status, message: message))
     }
 
@@ -363,7 +362,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    static func transferFacts(_ status: MediaResourceStatus?, message: Message) -> Value {
+    static func transferFacts(_ status: EngineMediaResourceStatus?, message: EngineRawMessage) -> Value {
         let (state, progress): (String, Value) = switch status {
         case let .Fetching(_, fraction)?: ("fetching", .double(Double(fraction)))
         case let .Paused(fraction)?: ("paused", .double(Double(fraction)))
@@ -378,7 +377,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         ])
     }
 
-    static func voiceFacts(_ song: APState?, width: CGFloat, scale: CGFloat, message: Message) -> LoomRecord {
+    static func voiceFacts(_ song: APState?, width: CGFloat, scale: CGFloat, message: EngineRawMessage) -> LoomRecord {
         var facts = playbackFacts(song) ?? LoomRecord()
         facts["width"] = .double(width)
         facts["scale"] = .double(scale)
@@ -427,13 +426,13 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         return CGRect(x: left + line.frame.minX, y: frame.minY, width: (edges.max() ?? 0) - left, height: frame.height)
     }
 
-    static func mountsRoundPlayer(_ message: Message) -> Bool { !hasRoundVideoSpoiler(message) }
+    static func mountsRoundPlayer(_ message: EngineRawMessage) -> Bool { !hasRoundVideoSpoiler(message) }
 
-    static func hasRoundVideoSpoiler(_ message: Message) -> Bool {
+    static func hasRoundVideoSpoiler(_ message: EngineRawMessage) -> Bool {
         message.autoclearTimeout != nil && message.id.peerId.namespace != Namespaces.Peer.SecretChat
     }
 
-    private func record(kind: ChatLoomDrawnAudio.Kind, parameters source: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: Message, file: TelegramMediaFile, roundCompletionTime: TimeInterval? = nil) -> [String: ChatLoomDrawnAudio.Field] {
+    private func record(kind: ChatLoomDrawnAudio.Kind, parameters source: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: EngineRawMessage, file: TelegramMediaFile, roundCompletionTime: TimeInterval? = nil) -> [String: ChatLoomDrawnAudio.Field] {
         let resourceState = resourceStates[ResourceKey(message: message.id, resource: file.resource.id)]
         let known = resourceState?.status
         let song = songState(message, file: file)
@@ -537,11 +536,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
                 if OfflineAccountSeed.stressCancel(entry.message.id, cancelled: true) { return }
                 #endif
                 if ChatLoomDrawnRichActions.isPending(entry.message) {
-                    let engine = context.engine.messages
-                    let id = entry.message.id
-                    _ = context.account.postbox.transaction({ transaction -> Void in
-                        engine.deleteMessages(transaction: transaction, ids: [id])
-                    }).start()
+                    _ = context.engine.messages.deleteLocalMessages(ids: [entry.message.id]).start()
                 }
                 cancel(entry)
             case .Remote:
@@ -661,11 +656,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
 
     func playerSource(stableId: UInt32) -> String { "\(Self.playerPrefix)\(stableId)" }
 
-    func modelSource(_ message: Message, file: TelegramMediaFile, ink: PlatformColor) -> String {
+    func modelSource(_ message: EngineRawMessage, file: TelegramMediaFile, ink: PlatformColor) -> String {
         "\(Self.modelName(message, file))\(ChatLoomTextBubble.color(ink)):\(theme.colors.isDark)"
     }
 
-    private static func modelName(_ message: Message, _ file: TelegramMediaFile) -> String { "\(modelPrefix)\(message.stableId):\(file.fileId.namespace):\(file.fileId.id):" }
+    private static func modelName(_ message: EngineRawMessage, _ file: TelegramMediaFile) -> String { "\(modelPrefix)\(message.stableId):\(file.fileId.namespace):\(file.fileId.id):" }
 
     func modelControl(source: String) -> LoomNativeControl? { ChatLoomModelPreview(live: self, source: source) }
 
@@ -706,7 +701,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
 
     static func hostsLayer(_ source: String) -> Bool { source.hasPrefix(playerPrefix) || source.hasPrefix(lottiePrefix) }
 
-    static func protectedVideo(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, size: CGSize, resources: Signal<URL?, NoError>) -> (layer: LoomHostedLayer, surface: LoomHostLayer, stop: () -> Void) {
+    static func protectedVideo(context: any AccountContextProtocol, message: EngineRawMessage, file: TelegramMediaFile, size: CGSize, resources: Signal<URL?, NoError>) -> (layer: LoomHostedLayer, surface: LoomHostLayer, stop: () -> Void) {
         let video = ChatLoomRoundVideoLayer(source: nil, context: context, message: message, file: file, size: size, protected: true, resources: resources)
         return (video, video.player.layer, video.stop)
     }
@@ -753,7 +748,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         return item.audioRow(width: item.oldWidth, live: nil)
     }
 
-    func thumbs(for key: Int) -> [(message: MessageId, frame: CGRect)] { drawn(key)?.thumbs ?? [] }
+    func thumbs(for key: Int) -> [(message: EngineMessage.Id, frame: CGRect)] { drawn(key)?.thumbs ?? [] }
 }
 
 final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
@@ -806,7 +801,7 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
         return (glyph, PlatformColor(red: components[0], green: components[1], blue: components[2], alpha: components[3]))
     }
 
-    func cover(message: Message, file: TelegramMediaFile) -> String {
+    func cover(message: EngineRawMessage, file: TelegramMediaFile) -> String {
         guard let cover = Self.coverFile(file, id: { _ in Int64(message.stableId) }) else { return "" }
         let name = "\(ChatLoomDrawnAudioLive.prefix)cover:\(message.stableId):\(cover.resource.id.stringRepresentation)"
         let account = context.account
@@ -826,7 +821,7 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
         }
         let preview = TelegramMediaImageRepresentation(dimensions: PixelDimensions(CGSize(width: 40, height: 40)), resource: resource, progressiveSizes: [],
                                                        immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-        let cover = TelegramMediaFile(fileId: MediaId(namespace: 0, id: id(resource)), partialReference: nil, resource: file.resource,
+        let cover = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id(resource)), partialReference: nil, resource: file.resource,
                                       previewRepresentations: [preview], videoThumbnails: [], immediateThumbnailData: nil, mimeType: file.mimeType,
                                       size: file.size, attributes: file.attributes, alternativeRepresentations: [])
         return (cover, resource)
@@ -838,7 +833,7 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
         return name
     }
 
-    func thumb(message: Message, file: TelegramMediaFile) -> String {
+    func thumb(message: EngineRawMessage, file: TelegramMediaFile) -> String {
         let account = context.account
         let reference = FileMediaReference.message(message: MessageReference(message), media: file)
         let dimensions = file.previewRepresentations.first?.dimensions.size ?? CGSize(width: 70, height: 70)
@@ -847,7 +842,7 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
         }
     }
 
-    func secret(message: Message, file: TelegramMediaFile) -> String {
+    func secret(message: EngineRawMessage, file: TelegramMediaFile) -> String {
         let image = TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData,
                                        reference: nil, partialReference: nil, flags: TelegramMediaImageFlags())
         let account = context.account
@@ -896,7 +891,7 @@ final class ChatLoomModelPreview: LoomSlotView {
     let preview: ChatModelPreviewView
     private weak var live: ChatLoomDrawnAudioLive?
     private let loading = MetaDisposable()
-    private var source = "", file: MediaId?, lease: MediaBoxPlaintextLease?
+    private var source = "", file: EngineMedia.Id?, lease: (path: String, token: AnyObject)?
 
     private var row: ChatLoomDrawnAudioLive.Tracked? { live?.modelRow(source) }
     override var hitPolicy: LoomNativeHitPolicy { row?.item?.chatInteraction.presentation.state == .selecting ? .none : .view }
@@ -922,8 +917,8 @@ final class ChatLoomModelPreview: LoomSlotView {
         if file != row.file.fileId {
             (file, lease) = (row.file.fileId, nil)
             let fileName = row.file.fileName ?? "model"
-            let signal = item.context.engine.resources.data(resource: EngineMediaResource(row.file.resource)) |> filter { $0.isComplete } |> take(1) |> deliverOn(Queue()) |> map { data -> MediaBoxPlaintextLease? in
-                data.lease(fileName: fileName)
+            let signal = item.context.engine.resources.data(resource: EngineMediaResource(row.file.resource)) |> filter { $0.isComplete } |> take(1) |> deliverOn(Queue()) |> map { data -> (path: String, token: AnyObject)? in
+                data.lease(fileName: fileName).map { ($0.path, $0) }
             } |> deliverOnMainQueue
             loading.set(signal.start(next: { [weak self] lease in
                 self?.lease = lease
@@ -979,13 +974,13 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
     #endif
     private let mirror: GIFPlayerMirror?
     private let context: any AccountContextProtocol
-    private let message: Message
+    private let message: EngineRawMessage
     private let controlled: Bool
     private let statusDisposable = MetaDisposable()
     private var playback: RoundVideoPlayback<AVGifData>?
     private var data: AVGifData? { didSet { updatePlayer() } }
 
-    init(source: String?, context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, size: CGSize, protected: Bool = false, resources: Signal<URL?, NoError>? = nil, mirror: GIFPlayerMirror? = nil, ticks: [Int64] = [], onIndex: @escaping (Int) -> Void = { _ in }) {
+    init(source: String?, context: any AccountContextProtocol, message: EngineRawMessage, file: TelegramMediaFile, size: CGSize, protected: Bool = false, resources: Signal<URL?, NoError>? = nil, mirror: GIFPlayerMirror? = nil, ticks: [Int64] = [], onIndex: @escaping (Int) -> Void = { _ in }) {
         self.mirror = mirror
         player = GIFPlayerSurface(mirror: mirror, ticks: ticks, onIndex: onIndex)
         self.context = context

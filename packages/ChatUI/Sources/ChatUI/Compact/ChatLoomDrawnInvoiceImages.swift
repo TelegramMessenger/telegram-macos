@@ -39,7 +39,7 @@ enum ChatLoomDrawnInvoiceImages {
         return register("photo_" + key(message, arguments: arguments) + "_" + photo.resource.id.stringRepresentation, Entry(signal: { account in
             chatMessageWebFilePhoto(account: account, photo: photo, scale: System.backingScale)
         }, arguments: arguments, fetch: { account in
-            fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: .image, reference: reference).start()
+            TelegramEngine(account: account).resources.fetch(reference: reference, userLocation: .peer(peerId), userContentType: .image).start()
         }))
     }
 

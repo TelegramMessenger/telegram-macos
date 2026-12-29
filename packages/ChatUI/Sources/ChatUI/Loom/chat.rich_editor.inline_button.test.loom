@@ -54,6 +54,19 @@ test "The profile picker ignores non-users and keeps the current request version
     expect(profileId == "43" && displayProfileName() == "Ana Li")
 }
 
+test "Escape protects copy text parked behind the original URL" {
+    set(label: "Link", actionKind: "url", actionText: "https://example.org")
+    handle("appear")
+    handle("actionPicked", args: ["copyText"])
+    set(actionText: "Meeting code")
+    handle("actionPicked", args: ["url"])
+    expect(hasDraft())
+    handle("actionPicked", args: ["copyText"])
+    set(actionText: "")
+    handle("actionPicked", args: ["url"])
+    expect(!hasDraft())
+}
+
 test "a copy button without a text to copy is not made" {
     set(label: "Code")
     handle("actionPicked", args: ["copyText"])

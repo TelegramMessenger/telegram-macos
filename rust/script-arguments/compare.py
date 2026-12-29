@@ -5,6 +5,7 @@ python3 compare.py [--cases 500000] [--seed 1] [--bench] [--record]
 """
 
 import argparse
+import itertools
 import os
 import random
 import re
@@ -257,6 +258,18 @@ def run(command, text):
     return subprocess.run(command, input=text, capture_output=True, text=True, check=True).stdout
 
 
+def replies(command, cases, bench=False):
+    output = run(command, lines_of(cases))
+    if not output.endswith("\n"):
+        raise SystemExit(f"{command[0]}: missing final newline in replies")
+    lines = output.splitlines()
+    if len(lines) != len(cases):
+        raise SystemExit(f"{command[0]}: expected {len(cases)} replies, got {len(lines)}")
+    if not bench and any(not line.startswith(("yes|", "yes ", "no|")) or "|" not in line for line in lines):
+        raise SystemExit(f"{command[0]}: malformed comparison reply")
+    return lines
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cases", type=int, default=500000)
@@ -264,6 +277,8 @@ def main():
     parser.add_argument("--bench", action="store_true")
     parser.add_argument("--record", action="store_true")
     options = parser.parse_args()
+    if options.cases <= 0 and not options.bench:
+        parser.error("--cases must be positive")
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "main.swift"
         source.write_text(swift_source(), encoding="utf-8")
@@ -281,28 +296,48 @@ def main():
                     ("100 message ids", (kind("MessageIds"), "l100 " + " ".join([text("message:2:1234567890:0:4321")] * 100), "")),
                     ("a message link", (kind("MessageLink"), text("https://t.me/telegram/12345"), "")),
                     ("a date", (kind("DayDate"), text("2026-12-27"), ""))]
-            cases = lines_of(case for _, case in rows)
-            for (name, _), a, b in zip(rows, run([swift, "bench"], cases).split(), run([rust, "bench"], cases).split()):
+            cases = [case for _, case in rows]
+            for (name, _), a, b in zip(rows, replies([swift, "bench"], cases, True), replies([rust, "bench"], cases, True)):
                 print(f"{name}: Swift {a} us, Rust {b} us")
             return
-        for name, cases in (("random", made(options.cases, options.seed)), ("every scalar", every_scalar())):
-            cases = list(cases)
-            expected, found = run([swift], lines_of(cases)).split("\n"), run([rust], lines_of(cases)).split("\n")
-            unequal = [i for i, (a, b) in enumerate(zip(expected, found)) if a != b]
-            if unequal or len(expected) != len(found):
-                first = unequal[0] if unequal else 0
-                codes = sorted({ord(bytes.fromhex(cases[i][1][1:]).decode()[-1]) for i in unequal if name == "every scalar"})
-                raise SystemExit(f"{name}: {len(unequal)} differ, {cases[first]!r}: Swift {expected[first][:200]} Rust {found[first][:200]}\n" + " ".join(f"{c:X}" for c in codes)[:1500])
-            accepted = sum(line.startswith("yes") for line in expected)
-            read = {letter: sum(line.split("|")[-1].count(" " + letter) for line in expected) for letter in "PMEDUCL"}
+        yes, no = [], []
+        for name, generated in (("random", made(options.cases, options.seed)), ("every scalar", every_scalar())):
+            accepted = hidden = count = unequal_count = 0
+            read = dict.fromkeys("PMEDUCL", 0)
+            codes = set()
+            first = None
+            remaining = iter(generated)
+            while cases := list(itertools.islice(remaining, 100000)):
+                expected, found = replies([swift], cases), replies([rust], cases)
+                for case, a, b in zip(cases, expected, found):
+                    if a != b:
+                        unequal_count += 1
+                        if first is None:
+                            first = (case, a, b)
+                        if name == "every scalar":
+                            codes.add(ord(bytes.fromhex(case[1][1:]).decode()[-1]))
+                    accepted += a.startswith("yes")
+                    hidden += a.startswith("yes hidden|")
+                    fields = a.split("|")[-1]
+                    for letter in read:
+                        read[letter] += fields.count(" " + letter)
+                    if options.record and name == "random" and (len(yes) < 60 or len(no) < 30):
+                        bucket, limit = (no, 30) if a.startswith("no|") else (yes, 60)
+                        if len(bucket) < limit and len(lines_of([case])) < 400 and not marks_a_separator(case):
+                            bucket.append((case, a))
+                count += len(cases)
+            if first is not None:
+                case, a, b = first
+                raise SystemExit(f"{name}: {unequal_count} differ, {case!r}: Swift {a[:200]} Rust {b[:200]}\n" + " ".join(f"{c:X}" for c in sorted(codes))[:1500])
+            if not count:
+                raise SystemExit(f"{name}: no comparison cases")
             print(f"{name}: fields compared from " + ", ".join(f"{read[letter]} {word}" for letter, word in
                   zip("PMEDUCL", ["chat ids", "message ids", "media ids", "dates", "message cursors", "chat cursors", "links"])))
-            print(f"{name}: {len(cases)} calls, {accepted} accepted, {sum(line.startswith('yes hidden|') for line in expected)} hidden, 0 differences")
-            if options.record and name == "random":
-                chosen = [(case, answer) for case, answer in zip(cases, expected) if len(lines_of([case])) < 400 and not marks_a_separator(case)]
-                yes = [pair for pair in chosen if not pair[1].startswith("no|")][:60]
-                no = [pair for pair in chosen if pair[1].startswith("no|")][:30]
-                (HERE / "tests/swift.txt").write_text("".join(lines_of([c])[:-1] + "\t" + a + "\n" for c, a in yes + no), encoding="utf-8")
+            print(f"{name}: {count} calls, {accepted} accepted, {hidden} hidden, 0 differences")
+        if options.record:
+            if not yes and not no:
+                raise SystemExit("no recordable calls")
+            (HERE / "tests/swift.txt").write_text("".join(lines_of([c])[:-1] + "\t" + a + "\n" for c, a in yes + no), encoding="utf-8")
 
 
 if __name__ == "__main__":

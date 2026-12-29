@@ -1,19 +1,18 @@
 import Foundation
 import InAppSettings
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 extension LoomAppDataAccountBackend {
     final class TransferSource {
-        private let resource: (String) -> MediaResource?
+        private let resource: (String) -> EngineRawMediaResource?
         private let play: ((String) -> Void)?
         private let fetch: ((String, Bool) -> Void)?
         private var observation: UUID?
-        private var current: [String: (MediaResourceId, EngineMediaResource.FetchStatus, Double?)] = [:]
+        private var current: [String: (EngineRawMediaResourceId, EngineMediaResource.FetchStatus, Double?)] = [:]
 
-        init(resource: @escaping (String) -> MediaResource?, play: ((String) -> Void)?, fetch: ((String, Bool) -> Void)?) {
+        init(resource: @escaping (String) -> EngineRawMediaResource?, play: ((String) -> Void)?, fetch: ((String, Bool) -> Void)?) {
             (self.resource, self.play, self.fetch) = (resource, play, fetch)
         }
 
@@ -21,7 +20,7 @@ extension LoomAppDataAccountBackend {
             let token = UUID()
             observation = token
             current.removeAll()
-            let streams = keys.compactMap { key -> Signal<(String, MediaResourceId, EngineMediaResource.FetchStatus), NoError>? in
+            let streams = keys.compactMap { key -> Signal<(String, EngineRawMediaResourceId, EngineMediaResource.FetchStatus), NoError>? in
                 guard let item = resource(key) else { return nil }
                 if play == nil, item is LocalFileReferenceMediaResource { return .single((key, item.id, .Local)) }
                 return engine.resources.status(resource: EngineMediaResource(item), approximateSynchronousValue: play != nil)
@@ -64,15 +63,15 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    public func bindTransfers(resource: @escaping (String) -> MediaResource?, play: ((String) -> Void)? = nil,
+    public func bindTransfers(resource: @escaping (String) -> EngineRawMediaResource?, play: ((String) -> Void)? = nil,
                               fetch: ((String, Bool) -> Void)? = nil) -> (key: String, close: () -> Void) {
         register(\.transfers, TransferSource(resource: resource, play: play, fetch: fetch))
     }
 }
 
 public extension TelegramEngine.Messages {
-    func loadChatMessage(_ id: MessageId) -> Signal<Message?, GetMessagesError> {
-        getMessagesLoadIfNecessary([id]) |> mapToSignal { result -> Signal<Message?, GetMessagesError> in
+    func loadChatMessage(_ id: EngineMessage.Id) -> Signal<EngineRawMessage?, GetMessagesError> {
+        getMessagesLoadIfNecessary([id]) |> mapToSignal { result -> Signal<EngineRawMessage?, GetMessagesError> in
             guard case let .result(messages) = result else { return .complete() }
             return .single(messages.first)
         } |> take(1)
@@ -80,7 +79,7 @@ public extension TelegramEngine.Messages {
 }
 
 public extension TelegramEngine {
-    func observeSharedMedia(_ id: MessageId, _ resource: MediaResourceId, _ pending: Bool, _ initial: Signal<MediaResourceStatus, NoError>) -> Signal<(MediaResourceStatus, Bool, String), NoError> {
+    func observeSharedMedia(_ id: EngineMessage.Id, _ resource: EngineRawMediaResourceId, _ pending: Bool, _ initial: Signal<EngineMediaResourceStatus, NoError>) -> Signal<(EngineMediaResourceStatus, Bool, String), NoError> {
         var status = initial
         if pending {
             status = combineLatest(status, account.pendingMessageManager.pendingMessageStatus(id)) |> map { status, pending in
@@ -94,21 +93,22 @@ public extension TelegramEngine {
     package func updateStickerPreferences(_ change: @escaping (StickerSettings) -> StickerSettings) -> Signal<Void, NoError> {
         updateStickerSettingsInteractively(engine: self, change)
     }
-    func discardUnsentMedia(_ id: MessageId) {
-        _ = account.postbox.transaction { [messages] in messages.deleteMessages(transaction: $0, ids: [id]) }.start()
+    func discardUnsentMedia(_ id: EngineMessage.Id) { _ = messages.deleteLocalMessages(ids: [id]).start() }
+    func enableSensitiveMedia() { _ = accountData.updateSensitiveContentEnabled(true).start() }
+    func profileMessages(_ ids: [EngineMessage.Id]) -> Signal<[EngineRawMessage], NoError> {
+        data.get(EngineDataList(ids.map(EngineItem.Messages.Message.init))) |> map { $0.compactMap { $0?._asMessage() } }
     }
-    func enableSensitiveMedia() { _ = updateRemoteContentSettingsConfiguration(postbox: account.postbox, network: account.network, sensitiveContentEnabled: true).start() }
     func hasSavedMessages() -> Signal<Bool, NoError> {
-        storedView(.savedMessagesIndex(peerId: account.peerId), \MessageHistorySavedMessagesIndexView.items, default: []) |> map { !$0.isEmpty }
+        messages.peerThreads(peerId: account.peerId, isMonoforum: true) |> map { !$0.0.isEmpty }
     }
-    func hasMediaHistory(location: ChatLocationInput, tag: HistoryViewInputTag?) -> Signal<(Bool, Bool), NoError> {
-        account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(location, count: 3, tag: tag) |> map { view, _, _ in (!view.entries.isEmpty, view.isLoading) }
+    func hasMediaHistory(location: EngineChatLocationInput, tag: EngineHistoryViewInputTag?) -> Signal<(Bool, Bool), NoError> {
+        messages.history(location: location, anchor: .interest, count: 3, tag: tag) |> map { (!$0.view.entries.isEmpty, $0.isLoading) }
     }
-    func peerMediaSummaries(peerId id: PeerId, threadId thread: Int64?, tags: [MessageTags]) -> Signal<[MessageTags: Int32], NoError> {
+    func peerMediaSummaries(peerId id: EnginePeer.Id, threadId thread: Int64?, tags: [EngineMessage.Tags]) -> Signal<[EngineMessage.Tags: Int32], NoError> {
         if thread == nil, tags.contains(.polls), id.namespace == Namespaces.Peer.CloudChannel || id.namespace == Namespaces.Peer.CloudGroup {
             return combineLatest(tags.map { tag -> Signal<Int32, NoError> in
                 let local = data.subscribe(EngineItem.Messages.MessageCount(peerId: id, threadId: nil, tag: tag)) |> map { Int32(clamping: $0 ?? 0) } |> distinctUntilChanged
-                guard [MessageTags.polls, .file, .music, .webPage].contains(tag) else { return local }
+                guard [EngineMessage.Tags.polls, .file, .music, .webPage].contains(tag) else { return local }
                 return local |> mapToSignal { cached -> Signal<Int32, NoError> in
                     let location = SearchMessagesLocation.peer(peerId: id, fromId: nil, tags: tag, reactions: nil, threadId: nil, minDate: nil, maxDate: nil)
                     return Signal<Int32, NoError>.single(cached) |> then(self.messages.searchMessages(location: location, query: "", state: nil, limit: 1) |> map { result, _ in result.totalCount > 0 ? result.totalCount : cached })
@@ -119,14 +119,14 @@ public extension TelegramEngine {
             EngineItem.Messages.MessageCount(peerId: id, threadId: thread, tag: $0)
         })) |> map { values in Dictionary(uniqueKeysWithValues: values.map { ($0.key.tag, $0.value.flatMap(Int32.init) ?? 0) }) }
     }
-    func peerStoryStats(peerIds: Set<PeerId>) -> Signal<[PeerId: PeerStoryStats], NoError> {
-        storedView(.peerStoryStats(peerIds: peerIds), \PeerStoryStatsView.storyStats, default: [:])
+    func peerStoryStats(peerIds: Set<EnginePeer.Id>) -> Signal<[EnginePeer.Id: EnginePeerStoryStats], NoError> {
+        data.subscribe(EngineDataMap(peerIds.map(EngineItem.Peer.StoryStats.init))) |> map { $0.compactMapValues { $0 } }
     }
-    func peerInputActivitiesMap(peerId: PeerId) -> Signal<[PeerId: PeerInputActivity], NoError> {
+    func peerInputActivitiesMap(peerId: EnginePeer.Id) -> Signal<[EnginePeer.Id: PeerInputActivity], NoError> {
         account.peerInputActivities(peerId: .init(peerId: peerId, category: .global))
             |> map { Dictionary($0.map { ($0.0, $0.1) }, uniquingKeysWith: { _, latest in latest }) }
     }
-    func refreshStoryStats(peerIds: [PeerId]) {
+    func refreshStoryStats(peerIds: [EnginePeer.Id]) {
         account.viewTracker.refreshStoryStatsForPeerIds(peerIds: peerIds)
     }
 }

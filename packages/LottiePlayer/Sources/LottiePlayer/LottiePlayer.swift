@@ -5,7 +5,6 @@ import ColorPalette
 import Strings
 import ImageDecodeXPC
 import SwiftSignalKit
-import Postbox
 import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import MediaDecodeXPC
@@ -1166,7 +1165,7 @@ public struct LottieAnimationEntryKey : Hashable {
 }
 
 public enum LottieAnimationKey : Hashable {
-    case media(MediaId?)
+    case media(EngineMedia.Id?)
     case bundle(String)
 }
 
@@ -1687,7 +1686,6 @@ public final class LottieAnimation : ValueEquatable {
     public let maximumFps: Int
     public let playPolicy: LottiePlayPolicy
     public let colors:[LottieColor]
-    public let postbox: Postbox?
     public let runOnQueue: Queue
     private let _onFinish = Atomic<(()->Void)?>(value: nil)
     public var onFinish:(()->Void)? {
@@ -1710,14 +1708,13 @@ public final class LottieAnimation : ValueEquatable {
     }
 
     
-    public init(compressed: Data, key: LottieAnimationEntryKey, type: LottieAnimationType = .lottie, cachePurpose: ASCachePurpose = .temporaryLZ4(.thumb), playPolicy: LottiePlayPolicy = .loop, maximumFps: Int = 60, colors: [LottieColor] = [], postbox: Postbox? = nil, runOnQueue: Queue = lottieStateQueue) {
+    public init(compressed: Data, key: LottieAnimationEntryKey, type: LottieAnimationType = .lottie, cachePurpose: ASCachePurpose = .temporaryLZ4(.thumb), playPolicy: LottiePlayPolicy = .loop, maximumFps: Int = 60, colors: [LottieColor] = [], postbox: AnyObject? = nil, runOnQueue: Queue = lottieStateQueue) {
         self.compressed = compressed
         self.key = key.withUpdatedColors(colors)
         self.cache = cachePurpose
         self.maximumFps = maximumFps
         self.playPolicy = playPolicy
         self.colors = colors
-        self.postbox = postbox
         self.runOnQueue = runOnQueue
         self.type = type
     }
@@ -1733,13 +1730,13 @@ public final class LottieAnimation : ValueEquatable {
     var testContainerFactory: (() -> RenderContainer?)?
 
     public func withUpdatedBackingScale(_ scale: Int) -> LottieAnimation {
-        let animation = LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedBackingScale(scale), type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: self.colors, postbox: self.postbox, runOnQueue: self.runOnQueue)
+        let animation = LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedBackingScale(scale), type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: self.colors, runOnQueue: self.runOnQueue)
         animation.onFinish = self.onFinish
         animation.triggerOn = self.triggerOn
         return animation
     }
     public func withUpdatedPolicy(_ playPolicy: LottiePlayPolicy) -> LottieAnimation {
-        let animation = LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, cachePurpose: self.cache, playPolicy: playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue)
+        let animation = LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, cachePurpose: self.cache, playPolicy: playPolicy, maximumFps: self.maximumFps, colors: colors, runOnQueue: self.runOnQueue)
         animation.onFinish = self.onFinish
         animation.triggerOn = self.triggerOn
         return animation

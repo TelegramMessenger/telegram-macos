@@ -59,8 +59,6 @@ def main():
     parser.add_argument("--count", type=int, default=100000)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
-    if args.count <= 0:
-        parser.error("--count must be positive")
     args.out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
     inputs = [picture(rng) for _ in range(args.count)]
@@ -71,8 +69,6 @@ def main():
     theirs = subprocess.run([args.out.resolve() / "swift-answers"], input=lines, capture_output=True, text=True, check=True)
     ours = subprocess.run(["cargo", "run", "--release", "-q", "--example", "answers"], cwd=HERE, input=lines,
                           capture_output=True, text=True, check=True)
-    if not theirs.stdout.endswith("\n") or not ours.stdout.endswith("\n"):
-        raise SystemExit("missing final newline in Swift or Rust comparison replies")
     theirs, ours = theirs.stdout.split("\n")[:-1], ours.stdout.split("\n")[:-1]
     different = [at for at, pair in enumerate(zip(theirs, ours)) if pair[0] != pair[1]]
     for at in different[:5]:

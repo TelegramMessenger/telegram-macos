@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -143,7 +145,23 @@ def binding_uses(tokens):
             yield library.text.strip("`"), function.text.strip("`")
 
 
+def require_complete_sources(root):
+    if not (root / ".git").exists():
+        return
+    paths = ["packages/*.swift", "Telegram-Mac/*.swift", "TelegramShare/*.swift",
+             "tools/agent-harness/Packages/*.swift", "Telegram.xcodeproj/project.pbxproj",
+             ":!packages/Loom/"]
+    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-t", "-z", "--cached", "--", *paths],
+                            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+    omitted = [entry[2:] for entry in os.fsdecode(listed).split("\0")
+               if entry.startswith("S ") and not os.path.lexists(root / entry[2:])]
+    if omitted:
+        raise RuntimeError(f"sparse checkout omits {len(omitted)} binding inputs (first: {omitted[0]}). "
+                           "Use a complete source checkout before generating or checking Loom bindings.")
+
+
 def plan(root):
+    require_complete_sources(root)
     from l10n_source import _tokenize, find_targets
     catalog = {library["name"]: library for library in json.loads(CATALOG.read_text(encoding="utf-8"))}
     outputs = {}
@@ -179,7 +197,11 @@ def main():
     parser.add_argument("command", nargs="?", default="gen", choices=["gen"])
     parser.add_argument("--check", action="store_true", help="fail when a generated file is missing, stale or orphaned")
     args = parser.parse_args()
-    outputs, stale = plan(ROOT)
+    try:
+        outputs, stale = plan(ROOT)
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     problems = []
     for path, text in sorted(outputs.items()):
         current = path.read_text(encoding="utf-8") if path.exists() else None

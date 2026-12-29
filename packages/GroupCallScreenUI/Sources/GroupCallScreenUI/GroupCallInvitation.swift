@@ -4,12 +4,12 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -19,7 +19,7 @@ struct GroupCallInvitationPerson {
 }
 
 extension GroupCallInvitationRights {
-    init(peer: Peer?, unmutedForAll: Bool) {
+    init(peer: EngineRawPeer?, unmutedForAll: Bool) {
         self.init(hasPeer: peer != nil, canAddMembers: peer?.groupAccess.canAddMembers == true, canMakeVoiceChat: peer?.groupAccess.canMakeVoiceChat == true,
                   hasAddress: peer?.addressName != nil, isSupergroup: peer?.isSupergroup == true, unmutedForAll: unmutedForAll)
     }
@@ -51,11 +51,11 @@ extension GroupCallInvitationFacts {
     private static let peopleGroup = "people"
     private static let globalGroup = "global"
 
-    private func rows(_ people: [GroupCallInvitationPerson]) -> [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])] {
+    private func rows(_ people: [GroupCallInvitationPerson]) -> [(peer: EngineRawPeer, presence: EngineRawPeerPresence?, flags: [String: Bool])] {
         people.map { ($0.peer._asPeer(), $0.presence?._asPresence(), ["bot": $0.peer._asPeer().isBot, "user": $0.peer._asPeer().isUser, "canSend": $0.peer._asPeer().canSendMessage(), "inCall": inCall.contains($0.peer.id), "invited": invited.contains($0.peer.id)]) }
     }
 
-    func pickerFacts() -> (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value]) {
+    func pickerFacts() -> (request: String, groups: [String: [(peer: EngineRawPeer, presence: EngineRawPeerPresence?, flags: [String: Bool])]], fields: [String: Value]) {
         (request: request, groups: [Self.memberGroup: rows(members), Self.peopleGroup: rows(people), Self.globalGroup: rows(global)],
          fields: ["kind": .string(audience == .group ? "add" : "invite"), "isConference": .bool(audience == .conference), "canAddMembers": .bool(rights.canAddMembers),
                   "links": .list(rights.copiedLinks(for: audience).map { .string($0.rawValue) })])
@@ -68,12 +68,12 @@ private func people(_ peers: [EnginePeer], presences: [EnginePeer.Id: EnginePeer
 
 private func addMembersFacts(_ data: GroupCallUIController.UIData, context: any AccountContextProtocol, request: String) -> Signal<GroupCallInvitationFacts, NoError> {
     guard let peerId = data.call.peerId else { return .complete() }
-    let peerMemberContextsManager = data.peerMemberContextsManager, account = data.call.account, peer = data.call.peer
+    let peerMemberContextsManager = data.peerMemberContextsManager, engine = data.call.engine, peer = data.call.peer
     let members = data.call.members |> filter { $0 != nil } |> map { $0! }
     let contacts: Signal<[GroupCallInvitationPerson], NoError> = request.isEmpty
         ? context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true)) |> map { people($0.peers, presences: $0.presences) }
         : context.engine.contacts.searchContacts(query: request) |> map { people($0.0, presences: $0.1) }
-    let globalSearch: Signal<[EnginePeer], NoError> = !request.isEmpty && peer?.groupAccess.canAddMembers == true ? remotePeerSearch(data.call.engine, query: request) : .single([])
+    let globalSearch: Signal<[EnginePeer], NoError> = !request.isEmpty && peer?.groupAccess.canAddMembers == true ? remotePeerSearch(engine, query: request) : .single([])
     let groupMembers: Signal<[GroupCallInvitationPerson], NoError> = Signal { subscriber in
         if peerId.namespace == Namespaces.Peer.CloudChannel {
             return peerMemberContextsManager.recent(peerId: peerId, searchQuery: request.isEmpty ? nil : request) { state in
@@ -83,13 +83,14 @@ private func addMembersFacts(_ data: GroupCallUIController.UIData, context: any 
                 }
             }.0
         }
-        return (account.postbox.peerView(id: peerId) |> map { pv in
+        return (engine.loomProfileView(peerId: peerId) |> map { pv in
             ((pv.cachedData as? CachedGroupData)?.participants?.participants ?? []).compactMap { v in
                 pv.peers[v.peerId].map { GroupCallInvitationPerson(peer: EnginePeer($0), presence: (pv.peerPresences[v.peerId] as? TelegramUserPresence).map(EnginePeer.Presence.init)) }
             }
         }).start(next: subscriber.putNext)
     }
-    let call = combineLatest(members, data.call.invitedPeers, getPeerView(peerId: peerId, postbox: account.postbox), isUnmutedForAllSignal(data.call))
+    let chatPeer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { $0?._asPeer() }
+    let call = combineLatest(members, data.call.invitedPeers, chatPeer, isUnmutedForAllSignal(data.call))
     return combineLatest(queue: .mainQueue(), groupMembers, contacts, globalSearch, call) |> map { groupMembers, contacts, global, call in
         var facts = GroupCallInvitationFacts(audience: .group, request: request, members: groupMembers, people: contacts, global: people(global))
         facts.inCall = data.call.guests.inCall(call.0.peerIds)
@@ -100,15 +101,13 @@ private func addMembersFacts(_ data: GroupCallUIController.UIData, context: any 
 }
 
 private func inviteMembersFacts(_ data: GroupCallUIController.UIData, request: String) -> Signal<GroupCallInvitationFacts, NoError> {
-    let account = data.call.account, audience = data.call.audience
+    let account = data.call.account, engine = data.call.engine, audience = data.call.audience
     let members = data.call.members |> filter { $0 != nil } |> map { $0! }
     let dialogs: Signal<[EnginePeer], NoError> = request.isEmpty
-        ? account.viewTracker.tailChatListView(groupId: .root, count: 100) |> map { value in
-            value.0.entries.reversed().compactMap { if case let .MessageEntry(d) = $0 { return d.renderedPeer.chatMainPeer.map(EnginePeer.init) }; return nil }
-        }
+        ? engine.messages.chatList(group: .root, count: 100) |> map { $0.items.reversed().compactMap(\.renderedPeer.chatMainPeer) }
         : .single([])
-    let globalSearch: Signal<[EnginePeer], NoError> = request.isEmpty ? .single([]) : remotePeerSearch(data.call.engine, query: request)
-    let chat: Signal<Peer?, NoError> = data.call.peerId.map { account.viewTracker.peerView($0) |> map { peerViewMainPeer($0) } } ?? .single(nil)
+    let globalSearch: Signal<[EnginePeer], NoError> = request.isEmpty ? .single([]) : remotePeerSearch(engine, query: request)
+    let chat: Signal<EngineRawPeer?, NoError> = data.call.peerId.map { account.viewTracker.peerView($0) |> map { peerViewMainPeer($0) } } ?? .single(nil)
     let call = combineLatest(members, data.call.invitedPeers, chat, isUnmutedForAllSignal(data.call))
     return combineLatest(dialogs, globalSearch, call, HiddenChatsContext.context(for: account).visibility) |> map { dialogs, global, call, visibility in
         var facts = GroupCallInvitationFacts(audience: audience, request: request)
@@ -122,26 +121,26 @@ private func inviteMembersFacts(_ data: GroupCallUIController.UIData, request: S
 }
 
 private func currentRights(_ call: PresentationGroupCall) -> Signal<GroupCallInvitationRights, NoError> {
-    let peer: Signal<Peer?, NoError> = call.peerId.map { peerId in call.account.postbox.transaction { $0.getPeer(peerId) } } ?? .single(nil)
+    let peer: Signal<EngineRawPeer?, NoError> = call.peerId.map { call.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: $0)) |> map { $0?._asPeer() } } ?? .single(nil)
     return combineLatest(queue: .mainQueue(), peer, isUnmutedForAllSignal(call)) |> take(1) |> map { GroupCallInvitationRights(peer: $0, unmutedForAll: $1) }
 }
 
-func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow) -> Signal<([PeerId], Bool), NoError> {
+func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow) -> Signal<([EnginePeer.Id], Bool), NoError> {
     data.call.invitationCapacity |> mapToSignal { freePlaces in
         guard let limit = data.call.audience.pickerLimit(freePlaces: freePlaces) else { GroupCallNotices.show("conferenceFull", for: window); return .complete() }
         return groupCallAddmembers(data, window: window, limit: Int32(limit))
     }
 }
 
-private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow, limit: Int32) -> Signal<([PeerId], Bool), NoError> {
+private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow, limit: Int32) -> Signal<([EnginePeer.Id], Bool), NoError> {
     let call = data.call, audience = call.audience, account = call.account, context = call.accountContext
 
-    func enqueueLink(_ text: String, to peerIds: [PeerId]) {
+    func enqueueLink(_ text: String, to peerIds: [EnginePeer.Id]) {
         let message = EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         for peerId in peerIds { _ = enqueueMessages(account: account, peerId: peerId, messages: [message]).start() }
     }
 
-    let admit: (PeerId) -> Signal<Bool, NoError> = { [weak window] peerId in
+    let admit: (EnginePeer.Id) -> Signal<Bool, NoError> = { [weak window] peerId in
         call.admit(peerId) { [weak window] user, chat in
             Signal { subscriber in
                 guard let window else { subscriber.putNext(false); return EmptyDisposable }
@@ -154,7 +153,7 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: P
             return admission == .admitted
         }
     }
-    let sendLinks: ([PeerId]) -> Signal<Bool, NoError> = { [weak window] peerIds in
+    let sendLinks: ([EnginePeer.Id]) -> Signal<Bool, NoError> = { [weak window] peerIds in
         currentRights(call) |> mapToSignal { [weak window] rights -> Signal<GroupCallInviteLink, NoError> in
             guard rights.links.contains(.speaker) else { return .single(rights.links[0]) }
             return Signal { [weak window] subscriber in
@@ -168,14 +167,14 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: P
             return text != nil
         }
     }
-    let confirmation: ([PeerId]) -> Signal<Bool, NoError> = { peerIds in
+    let confirmation: ([EnginePeer.Id]) -> Signal<Bool, NoError> = { peerIds in
         switch audience {
         case .group: peerIds.first.map(admit) ?? .single(false)
         case .channel: sendLinks(peerIds)
         case .conference: .single(true)
         }
     }
-    let factsProvider: (String) -> Signal<(request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value]), NoError> = { request in
+    let factsProvider: (String) -> Signal<(request: String, groups: [String: [(peer: EngineRawPeer, presence: EngineRawPeerPresence?, flags: [String: Bool])]], fields: [String: Value]), NoError> = { request in
         (audience == .group ? addMembersFacts(data, context: context, request: request) : inviteMembersFacts(data, request: request)) |> map { $0.pickerFacts() }
     }
     let linkInvation: (Int) -> Void = { [weak window] index in
@@ -191,12 +190,12 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: P
     }
     return Signal { subscriber in
         var selected = false
-        let finish: ([PeerId], Bool) -> Void = { selected = true; subscriber.putNext(($0, $1)); subscriber.putCompletion() }
+        let finish: ([EnginePeer.Id], Bool) -> Void = { selected = true; subscriber.putNext(($0, $1)); subscriber.putCompletion() }
         let native: [String: Any] = [
             "facts": factsProvider, "limit": limit, "title": "", "dark": true,
             "confirmation": confirmation, "linkInvation": linkInvation,
-            "performPeerAction": { (peerId: PeerId, index: Int) in if audience == .conference { finish([peerId], index == 0) } },
-            "onResult": { (ids: [PeerId]) in finish(ids, false) },
+            "performPeerAction": { (peerId: EnginePeer.Id, index: Int) in if audience == .conference { finish([peerId], index == 0) } },
+            "onResult": { (ids: [EnginePeer.Id]) in finish(ids, false) },
             "onClose": { if !selected { subscriber.putCompletion() } }
         ]
         let modal = LoomScreens.present("app.peer_picker", context: context, state: ["purpose": .string(audience.pickerPurpose)], native: native, window: window)

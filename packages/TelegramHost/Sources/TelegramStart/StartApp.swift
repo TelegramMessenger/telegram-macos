@@ -16,7 +16,6 @@ import LoomUI
 import LottiePlayer
 import MediaRecorder
 import PlatformServices
-import Postbox
 import SceneEffects
 import SettingsUI
 import SwiftSignalKit
@@ -64,7 +63,7 @@ final class StartApp {
 
     private lazy var screenUpdates = AppScreenUpdates(resolver: environment.resolver, stamp: stamp, source: .init(stamp, folder: folder.url), verify: { Ed25519.isValidSignature($1, for: $0, publicKey: $2) }) { StartContext.current }
 
-    init(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, window: PortableWindow, scale: Signal<CGFloat, NoError>, isDark: Bool?, usesTestServers: Bool, language: AppLanguage, updates: StartUpdates, warn: @escaping (String) -> Void) {
+    init(_ folder: StartFolder, encryption: EngineValueBoxEncryptionParameters, window: PortableWindow, scale: Signal<CGFloat, NoError>, isDark: Bool?, usesTestServers: Bool, language: AppLanguage, updates: StartUpdates, warn: @escaping (String) -> Void) {
         (self.folder, self.window, self.language, self.warn) = (folder, window, language, warn)
         screenSigner = DatabaseKey.screenSigner(encryption)
         shared = StartAccounts.open(folder, encryption: encryption, usesTestServers: usesTestServers)
@@ -307,16 +306,13 @@ final class StartApp {
 
     private func saveBeforeExit() {
         isSaved = true
-        let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
+        let deadline = DispatchTime.now() + Self.savingTime
         let finishUnsent = UnsentRecording.keepAll()
         main?.saveChat(until: deadline)
         chats.contexts.forEach { ChatController<StartContext>.binding($0.bindings.rootNavigation().controller)?.saveBeforeLeaving(until: deadline) }
         ChatUnfinishedEdits.store()
         PendingChatRemovals.commitAll()
-        for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
-            written.enter(); queue.async { queue.justDispatch { written.leave() } }
-        }
-        _ = written.wait(timeout: deadline)
+        TelegramEngine.waitForPendingWrites(until: deadline)
         finishUnsent(deadline)
     }
 
@@ -325,7 +321,7 @@ final class StartApp {
         notifications = nil
         TelegramLoomPlugins.shutdown()
         settings.synchronize()
-        MediaBoxPlaintextLeaseStore.shared.purgeAll()
+        TelegramEngine.purgePlaintextMediaCopies()
     }
 
     deinit { subscriptions.dispose() }

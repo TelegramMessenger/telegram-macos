@@ -76,7 +76,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         LoomMessageImages.register(images, prefix: "music-pattern:") { [context] name, scale in
             guard let fileId = Int64(name.dropFirst("music-pattern:".count)) else { return .single(nil) }
             return context.engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { files in
-                files[fileId].map { LoomMessageImages.emoji(postbox: context.account.postbox, file: $0, scale: scale) }
+                files[fileId].map { LoomMessageImages.emoji(engine: context.engine, file: $0, scale: scale) }
             }
         }
         screen.images = images

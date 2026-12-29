@@ -9,7 +9,6 @@ import Foundation; import InputTextView
 import LoomCore
 import LoomUI
 import Localization
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
@@ -30,9 +29,9 @@ struct ChatLoomPollOption {
     let isQuiz: Bool
     let isMultipleSelected: Bool
     let isMultipleChoice: Bool
-    let recentVoters: [PeerId]
+    let recentVoters: [EnginePeer.Id]
     let voteCountText: ChatDrawnSelectableText?
-    let media: Media?
+    let media: EngineRawMedia?
     let anyOptionHasMedia: Bool
     let hideResults: Bool
     let contentHeight: CGFloat
@@ -82,7 +81,7 @@ extension ChatLoomDrawnPoll {
         return ActionStyle(text: label, size: size)
     }
 
-    static func addAvatars(_ peers: [Peer], at origin: CGPoint, id: String, message: Message, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addAvatars(_ peers: [EngineRawPeer], at origin: CGPoint, id: String, message: EngineRawMessage, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         for index in peers.indices.prefix(avatarLimit).reversed() {
             let peer = peers[index]
             let rect = CGRect(x: origin.x + avatarSpacing * CGFloat(index), y: origin.y, width: avatarSize, height: avatarSize)
@@ -383,7 +382,7 @@ extension ChatLoomDrawnPoll {
         return ChatLoomDrawnWebpage.store(name, .transform(signal: { _ in chatMapSnapshotImage(account: account, resource: resource) }, arguments: arguments))
     }
 
-    static func addOptionMedia(_ media: Media, id: String, frame: CGRect, message: Message, account: Account, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addOptionMedia(_ media: EngineRawMedia, id: String, frame: CGRect, message: EngineRawMessage, account: Account, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let boundingSize = frame.size
         if let file = media as? TelegramMediaFile {
             if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
@@ -427,7 +426,7 @@ extension ChatLoomDrawnPoll {
         explanationCloseIcons.value("\(color.argb)|\(System.backingScale)") { themeImage(.iconBrowserCloseTab).precomposed(color) }
     }
 
-    static func addExplanation(_ explanation: Explanation, frame: CGRect, message: Message, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addExplanation(_ explanation: Explanation, frame: CGRect, message: EngineRawMessage, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let activity = explanation.activity
         guard ChatLoomDrawnChrome.valid(frame) else { return false }
         if let webpage = explanation.webpage {
@@ -516,7 +515,7 @@ extension ChatLoomDrawnPoll {
         return optionEvaluator.value("place", [.list(facts), metrics], slot: "options")?.asList
     }
 
-    private static func addOption(_ option: ChatLoomPollOption, plan: LoomRecord, rect: CGRect, message: Message, account: Account?,
+    private static func addOption(_ option: ChatLoomPollOption, plan: LoomRecord, rect: CGRect, message: EngineRawMessage, account: Account?,
                                   token: String, now: TimeInterval, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let optionKey = option.identifier.base64EncodedString()
         let anchor = "poll:option:\(optionKey)"

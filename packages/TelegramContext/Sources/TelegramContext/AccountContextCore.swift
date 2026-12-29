@@ -3,7 +3,6 @@ import Foundation
 import InAppSettings
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -50,10 +49,10 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     private let timeDifferenceCache = ServerTimeDifferenceCache()
     public var timeDifference: TimeInterval { timeDifferenceCache.value(read: { account.network.globalTime }) }
     public private(set) var isPremium = false
-    public private(set) var myPeer: Peer?
+    public private(set) var myPeer: EngineRawPeer?
     public private(set) var autologinToken: String?
     public private(set) var audioTranscriptionTrial: AudioTranscription.TrialState = .defaultValue
-    public var peerId: PeerId { account.peerId }
+    public var peerId: EnginePeer.Id { account.peerId }
 
     private let limitConfigurationValue = Atomic(value: LimitsConfiguration.defaultValue)
     private let appConfigurationValue = Atomic(value: AppConfiguration.defaultValue)
@@ -79,11 +78,11 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     public var isKeyWindow: Signal<Bool, NoError> { isKeyWindowValue.get() |> deliverOnMainQueue }
     private var keyWindowObservation: PlatformObservation?
 
-    public private(set) var recentlyPeerUsed: [PeerId] = [] {
+    public private(set) var recentlyPeerUsed: [EnginePeer.Id] = [] {
         didSet { recentPeers.set(recentlyPeerUsed) }
     }
-    private let recentPeers = ValuePromise<[PeerId]>([])
-    open var recentlyUserPeerIds: Signal<[PeerId], NoError> { recentPeers.get() }
+    private let recentPeers = ValuePromise<[EnginePeer.Id]>([])
+    open var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> { recentPeers.get() }
 
     private var peerNameColorsValue: PeerNameColors?
     public var peerNameColors: PeerNameColors {
@@ -191,7 +190,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.Limits()).start(next: { [limitConfigurationValue] limits in
             _ = limitConfigurationValue.swap(limits._asLimits())
         }))
-        let entries = account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]) |> map { $0.values[PreferencesKeys.appConfiguration] }
+        let entries = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.appConfiguration))
         subscriptions.add(LaunchAppConfiguration.observe(entries, initial: initial, walletAvailability: walletAvailability, updateConfiguration: { [appConfigurationValue] configuration in
             _ = appConfigurationValue.swap(configuration)
             changed(configuration)
@@ -217,11 +216,10 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     }
 
     private func observePreferences() {
-        let postbox = account.postbox
         #if !SHARE
         cloudThemes.observe(engine.themes.themes(accountManager: sharedContext.accountManager))
-        subscriptions.add((postbox.preferencesView(keys: [PreferencesKeys.reactionSettings]) |> deliverOnMainQueue).start(next: { [weak self] view in
-            self?.reactionSettings = view.values[PreferencesKeys.reactionSettings]?.get(ReactionSettings.self) ?? .default
+        subscriptions.add((engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.reactionSettings)) |> deliverOnMainQueue).start(next: { [weak self] entry in
+            self?.reactionSettings = entry?.get(ReactionSettings.self) ?? .default
         }))
         #endif
         subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia)).start(next: { [autoplayMediaValue] entry in
@@ -266,11 +264,11 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         #endif
     }
 
-    public func addRecentlyUsedPeer(peerId: PeerId) {
+    public func addRecentlyUsedPeer(peerId: EnginePeer.Id) {
         recentlyPeerUsed = [peerId] + recentlyPeerUsed.filter { $0 != peerId }
     }
 
-    public func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput {
+    public func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> EngineChatLocationInput {
         switch location {
         case let .peer(peerId): return .peer(peerId: peerId, threadId: nil)
         case let .thread(data):
@@ -281,11 +279,11 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         }
     }
 
-    public func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> {
+    public func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<EngineMessage.Id?, NoError> {
         guard case let .thread(data) = location else { return .single(nil) }
         if data.isForumPost {
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.ThreadInfo(peerId: data.peerId, threadId: data.threadId))
-                |> map { info in info.map { MessageId(peerId: data.peerId, namespace: Namespaces.Message.Cloud, id: $0.maxOutgoingReadId) } }
+                |> map { info in info.map { EngineMessage.Id(peerId: data.peerId, namespace: Namespaces.Message.Cloud, id: $0.maxOutgoingReadId) } }
         }
         guard data.peerId.namespace == Namespaces.Peer.CloudChannel else { return .single(nil) }
         return thread(contextHolder, data).maxReadOutgoingMessageId
@@ -303,7 +301,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         }
     }
 
-    open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+    open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {
         switch location {
         case .peer: _ = engine.messages.applyMaxReadIndexInteractively(index: messageIndex).start()
         case let .thread(data): thread(contextHolder, data).applyMaxReadIndex(messageIndex: messageIndex)

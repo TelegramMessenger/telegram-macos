@@ -130,18 +130,8 @@ extension ChatServiceContent {
                 "cryptoAmount": cryptoCurrency.map { .string(formatCurrencyAmount(crypto, currency: $0).prettyCurrencyNumberUsd) } ?? .null
             ])
             applyCurrencyGift(plan, source: .ton(amount: isIncoming ? crypto : -crypto, date: message.timestamp, transactionId: transactionId, peer: currencyGiftPeer))
-        case let .suggestedPostSuccess(amount):
-            let title = (message.peers[message.id.peerId] as? TelegramChannel)?.title ?? ""
-            if let text = ChatServicePresentation.text("suggestedPostSuccess", ["channel": .string(title), "amount": .string(amount.fullyFormatted)]) {
-                composer.append(string: text, color: grayTextColor, font: .normal(.text))
-            }
-        case let .suggestedPostRefund(info):
-            let channel = message.peers[message.id.peerId] as? TelegramChannel
-            let linked = channel?.linkedMonoforumId.flatMap { message.peers[$0] as? TelegramChannel }
-            if let text = ChatServicePresentation.text("suggestedPostRefund", [
-                "userInitiated": .bool(info.isUserInitiated), "monoforum": .bool(channel?.isMonoForum == true),
-                "canManageLinked": .bool(linked?.hasPermission(.manageDirect) == true)
-            ]) {
+        case .suggestedPostSuccess, .suggestedPostRefund:
+            if let text = ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: context.peerId) {
                 composer.append(string: text, color: grayTextColor, font: .normal(.text))
             }
         case .noPaidMessagesTokenUsed:

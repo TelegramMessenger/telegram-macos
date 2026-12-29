@@ -9,7 +9,6 @@ import LoomSignalBridge
 import LoomUI
 import PasscodeCore
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -129,7 +128,7 @@ public final class AppLock {
     func update(_ change: (inout AppLockState) -> Void) {
         var value = state
         change(&value)
-        if value.isLocked, !state.isLocked { MediaBoxPlaintextLeaseStore.shared.purgeAll() }
+        if value.isLocked, !state.isLocked { TelegramEngine.purgePlaintextMediaCopies() }
         if value.isPasscodeLocked, !state.isPasscodeLocked { DeliveredNotifications.lock() }
         host?.willChange(value)
         state = value

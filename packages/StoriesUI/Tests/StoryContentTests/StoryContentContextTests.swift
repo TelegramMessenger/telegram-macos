@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -30,6 +31,7 @@ final class StoryContentContextTests: StoryTestCase {
         transaction.setPeerStoryState(peerId: peer.id, state: StoredStoryPeerState(entry: CodableEntry(Stories.PeerState(maxReadId: maxReadId))!, maxSeenId: maxReadId))
     }
 
+    private func open(_ fill: @escaping (Transaction) -> Void) throws -> Account { try OfflineAccount.open(at: root.path, server: server, ownId: Self.ownId, fill).account }
     private func openPeople() throws -> Account {
         try open { [self] transaction in
             transaction.updatePeersInternal([own._asPeer()]) { $1 }
@@ -74,9 +76,7 @@ final class StoryContentContextTests: StoryTestCase {
 
     private func key(_ peer: EnginePeer, _ id: Int32) -> StoryKey { StoryKey(peerId: peer.id, id: id) }
 
-    private func readMark(_ account: Account, _ peer: EnginePeer) throws -> Int32? {
-        try read(account) { $0.getPeerStoryState(peerId: peer.id)?.entry.get(Stories.PeerState.self)?.maxReadId }
-    }
+    private func readMark(_ account: Account, _ peer: EnginePeer) throws -> Int32? { try first(TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.StoryState(id: peer.id)))?.maxReadId }
 
     func testStoriesOfAPersonStartAtTheFirstUnseenAndStopAtBothEnds() throws {
         let context = try viewer(source(try openPeople()), focus: anna)

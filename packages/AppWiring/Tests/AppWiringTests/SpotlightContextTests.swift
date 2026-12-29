@@ -65,7 +65,7 @@ final class SpotlightContextTests: WiringTestCase {
     }
 
     private func hide(_ peers: [TelegramUser], in account: Account) {
-        finish(HiddenChatsStorage.update(postbox: account.postbox, userId: account.peerId) { _ in HiddenChatsSettings(peerIds: peers.map(\.id)) })
+        finish(HiddenChatsStorage.update(engine: TelegramEngine(account: account), userId: account.peerId) { _ in HiddenChatsSettings(peerIds: peers.map(\.id)) })
     }
 
     private func waitForTitles(_ expected: [String], line: UInt = #line) {

@@ -3,7 +3,6 @@ import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
-import Postbox
 import TelegramContext
 import TelegramCore
 func project(_ value: Bool) -> Value { .bool(value) }
@@ -33,17 +32,17 @@ func projectMap<Key, Item>(_ items: [Key: Item], key: (Key) -> String?, value: (
     let page = entries.prefix(200), shape = LoomShape.of(sorted: page.map { $0.0 })
     return .record(LoomRecord(shape: shape, values: page.map { value($0.1) }))
 }
-public func telegramReadPeerKey(_ value: PeerId) -> String { "peer:\(value.namespace._internalGetInt32Value()):\(value.id._internalGetInt64Value())" }
-func readPeerId(_ value: PeerId) -> TelegramReadPeerID? {
+public func telegramReadPeerKey(_ value: EnginePeer.Id) -> String { "peer:\(value.namespace._internalGetInt32Value()):\(value.id._internalGetInt64Value())" }
+func readPeerId(_ value: EnginePeer.Id) -> TelegramReadPeerID? {
     TelegramReadPeerID(validatingNamespace: value.namespace._internalGetInt32Value(), id: value.id._internalGetInt64Value())
 }
-func readMessageId(_ value: MessageId) -> TelegramReadMessageID? {
+func readMessageId(_ value: EngineMessage.Id) -> TelegramReadMessageID? {
     TelegramReadMessageID(validatingPeerNamespace: value.peerId.namespace._internalGetInt32Value(),
                           peerId: value.peerId.id._internalGetInt64Value(), namespace: value.namespace, id: value.id)
 }
-func project(_ value: PeerId) -> Value { readPeerId(value).map { .string($0.string) } ?? .null }
-func project(_ value: MessageId) -> Value { readMessageId(value).map { .string($0.string) } ?? .null }
-func project(_ value: MediaId) -> Value {
+func project(_ value: EnginePeer.Id) -> Value { readPeerId(value).map { .string($0.string) } ?? .null }
+func project(_ value: EngineMessage.Id) -> Value { readMessageId(value).map { .string($0.string) } ?? .null }
+func project(_ value: EngineMedia.Id) -> Value {
     guard let id = TelegramReadMediaID(validatingNamespace: value.namespace, id: value.id) else { return .null }
     return .string(id.string)
 }
@@ -74,17 +73,17 @@ private func channelKind(_ channel: TelegramChannel) -> String {
 }
 func project(_ value: EngineRenderedPeer) -> Value { projectOptional(value.peer, project) }
 func peers(_ value: [EnginePeer]) -> Value { projectList(value, project) }
-func project(_ entry: MessageHistoryEntry) -> Value {
+func project(_ entry: EngineRawMessageHistoryEntry) -> Value {
     var page = MessagePageProjection()
     return page.value(entry)
 }
-public func project(_ message: Message) -> Value {
+public func project(_ message: EngineRawMessage) -> Value {
     var page = MessagePageProjection()
     return page.value(message, isRead: false)
 }
 func project(_ message: EngineMessage) -> Value { project(message._asMessage()) }
-func projectSearchMessages(_ messages: [Message]) -> Value { projectMessages(messages.prefix(200)) }
-func projectMessages(_ messages: ArraySlice<Message>) -> Value {
+func projectSearchMessages(_ messages: [EngineRawMessage]) -> Value { projectMessages(messages.prefix(200)) }
+func projectMessages(_ messages: ArraySlice<EngineRawMessage>) -> Value {
     var page = MessagePageProjection(), values: [Value] = []
     values.reserveCapacity(messages.count)
     for message in messages {
@@ -95,17 +94,17 @@ func projectMessages(_ messages: ArraySlice<Message>) -> Value {
 }
 
 struct MessagePageProjection {
-    private var chat: (id: PeerId, value: Value)?, firstAuthor: (peer: Peer, value: Value)?, otherAuthors: [ObjectIdentifier: (peer: Peer, value: Value)] = [:]
-    mutating func value(_ entry: MessageHistoryEntry) -> Value { value(entry.message, isRead: entry.isRead) }
-    mutating func value(_ message: Message, id: Value) -> Value { projectMessage(message, id: id, isRead: false, page: &self) }
-    mutating func value(_ message: Message, isRead: Bool) -> Value { projectMessage(message, id: project(message.id), isRead: isRead, page: &self) }
-    fileprivate mutating func chatValue(_ id: PeerId) -> Value {
+    private var chat: (id: EnginePeer.Id, value: Value)?, firstAuthor: (peer: EngineRawPeer, value: Value)?, otherAuthors: [ObjectIdentifier: (peer: EngineRawPeer, value: Value)] = [:]
+    mutating func value(_ entry: EngineRawMessageHistoryEntry) -> Value { value(entry.message, isRead: entry.isRead) }
+    mutating func value(_ message: EngineRawMessage, id: Value) -> Value { projectMessage(message, id: id, isRead: false, page: &self) }
+    mutating func value(_ message: EngineRawMessage, isRead: Bool) -> Value { projectMessage(message, id: project(message.id), isRead: isRead, page: &self) }
+    fileprivate mutating func chatValue(_ id: EnginePeer.Id) -> Value {
         if let chat, chat.id == id { return chat.value }
         let value = project(id)
         chat = (id, value)
         return value
     }
-    fileprivate mutating func authorValue(_ peer: Peer, chatId: PeerId, peerId: Value) -> Value {
+    fileprivate mutating func authorValue(_ peer: EngineRawPeer, chatId: EnginePeer.Id, peerId: Value) -> Value {
         if let firstAuthor, firstAuthor.peer === peer { return firstAuthor.value }
         let key = ObjectIdentifier(peer)
         if let cached = otherAuthors[key] { return cached.value }
@@ -117,7 +116,7 @@ struct MessagePageProjection {
         return value
     }
 }
-private func projectMessage(_ message: Message, id: Value, isRead: Bool, page: inout MessagePageProjection) -> Value {
+private func projectMessage(_ message: EngineRawMessage, id: Value, isRead: Bool, page: inout MessagePageProjection) -> Value {
     guard id != .null else { return .null }
     var editedAt: Int?, replyToMessageId: Value = .null, replyToAuthorId: Value = .null, replyCount = 0, views: Int?, forwards: Int?, reactions: [Value] = []
     var entities: [Value] = [], hasTranslation = false, hasSummary = false
@@ -152,7 +151,7 @@ private func projectMessage(_ message: Message, id: Value, isRead: Bool, page: i
         projectedMedia = projectList(media) { project($0, messageId: mediaMessageId) }
     }
     let chatId = message.id.peerId
-    let author: Peer? = message.author ?? (message.peers[chatId] as? TelegramChannel).flatMap { channel in channelKind(channel) == "channel" ? channel : nil }
+    let author: EngineRawPeer? = message.author ?? (message.peers[chatId] as? TelegramChannel).flatMap { channel in channelKind(channel) == "channel" ? channel : nil }
     let peerId = page.chatValue(chatId), authorRecord = author.map { page.authorValue($0, chatId: chatId, peerId: peerId) } ?? .null
     return TelegramReadRecords.message(id: id, peerId: peerId, author: authorRecord, text: message.text, timestamp: Int(message.timestamp),
         isIncoming: message.flags.contains(.Incoming), media: projectedMedia, isRead: isRead, isEdited: editedAt != nil,
@@ -197,18 +196,15 @@ func project(_ item: EngineChatList.Item) -> Value {
         lastMessageTimestamp: item.messages.first.map { Int($0.timestamp) }, unreadCount: Int(item.readCounters?.count ?? 0),
         isUnread: item.readCounters?.isUnread ?? false, isMuted: item.isMuted, isPinned: isPinned, isForum: isForum)
 }
-func projectChatListEntry(_ data: ChatListEntry.MessageEntryData) -> Value? {
-    guard let rawPeer = data.renderedPeer.peer else { return nil }
+func projectChatListEntry(_ rawPeer: EngineRawPeer, readCounters: EnginePeerReadCounters?, title: String?, lastMessageTimestamp: Int?,
+                          isMuted: Bool, isPinned: Bool, mentions: Int, reactions: Int, pollVotes: Int, cursor: String?) -> Value? {
     let id = project(rawPeer.id), peer = projectPeer(EnginePeer(rawPeer), id: id)
     guard peer != .null else { return nil }
-    let readCounters = data.readState.map { EnginePeerReadCounters(state: $0) }
     let isForum = (rawPeer as? TelegramChannel)?.flags.contains(.isForum) ?? false
-    return TelegramReadRecords.chat(id: id, peerId: id, peer: peer,
-        title: data.forumTopicData?.info.data.get(MessageHistoryThreadData.self)?.info.title ?? LoomTelegramReadHooks.peerDisplayTitle(rawPeer),
-        lastMessageTimestamp: data.messages.first.map { Int($0.timestamp) }, unreadCount: Int(readCounters?.count ?? 0),
-        isUnread: readCounters?.isUnread ?? false, isMuted: data.isRemovedFromTotalUnreadCount, isPinned: data.index.pinningIndex != nil, isForum: isForum,
-        unreadMentionCount: Int(data.messageCounters[.mention]?.count ?? 0), unreadReactionCount: Int(data.messageCounters[.reaction]?.count ?? 0),
-        unreadPollVoteCount: Int(data.messageCounters[.pollVote]?.count ?? 0), cursor: makeChatCursor(data)?.string)
+    return TelegramReadRecords.chat(id: id, peerId: id, peer: peer, title: title ?? LoomTelegramReadHooks.peerDisplayTitle(rawPeer),
+        lastMessageTimestamp: lastMessageTimestamp, unreadCount: Int(readCounters?.count ?? 0), isUnread: readCounters?.isUnread ?? false,
+        isMuted: isMuted, isPinned: isPinned, isForum: isForum, unreadMentionCount: mentions, unreadReactionCount: reactions,
+        unreadPollVoteCount: pollVotes, cursor: cursor)
 }
 func project(_ folder: ChatListFilter) -> Value {
     switch folder {
@@ -286,15 +282,15 @@ func projectPresence(_ presence: EnginePeer.Presence, timeDifference: TimeInterv
     case .lastMonth: return reading.isHidden ? PresenceVariants.lastMonth.hidden : PresenceVariants.lastMonth.visible
     }
 }
-func projectRawPresence(_ raw: PeerPresence) -> Value {
+func projectRawPresence(_ raw: EngineRawPeerPresence) -> Value {
     projectRawPresence(raw, timeDifference: PresenceClock.timeDifference, relativeTo: Int32(clamping: Int64(Date().timeIntervalSince1970)))
 }
-func projectRawPresence(_ raw: PeerPresence, timeDifference: TimeInterval, relativeTo now: Int32) -> Value {
+func projectRawPresence(_ raw: EngineRawPeerPresence, timeDifference: TimeInterval, relativeTo now: Int32) -> Value {
     guard let presence = raw as? TelegramUserPresence else { return TelegramReadRecords.presence(status: "unknown", isOnline: false) }
     return projectPresence(EnginePeer.Presence(presence), timeDifference: timeDifference, relativeTo: now)
 }
 private let contactShape = LoomShape.builder(["peer", "presence"])
-private func projectContacts<Peers: Collection>(_ peers: Peers, presences: [PeerId: EnginePeer.Presence]?) -> Value where Peers.Element == EnginePeer {
+private func projectContacts<Peers: Collection>(_ peers: Peers, presences: [EnginePeer.Id: EnginePeer.Presence]?) -> Value where Peers.Element == EnginePeer {
     var items: [Value] = []
     items.reserveCapacity(peers.count)
     for peer in peers {
@@ -359,7 +355,7 @@ func projectContactPage(_ list: EngineContactList, offset: Int, count: Int, with
     let hasMore = end < peers.count, nextCursor = hasMore ? TelegramReadOffsetCursor.token(end) : nil
     return TelegramReadRecords.page(items: items, hasEarlier: hasMore, hasLater: start > 0, nextCursor: nextCursor)
 }
-func projectPeerInfo(_ view: PeerView) -> Value {
+func projectPeerInfo(_ view: EngineRawPeerView) -> Value {
     guard let rawPeer = view.peers[view.peerId] else { return .null }
     let enginePeer = EnginePeer(rawPeer), peerValue = project(enginePeer)
     guard peerValue != .null else { return .null }
@@ -429,7 +425,7 @@ func projectChannelMember(_ item: RenderedChannelParticipant) -> Value? {
     let presence = item.presences[item.peer.id].map(projectRawPresence) ?? .null
     return TelegramReadRecords.member(peer: peer, role: role, rank: item.participant.rank, joinedAt: joinedAt, presence: presence)
 }
-func projectStoryStats(_ stats: PeerStoryStats) -> Value {
+func projectStoryStats(_ stats: EnginePeerStoryStats) -> Value {
     ["totalCount": project(stats.totalCount), "unseenCount": project(stats.unseenCount),
         "hasUnseenCloseFriends": .bool(stats.hasUnseenCloseFriends), "hasLiveItems": .bool(stats.hasLiveItems)]
 }
@@ -494,7 +490,7 @@ func projectProfileGift(_ item: ProfileGiftsContext.State.StarGift) -> Value {
         isSavedToProfile: item.savedToProfile, isPinned: item.pinnedToTop, number: item.number.map(Int.init),
         canUpgrade: item.canUpgrade, convertStars: item.convertStars.map(Int.init))
 }
-func projectTranslationAvailability(config: AppConfiguration, peerView: PeerView?) -> Value {
+func projectTranslationAvailability(config: AppConfiguration, peerView: EngineRawPeerView?) -> Value {
     var manualEnabled = true, autoEnabled = true, summaryEnabled = false
     if let data = config.data {
         if let value = data["translations_manual_enabled"] as? String { manualEnabled = value == "enabled" }
@@ -597,26 +593,26 @@ private func project(_ value: TelegramMediaImage, image: String?) -> Value {
                                      image: image, representations: projectRepresentations(value.representations))
 }
 func project(_ value: EngineMedia) -> Value { project(value._asMedia()) }
-func project(_ value: any Media) -> Value { project(value, messageId: nil) }
-private func project(_ value: any Media, messageId: MessageId?) -> Value {
+func project(_ value: any EngineRawMedia) -> Value { project(value, messageId: nil) }
+private func project(_ value: any EngineRawMedia, messageId: EngineMessage.Id?) -> Value {
     let imageKey = messageId.map { "\($0.peerId.toInt64())_\($0.namespace)_\($0.id)" }
     if let item = value as? TelegramMediaImage { return project(item, image: messageId.flatMap { project($0).asString }.map { "photo:" + $0 }) }
     if let item = value as? TelegramMediaFile { return project(item, image: imageKey.map { "file:" + $0 } ?? (item.isCustomEmoji ? "emoji:\(item.fileId.id)" : nil)) }
     return .null
 }
-private func messageImageChat(_ record: LoomRecord) -> PeerId? {
+private func messageImageChat(_ record: LoomRecord) -> EnginePeer.Id? {
     guard case let .string(name)? = record["image"] else { return nil }
     if name.hasPrefix("photo:") { return TelegramReadMessageID(String(name.dropFirst(6))).map { peerID($0.peer) } }
-    return name.hasPrefix("file:") ? Int64(name.dropFirst(5).prefix { $0 != "_" }).map { PeerId($0) } : nil
+    return name.hasPrefix("file:") ? Int64(name.dropFirst(5).prefix { $0 != "_" }).map { EnginePeer.Id($0) } : nil
 }
-func messageImageChats(_ value: Value) -> Set<PeerId> {
+func messageImageChats(_ value: Value) -> Set<EnginePeer.Id> {
     switch value {
     case let .list(items): return items.reduce(into: []) { $0.formUnion(messageImageChats($1)) }
     case let .record(record): return record.values.reduce(into: messageImageChat(record).map { [$0] } ?? []) { $0.formUnion(messageImageChats($1)) }
     default: return []
     }
 }
-func hidingMessageImages(_ value: Value, of chats: Set<PeerId>) -> Value {
+func hidingMessageImages(_ value: Value, of chats: Set<EnginePeer.Id>) -> Value {
     switch value {
     case let .list(items): return .list(items.map { hidingMessageImages($0, of: chats) })
     case var .record(record):
@@ -630,7 +626,7 @@ func project(_ value: StickerPackCollectionInfo.Accessor) -> Value {
     TelegramReadRecords.pack(id: "pack:\(value.id.namespace):\(value.id.id)", title: value.title, name: value.shortName, count: Int(value.count))
 }
 func project(_ value: StickerPackItem) -> Value { .record(["id": project(value.index.id), "file": project(value.file)]) }
-func project(_ value: any ItemCollectionItem) -> Value { projectOptional(value as? StickerPackItem, project) }
+func project(_ value: any EngineRawItemCollectionItem) -> Value { projectOptional(value as? StickerPackItem, project) }
 func project(_ value: FoundStickerItem) -> Value { .record(["file": project(value.file), "emoji": projectList(value.stringRepresentations, project)]) }
 func project(_ value: FoundStickerSets) -> Value {
     .record(["packs": projectList(value.infos) { info in
@@ -703,7 +699,7 @@ func project(_ value: TelegramWallpaper) -> Value {
     case let .emoticon(text): return .record(["kind": "emoji", "emoji": project(text)])
     }
 }
-func projectPeerMap<Item>(_ items: [PeerId: Item], value: (Item) -> Value) -> Value { projectMap(items, key: { project($0).asString }, value: value) }
+func projectPeerMap<Item>(_ items: [EnginePeer.Id: Item], value: (Item) -> Value) -> Value { projectMap(items, key: { project($0).asString }, value: value) }
 func project(_ value: MessageReadStats) -> Value {
     .record(["reactionCount": project(value.reactionCount), "peers": peers(value.peers), "readTimestamps": projectPeerMap(value.readTimestamps, value: project)])
 }
