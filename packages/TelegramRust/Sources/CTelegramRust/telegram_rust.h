@@ -671,6 +671,18 @@ typedef struct { double x, v; } TelegramMorphSpringState;
 
 TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
 
+typedef struct { double duration, start, end, cover; } TelegramAvatarTrim;
+typedef struct { int64_t start, end, thumbnail; double key_frame; } TelegramAvatarRange;
+typedef struct { double width, height, m11, m12, m21, m22, tx, ty; } TelegramAvatarGeometry;
+typedef struct { TelegramAvatarGeometry video; double x, y, width, height, view_width, view_height; } TelegramAvatarCrop;
+typedef struct { int64_t start, end, fps; } TelegramAvatarFrames;
+typedef struct { int64_t source, ticks, timescale; double progress; } TelegramAvatarFrame;
+
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_range);
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_geometry);
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_crop);
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_frame);
+
 typedef struct {
     uint32_t a;
     uint32_t b;

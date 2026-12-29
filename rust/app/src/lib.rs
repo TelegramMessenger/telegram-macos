@@ -437,5 +437,6 @@ mod studio_snapshot;
 mod speech_routing;
 mod poll_rules;
 mod proxy_rules;
+mod avatar_video;
 mod drop_target;
 mod link_parts;
