@@ -11,7 +11,7 @@ import CallVideoLayer
 import AppAnalytics
 import OnDeviceSpeech
 import InputDataUI
-import PlatformServices
+import LoomCore; import PlatformServices
 
 func callScreen(_ result: PCallResult, source: WindowSource? = nil) {
     switch result {
