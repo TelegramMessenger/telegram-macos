@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 import PlatformServices
 import XCTest
 @testable import QrStudioUI
