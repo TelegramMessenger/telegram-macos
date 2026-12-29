@@ -71,7 +71,7 @@ func cardLabels(f) {
 
 func sharingLabels(f) = [
     "buttons": [button("reject", l10n("Chat.Service.Offer.Reject")), button("accept", l10n("Chat.Service.Offer.Accept"))],
-    "buttonWidth": 95, "ink": f.blur ? "white" : "underSelectedColor", "height": 34
+    "buttonWidth": 95, "ink": f.blur ? "white" : "underSelectedColor", "picture": 0, "height": 34
 ]
 
 on labels(f) {
