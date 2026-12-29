@@ -237,16 +237,16 @@ on paste(id, text) {
     let available = taskLimit() - count(tasks) + 1
     var pasted = []
     if available > 0 && idx >= 0 && idx == count(tasks) - 1 && tasks[idx].enabled && tasks[idx].text == "" {
-        pasted = pasteTasks(text, available + 1, data.taskTextLimit)
+        pasted = pasteTasks(text, available + 1, data.taskTextLimit + 1)
     }
     if count(pasted) > 0 {
-        let lines = slice(pasted, 0, available)
+        let lines = map(slice(pasted, 0, available), line => substring(line, 0, data.taskTextLimit))
         tasks[idx].text = lines[0]
         tasks[idx].entities = []
         tasks = tasks + map(slice(lines, 1, count(lines)), (line, i) => ["id": "task." + str(nextTaskId + i), "text": line, "entities": [], "enabled": true, "taskId": nil])
         nextTaskId += count(lines) - 1
         button.enabled = canSave()
-        if count(pasted) > available { ui.toast(taskLimitMessage()) }
+        if count(pasted) > available || any(pasted, line => count(line) > data.taskTextLimit) { ui.toast(taskLimitMessage()) }
     } else {
         ui.pass()
     }
