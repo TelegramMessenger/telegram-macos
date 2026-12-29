@@ -32,6 +32,7 @@ state admins = nil from peers.get(info.admin.id == "" ? [] : [info.admin.id])
 state edits = nil
 state expanded = []
 state joinRequests = nil
+state joinRequestsSaved = nil
 state updating = false
 state pending = nil
 state loaded = false
@@ -91,7 +92,7 @@ func canTransfer() {
         ? info.creator && !info.admin.bot && !info.admin.me && all(info.mask, r => contains(current, r))
         : info.creator && !info.admin.bot && !info.admin.me && !info.admin.deleted && all(minus(info.mask, ["anonymous"]), r => contains(current, r))
 }
-func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known(), "loading": busy == "save"]
+func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known() && busy != "approval", "loading": busy == "save"]
 
 component RightRow(id, title, count, on, enabled, sub) {
     PermissionSettingRow {
@@ -145,7 +146,7 @@ component Rights(list, current, enabled, all, guardRow) {
             }
         }
         if guardRow {
-            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests", controlled: true)
+            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests", controlled: true, pending: busy == "approval")
         }
     }
 }
@@ -191,20 +192,36 @@ on expand(id) {
 on disabled(id) { ui.toast(l10n("Channel.Admin.CantEdit")) }
 
 on toggle(id) {
-    if id == "joinRequests" {
+    if id == "joinRequests" && busy == "" && !updating {
         if joinRequestsOn() {
-            joinRequests = false
-            channelAdmin.joinRequests(peerId, adminId, "", false)
+            setApproval(false)
         } else {
             ui.confirm("approveMembers", l10n("Channel.Admin.ApproveMembersHeader"), l10n("Channel.Admin.ApproveMembersInfo", info.admin.title), l10n("Channel.Admin.ApproveMembersEnable"))
         }
     }
 }
 
-on approveMembers() {
-    joinRequests = true
-    channelAdmin.joinRequests(peerId, adminId, "", true)
+func setApproval(on) {
+    if busy != "" || updating { return }
+    busy = "approval"
+    button = primaryButton()
+    joinRequests = on
+    channelAdmin.joinRequests(peerId, adminId, on ? "approvalOn" : "approvalOff", on)
 }
+
+on approveMembers() { setApproval(true) }
+
+func approvalAnswered(e, on) {
+    if busy != "approval" || joinRequests != on { return }
+    busy = ""
+    button = primaryButton()
+    if e == "" { joinRequestsSaved = on } else {
+        joinRequests = joinRequestsSaved
+        ui.info(l10n("UnknownError"))
+    }
+}
+on approvalOn(e) { approvalAnswered(e, true) }
+on approvalOff(e) { approvalAnswered(e, false) }
 
 on open(id) {
     if id == "dismiss" && canDismiss() && !updating && busy == "" {
@@ -222,7 +239,7 @@ on open(id) {
 on dismissed(e) {
     if e == "" { ui.done() } else {
         updating = false
-        if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
+        ui.info(e == "failed" ? l10n("UnknownError") : adminRightsError(e, isGroup()))
     }
 }
 
@@ -331,9 +348,9 @@ on saved(e) {
         busy = ""
         button = primaryButton()
         if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
-        else if e == "convert.generic" { ui.info(l10n("UnknownError")) }
+        else if e == "convert.generic" || e == "failed" { ui.info(l10n("UnknownError")) }
         else if e == "notMember" { ui.info(l10n("MemberTagActions.NotMember", info.admin.title, info.title)) }
-        else if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
+        else { ui.info(adminRightsError(e, isGroup())) }
     }
 }
 

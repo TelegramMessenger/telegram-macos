@@ -145,7 +145,7 @@ func emojiStep(acc, piece, index, last, style, gift, chevron) {
     return index < last ? ["parts": next.parts + [mediaPart(style, gift)], "chevron": next.chevron] : next
 }
 
-func runStyle(run, color) = run.link == nil ? ["color": color]
+func runStyle(run, color) = run.link == nil ? (run.weight == nil ? ["color": color] : ["color": color, "weight": run.weight])
     : ["color": color, "weight": "medium", "link": run.link == "" ? "about" : run.link]
 
 func runStep(acc, run, color, gift, chevron) {
@@ -156,7 +156,7 @@ func runStep(acc, run, color, gift, chevron) {
 }
 
 func auctionSpans(text, color, gift, chevron) =
-    reduce(markdown.links(text), ["parts": [], "chevron": false], (acc, run) => runStep(acc, run, color, gift, chevron)).parts
+    reduce(markdown.spans(text, ["bold": ["weight": "medium"]]), ["parts": [], "chevron": false], (acc, run) => runStep(acc, run, color, gift, chevron)).parts
 
 func backdropColors(values, filter) = values == nil ? nil : map(values, value => colors.filteredHex(value, filter))
 func roundDuration(seconds) =

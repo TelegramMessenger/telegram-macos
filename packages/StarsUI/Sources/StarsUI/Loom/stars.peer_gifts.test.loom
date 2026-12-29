@@ -5,11 +5,14 @@ test "a sender avatar on a profile card gives way to the pinned marker" {
     expect(displayGift([...data.item, "sender": nil], false, false).avatar == "")
 }
 
-test "profile gift ribbons group serial numbers in thousands" {
-    expect(call("groupedGiftNumber", [731]) == "731")
-    expect(call("groupedGiftNumber", [4731]) == "4 731")
-    expect(call("groupedGiftNumber", [178579]) == "178 579")
-    expect(call("groupedGiftNumber", [1012003]) == "1 012 003")
+test "gift ribbons and prices write numbers as the region does" {
+    set(data: ["item": ["asset": "gift", "title": "Pepe", "profile": true, "auction": false, "payment": false, "market": false, "bare": false, "transfer": false, "decimal": ".", "palette": ["dark": false, "accent": "#3390ecff", "background": "#ffffffff", "text": "#000000ff", "gold": "#d2720bff", "star": "#ffbe27ff", "starFill": "#ffc83d33", "starTint": [1, 0.78, 0.24, 0.2], "purple": ["#747bf6ff", "#e367d8ff"], "green": ["#4bb121ff", "#53d654ff"], "orange": ["#ea8b01ff", "#fab625ff"], "blue": ["#34a4fcff", "#6fd3ffff"], "red": ["#ed1c26ff", "#ff5c55ff"]]]])
+    expect(directoryGiftTile([...data.item, "number": 178579]).ribbon.text == "#" + formatNumber(178579))
+    expect(directoryGiftTile([...data.item, "number": 4731]).ribbon.text == "#" + formatNumber(4731))
+    expect(directoryGiftTile([...data.item, "number": 1012003]).ribbon.text == "#" + formatNumber(1012003))
+    expect(directoryGiftTile([...data.item, "number": 731]).ribbon.text == "#731")
+    expect(directoryGiftTile([...data.item, "total": 4731]).ribbon.text == l10n("Star.Transaction.Availability.Of", 1, formatNumber(4731)))
+    expect(contains(displayGift([...data.item, "profile": false, "stars": 25000], true, false).price.spans[1].text, formatNumber(25000)))
 }
 
 test "a filter that matches no gift says so and can be cleared" {

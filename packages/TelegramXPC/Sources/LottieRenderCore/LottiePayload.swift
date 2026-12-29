@@ -1,11 +1,19 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 package enum LottieOperation: UInt32, CaseIterable {
     case open = 1, render = 3, close = 4, draw = 5, drawOnto = 6, warmUp = 7
     #if DEBUG
     case bootstrapStatus = 8
     #endif
+
+    func validatesOpen(_ request: Data) -> Bool {
+        guard request.count >= 8, request.count <= 8 + LottieRenderLimits.maximumOptionsSize + LottieRenderLimits.maximumJSONSize else { return false }
+        let count = request.prefix(4).reduce(0) { $0 << 8 | Int($1) }, header = Array(request.dropFirst(4 + count).prefix(4))
+        var unused: UInt8 = 0
+        return telegram_lottie_open_validate(UInt64(request.count) << 32 | UInt64(count), header, header.count, &unused, 0) == TELEGRAM_RUST_DONE
+    }
 }
 
 public struct LottieColorValue: Hashable {
@@ -122,7 +130,6 @@ package enum LottiePayload: Equatable {
         #endif
         }
     }
-
     package func acceptsReply(_ body: Data) -> Bool {
         switch self {
         case .open: return LottieOpenReply(body) != nil

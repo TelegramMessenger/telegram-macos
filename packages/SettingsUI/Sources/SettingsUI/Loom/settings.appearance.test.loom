@@ -53,6 +53,20 @@ test "a classic theme with no saved themes or dock icons keeps the built-in orde
     expectCall("themes.fontSize", args: [13])
 }
 
+test "a long theme name widens only its own place in the strip" {
+    scenario("russian")
+    expect(element("theme.nightAccent").text == "Ночная цветная" && element("theme.nightAccent").frame.width > 100)
+    expect(element("nightAccent").frame.width == 80 && element("theme.day").frame.width == 90)
+    expect(abs(element("nightAccent").frame.x + 35 - element("theme.nightAccent").frame.x - element("theme.nightAccent").frame.width / 2) <= 0.5)
+    expect(element("theme.system").frame.x == element("theme.nightAccent").frame.x + element("theme.nightAccent").frame.width)
+    expect(element("theme.nightAccent").frame.height == 74 && element("theme_list").frame.height == 98)
+}
+
+test "a typed theme name of any length stops at 130 points" {
+    scenario("single")
+    expect(element("theme.c7").frame.width > 110 && element("theme.c7").frame.width <= 130 && element("theme.c7").frame.height == 74)
+}
+
 test "name color opens the account color editor directly" {
     handle("open", args: ["name_color"])
     expectCall("ui.open", args: ["settings.selectcolor", [:], "push"], count: 1)

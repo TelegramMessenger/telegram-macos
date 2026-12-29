@@ -118,7 +118,7 @@ on menu(id) {
 on toneMenu(value) {
     let target = menuId
     menuId = ""
-    if value == "remove" && busy == "" && any(settings.cloud, file => file.id == target) {
+    if value == "remove" && busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(settings.cloud, file => file.id == target) {
         busy = target
         try {
             await notifications.removeTone(target)

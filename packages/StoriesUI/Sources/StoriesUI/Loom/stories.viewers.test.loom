@@ -5,6 +5,11 @@ test "the first searchable viewer count reserves space for the field" {
     expect(showSearch() && bodyHeight() == 410)
 }
 
+test "the title counts the views with the separator of the region" {
+    set(story: [...story, "channel": false, "audience": 1, "views": ["seen": 12345]], isPremium: true)
+    expect(titleText() == formatNumber(12345) + " views")
+}
+
 test "a viewer search waits for the server before it says nothing was found" {
     scenario("search")
     set(query: "harbour", page: ["rows": [], "loaded": 0, "total": 0, "pending": true])
@@ -32,7 +37,7 @@ test "a Premium change updates the expired viewer list" {
 test "a view from the story's day reads today at its time, an older one its full date" {
     set(story: [...story, "timestamp": 1765800000])
     expect(viewDate(1765800000) == "today at " + formatDate(1765800000, "time"))
-    expect(viewDate(1765540800) == formatDate(1765540800, "mediumDateTime"))
+    expect(viewDate(1765540800) == "Dec " + str(dateParts(1765540800).day) + ", 2025 at " + formatDate(1765540800, "jms"))
 }
 
 test "a viewer menu action stays on the active list" {

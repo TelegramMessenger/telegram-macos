@@ -480,7 +480,7 @@ class EngineTests(FolderTests):
         self.put("out/.build/debug/a.o", b"built")
         self.put("out/native/target/release/a.a", b"built")
         self.stage(*self.NAMES)
-        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "tree/Package.swift", "notes.txt"})
+        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "cache/stage.lock", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
 
@@ -615,6 +615,103 @@ class EngineTests(FolderTests):
         self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
         self.stage(*self.NAMES)
         self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
+
+    def stage_process(self, role):
+        script = """
+import sys, time
+from pathlib import Path
+from unittest.mock import patch
+from contextlib import ExitStack
+sys.path.insert(0, sys.argv[1])
+import stage
+root, role = Path(sys.argv[2]), sys.argv[3]
+output = root / "out"
+
+def build(base, cache, *, jobs=None):
+    for part in stage.PARTS:
+        (base / part).mkdir()
+    source = base / "Sources/Version.swift"
+    source.write_bytes(f"let version = {role}\\n".encode("utf-8"))
+
+mirror = stage.files.mirror
+def interleave(source, target, kept=()):
+    if role == "1" and target == output / "Sources":
+        (root / "paused").touch()
+        deadline = time.monotonic() + 15
+        while not (root / "resume").exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("test did not resume staging")
+            time.sleep(0.01)
+    mirror(source, target, kept)
+with ExitStack() as stack:
+    stack.enter_context(patch.object(stage, "REPO", root))
+    stack.enter_context(patch.object(stage, "PATCH", root / "engine.patch"))
+    stack.enter_context(patch.object(stage, "check_tools"))
+    stack.enter_context(patch.object(stage, "build_engine", build))
+    stack.enter_context(patch.object(stage.files, "mirror", interleave))
+    stack.enter_context(patch.object(sys, "argv", [stage.__file__, *(["--save"] if role == "save" else []), str(output)]))
+    stage.main()
+"""
+        return subprocess.Popen([sys.executable, "-B", "-c", script, str(stage.HERE), str(self.root), role],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def finish_stage(self, process):
+        try:
+            stdout, stderr = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+        return process.returncode, stdout, stderr
+
+    def paused_stage(self):
+        self.put("engine.patch")
+        self.assertEqual(self.finish_stage(self.stage_process("0"))[0], 0)
+        first = self.stage_process("1")
+        def cleanup():
+            if first.poll() is None:
+                first.kill()
+                first.communicate()
+        self.addCleanup(cleanup)
+        deadline = time.monotonic() + 10
+        while not (self.root / "paused").exists():
+            if first.poll() is not None or time.monotonic() >= deadline:
+                self.fail("first staging process never reached its mirror")
+            time.sleep(0.01)
+        return first
+
+    def test_concurrent_staging_and_saving_are_refused(self):
+        first = self.paused_stage()
+        marker = self.root / "out/cache/unfinished"
+        self.assertTrue(marker.exists())
+        for role in ("2", "save"):
+            status, _, error = self.finish_stage(self.stage_process(role))
+            self.assertNotEqual(status, 0)
+            self.assertIn("another stage.py process", error)
+            self.assertTrue(marker.exists())
+            self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+        (self.root / "resume").touch()
+        self.assertEqual(self.finish_stage(first)[0], 0)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.finish_stage(self.stage_process("2"))[0], 0)
+        for parent in ("out", "out/cache/base"):
+            self.assertEqual((self.root / parent / "Sources/Version.swift").read_text(), "let version = 2\n")
+        self.assertEqual(self.finish_stage(self.stage_process("save"))[0], 0)
+        self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+
+    def test_killed_stage_releases_lock_but_keeps_marker(self):
+        first = self.paused_stage()
+        first.kill()
+        self.finish_stage(first)
+        marker = self.root / "out/cache/unfinished"
+        self.assertTrue(marker.exists())
+        status, _, error = self.finish_stage(self.stage_process("save"))
+        self.assertNotEqual(status, 0)
+        self.assertIn("stopped before its end", error)
+        self.assertEqual(self.finish_stage(self.stage_process("2"))[0], 0)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.finish_stage(self.stage_process("save"))[0], 0)
+        self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
 
     def test_manifest_has_every_engine_module_the_packages_take(self):
         shims = {shim.name for shim in (stage.HERE / "Shims").iterdir() if shim.is_dir()}

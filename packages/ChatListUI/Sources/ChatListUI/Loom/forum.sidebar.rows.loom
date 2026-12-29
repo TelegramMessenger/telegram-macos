@@ -7,6 +7,7 @@ import ui
 import rowFields from "./chatlist.row-fields.loom"
 import marks from "./chatlist.row-marks.loom"
 import rowMenus from "./chatlist.row-menu.loom"
+import markdown from "telegram:markdown"
 
 state rows = []
 state scale = 2 from theme.scale()
@@ -25,8 +26,8 @@ func sidebarRows() = !saved || profileMediaList != 1 || mediaRows == nil ? entri
 
 func mediaLabel(id, total) = id == 3 || id == 2 || id == 9
     ? l10nPlural("PeerInfo.MediaList." + (id == 3 ? "Audio" : id == 2 ? "Links" : "Polls"), total)
-    : l10n(id == 10 ? "Stars.Transfer.Photos_other" : id == 11 ? "Stars.Transfer.Videos_other" :
-        id == 1 ? "SharedMedia.FileCount_other" : id == 4 ? "SharedMedia.VoiceCount_other" : "SharedMedia.GifCount_other", total)
+    : markdown.plain(l10n(id == 10 ? "Stars.Transfer.Photos_other" : id == 11 ? "Stars.Transfer.Videos_other" :
+        id == 1 ? "SharedMedia.FileCount_other" : id == 4 ? "SharedMedia.VoiceCount_other" : "SharedMedia.GifCount_other", total))
 
 component SavedMediaDirectory(height) {
     VStack(spacing: 0) {

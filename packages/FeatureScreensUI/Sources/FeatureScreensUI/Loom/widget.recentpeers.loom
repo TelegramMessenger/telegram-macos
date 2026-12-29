@@ -7,6 +7,7 @@ import navigate
 import peers
 import people from "telegram:people"
 import keyNames from "telegram:names"
+import "./widget.shared.loom"
 
 state favorite = nil from peers.top(8)
 state recent = nil from peers.opened(8)
@@ -25,9 +26,9 @@ on change(name) {
 }
 
 func tabs(hasFavorite, hasRecent) {
-    return (hasFavorite ? [["id": "favorite", "title": "Widget.Recent.Popular"]] : [])
-        + (hasRecent ? [["id": "recent", "title": "Widget.Recent.Recent"]] : [])
-        + (hasFavorite && hasRecent ? [["id": "both", "title": "Widget.Recent.Mixed"]] : [])
+    return (hasFavorite ? [["id": "favorite", "title": l10n("Widget.Recent.Popular"), "image": "favorite"]] : [])
+        + (hasRecent ? [["id": "recent", "title": l10n("Widget.Recent.Recent"), "image": "recent"]] : [])
+        + (hasFavorite && hasRecent ? [["id": "both", "title": l10n("Widget.Recent.Mixed"), "image": "both"]] : [])
 }
 
 func mixed(recent, favorite) {
@@ -45,15 +46,15 @@ func compactTitle(peer) {
 component SectionButton(tab, selected, choices) {
     WidgetPill(selected: selected, monochrome: theme.monochrome == true, bubbled: theme.bubbles == true, smooth: true) {
         HStack(alignment: .center, spacing: 4) {
-            Picture(name: "icon.widgetPeers." + tab.id + (selected ? ".active" : "")).frame(width: 20, height: 20)
-            Label(text: l10n(tab.title), role: .noteMedium, tone: selected ? "accent" : "primary").lineLimit(1)
+            if tab.image != "" { Picture(name: "icon.widgetPeers." + tab.image + (selected ? ".active" : "")).frame(width: 20, height: 20) }
+            Label(text: tab.title, role: .noteMedium, tone: selected ? "accent" : "primary").lineLimit(1)
         }
         .pixelCenter("round")
         .frame(width: "infinity", height: 30)
     }
     .frame(width: "infinity", height: 30)
     .id(tab.id)
-    .accessibility(l10n(tab.title), role: choices ? "radioButton" : "button", value: choices ? selected : nil)
+    .accessibility(tab.title, role: choices ? "radioButton" : "button", value: choices ? selected : nil)
     .pressScale(1.03)
     .onTap { section = tab.id }
 }
@@ -81,11 +82,9 @@ ZStack(alignment: .topLeading) {
         Label(text: l10n("Widget.Recent.Title"), role: .textMedium)
     }.pixelCenter("round").padding(leading: 15, top: 18, trailing: 15).frame(width: 320)
     if !isEmpty(available) {
-        Grid(columns: count(available), spacing: 10) {
-            for tab in available key tab.id {
-                SectionButton(tab, section == tab.id, count(available) > 1)
-            }
-        }.padding(leading: 15, top: 53, trailing: 15).frame(width: 320)
+        WidgetChoices(choices: available) {
+            slot choice(tab) { SectionButton(tab, section == tab.id, count(available) > 1) }
+        }
         Grid(columns: 4, spacing: 0) {
             for peer in shown key peer.id {
                 PeerTile(peer)

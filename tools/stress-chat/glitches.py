@@ -193,10 +193,9 @@ class Detector:
             if abs(movement - travel) > 6 and not bubble_follows(a, b, n, movement, travel):
                 nearest = min(b.rows.values(), key=lambda row: abs(row.y - anchor))
                 flag("avatar drift" if key.startswith("photo:") else "date drift", b.rows.get(n, nearest))
-        if evidence_only:
-            return
         self.empty.intersection_update(b.tiles)
-        old_items, items, next_items = (f.rows | f.tiles for f in (a, b, c))
+        old_items, items = a.rows | a.tiles, b.rows | b.tiles
+        next_items = {} if evidence_only else c.rows | c.tiles
         pairs = common + sorted(a.tiles.keys() & b.tiles.keys())
         self.motion = {n: state for n, state in self.motion.items() if n in pairs}
         for n in pairs:

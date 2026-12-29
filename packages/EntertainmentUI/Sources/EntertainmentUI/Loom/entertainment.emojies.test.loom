@@ -901,3 +901,16 @@ test "a replayed session keeps its pack, ignores a stale search and sends the em
     expectCall("scroll.to", args: ["set_42", "top", false])
     expectCall("emojiPanel.insertCustomEmoji", count: 1)
 }
+
+test "the left and right keys mark the emoji on that side, also in a right-to-left interface" {
+    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄"]]]])
+    key("down")
+    key("right")
+    expect(cursor.item.emoji == "😃")
+    expect(element("u.s1_0_😀").frame.x < element("u.s1_1_😃").frame.x)
+    key("left")
+    expect(cursor.item.emoji == "😀")
+    expect(keyStep("right", false) == 1 && keyStep("left", false) == -1)
+    expect(keyStep("left", true) == 1 && keyStep("right", true) == -1)
+    expect(keyStep("down", false) == 0 && keyStep("down", true) == 0)
+}

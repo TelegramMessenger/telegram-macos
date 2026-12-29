@@ -32,7 +32,8 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        media.write(write, call, backend)
+        if case .removeFallbackPhoto = write.fields { backend.complete(call, backend.engine.accountData.removeFallbackPhoto(reference: nil)); return true }
+        return media.write(write, call, backend)
     }
 
     private final class Store {

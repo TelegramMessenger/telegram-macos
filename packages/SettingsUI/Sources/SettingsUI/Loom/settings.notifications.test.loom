@@ -102,3 +102,9 @@ test "the device tone resolves its exact cloud file and forgets removed files" {
     set(prefs: ["tone": "cloud.7", "file": ["fileName": "Legacy.mp3"]])
     expect(deviceToneTitle() == "Legacy")
 }
+
+test "One exception is counted in the words the language already has" {
+    scenario("german")
+    expect(categoryDetail("privateChats", 1, "Ein") == "Ein, 1 Ausnahme")
+    expect(categoryDetail("privateChats", 2, "Ein") == "Ein, 2 Ausnahmen")
+}

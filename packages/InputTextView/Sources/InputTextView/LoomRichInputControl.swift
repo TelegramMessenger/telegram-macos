@@ -54,9 +54,7 @@ private final class LoomRichInputCounter {
         view.setFrameOrigin(frame.origin)
     }
 
-    private var frame: CGRect {
-        CGRect(origin: origin, size: size).insetBy(dx: -ink.width, dy: -ink.height)
-    }
+    private var frame: CGRect { CGRect(origin: origin, size: size).insetBy(dx: -ink.width, dy: -ink.height) }
 }
 
 public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, LoomFocusProvider {
@@ -88,6 +86,11 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         }
         surface.onFrameSizeChange = { [weak self] _, _ in self?.layoutSubviews() }
         surface.onWindowChange = { [weak self] _ in self?.attachContext() }
+        surface.onHostPrimaryPointer = { [weak self] event, point in
+            guard event.eventKind == .primaryDown, let self else { return false }
+            let frame = textView.scrollView.frame
+            return point.y >= frame.maxY && (surfaceEmoji == nil || point.x < frame.maxX) && textView.focus()
+        }
         surface.onEmit = { [weak self, weak surface] name, arguments in
             guard name == "rich-input-emoji", let surface else { return }
             self?.showEmojiPicker(in: surface, delay: arguments.first?.asFiniteDouble ?? 0)
@@ -360,10 +363,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     }
 
     private func updateEmoji(_ enabled: Bool, paletteChanged: Bool, tint: PlatformColor) {
-        guard enabled else {
-            surfaceEmoji = nil
-            return
-        }
+        guard enabled else { return surfaceEmoji = nil }
         if surfaceEmoji == nil || paletteChanged {
             let image = themeImage(.iconCustomEmojiSmall).precomposed(tint.cgColor)
             surfaceEmoji = (image, image.backingSize)

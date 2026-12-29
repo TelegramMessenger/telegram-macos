@@ -134,15 +134,16 @@ final class InstantPageTableSpanTests: XCTestCase {
         }
     }
 
-    func testRichTableRevealHeightGrowsInRowOrder() {
+    func testRichTableRevealHeightGrowsInRowOrder() throws {
         let rows = ["one", "two", "three"].map { row(cell(colspan: 1, rowspan: 1, text: .plain($0))) }
         let layout = richMessageLayout(rows)
         let map = layout.computeRevealCostMap()
-        guard case .hidden? = map.resolvedReveal(revealedCount: 0, layout: layout).first,
-              case .table? = map.resolvedReveal(revealedCount: 1, layout: layout).first,
-              case .full? = map.resolvedReveal(revealedCount: map.total, layout: layout).first else {
-            return XCTFail("Expected hidden, partial and full table reveal")
+        func plan(_ count: Int) throws -> InstantPageV2RevealPlan {
+            try XCTUnwrap(map.revealPlan(layout: layout, main: [(time: 0, count: count)], segments: [:], pieces: [(top: 0, kind: 3)]))
         }
+        XCTAssertEqual(try plan(0).kept, [])
+        XCTAssertNil(try plan(1).kept, "A table that is shown in part needs a new drawing")
+        XCTAssertEqual(try plan(map.total).kept, [0])
         let partial = map.revealedContentSize(revealedCount: 1, layout: layout)
         XCTAssertGreaterThan(partial.height, 0)
         XCTAssertLessThan(partial.height, map.revealedContentSize(revealedCount: map.total, layout: layout).height)

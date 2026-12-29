@@ -41,7 +41,7 @@ on change(slot) {
     }
 }
 on askName(shortcut) {
-    naming = ["shortcut": shortcut]
+    naming = ["shortcut": shortcut, "id": shortcutId(shortcut)]
     ui.modal("business.quickreplyname", ["name": shortcut ?? "", "initial": shortcut ?? "", "names": map(replies.items, "id")], "named")
 }
 on named(name) {
@@ -50,8 +50,8 @@ on named(name) {
     if current != nil && name != nil && name != "" {
         if current.shortcut == nil {
             navigate.quickReply(name, shortcutId(name))
-        } else if name != current.shortcut && shortcutId(current.shortcut) != nil {
-            business.renameQuickReply(shortcutId(current.shortcut), name)
+        } else if name != current.shortcut && current.id != nil && shortcutId(current.shortcut) == current.id {
+            business.renameQuickReply(current.id, name)
         }
     }
 }
@@ -59,15 +59,18 @@ on openReply(shortcut) { navigate.quickReply(shortcut, shortcutId(shortcut)) }
 on done() { setEditing(!editing) }
 on menu(id, isReply) {
     if isReply || id != "add" {
-        ui.menu("rowAction", [["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id], "icon": "menu_edit"]])
+        ui.menu("rowAction", [["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id, shortcutId(id)], "icon": "menu_edit"]])
     }
 }
 on rowAction(pick) {
-    if pick[0] == "editName" && any(replies.items, r => r.id == pick[1]) { emit("askName", pick[1]) }
+    if pick[0] == "editName" && pick[2] != nil && shortcutId(pick[1]) == pick[2] { emit("askName", pick[1]) }
 }
 on remove(id) {
-    let answer = await ui.ask(removals.quickReply())
-    if answer.ok && any(replies.items, r => r.id == id) && shortcutId(id) != nil { business.deleteQuickReplies([shortcutId(id)]) }
+    let target = shortcutId(id)
+    if target != nil {
+        let answer = await ui.ask(removals.quickReply())
+        if answer.ok && shortcutId(id) == target { business.deleteQuickReplies([target]) }
+    }
 }
 on reordered(from, to) {
     let size = count(replies.items)

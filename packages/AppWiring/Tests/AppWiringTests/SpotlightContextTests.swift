@@ -3,7 +3,6 @@ import AccountTestSupport
 import Foundation
 import HiddenChats
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -47,7 +46,7 @@ final class SpotlightContextTests: WiringTestCase {
     }
 
     private func user(_ id: Int64, _ name: String) -> TelegramUser {
-        wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name)
+        wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name)
     }
 
     private func finish(_ signal: Signal<Never, NoError>) {

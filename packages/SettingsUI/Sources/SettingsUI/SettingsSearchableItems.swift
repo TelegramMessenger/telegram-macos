@@ -141,7 +141,7 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
     }
 }
 
-func settingsSearchableItems<Context: AccountContextProtocol>(context: Context) -> Signal<[SettingsSearchableItem<Context>], NoError> {
+func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, features: Value = .null) -> Signal<[SettingsSearchableItem<Context>], NoError> {
     let accountCount = context.sharedContext.activeAccountsWithInfo |> map { $0.accounts.count } |> distinctUntilChanged
     let proxyServers = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
         |> map { ($0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings).servers }
@@ -154,6 +154,7 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context) 
     return combineLatest(accountCount, localizations, proxyServers)
         |> map { count, localizations, proxyServers in
             settingsSearchItems("catalog", [
+                "features": features,
                 "canAddAccount": .bool(count < maximumNumberOfAccounts),
                 "accountCount": .int(count),
                 "proxyKinds": .list(proxyServers.map { .string($0.loomKind) }),

@@ -315,7 +315,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             }
         case "menu":
             guard let rowKey = args.first?.asString else { return }
-            presentMenu(for: rowKey, event: Platform.current.input.currentEvent)
+            presentMenu(for: rowKey)
         case "rowMenuPick":
             if let id = args.first { rowMenu.pick(id) }
         case "rowMenuHover":
@@ -325,15 +325,11 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         }
     }
 
-    private func presentMenu(for rowKey: String, event: PlatformInputEvent?) {
-        guard rowKey != Self.rootKey,
-              let screen,
-              let entry = rowsById[rowKey],
-              let content,
-              let event = event ?? Platform.current.input.currentEvent else { return }
+    func menu(for rowKey: String) -> Signal<ChatListRowMenu?, NoError> {
+        guard let entry = rowsById[rowKey], let content else { return .single(nil) }
         let item = entry.item
-        let row = ChatListRowItem(
-            NSMakeSize(max(screen.view.bounds.width, 320), CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)),
+        return ChatListRowItem(
+            NSMakeSize(max(screen?.view.bounds.width ?? 0, 320), CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)),
             context: context,
             stableId: .chatId(item.id, item.renderedPeer.peerId, -1),
             mode: entry.mode,
@@ -351,8 +347,12 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             hasUnreadReactions: item.hasUnseenReactions,
             hasUnreadVotes: item.hasUnseenPollVotes,
             savedMessagesParentPeerId: content.kind.usesSourceChats ? content.parentPeer.peerId : nil
-        )
-        menuDisposable.set((row.loomMenu() |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak screen] menu in
+        ).loomMenu()
+    }
+
+    private func presentMenu(for rowKey: String) {
+        guard let screen, let event = Platform.current.input.currentEvent else { return }
+        menuDisposable.set((menu(for: rowKey) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak screen] menu in
             guard let self, let screen, let menu else { return }
             var options = LoomMenuOptions(event: event, anchor: screen.view.popoverAnchor(id: rowKey))
             options.style = LoomMenuDocument.style(presentation.colors)

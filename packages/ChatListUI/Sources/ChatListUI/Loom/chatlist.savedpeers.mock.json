@@ -13,5 +13,8 @@
         "xyz": {"publish": [{"delayMs": 200, "value": {"query": "xyz", "items": []}}]}
       }
     }
+  },
+  "scenarios": {
+    "confirmed": {"libraries": {"ui.confirmDestructive": {"value": true}}}
   }
 }

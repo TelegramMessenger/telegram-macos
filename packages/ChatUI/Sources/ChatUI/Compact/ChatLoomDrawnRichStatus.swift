@@ -212,13 +212,11 @@ enum ChatLoomDrawnCountdown {
     private final class Entry {
         weak var item: HostedRowItem?
         let id: String
-        let read: () -> Reading?
-        var value: Reading
+        let read: () -> Reading
 
-        init(item: HostedRowItem, id: String, value: Reading, read: @escaping () -> Reading?) {
+        init(item: HostedRowItem, id: String, read: @escaping () -> Reading) {
             self.item = item
             self.id = id
-            self.value = value
             self.read = read
         }
     }
@@ -226,10 +224,9 @@ enum ChatLoomDrawnCountdown {
     private static var entries: [ObjectIdentifier: Entry] = [:]
     private static var ticker: Foundation.Timer?
 
-    static func watch(_ item: HostedRowItem, id: String, read: @escaping () -> Reading?) {
-        guard let value = read() else { return }
-        entries[ObjectIdentifier(item)] = Entry(item: item, id: id, value: value, read: read)
-        guard value.live, ticker == nil else { return }
+    static func watch(_ item: HostedRowItem, id: String, initial: Reading, read: @escaping () -> Reading) {
+        entries[ObjectIdentifier(item)] = initial.live ? Entry(item: item, id: id, read: read) : nil
+        guard initial.live, ticker == nil else { return }
         let timer = PlatformTimer.runLoop(after: 1, repeats: true) { _ in
             Self.fire()
         }
@@ -238,19 +235,19 @@ enum ChatLoomDrawnCountdown {
     }
 
     private static func fire() {
-        var live = false
         for (key, entry) in entries {
             guard let item = entry.item else {
                 entries[key] = nil
                 continue
             }
-            if entry.value.live, let next = entry.read() {
-                entry.value = next
-                ChatLoomDrawnRowState.set(item, id: entry.id, value: .string(next.text))
+            let next = entry.read()
+            if !next.live {
+                entries[key] = nil
+                ChatLoomDrawnRichTextRefresh.invalidate(item)
             }
-            live = live || entry.value.live
+            ChatLoomDrawnRowState.set(item, id: entry.id, value: .string(next.text))
         }
-        if !live {
+        if entries.isEmpty {
             ticker?.invalidate()
             ticker = nil
         }

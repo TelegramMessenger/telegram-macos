@@ -323,8 +323,8 @@ Screen {
                 ZStack(alignment: .topLeading) {
                     if previewImage != "" { Picture(name: previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
                     RichCaptionInput(text: $caption, placeholder: l10n("PreviewSender.CaptionPlaceholder"), entities: entities)
-                        .id("caption").fillWidth().frame(maxHeight: 90)
-                        .padding(leading: 109, top: 5, trailing: 20)
+                        .id("caption").fillWidth().frame(height: 90)
+                        .padding(leading: 109, top: 5, trailing: 38)
                         .onChange { entities = newValue.entities ?? entities }
                     ZStack(alignment: .bottomTrailing) {
                         ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03)

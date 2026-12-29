@@ -253,9 +253,16 @@ test "composeAuthorDateSpans handles templates, order reversal, rich spans and e
     expect(composeAuthorDateSpans([["text": "Alice"]], "Nov 14, 2023", "no placeholders") == [["text": "Alice"]])
 }
 
+test "the date of an embedded post is written in the language of the app" {
+    set(appLocale: ["language": "en"])
+    expect(postEmbedDate(1763380800) == "November 17, 2025")
+    set(appLocale: ["language": "de"])
+    expect(postEmbedDate(1763380800) == "17. November 2025")
+}
+
 test "post embed date is a long date, or empty without one" {
     expect(postEmbedDate(0) == "")
-    expect(postEmbedDate(1795000000) == formatDate(1795000000, "long"))
+    expect(postEmbedDate(1795000000) == formatDate(1795000000, "long", "en"))
     expect(postEmbedDate(1795000000) != "")
 }
 

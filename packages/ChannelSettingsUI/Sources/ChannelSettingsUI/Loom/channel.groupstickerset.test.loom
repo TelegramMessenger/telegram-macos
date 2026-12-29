@@ -108,3 +108,30 @@ test "another chosen pack counts as unsaved, the group's own does not" {
     handle("open", args: ["1"])
     expect(!hasDraft())
 }
+
+test "reselecting the original pack follows another admin's choice" {
+    scenario("saveFails")
+    handle("change", args: ["initial"])
+    handle("open", args: ["2"])
+    expect(canSave && selectedId() == "2")
+    handle("open", args: ["1"])
+    expect(!hasDraft() && !canSave)
+    set(initial: ["ready": true, "pack": ["id": "3", "title": "Owls", "shortName": "owls", "count": 7, "stored": 1, "thumbnail": ""]])
+    handle("change", args: ["initial"])
+    expect(selectedId() == "3" && input == "owls" && !hasDraft())
+    handle("done")
+    expectCall("stickers.setGroupPack", count: 0)
+}
+
+test "putting back the original link also releases the selection" {
+    scenario("saveFails")
+    handle("change", args: ["initial"])
+    handle("open", args: ["2"])
+    handle("input", args: ["packLink", "cats"])
+    expect(!canSave && !resolving() && selectedId() == "1")
+    set(initial: ["ready": true, "pack": nil])
+    handle("change", args: ["initial"])
+    expect(input == "" && selectedId() == "" && !hasDraft())
+    handle("done")
+    expectCall("stickers.setGroupPack", count: 0)
+}

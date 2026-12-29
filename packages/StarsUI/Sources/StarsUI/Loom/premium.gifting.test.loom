@@ -24,3 +24,14 @@ test "Escape closes an opened feature before the window" {
     key("escape")
     expectCall("ui.pass", count: 1)
 }
+
+test "Return closes an opened feature and buys nothing" {
+    set(openedPerk: "stories")
+    key("return")
+    expect(openedPerk == "" && !element("perk-sheet").exists)
+    expectCall("ui.publish", args: ["perkClosed"], count: 1)
+    expectCall("ui.pass", count: 0)
+    expectCall("gifts.buyPremium", count: 0)
+    key("return")
+    expectCall("ui.pass", count: 1)
+}

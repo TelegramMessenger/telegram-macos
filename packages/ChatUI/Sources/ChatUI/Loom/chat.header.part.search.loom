@@ -9,7 +9,7 @@ import "./chat.monoforum.order.loom"
 
 func searchPixelFloor(value, scale) = floor(value * scale) / scale
 
-func searchResultText(current, total) = total < 0 ? l10n("PageFind.NoResults") : l10n("Chat.SearchCount", current, total)
+func searchResultText(current, total) = total < 0 ? l10n("News.SearchController.NoResults") : l10n("Chat.SearchCount", current, total)
 
 func searchResultGeometry(width, buttons, reserved) = searchResultPlace(width, buttons, reserved, 160)
 

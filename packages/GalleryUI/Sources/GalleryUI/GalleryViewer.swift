@@ -508,7 +508,7 @@ public class GalleryViewer {
             return context.chatLocationInput(for: resolvedLocation, contextHolder: contextHolder)
         }
         func history(at location: ChatLocationInput, tag: HistoryViewInputTag?) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
-            context.account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tag, orderStatistics: [.combinedLocation], additionalData: [])
+            context.account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tag, orderStatistics: [.tag(.photoOrVideo), .tag(.photo), .tag(.video)].contains(tag) ? [.combinedLocation] : [], additionalData: [])
         }
         let historyViewSignal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
         switch mode {
@@ -598,7 +598,7 @@ public class GalleryViewer {
         pagerSize: NSSize, reversed: Bool, state: GalleryHistoryState, loadMore: @escaping (Bool) -> Void
     ) {
         let previous = state.history.with(\.entries)
-        let entries = state.history.modify { history in
+        let history = state.history.modify { history in
             var history = history
             if let bounds = update.bounds {
                 history.merge(update.entries, edges: (bounds.earlierId, bounds.laterId), window: update.window)
@@ -606,10 +606,16 @@ public class GalleryViewer {
                 history.replace(with: update.entries)
             }
             return history
-        }.entries
+        }
+        let entries = history.entries
         let transition = update.bounds == nil ? update.transition(previous) : galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)(previous)
         let new = reversed ? entries.reversed() : entries
         _ = state.current.swap(new)
+        pager.thumbsControl.ends = [true, false].map { atStart in
+            let side = (atStart ? new : new.reversed()).enumerated().first { $0.element.location != nil }
+            guard history.edge(atStart: atStart, reversed: reversed) != nil, let side, let place = side.element.location else { return .null }
+            return .record(["skipped": .int(side.offset), "index": .int(place.index), "count": .int(place.count), "newer": .bool(atStart == reversed)])
+        }
         let selectedMessage = state.selectedMessageIndex.with { $0 }
         if let pending = state.pendingLoad.with({ $0 }), let anchor = update.anchor, pending.anchor == anchor {
             _ = state.pendingLoad.swap(nil)
@@ -628,16 +634,13 @@ public class GalleryViewer {
         }
         let shown = pager.selectedItem.map { (id: $0.stableId, index: pager.currentIndex) }
         _ = state.restoringSelection.swap(true)
-        let isEmpty = pager.merge(with: transition)
-        _ = state.restoringSelection.swap(false)
-        if isEmpty {
+        if pager.merge(with: transition) {
             close()
         } else if let newIndex = update.pages.flatMap({ galleryPageIndex(showing: shown, in: reversed ? $0.reversed() : $0) }) ?? nextIndex {
-            _ = state.restoringSelection.swap(true)
             pager.selectedIndex.set(newIndex)
             pager.set(index: newIndex, animated: false)
-            _ = state.restoringSelection.swap(false)
         }
+        _ = state.restoringSelection.swap(false)
         ready.set(.single(true))
     }
     private func attachedStickersAction(_ item: MGalleryItem?) -> (() -> Void)? {

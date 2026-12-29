@@ -65,7 +65,7 @@ extension ChatController {
             if isOpen, let navigation = self?.navigationController {
                 LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)],
                                  native: ["focus": target as Any], presentation: .push, navigation: navigation)
-            } else if !isOpen, let text = ChatControllerToasts.text(["kind": .string("quoteUnavailable"), "peer": ChatControllerToasts.peer(peer?._asPeer())]) {
+            } else if !isOpen, let text = ChatControllerToasts.text(["kind": .string("quoteUnavailable"), "peer": ChatControllerToasts.peer(peer)]) {
                 LoomAppUI.toast(text, for: context.window)
             }
         }))

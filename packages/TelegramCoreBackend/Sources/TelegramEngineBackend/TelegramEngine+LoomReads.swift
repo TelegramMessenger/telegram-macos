@@ -1,3 +1,4 @@
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -183,6 +184,37 @@ extension TelegramEngine {
             let visible = entries.filter { $0.0.namespace != Namespaces.Peer.SecretChat && isVisible($0.0) }.prefix(50)
             guard !visible.isEmpty else { return .single([]) }
             return data.get(EngineDataList(visible.map { EngineData.Item.Peer.Peer(id: $0.0) })) |> map { peers in zip(visible, peers).map { ($0.0, $1, $0.1) } }
+        }
+    }
+    public func searchMessagesWithCache(location: SearchMessagesLocation, query: String, state: SearchMessagesState?) -> Signal<(SearchMessagesResult, SearchMessagesState?), NoError> {
+        let remote = messages.searchMessages(location: location, query: query, state: state) |> map { ($0, Optional($1)) }
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard state == nil, !text.isEmpty else { return remote }
+        let cached: Signal<[Message], NoError>
+        switch location {
+        case let .peer(id, nil, nil, reactions, nil, nil, nil) where id.namespace != Namespaces.Peer.SecretChat && reactions?.isEmpty != false:
+            cached = loomReadAnalyticsMessages(peerId: id, from: nil, to: nil, limit: 100)
+        case let .general(.everywhere, group, nil, nil, nil, nil, nil):
+            let predicate = chatListPredicate(for: "all", includeArchive: group == nil)
+            cached = loomReadTailChatList(groupId: group ?? .root, filterPredicate: predicate, count: 100) |> take(1) |> map { view, _ in
+                view.entries.flatMap { entry -> [Message] in
+                    guard case let .MessageEntry(data) = entry else { return [] }
+                    return data.messages
+                }
+            }
+        default: return remote
+        }
+        let offline = account.network.connectionStatus |> filter { status in
+            switch status { case .connecting, .waitingForNetwork: return true; default: return false }
+        } |> take(1)
+        let pending = offline |> mapToSignal { _ in cached } |> map { messages in
+            let matches = messages.filter { $0.id.namespace == Namespaces.Message.Cloud && $0.text.localizedCaseInsensitiveContains(text) }.sorted { $0.index > $1.index }
+            return SearchMessagesResult(messages: matches, readStates: [:], threadInfo: [:], totalCount: Int32(matches.count), completed: false)
+        }
+        return Signal<(SearchMessagesResult, SearchMessagesState?)?, NoError>.single(nil) |> then(remote |> map(Optional.init))
+        |> mapToSignal { answer in
+            if let answer { return .single(answer) }
+            return pending |> filter { !$0.messages.isEmpty } |> map { ($0, nil) }
         }
     }
     func loomReadAnalyticsMessages(peerId: PeerId, from: Int32?, to: Int32?, limit: Int) -> Signal<[Message], NoError> {

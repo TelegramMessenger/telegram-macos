@@ -509,7 +509,7 @@ private final class ChatPreviewRowContent {
             return
         }
         let artwork = avatarArtwork ?? ChatLoomAvatar(document)
-        artwork.update(item, peer: peer)
+        artwork.update(item, peer: EnginePeer(peer))
         if avatarArtwork == nil {
             row?.addSubview(artwork.view)
             avatarArtwork = artwork

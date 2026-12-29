@@ -72,6 +72,22 @@ test "a permanent link that is still loading offers nothing to copy, share or op
     expect(!element("linkCopy").disabled && !element("linkShare").disabled)
 }
 
+test "a private channel confirmation only releases the name in the question" {
+    set(peerId: "100")
+    tap("private")
+    handle("done")
+    expectCall("ui.confirm", args: [nil, "If you make this channel private, the name @loom_news will be removed. Anyone else will be able to take it for their public groups or channels."])
+    set(data: [...data, "addressName": "newstudio"])
+    handle("change", args: ["data"])
+    handle("saveVisibility", args: ["loom_news", ""])
+    expectCall("peers.setVisibility", count: 0)
+    expect(hasDraft() && !saved && state("busy") == "")
+    handle("done")
+    expectCall("ui.confirm", args: [nil, "If you make this channel private, the name @newstudio will be removed. Anyone else will be able to take it for their public groups or channels."])
+    handle("saveVisibility", args: ["newstudio", ""])
+    expectCall("peers.setVisibility", args: ["100", ["address": "", "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
+}
+
 test "legacy group saves new username and skips confirmation when staying private" {
     set(peerId: "100", data: [
         "ready": true, "kind": "group", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",

@@ -16,6 +16,7 @@ import ui
 import "./wallet.address.copy.loom"
 import "./wallet.sheet.loom"
 import people from "telegram:people"
+import markdown from "telegram:markdown"
 
 state headerTitle = ""
 state peerId = nil
@@ -57,7 +58,7 @@ ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 1)
         VStack(spacing: 0, alignment: .center) {
-            let parts = split(l10n("Wallet.LinkedRecipientRowItem.LinkedTo", "%@"), "%@")
+            let parts = split(markdown.plain(l10n("Wallet.LinkedRecipientRowItem.LinkedTo", "%@")), "%@")
             let linkText = linkText()
             let link = linksPeer ? ["text": linkText, "color": "accent", "weight": "medium", "link": "peer"] : ["text": linkText, "color": "accent", "weight": "medium"]
             let info = linkText == nil ? [plain(l10n("Wallet.LinkedRecipientRowItem.NotLinked"))] :

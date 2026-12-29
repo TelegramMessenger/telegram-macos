@@ -64,7 +64,7 @@ func passkeyValue() {
     return data.passkeyCount > 1 ? str(data.passkeyCount) : onOff(false)
 }
 func blockedValue() = groupedSecurity
-    ? (data.blocked > 0 ? str(data.blocked) : l10n("News.Settings.NoExceptions"))
+    ? (data.blocked > 0 ? str(data.blocked) : l10n("AIConversation.ProfileController.None"))
     : (data.blocked > 0 ? l10n("PrivacyAndSecurity.BlockedUsers", "\(data.blocked)") : "")
 func sessionsValue() = data.security.sessions > 0 ? str(data.security.sessions) : ""
 func twoStepValue() = data.twoStepSet == nil ? "" : onOff(data.twoStepSet)

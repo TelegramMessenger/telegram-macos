@@ -469,6 +469,12 @@ test "toast text wraps inside a narrow chat" {
     expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
 }
 
+test "bold marks of a translation are neither shown nor measured in the stars notice" {
+    scenario("stars-german")
+    expect(element("star.info").text == "Du hast mit 2 Sternen reagiert.")
+    expect(starPanel(star, area).info.tw == overlayText("Du hast mit 2 Sternen reagiert.", 13, "regular", "#FFFFFFB3", 1, 100000).tw)
+}
+
 test "stars add up for one message, start again for another and undo once" {
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("star", args: ["a", 2, "#3E88F7FF"])
@@ -893,6 +899,16 @@ test "connection, modes and topics name the title and status" {
     expect(headerTitlePlan(["mode": "history", "connection": "", "own": true]) == ["title": "Saved Messages", "status": "", "plain": false, "ink": "secondary"])
     expect(headerKind(["mode": "history", "monoforum": true, "own": true]) == "monoforum")
     expect(headerStatusText("monoforum", ["connection": "", "chats": 2]) == "2 Chats")
+}
+
+test "large numbers in the header have the separator of the region" {
+    expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 12345]).status == formatNumber(12345) + " Messages")
+    expect(headerTitlePlan(["mode": "comments", "connection": "", "replies": 1234]).status == formatNumber(1234) + " Comments")
+    expect(headerTitlePlan(["mode": "comments", "connection": "", "replies": 0]).status == l10nPlural("Chat.Title.Comments", 0))
+    expect(headerTitlePlan(["mode": "replies", "connection": "", "replies": 1234]).status == formatNumber(1234) + " Replies")
+    expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Alice", "replies": 1234]).status == formatNumber(1234) + " messages")
+    expect(headerTitlePlan(["mode": "pinned", "connection": "", "pins": 1234]).title == replace(l10nPlural("Chat.Title.PinnedMessages", 1234), "1234", formatNumber(1234)))
+    expect(headerTitlePlan(["mode": "history", "connection": "", "subject": ["kind": "channel", "title": "Club", "broadcast": false, "members": 12345, "online": 1234]]).status == formatNumber(12345) + " members, " + formatNumber(1234) + " online")
 }
 
 test "the subject's presence, kind and members name the default status" {

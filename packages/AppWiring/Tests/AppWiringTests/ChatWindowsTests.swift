@@ -121,7 +121,7 @@ final class ChatWindowsTests: WiringTestCase {
         ui.libraries.implementAction("ui.confirm") { _, _ in asked += 1 }
         for changed in [false, true] {
             request(friend)
-            let own = try XCTUnwrap(made.last), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil, editing: message)
+            let own = try XCTUnwrap(made.last), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil, editing: EngineMessage(message))
             let sheet = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", environment: LoomUIEnvironment { ui }, account: context, state: ["isEditing": true], native: ["session": session]))
             XCTAssertTrue(LoomScreens.present(sheet, for: own, style: .overlay.animated(false)))
             defer { LoomModals.closeAll(in: own) }

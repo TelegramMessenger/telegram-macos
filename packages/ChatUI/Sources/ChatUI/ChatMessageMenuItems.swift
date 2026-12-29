@@ -430,7 +430,7 @@ func buildChatMenuItems(
             let isThread = copyLinkKind != .directMessages && data.chatLocation.threadMsgId != nil
             _ = data.chatInteraction.messageWait(context.engine.messages.exportMessageLink(peerId: messageId.peerId, messageId: messageId, isThread: isThread), on: messageId)?.start(next: { exportedLink in
                 guard var link = chatMessageCopyLink(exportedLink: exportedLink, messageId: messageId, kind: copyLinkKind) else {
-                    return
+                    return LoomAppUI.info(L.unscoped.unknownError, for: context.window)
                 }
                 if case let .pollOption(opaqueIdentifier) = source {
                     let optionBase64 = opaqueIdentifier.base64EncodedString().trimmingCharacters(in: CharacterSet(charactersIn: "=")).replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
@@ -655,7 +655,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             "mine": .bool(message.author?.id == context.peerId),
             "completed": .bool(completion != nil),
         ])
-        actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: message, canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
+        actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: EngineMessage(message), canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
         actions["todoCopy"] = {
             Platform.current.pasteboard.copy(task?.text ?? "")
             LoomAppUI.toast(L.share.linkCopied, for: context.window)

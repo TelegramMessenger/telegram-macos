@@ -10,7 +10,6 @@ import LockdownMode
 import LoomUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
@@ -70,7 +69,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     private let shell: AppShell<Context>
     private let pages: LoomNavigationHost
     private var split: LoomSplit { columns.split }
-    private enum Launch { case page(LoomScreenHost), chat(PeerId), settings, story(PeerId) }
+    private enum Launch { case page(LoomScreenHost), chat(EnginePeer.Id), settings, story(EnginePeer.Id) }
     private var launch: Launch?
     private let ready = Promise<Bool>()
     public var isReady: Signal<Bool, NoError> { ready.get() |> filter { $0 } |> take(1) }

@@ -79,8 +79,21 @@ extension CreationPhoto: LoomPageBackend {
 final class BotCreation: LoomBoundLibrary, LoomPageBackend {
     init?(_: LoomScreenArguments) {}
 
-    func observe(_: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
-    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .botUsername(name, _) = read.fields else { return nil }
+        emit(LoomAppDataUpdate(["username": .string(name), "status": "checking"]))
+        return (backend.engine.peers.checkBotUsername(name) |> delay(0.3, queue: .concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { result in
+            let (status, limit): (Value, Value) = switch result {
+            case .available: ("valid", .null)
+            case .invalid, .purchaseAvailable: ("invalid", .null)
+            case .taken: ("taken", .null)
+            case .suffixNotAllowed: ("suffixNotAllowed", .null)
+            case .premiumRequired: ("premiumRequired", .null)
+            case let .suffixLimitExceeded(value): ("suffixLimit", .optionalInt(value))
+            }
+            emit(LoomAppDataUpdate(["username": .string(name), "status": status, "limit": limit]))
+        }).dispose
+    }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .createBot(key, name, username, viaDeeplink) = write.fields, let manager = backend.peerId(key) else { return false }

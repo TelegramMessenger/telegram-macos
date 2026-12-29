@@ -9,7 +9,6 @@ import LockdownDialogs
 import LockdownMode
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -229,7 +228,7 @@ public extension AppLinks {
     }
 }
 
-private func openLinkedPeer(_ context: any AccountContextProtocol, _ peerId: PeerId, toChat: Bool, messageId: MessageId?, action: ChatInitialAction?, origin: AnalyticsContext? = nil, focuses: Bool = false, chat: (ChatFocusTarget?, ChatInitialAction?) -> Void) {
+private func openLinkedPeer(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, toChat: Bool, messageId: EngineMessage.Id?, action: ChatInitialAction?, origin: AnalyticsContext? = nil, focuses: Bool = false, chat: (ChatFocusTarget?, ChatInitialAction?) -> Void) {
     if case let .album(id, mode) = action {
         pushProfile(context, peerId, media: mode, album: id, origin: origin)
     } else if toChat {
@@ -241,7 +240,7 @@ private func openLinkedPeer(_ context: any AccountContextProtocol, _ peerId: Pee
 }
 
 private func entityLinkValue(_ entities: [MessageTextEntity], _ text: String, at location: Int, context: any AccountContextProtocol,
-                             openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Any? {
+                             openInfo: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void) -> Any? {
     let source = text.normalizedMarkOrder as NSString
     let covering = concatMessageAttributes(entities)
         .filter { $0.range.lowerBound <= location && location < min($0.range.upperBound, source.length) }

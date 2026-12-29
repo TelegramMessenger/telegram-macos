@@ -505,7 +505,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard parts.count == 3, parts[0] == "todo", parts[1] == "item", let index = Int(parts[2]), card.options.indices.contains(index),
                   let message else { return false }
             guard !chatInteraction.isLogInteraction, !message.isScheduledMessage else { return true }
-            ChatTodoActions.markCompleted(card.options[index].item, todo: card.source.todo, message: message, canFinish: card.source.canFinish,
+            ChatTodoActions.markCompleted(card.options[index].item, todo: card.source.todo, message: EngineMessage(message), canFinish: card.source.canFinish,
                                           interaction: chatInteraction)
             return true
         case let .poll(card):
@@ -538,7 +538,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 return true
             }
             guard anchor == "giveaway:action", case let .giveaway(media) = card.source.kind, let message else { return false }
-            ChatGiveawayActions.learnMore(message: message, giveaway: media, context: context, chatInteraction: chatInteraction)
+            ChatGiveawayActions.learnMore(message: EngineMessage(message), giveaway: media, context: context, chatInteraction: chatInteraction)
             return true
         }
     }

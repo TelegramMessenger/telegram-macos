@@ -197,7 +197,7 @@ final class PeerMediaListPresentation {
         case .music:
             let placeholder = profile == nil ? theme.icons[.playerMusicPlaceholder] : nil
             if let resource = peerMediaMusicArtworkResource(file) {
-                let reference = peerMediaMusicArtworkReference(file, message: message, resource: resource)
+                let reference = peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource)
                 fields["thumb"] = .string(store(id, .init(media: file, dimensions: CGSize(width: 40, height: 40), placeholder: placeholder, signal: { [account = context.account] scale in
                     chatMessageImageFile(account: account, fileReference: reference, scale: scale)
                 })))

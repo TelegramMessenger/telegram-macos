@@ -49,6 +49,15 @@ final class ComputerTextTests: XCTestCase {
         XCTAssertEqual(text("Messages.File.State.Local", [:], second: german), "Ordner anzeigen")
     }
 
+    func testATranslatedTextNamesTheSiteForTheComputer() throws {
+        try load(try englishCatalog())
+        for key in ["Chat.Message.Unsupported", "CrashRecovery.FailedDetail", "CrashRecovery.OpenWebsite", "CrashRecovery.WebsiteDetail", "CrashRecovery.WebsiteLink"] {
+            let german = [key: "Von macos.telegram.org laden"]
+            XCTAssertEqual(text(key, german), "Von desktop.telegram.org laden", key)
+            XCTAssertEqual(text(key, german, computer: false), german[key], key)
+        }
+    }
+
     func testTheMacKeepsItsTexts() {
         XCTAssertEqual(text("Test.Place", [:], computer: false), "On this Mac")
         XCTAssertEqual(text("Test.Place", ["Test.Place": "Sur ce Mac", "Test.Place_computer": "Sur cet ordinateur"], computer: false), "Sur ce Mac")

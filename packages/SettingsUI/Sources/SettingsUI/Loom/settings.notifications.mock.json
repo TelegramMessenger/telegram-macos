@@ -8,6 +8,7 @@
       {"kind": "broadcast", "mute": "default", "sound": "default", "storyMute": "default", "storyHideSender": "default"},
       {"kind": "legacyGroup", "mute": "unmuted", "sound": "default", "storyMute": "default", "storyHideSender": "hide"}],
       "authorization": "denied", "accountCount": 3, "allAccounts": false, "privateChatsEnabled": false, "groupChatsEnabled": true, "channelsEnabled": true, "storiesMute": "unmuted", "reactionMessages": "nobody", "enabled": false, "previews": false, "tone": "classic.3", "file": null, "attention": true, "showNotificationsOutOfFocus": false, "session": {"acceptsSecretChats": true, "acceptsIncomingCalls": false}, "inAppSounds": false, "badge": false, "unreadTags": ["group", "channel"], "unreadCountCategory": "messages", "contactsJoined": false}}},
-    "loading": {"state": {"prefs": {"loaded": false}}}
+    "loading": {"state": {"prefs": {"loaded": false}}},
+    "german": {"strings": {"StorageUsage.KeepMedia.Exceptions_one": "%1$d Ausnahme", "StorageUsage.KeepMedia.Exceptions_other": "%1$d Ausnahmen"}}
   }
 }

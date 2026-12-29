@@ -10,6 +10,7 @@ meta barHeight = 0
 requires account
 
 import counts from "telegram:counts"
+import markdown from "telegram:markdown"
 import calls
 import nameMark from "telegram:peerStatus"
 import app
@@ -759,7 +760,11 @@ on peerMenuPicked(id, peerId) {
     } else if id == "unmuteForMe" || id == "unmutePeer" {
         calls.mutePeer(peerId, false)
     } else if id == "removeFromCall" || id == "stopCalling" {
-        calls.removeFromCall(peerId)
+        let inCall = () => any(data.callMembers, m => m.peerId == peerId && m.hasState)
+        let asks = id == "removeFromCall" && inCall()
+        if !asks || (await ui.ask([...removals.question(nil, l10n("AIConversation.ProfileController.RemoveAgent", member.title), l10n("VoiceChat.RemovePeer.Confirm.OK")), "palette": "call"])).ok && inCall() {
+            calls.removeFromCall(peerId)
+        }
     } else if id == "discardInvite" {
         calls.discardInvite(peerId)
     } else if id == "remove" {
@@ -1133,8 +1138,11 @@ component ScheduleView() {
         .frame(width: participantWidth(), height: max(0, height - 54 - participantBottom()), alignment: .center).id("schedule-view")
 }
 
+func streamErrorText(peer) = peer.isCreator ? markdown.plain(l10n("VoiceChat.RTMP.Error"))
+    : replace(markdown.plain(l10n("VoiceChat.RTMP.ViewerError", "{{name}}")), "{{name}}", peer.title ?? "")
+
 component NoStreamView() {
-    let errorText = data.streamPeer.isCreator ? l10n("VoiceChat.RTMP.Error") : l10n("VoiceChat.RTMP.ViewerError", data.streamPeer.title)
+    let errorText = streamErrorText(data.streamPeer)
     ZStack(alignment: .top) {
         let didTimeOut = streamTimedOut(data) && errorText != ""
         let centerY = round(height / 2)

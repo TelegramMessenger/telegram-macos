@@ -178,7 +178,7 @@ extension ChatHistoryMediaModeTests {
 
         let storyItem = try previewItem(tagEntry(nil, renderType: .bubble, storyStats: stories), interaction: interaction)
         let floating = ChatLoomAvatar(try XCTUnwrap(ChatLoomAvatar.document)), fv = floating.view
-        fv.setFrameSize(CGSize(width: 36, height: 36)); floating.update(storyItem, peer: try XCTUnwrap(storyItem.peer))
+        fv.setFrameSize(CGSize(width: 36, height: 36)); floating.update(storyItem, peer: EnginePeer(try XCTUnwrap(storyItem.peer)))
         let container = LoomHostView(frame: CGRect(x: 0, y: 0, width: 200, height: 120)), window = TestWindow.hosting(container); defer { window.close() }
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
         XCTAssertNotNil(fv.element(id: "preview-avatar-ring"))

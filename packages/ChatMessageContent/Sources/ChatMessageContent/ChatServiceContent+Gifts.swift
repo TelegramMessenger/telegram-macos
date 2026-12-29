@@ -123,7 +123,7 @@ extension ChatServiceContent {
                     } else if isUpgrade {
                         text = uniqueGiftUpgradeServiceText(peerName: peerName, authoredByAccount: byAccount, isPrepaid: isPrepaidUpgrade, hasSender: senderId != nil)
                     } else if isSavedAssignment {
-                        let number = gift.number > 9999 ? Int(gift.number).separatedNumber : "\(gift.number)"
+                        let number = gift.number > 9999 ? gift.number.formattedWithSeparator : "\(gift.number)"
                         text = L.notification.starsGiftAssigned("**\(gift.title) #\(number)**")
                     } else if isTransferred {
                         text = uniqueGiftTransferServiceText(peerName: peerName, authoredByAccount: byAccount)

@@ -138,3 +138,16 @@ scenario "no answer" {
         group: ["id": "10", "kind": "channel", "title": "Lab Group"]
     )
 }
+
+scenario "russian" {
+    width(350)
+    height(1200)
+    strings(["Timer.Forever": "Никогда не удалять", "Channel.BanForever": "Навсегда"])
+    library("time.now", 1800000000)
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 120, banUntil: 2147483647, bannedBy: "5", bannedAt: 1799996400, durationChoices: false,
+        chat: ["defaults": 131072, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil]
+    )
+}

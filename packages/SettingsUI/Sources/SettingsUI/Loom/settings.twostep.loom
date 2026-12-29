@@ -13,6 +13,7 @@ import ui
 import text
 import time
 import account
+import dates from "telegram:dates"
 import "./settings.twostep.shared.loom"
 import refusals from "telegram:refusals"
 
@@ -162,7 +163,7 @@ on resetDone(r) {
         config["resetAt"] = r.at
         bar = doneBar()
     }
-    if r.result == "limit" { ui.info(r.at > 0 ? l10n("TwoStepAuth.UnableToReset", formatDate(r.at, "mediumDateTime")) : refusals.refusal("limitExceeded")) }
+    if r.result == "limit" { ui.info(r.at > 0 ? l10n("TwoStepAuth.UnableToReset", dates.fullDate(r.at)) : refusals.refusal("limitExceeded")) }
     if r.result == "error" { ui.info(refusals.refusal("generic")) }
 }
 

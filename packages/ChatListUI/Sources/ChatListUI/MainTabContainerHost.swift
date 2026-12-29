@@ -15,6 +15,7 @@ public final class MainTabContainerHost {
     init(context: (any AccountContextProtocol)?) {
         self.context = context
     }
+    deinit { cancelPendingShow?() }
 
     public static func active(in controller: LoomScreenHost?) -> LoomScreenHost? {
         let owner: TabOwner? = (controller as? LoomScreenController)?.hostObject("main.tabs")
@@ -73,6 +74,8 @@ public final class MainTabContainerHost {
     public weak var navigationController: LoomNavigationHost? {
         didSet { current?.navigationController = navigationController }
     }
+    private weak var mounted: LoomScreenHost?
+    private var cancelPendingShow: (() -> Void)?
 
     public var contentBottomInset: CGFloat {
         controller.loadViewIfNeeded()
@@ -202,14 +205,24 @@ public final class MainTabContainerHost {
         return insets
     }
 
+    private func hide(_ page: LoomScreenHost, animated: Bool) {
+        _ = page.window?.makeFirstResponder(nil)
+        pages(of: page).forEach { $0.viewWillDisappear(animated) }
+        let fading = animated && (surface.chrome?.fade(page, out: true, completion: { [weak self, weak page] in
+            guard let self, let page, self.mounted !== page else { return }
+            self.unmount(page)
+            self.surface.chrome?.stopFade(page)
+        }) ?? false)
+        if !fading { unmount(page) }
+        pages(of: page).forEach { $0.viewDidDisappear(animated) }
+    }
+
     private func detach(_ page: LoomScreenHost) {
+        if current === page { cancelPendingShow?(); cancelPendingShow = nil; current = nil }
         guard page.isLoaded() else { return }
-        if current === page {
-            _ = page.window?.makeFirstResponder(nil)
-            pages(of: page).forEach { $0.viewWillDisappear(false) }
-            current = nil
-            unmount(page)
-            pages(of: page).forEach { $0.viewDidDisappear(false) }
+        if mounted === page {
+            mounted = nil
+            hide(page, animated: false)
         } else {
             unmount(page)
         }
@@ -231,32 +244,37 @@ public final class MainTabContainerHost {
         guard current !== controller else {
             return
         }
+        cancelPendingShow?()
+        cancelPendingShow = nil
         let animated = current != nil && !LoomView.isReplacingAppearance
-        if let previous = current {
-            _ = previous.window?.makeFirstResponder(nil)
-            pages(of: previous).forEach { $0.viewWillDisappear(animated) }
-            let fading = animated && (surface.chrome?.fade(previous, out: true, completion: { [weak self, weak previous] in
-                guard let self, let previous, self.current !== previous else { return }
-                self.unmount(previous)
-                self.surface.chrome?.stopFade(previous)
-            }) ?? false)
-            if !fading {
-                unmount(previous)
-            }
-            pages(of: previous).forEach { $0.viewDidDisappear(animated) }
-        }
         controller._frameRect = self.controller.bounds
-        surface.chrome?.stopFade(controller)
         controller.updateContainerContentInsets(contentInsets)
-        pages(of: controller).forEach { $0.viewWillAppear(false) }
-        screen?.handle("show", [.string(MainTabBarModel.key(item))])
-        screen?.loomView?.updateNow()
-        if animated {
-            _ = surface.chrome?.fade(controller, out: false, completion: nil)
+        let mount: () -> Void = { [weak self, weak controller] in
+            guard let self, let controller else { return }
+            self.cancelPendingShow = nil
+            guard self.mounted !== controller else { return }
+            if let previous = self.mounted { self.hide(previous, animated: animated) }
+            self.mounted = controller
+            self.surface.chrome?.stopFade(controller)
+            controller.updateContainerContentInsets(self.contentInsets)
+            self.pages(of: controller).forEach { $0.viewWillAppear(false) }
+            self.screen?.handle("show", [.string(MainTabBarModel.key(item))])
+            self.screen?.loomView?.updateNow()
+            if animated { _ = self.surface.chrome?.fade(controller, out: false, completion: nil) }
+            self.pages(of: controller).forEach { $0.viewDidAppear(false) }
+            (controller as? LoomNavigationHost)?.applyAppearOnLoad = false
         }
-        pages(of: controller).forEach { $0.viewDidAppear(false) }
-        (controller as? LoomNavigationHost)?.applyAppearOnLoad = false
         current = controller
+        if controller is LoomScreenController { controller.loadViewIfNeeded(self.controller.bounds) }
+        if controller is LoomScreenController, !controller.didSetReady {
+            var pending: (() -> Void)? = mount
+            let showOnce = { let action = pending; pending = nil; action?() }
+            let cancel = LoomController.waitUntilReady(controller, showOnce)
+            if pending != nil { delay(LoomNavigationHost.readinessGrace, closure: showOnce) }
+            cancelPendingShow = { pending = nil; cancel() }
+        } else {
+            mount()
+        }
         didChangedIndex(index)
     }
 }

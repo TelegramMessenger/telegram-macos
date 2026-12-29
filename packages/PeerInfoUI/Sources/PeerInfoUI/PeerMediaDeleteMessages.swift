@@ -1,7 +1,6 @@
 import ChatCore
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramContext
 import LockdownDialogs
 import TelegramTheme
@@ -9,7 +8,7 @@ import ChatModeTypes
 import ChatPermissions
 import InputDataUI
 
-func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, interactions: ChatInteraction, messageIds: [MessageId], disposable: MetaDisposable) {
+func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: EnginePeer, interactions: ChatInteraction, messageIds: [EngineMessage.Id], disposable: MetaDisposable) {
                 disposable.set((context.engine.profileMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak interactions] messages in
                     if let interactions = interactions {
                         if messages.isEmpty {
@@ -24,7 +23,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, in
                                     interactions?.update { $0.withoutSelectionState() }
                                 }))
                             } else {
-                                confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .extended, for: context.window, type: deletion.type) { [weak interactions] type in
+                                confirmMessageDeletion(deletion.question(count: messages.count, in: peer._asPeer()), scope: .extended, for: context.window, type: deletion.type) { [weak interactions] type in
                                     _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
                                     interactions?.update { $0.withoutSelectionState() }
                                 }

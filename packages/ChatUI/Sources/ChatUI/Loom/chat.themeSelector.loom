@@ -21,7 +21,7 @@ state hovered = ""
 state selectedOwner = ""
 state lookup = ""
 state owner = nil from peers.peer(lookup)
-state pending = ""
+state pending = nil
 state saving = false
 
 func ownerId() = first(catalog.themes ?? [], tile => tile.id == selection).ownerId ?? selectedOwner
@@ -47,7 +47,7 @@ on cancel() { ui.done(true) }
 
 on select(id) {
     if ready && !saving && catalog.wallpapers[id] != nil {
-        pending = ""
+        pending = nil
         lookup = ""
         selection = id
         selectedOwner = first(catalog.themes, tile => tile.id == id).ownerId ?? ""
@@ -68,7 +68,7 @@ on apply() {
         if id == "" || id == session.peerId {
             emit("commit")
         } else {
-            pending = ""
+            pending = nil
             lookup = id
             if owner.id == id { emit("askTransfer") }
         }
@@ -78,14 +78,23 @@ on apply() {
 on askTransfer() {
     if !saving && lookup != "" && lookup == ownerId() && owner.id == lookup {
         lookup = ""
-        pending = selection
+        pending = ["theme": selection, "owner": owner.id]
         let title = people.readyTitle(owner)
         ui.confirm("transferConfirmed", l10n("ChatTheme.UniqueGift.Replace.Title"), l10n("ChatTheme.UniqueGift.Replace.Confirm", title), l10n("Modal.Yes"))
     }
 }
 
 on transferConfirmed() {
-    if !saving && pending != "" && pending == selection { emit("commit") }
+    let question = pending
+    pending = nil
+    if !saving && canApply() && question != nil && question.theme == selection {
+        let current = ownerId()
+        if current == question.owner {
+            emit("commit")
+        } else if current != "" && current != session.peerId {
+            emit("apply")
+        }
+    }
 }
 
 on commit() {

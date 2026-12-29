@@ -20,6 +20,7 @@ loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
 telegram-linux-mime = { path = "../linux-mime" }
 xkb-rules = { path = "../xkb-rules" }
+telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
 telegram-image-blur = { path = "../image-blur" }
@@ -41,6 +42,7 @@ telegram-svg = { path = "../svg" }
 telegram-webp-writer = { path = "../webp-writer" }
 telegram-folder-badges = { path = "../folder-badges" }
 telegram-chat-position = { path = "../chat-position" }
+telegram-lottie-request = { path = "../lottie-request" }
 telegram-chat-changes = { path = "../chat-changes" }
 telegram-photo-editing = { path = "../photo-editing" }
 telegram-plugin-rules = { path = "../plugin-rules" }
@@ -160,3 +162,4 @@ telegram-plugin-composer = { path = "../plugin-composer" }
 telegram-mention-order = { path = "../mention-order" }
 portable-sound-queue = { path = "../portable-sound-queue" }
 telegram-input-context = { path = "../input-context" }
+telegram-link-parts = { path = "../link-parts" }

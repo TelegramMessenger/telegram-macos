@@ -44,7 +44,7 @@ extension ChatController {
             guard let self else { return }
             _ = context.engine.messages.togglePeerMessagesTranslationHidden(peerId: self.chatInteraction.peerId, hidden: true).startStandalone()
 
-            guard let text = ChatControllerToasts.text(["kind": .string("translationHidden"), "peer": ChatControllerToasts.peer(self.chatInteraction.peer)]) else { return }
+            guard let text = ChatControllerToasts.text(["kind": .string("translationHidden"), "peer": ChatControllerToasts.peer(self.chatInteraction.peer.map { .init($0) })]) else { return }
             LoomAppUI.toast(text, for: context.window)
         }
 

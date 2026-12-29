@@ -112,6 +112,14 @@
   },
   "scenarios": {
     "default": {},
+    "russian": {
+      "strings": {
+        "MessageTimer.ShortSeconds": "%@с",
+        "MessageTimer.ShortMinutes": "%@м",
+        "MessageTimer.ShortHours": "%@ч",
+        "Story.LiveStream.StarMessage.PinInChat": "в чате"
+      }
+    },
     "high": {
       "state": {
         "amount": 2500,

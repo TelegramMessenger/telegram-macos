@@ -62,7 +62,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         let images = LoomImagePipeline()
         LoomMessageImages.register(images, prefix: "playlist-artwork:") { [weak self, context] name, scale in
             guard let message = self?.messages[String(name.dropFirst("playlist-artwork:".count))]?.message, let file = audioMessageFile(message), let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
-            return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: message, resource: resource), scale: scale))
+            return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource), scale: scale))
         }
         LoomMessageImages.register(images, prefix: "playlist-cover:") { [weak self, player] name, scale in
             guard let song = player.currentSong, case .song = song.entry else { return .single(nil) }

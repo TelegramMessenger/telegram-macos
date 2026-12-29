@@ -23,6 +23,9 @@ test "medium dates keep the local day and time" {
     expect(mediumDate(1768478400, 1768478400, nil) == lastSeen(1768478400, 1768478400, nil))
     expect(mediumDate(1768564800, 1768478400, nil) == "tomorrow at " + shortTime(dateParts(1768564800).hour, dateParts(1768564800).minute))
     expect(mediumDate(1768651200, 1768478400, nil) == dateWithoutYear(1768651200))
+    expect(preciseDate(1768478400) == "Jan " + str(dateParts(1768478400).day) + ", 2026 at " + formatDate(1768478400, "jms"))
+    expect(relativeTimestamp(1768478400, 1768478400) == "today at " + formatDate(1768478400, "time"))
+    expect(relativeTimestamp(1768478400, 1769478400) == preciseDate(1768478400))
     expect(fullDate(1768478400) == "Jan " + str(dateParts(1768478400).day) + ", 2026 at " + shortTime(dateParts(1768478400).hour, dateParts(1768478400).minute))
 }
 

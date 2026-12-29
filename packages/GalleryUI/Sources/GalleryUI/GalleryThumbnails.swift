@@ -16,6 +16,7 @@ final class GalleryThumbnails {
     private var selectedKey: String?
     private var records: [Value] = []
     private(set) var items: [MGalleryItem] = []
+    var ends: [Value] = []
 
     func item(_ key: String) -> MGalleryItem? { itemsByKey[key] }
 
@@ -29,6 +30,7 @@ final class GalleryThumbnails {
         revision += 1
         onUpdate?(.record([
             "index": .int(index), "total": .int(galleryItems.count),
+            "ends": .list(ends),
             "items": .list(records), "selectedKey": selectedKey.map(Value.string) ?? .null,
             "revision": .int(revision), "animated": .bool(animated),
         ]))
@@ -60,15 +62,9 @@ final class GalleryThumbnails {
         }
 
         var newImages: [String: LoomMediaImages.Item] = [:]
-        let records: [Value] = items.map { item in
-            let key: String
-            if let existing = keys[item.stableId] {
-                key = existing
-            } else {
-                key = String(nextKey)
-                nextKey += 1
-                keys[item.stableId] = key
-            }
+        records = items.map { item in
+            let key = keys[item.stableId] ?? String(nextKey)
+            if keys.updateValue(key, forKey: item.stableId) == nil { nextKey += 1 }
             if itemsByKey[key] !== item {
                 itemsByKey[key] = item
                 if let thumbnail = Self.thumbnail(for: item) {
@@ -85,7 +81,6 @@ final class GalleryThumbnails {
             ])
         }
         images.update(newImages)
-        self.records = records
     }
 
     func thumbnailSelection(count: Int, requested: Int, entry: (Int) -> GalleryEntry) -> (index: Int, range: Range<Int>) {

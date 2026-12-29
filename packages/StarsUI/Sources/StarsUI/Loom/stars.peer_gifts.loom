@@ -60,15 +60,10 @@ func profileTextColor() = data.profileLabelColor == nil ? "text" : "#ffffffff"
 func chipSelectionFill() = data.profileLabelColor == nil ? "listGray@0.15" : "#" + rgba(data.profileLabelColor, 0.15)
 func panelInk() = colorToken(data.profileLabelColor ?? (data.liquidGlass ? data.cardInk : nil), "text")
 func giftDirectory() = profileMediaList == 1
-func groupedGiftNumber(n) {
-    let digits = str(n)
-    let tail = count(digits) - 3
-    return tail <= 0 ? digits : (tail <= 3 ? substring(digits, 0, tail) : substring(digits, 0, tail - 3) + " " + substring(digits, tail - 3, tail)) + " " + substring(digits, tail, count(digits))
-}
 func profileGiftTile(g) = giftDirectory() ? directoryGiftTile(g) : displayGift(g, false, false)
 func directoryGiftTile(g) {
     let card = g.asset == nil ? g : giftCard([...g, "liquid": false], false, false, 54)
-    let caption = g.number != nil ? "#" + groupedGiftNumber(g.number) : g.total != nil && g.total < 10000 ? l10n("Star.Transaction.Availability.Of", 1, groupedGiftNumber(g.total)) : nil
+    let caption = g.number != nil ? "#" + formatNumber(g.number) : g.total != nil && g.total < 10000 ? l10n("Star.Transaction.Availability.Of", 1, formatNumber(g.total)) : nil
     let ribbon = caption == nil || card.ribbon == nil || g.resellStars != nil ? card.ribbon : [...card.ribbon, "text": caption]
     let backdrop = card.backdrop == nil || card.backdrop == "" ? card.backdrop : g.backdropKey + ",,i,54,0," + (card.patternOnly ? "1" : "0")
     return [...card, "directory": true, "backdrop": backdrop, "ribbon": ribbon, "avatar": g.senderAvatar ?? card.avatar]

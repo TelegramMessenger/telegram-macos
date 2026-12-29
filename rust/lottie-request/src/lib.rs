@@ -100,6 +100,10 @@ pub fn is_valid_timing(start: i32, end: i32, fps: i32) -> bool {
     start >= 0 && start <= end && end <= MAXIMUM_FRAME_INDEX && (1..=240).contains(&fps)
 }
 
+pub fn valid_open_lengths(options: usize, input: usize) -> bool {
+    options <= MAXIMUM_OPTIONS_SIZE && (1..=MAXIMUM_JSON_SIZE).contains(&input)
+}
+
 fn larger(x: f64, y: f64) -> f64 {
     if y >= x { y } else { x }
 }
@@ -160,7 +164,7 @@ impl<'a> Request<'a> {
     fn is_valid(&self) -> bool {
         match self {
             Self::Open { input, options } => {
-                !input.is_empty() && input.len() <= MAXIMUM_JSON_SIZE && options.len() <= MAXIMUM_OPTIONS_SIZE
+                valid_open_lengths(options.len(), input.len())
             }
             Self::Render { id, batch, colors, target } => {
                 *id > 0

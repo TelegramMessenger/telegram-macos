@@ -8,6 +8,11 @@ test "Only links use the accent" {
     expect(state("items") == [["text": "Open ", "color": "text"], ["text": "Telegram", "weight": "bold", "color": "accent"]])
 }
 
+test "Bold words of a translated title are drawn bold, without their marks" {
+    handle("linkedTitle", args: [["parts": [["text": "Tarjimalar **#Cocoon** yordamida. ", "link": false], ["text": "Bu qanday?", "link": true]], "ink": "text", "accent": "accent"]])
+    expect(state("items") == [["text": "Tarjimalar ", "color": "text"], ["text": "#Cocoon", "weight": "bold", "color": "text"], ["text": " yordamida. ", "color": "text"], ["text": "Bu qanday?", "weight": "bold", "color": "accent"]])
+}
+
 test "A speed slider keeps its focus while the reset row comes and goes below it" {
     set(items: [["row": "slider", "lottieOn": "menu_speed", "lottieOff": "menu_speed", "title": "Speed", "pick": 0, "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1]], ["separator": true]])
     key("tab")

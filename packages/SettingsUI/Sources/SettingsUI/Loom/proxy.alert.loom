@@ -14,6 +14,7 @@ import app
 import proxy
 import text
 import ui
+import markdown from "telegram:markdown"
 
 state server = nil
 state theme = nil from app.theme()
@@ -29,7 +30,7 @@ func toned(title, value, color) = [...plainRow(title, value), "color": color]
 func filledRow(key, value) = (value ?? "") == "" ? [] : [plainRow(l10n(key), value)]
 
 func statusValue(server, status) = server.kind == "web" ? toned(l10n("Proxy.Status"), l10n("ProxySettings.Web.NotTested"), "secondary")
-    : status == nil ? [...plainRow(l10n("Proxy.Status"), l10n("Proxy.CheckStatus")), "link": "check"]
+    : status == nil ? [...plainRow(l10n("Proxy.Status"), markdown.plain(l10n("Proxy.CheckStatus"))), "link": "check"]
     : status.state == "checking" ? toned(l10n("Proxy.Status"), l10n("ProxySettings.Item.Checking") + "...", "secondary")
     : status.state == "unavailable" ? toned(l10n("Proxy.Status"), l10n("ProxySettings.Item.NeverConnected"), "red")
     : plainRow(l10n("Proxy.Status"), l10n("Proxy.Alert.Ping", str(floor(status.seconds * 1000))))

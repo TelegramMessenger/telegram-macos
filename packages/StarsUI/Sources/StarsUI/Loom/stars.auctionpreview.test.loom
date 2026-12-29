@@ -133,6 +133,10 @@ test "The document builds the link spans with the gift emoji and the first chevr
     expect(auctionSpans("Plain > text 🤡", "accent", nil, nil) == [["color": "accent", "text": "Plain > text 🤡"]])
 }
 
+test "Bold words of a translated introduction are drawn bold, without their marks" {
+    expect(auctionSpans("Die **10**-höchsten Bieter erhalten **Loom**-Geschenke.\n[Mehr >]()", "white@0.8", nil, nil) == [["color": "white@0.8", "text": "Die "], ["color": "white@0.8", "weight": "medium", "text": "10"], ["color": "white@0.8", "text": "-höchsten Bieter erhalten "], ["color": "white@0.8", "weight": "medium", "text": "Loom"], ["color": "white@0.8", "text": "-Geschenke.\n"], ["color": "white@0.8", "weight": "medium", "link": "about", "text": "Mehr >"]])
+}
+
 test "The backdrop goes through the content filter" {
     expect(backdropColors(nil, nil) == nil)
     expect(backdropColors([5737149, -13545088], ["saturation": 1, "tint": nil]) == ["#578abd", "#315180"])

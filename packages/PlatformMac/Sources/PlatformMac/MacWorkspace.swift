@@ -171,6 +171,11 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     var reduceMotion: Bool { workspace.accessibilityDisplayShouldReduceMotion }
     var reduceTransparency: Bool { workspace.accessibilityDisplayShouldReduceTransparency }
+    var caretBlinkInterval: TimeInterval? {
+        let milliseconds = UserDefaults.standard.double(forKey: "NSTextInsertionPointBlinkPeriodOn")
+        return milliseconds > 0 ? milliseconds / 1000 : nil
+    }
+
     func textChanged(in element: AnyObject, selection: Bool) { NSAccessibility.post(element: element, notification: selection ? .selectedTextChanged : .valueChanged) }
 
     func announce(_ text: String) {

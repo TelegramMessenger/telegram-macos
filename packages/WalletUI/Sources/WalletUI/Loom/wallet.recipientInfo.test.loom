@@ -61,3 +61,8 @@ test "the title names the linked owner or an unlinked wallet" {
 test "A wallet owner with only a number is named by the number" {
     expect(fullTitle(["kind": "user", "deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
 }
+
+test "bold marks around the linked name are not shown" {
+    scenario("finnish")
+    expect(element("info").text == "Tämä TON-lohkoketjuosoite on kytketty Telegram-tiliin @alice.")
+}
