@@ -20,6 +20,15 @@ final class RecorderPCMTests: XCTestCase {
         return output + upsampler.finish()
     }
 
+    func testPCMBytesRoundTripAllSignedValuesAndIgnoreOddTail() {
+        let values = (Int(Int16.min) ... Int(Int16.max)).map(Int16.init)
+        let expected = bytes(values)
+        XCTAssertEqual(recorderPCM16Data(values), Data(expected))
+        XCTAssertEqual(pcm16Samples(expected + [255]), values)
+        XCTAssertEqual(pcm16Samples([255]), [])
+        XCTAssertEqual(recorderPCM16Data([]), Data())
+    }
+
     func testFinalPacketIsWrittenAtItsTrueLengthBeforeEnd() {
         for samples in [0, 1, 959, 960, 961, 1919, 1920, 1921] {
             let input = (0..<(samples * 2)).map { UInt8(truncatingIfNeeded: $0) }

@@ -26,6 +26,7 @@ mod code_highlight;
 mod sound;
 mod portable_sound_queue;
 mod sound_speed;
+mod voice_pcm;
 mod svg;
 mod webp_writer;
 mod folder_badges;
