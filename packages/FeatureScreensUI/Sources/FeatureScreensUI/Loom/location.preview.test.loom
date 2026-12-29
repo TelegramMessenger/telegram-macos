@@ -16,6 +16,11 @@ test "coordinates stand in for the address only when there is none" {
     expect(details() == "51.5072, -0.1276")
 }
 
+test "coordinates of a place without an address keep five digits" {
+    set(venue: ["latitude": 55.75582612345678, "longitude": -37.61730012345678, "title": nil, "address": nil])
+    expect(element("map_data").text == "Location 55.75583, -37.6173")
+}
+
 test "venue and user focus capture the requested map position" {
     scenario("located")
     expect(mapRequest() == "location-preview:51.5072,-0.1276,,0")
