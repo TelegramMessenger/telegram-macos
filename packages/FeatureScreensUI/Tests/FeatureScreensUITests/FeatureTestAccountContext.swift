@@ -1,7 +1,6 @@
 import AccountTestSupport
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -32,7 +31,7 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
 
 class OfflinePageTestCase: XCTestCase {
     let context = FeatureTestAccountContext()
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func setUp() {
         super.setUp()
@@ -40,13 +39,14 @@ class OfflinePageTestCase: XCTestCase {
     }
 
     override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
-    func open(_ server: OfflineServer = OfflineServer(), _ fill: @escaping (Transaction) -> Void = { _ in }) throws {
-        let opened = try OfflineAccount.open(at: root.path, server: server, fill)
+    func open(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
+        let opened = try OfflineAccount.open(at: root.path, server: server) { transaction in
+            if !peers.isEmpty { transaction.updatePeersInternal(peers) { $1 } }
+        }
         (context.offline, context.manager) = (opened.account, opened.manager)
     }
 

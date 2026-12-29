@@ -65,9 +65,19 @@ ScrollView {
     }.fillWidth()
 }
 
+on change(name) {
+    if name == "data" && hasDraft() {
+        let listed = groupBy(data.gifts, "key")
+        selected = filter(selected, id => listed[id] == nil || !inCollection(first(listed[id])))
+        unselected = filter(unselected, id => listed[id] == nil || inCollection(first(listed[id])))
+    }
+}
+
 on gift(key) {
     let g = first(data.gifts, x => x.key == key)
     if g != nil {
+        if inCollection(g) { selected = filter(selected, k => k != key) }
+        else { unselected = filter(unselected, k => k != key) }
         if inCollection(g) {
             if contains(unselected, key) {
                 unselected = filter(unselected, k => k != key)

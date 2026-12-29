@@ -28,7 +28,7 @@ struct ZipFile {
     init(descriptor: Int32) { self.descriptor = descriptor }
 
     init?(reading path: String) throws {
-        descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
             guard errno == ELOOP else { throw ZipError.zipFail }
             return nil

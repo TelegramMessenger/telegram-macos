@@ -10,10 +10,10 @@ import XCTest
 final class WallpaperLibraryTests: OfflinePageTestCase {
     func testOnlyAWallpaperFromAMessageIsSentAsThatMessage() throws {
         let server = ChannelAdminsPageTests.RequestServer(-1879389471), user = testUser(7, accessHash: .personal(1)), id = EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 67)
-        try open(server) {
-            $0.updatePeersInternal([user]) { $1 }
-            _ = $0.addMessages([.init(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: user.id, text: "", attributes: [], media: [])], location: .UpperHistoryBlock)
-        }
+        try open(server, peers: [user])
+        _ = context.account.postbox.transaction {
+            $0.addMessages([.init(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: user.id, text: "", attributes: [], media: [])], location: .UpperHistoryBlock)
+        }.start()
         context.navigation._frameRect = CGRect(x: 0, y: 0, width: 400, height: 300)
         let settings = words(925826256, 1, 2), peer = words(-571955892, 7, 0, 1, 0), noFile = words(-1770371538, 0, 0)
         for (source, request) in [(WallpaperSource.message(id), words(14) + peer + settings + words(67)), (.chat(EnginePeer(user)), words(13) + peer + noFile + settings)] {

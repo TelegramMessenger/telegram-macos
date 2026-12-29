@@ -3,7 +3,6 @@ import ChatCore
 import InlineStickerLayer
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -339,12 +338,12 @@ final class ChatLoomDrawnServiceAssets: LoomLayeredImageSource {
 
     func animatedTemplate(_ id: Int64) -> Bool? { animatedTopics.value(forKey: id) }
 
-    static func topic(_ row: HostedRowItem?) -> (id: Int64, info: Message.AssociatedThreadInfo)? {
+    static func topic(_ row: HostedRowItem?) -> (id: Int64, info: EngineRawMessage.AssociatedThreadInfo)? {
         guard let row = row as? ChatLoomHistoryTopicItem, case let .topicSeparator(_, .topic(id, info), _, _) = row.entry else { return nil }
         return (id, info)
     }
 
-    private static func avatar(_ row: HostedRowItem?) -> (Peer, Account, LoomFont)? {
+    private static func avatar(_ row: HostedRowItem?) -> (EngineRawPeer, Account, LoomFont)? {
         if let row = row as? ChatLoomHistoryTopicItem, let context = row.context,
            case let .topicSeparator(_, .peer(peer), _, _) = row.entry {
             return (peer._asPeer(), context.account, .avatar(10))
@@ -358,7 +357,7 @@ final class ChatLoomDrawnServiceAssets: LoomLayeredImageSource {
         case .topicAvatar:
             if let (peer, _, _) = avatar(item) {
                 let photo = peer.smallProfileImage?.resource.id.stringRepresentation ?? ""
-                identity = "\(peer.id.toInt64()):\(photo):\(String(describing: peer.namePeerColor)):\(peerDisplayLetters(peer))"
+                identity = "\(peer.id.toInt64()):\(photo):\(String(describing: EnginePeer(peer).namePeerColor)):\(peerDisplayLetters(peer))"
             } else {
                 identity = ""
             }

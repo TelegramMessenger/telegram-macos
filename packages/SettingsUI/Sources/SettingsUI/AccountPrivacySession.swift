@@ -4,7 +4,6 @@ import FeatureNavigation
 import HiddenChats
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
@@ -293,5 +292,5 @@ private final class AutoremoveChats: ShareChatPicker, ShareAutoDeletionPicker {
             return EmptyDisposable
         }
     }
-    override func possibilityPerformTo(_ peer: Peer) -> Bool { peer.id != context.peerId && peer.id != repliesPeerId && !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
+    override func possibilityPerformTo(_ peer: EngineRawPeer) -> Bool { peer.id != context.peerId && peer.id != repliesPeerId && !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
 }

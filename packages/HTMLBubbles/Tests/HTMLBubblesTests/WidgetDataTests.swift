@@ -96,7 +96,7 @@ final class WidgetDataTests: WidgetTestCase {
     func testBotChatContextKeepsServerFlagsAndUsesAccountAsViewer() throws {
         let widget = TelegramMediaWidget(width: 0, height: 0, payload: Data(), canQuery: true, backgroundQuery: true)
         let viewer = HTMLDemoCatalog.makeUser(id: EnginePeer.Id(100), name: "Account Owner", isBot: false)
-        let context = HTMLWidgetContext(accountPeerId: viewer.id, basePath: "/tmp/widget-test", message: message(widget), widget: widget, locale: "ru", viewer: viewer, isPremium: true)
+        let context = HTMLWidgetContext(accountPeerId: viewer.id, basePath: "/tmp/widget-test", message: EngineMessage(message(widget)), widget: widget, locale: "ru", viewer: viewer, isPremium: true)
         XCTAssertEqual(context.runtime.chatType, .private)
         XCTAssertTrue(context.runtime.canQuery)
         XCTAssertTrue(context.runtime.backgroundQuery)
@@ -104,7 +104,7 @@ final class WidgetDataTests: WidgetTestCase {
         XCTAssertEqual(context.runtime.viewer?.id, viewer.id.id._internalGetInt64Value())
         XCTAssertTrue(context.runtime.viewer?.isPremium == true)
         let copy = widget.forwardedCopy()
-        let copied = HTMLWidgetContext(accountPeerId: viewer.id, basePath: context.basePath, message: message(copy), widget: copy, locale: "ru", viewer: viewer, isPremium: true)
+        let copied = HTMLWidgetContext(accountPeerId: viewer.id, basePath: context.basePath, message: EngineMessage(message(copy)), widget: copy, locale: "ru", viewer: viewer, isPremium: true)
         XCTAssertNil(copied.runtime.chatType)
         XCTAssertNil(copied.runtime.viewer)
         XCTAssertFalse(copied.runtime.backgroundQuery)

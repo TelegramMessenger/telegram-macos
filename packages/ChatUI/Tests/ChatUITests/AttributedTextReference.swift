@@ -5,7 +5,6 @@ import Foundation
 import LoomUI
 @testable import ChatUI
 @testable import ChatModeTypes
-@testable import InlineStickerLayer
 @testable import InlineText
 import InputView
 import InputTextView

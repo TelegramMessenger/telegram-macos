@@ -335,3 +335,25 @@ test "retry after conversion writes only the visibility on the new group" {
     expectCall("peers.setHistoryVisible", args: ["84", true], count: 2)
     expectCall("ui.done", args: ["84"], count: 1)
 }
+
+
+test "the new-member history choice recovers at the save deadline" {
+    scenario("saveDeadline")
+    set(peerId: "42", group: false, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    advance(29999)
+    expect(saving && bar.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !bar.loading && selection == true && hasDraft())
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(0)
+    expectCall("peers.setHistoryVisible", args: ["42", true], count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
+}

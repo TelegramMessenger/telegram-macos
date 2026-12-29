@@ -12,7 +12,6 @@ import TelegramMedia
 
 import InputDataUI
 import LockdownDialogs
-import InlineStickerLayer
 import ChatHistoryModel
 import AppAnalytics
 import HiddenChats
@@ -984,7 +983,7 @@ public class ChatListRowItem: ChatListRow {
                 let effectiveTone = tone == .default ? appTone : tone
                 guard effectiveTone != .default && effectiveTone != .none else { return }
                 _ = fileNameForNotificationSound(engine: context.engine, sound: effectiveTone, list: savedSounds).start(next: { resource in
-                    if let resource { SoundEffectPlay.play(postbox: context.account.postbox, resource: resource) }
+                    if let resource { SoundEffectPlay.play(engine: context.engine, resource: resource) }
                 })
             }
             return ChatListRowMenu(record: .record(LoomRecord(record)), opened: opened, perform: { id in

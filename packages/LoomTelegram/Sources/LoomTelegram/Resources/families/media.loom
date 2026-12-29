@@ -521,6 +521,7 @@ component CanvasGradientSlider(colors, position, width, checker = false) {
             .margin(leading: (width - 26) * position + 1, top: 3)
     }
         .frame(width: width, height: 30)
+        .layoutDirection(.leftToRight)
 }
 component CanvasEditScrim() {
     Rect()

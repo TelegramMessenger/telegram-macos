@@ -240,7 +240,7 @@ final class InstantPageSession {
             self.currentTheme = app.presentation
             self.publishDocument()
         }))
-        subscriptions.add((combineLatest(context.engine.storedArticleState(webPage.webpageId.id), ivAppearance(postbox: account.postbox)) |> deliverOnMainQueue).start(next: { [weak self] stored, appearance in
+        subscriptions.add((combineLatest(context.engine.storedArticleState(webPage.webpageId.id), ivAppearance(engine: context.engine)) |> deliverOnMainQueue).start(next: { [weak self] stored, appearance in
             guard let self else { return }
             (self.stored, self.appearance) = (stored, appearance)
             self.publishDocument()

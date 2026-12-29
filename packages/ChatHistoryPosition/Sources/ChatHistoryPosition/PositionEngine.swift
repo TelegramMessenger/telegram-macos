@@ -1,5 +1,17 @@
 import TelegramRust
 
+private final class PositionBox {
+    let id: UInt64
+
+    init(_ answer: TelegramRustAnswer) {
+        id = answer.object ?? 0
+    }
+
+    deinit {
+        if id != 0 { _ = loom_bridge_free(id) }
+    }
+}
+
 public final class PositionEngine {
     private let box: PositionBox
     public internal(set) var configuration: PositionConfiguration
@@ -33,10 +45,6 @@ public final class PositionEngine {
         words.append(UInt64(max(0, configuration.anchorScanLimit)))
         words.append(UInt64(max(0, expectedRows)))
         self.box = PositionBox(telegram_chat_position_open(0, words, words.count * 8))
-    }
-
-    var geometry: RowGeometry {
-        RowGeometry(box: PositionBox(telegram_chat_position_geometry(box.id, [UInt64(2)], 8)))
     }
 
     public func mintIntentId() -> IntentId {

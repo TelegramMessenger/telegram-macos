@@ -113,6 +113,16 @@ test "A field keeps the digits, the first separator as a point and the decimals 
     expect(typedGrams("", 2) == "")
 }
 
+test "A written amount keeps four places and loses the zeros at the end" {
+    expect(fourPlaces("") == "" && fourPlaces("-1200") == "-1200")
+    expect(fourPlaces("10.") == "10" && fourPlaces("7.0000") == "7")
+    expect(fourPlaces("0.000000001") == "0" && fourPlaces("0.30") == "0.3")
+    expect(fourPlaces("1.00019") == "1.0001" && fourPlaces("-2.10999") == "-2.1099")
+    expect(fourPlaces("0.99999999") == "0.9999" && fourPlaces("12.34569999") == "12.3456")
+    expect(fourPlaces("1 000.01009") == "1 000.01" && fourPlaces("$2,000.00") == "$2,000")
+    expect(fourPlaces("🪙 7.123456789") == "🪙 7.1234" && fourPlaces("1 234,50 ₽") == "1 234,50 ₽")
+}
+
 test "An amount of GRAM is grouped and cut to the asked digits" {
     expect(gramAmount("1234567890123", ".", ",", 2) == "1,234.56")
     expect(gramAmount("-1234567890123", ",", " ", 1) == "-1 234,5")

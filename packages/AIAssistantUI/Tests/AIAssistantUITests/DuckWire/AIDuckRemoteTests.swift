@@ -243,6 +243,24 @@ final class AIDuckRemoteTests: AIDuckRemoteTestCase {
     }
     #endif
 
+    #if os(Linux) || os(Android)
+    func testConnectionSocketSetsCloseOnExec() {
+        let server = startServer()
+        defer { server.stop() }
+        var flags: Int32 = -1
+        let endpoint = AIDuckRemoteEndpoint(socketPath: { server.path }, isTrusted: { fd in
+            flags = fcntl(fd, F_GETFD)
+            return false
+        }, watch: { _, _ in {} }, makeImage: { _, _ in nil })
+        let result = AIDuckConnection.open(path: server.path, configuration: configuration, slots: 3, endpoint: endpoint)
+        guard case .failure(.untrusted) = result else {
+            return XCTFail("expected untrusted failure")
+        }
+        XCTAssertNotEqual(flags, -1)
+        XCTAssertNotEqual(flags & FD_CLOEXEC, 0)
+    }
+    #endif
+
     func testModelFailuresHoldFurtherFrames() {
         let server = startServer(behavior: .noModel)
         defer { server.stop() }

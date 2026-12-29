@@ -17,28 +17,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 
-func photosTab(_ context: any AccountContextProtocol, _ interaction: ChatInteraction, _ threadInfo: ThreadInfo?, _ peerId: EnginePeer.Id, _ tags: EngineMessage.Tags, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<ProfileColors?, NoError>) -> LoomScreenConfiguration? {
-    let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages), page = PeerMediaSearch()
-    let history = PeerMediaPhotosHistory(context: context, chatInteraction: interaction, threadInfo: threadInfo, peerId: peerId, tags: tags, isEmbeddedInProfile: isEmbeddedInProfile, page: page, profileTheme: profileTheme, images: images)
-    let layers: LoomHostedLayerFactory = { element in
-        let prefix = "peermedia:"
-        guard element.style.image.hasPrefix(prefix) else { return nil }
-        let key = String(element.style.image.dropFirst(prefix.count))
-        guard let message = history.message(key), let file = message.media.first as? TelegramMediaFile else { return nil }
-        return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(message), media: file), playbackVisibleAncestorID: key)
-    }
-    let analytics = tags.contains(.gif) ? "peer_info.media.gifs" : "peer_info.media.photos"
-    return LoomScreenConfiguration(title: " ", state: ["session": .string("shared")], layers: layers, images: images, meta: ["analytics": .string(analytics)], configure: {
-        guard let screen = $0 as? LoomScreenController else { return }
-        screen.isEmbeddedPage = true
-        screen.scrollElasticity = .none
-        _ = screen.hostObject("page") { history }
-        _ = screen.hostObject("peermedia.search") { page }
-        history.screen = screen
-        screen.onPublish = history.publishAction
-    })
-}
-
 private enum PeerMediaPhotoExports {
     struct Variant: Encodable { let height: Int; let bytes: Int64? }
     struct Options: Encodable { let premium: Bool; let originalBytes: Int64?; let variants: [Variant] }
@@ -76,7 +54,18 @@ private enum PeerMediaPhotoExports {
     }
 }
 
-final class PeerMediaPhotosHistory: LoomPageBackend {
+final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
+    func configuration() -> LoomScreenConfiguration {
+        let analytics = tags.contains(.gif) ? "peer_info.media.gifs" : "peer_info.media.photos"
+        return configuration(title: " ", meta: ["analytics": .string(analytics)], layers: { [self] element in
+            let prefix = "peermedia:"
+            guard element.style.image.hasPrefix(prefix) else { return nil }
+            let key = String(element.style.image.dropFirst(prefix.count))
+            guard let message = message(key), let file = message.media.first as? TelegramMediaFile else { return nil }
+            return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(message), media: file), playbackVisibleAncestorID: key)
+        }, publish: publishAction)
+    }
+
     private struct Page: LoomEncodableRecord {
         let ready, loading: Bool
         let query: String
@@ -94,26 +83,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         let images: [String]
     }
 
-    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: EngineRawMessage]) -> [String: Bool] {
-        var ids: [String: Bool] = [:]
-        for id in selection {
-            let key = LoomMediaImages.key(id)
-            if indexed[key] != nil { ids[key] = true }
-        }
-        return ids
-    }
-
-    private let context: any AccountContextProtocol
-    private let chatInteraction: ChatInteraction
-    private let threadInfo: ThreadInfo?
-    private let peerId: EnginePeer.Id
-    private let tags: EngineMessage.Tags
-    private let isEmbeddedInProfile: Bool
-    private let page: PeerMediaSearch
-    private let profileTheme: Signal<ProfileColors?, NoError>
-    private let images: LoomMediaImages
     private let location = ValuePromise<ChatHistoryLocation>(ignoreRepeated: false)
-    private let searchLoadMore = ValuePipe<Void>()
     private var locationValue: ChatHistoryLocation?
     private var pendingLocation: ChatHistoryLocation?
     private var pendingScheduled = false
@@ -121,28 +91,11 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     private var historyView: EngineRawMessageHistoryView?
     private var messages: [EngineRawMessage] = []
     private var isLoading = false
-    private var searchState = SearchState(state: .None, request: nil)
     private var items: [Photo] = []
     private var cache: [EngineMessage.Id: Cached] = [:]
-    private var indexed: [String: EngineRawMessage] = [:]
     private var theme: ProfileColors?
     private var cachedData: EngineCachedPeerData?
     private var received = false
-    private var update: ((Value) -> Void)?
-    private weak var view: LoomView?
-    private var galleryContent: InteractionContentViewProtocol?
-
-    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: EnginePeer.Id, tags: EngineMessage.Tags, isEmbeddedInProfile: Bool, page: PeerMediaSearch, profileTheme: Signal<ProfileColors?, NoError>, images: LoomMediaImages) {
-        self.context = context
-        self.chatInteraction = chatInteraction
-        self.threadInfo = threadInfo
-        self.peerId = peerId
-        self.tags = tags
-        self.isEmbeddedInProfile = isEmbeddedInProfile
-        self.page = page
-        self.profileTheme = profileTheme
-        self.images = images
-    }
 
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         switch read.fields {
@@ -180,17 +133,11 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         return true
     }
 
-    private var batch: Int { max(1, view?.value(of: "batch")?.asInt ?? 1) }
-
     func start() {
         if locationValue == nil { setLocation(.Initial(count: batch, scrollPosition: nil)) }
     }
 
-    weak var screen: LoomScreenController?
-
-    func publishAction(_ value: Value) {
-        guard case let .record(fields) = value, let action = fields["action"]?.asString else { return }
-        let key = fields["id"]?.text ?? ""
+    private func publishAction(_ action: String, _ key: String, _ fields: LoomRecord) {
         switch action {
         case "select": toggle(key)
         case "dragSelection":
@@ -213,14 +160,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     }
 
     func subscribe(update: @escaping (Value) -> Void) -> () -> Void {
-        self.update = update
-        let view = screen?.loomView
-        self.view = view
-        let previousSizeChange = view?.onFrameSizeChange
-        view?.onFrameSizeChange = { [weak self] previous, current in
-            if let self, previous.width != current.width { page.measure(self.view, messages: indexed) }
-            previousSizeChange?(previous, current)
-        }
+        let detach = attach(update)
         let disposables = DisposableSet()
         var previous = chatInteraction.presentation
         cachedData = previous.cachedData
@@ -245,9 +185,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         let context = self.context
         let peerId = self.peerId
         let tags = self.tags
-        let threadId = threadInfo?.message.threadId
-        let chatLocationInput = PeerMediaHistorySupport.chatLocationInput(context: context, peerId: peerId, threadInfo: threadInfo)
-        let searchLoadMore = self.searchLoadMore.signal()
+        let chatLocationInput = self.chatLocationInput
         let history = page.search.get() |> deliverOnMainQueue |> mapToSignal { [weak self] search -> Signal<Void, NoError> in
             guard let self else { return .complete() }
             self.pendingLocation = nil
@@ -255,12 +193,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             self.searchState = search
             if changed { self.apply(nil, loading: true, reset: true) }
             if !search.request.isEmpty {
-                let target = SearchMessagesLocation.peer(peerId: peerId, fromId: nil, tags: tags, reactions: [], threadId: threadId, minDate: nil, maxDate: nil)
-                let results = peerMediaSearchMessages(loadMore: searchLoadMore) { cursor in
-                    context.engine.messages.searchMessages(location: target, query: search.request, state: cursor) |> delay(0.2, queue: .concurrentDefaultQueue())
-                }
-                return results
-                    |> deliverOnMainQueue |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
+                return searchMessages(search.request, photos: true) |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
             }
             return self.location.get() |> mapToSignal { location in
                 chatHistoryViewForLocation(location, context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: .tag(tags), chatLocationInput: chatLocationInput)
@@ -280,9 +213,9 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             }
         }
         disposables.add(history.start())
-        return { [weak self, weak view] in
+        return { [weak self] in
             disposables.dispose()
-            view?.onFrameSizeChange = previousSizeChange
+            detach()
             self?.galleryContent = nil
             self?.pendingLocation = nil
             self?.update = nil

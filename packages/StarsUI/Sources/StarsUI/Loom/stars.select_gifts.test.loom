@@ -25,6 +25,15 @@ test "a filter that matches no gift says so and can be cleared" {
     expectCall("gifts.filterInventory", args: [["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true]], count: 1)
 }
 
+test "an externally added gift can only be removed on the next tap" {
+    set(collectionId: 42, data: ["gifts": [["key": "a", "collectionIds": []]]])
+    handle("gift", args: ["a"])
+    set(data: ["gifts": [["key": "a", "collectionIds": [42]]]])
+    handle("gift", args: ["a"])
+    handle("primary")
+    expectCall("ui.done", args: [[[], ["a"]]], count: 1)
+}
+
 test "Return adds the chosen gifts" {
     set(data: ["gifts": [["key": "a"], ["key": "b"]]])
     handle("gift", args: ["b"])

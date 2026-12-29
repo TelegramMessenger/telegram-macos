@@ -171,6 +171,21 @@ class ParallelReportTests(unittest.TestCase):
     def test_missing_requested_suite_is_not_success(self):
         self.assert_rejected({"main": [self.panel]}, "no reported tests for OtherTests")
 
+    def test_a_partial_report_cannot_cover_all_selected_xctest_methods(self):
+        listing = [*self.listing, "ExampleTests.PanelTests/testClose"]
+        result, calls = self.run_tool({"main": [self.panel, self.other]}, listing=listing)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no reported XCTest results for ExampleTests.PanelTests/testClose", result.stdout)
+        self.assertNotIn("All tests passed", result.stdout)
+        self.assertEqual(len(calls), 2)
+
+    def test_xctest_completeness_accepts_explicit_skips_and_ignores_unselected_methods(self):
+        listing = [*self.listing, "ExampleTests.PanelTests/testClose", "ExampleTests.UnrelatedTests/testMissing"]
+        result, _ = self.run_tool({"main": [self.panel, self.other, ("ExampleTests.PanelTests", "testClose", "skipped")]},
+                                  listing=listing)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("3 tests (2 executed, 1 skipped)", result.stdout)
+
     def test_custom_target_uses_the_listed_module_in_an_explicit_package(self):
         listing = ["LayoutTests.SizingTests/testWidth", "OtherTests.LayoutTests/testHeight"]
         result, calls = self.run_tool({"main": [("LayoutTests.SizingTests", "testWidth", "ok")]},

@@ -115,10 +115,10 @@ public enum Sender {
             let emojis = emojiText.recentEmojiCandidates
             var saves: [Signal<Void, NoError>] = []
             if !emojis.isEmpty {
-                saves.append(saveUsedEmoji(emojis, postbox: context.account.postbox))
+                saves.append(saveUsedEmoji(emojis, engine: context.engine))
             }
             if !inlineMedia.isEmpty {
-                saves.append(saveAnimatedUsedEmoji(inlineMedia, postbox: context.account.postbox))
+                saves.append(saveAnimatedUsedEmoji(inlineMedia, engine: context.engine))
             }
             guard !saves.isEmpty else { return .single(value) }
             return combineLatest(saves) |> map { _ in value }

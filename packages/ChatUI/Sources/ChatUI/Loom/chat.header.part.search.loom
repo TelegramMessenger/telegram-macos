@@ -393,7 +393,8 @@ component HeaderMonoforum(p, width, ns, pinnedOrder, motion = false) {
                     if from >= 0 && to >= 0 && from < count(order) && to < count(order) {
                         let moved = movedTopicIds(order, from, to)
                         pinnedOrder = ["peer": p.peerId, "base": ids, "ids": moved]
-                        chats.setPinnedTopics(p.peerId, moved)
+                        try { await chats.setPinnedTopics(p.peerId, moved) }
+                        catch error { if pinReorderRefused(error) { ui.info(l10n("UnknownError")) } }
                     }
                 }
                 for t, i in slice(tabs, moveEnd, count(tabs)) key str(t.id) {

@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import LocalAnimations
 import LoomCore
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -10,7 +9,7 @@ import TelegramUtils
 import Colors; import FoundationUtils
 import InputView
 import InputTextView
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import ChatModeTypes
 
@@ -32,7 +31,7 @@ struct ChatCompactGiveawayCard {
         let participants: ChatTextSpans?
         let country: ChatTextSpans?
         let winner: ChatTextSpans
-        let channels: [(peer: Peer, text: ChatTextSpans, color: PlatformColor)]
+        let channels: [(peer: EngineRawPeer, text: ChatTextSpans, color: PlatformColor)]
         let activity: PlatformColor?
         let scale: CGFloat
     }
@@ -52,7 +51,7 @@ struct ChatCompactGiveawayCard {
     let action: TelegramTextLayout?
     let contentSize: CGSize
 
-    static func handles(_ message: Message) -> Bool {
+    static func handles(_ message: EngineRawMessage) -> Bool {
         guard message.media.count == 1 else { return false }
         return message.media.first is TelegramMediaGiveaway || message.media.first is TelegramMediaGiveawayResults
     }
@@ -74,7 +73,7 @@ struct ChatCompactGiveawayCard {
         }
     }
 
-    static func source(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
+    static func source(_ message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
         guard handles(message) else { return nil }
         let context = interaction.interactionContext
         let chat = presentation.chat
@@ -88,16 +87,16 @@ struct ChatCompactGiveawayCard {
             return .init(text: string, size: NSMakeSize(max(size.height, size.width), size.height), fill: premium ? presentation.colors.accent : PlatformColor(0xFFAC04),
                          under: under, around: around)
         }
-        func channels(_ ids: [PeerId]) -> [(peer: Peer, text: ChatTextSpans, color: PlatformColor)] {
+        func channels(_ ids: [EnginePeer.Id]) -> [(peer: EngineRawPeer, text: ChatTextSpans, color: PlatformColor)] {
             ids.compactMap { message.peers[$0] }.map { peer in
-                let main = context.peerNameColors.get(peer.namePeerColor ?? .blue).main
+                let main = context.peerNameColors.get(EnginePeer(peer).namePeerColor ?? .blue).main
                 return (peer, ChatTextSpans(peer.displayTitle, color: isIncoming || !isBubbled ? main : presentation.colors.accentIconBubble_outgoing, font: .medium(.text)), main)
             }
         }
         let kind: Kind
         let prize: (months: Int32?, stars: Int64?)
         let quantity: Int32
-        let peers: [PeerId]
+        let peers: [EnginePeer.Id]
         var facts: [String: Value] = [:]
         switch message.media.first {
         case let media as TelegramMediaGiveaway:

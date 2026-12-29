@@ -1,6 +1,5 @@
 import AccountTestSupport
 @testable import AppWiring
-import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 @testable import ChatUI
@@ -13,7 +12,6 @@ import LoomTelegram
 import LoomUI
 import PlatformServices
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
 import TelegramUtils
@@ -67,9 +65,7 @@ final class ChatWindowsTests: WiringTestCase {
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
     private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
-        let previous = Platform.current
-        addTeardownBlock { Platform.install(previous) }
-        Platform.install(Platform.headless(filePanels: DesktopFilePanels(observeParentClose: { _, _ in nil }, mimeType: { $0 }, filenameExtension: { $0 }, startOpen: { _, _, panel in started(panel) }, startSave: { _, _, _ in })))
+        Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, panel in started(panel) })))
     }
 
     private func addSheet(_ id: String) {
@@ -147,6 +143,9 @@ final class ChatWindowsTests: WiringTestCase {
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
             XCTAssertFalse(own.isVisible)
+            #if os(Windows)
+            XCTAssertFalse(LoomModals.has(in: own), "A removed chat does not keep its sheet attached")
+            #endif
         }
     }
 
@@ -173,8 +172,10 @@ final class ChatWindowsTests: WiringTestCase {
         request(friend)
         XCTAssertEqual(asked, [friend], "An open sheet keeps the chat under it")
         LoomModals.closeAll(in: made[0])
-        installDialogs { _ in }
-        Platform.current.filePanels.open(PlatformOpenPanelRequest(), host: .sheet(window: made[0])) { _ in }
+        var cancelled = 0
+        installDialogs { $0.setCancelHandler { cancelled += 1 } }
+        let panels = Platform.current.filePanels
+        for window in [made[0], made[2]] { panels.open(PlatformOpenPanelRequest(), host: .sheet(window: window)) { _ in } }
         request(friend)
         XCTAssertEqual(asked, [friend], "An open file dialog keeps the chat under it")
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
@@ -188,6 +189,11 @@ final class ChatWindowsTests: WiringTestCase {
         waitUntil("The window showing it closes") { self.windows.context(peerId: self.other, accountId: self.parents[0].account.id) == nil }
         XCTAssertEqual(Set(windows.contexts.map { ObjectIdentifier($0.hostWindow) }), Set([made[0], made[2]].map { ObjectIdentifier($0) }))
         windows.close(peerIds: [friend], accountId: parents[1].account.id)
+        #if os(Linux)
+        XCTAssertEqual(cancelled, 1)
+        XCTAssertFalse(panels.isOpen(over: made[2]))
+        XCTAssertTrue(panels.isOpen(over: made[0]))
+        #endif
         XCTAssertEqual(windows.contexts.map { ObjectIdentifier($0.hostWindow) }, [ObjectIdentifier(made[0])])
     }
 

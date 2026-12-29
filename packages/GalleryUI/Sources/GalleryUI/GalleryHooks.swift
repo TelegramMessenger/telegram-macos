@@ -3,7 +3,6 @@ import Foundation
 import AppAnalytics
 import Strings
 import LoomCore; import PlatformServices; import LoomSignalBridge
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -12,7 +11,7 @@ import LoomUI
 import InputDataUI
 
 enum GalleryAppActions {
-    static func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
+    static func showShareObserved(_ context: any AccountContextProtocol, _ message: EngineRawMessage, _ messages: [EngineRawMessage]?, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let origin = GalleryAnalyticsContext(accountContext: context, inherited: analyticsContext)
         origin.restrict(messages: [message] + (messages ?? []))
         let presentation = origin.context.beginPresentation()

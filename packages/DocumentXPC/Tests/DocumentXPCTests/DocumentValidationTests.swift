@@ -95,8 +95,8 @@ final class DocumentValidationTests: XCTestCase {
 
     func testTextRebuildPreservesAdjacentRunsGapsAttachmentsAndRejectsOverlaps() throws {
         let styled = DocumentAttributedText(text: "bold italic linked", runs: [
-            .init(location: 0, length: 5, fontName: "Helvetica", fontSize: 15, bold: true, foreground: [0.1, 0.2, 0.3, 1], alignment: NSTextAlignment.center.rawValue),
-            .init(location: 5, length: 7, fontName: "Helvetica", fontSize: 11, italic: true, underline: 1, background: [0.7, 0.6, 0.5, 0.4], alignment: NSTextAlignment.right.rawValue),
+            .init(location: 0, length: 5, fontName: "Helvetica", fontSize: 15, bold: true, foreground: [0.1, 0.2, 0.3, 1], alignment: 1),
+            .init(location: 5, length: 7, fontName: "Helvetica", fontSize: 11, italic: true, underline: 1, background: [0.7, 0.6, 0.5, 0.4], alignment: 2),
             .init(location: 12, length: 6, strikethrough: 2, link: "https://telegram.org/")
         ])
         let rebuilt = try XCTUnwrap(styled.makeAttributedString())

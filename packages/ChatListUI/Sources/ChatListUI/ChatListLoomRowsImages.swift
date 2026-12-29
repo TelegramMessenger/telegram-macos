@@ -176,7 +176,7 @@ extension ChatListLoomRows {
             }
             let side = max(1, size.width - inset)
             let canvas = size
-            let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
+            let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil)
             return themed.keep({ [account] in
                 peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated in
                     (image.flatMap { RowImages.place($0, side: side, canvas: canvas, scale: scale) }, animated)
@@ -201,7 +201,7 @@ extension ChatListLoomRows {
         init(_ media: LoomHostedArtwork, size: CGSize) {
             self.media = media
             super.init()
-            media.layer.frame = CGRect(origin: CGPoint(x: -5, y: 0), size: size)
+            media.layer.frame = CGRect(origin: CGPoint(x: -CGFloat(LoomSkinHost.tokens["chatRowTopicIconShift"] ?? 5), y: 0), size: size)
             layer.addSublayer(media.layer)
         }
 

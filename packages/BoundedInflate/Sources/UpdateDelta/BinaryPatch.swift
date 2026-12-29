@@ -5,55 +5,34 @@ public struct BinaryPatch {
         public init() {}
     }
 
-    private static let chunkSize = 1 << 20
-
-    public let newSize: Int
-    private let patch: [UInt8]
-    private let maximumSize: Int
+    private let size: Int
+    private let patch: Handle
 
     public init(_ patch: [UInt8], maximumSize: Int) throws {
         guard maximumSize >= 0 else { throw Damaged() }
-        var input: [UInt8] = []
-        input.reserveCapacity(8 + patch.count)
-        Self.appendUInt64(UInt64(maximumSize), to: &input)
-        input.append(contentsOf: patch)
-        guard let out = telegram_update_delta_patch(0, input, input.count).bytes, out.count == 8 else {
-            throw Damaged()
-        }
-        var value: UInt64 = 0
-        for i in (0 ..< 8).reversed() { value = (value << 8) | UInt64(out[i]) }
-        newSize = Int(value)
-        self.patch = patch
-        self.maximumSize = maximumSize
+        let answer = telegram_update_delta_patch_open(UInt64(maximumSize), patch, patch.count)
+        self.patch = try Handle(answer)
+        size = answer.length
     }
 
-    public mutating func apply(to old: [UInt8], write: ([UInt8], Int) throws -> Void) throws {
-        var input: [UInt8] = []
-        input.reserveCapacity(12 + patch.count + old.count)
-        Self.appendUInt64(UInt64(maximumSize), to: &input)
-        var plen = UInt32(patch.count).littleEndian
-        for _ in 0 ..< 4 { input.append(UInt8(truncatingIfNeeded: plen)); plen >>= 8 }
-        input.append(contentsOf: patch)
-        input.append(contentsOf: old)
-        guard let out = telegram_update_delta_patch(1, input, input.count).bytes else {
-            throw Damaged()
-        }
-        if out.isEmpty { return }
-        if out.count <= Self.chunkSize {
-            try write(out, out.count)
-            return
-        }
-        var offset = 0
-        while offset < out.count {
-            let end = min(out.count, offset + Self.chunkSize)
-            let chunk = Array(out[offset ..< end])
-            try write(chunk, chunk.count)
-            offset = end
+    public func apply(to old: [UInt8], write: ([UInt8], Int) throws -> Void) throws {
+        let parts = try Handle(telegram_update_delta_patch_start(patch.id, old, old.count))
+        var left = size
+        while left > 0 {
+            guard let part = telegram_update_delta_patch_part(parts.id, [], 0).bytes else { throw Damaged() }
+            try write(part, part.count)
+            left -= part.count
         }
     }
 
-    private static func appendUInt64(_ value: UInt64, to out: inout [UInt8]) {
-        var v = value.littleEndian
-        for _ in 0 ..< 8 { out.append(UInt8(truncatingIfNeeded: v)); v >>= 8 }
+    private final class Handle {
+        let id: UInt64
+
+        init(_ answer: TelegramRustAnswer) throws {
+            guard let id = answer.object else { throw Damaged() }
+            self.id = id
+        }
+
+        deinit { _ = loom_bridge_free(id) }
     }
 }

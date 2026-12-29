@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -87,14 +86,14 @@ public struct ChatAIEditorSettings: Codable, Equatable {
 
     private static let preferenceKeyPrefix = applicationSpecificPreferencesKey(56).getInt32(0)
 
-    private static func key(_ peerId: PeerId) -> ValueBoxKey {
-        let key = ValueBoxKey(length: 12)
+    private static func key(_ peerId: EnginePeer.Id) -> EngineDataBuffer {
+        let key = EngineDataBuffer(length: 12)
         key.setInt32(0, value: preferenceKeyPrefix)
         key.setInt64(4, value: peerId.toInt64())
         return key
     }
 
-    public static func observe(engine: TelegramEngine, peerId: PeerId) -> Signal<ChatAIEditorSettings?, NoError> {
+    public static func observe(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<ChatAIEditorSettings?, NoError> {
         return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.AiComposeStyle(id: peerId))
         |> map { cloud -> ChatAIEditorSettings? in
             guard let cloud else { return nil }
@@ -113,10 +112,9 @@ public struct ChatAIEditorSettings: Codable, Equatable {
         |> distinctUntilChanged
     }
 
-    public static func save(_ settings: ChatAIEditorSettings?, postbox: Postbox, peerId: PeerId) {
-        let key = key(peerId)
-        _ = postbox.transaction { transaction in
-            transaction.updatePreferencesEntry(key: key, { _ in settings.flatMap { PreferencesEntry($0) } })
+    public static func save(_ settings: ChatAIEditorSettings?, engine: TelegramEngine, peerId: EnginePeer.Id) {
+        _ = engine.preferences.update(id: key(peerId)) { _ in
+            settings.flatMap { EnginePreferencesEntry($0) }
         }.startStandalone()
     }
 }

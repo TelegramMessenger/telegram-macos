@@ -482,7 +482,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         applying = true
         defer { applying = false }
         guard !secret, let native, native.text != prefix + style.text else { return }
-        write(prefix + style.text, to: native, moveCaretToEnd: !secure && native.focusedSelection != nil)
+        write(prefix + style.text, to: native, moveCaretToEnd: !secure)
     }
 
     private func updateSuffixView(_ text: String) {

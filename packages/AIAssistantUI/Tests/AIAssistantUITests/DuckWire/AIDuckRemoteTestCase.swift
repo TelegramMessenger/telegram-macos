@@ -42,11 +42,7 @@ class AIDuckRemoteTestCase: XCTestCase {
             self.path = path
         }
 
-        var seen: (hellos: Int, renders: [UInt32]) {
-            lock.lock()
-            defer { lock.unlock() }
-            return (hellos, renders)
-        }
+        var seen: (hellos: Int, renders: [UInt32]) { lock.withLock { (hellos, renders) } }
 
         func start() {
             unlink(path)
@@ -66,14 +62,10 @@ class AIDuckRemoteTestCase: XCTestCase {
                     guard client >= 0 else {
                         return
                     }
-                    self.lock.lock()
-                    self.clients.insert(client)
-                    self.lock.unlock()
+                    self.lock.withLock { _ = self.clients.insert(client) }
                     Thread.detachNewThread { [self] in
                         self.serve(client)
-                        self.lock.lock()
-                        self.clients.remove(client)
-                        self.lock.unlock()
+                        self.lock.withLock { _ = self.clients.remove(client) }
                         close(client)
                     }
                 }
@@ -84,9 +76,7 @@ class AIDuckRemoteTestCase: XCTestCase {
             shutdown(listener, Int32(SHUT_RDWR))
             close(listener)
             unlink(path)
-            lock.lock()
-            clients.forEach { shutdown($0, Int32(SHUT_RDWR)) }
-            lock.unlock()
+            lock.withLock { clients.forEach { shutdown($0, Int32(SHUT_RDWR)) } }
         }
 
         private func serve(_ fd: Int32) {
@@ -108,9 +98,7 @@ class AIDuckRemoteTestCase: XCTestCase {
                 }
                 switch message {
                 case let .hello(hello):
-                    lock.lock()
-                    hellos += 1
-                    lock.unlock()
+                    lock.withLock { hellos += 1 }
                     if behavior == .oldVersion {
                         _ = DuckWire.send(fd, DuckWire.encode(.welcome(DuckWire.Welcome(version: 6, oldest: 5, status: .unsupportedVersion))))
                         return
@@ -133,9 +121,7 @@ class AIDuckRemoteTestCase: XCTestCase {
                         memory = file
                     }
                 case let .render(render):
-                    lock.lock()
-                    renders.append(render.sequence)
-                    lock.unlock()
+                    lock.withLock { renders.append(render.sequence) }
                     if delay > 0 {
                         usleep(delay)
                     }
@@ -171,28 +157,16 @@ class AIDuckRemoteTestCase: XCTestCase {
         private var received: [AIDuckPixels] = []
 
         func add(_ frame: AIDuckRemoteFrame) {
-            lock.lock()
-            items.append(frame)
-            lock.unlock()
+            lock.withLock { items.append(frame) }
         }
 
         func add(_ frame: AIDuckPixels) {
-            lock.lock()
-            received.append(frame)
-            lock.unlock()
+            lock.withLock { received.append(frame) }
         }
 
-        var pixels: [AIDuckPixels] {
-            lock.lock()
-            defer { lock.unlock() }
-            return received
-        }
+        var pixels: [AIDuckPixels] { lock.withLock { received } }
 
-        var all: [AIDuckRemoteFrame] {
-            lock.lock()
-            defer { lock.unlock() }
-            return items
-        }
+        var all: [AIDuckRemoteFrame] { lock.withLock { items } }
 
         func wait(for count: Int, timeout: TimeInterval = 3) -> Bool {
             let deadline = Date().addingTimeInterval(timeout)

@@ -49,8 +49,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testReadAcceptsExactlyTheLimitAndRejectsEmptyOrOversizeFiles() throws {
-        let file = root.appendingPathComponent("пример 1.rtf")
-        try Data().write(to: file)
+        let file = try writeFile("пример 1.rtf")
         XCTAssertNil(files.readFile(file, maximumBytes: 4))
         try Data([0, 1, 2, 255]).write(to: file)
         XCTAssertNil(files.readFile(file, maximumBytes: 3))
@@ -188,9 +187,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testAFileMovedOverALinkLeavesWhatItPointedAt() throws {
-        let source = root.appendingPathComponent("source"), target = root.appendingPathComponent("target"), link = root.appendingPathComponent("link")
-        try Data([1]).write(to: source)
-        try Data([2]).write(to: target)
+        let source = try writeFile("source", [1]), target = try writeFile("target", [2]), link = root.appendingPathComponent("link")
         try makeSymbolicLink(at: link, to: target)
         XCTAssertTrue(files.moveFile(source.path, replacing: link.path))
         XCTAssertFalse(files.isLink(link.path))
@@ -199,20 +196,13 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
-        let file = root.appendingPathComponent("input")
-        try Data().write(to: file)
+        let file = try writeFile("input")
         XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 1))
         XCTAssertNil(files.openReadOnly(root.path, maximumBytes: .max))
         try Data([1]).write(to: file)
         XCTAssertNil(files.openReadOnly(file.path + "\0suffix", maximumBytes: 1))
         XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 0))
-        let input = try XCTUnwrap(files.openReadOnly(file.path, maximumBytes: 1))
-        defer { input.closeFile() }
-        XCTAssertEqual(files.readOnlySize(input, maximumBytes: 1), 1)
-        #if !os(Windows)
-        XCTAssertNotEqual(fcntl(input.fileDescriptor, F_GETFD) & FD_CLOEXEC, 0)
-        XCTAssertNotEqual(fcntl(input.fileDescriptor, F_GETFL) & O_NONBLOCK, 0)
-        #endif
+        try assertReadOnly(file.path)
         for writable in [try FileHandle(forWritingTo: file), try FileHandle(forUpdating: file)] {
             defer { writable.closeFile() }
             XCTAssertNil(files.readOnlySize(writable, maximumBytes: 1))
@@ -221,11 +211,20 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testReadOnlyMayFollowSymbolicLinksOnlyWhenRequested() throws {
-        let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
-        try Data([1]).write(to: file)
+        let file = try writeFile("input", [1]), link = root.appendingPathComponent("link")
         try makeSymbolicLink(at: link, to: file)
         XCTAssertNil(files.openReadOnly(link.path, maximumBytes: 1))
-        let input = try XCTUnwrap(files.openReadOnly(link.path, maximumBytes: 1, followLinks: true))
+        try assertReadOnly(link.path, followLinks: true)
+    }
+
+    private func writeFile(_ name: String, _ bytes: [UInt8] = []) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try Data(bytes).write(to: url)
+        return url
+    }
+
+    private func assertReadOnly(_ path: String, followLinks: Bool = false) throws {
+        let input = try XCTUnwrap(files.openReadOnly(path, maximumBytes: 1, followLinks: followLinks))
         defer { input.closeFile() }
         XCTAssertEqual(files.readOnlySize(input, maximumBytes: 1), 1)
         #if !os(Windows)
@@ -236,8 +235,7 @@ final class PlatformRegularFileTests: FolderTestCase {
 
     #if !os(Windows)
     func testOnlyTheAccessModeDecidesWhetherADescriptorIsReadOnly() throws {
-        let file = root.appendingPathComponent("input")
-        try Data([1, 2]).write(to: file)
+        let file = try writeFile("input", [1, 2])
         for (mode, size) in [(O_RDONLY, 2), (O_WRONLY, nil), (O_RDWR, nil)] as [(Int32, Int64?)] {
             for status in [0, O_APPEND, O_NONBLOCK, O_APPEND | O_NONBLOCK] {
                 let descriptor = open(file.path, mode | status)
@@ -322,8 +320,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testRemovingAFileNeverRemovesADirectoryOrItsChildren() throws {
-        let content = root.appendingPathComponent("untouched")
-        try Data([3, 5]).write(to: content)
+        let content = try writeFile("untouched", [3, 5])
         files.removeFile(root.path)
         XCTAssertEqual(try Data(contentsOf: content), Data([3, 5]))
         files.removeFile(content.path)
@@ -410,9 +407,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testLinksAreNotFollowedWhenReadingOrRemoving() throws {
-        let target = root.appendingPathComponent("target")
-        let link = root.appendingPathComponent("TXT.rtf")
-        try Data([5, 6]).write(to: target)
+        let target = try writeFile("target", [5, 6]), link = root.appendingPathComponent("TXT.rtf")
         try makeSymbolicLink(at: link, to: target)
         XCTAssertFalse(files.isLink(target.path))
         XCTAssertTrue(files.isLink(link.path))
@@ -473,8 +468,7 @@ final class PlatformRegularFileTests: FolderTestCase {
 
     func testAFileOnAShareKeepsItsServer() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "//localhost/C$"), "this computer has no administrative share")
-        let file = root.appendingPathComponent("target")
-        try Data([5, 6]).write(to: file)
+        let file = try writeFile("target", [5, 6])
         func share(_ url: URL) -> String { "//localhost/" + url.path.replacingOccurrences(of: ":", with: "$") }
         let paths = [share(file), share(file.resolvingSymlinksInPath())]
         let path = URL(fileURLWithPath: paths[0]).followingLinks.path
@@ -512,8 +506,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testOnlyAnExistingDirectoryItselfCanBeLocked() throws {
-        let file = root.appendingPathComponent("file")
-        try Data([1]).write(to: file)
+        let file = try writeFile("file", [1])
         var paths = [file.path, root.path + "/missing", root.path + "\0"]
         let link = root.appendingPathComponent("link")
         if (try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)) != nil { paths.append(link.path) }
@@ -524,10 +517,9 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testVersionChangesWithTheContentsTheDateAndTheFile() throws {
-        let file = root.appendingPathComponent("picture-\u{e9}"), other = root.appendingPathComponent("other")
+        let file = try writeFile("picture-\u{e9}", [1, 2, 3])
+        let other = try writeFile("other", [4, 5, 6])
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        try Data([1, 2, 3]).write(to: file)
-        try Data([4, 5, 6]).write(to: other)
         for path in [file.path, other.path] { try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path) }
         let first = try XCTUnwrap(files.version(ofFile: file.path))
         XCTAssertEqual(first.size, 3)
@@ -556,19 +548,24 @@ final class PlatformRegularFileTests: FolderTestCase {
 
     #if canImport(Glibc)
     func testNamedPipeIsRejectedWithoutWaitingForAWriter() throws {
+        XCTAssertTrue(PlatformFiles.synchronize(root))
+        XCTAssertFalse(PlatformFiles.synchronize(try writeFile("regular", [1])))
         let pipe = root.appendingPathComponent("pipe")
         XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
         let done = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            let files = Platform.headless().regularFiles
+        DispatchQueue.global().async { [files] in
+            XCTAssertFalse(PlatformFiles.synchronize(pipe))
             XCTAssertNil(files.readFile(pipe, maximumBytes: 8))
             XCTAssertNil(files.openReadOnly(pipe.path, maximumBytes: 8, followLinks: true))
+            XCTAssertNil(files.append([1], to: pipe.path))
+            XCTAssertNil(files.append([1], to: "/dev/null"))
             done.signal()
         }
         if done.wait(timeout: .now() + 2) != .success {
-            let writer = open(pipe.path, O_WRONLY | O_NONBLOCK)
+            let writer = open(pipe.path, O_RDWR | O_NONBLOCK)
             if writer >= 0 { close(writer) }
             XCTFail("Opening a named pipe waited for a writer")
+            _ = done.wait(timeout: .now() + 5)
         }
     }
     #endif

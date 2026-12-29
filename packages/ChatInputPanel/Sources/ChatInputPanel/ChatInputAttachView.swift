@@ -64,7 +64,7 @@ enum ChatInputAttachMenu {
             let mainPeer = presentation.mainPeer
             let peerFacts = pollFacts(peer: peer, mainPeer: mainPeer, accountPeerId: context.peerId, cachedData: presentation.cachedData).merging([
                 "user": .bool(peer.isUser), "bot": .bool(peer.isBot), "channel": .bool(peer.isChannel),
-                "channelBansText": .bool(peer.hasBannedRights(.banSendText)),
+                "channelBansText": .bool(EnginePeer(peer).hasBannedRights(.banSendText)),
             ])
             let hasWallet: Bool
             if #available(macOS 10.15, *) { hasWallet = context.appConfiguration.isWalletAvailable && AppActions.perform(.featureHasWallet, context) == true } else { hasWallet = false }
@@ -108,10 +108,7 @@ enum ChatInputAttachMenu {
 
         func guarded(_ kind: ChatAttachmentPicker, _ action: @escaping () -> Void) -> () -> Void {
             {
-                if let text = chatInteraction.presentation.attachRestrictionText(kind) {
-                    LoomAppUI.toast(text, for: context.window)
-                    return
-                }
+                guard chatInteraction.checkAttachmentPermission(kind, in: context.window) else { return }
                 action()
             }
         }
@@ -164,7 +161,7 @@ enum ChatInputAttachMenu {
                 action = guarded(.polls) {
                     chatInteraction.showPoll(.new, morphRegion: morphRegion)
                 }
-            case "audio": action = { chatInteraction.attachAudio(morphRegion) }
+            case "audio": action = guarded(.music) { LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": chatInteraction]), for: context.window, morphRegion: morphRegion) }
             case "checklist":
                 action = guarded(.polls) {
                     let picked = ChatInputRootPlanner.shared.resolve("attachmentChecklistPick", [.bool(context.isPremium)], document: nil)
@@ -176,7 +173,7 @@ enum ChatInputAttachMenu {
                     default: break
                     }
                 }
-            case "location": action = guarded(.location) { chatInteraction.attachLocation(morphRegion) }
+            case "location": action = guarded(.location) { chatInteraction.showLocationPicker(morphRegion: morphRegion) }
             case "article":
                 guard #available(macOS 12, *) else { return nil }
                 action = { ChatInputPanelHooks.showRichTextEditor(chatInteraction, .empty, morphRegion) }

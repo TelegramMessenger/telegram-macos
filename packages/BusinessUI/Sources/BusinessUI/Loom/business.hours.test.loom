@@ -308,3 +308,16 @@ test "hours switched on are saved in the zone of the device, and a saved zone st
     set(hours: editable(["timezone": "UTC", "intervals": []]))
     expect(zoneId() == "UTC")
 }
+
+test "new opening hours count as unsaved while waiting for time zones" {
+    set(hours: editable(nil), zones: [], ownZone: nil)
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("toggle", args: ["enabled"])
+    handle("dayChanged", args: [0, ["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]]])
+    expect(schedule() == nil && !changed)
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("done")
+    expectCall("business.setHours", count: 0)
+    handle("toggle", args: ["enabled"])
+    expectCall("ui.unsaved", args: [false], count: 2)
+}

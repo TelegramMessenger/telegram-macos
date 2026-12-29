@@ -135,7 +135,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     }
 
     init(_ initialSize: NSSize, stableId: AnyHashable, context: Context, arguments: PeerInfoArguments<Context>, peerView: EngineRawPeerView, threadData: MessageHistoryThreadData?, threadId: Int64?, stories: PeerExpiringStoryListContext.State? = nil, viewType: PeerInfoViewType, editing: Bool, updatingPhotoState: PeerInfoUpdatingPhotoState? = nil, updatePhoto: @escaping (LoomPixelImage?, PlatformInputEvent?) -> Void = { _, _ in }, giftsContext: ProfileGiftsContext? = nil, threadPeer: EnginePeer? = nil, savedMusic: ProfileSavedMusicContext.State? = nil, profileSavedMusic: ProfileSavedMusicContext? = nil, isAgent: Bool = false, mutedByDefault: Bool = false) {
-        var peer = peerInfoMainPeer(peerView, context: context)
+        var peer = peerInfoMainPeer(peerViewMainPeer(peerView), context: context)
         let cachedUser = peerView.cachedData as? CachedUserData, hideEmojiStatus = cachedUser?.isSuspiciousPeer == true
         if hideEmojiStatus, let user = peer as? TelegramUser { peer = user.withUpdatedEmojiStatus(nil) }
         (self.peer, self.threadPeer, self.threadData, self.peerView, self.context, self.editing, self.threadId) = (peer, threadPeer, threadData, peerView, context, editing, threadId)
@@ -205,7 +205,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
             "detachedSide": .double(12)
         ], environment: LoomStrings.shared)
         headerActions = model["actions"]?.isTruthy == true ? peerInfoHeaderActions(
-            arguments: arguments, peerId: peerView.peerId, cachedData: peerView.cachedData, notificationSettings: peerView.notificationSettings, isContact: peerView.peerIsContact, isSecret: peerView.peers[peerView.peerId] is TelegramSecretChat, peer: peer, threadId: threadId, usesProfileLayout: usesProfileLayout,
+            arguments: arguments, peerId: peerView.peerId, cachedData: peerView.cachedData, notificationSettings: peerView.notificationSettings as? TelegramPeerNotificationSettings, isContact: peerView.peerIsContact, isSecret: peerView.peers[peerView.peerId] is TelegramSecretChat, peer: peer, threadId: threadId, usesProfileLayout: usesProfileLayout,
             profileBandWidth: profileBandWidth, colored: colorfulProfile, accent: PeerInfoLoomRowsItem.hex(PeerInfoHeaderInk.color(palette["accent"])),
             mutedByDefault: mutedByDefault, hasWallet: hasWallet, translate: { [weak self] in self?.arguments.enableTranslate() }, width: blockWidth, theme: theme
         ) : .empty

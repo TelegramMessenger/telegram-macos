@@ -1,12 +1,11 @@
 import ColorPalette
-import Postbox
 import TelegramCore
 import TelegramThemeShare
 import XCTest
 
 final class GroupAccessTests: XCTestCase {
     func testBasicGroupPermissionsRespectRolesAndDefaultBans() {
-        let id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(31))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: EnginePeer.Id.Id._internalFromInt64Value(31))
         let bans = TelegramChatBannedRights(flags: [.banChangeInfo, .banAddMembers], untilDate: .max)
         let cases: [(TelegramGroupRole, TelegramChatBannedRights?, [Bool], (member: Bool, admin: Bool))] = [
             (.member, bans, [false, false, false, false, false, true, false, false], (false, false)),
@@ -25,11 +24,11 @@ final class GroupAccessTests: XCTestCase {
             XCTAssertTrue(group.canClearHistory)
             XCTAssertFalse(group.clearsHistoryForEveryone)
             XCTAssertEqual(group.canInviteUsers, !group.hasBannedPermission(.banAddMembers))
-            let participant = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(44))
+            let participant = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(44))
             XCTAssertEqual(group.canRemoveParticipant(.member(id: participant, invitedBy: id, invitedAt: 0, rank: nil)), removal.member)
             XCTAssertEqual(group.canRemoveParticipant(.admin(id: participant, invitedBy: id, invitedAt: 0, rank: nil)), removal.admin)
             XCTAssertFalse(group.canRemoveParticipant(.creator(id: participant, rank: nil)))
-            XCTAssertEqual(group.hasBannedRights(.banAddMembers), group.hasBannedPermission(.banAddMembers))
+            XCTAssertEqual(EnginePeer(group).hasBannedRights(.banAddMembers), group.hasBannedPermission(.banAddMembers))
             XCTAssertEqual([access.canEditGroupInfo, access.canEditMembers, access.canAddMembers, access.isCreator,
                             access.canCreateInviteLink, access.canReport, access.canMakeVoiceChat, access.canPostMessages], expected)
         }
@@ -42,7 +41,7 @@ final class GroupAccessTests: XCTestCase {
     }
 
     func testCallingKeepsTheSpecialNumbersAndBotExclusion() {
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(45))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(45))
         let bot = BotUserInfo(flags: [], inlinePlaceholder: nil)
         let cases: [(String?, BotUserInfo?, Bool)] = [(nil, nil, true), ("1234", nil, true), ("42777", nil, false),
             ("42470", nil, false), ("4240004", nil, false), (nil, bot, false)]
@@ -52,7 +51,7 @@ final class GroupAccessTests: XCTestCase {
                                     nameColor: .preset(.green), backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
                                     subscriberCount: nil, verificationIconFileId: nil)
             XCTAssertEqual(user.canCall, expected)
-            XCTAssertEqual(user.namePeerColor, .green)
+            XCTAssertEqual(EnginePeer(user).namePeerColor, .green)
             XCTAssertEqual(user.canManageDestructTimer, botInfo == nil)
             XCTAssertTrue(user.canClearHistory)
             XCTAssertFalse(user.clearsHistoryForEveryone)
@@ -60,7 +59,7 @@ final class GroupAccessTests: XCTestCase {
     }
 
     func testCreatorWithExplicitChannelRightsUsesThosePostingAndDirectRights() {
-        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(32))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(32))
         let rights: TelegramChatAdminRights = .init(rights: [.canInviteUsers, .canManageDirect])
         let channel = TelegramChannel(
             id: id, accessHash: nil, title: "Channel", username: "channel", photo: [], creationDate: 0, version: 0,
@@ -88,8 +87,8 @@ final class GroupAccessTests: XCTestCase {
         XCTAssertTrue(access.canCreateInviteLink)
         XCTAssertTrue(access.canManageStories)
         XCTAssertFalse(access.canReport)
-        let account = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(46))
-        let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(47))
+        let account = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(46))
+        let other = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(47))
         let admin = ChannelParticipantAdminInfo(rights: rights, promotedBy: other, canBeEditedByAccountPeer: false)
         let member = ChannelParticipant.member(id: other, invitedAt: 0, adminInfo: admin, banInfo: nil, rank: nil, subscriptionUntilDate: nil)
         XCTAssertTrue(channel.canRemoveParticipant(member, accountId: account))
@@ -114,7 +113,7 @@ final class GroupAccessTests: XCTestCase {
     func testInviteLinksFollowTheInviteRightOfEveryKindOfAdmin() {
         func channel(_ flags: TelegramChannelFlags, _ rights: TelegramChatAdminRightsFlags?) -> TelegramChannel {
             TelegramChannel(
-                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(34)), accessHash: nil,
+                id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(34)), accessHash: nil,
                 title: "Channel", username: nil, photo: [], creationDate: 0, version: 0,
                 participationStatus: .member, info: .broadcast(.init(flags: [])), flags: flags, restrictionInfo: nil,
                 adminRights: rights.map { .init(rights: $0) }, bannedRights: nil, defaultBannedRights: nil, usernames: [],
@@ -124,7 +123,7 @@ final class GroupAccessTests: XCTestCase {
             )
         }
         func group(_ role: TelegramGroupRole) -> TelegramGroup {
-            TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(35)), title: "Group", photo: [],
+            TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: EnginePeer.Id.Id._internalFromInt64Value(35)), title: "Group", photo: [],
                           participantCount: 3, role: role, membership: .Member, flags: [], defaultBannedRights: nil,
                           migrationReference: nil, creationDate: 0, version: 0)
         }
@@ -142,7 +141,7 @@ final class GroupAccessTests: XCTestCase {
     func testDirectMessagesOpenTopicsOnlyForManagers() {
         func channel(_ flags: TelegramChannelFlags, _ rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
             TelegramChannel(
-                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(33)), accessHash: nil,
+                id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(33)), accessHash: nil,
                 title: "Chat", username: nil, photo: [], creationDate: 0, version: 0,
                 participationStatus: .member, info: .group(.init(flags: [])), flags: flags, restrictionInfo: nil,
                 adminRights: rights.isEmpty ? nil : .init(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
@@ -157,8 +156,8 @@ final class GroupAccessTests: XCTestCase {
     }
 
     func testBasicGroupOrderingUsesInvitationDateThenPeerIdBeforeCreator() {
-        func peer(_ id: Int64) -> PeerId {
-            PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))
+        func peer(_ id: Int64) -> EnginePeer.Id {
+            EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(id))
         }
         let creator = GroupParticipant.creator(id: peer(1), rank: nil)
         let older = GroupParticipant.admin(id: peer(2), invitedBy: peer(1), invitedAt: 10, rank: nil)

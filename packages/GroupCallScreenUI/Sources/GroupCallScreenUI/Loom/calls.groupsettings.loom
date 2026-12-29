@@ -39,7 +39,7 @@ state didFocus = false
 state inputLevel = 0 from calls.inputLevel(visible && call.ready && !call.isStream ? (microphone().id ?? "") : "")
 state title = ""
 state titleLoaded = false
-state titleEdited = false
+state titleBase = nil
 state recordName = ""
 state recordVideo = true
 state portrait = false
@@ -77,13 +77,15 @@ func showComments() = call.messagesEnabled.canChange == true
 func showMute() = call.canManage && call.mutedByDefault != nil && !call.isStream && call.peer != nil
 func gapAfter(shown) = shown ? sectionGap : 10
 func isCreator() = call.peer != nil && call.canManage && call.peer.isCreator
+func usableInputs() = filter(devices.input, d => d.isConnected != false && d.isSuspended != true)
 func deviceMenu(list) = [["title": l10n("CallSettings.Device.Default"), "id": ""]] + map(list, d => ["title": d.title, "id": d.id])
 
 on change(name) {
     if name == "call" {
-        if !titleLoaded && call.ready && call.title != nil {
+        if call.ready && (!titleLoaded || titleBase == nil || title == (call.title ?? "")) {
             titleLoaded = true
-            title = call.title
+            titleBase = nil
+            title = call.title ?? ""
         }
         if editingShortcut && (call.isStream || call.mode == "none") { emit("stopShortcut") }
         if presented && visible && !didFocus { emit("focusEmptyField") }
@@ -111,8 +113,9 @@ on focusEmptyField() {
 on input(id, text) {
     if id == "title" {
         titleLoaded = true
-        titleEdited = true
-        title = text
+        if titleBase == nil { titleBase = call.title ?? "" }
+        if text == titleBase || text == (call.title ?? "") { titleBase = nil }
+        title = titleBase == nil ? (call.title ?? "") : text
     }
 }
 
@@ -120,7 +123,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleEdited { calls.setGroupTitle(title, true) }
+    if titleBase != nil && call.canManage && title != (call.title ?? "") { calls.setGroupTitle(title, true) }
 }
 
 on primary() { ui.done() }
@@ -163,14 +166,14 @@ on open(id) {
     }
 }
 
-on select(id) { ui.menu(id + "Picked", deviceMenu(id == "input" ? devices.input : devices.output)) }
+on select(id) { ui.menu(id + "Picked", deviceMenu(id == "input" ? usableInputs() : devices.output)) }
 on menu(id) {
-    if id == "input" || id == "output" { ui.menu(id + "Picked", deviceMenu(id == "input" ? devices.input : devices.output)) }
+    if id == "input" || id == "output" { ui.menu(id + "Picked", deviceMenu(id == "input" ? usableInputs() : devices.output)) }
     if credentials != nil && (id == "server-url" || id == "stream-key") {
         ui.menu("copyCredential", [["id": id, "title": l10n("Text.Copy"), "icon": "menu_copy"]])
     }
 }
-on inputPicked(id) { calls.setDevice("input", id) }
+on inputPicked(id) { if id == "" || any(usableInputs(), d => d.id == id) { calls.setDevice("input", id) } }
 on outputPicked(id) { calls.setDevice("output", id) }
 
 on joinAs(id) { calls.joinGroupAs(id) }

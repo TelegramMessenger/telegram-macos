@@ -14,7 +14,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import LocalAnimations
 import Foundation; import FoundationUtils; import Colors

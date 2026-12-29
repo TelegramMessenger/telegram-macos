@@ -27,7 +27,7 @@ on pollRetraction(key, pending) {
     retracting = pending ? retracting + [key] : filter(retracting, item => item != key)
 }
 
-func historyLoading() = data.query == "" ? !data.hasHistory : !data.hasSearchResult
+func historyLoading() = peerMediaHistoryPhase(data) == "loading"
 
 func countryNames(codes) = map(codes, code => format.regionName(code) ?? code)
 
@@ -82,7 +82,7 @@ on savedVoteFailed(restriction) {
 }
 
 ZStack {
-    if !data.isEmbeddedInProfile && data.bubbled { Wallpaper().fillWidth().fillHeight() }
+    if peerMediaWallpaper(data) { Wallpaper().fillWidth().fillHeight() }
     ScrollView(offset: $scrollY) {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
@@ -95,7 +95,7 @@ ZStack {
         LoadingState().id("saved_loading").accessibility(l10n("VoiceOver.Common.Loading"))
     } else if count(data.rows) == 0 {
         VStack {
-            PillLabel(variant: .hint, text: l10n(data.query == "" ? "ChatEmpty.SavedMessages" : "News.SearchController.NoResults")).id("saved_empty")
+            PillLabel(variant: .hint, text: l10n(peerMediaHistoryPhase(data) == "noResults" ? "News.SearchController.NoResults" : "ChatEmpty.SavedMessages")).id("saved_empty")
         }.fillWidth().fillHeight().pixelCenter()
     }
 }.fillWidth().fillHeight()

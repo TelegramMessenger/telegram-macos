@@ -9,7 +9,7 @@ import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import Strings
 import LoomCore; import LoomUI

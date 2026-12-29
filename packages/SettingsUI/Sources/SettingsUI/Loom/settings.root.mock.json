@@ -8,6 +8,8 @@
   },
   "scenarios": {
     "lockdown": {"state": {"data": {"ready": true, "g": 1, "premiumBlocked": true, "lockdown": true, "accounts": [], "addAccountCount": null, "language": "English"}}},
+    "help-unanswered": {"libraries": {"settingsRoot.openHelp": {"error": "timeout"}, "account.openSetting": {"error": "timeout"}, "ui.choose": {"value": 0}}},
+    "help-cancelled": {"libraries": {"settingsRoot.openHelp": {"error": "cancelled"}}},
     "faq-pending": {"state": {"opening": "faq"}},
     "ask-pending": {"state": {"opening": "ask"}},
     "search": {"state": {"searching": true, "results": {"items": [

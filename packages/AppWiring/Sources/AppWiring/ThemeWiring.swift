@@ -98,9 +98,7 @@ public enum AppTheme {
 
     static func export(named name: String?) {
         let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper).withUpdatedName(name ?? theme.cloudTheme?.title ?? theme.colors.name)
-        let file = NSTemporaryDirectory() + "tmac.palette"
-        try? palette.toString.write(to: URL(fileURLWithPath: file), atomically: true, encoding: .utf8)
-        FeatureFilePanelsHooks.savePanel(file: file, ext: "palette", for: InputDataUIHooks.mainWindow(), defaultName: "\(palette.name).palette") { path in
+        FeatureFilePanelsHooks.savePanel(.data(Data(palette.toString.utf8)), as: "\(palette.name).palette", for: InputDataUIHooks.mainWindow()) { path in
             if name != nil, let path { Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         }
     }

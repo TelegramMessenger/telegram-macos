@@ -28,9 +28,9 @@ scenario "refused" {
     state(peerId: "42")
     library("peers.setMemberRights", ["error": "failed", "delayMs": 100])
     library("ui.ask", ["ok": true])
-    library("peers.setDefaultRights", ["error": "failed"])
-    library("peers.setPaidMessagePrice", ["error": "failed"])
-    library("peers.setBoostsToUnrestrict", ["error": "failed"])
+    library("peers.setDefaultRights", ["error": "failed", "delayMs": 1])
+    library("peers.setPaidMessagePrice", ["error": "failed", "delayMs": 1])
+    library("peers.setBoostsToUnrestrict", ["error": "failed", "delayMs": 1])
     library("peers.restricted", ["members": [], "more": false, "loading": false])
     library("peers.moderation", ["value": ["kind": "channel", "isForum": false, "isPublic": true, "defaultFlags": 0, "maxStars": 10000, "commissionPermille": 850]])
 }
@@ -156,4 +156,17 @@ scenario "groupSlowModePending" {
         "commissionPermille": 850
     ])
     state(slowShown: 2, slowBusy: true)
+}
+
+
+scenario "saveDeadline" {
+    state(peerId: "42", deferChanges: true)
+    library("peers.moderation", ["value": ["kind": "channel", "defaultFlags": 0, "slowMode": 0]])
+    library("peers.setSlowMode", ["sequence": [["value": nil, "delayMs": 45000], ["value": nil]]])
+}
+
+scenario "saveMultiple" {
+    library("peers.setSlowMode", ["value": nil, "delayMs": 1])
+    library("peers.setBoostsToUnrestrict", ["value": nil, "delayMs": 1])
+    library("peers.setPaidMessagePrice", ["value": nil, "delayMs": 1])
 }
