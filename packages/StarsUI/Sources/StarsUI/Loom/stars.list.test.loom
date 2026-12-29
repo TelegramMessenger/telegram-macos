@@ -11,6 +11,8 @@ test "a top-up larger than every package still offers the largest one" {
     expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
     set(data: ["source": "purchase", "currency": "stars", "requested": 9000, "balance": 100, "options": [["id": "s", "amount": 250, "price": 499, "currency": "USD"], ["id": "l", "amount": 2500, "price": 4999, "currency": "USD"]]])
     expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
+    set(data: [...data, "options": reverse(data.options)])
+    expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
     set(data: ["source": "purchase", "currency": "stars", "requested": 9000, "balance": 100, "options": []])
     expect(filteredOptions() == [])
 }
