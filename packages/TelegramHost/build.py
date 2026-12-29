@@ -926,9 +926,6 @@ def native_override():
                     digest.update(block)
                 if metadata(os.fstat(archive.fileno())) != before:
                     return False
-            # On Windows path stat reports creation time while handle stat
-            # may report the last change time. Reopen the named file and use
-            # the same kind of metadata on both handles.
             if os.name == "nt":
                 with file.open("rb") as current:
                     current_metadata = metadata(os.fstat(current.fileno()))
