@@ -14,9 +14,9 @@ public struct MessageDeletion: Equatable {
     }
 
     public struct Account {
-        let peerId: PeerId, limits: LimitsConfiguration, timestamp: Int32
+        let peerId: EnginePeer.Id, limits: LimitsConfiguration, timestamp: Int32
 
-        public init(peerId: PeerId, limits: LimitsConfiguration, timestamp: Int32) {
+        public init(peerId: EnginePeer.Id, limits: LimitsConfiguration, timestamp: Int32) {
             self.peerId = peerId
             self.limits = limits
             self.timestamp = timestamp
@@ -25,7 +25,7 @@ public struct MessageDeletion: Equatable {
 
     public let reach: Reach
     public let warning: Warning?
-    public let members: [PeerId]
+    public let members: [EnginePeer.Id]
     public let bansMembers: Bool
 
     public init(_ messages: [Message], account: Account) {
@@ -82,20 +82,20 @@ public struct MessageDeletion: Equatable {
         return .giveaway(until: giveaway.untilDate)
     }
 
-    private static func member(of message: Message, account: Account) -> PeerId? {
+    private static func member(of message: Message, account: Account) -> EnginePeer.Id? {
         guard let channel = message.peers[message.id.peerId] as? TelegramChannel, case .group = channel.info, channel.hasPermission(.deleteAllMessages),
               message.flags.contains(.Incoming), let author = message.effectiveAuthor?.id, author != account.peerId, author != channel.id else { return nil }
         return author
     }
 }
 
-public func canDelete(_ message: Message, accountPeerId: PeerId) -> Bool {
+public func canDelete(_ message: Message, accountPeerId: EnginePeer.Id) -> Bool {
     if message.id.namespace == Namespaces.Message.EphemeralLocal { return true }
     switch message.id.peerId.namespace {
     case Namespaces.Peer.CloudChannel:
         let channel = message.peers[message.id.peerId] as? TelegramChannel
         if channel?.hasPermission(.deleteAllMessages) == true { return true }
-        if let channel, case .broadcast = channel.info { return canManageOwnChannelPost(message, channel: channel) }
+        if let channel, case .broadcast = channel.info { return canManageOwnChannelPost(message.flags, isService: message.media.first is TelegramMediaAction, channel: channel) }
         return !message.effectivelyIncoming(accountPeerId)
     case Namespaces.Peer.CloudUser, Namespaces.Peer.SecretChat:
         return !isScreenshotNote(message)
