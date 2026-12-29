@@ -205,6 +205,24 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.run_tool("gen")
         self.assertEqual(generated.read_text(), original)
 
+    def test_generation_checks_all_output_paths_before_writing(self):
+        self.catalog('"Alpha.Title" = "One";\n"Beta.Title" = "Two";\n')
+        alpha, beta = self.target("Alpha"), self.target("Beta")
+        (alpha / "Alpha.swift").write_text("let title = L.alpha.title\n")
+        (beta / "Beta.swift").write_text("let title = L.beta.title\n")
+        first_output = alpha / "Strings+Alpha.swift"
+        occupied = beta / "Strings+Beta.swift"
+        occupied.mkdir()
+        retained = occupied / "keep"
+        retained.write_text("retained")
+
+        for args in [("gen", "Alpha", "Beta"), ("gen", "--check", "Alpha", "Beta")]:
+            with self.subTest(args=args):
+                result = self.run_tool(*args, expected=1)
+                self.assertIn("Strings+Beta.swift: generated output path is not a regular file", result.stderr)
+                self.assertFalse(first_output.exists())
+                self.assertEqual(retained.read_text(), "retained")
+
     def test_selective_generation_and_orphan_detection(self):
         self.catalog('"Alpha.Count_other" = "%d items";\n"Beta.Title" = "Beta";\n')
         alpha = self.target("Alpha")
