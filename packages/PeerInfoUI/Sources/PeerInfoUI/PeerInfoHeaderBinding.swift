@@ -205,7 +205,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
             "detachedSide": .double(12)
         ], environment: LoomStrings.shared)
         headerActions = model["actions"]?.isTruthy == true ? peerInfoHeaderActions(
-            arguments: arguments, peerId: peerView.peerId, cachedData: peerView.cachedData, notificationSettings: peerView.notificationSettings, isContact: peerView.peerIsContact, isSecret: peerView.peers[peerView.peerId] is TelegramSecretChat, peer: peer, threadId: threadId, usesProfileLayout: usesProfileLayout,
+            arguments: arguments, peerId: peerView.peerId, cachedData: peerView.cachedData, notificationSettings: peerView.notificationSettings as? TelegramPeerNotificationSettings, isContact: peerView.peerIsContact, isSecret: peerView.peers[peerView.peerId] is TelegramSecretChat, peer: peer, threadId: threadId, usesProfileLayout: usesProfileLayout,
             profileBandWidth: profileBandWidth, colored: colorfulProfile, accent: PeerInfoLoomRowsItem.hex(PeerInfoHeaderInk.color(palette["accent"])),
             mutedByDefault: mutedByDefault, hasWallet: hasWallet, translate: { [weak self] in self?.arguments.enableTranslate() }, width: blockWidth, theme: theme
         ) : .empty
