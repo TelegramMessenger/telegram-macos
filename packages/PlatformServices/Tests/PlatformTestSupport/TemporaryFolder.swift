@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 
 public extension XCTestCase {
@@ -6,5 +7,11 @@ public extension XCTestCase {
         XCTAssertNoThrow(try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true))
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return folder
+    }
+
+    func install(_ platform: PlatformServicing) {
+        let usual = Platform.current
+        addTeardownBlock { Platform.install(usual) }
+        Platform.install(platform)
     }
 }

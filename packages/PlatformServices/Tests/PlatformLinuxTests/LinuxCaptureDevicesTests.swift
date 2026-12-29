@@ -127,16 +127,13 @@ final class LinuxCaptureDevicesTests: XCTestCase {
     }
 
     func testThePreviewOfACameraRunsOnItsNodeWhileItIsShown() throws {
-        let id = "\(usb)/camera", host = Host(), devices = devices, previous = Platform.current, surface = StandInScreen()
+        let id = "\(usb)/camera", host = Host(), devices = devices, surface = StandInScreen()
         try addNode(4, "Webcam", at: id)
         host.useV4L2 = true
-        Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices,
-                                           cameraSession: { devices.makeCameraSession(uniqueID: $0, permissions: $1, host: host) }))
+        install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices,
+                                  cameraSession: { devices.makeCameraSession(uniqueID: $0, permissions: $1, host: host) }))
         Platform.makeCameraSurface = { surface }
-        defer {
-            Platform.makeCameraSurface = nil
-            Platform.install(previous)
-        }
+        defer { Platform.makeCameraSurface = nil }
         XCTAssertNil(devices.cameraPreview(uniqueID: "/dev/video4", mirrored: true, fills: true))
         let preview = try XCTUnwrap(devices.cameraPreview(uniqueID: id, mirrored: nil, fills: true))
         XCTAssertTrue(host.nodes.isEmpty)

@@ -26,8 +26,9 @@ final class ColdStartLockModelTests: XCTestCase {
         }
     }
 
+    private let fixture = Fixture()
+
     func testARejectKeepsTheSpinnerForOneSecondThenShakes() {
-        let fixture = Fixture()
         fixture.model.setVerifying(true)
         fixture.advance(to: 0.3)
         fixture.model.rejectPasscode()
@@ -42,7 +43,6 @@ final class ColdStartLockModelTests: XCTestCase {
     }
 
     func testARejectAfterTheHoldShakesAtOnce() {
-        let fixture = Fixture()
         fixture.model.setVerifying(true)
         fixture.advance(to: 2)
         fixture.model.rejectPasscode()
@@ -52,14 +52,12 @@ final class ColdStartLockModelTests: XCTestCase {
     }
 
     func testARejectWithoutACheckShakesAtOnce() {
-        let fixture = Fixture()
         fixture.model.rejectPasscode()
         XCTAssertEqual(fixture.events, [.rejected])
         XCTAssertTrue(fixture.scheduled.isEmpty)
     }
 
     func testANewCheckDropsAPendingReject() {
-        let fixture = Fixture()
         fixture.model.setVerifying(true)
         fixture.model.rejectPasscode()
         fixture.model.setVerifying(false)
@@ -70,7 +68,6 @@ final class ColdStartLockModelTests: XCTestCase {
     }
 
     func testSubmitsAreIgnoredWhileACheckRuns() {
-        let fixture = Fixture()
         fixture.model.submit("1")
         fixture.model.setVerifying(true)
         fixture.model.submit("2")
@@ -80,7 +77,6 @@ final class ColdStartLockModelTests: XCTestCase {
     }
 
     func testTheRecoveryPanelOffersOnlyAHandledRetry() {
-        let fixture = Fixture()
         var ran: [String] = []
         fixture.model.setVerifying(true)
         fixture.model.showRecovery(.deviceKeyUnavailable, retry: { ran.append("retry") })
@@ -103,7 +99,6 @@ final class ColdStartLockModelTests: XCTestCase {
     }
 
     func testClosingTheRecoveryPanelClearsTheFieldOnce() {
-        let fixture = Fixture()
         fixture.model.hideRecovery()
         XCTAssertEqual(fixture.events, [])
         fixture.model.showRecovery(.opening)
@@ -114,7 +109,6 @@ final class ColdStartLockModelTests: XCTestCase {
     }
 
     func testFocusAndLogOutReachTheScreen() {
-        let fixture = Fixture()
         var logouts = 0
         var quits = 0
         fixture.model.logoutImpl = { logouts += 1 }

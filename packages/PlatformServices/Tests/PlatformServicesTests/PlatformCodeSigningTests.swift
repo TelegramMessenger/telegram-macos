@@ -20,15 +20,11 @@ final class PlatformCodeSigningTests: XCTestCase {
     }
 
     func testInstalledCodeSigningSurvivesOverlayAndRespectsPlatformOverride() {
-        let previous = Platform.current
         let installed = UnsignedCode()
         let own = UnsignedCode()
-        defer {
-            Platform.installCodeSigning(nil)
-            Platform.install(previous)
-        }
+        defer { Platform.installCodeSigning(nil) }
         Platform.installCodeSigning(nil)
-        Platform.install(Platform.headless())
+        install(Platform.headless())
         XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
         XCTAssertTrue(Platform.installCodeSigning(installed))
         XCTAssertTrue(Platform.current.codeSigning === installed)

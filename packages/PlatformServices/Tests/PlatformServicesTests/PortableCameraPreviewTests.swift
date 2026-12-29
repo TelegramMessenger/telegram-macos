@@ -22,7 +22,6 @@ final class PortableCameraPreviewTests: XCTestCase {
         func send(_ frame: PlatformVideoFrame, at time: Int64) { receivers.forEach { $0(.frame(frame, timestampNanoseconds: time)) } }
     }
 
-    private let previous = Platform.current
     private let devices = HeadlessCaptureDevices()
     private let camera = Camera()
     private var surfaces: [StandInScreen] = []
@@ -38,11 +37,10 @@ final class PortableCameraPreviewTests: XCTestCase {
 
     override func tearDown() {
         Platform.makeCameraSurface = nil
-        Platform.install(previous)
     }
 
     private func install(_ permissions: PlatformCapturePermissions) {
-        Platform.install(Platform.headless(capturePermissions: permissions, captureDevices: devices, cameraSession: { [camera] id, permissions in
+        install(Platform.headless(capturePermissions: permissions, captureDevices: devices, cameraSession: { [camera] id, permissions in
             id == "front" ? camera.session(permissions) : nil
         }))
     }

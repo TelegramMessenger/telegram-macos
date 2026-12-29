@@ -518,14 +518,9 @@ final class SystemProxyFollowerTests: XCTestCase {
             }
         }
 
-        let previous = Platform.current
-        defer {
-            Platform.installSystemProxy(nil)
-            Platform.install(previous)
-        }
-
+        defer { Platform.installSystemProxy(nil) }
         Platform.installSystemProxy(nil)
-        Platform.install(Platform.headless())
+        install(Platform.headless())
         XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
 
         let installed = Service()

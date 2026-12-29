@@ -158,6 +158,12 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         }
     }
 
+    private func loaded(coldStart: Bool = false) throws -> Fixture {
+        let fixture = Fixture(coldStart: coldStart)
+        try fixture.load()
+        return fixture
+    }
+
     private func drainMainQueue() {
         let delivered = expectation(description: "main queue")
         DispatchQueue.main.async { delivered.fulfill() }
@@ -165,16 +171,14 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
     }
 
     func testOpeningTheScreenAttachesAndStartsTheLockOnce() throws {
-        let fixture = Fixture()
-        try fixture.load()
+        let fixture = try loaded()
         XCTAssertEqual(fixture.started, 1)
         XCTAssertEqual(fixture.lock("recovery"), .null)
         XCTAssertNotNil(fixture.find("passcode"))
     }
 
     func testEachLinkButtonRunsTheViewActionByKind() throws {
-        let fixture = Fixture(coldStart: true)
-        try fixture.load()
+        let fixture = try loaded(coldStart: true)
         fixture.showRecovery(retry: true)
         XCTAssertEqual(fixture.lock("canRetry"), .bool(true))
         XCTAssertNil(fixture.find("passcode"))
@@ -208,8 +212,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
     }
 
     func testThePasscodeNeverEntersTheDocument() throws {
-        let fixture = Fixture()
-        try fixture.load()
+        let fixture = try loaded()
         try fixture.type("s3cret-passcode")
         try fixture.pressReturn()
         _ = fixture.runtime.flush()
@@ -235,8 +238,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
     }
 
     func testViewEventsShakeFocusAndClearTheField() throws {
-        let fixture = Fixture()
-        try fixture.load()
+        let fixture = try loaded()
         try fixture.type("typed")
         fixture.model.rejectPasscode()
         fixture.model.focusInput()
@@ -267,16 +269,14 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
     }
 
     func testTheLogOutLinkStaysOverTheRecoveryPanelInAppLock() throws {
-        let fixture = Fixture()
-        try fixture.load()
+        let fixture = try loaded()
         fixture.showRecovery(.deviceKeyMissing, retry: false)
         try fixture.activateLogoutLink()
         XCTAssertEqual(fixture.ran, ["reset"])
     }
 
     func testAnUnlockClosesTheScreenWithTrue() throws {
-        let fixture = Fixture()
-        try fixture.load()
+        let fixture = try loaded()
         fixture.model.unlock()
         drainMainQueue()
         _ = fixture.runtime.flush()

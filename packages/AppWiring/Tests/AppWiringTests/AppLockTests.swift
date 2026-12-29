@@ -1,6 +1,7 @@
 import Foundation
 import InputDataUI
 import PlatformServices
+import PlatformTestSupport
 import Strings
 import SwiftSignalKit
 import TelegramCore
@@ -54,32 +55,55 @@ final class AppLockTests: WiringTestCase {
 
     func testIdleTriggerRunsOnlyWithPasscodeTimeoutWhileUnlocked() {
         let timeout = ValuePromise<Int32?>(nil), locked = ValuePromise<Bool>(false), pipe = ValuePipe<Void>()
-        var starts = 0, stops = 0, idle: TimeInterval = 10, results: [Bool] = []
+        var starts = 0, stops = 0, now = (idle: 10.0, awake: 100.0, withSleep: 100.0), results: [Bool] = []
         let signal = AppLock.idleTrigger(timeout: timeout.get(), isLocked: locked.get(), ticks: {
             starts += 1
             return pipe.signal() |> afterDisposed { stops += 1 }
-        }, idleTime: { idle })
+        }, now: { now })
         let token = signal.start(next: { results.append($0) })
         defer { token.dispose() }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        XCTAssertEqual(starts, 0)
-        timeout.set(30)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        XCTAssertEqual(starts, 1)
-        pipe.putNext(())
-        idle = 35
-        pipe.putNext(())
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        XCTAssertEqual(results, [false, true])
-        locked.set(true)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        XCTAssertEqual(stops, 1)
-        locked.set(false)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        XCTAssertEqual(starts, 2)
-        timeout.set(nil)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        XCTAssertEqual(stops, 2)
+        func check(starts expectedStarts: Int, stops expectedStops: Int, results expected: [Bool] = [], after change: () -> Void = {}) {
+            change()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            XCTAssertEqual([starts, stops], [expectedStarts, expectedStops])
+            XCTAssertEqual(results, expected)
+            results = []
+        }
+        check(starts: 0, stops: 0)
+        check(starts: 1, stops: 0) { timeout.set(30) }
+        check(starts: 1, stops: 0, results: [false, true]) {
+            pipe.putNext(())
+            now.idle = 35
+            pipe.putNext(())
+        }
+        check(starts: 1, stops: 1) { locked.set(true) }
+        now = (0, 101, 200)
+        check(starts: 2, stops: 1, results: [false]) {
+            locked.set(false)
+            pipe.putNext(())
+        }
+        check(starts: 2, stops: 1, results: [true]) {
+            now = (0, 102, 300)
+            pipe.putNext(())
+        }
+        check(starts: 2, stops: 2) { timeout.set(nil) }
+        check(starts: 2, stops: 2) {
+            now = (0, 103, 900)
+            pipe.putNext(())
+        }
+    }
+
+    func testTheAbsenceIsMeasuredAsTheComputerFallsAsleepAndWakes() {
+        let workspace = SleepWorkspace()
+        install(Platform.headless(workspace: workspace))
+        var ticks = 0
+        let token = AppLock.ticks().start(next: { ticks += 1 })
+        workspace.fire(.willSleep)
+        XCTAssertEqual(ticks, 1)
+        workspace.fire(.didWake)
+        XCTAssertEqual(ticks, 2)
+        token.dispose()
+        XCTAssertEqual(workspace.count(.willSleep) + workspace.count(.didWake), 0)
     }
 
     func testRenderingVisibilityTracksHideUnhideAndOcclusion() {

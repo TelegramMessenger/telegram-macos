@@ -1,5 +1,6 @@
 import XCTest
 @testable import PlatformServices
+import PlatformTestSupport
 
 final class PlatformHeadlessInjectionTests: XCTestCase {
     private final class Geocoder: PlatformGeocoder {
@@ -70,12 +71,9 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
     }
 
     func testTheInstalledSoundOutputAnswersOnAnyPlatformWithoutOneOfItsOwn() {
-        let previous = Platform.current, output = HeadlessAudio(), own = HeadlessAudio()
-        defer {
-            Platform.installAudio(nil)
-            Platform.install(previous)
-        }
-        Platform.install(Platform.headless())
+        let output = HeadlessAudio(), own = HeadlessAudio()
+        defer { Platform.installAudio(nil) }
+        install(Platform.headless())
         XCTAssertTrue(Platform.current.audio is UnavailableAudio)
         XCTAssertTrue(Platform.installAudio(output))
         XCTAssertTrue(Platform.current.audio === output)

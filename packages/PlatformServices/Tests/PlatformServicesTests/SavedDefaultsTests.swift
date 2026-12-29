@@ -138,12 +138,17 @@ extension SavedDefaultsTests {
     }
 
     #if !canImport(Darwin)
-    func testAnIncompleteSettingsFileIsRepairedBeforeTheFirstRead() throws {
-        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
-        defer {
-            settings.removeObject(forKey: key)
+    private func settingsOfTheApp() throws -> (SavedDefaults, SettingsCopy) {
+        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil))
+        addTeardownBlock { [key] in
+            [key, key + ".second", key + ".large"].forEach(settings.removeObject)
             settings.save()
         }
+        return (settings, try XCTUnwrap(SettingsCopy.ofThisApp))
+    }
+
+    func testAnIncompleteSettingsFileIsRepairedBeforeTheFirstRead() throws {
+        let (settings, copy) = try settingsOfTheApp()
         Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
         UserDefaults.standard.set("kept", forKey: key)
         settings.save()
@@ -351,11 +356,7 @@ extension SavedDefaultsTests {
 
     #if os(Windows)
     func testAHeldFileKeepsEveryValueAndIsSavedLater() throws {
-        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp), second = key + ".second"
-        defer {
-            [key, second].forEach(settings.removeObject)
-            settings.save()
-        }
+        let (settings, copy) = try settingsOfTheApp(), second = key + ".second"
         settings.set("old", forKey: key)
         settings.save()
         try release(hold(copy.file, sharing: FILE_SHARE_WRITE | FILE_SHARE_DELETE), after: 3)
@@ -369,11 +370,7 @@ extension SavedDefaultsTests {
     }
 
     func testTheSettingsOfAFileHeldAtTheStartAreSeen() throws {
-        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
-        defer {
-            settings.removeObject(forKey: key)
-            settings.save()
-        }
+        let (settings, copy) = try settingsOfTheApp()
         settings.set("kept", forKey: key)
         settings.save()
         Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
@@ -386,12 +383,8 @@ extension SavedDefaultsTests {
 
     #if canImport(Glibc)
     func testASaveThatFailsKeepsTheFileAndIsRepeated() throws {
-        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
+        let (settings, copy) = try settingsOfTheApp()
         let large = key + ".large"
-        defer {
-            [key, large].forEach(settings.removeObject)
-            settings.save()
-        }
         settings.set("old", forKey: key)
         settings.save()
         let before = try Data(contentsOf: copy.file), text = String(repeating: "x", count: 20000)
@@ -409,13 +402,9 @@ extension SavedDefaultsTests {
     }
 
     private func withAFailedSave(retriedAfter delay: TimeInterval, _ body: (SavedDefaults, SettingsCopy, String, String) throws -> Void) throws {
-        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
+        let (settings, copy) = try settingsOfTheApp()
         settings.retryDelay = delay
         let large = key + ".large", text = String(repeating: "x", count: 20000)
-        defer {
-            [key, large].forEach(settings.removeObject)
-            settings.save()
-        }
         settings.set("old", forKey: key)
         settings.save()
         try withFileSizeLimit(Data(contentsOf: copy.file).count + 100) {

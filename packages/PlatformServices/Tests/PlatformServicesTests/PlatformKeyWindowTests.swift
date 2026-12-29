@@ -1,23 +1,17 @@
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
 class HeadlessWindowTestCase: XCTestCase {
     final class FakeWindow {}
 
-    var previous: PlatformServicing!
     var windows: HeadlessWindows!
     let first = FakeWindow(), second = FakeWindow()
 
     override func setUp() {
         super.setUp()
-        previous = Platform.current
         windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
-    }
-
-    override func tearDown() {
-        Platform.install(previous)
-        super.tearDown()
+        install(Platform.headless(windows: windows))
     }
 }
 

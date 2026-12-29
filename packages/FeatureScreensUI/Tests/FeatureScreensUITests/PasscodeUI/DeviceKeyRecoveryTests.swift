@@ -5,19 +5,20 @@ import PlatformServices
 @testable import FeatureScreensUI
 
 final class DeviceKeyRecoveryTests: XCTestCase {
+    private let clock = RecoveryClock()
+
     func testBackoffQuietDeadlineAndThirtySecondPolling() {
-        let clock = RecoveryClock()
         var attempts: [TimeInterval] = []
         var waiting = 0
         var observed = 0
         var signal: (() -> Void)?
-        let recovery = DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule, observe: { action in
+        let recovery = DeviceKeyRecovery(now: { [clock] in clock.time }, schedule: clock.schedule, observe: { action in
             observed += 1
             signal = action
             return ActionDisposable { observed -= 1; signal = nil }
         })
         func apply(_ status: AppEncryptionStatus) {
-            _ = recovery.handle(status, retry: { attempts.append(clock.time); apply(.deviceKeyUnavailable) }, waiting: { waiting += 1 })
+            _ = recovery.handle(status, retry: { attempts.append(self.clock.time); apply(.deviceKeyUnavailable) }, waiting: { waiting += 1 })
         }
         apply(.deviceKeyUnavailable)
         clock.advance(11.99)
@@ -37,10 +38,9 @@ final class DeviceKeyRecoveryTests: XCTestCase {
     }
 
     func testSignalsDuringReadCoalesceWithoutOverlappingOrExtendingDeadline() {
-        let clock = RecoveryClock()
         var attempts = 0
         var waiting = 0
-        let recovery = DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule, observe: { _ in EmptyDisposable })
+        let recovery = DeviceKeyRecovery(now: { [clock] in clock.time }, schedule: clock.schedule, observe: { _ in EmptyDisposable })
         func apply(_ status: AppEncryptionStatus) {
             _ = recovery.handle(status, retry: { attempts += 1 }, waiting: { waiting += 1 })
         }
@@ -59,8 +59,7 @@ final class DeviceKeyRecoveryTests: XCTestCase {
     }
 
     func testFirstSuccessAndTerminalStatusesDoNotScheduleOrObserve() {
-        let clock = RecoveryClock()
-        let recovery = DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule, observe: { _ in XCTFail("unexpected observation"); return EmptyDisposable })
+        let recovery = DeviceKeyRecovery(now: { [clock] in clock.time }, schedule: clock.schedule, observe: { _ in XCTFail("unexpected observation"); return EmptyDisposable })
         for status in [AppEncryptionStatus.ok, .wrongPasscode, .recoveryPending, .deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged, .damaged, .databaseUnavailable] {
             XCTAssertFalse(recovery.handle(status, retry: { XCTFail("unexpected retry") }, waiting: { XCTFail("unexpected waiting") }))
         }
@@ -68,10 +67,9 @@ final class DeviceKeyRecoveryTests: XCTestCase {
     }
 
     func testRecoveryLogsElapsedTimeAndCancellationDiscardsSignals() {
-        let clock = RecoveryClock()
         var messages: [String] = []
         var stale: (() -> Void)?
-        let recovery = DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule, observe: { stale = $0; return EmptyDisposable }, log: { messages.append($0) })
+        let recovery = DeviceKeyRecovery(now: { [clock] in clock.time }, schedule: clock.schedule, observe: { stale = $0; return EmptyDisposable }, log: { messages.append($0) })
         var pending: (() -> AppEncryptionStatus)?
         _ = recovery.handle(.deviceKeyUnavailable, retry: { pending = recovery.loggingOutcome(of: { .wrongPasscode }) }, waiting: {})
         clock.advance(0.75)
@@ -88,10 +86,9 @@ final class DeviceKeyRecoveryTests: XCTestCase {
 
     func testAllAvailabilitySignalsRetryAndUnsubscribeAfterRecovery() {
         let signals: [PlatformWorkspaceEvent] = [.sessionDidBecomeActive, .screensDidWake, .didWake, .screenDidUnlock]
-        let clock = RecoveryClock()
         var handlers: [PlatformWorkspaceEvent: () -> Void] = [:]
         var attempts = 0
-        let recovery = DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule, observe: {
+        let recovery = DeviceKeyRecovery(now: { [clock] in clock.time }, schedule: clock.schedule, observe: {
             DeviceKeyRecovery.observe(workspace: { event, handler in
                 handlers[event] = handler
                 return PlatformBlockObservation { handlers[event] = nil }
@@ -114,11 +111,10 @@ final class DeviceKeyRecoveryTests: XCTestCase {
     }
 
     func testDroppingRecoveryRemovesTimersAndObservers() {
-        let clock = RecoveryClock()
         var observations = 0
         weak var weakRecovery: DeviceKeyRecovery?
         do {
-            let recovery = DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule, observe: { _ in
+            let recovery = DeviceKeyRecovery(now: { [clock] in clock.time }, schedule: clock.schedule, observe: { _ in
                 observations += 1
                 return ActionDisposable { observations -= 1 }
             })

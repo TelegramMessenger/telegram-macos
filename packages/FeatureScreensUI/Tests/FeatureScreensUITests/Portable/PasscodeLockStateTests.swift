@@ -17,8 +17,9 @@ final class PasscodeLockStateTests: XCTestCase {
 }
 
 final class PasscodeLockDeferralTests: XCTestCase {
+    private let deferral = PasscodeLockDeferral()
+
     func testActionIsNotDeferredWhileUnlocked() {
-        let deferral = PasscodeLockDeferral()
         var runs = 0
         XCTAssertFalse(deferral.deferWhileLocked({ runs += 1 }))
         deferral.updateLocked(false)
@@ -26,7 +27,6 @@ final class PasscodeLockDeferralTests: XCTestCase {
     }
 
     func testActionWaitsForUnlockAndRunsOnce() {
-        let deferral = PasscodeLockDeferral()
         deferral.updateLocked(true)
         var runs = 0
         XCTAssertTrue(deferral.deferWhileLocked({ runs += 1 }))
@@ -42,7 +42,6 @@ final class PasscodeLockDeferralTests: XCTestCase {
     }
 
     func testOnlyTheLatestActionRunsAfterUnlock() {
-        let deferral = PasscodeLockDeferral()
         deferral.updateLocked(true)
         var ran: [String] = []
         XCTAssertTrue(deferral.deferWhileLocked({ ran.append("link") }))
@@ -52,7 +51,6 @@ final class PasscodeLockDeferralTests: XCTestCase {
     }
 
     func testDiscardedActionNeverRuns() {
-        let deferral = PasscodeLockDeferral()
         deferral.updateLocked(true)
         var runs = 0
         XCTAssertTrue(deferral.deferWhileLocked({ runs += 1 }))
@@ -62,11 +60,10 @@ final class PasscodeLockDeferralTests: XCTestCase {
     }
 
     func testActionRunAfterUnlockIsNotDeferredAgain() {
-        let deferral = PasscodeLockDeferral()
         deferral.updateLocked(true)
         var deferredAgain: Bool?
         XCTAssertTrue(deferral.deferWhileLocked({
-            deferredAgain = deferral.deferWhileLocked({})
+            deferredAgain = self.deferral.deferWhileLocked({})
         }))
         deferral.updateLocked(false)
         XCTAssertEqual(deferredAgain, false)

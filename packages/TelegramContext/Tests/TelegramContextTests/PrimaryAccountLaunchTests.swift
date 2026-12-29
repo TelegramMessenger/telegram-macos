@@ -21,7 +21,9 @@ final class PrimaryAccountLaunchTests: XCTestCase {
         }
     }
 
-    private func observe(_ primary: ValuePipe<Account?>, _ next: @escaping ([Int]) -> Void) -> Disposable {
+    private let primary = ValuePipe<Account?>()
+
+    private func observe(_ next: @escaping ([Int]) -> Void) -> Disposable {
         primaryAccountLaunch(primary.signal(), initialData: { $0.read() }, folders: { $0.loadFolders() })
         .start(next: { result in
             XCTAssertTrue(Thread.isMainThread)
@@ -31,11 +33,10 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testSwitchCancelsPreviousFoldersBeforeNextAccountFinishesReading() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
             let first = Account()
             let second = Account()
             var received: [[Int]] = []
-            let token = observe(primary) { received.append($0) }
+            let token = observe { received.append($0) }
             defer { token.dispose() }
             primary.putNext(first)
             first.initial.putNext(1)
@@ -56,10 +57,9 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testLogoutAndReselectionCancelEarlierReads() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
             let account = Account()
             var received: [[Int]] = []
-            let token = observe(primary) { received.append($0) }
+            let token = observe { received.append($0) }
             primary.putNext(nil)
             primary.putNext(nil)
             primary.putNext(account)
@@ -98,14 +98,13 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testSwitchDuringInitialReadDoesNotOpenOldFolders() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
             let first = Account()
             let second = Account()
             var folderReads = 0
             var received: [Int] = []
             let launch = primaryAccountLaunch(primary.signal(), initialData: { account -> Signal<Int, NoError> in
                 if account === first {
-                    primary.putNext(second)
+                    self.primary.putNext(second)
                     return .single(1)
                 }
                 return .single(2)
@@ -124,7 +123,6 @@ final class PrimaryAccountLaunchTests: XCTestCase {
     func testSwitchDuringSetupDoesNotStartTheSupersededRead() {
         Queue.mainQueue().sync {
             for switchingInFolders in [false, true] {
-                let primary = ValuePipe<Account?>()
                 let first = Account()
                 let second = Account()
                 var started: [Int] = []
@@ -139,12 +137,12 @@ final class PrimaryAccountLaunchTests: XCTestCase {
                 }
                 let signal = primaryAccountLaunch(primary.signal(), initialData: { account in
                     if account === first && !switchingInFolders {
-                        primary.putNext(second)
+                        self.primary.putNext(second)
                     }
                     return read(account === first ? 1 : 2)
                 }, folders: { account in
                     if account === first {
-                        primary.putNext(second)
+                        self.primary.putNext(second)
                     }
                     return read(account === first ? 10 : 20)
                 })
@@ -159,7 +157,6 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testDisposingDuringFolderSetupDoesNotStartTheRead() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
             let token = MetaDisposable()
             let signal = primaryAccountLaunch(primary.signal(), initialData: { _ in .single(1) }, folders: { _ in
                 token.dispose()
@@ -175,7 +172,6 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testSwitchWhileCancellingPendingFoldersKeepsTheLastAccount() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
             let first = Account()
             let skipped = Account()
             let last = Account()
@@ -186,7 +182,7 @@ final class PrimaryAccountLaunchTests: XCTestCase {
             }, folders: { account in
                 account.loadFolders() |> afterDisposed {
                     if account === first {
-                        primary.putNext(last)
+                        self.primary.putNext(last)
                     }
                 }
             })
@@ -205,12 +201,11 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testLogoutDuringSynchronousFolderReplayStaysLoggedOut() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
             let account = Account()
             var received: [Int] = []
             let launch = primaryAccountLaunch(primary.signal(), initialData: { _ in .single(1) }, folders: { current in
                 Signal<Int, NoError> { subscriber in
-                    primary.putNext(nil)
+                    self.primary.putNext(nil)
                     subscriber.putNext(10)
                     return ActionDisposable { current.cancellations += 1 }
                 }
@@ -256,15 +251,14 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testReselectingTheSameAccountDoesNotReviveItsFirstRead() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
             let account = Account()
             var received: [Int] = []
             let launch = primaryAccountLaunch(primary.signal(), initialData: { current -> Signal<Int, NoError> in
                 current.reads += 1
                 let read = current.reads
                 if read == 1 {
-                    primary.putNext(nil)
-                    primary.putNext(current)
+                    self.primary.putNext(nil)
+                    self.primary.putNext(current)
                 }
                 return .single(read)
             }, folders: { _ in .single(10) })
@@ -302,8 +296,7 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testPendingAccountReleasedOnLogout() {
         Queue.mainQueue().sync {
-            let primary = ValuePipe<Account?>()
-            let token = observe(primary) { _ in }
+            let token = observe { _ in }
             defer { token.dispose() }
             weak var pending: Account?
             do {
@@ -320,10 +313,9 @@ final class PrimaryAccountLaunchTests: XCTestCase {
 
     func testAlreadyQueuedFolderResultCannotRestorePreviousAccount() {
         let drained = expectation(description: "main queue drained")
-        let primary = ValuePipe<Account?>()
         let account = Account()
         var received: [[Int]] = []
-        let token = observe(primary) { received.append($0) }
+        let token = observe { received.append($0) }
         defer { token.dispose() }
         Queue.mainQueue().sync {
             primary.putNext(account)

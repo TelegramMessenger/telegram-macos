@@ -3,6 +3,7 @@ import Foundation
 import LottiePlayer
 import MediaPlayerAudio
 import PlatformServices
+import PlatformTestSupport
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -58,9 +59,7 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
     }
 
     private func playToTheEnd(seconds: Double, picture: Picture?) throws {
-        let previous = Platform.current
-        Platform.install(Platform.headless(audio: UnavailableAudio()))
-        defer { Platform.install(previous) }
+        install(Platform.headless(audio: UnavailableAudio()))
         let storage = try openStorage()
         let queue = Queue()
         let status = ValuePromise<MediaPlayerStatus>(ignoreRepeated: true)
@@ -128,10 +127,8 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
     }
 
     func testSleepPausesOnlySoundingMediaPlayerAndCancelsOnDeinit() throws {
-        let previous = Platform.current
         let workspace = SleepWorkspace()
-        Platform.install(Platform.headless(workspace: workspace, audio: UnavailableAudio()))
-        defer { Platform.install(previous) }
+        install(Platform.headless(workspace: workspace, audio: UnavailableAudio()))
         let storage = try openStorage()
         let queue = Queue()
 

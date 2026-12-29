@@ -19,6 +19,12 @@ final class PlatformClockTests: XCTestCase {
         XCTAssertGreaterThan(times.count, 100)
     }
 
+    func testTheTimeWithSleepRunsAsTheOtherWhileTheComputerIsAwake() {
+        let (slept, awake) = (PlatformClock.nowWithSleep, PlatformClock.now)
+        Thread.sleep(forTimeInterval: 0.05)
+        XCTAssertEqual(PlatformClock.nowWithSleep - slept, PlatformClock.now - awake, accuracy: 0.02)
+    }
+
     func testPlayersTellTheTimeOfTheApp() {
         for clock in [PortableMediaClock(), PortableSoundClock(audio: UnavailableAudio()).clock, HeadlessAudio().makeHostClock(), UnavailableAudio().makeOutputClock()] {
             let start = PlatformClock.now

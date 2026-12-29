@@ -166,11 +166,9 @@ final class LinuxX11SharePictureTests: XCTestCase {
     }
 
     func testALockedScreenStopsReadsUntilUnlock() {
-        let previous = Platform.current
-        defer { Platform.install(previous) }
         let bus = FakeSessionBus()
-        let workspace = PortalWorkspace(bus: WorkspaceBus(), base: previous.workspace, sessionEvents: DesktopSessionEvents(bus: bus, deliver: { $0() }))
-        Platform.install(Platform.headless(workspace: workspace))
+        let workspace = PortalWorkspace(bus: WorkspaceBus(), base: Platform.current.workspace, sessionEvents: DesktopSessionEvents(bus: bus, deliver: { $0() }))
+        install(Platform.headless(workspace: workspace))
         server.monitors = [(101, 0, 0, 5, 4)]
         let next = pictures(of: .screen, 101)
         XCTAssertNotNil(next())
