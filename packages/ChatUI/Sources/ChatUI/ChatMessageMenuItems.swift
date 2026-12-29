@@ -749,8 +749,8 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
        (context.appConfiguration.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init).map({ PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }) == adminLog.peerId {
         facts["antiSpamEvent"] = .bool(true)
         actions["reportFalsePositive"] = {
-            _ = context.engine.peers.reportAntiSpamFalsePositive(peerId: message.id.peerId, messageId: message.id).start()
-            LoomAppUI.toast(L.chat.contextReportFalsePositiveThanks, for: context.window)
+            _ = (context.engine.peers.reportAntiSpamFalsePositive(peerId: message.id.peerId, messageId: message.id) |> deliverOnMainQueue)
+                .start(next: { LoomAppUI.toast($0 ? L.chat.contextReportFalsePositiveThanks : L.unscoped.unknownError, for: context.window) })
         }
     }
 
