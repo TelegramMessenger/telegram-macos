@@ -76,6 +76,28 @@ final class DesktopWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.uris, [link.absoluteString, link.absoluteString])
     }
 
+    func testCurrentBrowserMatchesSchemeAndHostCaseInsensitively() throws {
+        let workspace = DesktopWorkspace(base: RecordingBaseWorkspace(), browserScheme: "test-browser")
+        var lookedUp: [String] = []
+        let lookup: (String) -> String? = { scheme in
+            lookedUp.append(scheme)
+            return scheme == "https" ? "app" : nil
+        }
+
+        XCTAssertEqual(workspace.currentBrowser(try XCTUnwrap(URL(string: "test-browser://https/app")), lookup: lookup), "app")
+        XCTAssertEqual(workspace.currentBrowser(try XCTUnwrap(URL(string: "TEST-BROWSER://HTTPS/app")), lookup: lookup), "app")
+        XCTAssertEqual(workspace.currentBrowser(try XCTUnwrap(URL(string: "Test-Browser://HtTpS/app")), lookup: lookup), "app")
+        XCTAssertEqual(lookedUp, ["https", "https", "https"])
+
+        XCTAssertNil(workspace.currentBrowser(try XCTUnwrap(URL(string: "other://HTTPS/app")), lookup: lookup))
+        XCTAssertNil(workspace.currentBrowser(try XCTUnwrap(URL(string: "TEST-BROWSER://HTTPS/APP")), lookup: lookup))
+        XCTAssertNil(workspace.currentBrowser(try XCTUnwrap(URL(string: "TEST-BROWSER://HTTPS/app?x")), lookup: lookup))
+        XCTAssertNil(workspace.currentBrowser(try XCTUnwrap(URL(string: "TEST-BROWSER://HTTPS/app?")), lookup: lookup))
+        XCTAssertNil(workspace.currentBrowser(try XCTUnwrap(URL(string: "TEST-BROWSER://HTTPS/app#")), lookup: lookup))
+        XCTAssertNil(workspace.currentBrowser(try XCTUnwrap(URL(string: "TEST-BROWSER://user@HTTPS/app")), lookup: lookup))
+        XCTAssertNil(workspace.currentBrowser(try XCTUnwrap(URL(string: "TEST-BROWSER://HTTPS:443/app")), lookup: lookup))
+    }
+
     func testOnlyADocumentOpensItsProgramAndEverythingElseShowsTheFolder() throws {
         let base = RecordingBaseWorkspace(), workspace = RecordingDesktopWorkspace(base: base)
         let documents = ["a.pdf", "a.TXT", "a.docx", "a.xlsx", "a.pptx", "a.odt", "a.ods", "a.odp", "a.epub", "a.exe.pdf", "a.pdf. . "]
@@ -212,54 +234,25 @@ private final class RecordingBaseWorkspace: PlatformWorkspace {
     var calls: [String] = []
     var defaultDownloadDirectory: String { "/tmp" }
     var revealsFiles: Bool { true }
-    var isScreenLocked: Bool? {
-        calls.append("locked")
-        return true
+    private func record<T>(_ call: String, _ value: T) -> T {
+        calls.append(call)
+        return value
     }
-    var frontmostApplication: PlatformRunningApplication? {
-        calls.append("frontmost")
-        return nil
-    }
-    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
-        calls.append("pid:\(processIdentifier)")
-        return nil
-    }
-    func open(_ url: URL) -> Bool {
-        calls.append("open:\(url.path)")
-        return false
-    }
-    func openSettings(_ page: PlatformSettingsPage) -> Bool {
-        calls.append("settings:\(page)")
-        return false
-    }
+    var isScreenLocked: Bool? { record("locked", true) }
+    var frontmostApplication: PlatformRunningApplication? { record("frontmost", nil) }
+    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { record("pid:\(processIdentifier)", nil) }
+    func open(_ url: URL) -> Bool { record("open:\(url.path)", false) }
+    func openSettings(_ page: PlatformSettingsPage) -> Bool { record("settings:\(page)", false) }
     func open(_ urls: [URL], withApplicationAt application: URL) {}
-    func openFile(_ path: String) -> Bool {
-        calls.append("openFile:\(path)")
-        return false
-    }
-    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool {
-        calls.append("setIcon:\(path)")
-        return false
-    }
+    func openFile(_ path: String) -> Bool { record("openFile:\(path)", false) }
+    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { record("setIcon:\(path)", false) }
     func activateFileViewerSelecting(_ urls: [URL]) {
         calls.append("reveal:\(urls.count)")
     }
-    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? {
-        calls.append("bundle:\(bundleIdentifier)")
-        return nil
-    }
-    func urlForApplication(toOpen url: URL) -> URL? {
-        calls.append("appFor:\(url.absoluteString)")
-        return nil
-    }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
-        calls.append("iconFile:\(path)")
-        return nil
-    }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? {
-        calls.append("iconExt:\(fileExtension)")
-        return nil
-    }
+    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { record("bundle:\(bundleIdentifier)", nil) }
+    func urlForApplication(toOpen url: URL) -> URL? { record("appFor:\(url.absoluteString)", nil) }
+    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { record("iconFile:\(path)", nil) }
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { record("iconExt:\(fileExtension)", nil) }
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
         calls.append("thumb:\(url.path)")
         completion(nil)
@@ -267,10 +260,7 @@ private final class RecordingBaseWorkspace: PlatformWorkspace {
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
         calls.append("recycle:\(urls.count)")
     }
-    func trash(_ item: URL) throws -> URL? {
-        calls.append("trash:\(item.path)")
-        return item
-    }
+    func trash(_ item: URL) throws -> URL? { record("trash:\(item.path)", item) }
     func markDownloaded(_ file: URL) {
         calls.append("downloaded:\(file.path)")
     }
@@ -281,7 +271,6 @@ private final class RecordingBaseWorkspace: PlatformWorkspace {
         calls.append("default:\(scheme)")
     }
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-        calls.append("observe:\(event)")
-        return PlatformBlockObservation {}
+        record("observe:\(event)", PlatformBlockObservation {})
     }
 }
