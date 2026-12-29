@@ -244,13 +244,8 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
     }
 }
 
-public final class AnalyticsMediaSubmission {
-    private let journey: AnalyticsMediaJourney
+public final class AnalyticsMediaSubmission: AnalyticsJourneyHandle<AnalyticsMediaJourney> {
     public var context: AnalyticsContext { journey.submissionContext }
-
-    fileprivate init(journey: AnalyticsMediaJourney) {
-        self.journey = journey
-    }
 
     public func restrict(to context: AnalyticsContext) {
         journey.restrict(to: context)

@@ -204,15 +204,7 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
     }
 }
 
-public final class AnalyticsMediaEditSubmission {
-    private let journey: AnalyticsMediaEditJourney
-    private let attempt: Int
-
-    fileprivate init(journey: AnalyticsMediaEditJourney, attempt: Int) {
-        self.journey = journey
-        self.attempt = attempt
-    }
-
+public final class AnalyticsMediaEditSubmission: AnalyticsJourneyHandle<AnalyticsMediaEditJourney> {
     public func complete(buildResult: () -> AnalyticsMediaEditJourney.Result?) {
         journey.complete(attempt: attempt, buildResult: buildResult)
     }

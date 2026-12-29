@@ -222,13 +222,7 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 }
 
-public final class AnalyticsRecordingSubmission {
-    private let journey: AnalyticsRecordingJourney
-
-    fileprivate init(journey: AnalyticsRecordingJourney) {
-        self.journey = journey
-    }
-
+public final class AnalyticsRecordingSubmission: AnalyticsJourneyHandle<AnalyticsRecordingJourney> {
     public func complete(buildResult: () -> Bool?) {
         journey.resolve { buildResult().map { $0 ? .accepted : .rejected } }
     }
@@ -247,13 +241,7 @@ public final class AnalyticsRecordingSubmission {
 }
 
 
-public final class AnalyticsRecordingRequest {
-    private let journey: AnalyticsRecordingJourney
-
-    fileprivate init(journey: AnalyticsRecordingJourney) {
-        self.journey = journey
-    }
-
+public final class AnalyticsRecordingRequest: AnalyticsJourneyHandle<AnalyticsRecordingJourney> {
     public func restrict(to context: AnalyticsContext) {
         journey.restrict(to: context)
     }
