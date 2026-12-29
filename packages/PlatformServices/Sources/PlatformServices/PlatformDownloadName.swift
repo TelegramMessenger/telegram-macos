@@ -118,7 +118,7 @@ public struct PlatformDownloadName {
 
     public static func isDocument(_ name: String) -> Bool {
         let trimmed = String(name.reversed().drop { $0 == "." || $0 == " " }.reversed())
-        return !trimmed.unicodeScalars.contains(where: isBidiControl) && ["pdf", "txt", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub"].contains((trimmed as NSString).pathExtension.lowercased())
+        return !trimmed.unicodeScalars.contains(where: isBidiControl) && ["pdf", "txt", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub"].contains(trimmed.pathWithSingleSlashes.pathExtension.lowercased())
     }
 
     public static func isRiskyForSystem(_ fileExtension: String) -> Bool {
