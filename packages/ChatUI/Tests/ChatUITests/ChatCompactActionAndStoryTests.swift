@@ -55,6 +55,10 @@ extension ChatHistoryMediaModeTests {
 
             XCTAssertNil(makeActionItem(.suggestedProfilePhoto(image: nil), incoming: true, in: context))
             XCTAssertNil(makeActionItem(.historyScreenshot, incoming: true, in: context))
+            let answer = try XCTUnwrap(makeActionItem(.suggestedPostApprovalStatus(status: .approved(timestamp: nil, amount: nil)), incoming: true, in: context))
+            XCTAssertNil(answer.pill)
+            XCTAssertEqual(answer.accessibilityLabel, "🤝 Agreement reached!")
+            XCTAssertEqual(try XCTUnwrap(answer.drawnCard(width: 460)).kind, .suggestPost)
             XCTAssertTrue(ChatCompactActionCardItem.isActionCard(.setChatWallpaper(wallpaper: .color(0x336699), forBoth: true)))
             XCTAssertFalse(ChatCompactActionCardItem.isActionCard(.setChatTheme(chatTheme: .emoticon("x"))))
 

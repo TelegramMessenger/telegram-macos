@@ -26,7 +26,7 @@ extension ServiceTextContext {
         case let .giveawayLaunched(stars):
             text = stars.map { L.chat.serviceGiveawayStartedStars(authorName, Int($0)) } ?? L.chat.serviceGiveawayStarted(authorName)
         case let .giveawayResults(winners, unclaimed, stars):
-            text = giveawayResultsServiceText(winners: winners, unclaimed: unclaimed, stars: stars)
+            text = ChatServicePresentation.text("giveawayResults", ["winners": .int(Int(winners)), "unclaimed": .int(Int(unclaimed)), "stars": .bool(stars)]) ?? ""
         case let .boostsApplied(boosts):
             text = boostsAppliedServiceText(boosts, sender: message.author?.compactDisplayTitle ?? "",
                                             sentByAccount: message.author?.id == accountPeerId)
@@ -72,10 +72,8 @@ extension ServiceTextContext {
             } else {
                 text = dappName.map { L.chat.serviceWalletRequestFrom($0) } ?? L.chat.serviceWalletRequest
             }
-        case let .suggestedPostSuccess(amount):
-            text = suggestedPostSuccessServiceText(EngineMessage(message), amount: amount)
-        case let .suggestedPostRefund(info):
-            text = suggestedPostRefundServiceText(EngineMessage(message), info: info)
+        case .suggestedPostSuccess, .suggestedPostRefund:
+            text = ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: accountPeerId) ?? ""
         case .noPaidMessagesTokenUsed:
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
             let serviceText = noPaidMessagesTokenUsedText(peerName: peerName, isAuthor: authorId == accountPeerId)
@@ -109,18 +107,6 @@ func tonGiftServiceAmount(_ amount: Int64, currency: String, cryptoAmount: Int64
     return formatCurrencyAmount(amount, currency: currency)
 }
 
-func giveawayResultsServiceText(winners: Int32, unclaimed: Int32, stars: Bool) -> String {
-    if winners == 0 {
-        return stars ? L.chatService.giveawayResultsNoWinnersStars(Int(unclaimed)) : L.chatService.giveawayResultsNoWinners(Int(unclaimed))
-    }
-    if unclaimed > 0 {
-        let winnersText = stars ? L.chatService.giveawayResultsMixedWinnersStars(Int(winners)) : L.chatService.giveawayResultsMixedWinners(Int(winners))
-        let unclaimedText = stars ? L.chatService.giveawayResultsMixedUnclaimedStars(Int(unclaimed)) : L.chatService.giveawayResultsMixedUnclaimed(Int(unclaimed))
-        return winnersText + "\n" + unclaimedText
-    }
-    return stars ? L.chatService.giveawayResultsStars(Int(winners)) : L.chatService.giveawayResults(Int(winners))
-}
-
 func boostsAppliedServiceText(_ boosts: Int32, sender: String, sentByAccount: Bool) -> String {
     if boosts == 1 {
         return sentByAccount ? L.notification.boostSingleYou : L.notification.boostSingle(sender)
@@ -137,19 +123,4 @@ func paidMessagesRefundedServiceText(stars: Int64, peerName: String, authorName:
 func paidMessagesPriceServiceText(stars: Int64, authorName: String, sentByAccount: Bool) -> String {
     let count = L.star.listItemCount(Int(stars))
     return sentByAccount ? L.notification.paidMessagePriceChangedYou(count) : L.notification.paidMessagePriceChanged(authorName, count)
-}
-
-func suggestedPostSuccessServiceText(_ message: EngineMessage, amount: CurrencyAmount) -> String {
-    let channelName = (message.peers[message.id.peerId] as? TelegramChannel)?.title ?? ""
-    return L.chat.serviceSuggestPostSuccessReceived(channelName, amount.fullyFormatted)
-}
-
-func suggestedPostRefundServiceText(_ message: EngineMessage, info: TelegramMediaActionType.SuggestedPostRefund) -> String {
-    guard info.isUserInitiated else { return L.chat.serviceSuggestPostRefundedDeleted }
-    if let peer = message.peers[message.id.peerId] as? TelegramChannel, peer.isMonoForum,
-       let linkedId = peer.linkedMonoforumId, let channel = message.peers[linkedId] as? TelegramChannel,
-       channel.hasPermission(.manageDirect) {
-        return L.chat.serviceSuggestPostRefundedOther
-    }
-    return L.chat.serviceSuggestPostRefundedUser
 }

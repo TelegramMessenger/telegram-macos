@@ -25,6 +25,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case community(ChatServicePayloads.CommunityChangedData, peer: Peer)
         case offer(StarGift.UniqueGift, facts: (Int32) -> [String: Value])
         case sharing
+        case suggestedPost(String)
     }
 
     private struct Details {
@@ -53,7 +54,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
 
     static func isActionCard(_ action: TelegramMediaActionType) -> Bool {
         switch action {
-        case .suggestedProfilePhoto(.some), .setChatWallpaper, .communityChanged(.some), .starGiftPurchaseOffer(.unique, _, _, _, _), .copyProtectionRequest:
+        case .suggestedProfilePhoto(.some), .setChatWallpaper, .communityChanged(.some), .starGiftPurchaseOffer(.unique, _, _, _, _), .copyProtectionRequest, .suggestedPostApprovalStatus:
             return true
         case let .starGiftOnchainOffer(offer):
             return offer.gift.unique != nil
@@ -71,6 +72,10 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
               let media = message.media.first as? TelegramMediaAction, isActionCard(media.action),
               ChatCompactRowHelpers.admitsServiceCard(message),
               !interaction.isLogInteraction, interaction.mode.customChatContents == nil else { return nil }
+        if let status = ChatServicePresentation.suggestedPost(media.action, in: message, accountPeerId: interaction.interactionContext.peerId) {
+            return ChatCompactActionCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, content: .suggestedPost(status),
+                                             pillText: nil, channelCommentButton: channelCommentButton)
+        }
         let text = ChatTextComposer()
         guard let service = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
                                                     entry: entry, theme: presentation, text: text) else { return nil }
@@ -136,6 +141,9 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             facts = offer(context.timestamp)
         case .sharing:
             kind = .copyProtection
+        case let .suggestedPost(text):
+            kind = .suggestPost
+            facts["text"] = .string(text)
         }
         facts["kind"] = .string(kind.rawValue)
         facts["blur"] = .bool(!context.isLite(.blur) && presentation.shouldBlurService)
@@ -321,6 +329,9 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             }
         case let .community(data, _):
             AppActions.perform(.featureShowCommunityView, context, data.communityId)
+        case .suggestedPost:
+            guard let post = message.replyAttribute?.messageId else { return false }
+            interaction.focusMessageId(nil, .init(messageId: post, string: nil), .CenterEmpty)
         case .sharing:
             return false
         }
@@ -388,7 +399,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
                                                      wallpaperPreview(accountContext: context, palette: palette, wallpaper: wallpaper, scale: scale)
                                                  }, arguments: arguments))
             card.add(.imageSource(name, picture))
-        case .sharing:
+        case .sharing, .suggestedPost:
             break
         }
 
