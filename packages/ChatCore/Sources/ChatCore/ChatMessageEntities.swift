@@ -57,22 +57,21 @@ public enum ChatMessageEntities {
     }
 
     public static func originalHashtag(_ shown: String, in message: EngineMessage) -> String {
-        func hashtags(_ text: String, _ entities: [MessageTextEntity]) -> Set<String> {
-            Set(entities.compactMap { entity in
-                guard entity.type == .Hashtag, entity.range.lowerBound >= 0, entity.range.upperBound <= text.utf16.count else { return nil }
-                return (text as NSString).substring(with: NSRange(location: entity.range.lowerBound, length: entity.range.count))
-            })
+        func counts(_ text: String, _ entities: [MessageTextEntity]) -> [String: Int] {
+            Dictionary(grouping: entities.filter { entity in entity.type == .Hashtag && entity.range.lowerBound >= 0 && entity.range.upperBound <= text.utf16.count && !entities.contains { other in other.type == .Spoiler && other.range.overlaps(entity.range) } }, by: { (text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) }).mapValues(\.count)
         }
-        let original = hashtags(message.text, message.textEntitiesAttribute?.entities ?? [])
-        guard !original.contains(shown) else { return shown }
+        let original = counts(message.text, message.textEntitiesAttribute?.entities ?? [])
+        var resolved: String?
         for case let translation as TranslationMessageAttribute in message.attributes {
-            let translated = hashtags(translation.text, translation.entities)
-            let sources = original.subtracting(translated)
-            if translated.contains(shown), sources.count == 1, translated.subtracting(original).count == 1 {
-                return sources.first ?? shown
-            }
+            let translated = counts(translation.text, translation.entities)
+            guard let shownTranslated = translated[shown], shownTranslated > 0 else { continue }
+            if min(original[shown, default: 0], shownTranslated) == shownTranslated { resolved = resolved ?? shown; continue }
+            let candidates = original.filter { $0.value > translated[$0.key, default: 0] }.keys
+            guard candidates.count == 1, original.values.reduce(0, +) == translated.values.reduce(0, +), let candidate = candidates.first else { return shown }
+            if candidate != shown, original[shown, default: 0] > 0 { return shown }
+            resolved = resolved.map { $0 == candidate ? $0 : shown } ?? candidate
         }
-        return shown
+        return resolved ?? shown
     }
 
     public static func linkValue(_ type: MessageTextEntityType, text: String, message: EngineMessage?, context: any AccountContextProtocol,
