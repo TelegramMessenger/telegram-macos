@@ -9,24 +9,24 @@ import XCTest
 final class ArticlePreviewTests: ArticleTestCase {
     func testPreviewRoutesDetailsAndCodeToLoomWithoutStealingParagraphSelection() throws {
         let layout = layout([.paragraph(.plain("Introduction")), .details(title: .plain("Read more"), blocks: [.paragraph(.plain("Expanded"))], expanded: false),
-                             .preformatted(text: .plain("let n = 3"), language: "swift")])
-        let view = try host(layout).view
-        let preview = view.view
+                             .preformatted(text: .plain("let n = 3"), language: "swift"),
+                             .details(title: .plain("Open"), blocks: [.preformatted(text: .plain("let k = 4"), language: "swift")], expanded: true)])
+        let view = try host(layout).view, preview = view.view
         preview.updateNow()
         guard case let .text(paragraph) = layout.items[0], case let .details(details) = layout.items[1],
-              case let .codeBlock(code) = layout.items[2] else { return XCTFail("Missing article blocks") }
+              case let .codeBlock(code) = layout.items[2], case let .details(open) = layout.items[3],
+              case let .codeBlock(inner)? = open.innerLayout?.items.first, let section = view.bodies[open.index] else { return XCTFail("Missing article blocks") }
         let title = details.titleFrame.offsetBy(dx: details.frame.minX, dy: details.frame.minY)
-        let disclosure = try XCTUnwrap(preview.element(id: "details-\(details.index)"))
-        XCTAssertEqual(preview.rect(of: disclosure), title)
-        let label = CGPoint(x: title.midX, y: title.midY)
-        XCTAssertEqual(target(view, at: label)?.style.id, "details-\(details.index)")
-        let line = CGPoint(x: paragraph.frame.midX, y: paragraph.frame.midY)
-        XCTAssertEqual(target(view, at: line)?.style.cursor, "iBeam")
+        XCTAssertEqual(preview.rect(of: try XCTUnwrap(preview.element(id: "details-\(details.index)"))), title)
+        XCTAssertEqual(target(view, at: CGPoint(x: title.midX, y: title.midY))?.style.id, "details-\(details.index)")
+        XCTAssertEqual(target(view, at: CGPoint(x: paragraph.frame.midX, y: paragraph.frame.midY))?.style.cursor, "iBeam")
         let header = CGPoint(x: code.frame.midX, y: code.frame.minY + code.headerHeight / 2)
         XCTAssertEqual(target(view, at: header)?.style.id, "copy.2")
+        let nested = CGPoint(x: inner.frame.midX, y: inner.frame.minY + inner.headerHeight / 2)
+        XCTAssertEqual(target(section, at: nested)?.style.id, "copy.0")
         view.canCopy = false
-        preview.updateNow()
-        XCTAssertNil(target(view, at: header))
+        [preview, section.view].forEach { $0.updateNow() }
+        XCTAssertNil(target(view, at: header) ?? target(section, at: nested))
     }
 
     func testLinksAndButtonsNameTheSiteThatOpens() throws {
