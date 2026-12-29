@@ -35,3 +35,17 @@ test "Disconnect All waits until there is a website to disconnect" {
     tap("logoutAll")
     expectCall("ui.confirm", count: 1)
 }
+
+test "a narrow window shows the whole name, device and place of a login" {
+    scenario("narrowLong")
+    expect(element("name-1").frame.height >= element("name-2").frame.height + 12)
+    expect(element("device-1").frame.height >= element("device-2").frame.height + 12)
+    expect(element("place-1").frame.height >= element("place-2").frame.height + 12)
+    expect(element("device-1").frame.y >= element("name-1").frame.y + element("name-1").frame.height)
+    expect(element("place-1").frame.y >= element("device-1").frame.y + element("device-1").frame.height)
+    expect(element("place-1").frame.y + element("place-1").frame.height <= element("session-1").frame.y + element("session-1").frame.height)
+    expect(element("place-1").frame.x + element("place-1").frame.width <= element("logout-1").frame.x)
+    expect(element("session-2").frame.y >= element("session-1").frame.y + element("session-1").frame.height)
+    tap("logout-1")
+    expectCall("webSessions.remove", args: ["1"], count: 1)
+}
