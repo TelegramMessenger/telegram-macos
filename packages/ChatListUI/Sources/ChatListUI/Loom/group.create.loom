@@ -25,7 +25,7 @@ state supergroup = false
 state name = ""
 state linkPrefix = "t.me/"
 state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from peers.publicChannels(requiresUsername)
-state suggestedMembers = nil from peers.names(count(peerIds) < 5 ? peerIds : [])
+state suggestedMembers = nil from peers.names(count(peerIds) < 5 || suggestedTitle != "" ? slice(peerIds, 0, 4) : [])
 state suggestedTitle = ""
 state privacy = nil from account.privacyTimer()
 state limits = nil from account.limits()
