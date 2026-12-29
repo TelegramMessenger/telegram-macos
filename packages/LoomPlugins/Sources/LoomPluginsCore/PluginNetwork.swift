@@ -42,15 +42,11 @@ package enum LoomPluginNetwork {
     }
 
     package static func fetch(_ url: URL, _ call: LoomCall) {
-        let request = Transfer(call)
-        request.start(url)
-        call.onCancel { [weak request] in request?.cancel() }
+        call.onCancel(Transfer(call).start(URLRequest(url: url), timeout: nil))
     }
 
     package static func download(_ url: URL, limit: Int, complete: @escaping (Result<Data, Error>) -> Void) -> () -> Void {
-        let transfer = Transfer(limit: limit, complete: complete)
-        transfer.start(url)
-        return { [weak transfer] in transfer?.cancel() }
+        Transfer(limit: limit, complete: complete).start(URLRequest(url: url), timeout: nil)
     }
 
     package static func download(_ url: URL, limit: Int, timeout: TimeInterval, follows: @escaping (URL) -> Bool,
@@ -59,15 +55,13 @@ package enum LoomPluginNetwork {
         transfer.follows = follows
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpShouldHandleCookies = false
-        transfer.start(request, timeout: timeout)
-        return { [weak transfer] in transfer?.cancel() }
+        return transfer.start(request, timeout: timeout)
     }
 
     static func send(_ request: URLRequest, limit: Int, timeout: TimeInterval, complete: @escaping (Result<(Int, Data), Error>) -> Void) -> () -> Void {
         let transfer = Transfer(limit: limit) { _ in }
         transfer.statusComplete = complete
-        transfer.start(request, timeout: timeout)
-        return { [weak transfer] in transfer?.cancel() }
+        return transfer.start(request, timeout: timeout)
     }
 
     private final class Transfer: @unchecked Sendable {
@@ -97,11 +91,7 @@ package enum LoomPluginNetwork {
             self.complete = complete
         }
 
-        func start(_ url: URL) {
-            start(URLRequest(url: url), timeout: nil)
-        }
-
-        func start(_ request: URLRequest, timeout: TimeInterval?) {
+        func start(_ request: URLRequest, timeout: TimeInterval?) -> () -> Void {
             let config = LoomPluginNetwork.ephemeralSessionConfiguration(requestTimeout: timeout ?? 8, resourceTimeout: timeout ?? 12)
             var handlers = PlatformSessionHandlers()
             handlers.redirect = { self.redirect($0) }
@@ -110,10 +100,11 @@ package enum LoomPluginNetwork {
             handlers.complete = { self.finish($0) }
             guard let session = LoomPluginNetwork.session(config, handlers: handlers) else {
                 DispatchQueue.main.async { self.finish(LoomPluginError.unavailable("Networking is unavailable")) }
-                return
+                return {}
             }
             self.session = session
             session.dataTask(with: request).resume()
+            return { [weak self] in self?.cancel() }
         }
 
         func cancel() {
@@ -153,17 +144,16 @@ package enum LoomPluginNetwork {
         private func finish(_ error: Error?) {
             let done = complete
             let doneWithStatus = statusComplete
+            let failure = refusal ?? error
             complete = nil
             statusComplete = nil
             session?.finishTasksAndInvalidate()
             session = nil
             if let doneWithStatus {
-                if let error = refusal ?? error { doneWithStatus(.failure(error)) }
-                else { doneWithStatus(.success((status, body))) }
+                doneWithStatus(failure.map { .failure($0) } ?? .success((status, body)))
                 return
             }
-            if let error = refusal ?? error { done?(.failure(error)) }
-            else { done?(.success(body)) }
+            done?(failure.map { .failure($0) } ?? .success(body))
         }
     }
 }

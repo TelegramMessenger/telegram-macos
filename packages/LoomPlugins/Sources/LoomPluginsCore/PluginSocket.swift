@@ -359,7 +359,7 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
                 DispatchQueue.main.async { self.end(code: 1006, reason: "network") }
                 return
             }
-            self.session = session; host = url.host; schemes = url.scheme == "wss" ? ["wss", "https"] : ["ws", "http"]
+            self.session = session; host = url.host?.lowercased(); schemes = url.scheme?.lowercased() == "wss" ? ["wss", "https"] : ["ws", "http"]
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 24 * 3600)
             request.httpShouldHandleCookies = false
             let task = session.webSocketTask(with: request)
@@ -403,7 +403,7 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
 
         private func opened(_ request: URLRequest?) {
             guard events != nil else { return }
-            guard let final = request?.url, final.scheme.map(schemes.contains) == true, final.host == host else {
+            guard let final = request?.url, final.scheme.map({ schemes.contains($0.lowercased()) }) == true, final.host?.lowercased() == host else {
                 refusal = "redirect"; finish(code: 1008, reason: "redirect"); return
             }
             events?(.opened); receive()
