@@ -38,7 +38,21 @@ final class ChannelEventLogMessageTests: XCTestCase {
         XCTAssertEqual(["id", "kind", "old", "value"].map { title[$0] as? String }, ["9", "title", "Old", "New"])
         XCTAssertEqual((title["actor"] as? NSDictionary)?["username"] as? String, "ann")
         XCTAssertEqual(try facts(.changeAvailableReactions(previousValue: .all, updatedValue: .limited([.builtin("a"), .custom(5)])))["reactions"] as? [String], ["a", ""])
-        XCTAssertEqual(try facts(.toggleAutoTranslation(true))["kind"] as? String, "unknown")
+        XCTAssertEqual(try facts(.changeTheme(previous: nil, updated: "Day"))["kind"] as? String, "unknown")
+    }
+
+    func testTheSettingsOfAChannelAndAGroup() throws {
+        let status = PeerEmojiStatus(content: .emoji(fileId: 5), expirationDate: nil), cats = StickerPackReference.name("cats")
+        let on: [AdminLogEventAction] = [.toggleSignatureProfiles(true), .toggleAutoTranslation(true), .changeEmojiPack(prev: nil, new: cats), .changeStatus(prev: nil, new: status), .changeProfileColor(prevColor: nil, prevIcon: 5, newColor: .blue, newIcon: 5)]
+        let off: [AdminLogEventAction] = [.toggleSignatureProfiles(false), .toggleAutoTranslation(false), .changeEmojiPack(prev: cats, new: nil), .changeStatus(prev: status, new: nil), .changeProfileColor(prevColor: .blue, prevIcon: nil, newColor: .blue, newIcon: 5)]
+        for actions in [on, off] { XCTAssertEqual(try actions.map { try facts($0)["kind"] as? String }, ["authorProfiles", "autoTranslation", "emojiPack", "emojiStatus", "profileColor"]) }
+        XCTAssertEqual(try (on + off).map { try facts($0)["enabled"] as? Bool }, [true, true, true, true, true, false, false, false, false, false])
+        let links = try facts(.changeUsernames(prev: ["a"], new: ["a", "b"])), volume = try facts(.groupCallUpdateParticipantVolume(peerId: admin.id, volume: 5000))
+        XCTAssertEqual([links["prevLinks"], links["links"]].map { $0 as? [String] }, [["a"], ["a", "b"]])
+        XCTAssertTrue(volume["volume"] as? Int == 5000 && (volume["member"] as? NSDictionary)?["username"] as? String == "ann")
+        let member = RenderedChannelParticipant(participant: .member(id: admin.id, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: 70), peer: EnginePeer(admin))
+        XCTAssertEqual(try facts(.participantSubscriptionExtended(prev: member, new: member))["until"] as? Int, 70)
+        XCTAssertTrue(try facts(.pollStopped(message()._asMessage()))["hasMessage"] as? Bool == true && item(.pollStopped(message()._asMessage())).message(original: "Original")?.timestamp == 8)
     }
 
     func testAChangeOfATopic() throws {
