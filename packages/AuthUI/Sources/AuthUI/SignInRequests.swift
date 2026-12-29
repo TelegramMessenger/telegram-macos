@@ -941,7 +941,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         case .phoneLimitExceeded: return "phoneLimitExceeded"
         case .timeout: return "timeout"
         case .appOutdated: return "appOutdated"
-        case .simRefused: return "generic"
+        default: return "generic"
         }
     }
 }

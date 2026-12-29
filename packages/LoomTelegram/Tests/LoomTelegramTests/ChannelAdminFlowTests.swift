@@ -36,7 +36,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         .record(["kind": .string(kind), "admin": .bool(admin), "rights": names(rights), "editable": .bool(editable)])
     }
 
-    private func screen(_ calls: Calls, info: Value?, participant: Value, rank: String? = nil) throws -> LoomRuntime {
+    private func screen(_ calls: Calls, info: Value?, participant: Value, rank: String? = nil) throws -> LoomRustSession {
         let url = featureLoomFile("FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.admin.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("channelAdmin.info") { _, _, update in calls.publish = update; if let info { update(info) }; return {} }
@@ -70,12 +70,12 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.admins.rights"))
         let rankValue: Value = rank.map { .string($0) } ?? .null
-        let runtime = LoomRuntime(document: document, initialState: ["peerId": "10", "adminId": "77", "participant": participant, "rank": rankValue, "initialRank": rankValue, "rankText": .string(rank ?? "")], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, initialState: ["peerId": "10", "adminId": "77", "participant": participant, "rank": rankValue, "initialRank": rankValue, "rankText": .string(rank ?? "")], libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
     }
 
-    private func row(_ runtime: LoomRuntime, _ id: String) -> Element? {
+    private func row(_ runtime: LoomRustSession, _ id: String) -> Element? {
         _ = runtime.flush()
         func find(_ element: Element) -> Element? {
             if element.style.id == id { return element }
@@ -84,12 +84,12 @@ final class ChannelAdminFlowTests: XCTestCase {
         return find(runtime.root)
     }
 
-    private func tap(_ runtime: LoomRuntime, _ id: String) throws {
+    private func tap(_ runtime: LoomRustSession, _ id: String) throws {
         let element = try XCTUnwrap(row(runtime, id), id)
         runtime.perform(action: try XCTUnwrap(element.style.onTap, id), on: element)
     }
 
-    private func pump(_ runtime: LoomRuntime) {
+    private func pump(_ runtime: LoomRustSession) {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         _ = runtime.flush()
     }
@@ -243,7 +243,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertTrue(calls.transfers.count == 1)
     }
 
-    private func loading(_ runtime: LoomRuntime) -> Value? {
+    private func loading(_ runtime: LoomRustSession) -> Value? {
         if case let .record(fields)? = runtime.value(of: "button") { return fields["loading"] }
         return nil
     }

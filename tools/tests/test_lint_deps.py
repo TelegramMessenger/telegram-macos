@@ -836,6 +836,47 @@ class FixUnusedTests(unittest.TestCase):
         for name in ("Lib", "Other", "Third"):
             repo.package(name, simple(name), repo.swift(name))
 
+    def test_sparse_sources_cannot_remove_a_needed_dependency(self):
+        repo = self.repo
+        directory = repo.package("Feature", simple("Feature", ["Lib", "Other", "Third"]), {
+            "Sources/Feature/Visible/View.swift": "import Other\n",
+            "Sources/Feature/Hidden/Slow.swift": "import Lib\n",
+        })
+        manifest = directory / "Package.swift"
+        original = manifest.read_bytes()
+        repo.write(lint_deps.BASELINE, {})
+        baseline = repo.root / lint_deps.BASELINE
+        original_baseline = baseline.read_bytes()
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=repo.root, check=True, capture_output=True)
+
+        git("init", "-q")
+        git("add", ".")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture")
+        git("sparse-checkout", "init", "--cone")
+        git("sparse-checkout", "set", "packages/Lib", "packages/Other", "packages/Third",
+            "packages/Feature/Sources/Feature/Visible", "tools")
+        hidden = directory / "Sources/Feature/Hidden/Slow.swift"
+        self.assertFalse(hidden.exists())
+        for args in (("--fix-unused", "--package", "Feature"), ("--update-baseline",), ("--ci",)):
+            with self.subTest(args=args):
+                code, out = repo.run(*args)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("sparse checkout", out)
+                self.assertIn("packages/Feature/Sources/Feature/Hidden/Slow.swift", out)
+                self.assertEqual(manifest.read_bytes(), original)
+                self.assertEqual(baseline.read_bytes(), original_baseline)
+        git("sparse-checkout", "set", "packages", "tools")
+        self.assertTrue(hidden.exists())
+        code, out = repo.run("--fix-unused", "--package", "Feature")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(manifest.read_text(), simple("Feature", ["Lib", "Other"]))
+        hidden.unlink()
+        code, out = repo.run("--fix-unused", "--package", "Feature")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(manifest.read_text(), simple("Feature", ["Other"]))
+
     def test_keeps_escaped_and_conditional_multiline_imports(self):
         repo = self.repo
         source = """import `Lib`

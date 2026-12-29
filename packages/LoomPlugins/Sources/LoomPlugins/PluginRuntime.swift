@@ -1131,7 +1131,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     private let document: Document
     private weak var runtime: (any LoomStateSession)?
     private weak var view: LoomView?
-    private var headless: LoomRuntime?
+    private var headless: LoomRustSession?
     private var completion: (() -> Void)?
     private var watchdog: DispatchWorkItem?
     private var cadence = ProcessInfo.processInfo.systemUptime
@@ -1449,15 +1449,15 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         done?()
     }
 
-    public func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { recordEvent(name, args) }
+    public func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { recordEvent(name, args) }
 
     private func recordEvent(_ name: String, _ args: [Value]) {
         recentEvents.append(LoomPluginEvent(time: Date(), name: name, args: args))
         if recentEvents.count > 40 { recentEvents.removeFirst(recentEvents.count - 40) }
     }
-    public func loomRuntimeWillScheduleActions(_: LoomRuntime) {}
+    public func loomRuntimeWillScheduleActions(_: LoomRustSession) {}
 
-    public func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {
+    public func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {
         guard !queued else { return }
         queued = true
         DispatchQueue.main.async { [weak self] in

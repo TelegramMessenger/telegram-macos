@@ -7,7 +7,7 @@ import LoomTelegram
 final class GiftTransferUnlockClockTests: XCTestCase {
     private func unlockLabels(exportDate: Int, timeOffset: Int) throws -> [Element] {
         let document = try LoomScreenSource.bundled(id: "stars.gift.transfer", bundle: .module).bundledDocument()
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [
             "destinationTitle": "Wallet", "destinationIcon": "wallet", "exportDate": .int(exportDate), "timeOffset": .int(timeOffset),
             "recipients": ["ready": true, "frequent": [], "contacts": []],
         ], libraries: LoomTelegramLibraries.registry(), trust: .app)

@@ -72,9 +72,10 @@ extension ChatCompactChrome {
 
 extension ChatHistoryMessageRow {
     var hiddenSpoiler: MessageId? {
-        guard let message = (self as? ChatCompactMediaItem)?.captionMessage ?? message, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id),
-              message.shownText.entities.contains(where: { $0.type == .Spoiler }) else { return nil }
-        return message.id
+        guard let message = (self as? ChatCompactMediaItem)?.captionMessage ?? message, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id) else { return nil }
+        func hidden(_ entities: [MessageTextEntity]) -> Bool { entities.contains { $0.type == .Spoiler } }
+        if let poll = message.media.first as? TelegramMediaPoll, hidden(poll.textEntities) || poll.options.contains(where: { hidden($0.entities) }) { return message.id }
+        return hidden(message.shownText.entities) ? message.id : nil
     }
 
     var spoilerActions: [PlatformAccessibilityAction] {

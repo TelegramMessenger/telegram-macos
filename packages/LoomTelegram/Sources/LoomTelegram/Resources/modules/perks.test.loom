@@ -34,3 +34,7 @@ test "Perk icons are theme assets" {
     expect(perkIcon("rich_formatting") == "theme:Icon_Premium_Boarding_Article")
     expect(perkIcon("unknown") == "")
 }
+
+test "the doubled limits are written with a separator" {
+    expect(perkInfo("double_limits", ["channels": 1000, "folders": 20, "pins": 10, "publicLinks": 20]) == "Up to 1,000 channels, 20 folders, 10 pins, 20 public links and more.")
+}

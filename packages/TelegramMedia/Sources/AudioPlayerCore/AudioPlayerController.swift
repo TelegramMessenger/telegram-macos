@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import MediaPlayerCore
@@ -38,7 +37,7 @@ public class APController: Equatable {
         shared(context)?.getAudioPlayer()
     }
     public static func shared(_ context: (any AccountContextProtocol)?) -> (any SharedAudioPlayer)? { context?.sharedContext as? any SharedAudioPlayer }
-    public static func playOrToggle(_ message: Message, in context: any AccountContextProtocol, make: () -> APController) -> APController? {
+    public static func playOrToggle(_ message: EngineRawMessage, in context: any AccountContextProtocol, make: () -> APController) -> APController? {
         if let player = current(context), player.currentSong?.entry.isEqual(to: message) == true {
             _ = player.playOrPause()
             return nil
@@ -52,7 +51,7 @@ public class APController: Equatable {
     public let context: any AccountContextProtocol
     public var account: Account { context.account }
     public let ready = Promise<Bool>()
-    public var messageFilter: ((Message) -> Bool)?
+    public var messageFilter: ((EngineRawMessage) -> Bool)?
     public private(set) var currentState: ProfileSavedMusicContext.State?
     public private(set) var timebase: MediaPlayerClock?
     private let source: APPlaylistSource
@@ -61,7 +60,7 @@ public class APController: Equatable {
     private let playlist = MetaDisposable(), observation = MetaDisposable(), consumption = MetaDisposable()
     private let players = Promise<MediaPlayer?>(nil)
     private let ranges = Promise<(RangeSet<Int64>, Int64)?>()
-    private let moved = ValuePipe<MessageIndex>()
+    private let moved = ValuePipe<EngineMessage.Index>()
     private var listeners: [Weak<AnyObject>] = []
     private var items: [APSongItem] = []
     private var song: APSongItem?
@@ -110,13 +109,13 @@ public class APController: Equatable {
 
     public func start() { send(.start) }
 
-    public func playFromPlaylist(_ track: Message, original: MessageIndex) {
+    public func playFromPlaylist(_ track: EngineRawMessage, original: EngineMessage.Index) {
         guard let file = audioMessageFile(track), !select({ $0.isEqual(to: track.id) && $0.file?.fileId == file.fileId }),
               case let .chat(location, false, _, messages, false) = source, messages.isEmpty else { return }
-        subscribe(.chat(location, isScheduled: false, MessageIndex(track), [], voice: false), selection: (original, file.fileId))
+        subscribe(.chat(location, isScheduled: false, EngineMessage.Index(track), [], voice: false), selection: (original, file.fileId))
     }
 
-    private func subscribe(_ source: APPlaylistSource, selection: (anchor: MessageIndex, file: MediaId)? = nil) {
+    private func subscribe(_ source: APPlaylistSource, selection: (anchor: EngineMessage.Index, file: EngineMedia.Id)? = nil) {
         guard let id = model.subscription else { return }
         if model.kind == .single {
             ready.set(.single(true))
@@ -214,7 +213,7 @@ public class APController: Equatable {
                 guard let self, self.model.session == session else { return }
                 self.notifyGlobalStateChanged(animated: true)
             }))
-            if case let .song(message) = song.entry { moved.putNext(MessageIndex(message)) }
+            if case let .song(message) = song.entry { moved.putNext(EngineMessage.Index(message)) }
         case let .authorize(token):
             let initial = song?.status
             guard let file = song?.mediaFile else { return forward(.authorized(token, true, initial)) }
@@ -317,8 +316,8 @@ public class APController: Equatable {
         return true
     }
     public func playOrPause(_ id: APSingleWrapper) -> Bool { select { $0.isEqual(to: id) } }
-    public func playOrPause(_ id: MessageId) -> Bool { select { $0.isEqual(to: id) } }
-    public func playOrPause(profileFileId: MediaId) -> Bool {
+    public func playOrPause(_ id: EngineMessage.Id) -> Bool { select { $0.isEqual(to: id) } }
+    public func playOrPause(profileFileId: EngineMedia.Id) -> Bool {
         select { if case let .savedMusic(reference, _) = $0 { reference.media.fileId == profileFileId } else { false } }
     }
 

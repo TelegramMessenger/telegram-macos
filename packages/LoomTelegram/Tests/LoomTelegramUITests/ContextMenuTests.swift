@@ -112,7 +112,7 @@ final class ContextMenuTests: XCTestCase {
     func testOnMenuRoundTripsAndKeepsElementSize() throws {
         let doc = try LoomCompiler.compile("VStack { Text(\"a\").onMenu { emit(\"menu\", 1) } }")
         XCTAssertEqual(try Document(data: doc.encoded()), doc)
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         _ = rt.flush()
         var text: Element?
         rt.root.forEachDescendant { if $0.kind == .text { text = $0 } }

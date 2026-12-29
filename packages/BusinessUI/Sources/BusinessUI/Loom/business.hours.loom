@@ -60,7 +60,11 @@ func schedule() {
     return st == nil ? nil : st.invalid ? "invalid" : ["timezone": tz, "intervals": mergeIntervals(st.intervals)]
 }
 
-on edited() { changed = schedule() != hours.saved }
+on edited() {
+    let value = schedule()
+    let restored = hours.enabled && hours.saved != nil && zoneId() == hours.saved.timezone && hours.days == editable(hours.saved).days
+    changed = !restored && value != hours.saved
+}
 on change(name) {
     if name == "loaded" && loaded != nil && !hours.ready {
         hours = editable(loaded.enabled ? ["timezone": loaded.timezone, "intervals": loaded.intervals] : nil)

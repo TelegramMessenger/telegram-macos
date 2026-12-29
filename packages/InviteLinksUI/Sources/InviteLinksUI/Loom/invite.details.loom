@@ -32,7 +32,7 @@ state heading = nil
 func peopleText(key, n) = numbers.grouped(l10n(key, n), n)
 func subscribersText(price, n) = replace(numbers.grouped(l10n("InviteLink.SubFee.Monthly", "{price}", n), n), "{price}", price)
 func expired() = details.invite.expires != nil && details.invite.expires <= now
-func exhausted() = invite.exhausted(details.invite.joined, details.invite.limit)
+func exhausted() = invite.exhausted(max(details.invite.joined ?? 0, details.joinedCount ?? 0), details.invite.limit)
 func canShare() = !details.invite.revoked && !expired() && !exhausted()
 func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime", appLocale.language)
 func peerTitle(peer) = invite.peerTitle(peer)

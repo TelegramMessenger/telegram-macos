@@ -144,7 +144,9 @@ enum ChatInputAttachMenu {
                 }
             case "money":
                 guard #available(macOS 10.15, *), let user = peer as? TelegramUser else { return nil }
-                action = { AppActions.perform(.chatInputPresentWalletSend, context, (chatInteraction, .peer(user), true, morphRegion)) }
+                action = {
+                    ChatHistoryUIHooks.walletHooks.walletContext(context)?.presentSend(context: context, chat: chatInteraction, recipient: .peer(user), flyIntoChat: true, region: morphRegion)
+                }
             case "bot":
                 guard let index = row["index"]?.asInt, bots.indices.contains(index) else { return nil }
                 let bot = bots[index]

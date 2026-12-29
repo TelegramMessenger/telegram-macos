@@ -132,7 +132,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     public var currentTime: Double {
         guard let item else { return 0 }
-        return PlatformMediaPlaybackRules.time((item.waiting ?? item.running)?.seconds ?? item.rest ?? item.movie?.time ?? 0)
+        return min(PlatformMediaPlaybackRules.time((item.waiting ?? item.running)?.seconds ?? item.rest ?? item.movie?.time ?? 0), item.duration ?? .infinity)
     }
 
     public func load(_ source: PlatformMediaSource) {

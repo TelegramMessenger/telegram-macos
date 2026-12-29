@@ -1,3 +1,15 @@
+test "the last live join invalidates share and QR from an open menu" {
+    set(details: [...details, "joinedCount": 2, "invite": [...details.invite, "limit": 3, "joined": 2]])
+    expect(canShare())
+    handle("linkMenu")
+    set(details: [...details, "joinedCount": 3])
+    handle("linkAction", args: ["share"])
+    handle("linkAction", args: ["qr"])
+    expectCall("ui.share", count: 0)
+    expectCall("ui.modal", count: 0)
+    expect(!canShare())
+}
+
 test "join date follows the Telegram language" {
     set(appLocale: ["language": "en"])
     expect(status(["date": 1709955600, "viaFolder": false]) == formatDate(1709955600, "dateTime", "en"))

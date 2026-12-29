@@ -11,7 +11,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     private func makeControl(_ props: [Prop]) throws -> (LoomInputControl, LoomPlainInputField) {
         UITestBootstrap.install()
         changes.removeAll()
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
         let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
         control.update(element, theme: .light, animated: false)
         return (control, try XCTUnwrap(control.native as? LoomPlainInputField))
@@ -77,7 +77,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     func testSecureFieldKeepsCaretCommandsNativeAndIgnoresThePrefix() throws {
         UITestBootstrap.install()
         changes.removeAll()
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))])])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))])])).root)
         let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
         control.update(element, theme: .light, animated: false)
         let field = try XCTUnwrap(control.view.subviews.compactMap { $0 as? NSSecureTextField }.first)

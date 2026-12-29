@@ -111,9 +111,7 @@ open class ChatRecordingState : ValueEquatable {
     
     public var pendingTrimRange: Range<Double>? { isTrimmed ? trimRange : nil }
     
-    public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
-        if !hasSubmitted { store(in: chat, context: context, until: deadline) }
-    }
+    public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) { if !hasSubmitted { store(in: chat, context: context, until: deadline) } }
 
     private func store(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
         let resources = context.engine.resources, stored = DispatchSemaphore(value: 0)

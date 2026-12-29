@@ -22,9 +22,9 @@ func loaded(_ store: LoomStore, _ namespaces: LoomStoreNamespace...) {
     }
 }
 
-func makeRuntime(_ source: String, session: LoomStoreSession? = nil, activate: Bool = false) throws -> LoomRuntime {
+func makeRuntime(_ source: String, session: LoomStoreSession? = nil, activate: Bool = false) throws -> LoomRustSession {
     let libraries = session.map { LoomTelegramLibraries.registry().merged(with: LoomStoreLibrary.make($0)) } ?? LoomTelegramLibraries.registry()
-    let runtime = LoomRuntime(document: try LoomCompiler.compile(source, libraries: libraries, trust: .untrusted), libraries: libraries, trust: .untrusted)
+    let runtime = LoomRustSession(document: try LoomCompiler.compile(source, libraries: libraries, trust: .untrusted), libraries: libraries, trust: .untrusted)
     if activate { runtime.activateSources() }
     return runtime
 }

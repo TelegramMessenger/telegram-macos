@@ -6,6 +6,7 @@ import TelegramCore
 import TelegramEngineBackend
 import TelegramContext
 import TelegramTheme
+import TelegramLinks
 import TelegramUtils
 import FeatureNavigation
 import InputDataUI
@@ -113,6 +114,36 @@ func walletOpenRecipientChat(context: any AccountContextProtocol, window: Platfo
     return {
         LoomModals.closeAll(in: window)
         context.pushChat(peerId)
+    }
+}
+
+@available(macOS 10.15, *)
+public extension WalletContext {
+    func openGramsLink(_ request: ParsedSendGramsLink, context: any AccountContextProtocol, window: PlatformWindow,
+                       pending: (Signal<EnginePeer?, NoError>) -> Signal<EnginePeer?, NoError>) {
+        switch request {
+        case .invalid: LoomAppUI.toast(L.inAppLinks.invalidWalletLink, for: window)
+        case .wallet, .staking:
+            showWallet(context: context, walletContext: self, for: window, opensStaking: request == .staking)
+        case let .send(recipient, amount):
+            switch stateValue.phase {
+            case .empty, .creating, .failed:
+                showWallet(context: context, walletContext: self, for: window)
+                return
+            case .restoring, .wallet: break
+            }
+            let initial = amount.map { Value.int(Int($0)) } ?? .null
+            switch recipient {
+            case let .address(address):
+                LoomScreens.present(WalletLoomScreens.transferScreen(address), context: context, state: ["initialAddress": .string(address), "initialAmount": initial], native: ["wallet": self], window: window)
+            case let .username(username):
+                _ = pending(namedPeer(username, context: context) |> take(1)).start(next: { peer in
+                    guard case let .user(user)? = peer else { LoomAppUI.toast(L.alert.userDoesntExists, for: window); return }
+                    let completed = walletOpenRecipientChat(context: context, window: window, peerId: user.id)
+                    LoomScreens.present("wallet.send", context: context, state: ["initialAmount": initial], native: ["wallet": self, "peer": EnginePeer.user(user), "completed": completed], window: window)
+                })
+            }
+        }
     }
 }
 

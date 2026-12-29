@@ -12,7 +12,7 @@ final class MenuRowSpinnerAccessoryFlowTests: XCTestCase {
     private func descendants(_ items: [Value]) throws -> [Element] {
         let libraries = LoomTelegramLibraries.registry()
         let document = try Document(data: LoomCompiler.compile("state items = []\nMenu(items: items)", prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: ["items": .list(items)], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), initialState: ["items": .list(items)], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         var result: [Element] = []

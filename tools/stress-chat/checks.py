@@ -290,7 +290,6 @@ def forward(d):
 
     def forwarded(p):
         title = p.find("title|title")
-        # Only the forwarded probe belongs in Saved Messages. The title can change before the rows.
         return (title and title.text == "Saved Messages" and p.markers() == [COUNT]
                 and p.messages(LAST) == [p.rows[-1]] and station_one_label(p, p.rows[-1]))
 

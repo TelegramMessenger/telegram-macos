@@ -1061,3 +1061,8 @@ test "An address without a place on the map has no pin" {
     expect(element("address:a").exists && !element("pin:a").exists)
     expect(element("address:b").exists && element("pin:b").exists)
 }
+
+test "the number of subscribers in a row of a channel has its thousands separator" {
+    expect(call("actionContext", [["contextCount": 12345]]) == formatNumber(12345) && count(formatNumber(12345)) > 5)
+    expect(call("actionContext", [["contextCount": 42]]) == "42")
+}

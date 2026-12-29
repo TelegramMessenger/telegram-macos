@@ -32,7 +32,7 @@ state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
-func hasDraft() = initialized && ([firstName, lastName] != opened || note != "")
+func hasDraft() = initialized && ([firstName, lastName] != opened || note != "" || (canSharePhone() && sharePhone))
 func phoneNumber() = candidate.phone ?? ""
 func hasPhone() = phoneNumber() != ""
 func canSharePhone() = chat != nil && chat.needPhoneException == true

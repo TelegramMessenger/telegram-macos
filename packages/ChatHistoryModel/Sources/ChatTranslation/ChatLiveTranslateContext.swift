@@ -77,9 +77,13 @@ private func updateChatTranslationState(engine: TelegramEngine, peerId: EnginePe
     engine.itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.translationState, id: chatTranslationCacheKey(peerId), item: state)
 }
 
-public func updateChatTranslationStateInteractively(engine: TelegramEngine, peerId: EnginePeer.Id, _ f: @escaping (ChatTranslationState) -> ChatTranslationState) -> Signal<Never, NoError> {
+public func storedChatTranslationState(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<ChatTranslationState?, NoError> {
     engine.data.get(TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.translationState, id: chatTranslationCacheKey(peerId)))
     |> map { $0?.get(ChatTranslationState.self) }
+}
+
+public func updateChatTranslationStateInteractively(engine: TelegramEngine, peerId: EnginePeer.Id, _ f: @escaping (ChatTranslationState) -> ChatTranslationState) -> Signal<Never, NoError> {
+    storedChatTranslationState(engine: engine, peerId: peerId)
     |> mapToSignal { current in
         current.map { updateChatTranslationState(engine: engine, peerId: peerId, state: f($0)) } ?? .never()
     }
