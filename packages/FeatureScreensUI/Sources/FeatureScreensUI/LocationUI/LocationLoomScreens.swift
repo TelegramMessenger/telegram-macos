@@ -35,7 +35,7 @@ final class LocationPreviewPage: LoomBoundLibrary {
                 context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
             }, avatar: { author, scale in
                 let peer = author._asPeer()
-                let photo = PeerPhoto.peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
+                let photo = PeerPhoto.peer(peer, peer.smallProfileImage, author.namePeerColor, peerDisplayLetters(peer), nil, nil)
                 return peerAvatarImage(account: context.account, photo: photo, displayDimensions: CGSize(width: 40, height: 40), scale: scale, font: .avatar(14)) |> map { $0.0 }
             }, changed: changed)
         }

@@ -28,7 +28,7 @@ final class GroupAccessTests: XCTestCase {
             XCTAssertEqual(group.canRemoveParticipant(.member(id: participant, invitedBy: id, invitedAt: 0, rank: nil)), removal.member)
             XCTAssertEqual(group.canRemoveParticipant(.admin(id: participant, invitedBy: id, invitedAt: 0, rank: nil)), removal.admin)
             XCTAssertFalse(group.canRemoveParticipant(.creator(id: participant, rank: nil)))
-            XCTAssertEqual(group.hasBannedRights(.banAddMembers), group.hasBannedPermission(.banAddMembers))
+            XCTAssertEqual(EnginePeer(group).hasBannedRights(.banAddMembers), group.hasBannedPermission(.banAddMembers))
             XCTAssertEqual([access.canEditGroupInfo, access.canEditMembers, access.canAddMembers, access.isCreator,
                             access.canCreateInviteLink, access.canReport, access.canMakeVoiceChat, access.canPostMessages], expected)
         }
@@ -51,7 +51,7 @@ final class GroupAccessTests: XCTestCase {
                                     nameColor: .preset(.green), backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
                                     subscriberCount: nil, verificationIconFileId: nil)
             XCTAssertEqual(user.canCall, expected)
-            XCTAssertEqual(user.namePeerColor, .green)
+            XCTAssertEqual(EnginePeer(user).namePeerColor, .green)
             XCTAssertEqual(user.canManageDestructTimer, botInfo == nil)
             XCTAssertTrue(user.canClearHistory)
             XCTAssertFalse(user.clearsHistoryForEveryone)

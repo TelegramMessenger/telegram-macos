@@ -89,7 +89,7 @@ struct ChatCompactGiveawayCard {
         }
         func channels(_ ids: [EnginePeer.Id]) -> [(peer: EngineRawPeer, text: ChatTextSpans, color: PlatformColor)] {
             ids.compactMap { message.peers[$0] }.map { peer in
-                let main = context.peerNameColors.get(peer.namePeerColor ?? .blue).main
+                let main = context.peerNameColors.get(EnginePeer(peer).namePeerColor ?? .blue).main
                 return (peer, ChatTextSpans(peer.displayTitle, color: isIncoming || !isBubbled ? main : presentation.colors.accentIconBubble_outgoing, font: .medium(.text)), main)
             }
         }

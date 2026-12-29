@@ -175,7 +175,7 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         Platform.install(Platform.headless(pasteboard: board))
         defer { Platform.install(previous) }
         let user = testUser(2, accessHash: .personal(1)), channel = testChannel(4, accessHash: .personal(2), broadcast: true, username: "news")
-        try open(server) { $0.updatePeersInternal([testUser(1), user, channel], update: { _, u in u }) }
+        try open(server, peers: [testUser(1), user, channel])
         let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
         let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
         var hosts: [ShareHost] = []

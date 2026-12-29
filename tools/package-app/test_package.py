@@ -2143,6 +2143,104 @@ int main(int argc, char **argv) {
         self.assertFalse(self.output.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_checks_parent_directories_missing_from_the_manifest(self):
+        entry = self.installed()
+        outside = self.put("outside/nested/item")
+        self.link("Telegram for Linux/lib/extra", "outside")
+        for path in ("lib/extra/nested/item", "lib/extra/nested/"):
+            with self.subTest(path=path):
+                (self.output / package.FILES).write_text(f"Telegram\n{path}\n")
+                result = self.script("uninstall")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("symbolic-link directory", result.stderr)
+                self.assertTrue(entry.exists() and (self.output / "Telegram").exists())
+                self.assertEqual(outside.read_bytes(), b"x")
+
+    @unittest.skipUnless(sys.platform == "linux", "a package manifest for Linux")
+    def test_uninstall_manifest_refuses_a_file_ending_in_a_carriage_return(self):
+        self.put("output/name\r")
+        with self.assertRaisesRegex(SystemExit, "package file name contains a line break"):
+            package.list_files(self.output)
+        self.assertFalse((self.output / package.FILES).exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a package manifest for Linux")
+    def test_uninstall_removes_files_from_a_crlf_manifest(self):
+        self.installed()
+        manifest = self.output / package.FILES
+        manifest.write_bytes(manifest.read_bytes().replace(b"\n", b"\r\n"))
+
+        result = self.script("uninstall")
+
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_rejects_file_paths_outside_the_package(self):
+        entry = self.installed()
+        outside = self.root / "outside"
+        outside.write_bytes(b"protected")
+        (self.output / package.FILES).write_text("../outside\n")
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a relative package path", result.stderr)
+        self.assertTrue(outside.exists() and entry.exists() and self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_rejects_directory_paths_outside_the_package(self):
+        entry = self.installed()
+        outside = self.root / "outside-dir"
+        outside.mkdir()
+        (self.output / package.FILES).write_text("../outside-dir/\n")
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a relative package path", result.stderr)
+        self.assertTrue(outside.exists() and entry.exists() and self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_accepts_normal_relative_manifest_paths(self):
+        entry = self.installed()
+
+        result = self.script("uninstall")
+
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(entry.exists() or self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_does_not_partly_remove_files_when_a_file_is_a_dangling_symlink(self):
+        entry = self.installed()
+        dangling = self.output / "lib/sound/lib with space.so"
+        dangling.unlink()
+        dangling.symlink_to(self.root / "missing-target")
+        package.list_files(self.output)
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is a symbolic link", result.stderr)
+        self.assertTrue(dangling.is_symlink())
+        self.assertTrue(entry.exists() and self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_does_not_partly_remove_files_when_a_directory_is_a_symlink(self):
+        self.installed()
+        target = self.root / "outside"
+        target.mkdir()
+        link = self.output / "extra"
+        link.symlink_to(target, target_is_directory=True)
+        self.put("Telegram for Linux/extra2")
+        package.list_files(self.output)
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(link.is_symlink() and (self.output / "extra2").exists())
+        self.assertTrue(self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_nothing_is_removed_after_a_mistake_or_when_the_accounts_stay(self):
         entry = self.installed()
         for arguments in (["--all"], ["--remove-data", "more"]):

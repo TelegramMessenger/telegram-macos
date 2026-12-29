@@ -10,7 +10,7 @@ final class CommunityAdminTests: OfflinePageTestCase {
     func testSavingACommunityAdminChangesOnlyWhatWasSwitched() throws {
         let server = ChannelAdminsPageTests.Server(), member = testUser(2, accessHash: .personal(1))
         let community = TelegramCommunity(id: testChannel(7).id, accessHash: .personal(1), title: "c", photo: [], creationDate: 0, participationStatus: .member, flags: [.isCreator], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-        try open(server) { $0.updatePeersInternal([community, member]) { $1 } }
+        try open(server, peers: [community, member])
         func admin(_ rights: Int32) -> Data { words(885242707, 1, 2, 0, 1, 0, 1, 1605510357, rights) }
         let ban: Int32 = 16, info: Int32 = 1, linked: Int32 = 1 << 19
         let cases: [(name: String, now: Data?, wasAdmin: Bool, chosen: Value, saved: Int32?)] = [
