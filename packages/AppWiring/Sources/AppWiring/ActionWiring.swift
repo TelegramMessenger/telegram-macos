@@ -101,7 +101,7 @@ public enum AppHooks {
         installNews()
         installSettings()
         register(.chatListFilterContextMenuItems, or: []) { filterContextMenuItems($1.0, unreadCount: $1.1, includeAllMuted: $1.2, context: $0, environment: $0) }
-        AppActions.register(.monetizationAdMenuItems) { chatMenuItems(for: $1.0, entry: nil, textLayout: nil, chatInteraction: $1.1 as! ChatInteraction, fromAdPromo: true) }
+        AppActions.register(.monetizationAdMenuItems) { chatMenuItems(for: $1.0._asMessage(), entry: nil, textLayout: nil, chatInteraction: $1.1 as! ChatInteraction, fromAdPromo: true) }
         register(.galleryCaptionLink, or: nil) { context, input in
             let (message, type, text) = input
             if case let .FormattedDate(format, date) = type { return ChatMessageEntities.formattedDateData(format, date: date, message: message, context: context) }

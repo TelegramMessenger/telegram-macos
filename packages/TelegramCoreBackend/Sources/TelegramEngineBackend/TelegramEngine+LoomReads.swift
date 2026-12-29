@@ -56,6 +56,9 @@ extension TelegramEngine {
         account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: max(2, count),
                                                                fixedCombinedReadStates: nil, tag: tag, appendMessagesFromTheSameGroup: false, orderStatistics: [])
     }
+    public func loomReadRecentMessages(_ peerId: EnginePeer.Id, count: Int) -> Signal<[EngineMessage], NoError> {
+        loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, count: count) |> map { view, _, _ in view.entries.map { EngineMessage($0.message) } }
+    }
     func loomReadInitialChatList(filterPredicate: ChatListFilterPredicate?, count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError>? {
         account.viewTracker?.tailChatListView(groupId: .root, filterPredicate: filterPredicate, count: count)
     }
