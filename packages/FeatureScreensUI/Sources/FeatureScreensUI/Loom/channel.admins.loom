@@ -20,7 +20,8 @@ state localAntispam = nil
 state antispamBusy = false
 state bar = ["title": "Navigation.Edit", "enabled": true, "hidden": true]
 
-func canEdit(d) = d.creator == true && any(d.admins, a => adminEditable(a, d.creator, d.accountId))
+func ownsChat(d) = d.kind == "group" ? any(d.admins, a => a.isOwner && a.id == d.accountId) : d.creator == true
+func canEdit(d) = ownsChat(d) && any(d.admins, a => adminEditable(a, true, d.accountId))
 func doneBar(editing, canEdit) = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true, "hidden": !canEdit]
 func signOn(localSign, signed) = localSign ?? signed
 func showOn(localShow, showProfile) = localShow ?? showProfile
@@ -42,7 +43,7 @@ let adminHeight = max(50, pickerRowHeight)
 let initialAdmins = 10
 
 component AdminRow(admin) {
-    PeerRow(id: admin.id, avatar: adminAvatar(admin.id), title: admin.title, status: status(admin), height: adminHeight, photo: max(36, pickerRowPhoto), inset: max(14, pickerRowInset), deleting: editing, deletable: adminEditable(admin, data.creator, data.accountId))
+    PeerRow(id: admin.id, avatar: adminAvatar(admin.id), title: admin.title, status: status(admin), height: adminHeight, photo: max(36, pickerRowPhoto), inset: max(14, pickerRowInset), deleting: editing, deletable: adminEditable(admin, ownsChat(data), data.accountId))
 }
 
 func setEditing(active) {
@@ -127,7 +128,7 @@ SettingsPage(ready: isReady(data), sections: [
                         }
                     }.frame(height: (count(data.admins) - initialAdmins) * adminHeight)
                 }
-            }
+            }.onAppear { setEditing(editing) }
         }
     }
     if isReady(data) && (data.canAdd || hasAdmins() || canSign(data)) { SectionGap() }
