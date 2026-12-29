@@ -229,11 +229,7 @@ on fieldKey(name, id, send) {
     } else if name == "return" && !send && id == "title" && count(tasks) == 0 {
         emit("addTask")
     } else if name == "return" && !send && idx >= 0 {
-        if idx == count(tasks) - 1 {
-            emit("addTask")
-        } else {
-            ui.focus(tasks[idx + 1].id)
-        }
+        emit("submit", id)
     } else {
         ui.pass()
     }
