@@ -3,6 +3,7 @@ import os
 import random
 import struct
 import subprocess
+import tempfile
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description="Give the Swift code of the app and the Rust crate the same clipboard lists and compare the links and what is written back.")
@@ -10,7 +11,7 @@ parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="generated inputs besides the fixed ones")
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--bench", action="store_true", help="time 1,000 lines on both sides, five pairs in turns")
-parser.add_argument("--record", action="store_true", help="write the fixed inputs and Swift's answers to tests/recorded.txt")
+parser.add_argument("--record", action="store_true", help="write the fixed cases to tests/recorded.txt after all answers agree")
 args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -164,10 +165,6 @@ fixed += [("text/uri-list", (line + "\n").encode()) for line in [
 fixed += [("text/uri-list", f"http://[{zone}]/p\n".encode()) for mark in "!$&'()*+,;=-._~:@ \"<>^`{}|#?/\\" for zone in (f"%é{mark}", f"%{mark}", f"%25{mark}", f"a{mark}")]
 fixed += [("text/uri-list", "file:/h.io:x/a\u0600/\r\n".encode()), ("text/x-moz-url", "https://xn--\u1e9e\u200b1-\ufb01\ufb01".encode("utf-16-le"))]
 fixed += [("text/uri-list", (line + "\n").encode()) for line in ["file:///a//\u0600/", "file:///\u0600/", "file:////\u0600/", "file:///a%C3%A9/\u0600/"]]
-if args.record:
-    lines = [f"{framed([item]).hex()} {answer.decode()}" for item, answer in zip(fixed, answers(swift_program, fixed, "recorded"))]
-    (crate / "tests").mkdir(exist_ok=True)
-    (crate / "tests/recorded.txt").write_text("\n".join(lines) + "\n")
 if args.bench:
     lists = {
         "1,000 files": "".join(f"file:///home/user/Pictures/holiday%202026/photo_{i}.jpg\r\n" for i in range(1000)),
@@ -179,7 +176,8 @@ if args.bench:
         for pair in range(5):
             times = [subprocess.run([program, out / "bench.in", out / "bench.out", "bench"], check=True, capture_output=True, text=True).stdout.split() for program in (swift_program, rust_program)]
             print(f"BENCH {name} pair {pair + 1}: swift {float(times[0][0]):.4f} ms, rust {float(times[1][0]):.4f} ms, bytes {times[0][1]} {times[1][1]}")
-    raise SystemExit
+    if not args.record:
+        raise SystemExit
 inputs = fixed + [one() for _ in range(args.count)]
 swift, rust = answers(swift_program, inputs, "swift"), answers(rust_program, inputs, "rust")
 different = [(item, a, b) for item, a, b in zip(inputs, swift, rust) if a != b]
@@ -194,4 +192,13 @@ for item, a, b in different[:14]:
             return word[:40]
     print("DIFF", repr(item)[:150], "| swift", decode(a), "| rust", decode(b))
 print(f"{len(inputs)} inputs, {len(different)} differences")
-raise SystemExit(bool(different))
+if different:
+    raise SystemExit(1)
+if args.record:
+    recorded = crate / "tests/recorded.txt"
+    recorded.parent.mkdir(exist_ok=True)
+    lines = [f"{framed([item]).hex()} {swift[i].decode()}" for i, item in enumerate(fixed)]
+    with tempfile.TemporaryDirectory(dir=recorded.parent) as folder:
+        pending = Path(folder) / recorded.name
+        pending.write_bytes(("\n".join(lines) + "\n").encode())
+        pending.replace(recorded)

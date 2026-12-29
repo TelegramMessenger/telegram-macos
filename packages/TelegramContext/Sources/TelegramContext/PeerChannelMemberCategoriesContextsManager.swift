@@ -186,12 +186,12 @@ public final class PeerChannelMemberCategoriesContextsManager {
             return .single(cached)
         }
         let engine = self.engine
-        let account = self.account
         return engine.peers.fetchChannelParticipant(peerId: peerId, participantId: participantId)
             |> mapToSignal { participant -> Signal<RenderedChannelParticipant?, NoError> in
                 guard let participant = participant else { return .single(nil) }
-                return account.postbox.loadedPeerWithId(participantId) |> map { peer in
-                    return RenderedChannelParticipant(participant: participant, peer: .init(peer))
+                return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: participantId)) |> mapToSignal { peer -> Signal<RenderedChannelParticipant?, NoError> in
+                    guard let peer else { return .never() }
+                    return .single(RenderedChannelParticipant(participant: participant, peer: peer))
                 }
             }
             |> take(1)

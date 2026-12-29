@@ -17,8 +17,11 @@ state defaultURL = nil
 state decodedDefaultURL = nil
 state givenURL = ""
 state hosts = []
+state openedText = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func labeledFields() = accountInfoLayout == 1
+func hasDraft() = openedText != nil && (text != openedText || url != givenURL)
 func detectLink(candidate) {
     let detected = app.urlDetect(candidate)
     let normalized = detected == nil ? app.urlNormalize(candidate) : candidate
@@ -34,6 +37,7 @@ func inspectLink(candidate) {
 }
 
 on appear() {
+    openedText = text
     decodedDefaultURL = app.urlDecode(defaultURL)
     if decodedDefaultURL == nil {
         app.clipboardURL("clipboard")

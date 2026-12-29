@@ -2,7 +2,6 @@ import ChatModeTypes
 import Foundation
 import InAppSettings
 import LoomTelegram
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,9 +15,9 @@ struct ChatUnreadCounts: Equatable, LoomEncodableRecord {
     var pollVotes: Int32 = 0
 }
 
-func visibleMessageCounterThreads(for location: ChatLocation) -> [(peerId: PeerId, threadId: Int64?)] {
+func visibleMessageCounterThreads(for location: ChatLocation) -> [(peerId: EnginePeer.Id, threadId: Int64?)] {
     guard case let .thread(topic) = location else { return [(location.peerId, nil)] }
-    guard topic.isForumPost, topic.threadId != Message.newTopicThreadId else { return [] }
+    guard topic.isForumPost, topic.threadId != EngineMessage.newTopicThreadId else { return [] }
     return [(topic.peerId, nil), (topic.peerId, topic.threadId)]
 }
 
@@ -53,11 +52,11 @@ extension ChatController {
         }
     }
 
-    private var typing: Signal<[(Peer, PeerInputActivity)], NoError> {
+    private var typing: Signal<[(EnginePeer, PeerInputActivity)], NoError> {
         let account = context.account, engine = context.engine, mode = self.mode, peerId = chatInteraction.peerId
         let isPrivate = peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.SecretChat
         guard chatInteraction.hiddenChatsFloor == nil || !isPrivate else { return .single([]) }
-        return chatLocationValue |> mapToSignal { location -> Signal<[(PeerId, PeerInputActivity)], NoError> in
+        return chatLocationValue |> mapToSignal { location -> Signal<[(EnginePeer.Id, PeerInputActivity)], NoError> in
             #if DEBUG || SAMPLE_ACCOUNT
             if let activities = OfflineAccountSeed.stressActivities(peerId) { return activities }
             #endif
@@ -66,13 +65,13 @@ extension ChatController {
         |> mapToSignal { activities in
             guard !activities.isEmpty else { return .single([]) }
             return engine.data.get(EngineDataMap(activities.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.0) })) |> map { peers in
-                activities.compactMap { id, activity in (peers[id] ?? nil).map { ($0._asPeer(), activity) } }
+                activities.compactMap { id, activity in (peers[id] ?? nil).map { ($0, activity) } }
             }
         }
     }
 
-    private func show(typing activities: [(Peer, PeerInputActivity)]) {
-        genericView.bubblesView.show(activities: activities)
+    private func show(typing activities: [(EnginePeer, PeerInputActivity)]) {
+        genericView.bubblesView.show(activities: activities.map { ($0.0._asPeer(), $0.1) })
         for case let (_, .interactingWithEmoji(emoji, messageId, interaction)) in activities {
             guard let row = genericView.findItem(by: messageId) as? ChatHistoryMessageRow, let message = row.message else { continue }
             let mirror = row.isIncoming && row.renderType == .bubble
@@ -100,9 +99,9 @@ extension ChatController {
     private var polls: [Signal<Void, NoError>] {
         let context = self.context, peerId = chatInteraction.peerId, isSavedChat = mode.isSavedMessagesThread
         let tracker: AccountViewTracker = context.account.viewTracker
-        let channel = combineLatest(peerView.get(), chatLocationValue) |> map { view, location -> PeerId? in
+        let channel = combineLatest(peerView.get(), chatLocationValue) |> map { view, location -> EnginePeer.Id? in
             guard let threadId = location.threadId else { return (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId.peerId }
-            return isSavedChat ? PeerId(threadId) : nil
+            return isSavedChat ? EnginePeer.Id(threadId) : nil
         } |> distinctUntilChanged |> mapToSignal { $0.map { tracker.polledChannel(peerId: $0) } ?? .complete() }
         guard peerId.namespace == Namespaces.Peer.CloudUser else { return [channel] }
         let personal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId))
