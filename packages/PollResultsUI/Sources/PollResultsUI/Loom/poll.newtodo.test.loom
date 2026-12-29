@@ -133,11 +133,26 @@ test "Paste reports a shortened task even when all rows fit" {
     expect(tasks[0].text == "Brea" && tasks[1].text == "Tea")
 }
 
-test "paste splits unicode newlines and truncates emoji by grapheme" {
+test "a pasted task with emoji is cut to the length that can be sent" {
+    set(data: [...data, "taskTextLimit": 6])
+    handle("paste", args: ["task.1", "😀🎉🚀😀🎉\nhello\nab👨‍👩‍👧"])
+    expect(tasks[0].text == "😀🎉🚀" && tasks[1].text == "hello" && tasks[2].text == "ab")
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expect(count(invalidFields()) == 1 && invalidFields()[0] == "title")
+}
+
+test "a pasted task with emoji that fits is kept without a word" {
+    set(data: [...data, "taskTextLimit": 6])
+    handle("paste", args: ["task.1", "😀🎉🚀\nhello!"])
+    expect(tasks[0].text == "😀🎉🚀" && tasks[1].text == "hello!")
+    expectCall("ui.toast", count: 0)
+}
+
+test "paste splits unicode newlines and never cuts an emoji in half" {
     set(data: ["ready": true, "mode": "create", "title": nil, "titleEntities": [], "tasks": [], "titleLimit": 32, "taskTextLimit": 3, "taskLimit": 10, "othersCanComplete": nil, "othersCanAdd": nil, "premium": true, "focusedTaskId": nil])
     handle("paste", args: ["task.1", "😀🎉🚀✨\n  hello  "])
     expect(count(state("tasks")) == 2)
-    expect(state("tasks")[0].text == "😀🎉🚀")
+    expect(state("tasks")[0].text == "😀")
     expect(state("tasks")[1].text == "hel")
 }
 
