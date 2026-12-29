@@ -1,7 +1,6 @@
 import PlatformServices
 import AppAnalytics
 import Foundation
-import LoomCore
 import LoomUI
 import TelegramUtils
 import FeatureNavigation
