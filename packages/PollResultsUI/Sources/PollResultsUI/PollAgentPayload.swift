@@ -53,15 +53,9 @@ struct PollAgentPayload: Equatable {
         }
         let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
         let options = rawOptions.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard !question.isEmpty, question.utf16.count <= questionLimit, options.count == rawOptions.count, options.count == self.options.count else {
-            return nil
-        }
-        guard options.allSatisfy({ !$0.isEmpty && $0.utf16.count <= optionLimit && !$0.contains("\n") }) else {
-            return nil
-        }
-        if Set(options).count != options.count && Set(self.options).count == self.options.count {
-            return nil
-        }
+        guard !question.isEmpty, question.utf16.count <= questionLimit, options.count == rawOptions.count, options.count == self.options.count else { return nil }
+        guard options.allSatisfy({ !$0.isEmpty && $0.utf16.count <= optionLimit && !$0.contains("\n") }),
+              Set(options).count == options.count || Set(self.options).count != self.options.count else { return nil }
         return PollAgentPayload(kind: kind, question: question, options: options, questionLimit: questionLimit, optionLimit: optionLimit)
     }
 }
