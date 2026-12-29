@@ -1,8 +1,8 @@
 import Colors
 import XCTest
 import Foundation
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 @testable import LottiePlayer
 
 private func timingFrame(key: LottieAnimationEntryKey, frame: Int32, fps: Int) -> RenderedLottieFrame {
@@ -11,12 +11,12 @@ private func timingFrame(key: LottieAnimationEntryKey, frame: Int32, fps: Int) -
 
 final class LottiePlayerStateTests: XCTestCase {
     func testAnimationKeysDistinguishCasesAndPayloads() {
-        let file = LottieAnimationKey.media(MediaId(namespace: 0, id: 1))
-        let otherFile = LottieAnimationKey.media(MediaId(namespace: 0, id: 2))
-        let otherNamespace = LottieAnimationKey.media(MediaId(namespace: 1, id: 1))
+        let file = LottieAnimationKey.media(EngineMedia.Id(namespace: 0, id: 1))
+        let otherFile = LottieAnimationKey.media(EngineMedia.Id(namespace: 0, id: 2))
+        let otherNamespace = LottieAnimationKey.media(EngineMedia.Id(namespace: 1, id: 1))
         let keys: [LottieAnimationKey] = [file, otherFile, otherNamespace, .media(nil), .bundle("one"), .bundle("two")]
         XCTAssertEqual(Set(keys).count, keys.count)
-        XCTAssertEqual(Set(keys + [.media(MediaId(namespace: 0, id: 1)), .media(nil), .bundle("one")]).count, keys.count)
+        XCTAssertEqual(Set(keys + [.media(EngineMedia.Id(namespace: 0, id: 1)), .media(nil), .bundle("one")]).count, keys.count)
     }
 
     private func makeAnimation(id: String) -> LottieAnimation {
