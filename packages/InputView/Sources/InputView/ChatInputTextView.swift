@@ -1088,11 +1088,10 @@ extension ChatInputTextView {
 
     private func routeClipboard(_ pasteboard: PlatformPasteboard, pasteCommand: Bool) -> Bool? {
         guard let routing = Self.clipboardRouting else { return false }
-        let hasRichType = pasteboard.availableType(from: [.rtf, .rtfd, .html]) != nil
         let offerImport: (() -> Bool)? = delegate.map { delegate in
             { delegate.inputViewProcessPastepoard(pasteboard) }
         }
-        return routing.handle(pasteCommand: pasteCommand, hasRichType: hasRichType, offerImport: offerImport, checkImage: {
+        return routing.handle(pasteCommand: pasteCommand, hasRichType: pasteboard.hasRichText, offerImport: offerImport, checkImage: {
             self.canPasteAttachment(from: pasteboard)
         }, insertPlain: {
             if let text = pasteboard.string(forType: .string) {
