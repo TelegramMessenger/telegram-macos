@@ -645,6 +645,15 @@ test "formats News fallback dates with MMMdd while preserving explicit time and 
     expect(state("channelList")[1].bucket == dayBucket(dayOf(1762790400), dayOf(1764000000)))
     expect(state("channelList")[1].timeDate == 1763395200)
     expect(state("channelList")[4].time == "pin")
+    expect(channelList[0].title == formatDate(1762790400, "medium", "de"))
+    set(appLocale: ["language": "en"])
+    handle("change", args: ["appLocale"])
+    expect(channelList[0].title == formatDate(1762790400, "medium", "en"))
+    handle("pick", args: [0])
+    set(appLocale: ["language": "de"])
+    handle("change", args: ["appLocale"])
+    handle("pick", args: [1])
+    expect(channelList[0].title == formatDate(1762790400, "medium", "de"))
 }
 
 test "search puts a backdrop over the channel list it hides" {

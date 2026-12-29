@@ -137,7 +137,7 @@ func runsOf(posts) {
     return map(starts, (start, k) => runOf(start, k, starts, posts, positions, today))
 }
 
-func channelSignature() = [page, page == 1 ? data.now : 0, page == 1 ? (data.tz ?? 0) : 0, pageRows()]
+func channelSignature() = [page, page == 1 ? data.now : 0, page == 1 ? (data.tz ?? 0) : 0, page == 1 ? appLocale.language : "", pageRows()]
 
 func dayOf(ts) = floor((ts + (data.tz == nil ? 0 : data.tz)) / 86400)
 
