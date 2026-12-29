@@ -12,7 +12,7 @@ import LoomUI
 import PeerInfoUI
 import PlatformServices
 import Postbox
-import SettingsUI
+import LoomTelegram
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -171,19 +171,18 @@ final class LinkWiringTests: WiringTestCase {
 
     func testPluginActivationInstallsSharedHooksAndLinks() throws {
         let context = try account()
-        let previousSettings = SettingsPluginHooks.open, previousHeader = ChatListPluginHooks.headerMenu, previousSide = ChatPluginHooks.toggleSidePanel
+        let previousHeader = ChatListPluginHooks.headerMenu, previousSide = ChatPluginHooks.toggleSidePanel
         defer {
             TelegramLoomPlugins.shutdown()
-            SettingsPluginHooks.open = previousSettings
             ChatListPluginHooks.headerMenu = previousHeader
             ChatPluginHooks.toggleSidePanel = previousSide
         }
-        SettingsPluginHooks.open = nil
+        XCTAssertTrue(LoomTelegramLibraries.registry().unimplemented.contains("navigate.plugins"))
         ChatListPluginHooks.headerMenu = nil
         ChatPluginHooks.toggleSidePanel = nil
         TelegramLoomPlugins.activate(context, passcode: .single(false), host: TelegramLoomPluginHost(publisherKey: nil, repositoryURL: nil))
         XCTAssertTrue(TelegramLoomPlugins.isActive(context))
-        XCTAssertNotNil(SettingsPluginHooks.open)
+        XCTAssertFalse(libraries.unimplemented.contains("navigate.plugins"))
         XCTAssertNotNil(ChatListPluginHooks.headerMenu)
         XCTAssertNotNil(ChatPluginHooks.toggleSidePanel)
         XCTAssertFalse(TelegramLoomPlugins.link("tg://plugins", context: context))

@@ -82,7 +82,7 @@ final class RichTextTests: XCTestCase {
         let plain = try text(view, prefix: "Plain")
         let ts = TextSystem(theme: .light)
         let doc = try LoomCompiler.compile("VStack { Text(\"Plain footer\").font(.caption).padding(leading: 34, top: 9, bottom: 3, trailing: 20) }")
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         _ = rt.flush()
         var bare: Element?
         rt.root.forEachDescendant { if $0.kind == .text { bare = $0 } }

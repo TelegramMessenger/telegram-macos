@@ -141,6 +141,20 @@ test "a pending add keeps the name and note being saved" {
     expect(firstName == "Ada" && lastName == "Lovelace" && note == "")
 }
 
+test "sharing a phone number alone counts as a draft while the choice is available" {
+    scenario("private")
+    expect(!hasDraft())
+    tap("sharePhone")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    tap("sharePhone")
+    expect(!hasDraft())
+    tap("sharePhone")
+    set(chat: ["needPhoneException": false])
+    expect(!hasDraft())
+    expect(!element("sharePhone").exists)
+}
+
 test "the explanations always name the person" {
     scenario("private")
     expect(element("phoneHelp").text == "Phone number will be **visible** once Ada adds you as a contact.")

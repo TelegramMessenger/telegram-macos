@@ -156,6 +156,15 @@ test "a cancelled opening of the auction is no refusal" {
     expectCall("ui.toast", count: 0)
 }
 
+test "the round and the gifts left are written like the quantity" {
+    set(data: ["dropSize": 40, "finished": false, "startDate": 1, "endDate": 2000, "auctionStart": 0, "totalRounds": 1500, "currentRound": 1245, "giftsLeft": 18340])
+    expect(details(data)[2].value == formatNumber(1245) + " of " + formatNumber(1500))
+    expect(details(data)[3].value == formatNumber(18340) + " of " + formatNumber(60000))
+    set(data: ["dropSize": 40, "finished": true, "startDate": 1, "endDate": 2000, "totalRounds": 1500, "averagePrice": 2500, "availability": ["remains": 1200, "total": 60000]])
+    expect(details(data)[3].value == formatNumber(1200) + " of " + formatNumber(60000))
+    expect(contains(roundDetail([["num": 1000, "duration": 60]], 1500, 0).label, formatNumber(1000) + "-" + formatNumber(1500)))
+}
+
 test "a prepared gift closes the window with the answer" {
     scenario("prepared")
     set(prepareSelfGift: true)
@@ -189,13 +198,4 @@ test "bought gifts that couldn't be loaded say so instead of an empty list" {
     expectCall("ui.modal", count: 0)
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
     expect(!opening)
-}
-
-test "the round and the gifts left are written like the quantity" {
-    set(data: ["dropSize": 40, "finished": false, "startDate": 1, "endDate": 2000, "auctionStart": 0, "totalRounds": 1500, "currentRound": 1245, "giftsLeft": 18340])
-    expect(details(data)[2].value == formatNumber(1245) + " of " + formatNumber(1500))
-    expect(details(data)[3].value == formatNumber(18340) + " of " + formatNumber(60000))
-    set(data: ["dropSize": 40, "finished": true, "startDate": 1, "endDate": 2000, "totalRounds": 1500, "averagePrice": 2500, "availability": ["remains": 1200, "total": 60000]])
-    expect(details(data)[3].value == formatNumber(1200) + " of " + formatNumber(60000))
-    expect(contains(roundDetail([["num": 1000, "duration": 60]], 1500, 0).label, formatNumber(1000) + "-" + formatNumber(1500)))
 }

@@ -385,8 +385,6 @@ def stage(output, cache, *, jobs=None):
         package = extended(output / "Package.swift")
         content = manifest()
         if not package.is_file() or package.read_bytes() != content.encode("utf-8"):
-            # A stopped write must not leave a partial manifest that check_folder
-            # mistakes for somebody else's package. Publish on the same filesystem.
             with tempfile.TemporaryDirectory(prefix=".stage-manifest-", dir=extended(output), ignore_cleanup_errors=True) as pending:
                 replacement = Path(pending) / package.name
                 write(replacement, content)

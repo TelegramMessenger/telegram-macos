@@ -800,7 +800,7 @@ extension LoomCompilerXPCTests {
                 XCTAssertTrue(contract.events.isEmpty)
                 try LoomComponentContracts.check(contract, prelude: prelude)
             }
-            let runtime = LoomRuntime(document: try LoomCompiler.compile(source, prelude: prelude), trust: .app)
+            let runtime = LoomRustSession(document: try LoomCompiler.compile(source, prelude: prelude), trust: .app)
             func element(_ id: String) throws -> Element { try XCTUnwrap(elements(runtime.root)[id], id) }
             let panel = try element("panel")
             XCTAssertEqual(panel.style.background, .token("card"))
@@ -854,7 +854,7 @@ extension LoomCompilerXPCTests {
             XCTAssertEqual(Set(choices.keys), name == "Surface" ? ["role", "shape"] : (name == "Label" ? ["role", "tone"] : ["role"]))
             func style(_ arguments: [String]) throws -> Style {
                 let source = "\(name)(\((required + arguments).joined(separator: ", ")))"
-                let runtime = LoomRuntime(document: try LoomCompiler.compile(source, prelude: prelude), trust: .app)
+                let runtime = LoomRustSession(document: try LoomCompiler.compile(source, prelude: prelude), trust: .app)
                 return runtime.root.style.snapshot
             }
             let defaultStyle = try style([])
@@ -1606,7 +1606,7 @@ extension LoomCompilerXPCTests {
             let prelude = try LoomCompiler.PreparedPrelude(try XCTUnwrap(package.prelude))
             for (flows, fill) in [(true, "modalContainer"), (false, "background")] {
                 let sample = contract.sample.replacingOccurrences(of: "\"flowsBehind\": false", with: "\"flowsBehind\": \(flows)")
-                let runtime = LoomRuntime(document: try LoomCompiler.compile("ModalChromeFooter(\(sample))", prelude: prelude), trust: .app)
+                let runtime = LoomRustSession(document: try LoomCompiler.compile("ModalChromeFooter(\(sample))", prelude: prelude), trust: .app)
                 let bar = try XCTUnwrap(elements(runtime.root)["modal.footer"]?.children.first, skin)
                 XCTAssertEqual(bar.kind, .rect, skin)
                 XCTAssertEqual(bar.style.background, .token(skin == "tdesktop" ? "card" : fill), "\(skin) flowsBehind \(flows)")

@@ -323,7 +323,7 @@ extension AIProfileBox {
             return st.observe(call) { emit(LoomAppDataUpdate($0)) }
         case .aiAgentProfileState:
             guard let agent else { return nil }
-            let st = agentState ?? AIAgentProfileState(box: self, engine: backend.engine, agent: agent, animatedEmojies: backend.hooks.aiUI?.animatedEmojies ?? { _ in .single([:]) })
+            let st = agentState ?? AIAgentProfileState(box: self, engine: backend.engine, agent: agent, animatedEmojies: (backend.hooks.assistant as? AIAssistantLoomScreens)?.animatedEmojies ?? { _ in .single([:]) })
             agentState = st
             return st.observe { emit(LoomAppDataUpdate($0)) }
         default: return nil

@@ -26,7 +26,7 @@ package = Package(
     dependencies: [
         walletPackage,
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
-    ] + ["ChatCore", "PlatformServices", "FeatureNavigation", "HiddenChats", "SharedCore", "AppAnalytics", "TelegramUtils", "InputDataUI", "TelegramTheme", "TelegramContext", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "SceneEffects", "UniqueGiftBackground", "InlineStickerLayer", "WalletEngine", "Loom", "LoomTelegram", "LoomTelegramAPI", "TelegramCoreBackend", "TelegramRust"].map { .package(name: $0, path: "../" + $0) },
+    ] + ["ChatCore", "TelegramLinks", "PlatformServices", "FeatureNavigation", "HiddenChats", "SharedCore", "AppAnalytics", "TelegramUtils", "InputDataUI", "TelegramTheme", "TelegramContext", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "SceneEffects", "UniqueGiftBackground", "InlineStickerLayer", "WalletEngine", "Loom", "LoomTelegram", "LoomTelegramAPI", "TelegramCoreBackend", "TelegramRust"].map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(name: "WalletRules"),
         .testTarget(name: "WalletRulesTests", dependencies: ["WalletRules"]),
@@ -48,7 +48,7 @@ package = Package(
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 .product(name: "TelegramRust", package: "TelegramRust"),
-            ] + ["ChatCore", "FeatureNavigation", "HiddenChats", "SharedCore", "TelegramUtils", "InputDataUI", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "LoomTelegram"].map { .product(name: $0, package: $0) },
+            ] + ["ChatCore", "TelegramLinks", "FeatureNavigation", "HiddenChats", "SharedCore", "TelegramUtils", "InputDataUI", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "LoomTelegram"].map { .product(name: $0, package: $0) },
             path: "Sources/WalletUI",
             exclude: ["Loom"], resources: [.copy("Resources/ChatListNoResults.tgs"), .copy("Resources/GramDiamondLight.tgs"), .copy("Resources/WalletCommentLock.tgs"), .copy("Resources/WalletTransactionKey.pdf"), .copy("Resources/WalletTransactionKeyLarge.pdf"), .copy("Resources/WalletAddressInfo.pdf"), .copy("Resources/WalletStakingEarnings.pdf"), .copy("Resources/WalletStakingOk.tgs"), .copy("Resources/WalletStakingWithdrawal.pdf"), .copy("Resources/WalletCardBrush.png"), .copy("Resources/WalletCardGlyph.png")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "WalletUITests", dependencies: ["WalletUI", "WalletRules", .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "WalletContext", package: wallet), .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WalletEngineFFI", package: "WalletEngine")]),

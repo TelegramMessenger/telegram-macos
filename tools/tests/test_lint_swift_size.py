@@ -152,7 +152,7 @@ class LintSwiftSizeTests(unittest.TestCase):
             self.assertEqual((root / path).read_text(), target)
 
         write(source, body)
-        write(same, body)  # arbitrary identical untracked source must still count
+        write(same, body)
         git("add", source)
         link(alias, "../A/Real.swift")
         link(cross, "../../../A/Sources/A/Real.swift")
@@ -172,7 +172,6 @@ class LintSwiftSizeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(baseline.read_bytes(), before)
 
-        # An edited materialized file is not an exact source copy, and a staged regular file is real Swift.
         write(alias, body + b"let c = 3\n")
         self.assertEqual(measure(), {"packages/A:sources": 7})
         result = subprocess.run([sys.executable, "-B", str(TOOL), "--ci"], capture_output=True)
@@ -182,7 +181,6 @@ class LintSwiftSizeTests(unittest.TestCase):
         self.assertEqual(measure(), {"packages/A:sources": 7, "packages/B:sources": 2})
         write(alias, body)
         self.assertEqual(measure(), {"packages/A:sources": 4, "packages/B:sources": 2})
-        # In a native-link checkout a regular replacement is a genuine working-tree type change.
         git("config", "core.symlinks", "true")
         self.assertEqual(measure(), {"packages/A:sources": 6, "packages/B:sources": 2})
 
@@ -221,7 +219,6 @@ class LintSwiftSizeTests(unittest.TestCase):
         for path in (real, other, excluded, text, untracked, external):
             write(path, body)
         git("add", real, other, excluded, text, external)
-        # Only the direct package-to-counted canonical source is an exact materialized copy to ignore.
         link("packages/A/Sources/Shared/Direct.swift", "../A/Real.swift")
         link("packages/A/Sources/Shared/Retargeted.swift", "../A/Real.swift")
         oid = git("hash-object", "-w", "--stdin", data=b"../A/Other.swift").decode().strip()

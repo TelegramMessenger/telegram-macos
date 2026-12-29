@@ -3,24 +3,21 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import ChatModeTypes
+import ChatHistoryModel
 import TelegramContext
 import InputView
 import LocalAgent
 
-public struct AIAssistantForwardSending {
-    public let silent: Bool
-    public let atDate: Date?
-    public let paidStars: StarsAmount?
+struct AIAssistantForwardSending {
+    let silent: Bool
+    let atDate: Date?
+    let paidStars: StarsAmount?
 
-    public init(_ attributes: [MessageAttribute]) {
+    init(_ attributes: [MessageAttribute]) {
         silent = attributes.contains { ($0 as? NotificationInfoMessageAttribute)?.flags.contains(.muted) == true }
         atDate = attributes.compactMap { $0 as? OutgoingScheduleInfoMessageAttribute }.first.map { Date(timeIntervalSince1970: TimeInterval($0.scheduleTime)) }
         paidStars = attributes.compactMap { $0 as? PaidStarsMessageAttribute }.first?.stars
     }
-}
-
-public extension AppAction {
-    static var aiAssistantForwardFile: AppAction<(PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?, MessageId?, [MessageAttribute]), Signal<[MessageId?], NoError>> { .init("aiAssistant.forwardFile") }
 }
 
 final class AIAssistantForwardObject: ShareObject {
@@ -92,12 +89,24 @@ final class AIAssistantForwardObject: ShareObject {
         case let .text(text, entities):
             message = .message(text: text, attributes: attributes + (entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)]), inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: reply, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         case let .file(url, kind, caption, entities):
-            guard let signal = AppActions.perform(.aiAssistantForwardFile, context, (peerId, url.path, kind, caption, entities, threadId, replyTo, attributes)) else {
-                return .single(nil)
-            }
-            return signal |> map { $0.compactMap { $0 }.first }
+            return enqueueFile(context, peerId: peerId, path: url.path, kind: kind, caption: caption, entities: entities, threadId: threadId, replyTo: replyTo, attributes: attributes) |> map { $0.compactMap { $0 }.first }
         }
         return enqueueMessages(account: context.account, peerId: peerId, messages: [message]) |> map { $0.compactMap { $0 }.first }
+    }
+
+    static func enqueueFile(_ context: any AccountContextProtocol, peerId: PeerId, path: String, kind: LocalAgentFile.Kind, caption: String, entities: [MessageTextEntity], threadId: Int64?, replyTo: MessageId? = nil, attributes: [MessageAttribute] = []) -> Signal<[MessageId?], NoError> {
+        let replyId = replyTo.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } ?? threadId.flatMap { $0 > 1 ? EngineMessageReplySubject(messageId: makeThreadIdMessageId(peerId: peerId, threadId: $0), quote: nil, innerSubject: nil) : nil }
+        if kind == .voice, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+            let resource = LocalFileMediaResource(fileId: Int64.random(in: 1 ... Int64.max))
+            context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
+            let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: resource.fileId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: Int64(data.count), attributes: [.Audio(isVoice: true, duration: 0, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
+            let messageAttributes = attributes + (entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)])
+            let message = EnqueueMessage.message(text: caption, attributes: messageAttributes, inlineStickers: [:], mediaReference: .standalone(media: file), threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+            return enqueueMessages(account: context.account, peerId: peerId, messages: [message])
+        }
+        let container = MediaSenderContainer(path: path, caption: caption, isFile: kind == .document || kind == .audio)
+        let sending = AIAssistantForwardSending(attributes)
+        return Sender.enqueue(media: [container], context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: sending.silent, atDate: sending.atDate, sendPaidMessageStars: sending.paidStars)
     }
 
     private static func delivered(_ local: MessageId, context: any AccountContextProtocol) -> Signal<MessageId?, NoError> {

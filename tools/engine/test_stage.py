@@ -705,7 +705,7 @@ from unittest.mock import patch
 from contextlib import ExitStack
 sys.path.insert(0, sys.argv[1])
 import stage
-root, role = Path(sys.argv[2]), sys.argv[3]
+root, role = Path(sys.argv[2]).resolve(), sys.argv[3]
 output = root / "out"
 
 def build(base, cache, *, jobs=None):

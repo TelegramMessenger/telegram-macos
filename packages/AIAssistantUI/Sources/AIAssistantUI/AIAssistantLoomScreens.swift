@@ -119,16 +119,60 @@ final class AIAgentSaveBox: LoomScreenLibrary {
     init(_ save: @escaping AIAssistantAgentSave) { self.save = save }
 }
 
-public enum AIAssistantLoomScreens {
-    public static func saveAgentEditor(call: LoomCall, name: String, instructions: String, callNotes: Bool, completion: @escaping (LocalAgentError?) -> Void) {
-        (call.host() as AIAgentSaveBox?)?.save(name, instructions, callNotes, completion)
+public final class AIAssistantLoomScreens: LoomPageBackend {
+    let animatedEmojies: (Set<String>) -> Signal<[String: StickerPackItem], NoError>
+
+    public init(animatedEmojies: @escaping (Set<String>) -> Signal<[String: StickerPackItem], NoError>) {
+        self.animatedEmojies = animatedEmojies
+    }
+
+    public func perform(_ request: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let context = backend.hooks.context
+        func openRelease(_ event: String) -> (String) -> Void {
+            { [weak context] link in
+                call.send(event, [])
+                DispatchQueue.main.async { [weak context] in if let context { DictatorReleaseLink.open?(context, link) } }
+            }
+        }
+        switch request.fields {
+        case let .aiOpenAgentCreator(event):
+            if let context { Self.openAgentCreator(context: context, call: call, event: event ?? "") }
+        case let .aiCreateGroup(event, name, members):
+            guard let context else { return true }
+            AIAssistantChats.shared(context: context).createGroup(name: name ?? "", members: (members ?? []).compactMap(\.asInt)) { call.send(event ?? "", [$0 ?? .null]) }
+        case let .aiPickChat(event):
+            guard let context else { return true }
+            let selection = LoomPeerPicker.present(window: bestWindow(context, call.ownerScreen), context: context, title: L.selectPeers.titleSelectChat, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots]), limit: 1)
+            _ = (selection |> deliverOnMainQueue).start(next: { [engine = backend.engine] peers in
+                guard let id = peers.first else { return }
+                _ = (engine.data.storedPeer(id) |> deliverOnMainQueue).start(next: { peer in
+                    call.send(event, [.record(["id": .int(Int(id.toInt64())), "title": .string(peer.map { LoomTelegramReadHooks.peerDisplayTitle($0._asPeer()) } ?? "")])])
+                })
+            })
+        case let .aiPickEmoji(event, id):
+            guard let context, let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: id) else { return true }
+            AIAssistantChats.pickEmoji?(context, anchor) { call.send(event, [.string($0), $1.map { .int(Int($0)) } ?? .null]) }
+        case let .aiOpenHarness(connect): AIAssistantService.openHarness(connect: connect)
+        case .aiClearHistory: if let context { AIAssistantChatContents.shared(context: context).clearHistory() }
+        case let .aiAgentEditorSave(name, instructions, callNotes):
+            (call.host() as AIAgentSaveBox?)?.save(name, instructions, callNotes) { call.send("saved", [$0.map(LoomAppDataAIAssistant.errorValue) ?? .null]) }
+        case let .dictatorInstall(event):
+            DictatorInstaller.shared.install(account: backend.engine.account, openRelease: openRelease(event))
+        case let .dictatorUpdate(event, build):
+            let installer = DictatorInstaller.shared
+            if case let .available(release) = installer.value.notice, release.build == build {
+                installer.update(to: release, account: backend.engine.account, openRelease: openRelease(event))
+            }
+        default: return false
+        }
+        return true
     }
 
     public static func sidebarSymbol(_ name: String, _ size: Double, _ maxWidth: Double, _ color: String) -> Value {
         AIAssistantSidebarSymbols.shared.record(name: name, size: CGFloat(size), maxWidth: CGFloat(maxWidth), color: color)
     }
 
-    public static func openAgentCreator(context: any AccountContextProtocol, call: LoomCall, event: String) {
+    private static func openAgentCreator(context: any AccountContextProtocol, call: LoomCall, event: String) {
         guard let screen = call.ownerScreen, let window = screen.loomView?.handlerWindow else { return }
         let disposable = MetaDisposable()
         var saving = false
@@ -144,27 +188,18 @@ public enum AIAssistantLoomScreens {
         LoomScreens.present(modal, for: window)
     }
 
-    public static func createGroup(context: any AccountContextProtocol, call: LoomCall, event: String, name: String, members: [Int]) {
-        AIAssistantChats.shared(context: context).createGroup(name: name, members: members) { call.send(event, [$0 ?? .null]) }
+    public static func openDictator(_ context: any AccountContextProtocol) {
+        let service = AIAssistantService.shared
+        if let status = service.currentConnection.status, status.pairingRequested && !status.paired {
+            return service.refreshPairingPrompt(force: true)
+        }
+        service.refresh()
+        LoomScreens.present("ai.dictator", context: context)
     }
 
     public static func openSettings(_ context: any AccountContextProtocol, provider: String? = nil) {
         let state: [String: Value] = provider.map { ["provider": .string($0), "providerEdited": .bool(true)] } ?? [:]
         LoomScreens.open("ai.settings", context: context, state: state, presentation: .push)
-    }
-
-    public static func pickChat(context: any AccountContextProtocol, call: LoomCall, completion: @escaping (PeerId) -> Void) {
-        let selection = LoomPeerPicker.present(window: bestWindow(context, call.ownerScreen), context: context, title: L.selectPeers.titleSelectChat, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots]), limit: 1)
-        _ = (selection |> deliverOnMainQueue).start(next: { if let peer = $0.first { completion(peer) } })
-    }
-
-    public static func pickEmoji(context: any AccountContextProtocol, call: LoomCall, anchorId: String, completion: @escaping (String, Int64?) -> Void) {
-        guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchorId), let pick = AIAssistantChats.pickEmoji else { return }
-        pick(context, anchor, completion)
-    }
-
-    public static func clearHistory(context: any AccountContextProtocol) {
-        AIAssistantChatContents.shared(context: context).clearHistory()
     }
 
     static func agentEditorState(for agent: LocalAgentCustomAgent?, callNotesSupported: Bool = AIAssistantCallRecorder.isSupported) -> [String: Value] {

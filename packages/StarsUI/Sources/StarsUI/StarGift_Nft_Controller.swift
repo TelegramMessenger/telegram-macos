@@ -15,7 +15,16 @@ import TelegramCore
 import TelegramContext
 import TelegramEngineBackend
 
-public func openGiftCraft(context: any AccountContextProtocol, gift: StarGift.UniqueGift, profile: ProfileGiftsContext, pickFirst: Bool, demo: Bool,
+public func openWalletGiftCraft(context: any AccountContextProtocol, input: (StarGift.UniqueGift, PlatformWindow)) {
+    let (gift, window) = input
+    let owned = ProfileGiftsContext(account: context.account, peerId: context.peerId)
+    openGiftCraft(context: context, gift: gift, profile: owned, pickFirst: false, demo: false, screen: nil, window: window, source: .automatic) { result in
+        guard let result else { return }
+        LoomScreens.present("stars.gift.nft", context: context, native: ["gift": StarGift.unique(result), "source": StarGiftNftSource.craftSuccess(result)], window: window)
+    }
+}
+
+func openGiftCraft(context: any AccountContextProtocol, gift: StarGift.UniqueGift, profile: ProfileGiftsContext, pickFirst: Bool, demo: Bool,
                    screen: LoomScreenController?, window: PlatformWindow, source: LoomModalSource, outcome: @escaping (StarGift.UniqueGift?) -> Void) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
     let media = GiftCraftMedia(context, gift, profile, pickFirst, demo, outcome)

@@ -306,7 +306,9 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg, *, needs_patch=Fa
             problems.append(f"cannot read {engine / 'Package.swift'}: {error}")
         else:
             match = re.search(r'^let servicesPackage = "((?:[^"\\\n]|\\.)+)"$', manifest, re.MULTILINE)
-            services = Path(re.sub(r'\\(["\\])', r'\1', match[1])) if match else None
+            def unescape(escape):
+                return escape[1] or chr(int(escape[2], 16))
+            services = Path(re.sub(r'\\(?:(["\\])|u\{([1-9a-f][0-9a-f]{0,3})\})', unescape, match[1])) if match else None
             expected = (root / "packages/PlatformServices").resolve()
             if services and services.is_absolute() and services.resolve() != expected:
                 problems.append(f"the engine uses {services} but this checkout uses {expected}. "

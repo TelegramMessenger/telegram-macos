@@ -25,6 +25,10 @@ public final class AppScreenUpdates {
 
     public typealias Context = () -> (any AccountContextProtocol)?
 
+    public let sources = LoomSourceCatalog()
+    private var preparedScreens: [String: URL] = [:]
+    private var preparedFor: [String: String]?
+    private var waiting: [(String?) -> Void]?
     public let store: LoomUpdateStore?
     public private(set) lazy var baseline = source.map { LoomBaselineSources(configuration: $0.configuration, directory: $0.sources, channel: channel, verify: verify) }
     public private(set) lazy var versions = AppScreenVersions(resolver: resolver, stamp: stamp, store: store, bundles: bundles) { [unowned self] in baseline }
@@ -74,6 +78,70 @@ public final class AppScreenUpdates {
     }
 
     public static func localized(_ key: String) -> String { string(key) ?? _NSLocalizedString(key) }
+
+    public var screenSources: [String: URL] {
+        LoomScreenCatalog.bundledSources.isEmpty ? preparedScreens : LoomScreenCatalog.bundledSources
+    }
+
+    public func installSources() {
+        LoomScreenResolver.sources = sources
+        guard let directory = resolver.directory else { return }
+        DispatchQueue.global(qos: .utility).async { [self] in
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            let changed = Set(names.filter { $0.hasSuffix(".loom") && !LoomOverrideWatcher.isTemplate($0) && $0 != "components.loom" }.map { String($0.dropLast(".loom".count)) })
+            guard LoomScreenCatalog.bundledSources.isEmpty else {
+                sources.update(screens: LoomScreenCatalog.bundledSources)
+                let parts = changed.filter { sources.isModule($0) }
+                if !parts.isEmpty { LoomOverrideWatcher.shared(directory).notify(parts) }
+                return
+            }
+            let screens = Set(LoomScreenCatalog.bundledScreens().map(\.id))
+            let parts = changed.filter { !screens.contains($0) }
+            guard !parts.isEmpty else { return }
+            DispatchQueue.main.async { [self] in
+                prepareSources { problem in
+                    if problem == nil { LoomOverrideWatcher.shared(directory).notify(parts) }
+                }
+            }
+        }
+    }
+
+    public func prepareSources(_ completion: @escaping (String?) -> Void) {
+        let served = LoomUpdater.shared?.store.servedHashes ?? [:]
+        guard LoomScreenCatalog.bundledSources.isEmpty, preparedScreens.isEmpty || preparedFor != served else { return completion(nil) }
+        guard let baseline else { return completion("This Telegram build has no screen sources to change; update Telegram.") }
+        if waiting != nil { waiting?.append(completion); return }
+        waiting = [completion]
+        _ = baseline.sources(served: served) { [self] result in
+            var problem: String?
+            switch result {
+            case let .success(catalog):
+                preparedScreens = catalog.sources(served: served)
+                preparedFor = served
+                sources.update(screens: preparedScreens) { url, data in
+                    if catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
+                        throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
+                    }
+                }
+            case let .failure(failure):
+                let previous = preparedFor ?? [:]
+                preparedScreens = preparedScreens.filter { served[$0.key] == previous[$0.key] }
+                if preparedScreens.isEmpty { problem = describe(failure) }
+            }
+            let completions = waiting ?? []
+            waiting = nil
+            completions.forEach { $0(problem) }
+        }
+    }
+
+    private func describe(_ failure: LoomBaselineSources.Failure) -> String {
+        switch failure {
+        case .channelUnavailable: return "Telegram can't reach its screen sources right now; try again later."
+        case .notPublished: return "Screen sources for this Telegram build aren't published yet."
+        case .downloadFailed: return "Telegram couldn't download its screen sources; try again."
+        case let .invalid(reason): return "Telegram's screen sources failed verification: \(reason)"
+        }
+    }
 }
 
 private final class AppUpdateChannel: LoomUpdateChannel {

@@ -276,6 +276,25 @@ test "the cross of a task names what it removes" {
     expect(removeRowName(taskName(["text": "  "], 2)) == "Remove, Task 2")
 }
 
+test "a retried checklist keeps remote removals, edits and additions alongside the local changes" {
+    handle("reconcile", args: [
+        ["title": "Now", "titleEntities": [2], "othersCanComplete": false, "othersCanAdd": true, "tasks": [["taskId": 1, "text": "Renamed"], ["taskId": 3, "text": "Pack"], ["taskId": 4, "text": "Friend"], ["taskId": 5, "text": "Remove"]]],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": false, "tasks": [["taskId": 1, "text": "Passport"], ["taskId": 2, "text": "Gone"], ["taskId": 3, "text": "My edit"], ["text": "New"]]],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": true, "tasks": [["taskId": 1, "text": "Passport"], ["taskId": 2, "text": "Gone"], ["taskId": 3, "text": "Pack"], ["taskId": 5, "text": "Remove"]]],
+        false])
+    expect(state("result").title == "Now" && state("result").titleEntities == [2])
+    expect(!state("result").othersCanComplete && !state("result").othersCanAdd)
+    expect(state("result").tasks == [["taskId": 1, "text": "Renamed"], ["taskId": 3, "text": "My edit"], ["text": "New"], ["taskId": 4, "text": "Friend"]])
+}
+
+test "retrying an append keeps the current checklist and only appends unsent rows" {
+    handle("reconcile", args: [
+        ["title": "Now", "tasks": [["taskId": 2, "text": "Friend"]]],
+        ["title": "Old", "tasks": [["text": "Unsent"]]],
+        ["title": "Old", "tasks": [["taskId": 1, "text": "Old"]]], true])
+    expect(state("result").title == "Now" && state("result").tasks == [["taskId": 2, "text": "Friend"], ["text": "Unsent"]])
+}
+
 test "a row left empty by Return does not hold back a new checklist" {
     type("title", "Trip")
     type("task.1", "Pack")

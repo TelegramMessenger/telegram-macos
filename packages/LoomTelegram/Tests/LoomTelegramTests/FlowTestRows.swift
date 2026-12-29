@@ -1,6 +1,6 @@
 import LoomCore
 
-extension LoomRuntime {
+extension LoomRustSession {
     func realizeFixtureRows() {
         func realizeRows(in element: Element) {
             for index in 0..<element.rowCount { _ = realize(element, row: index) }
