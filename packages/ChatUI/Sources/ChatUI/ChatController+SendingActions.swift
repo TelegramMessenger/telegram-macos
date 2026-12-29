@@ -447,7 +447,14 @@ extension ChatController {
                                         let forwardingPresentation = forwardingContext.beginPresentation()
                                         defer { forwardingPresentation.end() }
                                         let errors = messages.compactMap { checkForwardPermission($0, for: peer, cachedData: presentation.cachedData) }
-                                        startSending(hasText || !messages.isEmpty && errors.isEmpty)
+                                        guard errors.isEmpty else {
+                                            for index in 0 ... (hasText ? 1 : 0) { resultGroup?.complete(index: index, result: .rejected) }
+                                            let alertPresentation = forwardingContext.beginPresentation()
+                                            ChatSendPresentation.present(ChatSendPresentation.output("forwardPermission", fields: ["errors": .list(errors.map(Value.string))]),
+                                                                         in: context, onDeinit: { alertPresentation.end() })
+                                            return .complete()
+                                        }
+                                        startSending(hasText || !messages.isEmpty)
                                         let unsent = Atomic<ChatInterfaceState?>(value: presentation.interfaceState)
                                         controller.forwardsAfterText = unsent
                                         return forwardingContext.preservingPresentation(makeTextSignal(forwardingContext) |> then(deferred {
@@ -458,14 +465,6 @@ extension ChatController {
                                             if messages.count != fwdIds.count {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
                                             }
-                                            if !errors.isEmpty {
-                                                resultGroup?.complete(index: hasText ? 1 : 0, result: .rejected)
-                                                let alertPresentation = forwardingContext.beginPresentation()
-                                                ChatSendPresentation.present(ChatSendPresentation.output("forwardPermission", fields: ["errors": .list(errors.map(Value.string))]),
-                                                                             in: context, onDeinit: { alertPresentation.end() })
-                                                return .complete()
-                                            }
-
                                             return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: presentation.interfaceState.hideSendersName, hideCaptions: presentation.interfaceState.hideCaptions, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidMessageStars) |> afterNext { ids in
                                                 resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
                                             } |> ignoreValues
