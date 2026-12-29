@@ -3,7 +3,6 @@ import XCTest
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
-import LoomUI
 import InputDataUI
 import NetworkPrimitives
 import SwiftSignalKit
