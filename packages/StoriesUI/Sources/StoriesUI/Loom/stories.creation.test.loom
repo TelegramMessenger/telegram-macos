@@ -462,6 +462,83 @@ test "a sound that was kept is compared with what was kept" {
     expectCall("ui.publish", args: [["finishSoundtrackEdit", false]], count: 1)
 }
 
+test "Escape, Cancel and a click outside ask before they drop a changed clip of a collage" {
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingVideoTile": true, "editingAudibleTile": true, "collageTileVolume": 1.0], collageTimelineT: ["w": 324.0, "frameX": 0.0, "frameW": 174.0])
+    handle("change", args: ["s"])
+    handle("trimPointer", args: ["collageTimeline", "press", 0.0])
+    set(collageTimelineT: ["w": 324.0, "frameX": 30.0, "frameW": 144.0])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropClipEdit", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    set(collageTimelineT: ["w": 324.0, "frameX": 0.0, "frameW": 174.0])
+    handle("storySlider", args: ["collageClipVolume", 0.4])
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingVideoTile": true, "editingAudibleTile": true, "collageTileVolume": 0.4])
+    handle("change", args: ["s"])
+    tap("collageTrimCancel")
+    handle("backdropClick")
+    expectCall("ui.confirm", args: ["dropClipEdit", nil, "Are you sure you want to discard all changes?", "Discard"], count: 3)
+    expectCall("ui.publish", args: [["finishCollageTileEdit", false]], count: 0)
+    handle("dropClipEdit")
+    expectCall("ui.publish", args: [["finishCollageTileEdit", false]], count: 1)
+}
+
+test "a moved or zoomed clip is asked about, one that was only looked at is not" {
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingVideoTile": true, "collageTileVolume": 1.0], collageGuides: ["rows": [1, 1], "trim": 0], collageTimelineT: ["w": 324.0, "frameX": 30.0, "frameW": 144.0])
+    handle("change", args: ["s"])
+    handle("trimPointer", args: ["collageTimeline", "press", 0.5])
+    handle("stageGesture", args: [["kind": "drag", "x": 210.0, "y": 600.0, "dx": 9.0, "dy": 4.0, "ended": false]])
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.publish", args: [["finishCollageTileEdit", false]], count: 1)
+    handle("stageGesture", args: [["kind": "scroll", "x": 210.0, "y": 120.0, "dx": 0.0, "dy": 9.0, "phase": "changed", "time": 0]])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    set(s: ["mode": "collage", "viewWidth": 420, "viewHeight": 700, "hasCollage": true])
+    handle("change", args: ["s"])
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingVideoTile": true, "collageTileVolume": 1.0])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.publish", args: [["finishCollageTileEdit", false]], count: 2)
+}
+
+test "Back asks before it drops the changes of a collage that was opened again" {
+    set(s: ["mode": "collage", "viewWidth": 420, "viewHeight": 700, "hasCollage": true, "isEditingCollageFromEditor": true], collageGuides: ["rows": [1, 1]])
+    handle("change", args: ["s"])
+    handle("requestExit", args: [false])
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.publish", args: [["cancelCollage"]], count: 1)
+    handle("stageGesture", args: [["kind": "drag", "x": 210.0, "y": 120.0, "dx": 0.0, "dy": 9.0, "ended": true]])
+    handle("requestExit", args: [false])
+    expectCall("ui.confirm", count: 0)
+    handle("stageGesture", args: [["kind": "drag", "x": 210.0, "y": 120.0, "dx": 0.0, "dy": 300.0, "ended": true]])
+    handle("requestExit", args: [false])
+    handle("collageMenu", args: ["cancel"])
+    expectCall("ui.confirm", args: ["dropCollageEdit", nil, "Are you sure you want to discard all changes?", "Discard"], count: 2)
+    expectCall("ui.publish", args: [["cancelCollage"]], count: 2)
+    handle("dropCollageEdit")
+    expectCall("ui.publish", args: [["cancelCollage"]], count: 3)
+}
+
+test "a clip that was changed and kept counts as a change of the collage opened again" {
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingAudibleTile": true, "collageTileVolume": 1.0, "isEditingCollageFromEditor": true])
+    handle("change", args: ["s"])
+    tap("collageTrimDone")
+    set(s: ["mode": "collage", "viewWidth": 420, "viewHeight": 700, "hasCollage": true, "isEditingCollageFromEditor": true])
+    handle("change", args: ["s"])
+    handle("requestExit", args: [false])
+    expectCall("ui.confirm", count: 0)
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingAudibleTile": true, "collageTileVolume": 1.0, "isEditingCollageFromEditor": true])
+    handle("change", args: ["s"])
+    handle("storySlider", args: ["collageClipVolume", 0.0])
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingAudibleTile": true, "collageTileVolume": 0.0, "isEditingCollageFromEditor": true])
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: [["finishCollageTileEdit", true]], count: 2)
+    set(s: ["mode": "collage", "viewWidth": 420, "viewHeight": 700, "hasCollage": true, "isEditingCollageFromEditor": true])
+    handle("change", args: ["s"])
+    handle("requestExit", args: [false])
+    expectCall("ui.confirm", args: ["dropCollageEdit", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+}
+
 test "Saving shows progress on the save button" {
     scenario("pending")
     expect(element("savingMedia").exists && !element("progressSpinner").exists)

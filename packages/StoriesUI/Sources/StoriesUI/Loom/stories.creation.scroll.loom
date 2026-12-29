@@ -100,9 +100,6 @@ on insetSelection(value) {
         "rotation": value.rotation, "handles": value.constrained]
 }
 
-func tileAt(tiles, x, y) = find(range(count(tiles)), i =>
-    x >= tiles[i].x && x < tiles[i].x + tiles[i].w && y >= tiles[i].y && y < tiles[i].y + tiles[i].h)
-
 func stageTiles(g) = collageTileFrames(guides.rows ?? [], g.w, g.h)
 
 on resizeTile(g) { policyResult = tileResize(g) }
