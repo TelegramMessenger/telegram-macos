@@ -706,12 +706,12 @@ final class ChatListLoomBody {
         }
     }
 
-    private func folderDragPeer(_ key: String) -> Peer? {
+    private func folderDragPeer(_ key: String) -> EnginePeer? {
         guard !isHiddenRow(key) else { return nil }
         if let row = legacy[key] {
             guard let item = row as? ChatListRowItem, case .chat = item.mode, !item.isGroup, !item.isAd, !item.isSecret, !item.hideContent,
                   !context.isFrozen, let peer = item.peer, peer.id.namespace != Namespaces.Peer.SecretChat else { return nil }
-            return peer
+            return EnginePeer(peer)
         }
         guard let entry = entries[key]?.entry else { return nil }
         return chatListFolderDragPeer(entry, savedMessages: cache.savedMessages, isFrozen: context.isFrozen)

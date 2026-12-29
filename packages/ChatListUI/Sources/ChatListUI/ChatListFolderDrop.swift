@@ -1,40 +1,40 @@
 import TelegramContext; import Foundation; import TelegramCore
 import TelegramUtils
 import SwiftSignalKit
-import Postbox
 import InputDataUI
 import TelegramTheme
 import LoomCore
 import LoomUI
 import PlatformServices
 
-func chatListFolderDropIsEligible(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState) -> Bool {
+func chatListFolderDropIsEligible(_ filter: ChatListFilter, peer: EnginePeer, state: SearchPeerFolderState) -> Bool {
+    let raw = peer._asPeer()
     guard state.groupId != nil, peer.id.namespace != Namespaces.Peer.SecretChat,
-          peer is TelegramUser || peer is TelegramGroup || peer is TelegramChannel || peer is TelegramCommunity else {
+          raw is TelegramUser || raw is TelegramGroup || raw is TelegramChannel || raw is TelegramCommunity else {
         return false
     }
     if filter == .allChats {
         return state.groupId == Namespaces.PeerGroup.archive
     }
-    guard let data = filter.data, !(peer is TelegramCommunity && data.isShared) else {
+    guard let data = filter.data, !(raw is TelegramCommunity && data.isShared) else {
         return false
     }
     return !data.includePeers.peers.contains(peer.id) && !data.includePeers.pinnedPeers.contains(peer.id) && !searchPeerFolderContains(filter, peer: peer, state: state)
 }
 
-func chatListFolderDropUpdate(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState, limit: Int) -> SearchPeerFolderUpdate {
+func chatListFolderDropUpdate(_ filter: ChatListFilter, peer: EnginePeer, state: SearchPeerFolderState, limit: Int) -> SearchPeerFolderUpdate {
     guard filter.data != nil, chatListFolderDropIsEligible(filter, peer: peer, state: state) else {
         return .unchanged
     }
     return searchPeerFolderUpdate(filter, peer: peer, state: state, limit: limit)
 }
 
-func chatListFolderDragPeer(_ entry: UIChatListEntry, savedMessages: Bool, isFrozen: Bool) -> Peer? {
+func chatListFolderDragPeer(_ entry: UIChatListEntry, savedMessages: Bool, isFrozen: Bool) -> EnginePeer? {
     guard !savedMessages, !isFrozen, case let .chat(item, _, addition, _, _, _, _, hideContent, _, _, _, _) = entry,
           addition == nil, !hideContent, item.threadData == nil, case .chatList = item.id,
           item.renderedPeer.peerId.namespace != Namespaces.Peer.SecretChat,
-          let peer = item.renderedPeer.peer?._asPeer(), peer.id == item.renderedPeer.peerId,
-          peer is TelegramUser || peer is TelegramGroup || peer is TelegramChannel || peer is TelegramCommunity else {
+          let peer = item.renderedPeer.peer, peer.id == item.renderedPeer.peerId,
+          peer._asPeer() is TelegramUser || peer._asPeer() is TelegramGroup || peer._asPeer() is TelegramChannel || peer._asPeer() is TelegramCommunity else {
         return nil
     }
     return peer
@@ -42,18 +42,18 @@ func chatListFolderDragPeer(_ entry: UIChatListEntry, savedMessages: Bool, isFro
 
 final class ChatListFolderDragSource {
     let context: any AccountContextProtocol
-    let peer: Peer
+    let peer: EnginePeer
     let token = UUID().uuidString
     private(set) var isActive = true
     let validSurface: () -> Bool
-    private var membership: (peer: Peer, folders: SearchPeerFolderState, filters: [ChatListFilter])?
+    private var membership: (peer: EnginePeer, folders: SearchPeerFolderState, filters: [ChatListFilter])?
     private let membershipDisposable = MetaDisposable()
     private(set) var revision = 1
     var verifiedSequence: Int?
     let presentation: ChatListFolderDragPresentation
     private var session: AnyObject?
 
-    init(context: any AccountContextProtocol, peer: Peer, presentation: ChatListFolderDragPresentation, validSurface: @escaping () -> Bool) {
+    init(context: any AccountContextProtocol, peer: EnginePeer, presentation: ChatListFolderDragPresentation, validSurface: @escaping () -> Bool) {
         self.context = context
         self.peer = peer
         self.validSurface = validSurface
@@ -113,7 +113,7 @@ enum ChatListFolderDrop {
               source.context.account === context.account, !context.isFrozen, !source.context.isFrozen,
               drop.allowsCopy,
               source.peer.id.namespace != Namespaces.Peer.SecretChat,
-              source.peer is TelegramUser || source.peer is TelegramGroup || source.peer is TelegramChannel || source.peer is TelegramCommunity else {
+              source.peer._asPeer() is TelegramUser || source.peer._asPeer() is TelegramGroup || source.peer._asPeer() is TelegramChannel || source.peer._asPeer() is TelegramCommunity else {
             return nil
         }
         if source.verifiedSequence != drop.sequence {
@@ -190,7 +190,7 @@ enum ChatListFolderDrop {
 enum ChatListFolderDrag {
     static func isReorderableRow(containing element: Element) -> Bool { element.canMoveRow }
 
-    static func install(on loomView: LoomView, context: any AccountContextProtocol, peer: @escaping (String) -> Peer?) {
+    static func install(on loomView: LoomView, context: any AccountContextProtocol, peer: @escaping (String) -> EnginePeer?) {
         loomView.plugin(ChatListFolderLoomPointer.self)?.candidate = { [weak loomView] point in
             guard let loomView, let id = loomView.hitID(at: point, where: { $0.hasPrefix("avatar-") }),
                   let surface = ChatListFolderLoomSurface(view: loomView, id: id) else { return nil }

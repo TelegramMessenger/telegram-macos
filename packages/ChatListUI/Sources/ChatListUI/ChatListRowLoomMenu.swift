@@ -4,7 +4,6 @@ import LoomCore
 import LoomUI
 import InputDataUI
 import TelegramContext
-import Postbox
 import TelegramCore
 import TelegramUtils
 import SwiftSignalKit
@@ -97,7 +96,7 @@ struct ChatListRowMenu {
     let perform: (Value) -> Void
     var hover: (Value) -> Void = { _ in }
 
-    static func birthdays(_ peers: [EnginePeer], accountId: PeerId, open: @escaping (PeerId) -> Void) -> ChatListRowMenu {
+    static func birthdays(_ peers: [EnginePeer], accountId: EnginePeer.Id, open: @escaping (EnginePeer.Id) -> Void) -> ChatListRowMenu {
         let records: [Value] = peers.map { $0._asPeer() }.enumerated().map { index, peer in
             var fields: LoomRecord = ["id": .int(index), "title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))]
             if peer.id != accountId, let size = PremiumStatusControl.controlSize(peer, false, left: false) {
@@ -145,7 +144,7 @@ struct ChatListRowMenu {
         }
     }
 
-    static func folderRecords(_ filters: [ChatListFilter], peer: Peer, state: SearchPeerFolderState, styled: Bool = true, showTags: Bool, files: [Int64: TelegramMediaFile]) -> [Value] {
+    static func folderRecords(_ filters: [ChatListFilter], peer: EnginePeer, state: SearchPeerFolderState, styled: Bool = true, showTags: Bool, files: [Int64: TelegramMediaFile]) -> [Value] {
         filters.compactMap { item -> Value? in
             guard case let .filter(_, _, emoticon, data) = item else { return nil }
             var record: [String: Value] = [

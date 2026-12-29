@@ -252,7 +252,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             call.send("rowMenu", [menu.record])
         }
         if search {
-            let menu = searchPeerMenu(peer: peer._asPeer(), context: context, target: .community(id), canPin: true, openInWindow: {
+            let menu = searchPeerMenu(peer: peer, context: context, target: .community(id), canPin: true, openInWindow: {
                 call.send("openPeerWindow", [.string(String(peerId.toInt64()))])
             })
             requests.add((menu |> deliverOnMainQueue).start(next: show))

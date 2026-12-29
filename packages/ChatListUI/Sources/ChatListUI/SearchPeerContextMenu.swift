@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -15,11 +14,11 @@ struct SearchPeerMenuState {
 }
 
 struct SearchPeerFolderState {
-    let groupId: PeerGroupId?
+    let groupId: EnginePeerGroupId?
     let isMuted: Bool, isUnread: Bool, isContact: Bool, hasUnreadMention: Bool
-    let communityCategories: [PeerId: ChatListFilterPeerCategories]
+    let communityCategories: [EnginePeer.Id: ChatListFilterPeerCategories]
 
-    var pinGroupId: PeerGroupId { groupId ?? .root }
+    var pinGroupId: EnginePeerGroupId { groupId ?? .root }
     var listed: SearchPeerFolderState {
         .init(groupId: .root, isMuted: false, isUnread: true, isContact: isContact, hasUnreadMention: hasUnreadMention, communityCategories: communityCategories)
     }
@@ -46,14 +45,14 @@ func menuFolderPreferences(_ engine: TelegramEngine) -> Signal<(list: [ChatListF
     }
 }
 
-func searchPeerFolderContains(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState) -> Bool {
+func searchPeerFolderContains(_ filter: ChatListFilter, peer: EnginePeer, state: SearchPeerFolderState) -> Bool {
     guard let predicate = chatListFilterPredicate(for: filter, communityCategories: state.communityCategories) else { return false }
     if predicate.pinnedPeerIds.contains(peer.id) { return true }
     guard state.groupId != nil || predicate.includePeerIds.contains(peer.id) else { return false }
-    return predicate.includes(peer: peer, groupId: state.pinGroupId, isRemovedFromTotalUnreadCount: state.isMuted, isUnread: state.isUnread, isContact: state.isContact, messageCounterResult: state.hasUnreadMention)
+    return predicate.includes(peer: peer._asPeer(), groupId: state.pinGroupId, isRemovedFromTotalUnreadCount: state.isMuted, isUnread: state.isUnread, isContact: state.isContact, messageCounterResult: state.hasUnreadMention)
 }
 
-func searchPeerFolderUpdate(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState, limit: Int) -> SearchPeerFolderUpdate {
+func searchPeerFolderUpdate(_ filter: ChatListFilter, peer: EnginePeer, state: SearchPeerFolderState, limit: Int) -> SearchPeerFolderUpdate {
     guard var data = filter.data else { return .unchanged }
     if searchPeerFolderContains(filter, peer: peer, state: state) {
         _ = data.includePeers.removePeer(peer.id)
@@ -72,13 +71,13 @@ func searchPeerFolderUpdate(_ filter: ChatListFilter, peer: Peer, state: SearchP
 }
 
 struct SearchPeerContextMenuSnapshot {
-    let peer: Peer
+    let peer: EnginePeer
     let state: SearchPeerMenuState
-    let notificationPeerId: PeerId
+    let notificationPeerId: EnginePeer.Id
     let folders: SearchPeerFolderState
 }
 
-func toggleTopicPinned(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64) {
+func toggleTopicPinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64) {
     _ = (context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: threadId) |> deliverOnMainQueue).start(error: { error in
         switch error {
         case let .limitReached(count):
@@ -96,19 +95,19 @@ func searchPeerOpenProfileAction(adPeer: AdPeer?, markAdAction: @escaping (Data,
     }
 }
 
-func searchPeerNotificationPeerId(_ peer: Peer) -> PeerId {
-    return peer.notificationSettingsPeerId ?? peer.id
+func searchPeerNotificationPeerId(_ peer: EnginePeer) -> EnginePeer.Id {
+    return peer._asPeer().notificationSettingsPeerId ?? peer.id
 }
 
-func searchPeerFolderStateSignal(peerId: PeerId, fallbackPeer: Peer?, context: any AccountContextProtocol) -> Signal<(Peer, SearchPeerFolderState)?, NoError> {
-    let categories: Signal<[PeerId: ChatListFilterPeerCategories], NoError> = fallbackPeer is TelegramCommunity ? (communityFilterCategories(account: context.account) |> take(1)) : .single([:])
+func searchPeerFolderStateSignal(peerId: EnginePeer.Id, fallbackPeer: EnginePeer?, context: any AccountContextProtocol) -> Signal<(EnginePeer, SearchPeerFolderState)?, NoError> {
+    let categories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> = fallbackPeer?._asPeer() is TelegramCommunity ? (communityFilterCategories(account: context.account) |> take(1)) : .single([:])
     return combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId)), categories)
     |> mapToSignal { readCounters, communityCategories in
         context.engine.searchPeerFolderState(peerId, fallbackPeer: fallbackPeer, readCounters: readCounters, communityCategories: communityCategories, timestamp: context.timestamp)
     }
 }
 
-func searchPeerFolderChoices(context: any AccountContextProtocol, peer: Peer) -> Signal<[PeerFolderChoice], NoError> {
+func searchPeerFolderChoices(context: any AccountContextProtocol, peer: EnginePeer) -> Signal<[PeerFolderChoice], NoError> {
     let snapshot = searchPeerFolderStateSignal(peerId: peer.id, fallbackPeer: peer, context: context)
     return combineLatest(snapshot, chatListFilterPreferences(engine: context.engine)) |> take(1) |> map { current, filters in
         guard let (peer, state) = current else { return [] }
@@ -122,7 +121,7 @@ func searchPeerFolderChoices(context: any AccountContextProtocol, peer: Peer) ->
     }
 }
 
-func applySearchPeerFolderClickUpdate(context: any AccountContextProtocol, filterId: Int32, isIncluded: Bool, stateSignal: Signal<(Peer, SearchPeerFolderState)?, NoError>) {
+func applySearchPeerFolderClickUpdate(context: any AccountContextProtocol, filterId: Int32, isIncluded: Bool, stateSignal: Signal<(EnginePeer, SearchPeerFolderState)?, NoError>) {
     let limit = context.limit(.folderChats)
     _ = (stateSignal |> mapToSignal { current -> Signal<SearchPeerFolderUpdate, NoError> in
         guard let (freshPeer, freshState) = current else { return .single(.unchanged) }
@@ -143,9 +142,9 @@ func applySearchPeerFolderClickUpdate(context: any AccountContextProtocol, filte
     })
 }
 
-func searchPeerContextMenuSnapshot(peer: Peer, context: any AccountContextProtocol, canPin: Bool) -> Signal<SearchPeerContextMenuSnapshot, NoError> {
+func searchPeerContextMenuSnapshot(peer: EnginePeer, context: any AccountContextProtocol, canPin: Bool) -> Signal<SearchPeerContextMenuSnapshot, NoError> {
     let peerId = peer.id
-    let categories: Signal<[PeerId: ChatListFilterPeerCategories], NoError> = peer is TelegramCommunity ? (communityFilterCategories(account: context.account) |> take(1)) : .single([:])
+    let categories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> = peer._asPeer() is TelegramCommunity ? (communityFilterCategories(account: context.account) |> take(1)) : .single([:])
     return combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId)), categories)
     |> mapToSignal { readCounters, communityCategories in
         context.engine.searchPeerMenuSnapshot(peer, canPin: canPin, readCounters: readCounters, communityCategories: communityCategories, timestamp: context.timestamp)
@@ -157,14 +156,14 @@ struct SearchPeerMenuRemoval {
     let perform: () -> Void
 }
 
-func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: SearchControllerTarget? = nil, canPin: Bool = false, remove: SearchPeerMenuRemoval? = nil, adPeer: AdPeer? = nil, openInWindow: (() -> Void)? = nil) -> Signal<ChatListRowMenu?, NoError> {
+func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, target: SearchControllerTarget? = nil, canPin: Bool = false, remove: SearchPeerMenuRemoval? = nil, adPeer: AdPeer? = nil, openInWindow: (() -> Void)? = nil) -> Signal<ChatListRowMenu?, NoError> {
     if case let .savedMessages(savedPeerId)? = target {
         let threadId = peer.id.toInt64()
         return context.engine.searchSavedThreadIsPinned(savedPeerId, threadId: threadId) |> map { isPinned -> ChatListRowMenu? in
             let record: [String: Value] = [
                 "kind": .string("savedPeer"),
                 "profile": .bool(peer.id != context.peerId),
-                "user": .bool(peer is TelegramUser),
+                "user": .bool(peer._asPeer() is TelegramUser),
                 "pinned": .bool(isPinned),
             ]
             return ChatListRowMenu(record: .record(LoomRecord(record)), perform: { id in
@@ -188,8 +187,8 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
         let peer = snapshot.peer
         let state = snapshot.state
         let notificationPeerId = snapshot.notificationPeerId
-        let storePeer = context.engine.storeSearchPeer(peer) |> map { _ in Void() } |> deliverOnMainQueue
-        let freshFolderState = storePeer |> mapToSignal { _ in snapshotSignal } |> map { ($0.peer, $0.folders) as (Peer, SearchPeerFolderState)? }
+        let storePeer = context.engine.storeSearchPeer(peer._asPeer()) |> map { _ in Void() } |> deliverOnMainQueue
+        let freshFolderState = storePeer |> mapToSignal { _ in snapshotSignal } |> map { ($0.peer, $0.folders) as (EnginePeer, SearchPeerFolderState)? }
         let openProfile = searchPeerOpenProfileAction(adPeer: adPeer, markAdAction: context.engine.messages.markAdAction, openProfile: {
             _ = storePeer.start(completed: {
                 context.openProfile(peer.id)
@@ -200,7 +199,7 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
         record["kind"] = .string("searchPeer")
         record["openInWindow"] = .bool(openInWindow != nil)
         record["profile"] = .bool(state.canOpenProfile)
-        record["user"] = .bool(peer is TelegramUser)
+        record["user"] = .bool(peer._asPeer() is TelegramUser)
         record["manage"] = .bool(state.canManageChat)
         record["muted"] = .bool(state.isMuted)
         record["canPin"] = .bool(state.canPin)
@@ -244,7 +243,7 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
     }
 }
 
-func searchPeerFolderClickUpdate(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState, isIncluded: Bool, limit: Int) -> SearchPeerFolderUpdate {
+func searchPeerFolderClickUpdate(_ filter: ChatListFilter, peer: EnginePeer, state: SearchPeerFolderState, isIncluded: Bool, limit: Int) -> SearchPeerFolderUpdate {
     guard searchPeerFolderContains(filter, peer: peer, state: state) == isIncluded else { return .unchanged }
     let update = searchPeerFolderUpdate(filter, peer: peer, state: state, limit: limit)
     if case let .updated(data) = update, data.categories.isEmpty, data.includePeers.peers.isEmpty {
