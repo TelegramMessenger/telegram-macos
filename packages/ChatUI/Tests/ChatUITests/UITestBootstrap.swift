@@ -21,6 +21,7 @@ import LoomNavigation
 @_exported import UITestSupport
 @_exported import XCTest
 import InstantPageRendering
+import TelegramContext
 import ThemeTestSupport
 @testable import ChatUI
 import HostedRows
