@@ -6,7 +6,6 @@ import ChatModeTypes
 import HTMLBubbles
 import Localization
 import LockdownMode
-import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramCore
