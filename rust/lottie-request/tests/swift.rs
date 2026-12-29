@@ -10,7 +10,8 @@ fn recorded_swift_answers() {
         assert_eq!(line::answer(input), answer, "line {}", number + 1);
         checked += 1;
     }
-    assert!(checked > 100);
+    assert_eq!(checked, 300, "incomplete Swift recording");
+    assert!(include_str!("swift.txt").ends_with('\n'), "unterminated Swift recording");
 }
 
 #[test]
