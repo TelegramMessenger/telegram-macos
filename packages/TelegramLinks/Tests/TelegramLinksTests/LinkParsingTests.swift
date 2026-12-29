@@ -18,6 +18,16 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(actualAction, action, file: file, line: line)
     }
 
+    private func assertExternal(_ links: String..., line: UInt = #line) {
+        for link in links {
+            guard case let .external(value, _) = parse(link) else {
+                XCTFail("Expected an external link: \(link)", line: line)
+                continue
+            }
+            XCTAssertEqual(value, link, line: line)
+        }
+    }
+
     func testAddressedLinksIncludeEveryTelegramHostWithoutScheme() {
         for value in ["t.me/durov", "telegram.me/durov", "telegram.dog/+inviteHash", "Telegram.Me/joinchat/inviteHash", "https://telegram.me/durov", "tg://resolve?domain=durov", "@durov"] {
             XCTAssertTrue(isAddressedTelegramLink(value), value)
@@ -115,13 +125,7 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testATelegramHostInThePathOfAnotherSiteIsNotATelegramLink() {
-        for value in ["x.com/t.me/durov", "x.com//t.me/durov", "bit.ly/t.me/+AbCdEf", "m.vk.co/t.me/durov", "x.com/telegram.me/durov", "x.com/telegram.dog/durov", "ftp://t.me/durov", "t.me/s/telegram.me/durov"] {
-            guard case let .external(link, _) = parse(value) else {
-                XCTFail("Expected an external link: \(value)")
-                continue
-            }
-            XCTAssertEqual(link, value)
-        }
+        assertExternal("x.com/t.me/durov", "x.com//t.me/durov", "bit.ly/t.me/+AbCdEf", "m.vk.co/t.me/durov", "x.com/telegram.me/durov", "x.com/telegram.dog/durov", "ftp://t.me/durov", "t.me/s/telegram.me/durov")
         guard case .unsupportedScheme = parse("tg://a/t.me/durov") else { return XCTFail("Expected an unsupported scheme") }
         for domain in ["t.me", "telegram.me", "telegram.dog"] {
             for scheme in ["", "//", "tg://", "http://", "https://"] {
@@ -140,13 +144,7 @@ final class LinkParsingTests: XCTestCase {
         }
         XCTAssertEqual(link, "t.me/+AbCdEf")
         XCTAssertEqual(hash, "AbCdEf")
-        for value in ["https://Example.com/T.me/Alice", "https://Not-T.me/Alice", "Example.com/?to=T.me/Alice"] {
-            guard case let .external(link, _) = parse(value) else {
-                XCTFail("Expected an external link: \(value)")
-                continue
-            }
-            XCTAssertEqual(link, value)
-        }
+        assertExternal("https://Example.com/T.me/Alice", "https://Not-T.me/Alice", "Example.com/?to=T.me/Alice")
     }
 
     func testFreeMessageLinks() {
@@ -1079,40 +1077,31 @@ final class LinkParsingTests: XCTestCase {
             return (manager, username, title)
         }
 
-        let full = createBot("https://t.me/newbot/OpenClawBot/durgerkingbot?name=Durger+King")
-        XCTAssertEqual(full?.manager, "OpenClawBot")
-        XCTAssertEqual(full?.username, "durgerkingbot")
-        XCTAssertEqual(full?.title, "Durger King")
-
-        let managerOnly = createBot("https://t.me/newbot/OpenClawBot")
-        XCTAssertEqual(managerOnly?.manager, "OpenClawBot")
-        XCTAssertEqual(managerOnly?.username, "")
-        XCTAssertNil(managerOnly?.title)
+        for link in ["https://t.me/newbot/OpenClawBot/durgerkingbot?name=Durger+King", "tg://newbot?manager=OpenClawBot&username=durgerkingbot&name=Durger%20King"] {
+            let bot = createBot(link)
+            XCTAssertEqual(bot?.manager, "OpenClawBot", link)
+            XCTAssertEqual(bot?.username, "durgerkingbot", link)
+            XCTAssertEqual(bot?.title, "Durger King", link)
+        }
+        for link in ["https://t.me/newbot/OpenClawBot", "tg://newbot?manager=OpenClawBot"] {
+            let bot = createBot(link)
+            XCTAssertEqual(bot?.manager, "OpenClawBot", link)
+            XCTAssertEqual(bot?.username, "", link)
+            XCTAssertNil(bot?.title, link)
+            if case .createBot = parse(link, options: InAppLinkParsingOptions()) {
+                XCTFail("A bot creation link needs a context: \(link)")
+            }
+        }
 
         XCTAssertEqual(createBot("https://t.me/newbot/OpenClawBot?name=Durger%20King")?.title, "Durger King")
         XCTAssertEqual(createBot("https://t.me/newbot/OpenClawBot?name=1%2B1")?.title, "1 1")
         XCTAssertNil(createBot("https://t.me/newbot/OpenClawBot?title=Durger")?.title)
-
-        let scheme = createBot("tg://newbot?manager=OpenClawBot&username=durgerkingbot&name=Durger%20King")
-        XCTAssertEqual(scheme?.manager, "OpenClawBot")
-        XCTAssertEqual(scheme?.username, "durgerkingbot")
-        XCTAssertEqual(scheme?.title, "Durger King")
-
-        let schemeManagerOnly = createBot("tg://newbot?manager=OpenClawBot")
-        XCTAssertEqual(schemeManagerOnly?.username, "")
-        XCTAssertNil(schemeManagerOnly?.title)
         XCTAssertEqual(createBot("tg://newbot?manager=OpenClawBot&name=Durger+King")?.title, "Durger+King")
 
         XCTAssertNil(createBot("tg://newbot?username=durgerkingbot&name=Durger"))
         XCTAssertNil(createBot("tg://newbot?manager=&username=durgerkingbot"))
         XCTAssertNil(createBot("https://t.me/newbot/"))
         XCTAssertNil(createBot("https://t.me/newbot"))
-        if case .createBot = parse("tg://newbot?manager=OpenClawBot", options: InAppLinkParsingOptions()) {
-            XCTFail("A bot creation link needs a context")
-        }
-        if case .createBot = parse("https://t.me/newbot/OpenClawBot", options: InAppLinkParsingOptions()) {
-            XCTFail("A bot creation link needs a context")
-        }
     }
 
     private func assertPeerById(_ value: String, namespace: EnginePeer.Id.Namespace, id: Int64, message: Int32? = nil, openChat: Bool, file: StaticString = #filePath, line: UInt = #line) {
@@ -1167,13 +1156,7 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testReservedSubdomainsAreNotUsernames() {
-        for link in ["https://web.t.me/k/", "https://k.t.me/", "https://a.t.me?start=1", "https://auth.t.me/page"] {
-            guard case let .external(value, _) = parse(link) else {
-                XCTFail("Expected an external link: \(link)")
-                continue
-            }
-            XCTAssertEqual(value, link)
-        }
+        assertExternal("https://web.t.me/k/", "https://k.t.me/", "https://a.t.me?start=1", "https://auth.t.me/page")
         assertPeer("https://www.t.me/alice/42", username: "alice", post: 42)
         assertPeer("www.t.me/alice?start=abc", username: "alice", action: .start(parameter: "abc", behavior: .none))
         assertPeer("https://webmaster.t.me", username: "webmaster")
@@ -1232,10 +1215,7 @@ final class LinkParsingTests: XCTestCase {
         guard case .nothing = parse("tg://stars_topup?balance=invalid&purpose=test") else {
             return XCTFail("Invalid numeric payload must not produce a top-up")
         }
-        guard case let .external(value, _) = parse("https://example.com/?text=%ZZ") else {
-            return XCTFail("Malformed percent encoding must retain external fallback")
-        }
-        XCTAssertEqual(value, "https://example.com/?text=%ZZ")
+        assertExternal("https://example.com/?text=%ZZ")
     }
 
     func testURLHelpersPreserveDecodingAndEmptyFlags() {
