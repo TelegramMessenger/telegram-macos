@@ -33,8 +33,7 @@ final class PortableUndoManagerTests: XCTestCase {
         XCTAssertEqual(text, "")
         XCTAssertFalse(history.canUndo)
         history.undo()
-        history.redo()
-        history.redo()
+        history.redo(); history.redo()
         XCTAssertEqual(text, "abc")
         XCTAssertFalse(history.canRedo)
         history.undo()
@@ -58,8 +57,7 @@ final class PortableUndoManagerTests: XCTestCase {
         history.groupsByEvent = false
         history.levelsOfUndo = 2
         for next in ["a", "b", "c"] { group(next) { set(next) } }
-        history.undo()
-        history.undo()
+        history.undo(); history.undo()
         XCTAssertEqual(text, "a")
         XCTAssertFalse(history.canUndo)
         history.levelsOfUndo = 1
@@ -129,10 +127,12 @@ final class PortableUndoManagerTests: XCTestCase {
         group("First") { set("a") }
         history.beginUndoGrouping()
         set("b")
+        history.setActionName("Old")
         history.removeAllActions()
         XCTAssertFalse(history.canUndo)
         set("c")
         history.endUndoGrouping()
+        XCTAssertEqual(history.undoActionName, "")
         history.undo()
         XCTAssertEqual(text, "b")
         XCTAssertFalse(history.canUndo)
