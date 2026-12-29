@@ -12,7 +12,7 @@ final class SavedMediaLimitTests: XCTestCase {
     private let limits = PremiumLimitConfig(appConfiguration: AppConfiguration(data: .dictionary([:]), hash: 0))
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
-    private func value<T>(_ signal: Signal<T, NoError>) throws -> T { try OfflineAccount.first(signal) }
+    private func value<T>(_ signal: Signal<T, NoError>) throws -> T { try OfflineAccount.first(signal, timeout: 10) }
     override func tearDown() { OfflineAccount.removeAccountDirectory(root) }
 
     func testStickerSettingsKeepTheOtherPreferences() throws {
