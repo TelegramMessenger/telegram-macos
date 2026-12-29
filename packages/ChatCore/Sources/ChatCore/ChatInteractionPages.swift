@@ -29,8 +29,8 @@ public extension ChatInteraction {
         return LoomScreens.present(calendar, for: context.window)
     }
 
-    func showLocationPicker(morphRegion: (() -> ModalMorphRegion?)?) {
-        LoomScreens.present(LoomScreens.modal("location.picker", context: interactionContext, native: ["interaction": self, "analyticsContext": captureAnalyticsContext()]), for: interactionContext.window, morphRegion: morphRegion)
+    func showLocationPicker(morphRegion: (() -> ModalMorphRegion?)? = nil, select: ((TelegramMediaMap) -> Void)? = nil) {
+        LoomScreens.present(LoomScreens.modal("location.picker", context: interactionContext, native: ["interaction": self, "analyticsContext": captureAnalyticsContext(), "select": select as Any]), for: interactionContext.window, morphRegion: morphRegion)
     }
 
     func showPoll(_ source: ChatPollSource, morphRegion: (() -> ModalMorphRegion?)? = nil) {
