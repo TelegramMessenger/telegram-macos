@@ -55,7 +55,7 @@ on primary() {
         if amount >= 1 && amount <= maximum {
             ui.done(amount)
         } else {
-            ui.info(l10n("MessagesPrivacy.Controller.EnterWholeNumber", maximum))
+            ui.info(amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", maximum), maximum))
         }
     }
 }
