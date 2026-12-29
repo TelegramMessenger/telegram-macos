@@ -56,6 +56,15 @@ test "push to talk shows the modes and the shortcut" {
     expect(!element("comments").exists)
 }
 
+test "Turning the input shortcut on again restores Always" {
+    set(call: [...call, "mode": "always"])
+    handle("toggle", args: ["ptt"])
+    expectCall("calls.setInputMode", args: ["none"], count: 1)
+    set(call: [...call, "mode": "none"])
+    handle("toggle", args: ["ptt"])
+    expectCall("calls.setInputMode", args: ["always"], count: 1)
+}
+
 test "suspended microphones cannot be selected in a group call" {
     set(devices: [...devices, "input": [["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true]]])
     handle("inputPicked", args: ["lid"])
