@@ -79,7 +79,8 @@ public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
         case let .chartDetail(source, x):
             guard let milliseconds = Int64(exactly: (x * 1_000).rounded()), let detail = charts?.detail(source: source, x: milliseconds) else { call.fail("unavailable"); return true }
             call.waiveTimeout()
-            call.onCancel((backend.hooks.pending(detail |> deliverOnMainQueue, call) |> take(1)).start(next: { value in if let value { call.reply(value) } else { call.fail("failed") } }).dispose)
+            let answer = call.hostWindow.map { pendingToast(detail, for: $0, shouldPresent: { !call.isCancelled }) } ?? detail
+            call.onCancel((answer |> deliverOnMainQueue |> take(1)).start(next: { value in if let value { call.reply(value) } else { call.fail("failed") } }).dispose)
         case .checkStarsWithdrawal:
             backend.complete(call, engine.peers.checkStarsRevenueWithdrawalAvailability(), error: { error in
                 switch error {

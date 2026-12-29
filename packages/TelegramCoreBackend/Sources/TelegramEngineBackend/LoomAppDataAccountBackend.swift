@@ -54,7 +54,7 @@ public struct LoomAppDataAccountHooks {
     }
 
     public let visibility: Signal<LoomTelegramReadVisibility, NoError>
-    public package(set) var openPeer: (PeerId, LoomCall) -> Void = { Self.unset("openPeer", $1) }, openMessage: (MessageId, LoomCall) -> Void = { Self.unset("openMessage", $1) }, block: (PeerId, Bool, LoomCall) -> Void = { Self.unset("block", $2) }
+    public package(set) var openPeer: (PeerId, LoomCall) -> Void = { Self.unset("openPeer", $1) }, openMessage: (MessageId, LoomCall) -> Void = { Self.unset("openMessage", $1) }
     public package(set) var openURL: (String, LoomCall) -> Void = { Self.unset("openURL", $1) }, share: (String, LoomCall) -> Void = { Self.unset("share", $1) }
     public var textEntities: (String, Value) -> [MessageTextEntity] = { _, _ in [] }
     public var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
@@ -68,7 +68,6 @@ public struct LoomAppDataAccountHooks {
     public weak var context: (any AccountContextProtocol)?
     public var features: (any LoomBackendFeatures)?
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
-    public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
@@ -77,7 +76,6 @@ public struct LoomAppDataAccountHooks {
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
-    public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
     package var openPrivacyLimited: (PeerId, [(PeerId, AddChannelMemberError)]) -> PeerId? = { _, _ in Self.unset("openPrivacyLimited", nil); return nil }
     public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
@@ -1030,7 +1028,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .clearReactions: _ = engine.stickers.clearRecentlyUsedReactions().startStandalone()
         case .setQuickReaction(let inputReaction): if let reaction = Self.reaction(Value.record(inputReaction)) { _ = engine.stickers.updateQuickReaction(reaction: reaction).startStandalone() }
         case .setArchiveField(let inputKey, let inputOn): if let field = LoomPrivacyChanges.archive[inputKey] { privacyChanges.edit(inputKey) { $0[keyPath: field] = inputOn } }
-        case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
+        case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId):
             if let id = peerId(inputId) { whenVisible(id) { [weak self] in self?.perform(on: id, requestAction, call) } }
         default: break
         }
@@ -1341,7 +1339,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return engine.peers.toggleItemPinned(location: location, itemId: .peer(id))
             }).startStandalone()
         case .markRead: _ = engine.messages.togglePeersUnreadMarkInteractively(peerIds: [id], setToValue: false).startStandalone()
-        case .block(_, let inputOn): hooks.block(id, inputOn, call)
         default: return
         }
     }
