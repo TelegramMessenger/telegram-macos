@@ -33,6 +33,20 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
         XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message(replyingTo: root, in: otherChat)), threadId: nil))
     }
 
+    func testPrivateBotHidesImplicitThreadIdReplyWithoutResolvedTopicService() {
+        let botPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(200))
+        let topicId: Int64 = 3
+        let topicTarget = EngineMessage.Id(peerId: botPeerId, namespace: Namespaces.Message.Cloud, id: Int32(topicId))
+        let implicit = ReplyMessageAttribute(messageId: topicTarget, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+        func botMessage(forum: Bool, threadId: Int64 = topicId) -> EngineRawMessage {
+            return EngineRawMessage(stableId: 2, stableVersion: 0, id: EngineMessage.Id(peerId: botPeerId, namespace: Namespaces.Message.Cloud, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Message", attributes: [], media: [], peers: EngineSimpleDictionary([botPeerId: bot(forum: forum)]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        }
+        XCTAssertTrue(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(botMessage(forum: true)), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(botMessage(forum: false)), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: ReplyMessageAttribute(messageId: topicTarget, threadMessageId: nil, quote: nil, isQuote: true, innerSubject: nil), in: EngineMessage(botMessage(forum: true)), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(botMessage(forum: true, threadId: 1)), threadId: nil))
+    }
+
     private func view(_ messages: [EngineRawMessage], loading: Bool = false, earlier: Bool = false, later: Bool = false) -> EngineRawMessageHistoryView {
         return EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: messages.map { EngineRawMessageHistoryEntry(message: $0, isRead: false, location: nil, monthLocation: nil, attributes: EngineRawMutableMessageHistoryEntryAttributes(authorIsContact: false)) }, holeEarlier: earlier, holeLater: later, isLoading: loading)
     }
