@@ -24,7 +24,7 @@ final class FixedMeasurer: TextMeasurer {
     var measureCount: Int { engine.measureCount }
     func layout(_ runtime: LoomRuntime, in size: CGSize) {
         engine.rightToLeft = rightToLeft
-        engine.layout(runtime.root, in: size)
+        engine.placePage(runtime, in: size, realizedRowsOnly: true)
     }
     func offsets(_ list: Element) throws -> [CGFloat] { list.rowOffsets }
     #else
