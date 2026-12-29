@@ -29,6 +29,7 @@ state starFunds = nil from account.stars()
 state tonFunds = nil from account.ton()
 state changedPrice = false
 state fractional = false
+state incompleteStars = nil
 state currency = "XTR"
 state stars = 5
 state starsNanos = 0
@@ -101,10 +102,12 @@ on refresh() {
 }
 
 on select(id, index) {
-    if id == "currency" && mode == "new" {
+    if id == "currency" && mode == "new" && (index == 1) != isTon() {
+        if !isTon() { incompleteStars = fractional ? amountText : nil }
         if opened == nil { opened = terms() }
         currency = index == 0 ? "XTR" : "TON"
-        emit("refresh")
+        if !isTon() && incompleteStars != nil { emit("input", incompleteStars) }
+        else { emit("refresh") }
     }
 }
 

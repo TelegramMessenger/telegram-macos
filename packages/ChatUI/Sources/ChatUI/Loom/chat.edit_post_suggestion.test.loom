@@ -156,6 +156,16 @@ test "A counteroffer below the minimum that nobody touched goes out as it came" 
     expectCall("ui.done", args: [["currency": "TON", "amount": 500000000, "nanos": 0, "date": nil]], count: 1)
 }
 
+test "A Stars correction survives a trip to TON and back" {
+    set(mode: "new", currency: "XTR")
+    handle("input", args: ["125.5"])
+    handle("select", args: ["currency", 1])
+    handle("select", args: ["currency", 0])
+    expect(fractional && amountText == "125.5")
+    handle("select", args: ["currency", 0])
+    expect(fractional && amountText == "125.5")
+}
+
 test "An offer fills the field with plain digits and writes the button as the region does" {
     set(opening: ["currency": "TON", "amount": 12345670000000, "nanos": 0], channel: ["title": "Channel"])
     handle("appear")
