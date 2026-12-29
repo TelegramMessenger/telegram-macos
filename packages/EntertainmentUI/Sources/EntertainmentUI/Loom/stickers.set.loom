@@ -23,6 +23,7 @@ import navigate
 import ui
 import previewSize from "./sticker-preview-size.loom"
 import packRules from "./stickers.pack.rules.loom"
+import picker from "./entertainment.panel.shared.loom"
 
 state emoji = false
 state mode = "install"
@@ -116,8 +117,7 @@ func canSchedule() = chat.hasChat && chat.canSchedule == true
 func canSendSticker(file, scheduled) = chat.hasChat && !file.mask && (!file.premium || isPremium) && (!scheduled || canSchedule())
 func canInsertEmoji(file) = chat.hasChat && (isPremium || !file.premiumEmoji) && chat.normalState == true
 func stickerMenu(pack, file) = file.premium && !isPremium ? []
-    : (chat.hasChat && !file.mask ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]]
-        + (canSchedule() ? [["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]] : []) : [])
+    : (chat.hasChat && !file.mask ? picker.pickerSendItems(chat.isSelfChat == true, canSchedule()) : [])
     + (ownPack(pack) ? [["id": "replace", "title": l10n("StickerPack.PreviewModalController.ReplaceSticker"), "icon": "menu_replace"]]
         + (!editing ? [reorderItem()] : [])
         + [["title": l10n("Message.Context.Delete"), "destructive": true, "icon": "menu_delete", "items": [deleteEveryone("delete")]]] : [])

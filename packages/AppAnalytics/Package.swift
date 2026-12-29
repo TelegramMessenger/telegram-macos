@@ -25,7 +25,7 @@ let package = Package(
             name: "AppAnalyticsTests",
             dependencies: [
                 "AppAnalytics",
-                .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/AppAnalyticsTests"),
     ]

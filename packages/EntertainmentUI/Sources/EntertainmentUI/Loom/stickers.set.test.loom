@@ -240,6 +240,15 @@ test "stickers send only into a chat, never masks or locked premium, and schedul
     expectCall("ui.commitMedia", count: 0)
 }
 
+test "in Saved Messages a sticker of the set offers a reminder and no sending without sound" {
+    set(chat: ["hasChat": true, "canSchedule": true, "isSelfChat": true])
+    expect(stickerMenu(["id": "1", "own": false], ["id": "7", "mask": false, "premium": false]) == [["id": "schedule", "title": "Set a Reminder", "icon": "menu_schedule_message"]])
+    set(chat: ["hasChat": true, "canSchedule": true, "isSelfChat": false])
+    expect(stickerMenu(["id": "1", "own": false], ["id": "7", "mask": false, "premium": false]) == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"], ["id": "schedule", "title": "Schedule Message", "icon": "menu_schedule_message"]])
+    set(chat: ["hasChat": false])
+    expect(stickerMenu(["id": "1", "own": false], ["id": "7", "mask": false, "premium": false]) == [])
+}
+
 test "custom emoji insert needs a chat in its normal state, and Premium only for a premium emoji" {
     set(chat: ["hasChat": true, "normalState": false], isPremium: true)
     expect(!canInsertEmoji(["premiumEmoji": true]) && !canInsertEmoji(["premiumEmoji": false]))

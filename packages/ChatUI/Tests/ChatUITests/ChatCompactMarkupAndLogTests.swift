@@ -4,11 +4,11 @@ import LoomCompiler
 @testable import ChatUI
 
 final class ChatCompactMarkupSupportTests: ChatUITestCase {
-    private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_857_803_525))
+    private let botId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_857_803_525))
 
     func testStyledCustomEmojiMarkupAndSuggestedPostCommandExclusion() throws {
-        func makeEntry(_ button: ReplyMarkupButton) -> (Message, ChatHistoryEntry) {
-            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: botId, namespace: Namespaces.Message.Cloud, id: 3_877_785), timestamp: 1_700_000_000,
+        func makeEntry(_ button: ReplyMarkupButton) -> (EngineRawMessage, ChatHistoryEntry) {
+            let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: botId, namespace: Namespaces.Message.Cloud, id: 3_877_785), timestamp: 1_700_000_000,
                                           text: "Try it", attributes: [ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)])
             return (msg, .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()))
         }
@@ -40,10 +40,10 @@ extension ChatHistoryMediaModeTests {
 
     func testChannelSignatureRichMediaCallbackCursorProtectedRichLinkAndReceiptButtons() throws {
         try cardContext { context, peer, interaction in
-            func makeEntry(_ msg: Message, _ render: ChatItemRenderType) -> ChatHistoryEntry {
+            func makeEntry(_ msg: EngineRawMessage, _ render: ChatItemRenderType) -> ChatHistoryEntry {
                 .MessageEntry(msg, msg.index, false, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
             }
-            let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_004))
+            let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_004))
             let channel = makeChatTestChannel(id: channelId, title: "Channel", info: .broadcast(.init(flags: [])))
             let channelInt = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
             let txMarkup = ReplyMarkupMessageAttribute(rows: [.init(buttons: [.init(title: "TX Hash", titleWhenForwarded: nil, action: .url("https://example.com/tx"), style: nil)])], flags: [.inline], placeholder: nil)
@@ -60,7 +60,7 @@ extension ChatHistoryMediaModeTests {
                 }
             }
 
-            let imgId = MediaId(namespace: Namespaces.Media.LocalImage, id: 7_790_001)
+            let imgId = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 7_790_001)
             let img = TelegramMediaImage(imageId: imgId, representations: [.init(dimensions: PixelDimensions(1280, 720), resource: LocalFileMediaResource(fileId: imgId.id), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             let imgPage = InstantPage(blocks: [.image(id: imgId, caption: .init(text: .empty, credit: .empty), url: nil, webpageId: nil, spoiler: false)], media: [imgId: EngineMedia(img)], isComplete: true, rtl: false, url: "", views: nil)
             let imgMsg = cardMessage(chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: imgPage, fullInstantPage: nil)])
@@ -71,7 +71,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertTrue(media.parent.id == imgMsg.id && media.parent.media.first?.id == imgId && layout.extras.anchors.contains { $0.id == "richtext:media:0" })
             }
 
-            let payload = MemoryBuffer(data: Data("ping".utf8))
+            let payload = EngineMemoryBuffer(data: Data("ping".utf8))
             func ipBtn(_ title: String) -> InstantPageButton { .init(text: .plain(title), action: .callback(requiresPassword: false, data: payload), color: nil) }
             let mixedPage = InstantPage(blocks: [
                 .buttonRow(alignment: .justify, buttons: [ipBtn("Callback"), ipBtn("Tours")]),
@@ -83,7 +83,7 @@ extension ChatHistoryMediaModeTests {
             let mixedBubble = try XCTUnwrap(mixedItem.textRowLayout(width: 460, textOffset: 0))
             let btnAnchor = try XCTUnwrap(mixedBubble.extras.anchors.first { $0.id == "richtext:button:0" })
             let cbTarget = ChatLoomDrawnRowTarget(key: 1, item: mixedItem, actions: .compactMessage(mixedItem, message: mixedMsg), row: CGRect(x: 0, y: 0, width: 460, height: mixedItem.height), dx: 0, bubble: mixedBubble.backdrop.frame, time: nil, texts: [], body: nil, selectables: [], regions: mixedBubble.extras.regions, anchors: mixedBubble.extras.anchors)
-            var callbacks: [MemoryBuffer] = []
+            var callbacks: [EngineMemoryBuffer] = []
             interaction.requestMessageActionCallback = { id, web, cb in XCTAssertEqual(id, mixedMsg.id); XCTAssertFalse(web); if let cb { callbacks.append(cb.data) } }
             let center = CGPoint(x: btnAnchor.frame.midX, y: btnAnchor.frame.midY)
             XCTAssertTrue(ChatLoomDrawnRegionActions.activateAnchor(target: cbTarget, local: center, pressed: center, clickCount: 1))
@@ -122,12 +122,12 @@ extension ChatHistoryMediaModeTests {
             hit.layout.interactions.processURL(hit.value)
             XCTAssertEqual(openedPhone, number)
 
-            let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9_310_002))
+            let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9_310_002))
             let group = makeChatTestGroup(id: groupId, title: "Receipt", participantCount: 3)
-            let sender = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_310_003)), name: "Bot")
+            let sender = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_310_003)), name: "Bot")
             let groupInt = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
-            let pdf = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_310_001), resource: LocalFileMediaResource(fileId: 9_310_001), mimeType: "application/pdf", size: 2048, attributes: [.FileName(fileName: "Receipt.pdf")])
-            let buttons = ["Approve", "Reject"].enumerated().map { ReplyMarkupButton(title: $0.element, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([UInt8($0.offset)]))), style: nil) }
+            let pdf = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 9_310_001), resource: LocalFileMediaResource(fileId: 9_310_001), mimeType: "application/pdf", size: 2048, attributes: [.FileName(fileName: "Receipt.pdf")])
+            let buttons = ["Approve", "Reject"].enumerated().map { ReplyMarkupButton(title: $0.element, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: EngineMemoryBuffer(data: Data([UInt8($0.offset)]))), style: nil) }
             let plainPdf = cardMessage(chat: group, media: [pdf], peers: [sender]).withUpdatedAuthor(sender).withUpdatedFlags([.Incoming])
             let btnPdf = plainPdf.withUpdatedAttributes([ReplyMarkupMessageAttribute(rows: [.init(buttons: buttons)], flags: [.inline], placeholder: nil)])
             let sourceURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ChatUI/Loom/chat.history.list.drawn.loomb")
@@ -148,12 +148,12 @@ extension ChatHistoryMediaModeTests {
                 view.updateNow()
                 XCTAssertTrue(view.element(id: "mk0_0") != nil && view.element(id: "mk0_1") != nil)
                 let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMessage(item, message: btnPdf), row: frame, dx: 0, bubble: item.chromeBubble, time: nil, texts: [], body: nil, selectables: [], regions: row.regions, anchors: row.anchors)
-                var clicked: [MemoryBuffer] = []
+                var clicked: [EngineMemoryBuffer] = []
                 groupInt.requestMessageActionCallback = { id, web, cb in XCTAssertEqual(id, btnPdf.id); XCTAssertFalse(web); if let cb { clicked.append(cb.data) } }
                 for (_, rect) in row.anchors {
                     XCTAssertTrue(frame.contains(rect) && target.isPressable(at: CGPoint(x: rect.midX, y: rect.midY), host: nil) && ChatLoomDrawnRegionActions.activateAnchor(target: target, local: CGPoint(x: rect.midX, y: rect.midY), pressed: CGPoint(x: rect.midX, y: rect.midY), clickCount: 1))
                 }
-                XCTAssertEqual(clicked, [MemoryBuffer(data: Data([0])), MemoryBuffer(data: Data([1]))])
+                XCTAssertEqual(clicked, [EngineMemoryBuffer(data: Data([0])), EngineMemoryBuffer(data: Data([1]))])
             }
         }
     }
@@ -161,9 +161,9 @@ extension ChatHistoryMediaModeTests {
     func testASkinNamesTheChannelAboveItsPosts() throws {
         defer { applyChatTokens(nil) }
         try cardContext { context, peer, _ in
-            let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_005)), title: "Channel", info: .broadcast(.init(flags: [])))
+            let channel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_005)), title: "Channel", info: .broadcast(.init(flags: [])))
             let interaction = ChatInteraction(chatLocation: .peer(channel.id), context: context, mode: .history)
-            let forward = MessageForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let forward = EngineMessage.ForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
             let photo = cardMessage(chat: channel, media: [localTestPhoto(77)]).withUpdatedAuthor(channel).withUpdatedFlags([.Incoming]).withUpdatedForwardInfo(forward)
             for named in [false, true] {
                 applyChatTokens(named ? ["channelPostName": 1] : nil)
@@ -181,16 +181,16 @@ extension ChatHistoryMediaModeTests {
         try cardContext { context, alice, _ in
             let photo = localTestPhoto(77), file = localTestFile(79, mime: "application/zip", attributes: [.FileName(fileName: "Notes.zip")])
             let music = localTestFile(78, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
-            let forward = MessageForwardInfo(author: user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Bob"), source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
-            let posts: [(name: String, person: Bool, media: Media?, forward: MessageForwardInfo?, album: MessageGroupInfo?, inChannel: String, inComments: String)] = [
-                ("text", true, nil, nil, nil, "name, avatar", "name"), ("photo", true, photo, nil, nil, "avatar", "Signed"), ("album", true, photo, nil, MessageGroupInfo(stableId: 9), "avatar", "Signed"),
+            let forward = EngineMessage.ForwardInfo(author: user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Bob"), source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let posts: [(name: String, person: Bool, media: EngineRawMedia?, forward: EngineMessage.ForwardInfo?, album: EngineMessage.GroupInfo?, inChannel: String, inComments: String)] = [
+                ("text", true, nil, nil, nil, "name, avatar", "name"), ("photo", true, photo, nil, nil, "avatar", "Signed"), ("album", true, photo, nil, EngineMessage.GroupInfo(stableId: 9), "avatar", "Signed"),
                 ("forwarded photo", true, photo, forward, nil, "avatar", "Signed"), ("music", true, music, nil, nil, "name, avatar", "name"), ("file", true, file, nil, nil, "name, avatar", "name"),
-                ("the channel's text", false, nil, nil, nil, "Signed", "Signed"), ("the channel's photo", false, photo, nil, nil, "Signed", "Signed"), ("the channel's album", false, photo, nil, MessageGroupInfo(stableId: 9), "Signed", "Signed")
+                ("the channel's text", false, nil, nil, nil, "Signed", "Signed"), ("the channel's photo", false, photo, nil, nil, "Signed", "Signed"), ("the channel's album", false, photo, nil, EngineMessage.GroupInfo(stableId: 9), "Signed", "Signed")
             ]
             for (profiles, comments) in [(true, false), (true, true), (false, false), (false, true)] {
-                let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(profiles ? 9_310_006 : 9_310_007)), title: "Channel", info: .broadcast(.init(flags: profiles ? [.messagesShouldHaveProfiles] : [])))
-                let ids = [1, 2].map { MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: $0) }
-                let thread = ChatReplyThreadMessage(peerId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_008)), threadId: 100, channelMessageId: ids[0], isChannelPost: true, isForumPost: false, isMonoforumPost: false,
+                let channel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(profiles ? 9_310_006 : 9_310_007)), title: "Channel", info: .broadcast(.init(flags: profiles ? [.messagesShouldHaveProfiles] : [])))
+                let ids = [1, 2].map { EngineMessage.Id(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: $0) }
+                let thread = ChatReplyThreadMessage(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_008)), threadId: 100, channelMessageId: ids[0], isChannelPost: true, isForumPost: false, isMonoforumPost: false,
                                                     maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
                 let interaction = ChatInteraction(chatLocation: comments ? .thread(thread) : .peer(channel.id), context: context, mode: comments ? .thread(mode: .comments(origin: ids[0])) : .history)
                 for post in posts {
@@ -198,7 +198,7 @@ extension ChatHistoryMediaModeTests {
                         bubbleTestEntry(makeChatTestMessage(
                             stableId: UInt32(id.id), id: id, groupingKey: post.album.map { Int64($0.stableId) }, groupInfo: post.album, timestamp: 1_800_000_000, flags: [.Incoming], forwardInfo: post.forward,
                             author: post.person && profiles ? alice : channel, text: post.media == nil ? "A post" : "", attributes: [ViewCountMessageAttribute(count: 5), AuthorSignatureMessageAttribute(signature: "Signed")],
-                            media: post.media.map { [$0] } ?? [], peers: SimpleDictionary([channel.id: channel, alice.id: alice])))
+                            media: post.media.map { [$0] } ?? [], peers: EngineSimpleDictionary([channel.id: channel, alice.id: alice])))
                     }
                     let row = try XCTUnwrap(prepareRows(post.album.map { [.groupedPhotos(entries, groupInfo: $0)] } ?? entries, interaction: interaction).first)
                     let chrome = try XCTUnwrap((row as? ChatCompactTextItem)?.chrome ?? (row as? any ChatCompactMediaChromeRow)?.mediaChrome, "\(type(of: row))")
@@ -220,7 +220,7 @@ extension ChatHistoryMediaModeTests {
             let rows = titles.map { row in
                 ReplyMarkupRow(buttons: row.map { title in
                     defer { data += 1 }
-                    return ReplyMarkupButton(title: title, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([data]))), style: nil)
+                    return ReplyMarkupButton(title: title, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: EngineMemoryBuffer(data: Data([data]))), style: nil)
                 })
             }
             let keyboard = ReplyMarkupMessageAttribute(rows: rows, flags: [.inline], placeholder: nil)
@@ -228,8 +228,8 @@ extension ChatHistoryMediaModeTests {
             let ids = titles.enumerated().flatMap { row, titles in titles.indices.map { "markup:\(row):\($0)" } }
             for file in [music, round] {
                 for render: ChatItemRenderType in [.bubble, .list] {
-                    for (text, attributes) in [("", []), ("Caption", []), ("", [reactions]), ("Caption", [reactions])] as [(String, [MessageAttribute])] {
-                        func item(_ extra: [MessageAttribute]) throws -> ChatCompactMediaAudioItem {
+                    for (text, attributes) in [("", []), ("Caption", []), ("", [reactions]), ("Caption", [reactions])] as [(String, [EngineMessage.Attribute])] {
+                        func item(_ extra: [EngineMessage.Attribute]) throws -> ChatCompactMediaAudioItem {
                             let message = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [file], attributes: attributes + extra).withUpdatedText(text)
                             let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
                             return try XCTUnwrap(prepareRows([entry], interaction: interaction, width: 460).first as? ChatCompactMediaAudioItem)
@@ -298,7 +298,7 @@ extension ChatHistoryMediaModeTests {
             let logInt = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history, isLogInteraction: true)
             let original = cardMessage(chat: peer, media: []).withUpdatedText("Original")
             let (edit1, edit2) = (original.withUpdatedText("First edit"), original.withUpdatedText("Second edit"))
-            func logRow(_ msg: Message, _ ev: AdminLogEvent) -> HostedRowItem {
+            func logRow(_ msg: EngineRawMessage, _ ev: AdminLogEvent) -> HostedRowItem {
                 ChatLoomHistoryItems.message(NSSize(width: 460, height: 120), entry: .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(eventLog: ev))), interaction: logInt, presentation: theme)
             }
             let ev1 = AdminLogEvent(id: 100, peerId: peer.id, date: 1_800_000_010, action: .editMessage(prev: original, new: edit1))
@@ -306,7 +306,7 @@ extension ChatHistoryMediaModeTests {
             let (older, newer) = (logRow(edit1, ev1), logRow(edit2, ev2))
             XCTAssertTrue(edit1.stableId == edit2.stableId && older.stableId != newer.stableId && logRow(edit2, ev2).stableId == newer.stableId)
             let hidden = edit1.withUpdatedText("The gardener").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [.init(range: 4 ..< 12, type: .Spoiler)])])
-            for page in [nil, localTestPhoto(1)].map({ (photo: TelegramMediaImage?) in TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: "Original", title: nil, text: hidden.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: photo, file: nil, story: nil, attributes: [], instantPage: nil))) }) {
+            for page in [nil, localTestPhoto(1)].map({ (photo: TelegramMediaImage?) in TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: "Original", title: nil, text: hidden.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: photo, file: nil, story: nil, attributes: [], instantPage: nil))) }) {
                 let row = try XCTUnwrap(logRow(edit2.withUpdatedMedia([page]), .init(id: 102, peerId: peer.id, date: 1_800_000_030, action: .editMessage(prev: hidden, new: edit2))) as? ChatCompactTextItem)
                 _ = row.makeSize(460, oldWidth: 0)
                 XCTAssertEqual(((row.original ?? row.webpageLayout)?.textLayout?.value as? ChatTextSpans)?.spoilerRanges, [NSRange(location: 13, length: 8)])
@@ -317,15 +317,15 @@ extension ChatHistoryMediaModeTests {
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(1, older)], updated: []))
             XCTAssertTrue(model.positionBridge.engine.rowCount == 2 && model.index(of: newer) == 0 && model.index(of: older) == 1)
 
-            func hlEntry(_ msg: Message, query: String = "") -> ChatHistoryEntry {
+            func hlEntry(_ msg: EngineRawMessage, query: String = "") -> ChatHistoryEntry {
                 .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(highlightFoundText: .init(query: query, isMessage: true)), nil))
             }
-            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 9_390_001), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Pick", textEntities: [], options: [.init(text: "Red", entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil), .init(text: "Green", entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)], correctAnswers: nil, results: .init(voters: nil, totalVoters: 4, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+            let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 9_390_001), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Pick", textEntities: [], options: [.init(text: "Red", entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil), .init(text: "Green", entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)], correctAnswers: nil, results: .init(voters: nil, totalVoters: 4, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
             let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
             let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
             let invoice = TelegramMediaInvoice(title: "Sneakers", description: "Limited", photo: nil, receiptMessageId: nil, currency: "XTR", totalAmount: 1999, startParam: "lab", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: TelegramMediaInvoice.lastVersion)
             let giveaway = TelegramMediaGiveaway(flags: [], channelPeerIds: [], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 1_900_000_000, prizeDescription: nil)
-            for media in [contact as Media, poll, todo, giveaway, invoice] {
+            for media in [contact as EngineRawMedia, poll, todo, giveaway, invoice] {
                 let msg = cardMessage(chat: peer, media: [media])
                 XCTAssertTrue(ChatCompactCardItem.eligible(hlEntry(msg), interaction: logInt) && ChatCompactCardItem.eligible(hlEntry(msg, query: "x"), interaction: logInt))
                 XCTAssertNotNil(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: hlEntry(msg), interaction: logInt, presentation: theme, channelCommentButton: nil))
@@ -411,8 +411,8 @@ extension ChatHistoryMediaModeTests {
         let logInt = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
         let caption = "Write to Alice and include a longer note that wraps as the preview narrows."
         let range = (caption as NSString).range(of: "Alice")
-        let attrs: [MessageAttribute] = [InlineBotMessageAttribute(peerId: peer.id, title: "Mock Bot"), TextEntitiesMessageAttribute(entities: [.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: peer.id))])]
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming, .CopyProtected], author: peer, text: caption, attributes: attrs, media: [TelegramMediaUnsupported()], peers: SimpleDictionary([peer.id: peer]))
+        let attrs: [EngineMessage.Attribute] = [InlineBotMessageAttribute(peerId: peer.id, title: "Mock Bot"), TextEntitiesMessageAttribute(entities: [.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: peer.id))])]
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming, .CopyProtected], author: peer, text: caption, attributes: attrs, media: [TelegramMediaUnsupported()], peers: EngineSimpleDictionary([peer.id: peer]))
         let row = ChatMessagePreview.makeRow(size, entry: bubbleTestEntry(msg), interaction: logInt, presentation: theme)
         let item = try XCTUnwrap(row as? ChatHistoryContentFallbackItem)
         _ = item.makeSize(size.width, oldWidth: 0)

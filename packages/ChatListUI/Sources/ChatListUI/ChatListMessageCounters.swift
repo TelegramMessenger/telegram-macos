@@ -1,12 +1,11 @@
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 
 final class ChatListMessageCounters {
     private let tracker: AccountViewTracker
     private var context: Int { ObjectIdentifier(self).hashValue }
-    private var threads = Set<PeerAndThreadId>()
+    private var threads = Set<EnginePeerAndThreadId>()
     private var shown = false
     private var scheduled = false
 
@@ -57,15 +56,15 @@ final class ChatListMessageCounters {
         }
     }
 
-    static func visibleThreads(in view: LoomView, item: (String) -> EngineChatList.Item?) -> Set<PeerAndThreadId> {
-        var result = Set<PeerAndThreadId>()
+    static func visibleThreads(in view: LoomView, item: (String) -> EngineChatList.Item?) -> Set<EnginePeerAndThreadId> {
+        var result = Set<EnginePeerAndThreadId>()
         for row in view.visibleRows(within: ChatListLoomBody.rowScope) {
             guard let key = row.key.asString, let chat = item(key) else { continue }
             let peerId = chat.renderedPeer.peerId
             guard peerId.namespace != Namespaces.Peer.SecretChat else { continue }
-            result.insert(PeerAndThreadId(peerId: peerId, threadId: nil))
+            result.insert(EnginePeerAndThreadId(peerId: peerId, threadId: nil))
             if case let .forum(threadId) = chat.id {
-                result.insert(PeerAndThreadId(peerId: peerId, threadId: threadId))
+                result.insert(EnginePeerAndThreadId(peerId: peerId, threadId: threadId))
             }
         }
         return result

@@ -1,6 +1,6 @@
 import LottieFrameStorage
 import Foundation
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import FoundationUtils
 import ApiCredentials
@@ -32,8 +32,8 @@ final class LottieData {
     
     private var readBuffer: [UInt8] = []
     
-    private var reader: MediaBoxFileReader?
-    private var writer: MediaBoxAppendWriter?
+    private var reader: EngineMediaBoxFileReader?
+    private var writer: EngineMediaBoxAppendWriter?
     private var isDirty: Bool = false
     private let key: LottieAnimationEntryKey
     fileprivate let queue: Queue
@@ -47,7 +47,7 @@ final class LottieData {
         assert(queue.isCurrent())
         writer = nil
         guard isFinished, let dest = map.dest[frame] else { return nil }
-        if reader == nil { reader = MediaBoxContent.reader(path: dataPath) }
+        if reader == nil { reader = EngineMediaBoxContent.reader(path: dataPath) }
         guard let reader else {
             map.dest.removeAll()
             isDirty = true
@@ -79,7 +79,7 @@ final class LottieData {
             self.isDirty = false
             let data = try? PropertyListEncoder().encode(self.map)
             if let data = data {
-                MediaBoxContent.write(NSKeyedArchiver.archivedData(withRootObject: data), to: self.mapPath)
+                EngineMediaBoxContent.write(NSKeyedArchiver.archivedData(withRootObject: data), to: self.mapPath)
             }
         }
     }
@@ -101,11 +101,11 @@ final class LottieData {
         self.reader = nil
         assert(queue.isCurrent())
         if map.dest[frame] == nil {
-            let dataWriter: MediaBoxAppendWriter?
+            let dataWriter: EngineMediaBoxAppendWriter?
             if let writer = self.writer {
                 dataWriter = writer
             } else {
-                dataWriter = MediaBoxAppendWriter.open(path: self.dataPath)
+                dataWriter = EngineMediaBoxAppendWriter.open(path: self.dataPath)
                 self.writer = dataWriter
             }
             
@@ -155,7 +155,7 @@ final class LottieData {
         self.bufferSize = bufferSize
 
         let files = FileManager.default
-        if files.isReadableFile(atPath: mapPath), let archive = MediaBoxContent.read(path: mapPath), !archive.isEmpty,
+        if files.isReadableFile(atPath: mapPath), let archive = EngineMediaBoxContent.read(path: mapPath), !archive.isEmpty,
            let data = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSData.self, from: archive),
            let index = LottieFrameIndex.decode(data as Data, frameSize: bufferSize) {
             map = index

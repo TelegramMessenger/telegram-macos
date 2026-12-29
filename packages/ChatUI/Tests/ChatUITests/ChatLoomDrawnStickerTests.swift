@@ -162,7 +162,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
 extension ChatHistoryMediaModeTests {
     func testStickerWithKnownMissingDataShowsItsPlaceholderInTheSameCommitAsTheLayer() throws {
         func sticker(_ id: Int64) -> TelegramMediaFile {
-            TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
+            TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
                               resource: CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 1, size: 4096, fileReference: nil, fileName: "sticker.tgs"),
                               previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 4096,
                               attributes: [.Sticker(displayText: "\u{1F600}", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")],

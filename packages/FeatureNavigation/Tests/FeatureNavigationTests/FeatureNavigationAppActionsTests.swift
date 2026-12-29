@@ -2,7 +2,6 @@ import Foundation
 import XCTest
 import AppAnalytics
 import SwiftSignalKit
-import LoomCore
 import LoomUI
 import PlatformServices; import Colors
 import TelegramContext

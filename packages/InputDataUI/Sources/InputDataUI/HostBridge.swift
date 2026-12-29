@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 @_exported import LoomSignalBridge
 import LoomUI
 #if os(macOS) && !LOOM_PORTABLE

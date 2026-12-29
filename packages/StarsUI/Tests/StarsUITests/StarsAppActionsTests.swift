@@ -4,7 +4,7 @@ import ChatModeTypes
 import FeatureNavigation
 import InputDataUI
 import SwiftSignalKit
-import LoomUI; import PlatformServices; import Colors
+import PlatformServices; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramMedia

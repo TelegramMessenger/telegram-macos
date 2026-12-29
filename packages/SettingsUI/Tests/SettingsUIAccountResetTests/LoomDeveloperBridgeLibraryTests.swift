@@ -1,6 +1,5 @@
 #if !APP_STORE
 import AssistantStudio
-import LoomCore
 import LoomDeveloperBridge
 @_spi(LoomPluginTools) import LoomPlugins
 import LoomStore

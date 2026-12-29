@@ -1,5 +1,5 @@
 import AccountTestSupport
-import ChatCore
+import ChatModeTypes
 import ColorPalette
 import InputTextView
 import InputView
@@ -7,32 +7,49 @@ import InstantPageRendering
 import LoomCompiler
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import PlatformTestSupport
+import StoryContent
 import StoryRules
+import SwiftSignalKit
 import TelegramCore
-import TelegramTheme
+import TelegramEngineBackend
 import UITestSupport
 import LoomSignalBridge
 import XCTest
 @testable import StoriesUI
 
 final class StoryCreationActionsTests: XCTestCase {
+    private final class EmptyStories: StoryContentContext {
+        var stateValue: StoryContentContextState? { nil }
+        var state: Signal<StoryContentContextState, NoError> { .never() }
+        func navigate(navigation _: StoryContentContextNavigation) {}
+        func markAsSeen(id _: EngineStoryId) {}
+    }
+
     func testCreationActionsPublishCameraAndCollageState() throws {
         Hosts.prepare(); TestTheme.once
+        let context = Context(), backend = context.backend, call = LoomCall(trust: .app) { _, _ in }
         let bundle = StoryCreationSurface.make(context: nil)
         XCTAssertEqual(bundle.libraries.unimplemented, [])
-        bundle.subscribe { _ in }()
+        XCTAssertNil(bundle.page.observe(try XCTUnwrap(LoomReadRequest(.storyComposer, ["other"])), call, backend) { _ in })
+        XCTAssertNil(bundle.page.observe(try XCTUnwrap(LoomReadRequest(.storyMentions, ["other", .null])), call, backend) { _ in })
+        var mention: Value?
+        bundle.page.observe(try XCTUnwrap(LoomReadRequest(.storyMentions, [.string(bundle.key), .null])), call, backend) { mention = $0.value }?()
+        XCTAssertEqual(mention, .null)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("stories.composer") { _, _, update in bundle.subscribe(update) }
+        libraries.implementSource("stories.composer") { args, call, update in
+            LoomReadRequest(.storyComposer, args).flatMap { bundle.page.observe($0, call, backend) { update($0.value) } } ?? {}
+        }
         libraries.implementAction("ui.publish") { values, _ in
             if let command = values.first { bundle.publish(command, nil) }
         }
         let source = """
         import stories
         import ui
-        state snapshot = nil from stories.composer("editor")
+        state snapshot = nil from stories.composer("\(bundle.key)")
         state colors = nil
         on readColors() { colors = snapshot.draftContext.active.colors }
         on video(enabled) { ui.publish(["setVideoMode", enabled]) }
@@ -108,10 +125,18 @@ final class StoryCreationActionsTests: XCTestCase {
         }
     }
 
-    private final class Context: TestAccountContext {
+    private final class Context: TestAccountContext, ReactionsContextProviding {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         private lazy var offline = try! OfflineAccount.open(at: folder.path).account
+        private lazy var liveEngine = TelegramEngine(account: offline)
+        private lazy var stars = liveEngine.payments.peerStarsContext()
+        lazy var reactions = Reactions(liveEngine)
+        var reactionSettings: ReactionSettings { .default }
+        lazy var backend = LoomAppDataAccountBackend(engine: liveEngine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [], isPrivate: false) { _ in true })))
         override var account: Account { offline }
+        override var engine: TelegramEngine { liveEngine }
+        override var starsContext: StarsContext { stars }
+        deinit { try? FileManager.default.removeItem(at: folder) }
     }
 
     func testCaptionsCanBeReadOnTheDarkGroundOfAStoryInEveryTheme() throws {
@@ -123,7 +148,6 @@ final class StoryCreationActionsTests: XCTestCase {
         defer {
             Platform.install(platform)
             TestTheme.install()
-            try? FileManager.default.removeItem(at: context.folder)
         }
         let entities = [MessageTextEntity(range: 0 ..< 4, type: .BlockQuote(isCollapsed: false)), MessageTextEntity(range: 5 ..< 10, type: .Pre(language: "swift"))], colored = expectation(description: "code")
         CodeSyntax.syntax(code: "let a", language: "swift", theme: SyntaxterTheme(colors: [:])) { _ in colored.fulfill() }
@@ -176,5 +200,20 @@ final class StoryCreationActionsTests: XCTestCase {
         defer { Platform.install(usual) }
         _ = StoryCreationSurface.make(context: nil)
         XCTAssertEqual(films.players.map { $0 === films.composed }, [true], "the film went to the player that knows only files")
+    }
+
+    func testViewerSessionAnswersItsOwnReadsAndActions() throws {
+        Hosts.prepare(); TestTheme.once
+        let context = Context(window: TestWindow.make(CGSize(width: 900, height: 700))), backend = context.backend, call = LoomCall(trust: .app) { _, _ in }
+        let session = StoryViewerLoomLibrary.Session(context: context, stories: EmptyStories(), initialId: nil, analyticsContext: nil)
+        XCTAssertNil(session.observe(try XCTUnwrap(LoomReadRequest(.storyViewer, ["other"])), call, backend) { _ in })
+        var emitted: Value?
+        let stop = try XCTUnwrap(session.observe(try XCTUnwrap(LoomReadRequest(.storyViewer, [.string(session.sessionKey)])), call, backend) { emitted = $0.value })
+        if case let .record(fields)? = emitted { XCTAssertEqual(fields["ready"], .bool(false)) } else { XCTFail("Expected viewer state record") }
+        stop()
+        XCTAssertFalse(session.perform(try XCTUnwrap(LoomActionRequest(.viewerStealth, ["other", "ticket"])), call, backend))
+        XCTAssertTrue(session.perform(try XCTUnwrap(LoomActionRequest(.viewerStealth, [.string(session.sessionKey), "ticket"])), call, backend))
+        session.close()
+        XCTAssertFalse(session.perform(try XCTUnwrap(LoomActionRequest(.viewerStealth, [.string(session.sessionKey), "ticket"])), call, backend))
     }
 }

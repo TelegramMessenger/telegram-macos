@@ -1429,12 +1429,12 @@ def main():
             check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
     output = options.output.parent.resolve() / options.output.name
+    if os.path.lexists(output):
+        sys.exit(f"{output.name or output} is already there: move it away or name a new folder")
     kind, ending = {"Windows": ("zip", "zip"), "Linux": ("gztar", "tar.gz")}.get(SYSTEM, (None, None))
     symbols = output.with_name(f"{output.name}-symbols") if kind and app.programs else None
     setup = output.with_name(f"{output.name}-setup.exe") if options.setup else None
     related = [path for path in (Path(f"{output}.{ending}") if kind else None, setup) if path is not None]
-    if os.path.lexists(output):
-        sys.exit(f"{output.name} is already there: move it away or name a new folder")
     if symbols is not None and os.path.lexists(symbols):
         sys.exit(f"{symbols.name} is already beside the new folder: move it away, it belongs to an older package")
     for older in related:

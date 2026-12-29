@@ -8,22 +8,22 @@ extension ChatHistoryMediaModeTests {
 
     func testPaidMessageStarsShowAcrossRowKindsAlbumsAndRenderModes() throws {
         let context = try sharedCardAccount()
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
+        let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
         let group = makeChatTestGroup(id: groupId, title: "Group", participantCount: 3)
-        let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")
+        let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
         let size = CGSize(width: 460, height: 0)
         let stars = PaidStarsMessageAttribute(stars: StarsAmount(value: 3, nanos: 0), postponeSending: false)
-        let peers = SimpleDictionary<PeerId, Peer>([groupId: group, author.id: author])
+        let peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([groupId: group, author.id: author])
 
-        func msg(_ id: Int32, media: Media?, paid: Bool, text: String = "", group info: MessageGroupInfo? = nil) -> Message {
+        func msg(_ id: Int32, media: EngineRawMedia?, paid: Bool, text: String = "", group info: EngineMessage.GroupInfo? = nil) -> EngineRawMessage {
             makeChatTestMessage(
-                stableId: UInt32(id), id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id),
+                stableId: UInt32(id), id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id),
                 groupingKey: info.map { Int64($0.stableId) }, groupInfo: info, timestamp: 1_800_000_000,
                 flags: [.Incoming], author: author, text: text, attributes: paid ? [stars] : [], media: media.map { [$0] } ?? [], peers: peers
             )
         }
-        func entry(_ message: Message, _ render: ChatItemRenderType) -> ChatHistoryEntry {
+        func entry(_ message: EngineRawMessage, _ render: ChatItemRenderType) -> ChatHistoryEntry {
             .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         }
 
@@ -70,7 +70,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(text.paid?.count.attributedString.string, "3", "text \(render)")
         }
 
-        let info = MessageGroupInfo(stableId: 4)
+        let info = EngineMessage.GroupInfo(stableId: 4)
         let album = ChatHistoryEntry.groupedPhotos([msg(20, media: music, paid: true, group: info), msg(21, media: music, paid: true, group: info)].map { bubbleTestEntry($0) }, groupInfo: info)
         let albumRow = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: album, interaction: interaction, presentation: theme))
         XCTAssertEqual(albumRow.mediaChrome?.marks?.paid?.count.attributedString.string, "6")
@@ -82,9 +82,9 @@ extension ChatHistoryMediaModeTests {
             let voice = localTestFile(4, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
             let effect = AvailableMessageEffects.MessageEffect(id: 7, isPremium: false, emoticon: "🎉", staticIcon: nil, effectSticker: .init(file), effectAnimation: .init(file))
             let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
-            for (index, media) in ([localTestPhoto(10), file, voice, contact] as [Media]).enumerated() {
+            for (index, media) in ([localTestPhoto(10), file, voice, contact] as [EngineRawMedia]).enumerated() {
                 for render: ChatItemRenderType in [.bubble, .list] {
-                    let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: .Incoming, author: peer, media: [media], peers: SimpleDictionary([peer.id: peer]))
+                    let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: .Incoming, author: peer, media: [media], peers: EngineSimpleDictionary([peer.id: peer]))
                     let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(messageEffect: effect)))
                     let item = try XCTUnwrap(ChatLoomHistoryItems.compact(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, channelCommentButton: nil) as? any ChatCompactListRow)
                     _ = item.makeSize(460, oldWidth: 0)
@@ -98,9 +98,9 @@ extension ChatHistoryMediaModeTests {
     func testPaidMediaPreviewsAreDustedTilesWithUnlockButtonAndCaptionSupport() throws {
         applyMacEnglishStrings()
         try cardContext { _, peer, interaction in
-            func paidMsg(_ media: TelegramMediaPaidContent, text: String = "") -> Message {
-                makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
-                                    flags: [.Incoming], author: peer, text: text, media: [media], peers: SimpleDictionary([peer.id: peer]))
+            func paidMsg(_ media: TelegramMediaPaidContent, text: String = "") -> EngineRawMessage {
+                makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                    flags: [.Incoming], author: peer, text: text, media: [media], peers: EngineSimpleDictionary([peer.id: peer]))
             }
             for (count, name) in [(1, "single"), (2, "pair"), (3, "triple")] {
                 let media = TelegramMediaPaidContent(amount: 50, extendedMedia: (0 ..< count).map { _ in paidPreview(640, 480) })
@@ -131,9 +131,9 @@ extension ChatHistoryMediaModeTests {
 
     func testAMediaRowGoesAwayAfterItsGalleryParametersWereUsed() throws {
         try cardContext { _, peer, interaction in
-            func released(_ media: Media, _ name: String, use: (ChatCompactMediaItem) -> [ChatMediaGalleryParameters]) throws {
-                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
-                                                  flags: [.Incoming], author: peer, text: "", media: [media], peers: SimpleDictionary([peer.id: peer]))
+            func released(_ media: EngineRawMedia, _ name: String, use: (ChatCompactMediaItem) -> [ChatMediaGalleryParameters]) throws {
+                let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                                  flags: [.Incoming], author: peer, text: "", media: [media], peers: EngineSimpleDictionary([peer.id: peer]))
                 weak var row: ChatCompactMediaItem?
                 try autoreleasepool {
                     let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme), name)

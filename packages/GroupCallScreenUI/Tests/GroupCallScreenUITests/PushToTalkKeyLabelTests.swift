@@ -1,7 +1,6 @@
 import InAppSettings
 import InputDataUI
 import LoomCore
-import LoomUI
 import PlatformServices
 import Strings
 import SwiftSignalKit

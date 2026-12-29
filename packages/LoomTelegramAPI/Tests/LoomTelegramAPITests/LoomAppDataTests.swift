@@ -239,6 +239,7 @@ final class LoomAppDataTests: XCTestCase {
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
+        XCTAssertEqual([LoomAppDataRead.storyViewer, .storyComposer, .storyMentions].map(\.route), [.native, .native, .native])
         let hostedActions: [(LoomAppDataAction, String)] = [
             (.searchStickers, "stickerGrid"), (.cancelStickerSearch, "stickerGrid"), (.retainStickerSearch, "stickerGrid"),
             (.removeRecentSticker, "stickerGrid"), (.favoriteSticker, "stickerGrid"), (.unfavoriteSticker, "stickerGrid"),

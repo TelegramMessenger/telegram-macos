@@ -1,26 +1,23 @@
 import AccountTestSupport
 import Foundation
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import EmojiAnimations
 
 final class StickerPackReaderTests: XCTestCase {
-    private let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
+    private let pack = EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
 
     private typealias StickerPackRead = (keys: Set<String>, hash: Int32, items: [String: StickerPackItem])
 
-    private func read(_ prepare: @escaping (Transaction) -> Void, wanted: Set<String>) throws -> (pack: StickerPackRead?, hash: Int32?) {
+    private func read(_ prepare: @escaping (EngineTestTransaction) -> Void, wanted: Set<String>) throws -> (pack: StickerPackRead?, hash: Int32?) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let account = try OfflineAccount.open(at: root.path).account
         let engine = TelegramEngine(account: account)
-        addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        addTeardownBlock { OfflineAccount.removeAccountDirectory(root) }
         let done = expectation(description: "read")
         var result: (StickerPackRead?, Int32?)?
-        let request = (account.postbox.transaction(prepare) |> mapToSignal {
-            combineLatest(engine.stickers.localStickerPackSlice(reference: .animatedEmoji, keys: wanted), engine.stickers.localStickerPackHash(reference: .animatedEmoji))
-        } |> deliverOnMainQueue).start(next: { value in
+        let request = (engine.messages.debugApplySampleUpdates(prepare) |> map { _ in () } |> then(.single(())) |> mapToSignal { combineLatest(engine.stickers.localStickerPackSlice(reference: .animatedEmoji, keys: wanted), engine.stickers.localStickerPackHash(reference: .animatedEmoji)) } |> deliverOnMainQueue).start(next: { value in
             result = value
             done.fulfill()
         })
@@ -31,10 +28,10 @@ final class StickerPackReaderTests: XCTestCase {
 
     private func item(_ id: Int64, _ emoji: String) -> StickerPackItem {
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 0, size: nil, fileReference: nil, fileName: nil)
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource,
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource,
                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                      mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
-        return StickerPackItem(index: ItemCollectionItemIndex(index: Int32(id), id: id), file: file, indexKeys: [MemoryBuffer(data: Data(emoji.utf8))])
+        return StickerPackItem(index: EngineItemCollectionItemIndex(index: Int32(id), id: id), file: file, indexKeys: [EngineMemoryBuffer(data: Data(emoji.utf8))])
     }
 
     private func info(_ hash: Int32) -> StickerPackCollectionInfo {
@@ -42,13 +39,13 @@ final class StickerPackReaderTests: XCTestCase {
                                          thumbnailFileId: nil, immediateThumbnailData: nil, hash: hash, count: 2)
     }
 
-    private func install(_ items: [StickerPackItem], hash: Int32, in transaction: Transaction) {
+    private func install(_ items: [StickerPackItem], hash: Int32, in transaction: EngineTestTransaction) {
         transaction.replaceItemCollections(namespace: pack.namespace, itemCollections: [(pack, info(hash), items)])
     }
 
-    private func cache(_ items: [StickerPackItem], info: StickerPackCollectionInfo?, hash: Int32, in transaction: Transaction) {
-        guard let entry = CodableEntry(CachedStickerPack(info: info, items: items, hash: hash)) else { return XCTFail("not encoded") }
-        transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedStickerPacks, key: CachedStickerPack.cacheKey(pack)), entry: entry)
+    private func cache(_ items: [StickerPackItem], info: StickerPackCollectionInfo?, hash: Int32, in transaction: EngineTestTransaction) {
+        guard let entry = EngineCodableEntry(CachedStickerPack(info: info, items: items, hash: hash)) else { return XCTFail("not encoded") }
+        transaction.putItemCacheEntry(id: EngineItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedStickerPacks, key: CachedStickerPack.cacheKey(pack)), entry: entry)
     }
 
     func testAnInstalledPackGivesAllKeysAndOnlyTheWantedItems() throws {
@@ -82,7 +79,7 @@ final class StickerPackReaderTests: XCTestCase {
     func testEmojiPayloadDataReadsStoredResourceThroughEngineResources() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
-        addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        addTeardownBlock { OfflineAccount.removeAccountDirectory(root) }
         let file = item(42, "🎲").file._parse()
         let bytes = Data("dice-payload".utf8)
         let cache = DicePayloadCache()

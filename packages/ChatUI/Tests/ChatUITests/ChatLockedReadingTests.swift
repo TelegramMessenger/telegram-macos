@@ -1,21 +1,20 @@
-import Postbox
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import ChatUI
 
-private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
+private let anna = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
 
 extension ChatHistoryMediaModeTests {
-    private func openUnread(_ lock: AppLockState) throws -> (chat: OpenChat, last: MessageId) {
+    private func openUnread(_ lock: AppLockState) throws -> (chat: OpenChat, last: EngineMessage.Id) {
         let chat = try makeChat()
         chat.seed([anna], (1 ... 3).map { id in
-            StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [.Incoming],
+            EngineTestStoreMessage(id: EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [.Incoming],
                          tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: anna.id, text: "message \(id)", attributes: [], media: [])
         }, unread: 1)
         chat.context.lockState = lock
         chat.open(anna)
-        return (chat, MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 3))
+        return (chat, EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 3))
     }
 
     func testAnOpenChatIsReadOnlyAfterTheScreenIsUnlocked() throws {

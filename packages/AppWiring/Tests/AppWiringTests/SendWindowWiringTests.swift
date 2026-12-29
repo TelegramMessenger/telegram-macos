@@ -9,7 +9,6 @@ import LoomCore
 import InputDataUI
 import LoomNavigation
 import LoomUI
-import Postbox
 import PreviewSenderUI
 import SwiftSignalKit
 import TelegramContext
@@ -101,13 +100,13 @@ final class SendWindowWiringTests: WiringTestCase {
         let context = try start(), box = context.account.postbox.mediaBox, film = Data((0 ..< 5_000).map { UInt8(truncatingIfNeeded: $0) })
         let note = try folder().appendingPathComponent("note.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000003.png"), files = FileManager.default
         try Data([1]).write(to: note)
-        box.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
+        box.encryptionKeyProvider = { EngineMediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
         for isProtected in [true, false] {
             try Data([2]).write(to: pasted)
             box.encryptWrites = isProtected
             let id = Int64.random(in: 1 ... .max), gif = makeGif(id), resource = gif.resource
             box.storeResourceData(resource.id, data: film, synchronous: true)
-            XCTAssertEqual(MediaBoxContent.isProtected(path: try XCTUnwrap(box.completedResourcePath(resource))), isProtected)
+            XCTAssertEqual(EngineMediaBoxContent.isProtected(path: try XCTUnwrap(box.completedResourcePath(resource))), isProtected)
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
             let modal = try open(chat, ["appFile": gif])
             let view = try XCTUnwrap(modal.screen.loomView)

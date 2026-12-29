@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 import LoomUI
 
 extension TextSystem.AttributedParagraphShape {
@@ -29,11 +28,6 @@ extension LoomCaptionSurface {
                   let rect = layout?.embeddedRect(for: mark.range), rect.width > 10 else { return nil }
             return (mark.range, id, rect)
         }
-        guard let layout, !emojis.isEmpty else { return (layout, headers) }
-        let marked = LoomHostTextLayout(lines: layout.lines, origins: layout.origins, size: layout.size, lineHeight: layout.lineHeight,
-                                        string: content.shaped.string, paletteIdentity: 0, supported: true, links: layout.links,
-                                        fills: layout.fills, spoilers: spoilers, emojis: emojis,
-                                        decoration: layout.decoration, spoilerMaskBounds: spoilerBounds)
-        return (marked, headers)
+        return (layout?.withEmojis(emojis), headers)
     }
 }

@@ -59,7 +59,7 @@ extension FramePreviews where Stream == IsolatedMediaPreviewStream {
                 }
                 let reference = fileReference.resourceReference(fileReference.media.resource)
                 if let size = fileReference.media.size ?? reference.resource.size, size > 0 {
-                    let input = IsolatedMediaResourceInput(postbox: engine.account.postbox, reference: reference, size: size, location: fileReference.userLocation, contentType: fileReference.userContentType, fetchAutomatically: true)
+                    let input = IsolatedMediaResourceInput(engine: engine, reference: reference, size: size, location: fileReference.userLocation, contentType: fileReference.userContentType, fetchAutomatically: true)
                     MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: false, hardware: false, completion: opened)
                     return ActionDisposable { input.cancel() }
                 }
