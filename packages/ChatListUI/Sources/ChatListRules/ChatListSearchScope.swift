@@ -160,4 +160,6 @@ package enum SearchControllerTarget {
     }
 }
 
-package func canPageSearch(hasCursor: Bool, completed: Bool) -> Bool { hasCursor && !completed }
+package func canPageSearch(hasCursor: Bool, completed: Bool) -> Bool {
+    hasCursor && !completed
+}

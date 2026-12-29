@@ -69,9 +69,6 @@ struct SearchMessagesCache: Equatable {
 }
 
 final class ChatListSearchSession<Context: AccountContextProtocol> {
-    typealias Target = SearchControllerTarget
-    typealias MessaagesSourceValue = SearchControllerMessaagesSourceValue
-
     private weak var screen: LoomScreenController?
     private var window: PlatformWindow? { screen?.window }
 
@@ -80,7 +77,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     }
 
     private let context: Context
-    private let target: Target
+    private let target: SearchControllerTarget
     private let options: AppSearchOptions
     private let communityId: EnginePeer.Id?
     typealias Open = (UIChatListEntryId?, EngineMessage.Id?, Bool, @escaping () -> Void) -> Void
@@ -95,7 +92,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     private let searchMenu = MetaDisposable()
 
     private var query: String?
-    private var messagesSource: MessaagesSourceValue = .allChats
+    private var messagesSource: SearchControllerMessaagesSourceValue = .allChats
     private var approvedGlobalPostQuery: ApprovedGlobalPostQueryState?
     private var selectedForumIcon: Int64?
     private var globalStorySearchContext: SearchStoryListContext?
@@ -130,7 +127,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         screen.analyticsScreen = searchTags?.text != nil ? AnalyticsScreen.searchHashtag : AnalyticsScreen.search
     }
 
-    init(context: Context, open: @escaping Open, options: AppSearchOptions, target: Target, communityId: EnginePeer.Id? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) {
+    init(context: Context, open: @escaping Open, options: AppSearchOptions, target: SearchControllerTarget, communityId: EnginePeer.Id? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) {
         self.context = context
         self.open = open
         self.options = options
@@ -196,14 +193,12 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     }
 
     func request(with query: String?) {
-        let prev = self.query
         if query == self.query { return }
         highlightEnabled = true
-        marked = false
-        self.query = query
-        if !(prev == nil && query == "") {
+        if self.query != nil || query != "" {
             scrollupOnNextTransition = true
         }
+        self.query = query
         updateGlobalStorySearch()
         reviseLoomInput()
     }
@@ -289,7 +284,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         isLoading.set(.single(output.loading))
         let previousPage = currentMessagesSearchState
         currentMessagesSearchState = output.messageResult.flatMap { result in output.messageState.map { (result, $0) } }
-        let canPage = canPageSearch(hasCursor: output.messageState != nil, completed: output.messageResult?.completed != false)
+        let canPage = canPageSearch(hasCursor: output.messageState != nil, completed: output.messageResult?.completed ?? true)
         loomSearch.onNearEnd = canPage ? { [weak self] in self?.pageLoomSearch() } : nil
         loomSearch.apply(evaluated, location: location, scrollToTop: scrollupOnNextTransition, keepSelection: searchTags?.listType != nil)
         if !loomSearch.isAllLoading {
@@ -426,7 +421,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             if key == "separator.15000", let cached = payload.cachedHashtag {
                 context.bindings.globalSearch(query ?? "", nil, hasResultsForScope ? cached : nil)
             } else if key == "separator.20000" {
-                AppActions.perform(.chatShowHashtagSearchMessages, context, (cleanQuery, searchTags?.myMessages == true, hasResultsForScope ? currentMessagesSearchState : nil))
+                AppActions.perform(.chatShowHashtagSearchMessages, context, (cleanHashtag(query ?? ""), searchTags?.myMessages == true, hasResultsForScope ? currentMessagesSearchState : nil))
             } else if key == "separator.0", payload.page == .recent {
                 let context = self.context
                 LoomAppUI.ask(L.search.confirmClearHistory, destructive: true, for: context.window) { answer in
@@ -437,10 +432,9 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                 }
             }
         case "messageSource":
-            guard let source = SearchControllerMessaagesSourceValue(id: detail) else { return }
-            let changed = messagesSource != source
+            guard let source = SearchControllerMessaagesSourceValue(id: detail), messagesSource != source else { return }
             messagesSource = source
-            if changed { reviseLoomInput() }
+            reviseLoomInput()
         case "control":
             if isRecent, let rawId = row.peerId {
                 _ = context.engine.peers.removeRecentlySearchedPeer(peerId: EnginePeer.Id(rawId)).start()
@@ -504,10 +498,6 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         default:
             break
         }
-    }
-
-    private var cleanQuery: String {
-        (query ?? "").replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
     }
 
     private func approveLoomSearch(query: String, postState: TelegramGlobalPostSearchState?, valid: @escaping () -> Bool) {
@@ -635,7 +625,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         let close = forceClose || (messageId == nil && !isGlobal && searchTags?.listType == nil)
 
         if let message, let tags = searchTags, tags.publicPosts || tags.myMessages {
-            if AppActions.perform(.chatFocusHashtagSearchMessage, context, (cleanQuery, tags.myMessages, .message(message))) == true {
+            if AppActions.perform(.chatFocusHashtagSearchMessage, context, (cleanHashtag(query ?? ""), tags.myMessages, .message(message))) == true {
                 return
             }
         }
