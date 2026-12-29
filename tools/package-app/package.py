@@ -567,6 +567,8 @@ def data_files(tree, pattern):
     for source in sources:
         if not source.exists():
             sys.exit(f"{pattern} in package.json points to a missing resource: {source}")
+        if source.parent.suffix == ".lproj" and source.name == "Localizable.strings" and not source.is_file():
+            sys.exit(f"{pattern} in package.json needs a regular localization file: {source}")
     return sources
 
 

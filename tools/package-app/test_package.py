@@ -790,6 +790,17 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    def test_localization_directory_is_rejected_before_collection(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            localization = root / "en.lproj/Localizable.strings"
+            localization.mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, "needs a regular localization file"):
+                package.data_files(root, "*.lproj/Localizable.strings")
+            resources = root / "zoneinfo"
+            resources.mkdir()
+            self.assertEqual(package.data_files(root, "zoneinfo"), [resources])
+
     def test_english_fallback_is_ready_for_binary_lookup(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
