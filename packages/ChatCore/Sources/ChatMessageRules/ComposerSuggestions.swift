@@ -1,4 +1,4 @@
-import TelegramCore; import TelegramRust
+import PlatformServices; import TelegramCore; import TelegramRust
 
 package enum ComposerSuggestions {
     package static func hashtags(_ recent: [String], query: String) -> [String] {
@@ -16,7 +16,7 @@ package enum ComposerSuggestions {
     }
 
     package static func ordered(_ members: [EngineRawPeer], latestAuthors: [EnginePeer.Id], first: EnginePeer.Id?, title: (EngineRawPeer) -> String) -> [EngineRawPeer] {
-        guard !members.isEmpty else { return members }; let recent = Set(latestAuthors), titles = members.map { recent.contains($0.id) ? "" : title($0) }
+        guard !members.isEmpty else { return members }; let recent = Set(latestAuthors), titles = members.map { recent.contains($0.id) ? "" : title($0).lowercased() }
         if titles.allSatisfy({ $0.utf8.allSatisfy { $0 < 128 } }) {
             var input = [UInt8](), result = [Int64](repeating: 0, count: members.count)
             func put(_ value: Int64) { for shift in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: value >> shift)) } }
@@ -26,7 +26,7 @@ package enum ComposerSuggestions {
             if status == TELEGRAM_RUST_DONE, result.allSatisfy({ members.indices.contains(Int($0)) }) { return result.map { members[Int($0)] } }
         }
         let places = Dictionary(latestAuthors.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { place, _ in place })
-        var indices = members.indices.sorted { let a = places[members[$0].id] ?? Int.max, b = places[members[$1].id] ?? Int.max; return a == b ? a == Int.max && titles[$0] < titles[$1] : a < b }
+        var indices = members.indices.sorted { let a = places[members[$0].id] ?? Int.max, b = places[members[$1].id] ?? Int.max; return a == b ? a == Int.max && SystemLanguage.compare(titles[$0], titles[$1]) == .orderedAscending : a < b }
         if let first, let index = indices.firstIndex(where: { members[$0].id == first }) { indices.insert(indices.remove(at: index), at: 0) }
         return indices.map { members[$0] }
     }
