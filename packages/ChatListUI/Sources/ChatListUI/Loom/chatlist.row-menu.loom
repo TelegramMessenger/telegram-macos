@@ -105,10 +105,11 @@ func archiveExpanded(m) = !m.root && !m.minimised && !m.saved && m.hideStatus !=
 func chatFirstGroup(m) {
     let expanded = archiveExpanded(m)
     return filter([
-        !m.ad && m.root ? pinItem(m.pinned) : nil,
+        !m.ad && m.root && (!m.direct || m.pinned) ? pinItem(m.pinned) : nil,
         m.peer && !m.resolvedSelf && !m.ad && !m.saved ? muteItem(m) : nil,
         m.peer && !m.secret && m.markAsUnread ? entry(l10n("ChatList.Context.MaskAsUnread"), "menu_unread", ["unread"]) : nil,
         m.peer && !m.secret && !m.markAsUnread && m.unread ? entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"]) : nil,
+        m.direct ? readItem([...m, "readable": true]) : nil,
         m.peer && m.ad ? entry(l10n("ChatList.Context.HidePromo"), "menu_archive", ["hidePromo"]) : nil,
         expanded == nil ? nil : (expanded ? entry(l10n("ChatList.RevealAction.Expand"), "menu_expand", ["archiveExpand"])
             : entry(l10n("ChatList.RevealAction.Collapse"), "menu_collapse", ["archiveExpand"])),
@@ -171,7 +172,7 @@ func searchPeerMenu(m) {
     return m.openInWindow ? [entry(l10n("Account.OpenInWindow"), "menu_open_with", ["openInWindow"]), ["separator": true]] + items : items
 }
 
-func savedPeerMenu(m) = groups([m.profile ? [profileItem(m)] : [], [pinItem(m.pinned)]])
+func savedPeerMenu(m) = groups([m.profile ? [profileItem(m)] : [], !m.direct || m.pinned ? [pinItem(m.pinned)] : []])
 
 func adMenu(m) = groups([
     [entry(l10n("ChatMessage.Sponsored.About"), "menu_show_info", ["adAbout"]),
