@@ -53,7 +53,7 @@ func monthEnabledFlags(year, monthNumber, daysCount, today, opts, lim) = map(ran
 func monthTodayNumber(year, monthNumber, daysCount, today) = first(filter(range(1, daysCount + 1), day => dates.isToday(year, monthNumber, day, today)))
 func resolveYearChange(year, targetMonth, dayNumber, targetDays, today, opts, lim) = dates.yearSelection(dates.yearRequest(year, targetMonth, today, opts), dayNumber, targetDays, today, lim)
 func monthGrid(year, monthNumber) = dates.grid(year, monthNumber, now, appLocale.language)
-func keyForward(name, rightToLeft) = dates.keyStepsForward(name, rightToLeft)
+func keyForward(name, rightToLeft) = dates.keyStepsForward(name, rightToLeft && chatDateCalendar != 1)
 func pickerMonthTitle(grid, year) = dates.monthTitle(grid, year)
 func pickerWeekdays(symbols) = dates.weekdays(symbols)
 func pickerYears(today, opts) = dates.years(today, opts)

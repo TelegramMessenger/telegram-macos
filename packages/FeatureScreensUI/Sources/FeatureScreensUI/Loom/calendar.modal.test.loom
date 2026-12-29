@@ -251,3 +251,9 @@ test "the left and right keys turn the calendar page" {
     handle("key", args: ["right"])
     expect(displayYear == 2026 && displayMonth == 2)
 }
+
+test "a right-to-left interface turns the two keys around only where the arrows on screen point sideways" {
+    expect(keyForward("left", true) && !keyForward("right", true))
+    set(showHeader: false)
+    expect(!keyForward("left", true) && keyForward("right", true))
+}
