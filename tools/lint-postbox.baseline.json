@@ -28,7 +28,7 @@
  "packages/HTMLBubbles": 3,
  "packages/HiddenChats": 2,
  "packages/ImageCanvasUI": 1,
- "packages/InAppSettings": 8,
+ "packages/InAppSettings": 7,
  "packages/InAppSettings:tests": 5,
  "packages/InlineStickerLayer": 12,
  "packages/InlineStickerLayer:tests": 3,
