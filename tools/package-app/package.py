@@ -538,7 +538,11 @@ def named_files(tree, pattern):
 
 def licence_text(tree, source):
     pattern, _, marker = source.partition("#")
-    data = named_files(tree, pattern)[0].read_bytes()
+    path = named_files(tree, pattern)[0]
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        sys.exit(f"cannot read licence {path}: {error.strerror}")
     if not marker:
         return data
     place = data.find(marker.encode())
