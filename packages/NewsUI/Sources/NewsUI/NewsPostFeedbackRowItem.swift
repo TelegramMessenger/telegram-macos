@@ -77,7 +77,7 @@ final class NewsPostFeedbackRowItem: NewsRow {
             "key": .int(key),
             "kind": .string("feedback"),
             "phase": .string(isDone ? "done" : "asking"),
-            "channelTitle": .string(post.peer.displayTitle),
+            "channelTitle": .string(post.channelTitle),
             "avatar": .string(avatar),
             "doneChoice": phase.choice.map { .string($0.rawValue) } ?? .null,
             "fading": .bool(fading),

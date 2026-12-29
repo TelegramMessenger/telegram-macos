@@ -1,7 +1,6 @@
 import Foundation
 import InputDataUI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -60,7 +59,7 @@ enum NewsPostStars {
 
 private func sendNewsStarsReaction(context: any AccountContextProtocol, messageId: EngineMessage.Id, sent: @escaping () -> Void) {
     let stars: (EngineMessage?) -> Int32 = { message in
-        message?._asMessage().effectiveReactions(isTags: false)?.first(where: { $0.value == .stars })?.count ?? 0
+        message?.effectiveReactions(isTags: false)?.first(where: { $0.value == .stars })?.count ?? 0
     }
     let item = TelegramEngine.EngineData.Item.Messages.Message(id: messageId)
     _ = (context.engine.data.get(item) |> deliverOnMainQueue).startStandalone(next: { message in
@@ -83,7 +82,7 @@ struct NewsPostReactionsLayout: Equatable {
     let chips: [NewsPostReactionChip]
     let height: CGFloat
 
-    init?(message: Message, width: CGFloat) {
+    init?(message: EngineMessage, width: CGFloat) {
         guard let reactions = message.effectiveReactions(isTags: false), !reactions.isEmpty else { return nil }
         let ordered = reactions.enumerated().sorted { lhs, rhs in
             let lhsStars = lhs.element.value == .stars
@@ -101,7 +100,7 @@ struct NewsPostReactionsLayout: Equatable {
         height = NewsRowMeasurement.wrappedHeight(kind: "reactions", widths: chips.map(\.width), width: width)
     }
 
-    static func updated(_ message: Message, toggling reaction: MessageReaction.Reaction, limit: Int) -> [UpdateMessageReaction] {
+    static func updated(_ message: EngineMessage, toggling reaction: MessageReaction.Reaction, limit: Int) -> [UpdateMessageReaction] {
         let selected = (message.effectiveReactions(isTags: false) ?? [])
             .filter { $0.isSelected && $0.value != .stars }
             .sorted { ($0.chosenOrder ?? 0) < ($1.chosenOrder ?? 0) }
@@ -164,7 +163,7 @@ final class NewsReactionAccessCache {
     private var queuedCustom = Set<Int64>()
     private var fetchedIcons = Set<EngineMedia.Id>()
 
-    func iconFile(_ reaction: MessageReaction.Reaction, message: Message, engine: TelegramEngine) -> TelegramMediaFile? {
+    func iconFile(_ reaction: MessageReaction.Reaction, message: EngineMessage, engine: TelegramEngine) -> TelegramMediaFile? {
         let file: TelegramMediaFile?
         switch reaction {
         case .builtin:
@@ -216,7 +215,7 @@ final class NewsReactionAccessCache {
         disposables.add(fetchedMediaResource(mediaBox: engine.account.postbox.mediaBox, userLocation: .other, userContentType: .sticker, reference: reference).startStrict())
     }
 
-    func contextReactions(message: Message, peerId: EnginePeer.Id) -> [ContextReaction] {
+    func contextReactions(message: EngineMessage, peerId: EnginePeer.Id) -> [ContextReaction] {
         guard let available, let allowed = allowed[peerId] else { return [] }
         let selected = Set((message.effectiveReactions(isTags: false) ?? []).filter(\.isSelected).map(\.value))
         let enabled = available.reactions.filter(\.isEnabled)
