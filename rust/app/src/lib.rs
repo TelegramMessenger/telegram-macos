@@ -301,6 +301,7 @@ loom_bridge::border! {
     fill telegram_plain_picture_needed = plain_pictures::needed;
     fill telegram_plain_picture_decode = plain_pictures::decode;
     fill telegram_images_icns_representation = images::icns_representation;
+    fill telegram_images_icns_pixels = images::icns_pixels;
     fill telegram_images_pdf_image_header = images::pdf_image_header;
     fill telegram_images_pdf_hides_filter = images::pdf_hides_filter;
     fill telegram_images_heif_has_header = images::heif_has_header;

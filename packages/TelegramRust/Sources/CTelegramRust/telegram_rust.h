@@ -109,6 +109,7 @@ TELEGRAM_RUST_FILL(telegram_sound_speed_render);
 TELEGRAM_RUST_ANSWER(telegram_images_file_header);
 TELEGRAM_RUST_ANSWER(telegram_images_icns_elements);
 TELEGRAM_RUST_FILL(telegram_images_icns_representation);
+TELEGRAM_RUST_FILL(telegram_images_icns_pixels);
 TELEGRAM_RUST_FILL(telegram_images_pdf_image_header);
 TELEGRAM_RUST_ANSWER(telegram_images_pdf_stream_scan);
 TELEGRAM_RUST_FILL(telegram_images_pdf_hides_filter);
