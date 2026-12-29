@@ -63,7 +63,7 @@ func validAmount(value) = details != nil && value > 0 && (currency == "TON"
     : value >= minStars() && value <= maxStars())
 
 func buttonFor(value) = [
-    "title": value > 0 ? l10n("StarGift.Offer.SubmitOffer", currencyAmountLabel(currency, value)) : l10n("StarGift.Offer.EnterOffer"),
+    "title": value > 0 ? l10n("Edit.PostSuggestion.Action.Offer", currencyAmountLabel(currency, value)) : l10n("StarGift.Offer.EnterOffer"),
     "enabled": value > 0,
     "loading": sending
 ]
@@ -154,7 +154,7 @@ on primary() {
             let message = l10n("StarGift.Offer.ConfirmInfo", offer, details.peerTitle, giftLabel())
             let rows = [["label": l10n("StarGift.Offer.OfferLabel"), "value": currencyAmountValue(currency, value), "currency": currency]]
                 + (fee == nil ? [] : [["label": l10n("StarGift.Offer.MessageFee"), "value": format.number(fee.value), "currency": "XTR"]])
-                + [["label": l10n("StarGift.Offer.ConfirmationDuration"), "value": timerLabel(duration)]]
+                + [["label": l10n("GroupPermission.Duration"), "value": timerLabel(duration)]]
             pending = ["currency": currency, "amount": value, "duration": duration, "fee": fee]
             ui.confirmTable("offerConfirmed", l10n("StarGift.Offer.ConfirmTitle"), message, l10n("StarGift.Offer.PayButton", offer), l10n("Modal.Cancel"), rows)
         }

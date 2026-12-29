@@ -197,7 +197,7 @@ if measureButtons {
                         }.onTap { emit("select", option) }
                     }
                     if kind != "socks5" {
-                        Label(text: kind == "mtp" ? l10n("ProxySettings.SponsorWarning") : l10n("ProxySettings.Web.SponsorWarning"), role: .secondary)
+                        Label(text: kind == "mtp" ? l10n("Proxy.ForceEnable.MTPDesc") : l10n("ProxySettings.Web.SponsorWarning"), role: .secondary)
                             .padding(leading: 22, top: 7, trailing: 22).fillWidth()
                     }
                     Label(text: kind == "web" ? l10n("ProxySettings.Web.Server") : l10n("ProxySettings.SocketAddress"), role: .leadBold)

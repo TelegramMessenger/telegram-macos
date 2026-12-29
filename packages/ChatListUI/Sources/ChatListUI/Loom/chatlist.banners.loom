@@ -67,7 +67,7 @@ func auctionNotice(active, now, width) {
     let icons = map(gifts, a => ["text": "🤡", "emoji": a.sticker, "size": 13, "weight": "regular"])
     let headline = bannerLine(icons + [["text": "  " + title, "size": 14, "weight": "medium"]], width - 40, 0)
     let info = bannerLine([["text": status, "size": 13, "color": outbid == 0 ? "grayText" : "red"]], width - 40, 0)
-    let button = bannerLine([["text": l10n("ChatList.AuctionInfo.View"), "size": 13, "weight": "medium", "color": "accentText"]], width, 1)
+    let button = bannerLine([["text": l10n("Chat.Service.Gift.View"), "size": 13, "weight": "medium", "color": "accentText"]], width, 1)
     return ["kind": "notice", "title": headline.spans, "info": info.spans, "titleHeight": headline.height,
             "label": title, "auctionStatusValue": status, "auctionButton": button, "height": headline.height + info.height + 14]
 }

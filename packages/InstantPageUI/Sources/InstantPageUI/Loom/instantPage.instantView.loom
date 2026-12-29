@@ -39,7 +39,7 @@ func gutter() = floor((width - contentWidth()) / 2)
 func findHasMatches() = findQuery != "" && found.status == "complete" && found.count > 0
 func findSummary() = findQuery == "" || found.status == "idle" || found.status == "searching" ? ""
     : found.status == "incomplete" ? l10n("PageFind.Unavailable")
-    : found.count == 0 ? l10n("PageFind.NoResults")
+    : found.count == 0 ? l10n("News.SearchController.NoResults")
     : l10n("Chat.SearchCount", (findIndex ?? 0) + 1, found.count)
 func findMoved(index, backwards, total) = total == 0 ? nil : ((index ?? (backwards ? 0 : -1)) + (backwards ? -1 : 1) + total) % total
 func pageX(side) = side == 2 ? contentWidth() : (side == 1 ? -round(contentWidth() / 3) : 0)

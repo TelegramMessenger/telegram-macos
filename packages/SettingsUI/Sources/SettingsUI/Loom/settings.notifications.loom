@@ -43,7 +43,7 @@ func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigur
 
 component CategoryTitle(title, exceptions) {
     if exceptions > 0 {
-        let summary = l10n(exceptions == 1 ? "NotificationSettings.OneException" : "NotificationSettings.Exceptions_other", exceptions)
+        let summary = l10nPlural("StorageUsage.KeepMedia.Exceptions", exceptions)
         VStack(spacing: 3, alignment: .leading) {
             Label(title, role: .row).padding(bottom: 1)
             Label(summary, role: .secondary).padding(bottom: 1)
@@ -60,7 +60,7 @@ func categoryDetail(id, count, value) {
     if id == "reactions" && categoryOn(id) { return l10n("PrivacySettings.Messages") }
     if id == "stories" && prefs.storiesMute == "default" { return value }
     if count == 0 { return l10n("NotificationSettings.ClickToChange") }
-    return l10n("NotificationSettings.CategorySummary", value, l10n(count == 1 ? "NotificationSettings.OneException" : "NotificationSettings.Exceptions_other", count))
+    return l10n("NotificationSettings.CategorySummary", value, l10nPlural("StorageUsage.KeepMedia.Exceptions", count))
 }
 
 on categoryToggle(id) {

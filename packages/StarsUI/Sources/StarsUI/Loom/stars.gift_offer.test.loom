@@ -162,3 +162,8 @@ test "the offer asks only for changes to its opening amount, currency or duratio
     handle("durationPicked", args: [172800])
     expect(!hasDraft())
 }
+
+test "The button names the offer in the words the language already has" {
+    scenario("german")
+    expect(buttonFor(250).title == currencyAmountLabel(currency, 250) + " anbieten")
+}

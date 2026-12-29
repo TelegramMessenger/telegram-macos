@@ -182,7 +182,7 @@ on dragControls(dx, dy, ended) {
 }
 
 on undoVideoCaptions() { ui.publish(["undoCaptions"]) }
-on caption_noSpeech() { ui.toast(l10n("Story.Editor.Captions.NoSpeech")) }
+on caption_noSpeech() { ui.toast(l10n("Chat.Voice.Transribe.Error")) }
 on caption_unsupported() { ui.toast(l10n("Story.Editor.Captions.UnsupportedLanguage")) }
 on caption_failed() { ui.toast(l10n("UnknownError")) }
 
