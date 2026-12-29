@@ -47,7 +47,9 @@ enum PDFFilters {
         case "FlateDecode", "Fl": return inflate(bytes, limit).flatMap { predict($0, values, budget, limit, integer: integer) }
         case "LZWDecode", "LZW": return predict(LZWReader.expand(bytes, in: 0 ..< bytes.count, size: limit, growsEarly: integer(values["EarlyChange"]) != 0) { !budget.spend(1 << 16) }, values, budget, limit, integer: integer)
         case "ASCII85Decode", "A85": return ascii85(bytes, limit)
-        case "ASCIIHexDecode", "AHx": return hex(bytes)
+        case "ASCIIHexDecode", "AHx":
+            var lexer = PDFLexer(bytes)
+            return lexer.readHex()
         case "RunLengthDecode", "RL": return budget.spend(bytes.count, 64) ? runs(bytes, limit) : nil
         case "Crypt": return bytes
         default: return nil
@@ -59,22 +61,6 @@ enum PDFFilters {
         if let output = BoundedInflate.decompress(bytes, in: 0 ..< bytes.count, format: .zlib, maximumOutputSize: limit, allowsTrailingBytes: true, keepsPartialOutput: true), !output.isEmpty { return output }
         let start = bytes[0] & 15 == 8 ? 2 : 0
         return BoundedInflate.decompress(bytes, in: start ..< bytes.count, format: .raw, maximumOutputSize: limit, allowsTrailingBytes: true, keepsPartialOutput: true)
-    }
-
-    private static func hex(_ bytes: [UInt8]) -> [UInt8] {
-        var output: [UInt8] = [], high: UInt8?
-        for byte in bytes {
-            if byte == 0x3E { break }
-            guard let digit = PDFLexer.hex(byte) else { continue }
-            if let first = high {
-                output.append(first << 4 | digit)
-                high = nil
-            } else {
-                high = digit
-            }
-        }
-        if let high { output.append(high << 4) }
-        return output
     }
 
     private static func ascii85(_ bytes: [UInt8], _ limit: Int) -> [UInt8]? {
