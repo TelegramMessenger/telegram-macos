@@ -1,0 +1,9 @@
+test "a typed tag name counts as unsaved until it is put back" {
+    scenario("label")
+    handle("appear")
+    expect(!hasDraft())
+    type("label", "s")
+    expect(label == "Travels" && hasDraft())
+    set(label: "Travel")
+    expect(!hasDraft())
+}

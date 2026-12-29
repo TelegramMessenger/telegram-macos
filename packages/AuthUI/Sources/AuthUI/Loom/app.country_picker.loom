@@ -18,6 +18,10 @@ state selected = []
 state limit = 10
 state query = ""
 state mark = nil
+state opened = nil
+state unsaved = false from ui.unsaved(picksChanged())
+
+func picksChanged() = opened != nil && (count(selected) != count(opened) || any(selected, country => !contains(opened, country.id)))
 
 func found() {
     let typed = names.typed(query)
@@ -29,6 +33,7 @@ on change(slot) {
 }
 
 on open(id) {
+    if opened == nil { opened = map(selected, "id") }
     if !isEmpty(filterEq(selected, "id", id)) {
         selected = filter(selected, country => country.id != id)
     } else if count(selected) < limit {
@@ -60,7 +65,7 @@ on key(name, modifiers, repeated) {
     }
 }
 
-on primary() { ui.done(selected) }
+on primary() { opened = nil; ui.done(selected) }
 
 Screen {
     let shown = found()
