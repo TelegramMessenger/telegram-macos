@@ -78,7 +78,7 @@ FillScreen(bottom: 0) {
                     Label(text: l10n("GroupCall.InviteLink.Title"), role: .heading).textAlign(.center).padding(h: infoInset).fillWidth()
                     Label(text: l10n(shareMode ? "GroupCall.InviteLink.Share" : "GroupCall.InviteLink.Basic")).markdown("medium").textAlign(.center).padding(h: infoInset, top: 10, bottom: 20).fillWidth()
                 }.fillWidth().pixelCenter("round")
-                ModalChromeButton(image: "icon.joinGroupCallClose")
+                SheetIconButton(image: "icon.glassClose", hardImage: true, appearance: "chrome")
                     .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
                     .onTap { ui.done() }.id("close").margin(top: 10, leading: 10)
             }.fillWidth()
