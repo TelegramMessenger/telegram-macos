@@ -18,20 +18,17 @@ public extension ProxyServerSettings {
             return "tg://proxy?server=\(host)&port=\(port)&secret=" + secret.map { String(format: "%02x", $0) }.joined()
         case let .socks5(username, password):
             return "tg://socks?server=\(host)&port=\(port)" + (username.map { "&user=" + proxyLinkValue($0) } ?? "") + (password.map { "&pass=" + proxyLinkValue($0) } ?? "")
-        case .web:
-            return webProxySettingsLink(self) ?? ""
+        case .web: return webProxySettingsLink(self) ?? ""
         }
     }
 
     var isEmpty: Bool {
         guard !host.isEmpty, port > 0 else { return true }
         switch connection {
-        case let .mtp(secret):
-            return secret.isEmpty
+        case let .mtp(secret): return secret.isEmpty
         case let .web(secret, path):
             return parseWebProxySecret(webProxySecretString(secret)) == nil || canonicalWebProxyAddress(path.isEmpty ? host : "\(host)/\(path)") == nil
-        case .socks5:
-            return false
+        case .socks5: return false
         }
     }
 }
@@ -60,14 +57,12 @@ extension ProxyServerSettings {
         }
     }
 
-    public var loomKind: String { type.rawValue }
-    public var loomId: String { "\(loomKind):\(host):\(port):\(typed.link)" }
-
-    private var type: ProxyType {
+    public var loomId: String { "\(loomKind):\(host):\(port):\(link)" }
+    public var loomKind: String {
         switch connection {
-        case .socks5: return .socks5
-        case .mtp: return .mtp
-        case .web: return .web
+        case .socks5: return ProxyType.socks5.rawValue
+        case .mtp: return ProxyType.mtp.rawValue
+        case .web: return ProxyType.web.rawValue
         }
     }
 }
