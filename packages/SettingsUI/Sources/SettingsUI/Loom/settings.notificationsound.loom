@@ -17,10 +17,16 @@ state categoryTone = false
 
 func selectedTone() = categoryTone && sounds.defaultCloud != nil && sounds.tone == sounds.defaultCloud ? "default" : tones.selectedId(sounds.tone, sounds.toneLegacy)
 func missingTone(id) = tones.missingCloud(id, sounds.cloud, id == pendingUpload)
+func tonesFull() = sounds.ready && sounds.cloud != nil && sounds.maxSavedCount != nil && count(sounds.cloud) >= sounds.maxSavedCount
+func tonesFooter() = tonesFull()
+    ? l10n("Premium.Limit.Reached") + " · \(count(sounds.cloud)) / \(sounds.maxSavedCount)"
+    : l10n("NotificationSound.Tones.Info")
 
 on open(id) {
     if id == "upload" {
-        if busy == "" {
+        if busy == "" && tonesFull() {
+            ui.toast(l10n("Premium.Limit.Reached"))
+        } else if busy == "" {
             busy = "upload"
             try {
                 let tone = await notifications.uploadTone()
@@ -57,14 +63,14 @@ on remove(id) {
 }
 
 SettingsPage(ready: sounds.ready, sections: [
-    ["id": "cloud", "header": upper(l10n("NotificationSound.Tones.Title")), "footer": l10n("NotificationSound.Tones.Info")],
+    ["id": "cloud", "header": upper(l10n("NotificationSound.Tones.Title")), "footer": tonesFooter(), "footerId": tonesFull() ? "capacity" : nil],
     ["id": "bundled"]
 ]) {
     slot section(s) {
         let selected = selectedTone()
         if s.id == "cloud" {
             let cloud = tones.cloudRows(sounds.cloud)
-            tones.ToneCard(rows: cloud, selected: selected, busy: busy, showUpload: sounds.cloud == nil || count(cloud) < sounds.maxSavedCount)
+            tones.ToneCard(rows: cloud, selected: selected, busy: busy, showUpload: !tonesFull())
         } else {
             tones.ToneCard(rows: tones.builtinRows(tones.alertTones + tones.classicTones, l10n("PeerInfo.NotificationsDefault")), selected: missingTone(selected) ? "default" : selected)
         }

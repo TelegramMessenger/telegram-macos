@@ -1,4 +1,4 @@
-import InlineStickerLayer; import Foundation
+import InlineText; import Foundation
 import ChatCore; import ChatHistoryModel; import ChatModeTypes
 import LoomUI
 import TelegramCore; import TelegramTheme

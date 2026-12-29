@@ -332,7 +332,7 @@ final class AccountMediaTests: XCTestCase {
         let context = showAccount(), folder = try filledFolder("tg_temp_archive_24", copies: 400, of: Self.noise())
         let archive = LocalFileArchiveMediaResource(randomId: 24, path: folder.path, isStagingDirectory: true), zip = Self.file("Large.zip", archive, "application/zip")
         func marks() -> Int {
-            PlatformFiles.queuedMarks().filter { $0.mark.lastPathComponent.hasPrefix("tg_temp_archive_24.") }.count
+            (PlatformFiles.entries(Self.folder) ?? []).filter { $0.hasPrefix("tg_temp_archive_24.") }.count
         }
         let sent = [Self.friend, Self.account.peerId].compactMap { Self.outcome(Sender.enqueue(media: [zip], caption: ChatTextInputState(inputText: "Large.zip"), context: context, peerId: $0, replyId: nil, threadId: nil)).value?.first ?? nil }
         XCTAssertEqual([sent.count, marks()], [2, 2])

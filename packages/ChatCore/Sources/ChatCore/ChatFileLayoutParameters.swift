@@ -1,6 +1,6 @@
 import TelegramCore
 import InAppSettings
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
 import TelegramTheme
 import TelegramUtils

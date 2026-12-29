@@ -8,7 +8,7 @@ import ChatModeTypes
 import ColorPalette
 import TelegramTheme
 import TelegramContext
-import InlineStickerLayer
+import InlineText
 
 public protocol InteractionContentClipping: AnyObject {
     func contentInteractionClip(for stableId: AnyHashable) -> InteractionContentAnchor.Region?

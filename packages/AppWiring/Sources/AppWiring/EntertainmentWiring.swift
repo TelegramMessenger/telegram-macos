@@ -1,5 +1,6 @@
 import AppAnalytics
 import ChatCore
+import ChatModeTypes
 import EntertainmentUI
 import FeatureNavigation
 import Foundation
@@ -10,6 +11,7 @@ import TelegramEngineBackend
 import TelegramTheme
 
 public func installEntertainment() {
+    ReactionHooks.collections = { $0.loomReadReactionCollections($1, count: $2) }
     EntertainmentHooks.packItems = { $0.loomReadStickerPackItems($1) }
     EntertainmentHooks.emojiPackContents = { $0.loomReadEmojiPackContents($1, minimum: $2) }
     EntertainmentHooks.installedEmoji = { $0.loomReadInstalledEmoji(matching: $1) }

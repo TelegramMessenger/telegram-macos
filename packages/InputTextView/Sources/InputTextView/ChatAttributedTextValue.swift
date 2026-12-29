@@ -1,5 +1,5 @@
 import Foundation
-import InlineStickerLayer
+import InlineText
 import InputView
 import MessageSelection
 import LoomCore; import LoomUI; import PlatformServices; import FoundationUtils

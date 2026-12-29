@@ -10,7 +10,6 @@ import InputView
 import InstantPageRendering
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext
@@ -80,7 +79,7 @@ struct ChatLoomQuoteLayout {
         }
     }
 
-    static func lookup(_ item: ChatHistoryMessageRow, messageId: MessageId?) -> Self? {
+    static func lookup(_ item: ChatHistoryMessageRow, messageId: EngineMessage.Id?) -> Self? {
         if let media = item as? ChatCompactMediaItem { return media.captionQuoteLayout(for: messageId) }
         if let grouped = item as? ChatCompactGroupedAudioItem { return grouped.captionQuoteLayout(for: messageId) }
         guard messageId == nil || item.message?.id == messageId else { return nil }
@@ -113,5 +112,5 @@ protocol ChatDrawnAudioRow: ChatHistoryMessageRow {
 
 protocol ChatDrawnMediaGroup: ChatHistoryMessageRow {
     var visualCells: [ChatLoomVisualBubble.SourceCell] { get }
-    func message(at point: CGPoint) -> Message?
+    func message(at point: CGPoint) -> EngineRawMessage?
 }

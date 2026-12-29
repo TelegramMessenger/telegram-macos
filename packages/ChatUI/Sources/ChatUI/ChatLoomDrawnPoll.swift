@@ -3,7 +3,7 @@ import ChatCore
 import TelegramMedia
 import ColorPalette
 import FoundationUtils
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import Foundation; import InputTextView
 import LoomCore

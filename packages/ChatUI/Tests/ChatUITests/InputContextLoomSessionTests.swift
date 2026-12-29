@@ -4,7 +4,6 @@ import XCTest
 import TelegramMedia
 import LoomCompiler
 @testable import ChatInputPanel
-@testable import InlineStickerLayer
 import LoomUI
 import TelegramCore
 import LoomSignalBridge; import Colors; import FoundationUtils; import TelegramTheme

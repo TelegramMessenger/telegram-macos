@@ -92,6 +92,26 @@ test "nothing to buy asks nothing" {
     expect(buying == "")
 }
 
+test "a payment form that does not load is reported by Buy and by Done, a cancelled one is not" {
+    scenario("formFails")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(buying == "")
+    handle("done")
+    advance(25)
+    expectCall("selectColor.prepareBuy", count: 2)
+    expectCall("ui.toast", count: 2)
+    expect(buying == "" && !saving && bar.enabled && !bar.loading)
+    tap("buy_button")
+    advance(25)
+    expectCall("selectColor.prepareBuy", count: 3)
+    expectCall("ui.toast", count: 2)
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
 test "the header's currency switch rewrites the open alert and points at TON when Stars is picked" {
     set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], buyCurrency: "stars")
     handle("purchaseHeader", args: ["buy", ["stars"]])

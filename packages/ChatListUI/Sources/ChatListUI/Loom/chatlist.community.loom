@@ -9,6 +9,7 @@ meta host = "ChatListUI.CommunityDialogs"
 requires account
 
 import searchField from "telegram:searchfield"
+import app
 import chats
 import savedMessages
 import navigate
@@ -39,6 +40,7 @@ state page = 0
 state matches = ["peers": [], "messages": [], "loading": false, "completed": nil] from chats.searchCommunity(searching, query, externalPeer, tagged, page, filter, messageSource)
 state target = ""
 state unlinking = ""
+state appLocale = nil from app.locale()
 
 func searchSources() = [
     ["id": "all", "key": "Search.Filter.AllChats"],
@@ -428,15 +430,15 @@ VStack(spacing: 0) {
                         let inviteOnly = ordered(sections.inviteOnly ?? [])
                         if isAdmin() && pendingRequests() > 0 { PendingRow() }
                         if count(here) > 0 {
-                            SectionTitle(variant: .band, title: l10n("CommunityList.SectionJoined"))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionJoined"), appLocale.language))
                             for chat in here key chat.id { PreviewChat(chat: chat) }
                         }
                         if count(readable) > 0 {
-                            SectionTitle(variant: .band, title: l10n("CommunityList.SectionVisible"))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionVisible"), appLocale.language))
                             for chat in readable key chat.id { PreviewChat(chat: chat) }
                         }
                         if count(inviteOnly) > 0 {
-                            SectionTitle(variant: .band, title: l10n("CommunityList.SectionRequestable"))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionRequestable"), appLocale.language))
                             for chat in inviteOnly key chat.id { RequestableChat(chat: chat) }
                         }
                     }

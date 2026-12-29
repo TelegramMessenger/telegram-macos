@@ -43,19 +43,21 @@ final class DateSelectorUtilTests: XCTestCase {
         }
     }
 
+    private func expectedDay(_ date: Date) -> String {
+        let day = DateFormatter()
+        day.locale = SystemLanguage.formats(for: appCurrentLanguage.languageCode)
+        day.setLocalizedDateFormatFromTemplate("yMMMd")
+        return day.string(from: date)
+    }
+
     func testRelativeDayStartsAtLocalMidnight() {
         let previous = NSTimeZone.default
         defer { NSTimeZone.default = previous }
         for identifier in ["UTC", "Asia/Dubai", "America/Los_Angeles", "Pacific/Kiritimati"] {
             NSTimeZone.default = TimeZone(identifier: identifier)!
-            let calendar = Calendar(identifier: .gregorian)
-            let start = calendar.startOfDay(for: Date())
-            let end = calendar.date(byAdding: .day, value: 1, to: start)!
-            let day = DateFormatter()
-            day.locale = Locale(identifier: appCurrentLanguage.languageCode)
-            day.dateFormat = "MMM d, yyyy"
-            for date in [start.addingTimeInterval(-1), start, end.addingTimeInterval(-1), end] {
-                let expected = date >= start && date < end ? "Today" : day.string(from: date)
+            let day = Calendar(identifier: .gregorian).dateInterval(of: .day, for: Date())!
+            for date in [day.start.addingTimeInterval(-1), day.start, day.end.addingTimeInterval(-1), day.end] {
+                let expected = date >= day.start && date < day.end ? "Today" : expectedDay(date)
                 XCTAssertEqual(DateSelectorUtil.formatDay(date), expected, identifier)
             }
         }
@@ -67,7 +69,7 @@ final class DateSelectorUtilTests: XCTestCase {
     }
 
     #if os(Linux) || os(Windows)
-    func testDistancesAndBirthdaysFollowTheAppLanguage() {
+    func testDistancesBirthdaysAndDaysFollowTheAppLanguage() {
         defer { install("en"); SystemLanguage.refresh() }
         let birthday = TelegramBirthday(day: 5, month: 1, year: nil)
         install("en")
@@ -80,20 +82,21 @@ final class DateSelectorUtilTests: XCTestCase {
         install("ru")
         XCTAssertEqual([1609, 3215, 8047].map(stringForDistance), ["1 миля", "2 мили", "5 миль"])
         XCTAssertTrue(birthday.formatted.contains("янв"))
+        for (region, code, text) in [("en-US", "en", "May 3, 2021"), ("en-GB", "en", "3 May 2021"), ("de-DE", "de", "3. Mai 2021"), ("en-US", "ru", "3 мая 2021\u{A0}г."), ("ja-JP", "ja", "2021年5月3日")] {
+            SystemLanguage.refresh(SystemLanguage(preferred: [region]))
+            install(code)
+            XCTAssertEqual(DateSelectorUtil.formatDay(DateComponents(calendar: Calendar(identifier: .gregorian), year: 2021, month: 5, day: 3).date!), text)
+        }
     }
     #endif
 
     func testDayAndRelativeDayFollowTheCurrentLanguage() {
         defer { install("en") }
         let past = Date(timeIntervalSince1970: 1_600_000_000)
-        let today = Date()
         for (code, name) in [("en", "Today"), ("fr", "Aujourd’hui"), ("de", "Heute"), ("ru", "Сегодня"), ("ar", "اليوم"), ("ja", "今日"), ("en", "Today")] {
             install(code)
-            let day = DateFormatter()
-            day.locale = Locale(identifier: code)
-            day.dateFormat = "MMM d, yyyy"
-            XCTAssertEqual(DateSelectorUtil.formatDay(past), day.string(from: past))
-            XCTAssertEqual(DateSelectorUtil.formatDay(today).lowercased(), name.lowercased())
+            XCTAssertEqual(DateSelectorUtil.formatDay(past), expectedDay(past), code)
+            XCTAssertEqual(DateSelectorUtil.formatDay(Date()).lowercased(), name.lowercased())
         }
     }
 }

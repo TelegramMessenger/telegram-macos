@@ -882,7 +882,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     func playSound(_ path: String) {
         if let context = self.currentApplicationContext?.context {
-            SoundEffectPlay.play(postbox: context.account.postbox, path: path, volume: 0.7)
+            SoundEffectPlay.play(engine: context.engine, path: path, volume: 0.7)
         }
     }
 

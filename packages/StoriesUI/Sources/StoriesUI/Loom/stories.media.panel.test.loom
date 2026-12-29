@@ -1,3 +1,13 @@
+test "pin counts only stories newly added to the top" {
+    set(data: [...data, "pinnedIds": [1], "pinLimit": 3], panel: [...panel, "selection": [1, 2]])
+    handle("pinSelection")
+    expect(pinCount == 1)
+    expectCall("stories.mediaSetPinned", args: ["pinned", [1, 2], [1, 2]], count: 1)
+    set(panel: [...panel, "selection": [1]])
+    handle("pinSelection")
+    expectCall("stories.mediaSetPinned", count: 1)
+}
+
 test "Busy archive button ignores a duplicate tap" {
     scenario("pending")
     tap("archive")

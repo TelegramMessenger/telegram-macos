@@ -1,11 +1,11 @@
 import PlatformServices
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import ColorPalette
 import Foundation; import InputTextView
-import Postbox
 import TelegramContext
 import Colors
+import TelegramCore
 
 enum ChatLoomDrawnContact {
     static let avatarFrame = CGRect(x: 10, y: 8, width: 40, height: 40)
@@ -15,8 +15,8 @@ enum ChatLoomDrawnContact {
     private static let actionLayouts = MemoryCache<String, TelegramTextLayout>(maximumCount: 64)
 
     struct Card {
-        let peer: Peer
-        let message: Message
+        let peer: EngineRawPeer
+        let message: EngineRawMessage
         let color: PeerNameColors.Colors
         let name: ChatDrawnSelectableText
         let phone: ChatDrawnSelectableText?

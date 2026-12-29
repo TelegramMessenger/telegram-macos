@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Strings
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import InputTextView
 import InputView

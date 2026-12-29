@@ -543,6 +543,65 @@ final class Host {
             return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
 
         report = self.page_report("a", start, "--click", "--fail-on-crash-or-hang", status=1)
+        self.assertEqual(report, "Page\tControl\tAnswer\na (day)\tSave\tchanged\na (night)\tSave\tcrashes\n")
+
+    def test_repeated_click_paths_keep_failures_across_workers(self):
+        for failed_attempt in (1, 2):
+            for end in ("crashes", "hangs"):
+                with self.subTest(failed_attempt=failed_attempt, end=end):
+                    counts = {"day": 0, "night": 0}
+                    lock = threading.Lock()
+
+                    def start(program, batch):
+                        lines = ["page-opens a"]
+                        if not batch[0]["click"]:
+                            lines.append('page-shown {"controls":["Save","Save"]}')
+                        else:
+                            with lock:
+                                counts[program.theme] += 1
+                                attempt = counts[program.theme]
+                            if program.theme == "night" and attempt == failed_attempt:
+                                pipe = Pipe(*lines, ends=end == "crashes")
+                                with patch.object(pipe, "get", side_effect=lambda timeout: queue.Queue.get(pipe, block=False)):
+                                    return program.follow(None, pipe, batch)
+                            lines.append('page-shown {"answer":"changed"}')
+                        return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
+
+                    report = self.page_report("a", start, "--jobs", "2", "--click", "--fail-on-crash-or-hang", status=1)
+                    self.assertEqual(counts, {"day": 2, "night": 2})
+                    self.assertEqual(report, f"Page\tControl\tAnswer\na (day)\tSave\tchanged\na (night)\tSave\t{end}\n")
+
+    def test_repeated_click_after_crash_still_discovers_menu_controls(self):
+        def start(program, batch):
+            lines = ["page-opens a"]
+            path = batch[0]["click"]
+            if not path:
+                lines.append('page-shown {"controls":["Save","Save"]}')
+            elif path == ["Save"]:
+                if len(batch) == 2 and program.theme == "night":
+                    return program.follow(None, Pipe(*lines), batch)
+                lines.append('page-shown {"answer":"changed","controls":["Confirm"]}')
+            else:
+                self.assertEqual(path, ["Save","Confirm"])
+                lines.append('page-shown {"answer":"changed"}')
+            return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
+
+        report = self.page_report("a", start, "--click", "--fail-on-crash-or-hang", status=1)
+        self.assertIn("a (night)\tSave\tcrashes\n", report)
+        self.assertIn("a\tSave > Confirm\tchanged\n", report)
+
+    def test_repeated_literal_crash_answer_does_not_replace_a_real_result(self):
+        def start(program, batch):
+            lines = ["page-opens a"]
+            if not batch[0]["click"]:
+                lines.append('page-shown {"controls":["Save","Save"]}')
+            elif len(batch) == 2:
+                lines.append('page-shown {"answer":"crashes"}')
+            else:
+                lines.append('page-shown {"answer":"changed"}')
+            return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
+
+        report = self.page_report("a", start, "--click", "--fail-on-crash-or-hang")
         self.assertEqual(report, "Page\tControl\tAnswer\na\tSave\tchanged\n")
 
     def test_refusals_and_text_do_not_count_as_crashes_or_hangs(self):
@@ -909,6 +968,13 @@ final class Host {
                                 "state": {**control["state"], "text": "Good morning", "toLang": "es"}})
         self.assertNotIn("text", control["state"])
         self.assertNotIn("toLang", control["state"])
+
+    def test_chat_switcher_gets_the_sample_chat_ids_as_strings(self):
+        header = {"id": "chat.switcher", "requires": ["account", "ids"]}
+        source = "state ids = []"
+        state = pages.request(header, source)["state"]
+        self.assertEqual(state.get("ids"), [str(pages.USER), str(pages.GROUP), str(pages.CHANNEL)])
+        self.assertNotIn("ids", pages.request({"id": "chat.screen"}, source)["state"])
 
     def test_poll_results_uses_the_voted_poll_in_message_lab(self):
         poll = pages.request({"id": "poll.results", "requires": ["account"]}, 'state peerId = ""\nstate messageId = 0')

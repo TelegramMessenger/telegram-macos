@@ -9,8 +9,6 @@ import AppAnalytics
 
 extension ChatController {
     func installAttachmentsActions() {
-        let context = self.context
-        let chatInteraction = self.chatInteraction
         chatInteraction.attachFiles = { [weak self] in self?.openAttachmentFiles($0) }
 
         chatInteraction.attachPicture = { [weak self] in
@@ -18,13 +16,7 @@ extension ChatController {
             guard let `self` = self else {return}
             if let window = self.window {
                 let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .imagePicker, mode: .media, source: self.analyticsScreen)
-                guard self.chatInteraction.presentation.canAttach(.photos) else {
-                    journey?.fail(.permission)
-                    if let text = self.chatInteraction.presentation.attachRestrictionText(.photos) {
-                        LoomAppUI.toast(text, for: window)
-                    }
-                    return
-                }
+                guard self.chatInteraction.checkAttachmentPermission(.photos, in: window, journey: journey) else { return }
                 let selectionAction = self.chatInteraction.captureDeferredSendAction()
                 FeatureFilePanelsHooks.pickImage(for: window, analyticsContext: analyticsContext, completion: { [weak self] picture in
                     guard let self else {
@@ -44,22 +36,6 @@ extension ChatController {
                 })
             }
         }
-
-        chatInteraction.attachLocation = { [weak self] morphRegion in
-            guard let `self` = self else {return}
-            self.chatInteraction.showLocationPicker(morphRegion: morphRegion)
-        }
-
-        chatInteraction.attachAudio = { [weak self] morphRegion in
-            guard let `self` = self else { return }
-            guard self.chatInteraction.presentation.canAttach(.music) else {
-                if let text = self.chatInteraction.presentation.attachRestrictionText(.music) {
-                    LoomAppUI.toast(text, for: context.window)
-                }
-                return
-            }
-            LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": self.chatInteraction]), for: context.window, morphRegion: morphRegion)
-        }
     }
 
     private func openAttachmentFiles(_ picker: ChatAttachmentPicker) {
@@ -78,13 +54,7 @@ extension ChatController {
             return
         }
         guard chatInteraction.peer != nil else { return }
-        guard chatInteraction.presentation.canAttach(picker) else {
-            journey?.fail(.permission)
-            if let text = chatInteraction.presentation.attachRestrictionText(picker) {
-                LoomAppUI.toast(text, for: window)
-            }
-            return
-        }
+        guard chatInteraction.checkAttachmentPermission(picker, in: window, journey: journey) else { return }
 
         FeatureFilePanelsHooks.filePanel(with: exts, allowMultiple: true, canChooseDirectories: true, for: window, analyticsContext: analyticsContext, cancelled: {
             guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }

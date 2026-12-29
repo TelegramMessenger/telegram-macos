@@ -77,10 +77,10 @@ final class PeerMediaListPresentation {
         }
     }
 
-    init(context: any AccountContextProtocol, tags: EngineMessage.Tags) {
+    init(context: any AccountContextProtocol, tags: EngineMessage.Tags, images: LoomMediaImages) {
         self.context = context
         self.tags = tags
-        images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        self.images = images
     }
 
     var analytics: AnalyticsScreen {
@@ -92,7 +92,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(messages: [EngineRawMessage], status: (String) -> EngineMediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(messages: [EngineRawMessage], resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, loading: Bool, query: String) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -107,7 +107,8 @@ final class PeerMediaListPresentation {
 
         let rows: [Value] = messages.map { message in
             let id = LoomMediaImages.key(message.id)
-            let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: status(id), complete: complete(id), hasVideo: hasVideo(id),
+            let state = resource(id)
+            let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: state?.status, complete: state?.complete == true, hasVideo: state?.videoPath != nil,
                                          selected: interface.presentation.isSelectedMessageId(message.id),
                                          revision: chrome.revision, rowsRevision: rowsRevision)
             if let cached = rowCache[id], cached.signature == signature {
@@ -123,10 +124,9 @@ final class PeerMediaListPresentation {
         }
 
         var fields = chrome.baseRecord
-        fields["ready"] = .bool(ready)
+        fields["ready"] = .bool(true)
         fields["loading"] = .bool(loading)
-        fields["mode"] = .string(provider)
-        fields["search"] = .list([.string(search.request), .bool(search.state == .Focus), .bool(search.responder)])
+        fields["query"] = .string(query)
         fields["timeDifference"] = .double(context.timeDifference)
         fields["rows"] = .list(rows)
         fields["selecting"] = .bool(interface.presentation.isSelecting)
@@ -178,14 +178,11 @@ final class PeerMediaListPresentation {
         if kind == .link {
             return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
         }
-        var author = ""
-        if kind == .voice {
-            author = message.chatPeer(context.peerId)?.displayTitle ?? ""
-            if let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
-                author = channel.displayTitle
-            }
+        let author = kind == .voice ? message.chatPeer(context.peerId)?.displayTitle : nil
+        if kind == .voice, let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
+            fields["broadcastTitle"] = .string(channel.displayTitle)
         }
-        fields.merge(kind.fields(file, attributes: message.attributes, author: author)) { _, value in value }
+        fields.merge(kind.fields(file, attributes: message.attributes, author: author ?? "")) { _, value in value }
         guard let file else { return fields }
         switch kind {
         case .file:
@@ -329,7 +326,6 @@ struct PeerMediaListChromeCache {
         }
         let searching = theme.icons[.emptySearch]
         let colors = theme.colors
-        let voiceInk = profile?.backgroundColor ?? colors.fileActivityForeground
 
         var artworkKeys: [String] = []
         artworkKeys.reserveCapacity(4)
@@ -349,8 +345,8 @@ struct PeerMediaListChromeCache {
         var baseRecord: [String: Value] = [
             "tinted": .bool(profile != nil),
             "captionHeight": .double(Double(LoomCoreTextBackend.LabelLayout(.init("A", font: theme.fonts.normal(12.5))).size.height)),
-            "voiceBackground": hex(profile?.accentColor ?? colors.fileActivityBackground),
-            "voiceInk": hex(voiceInk),
+            "voiceBackground": hex(colors.fileActivityBackground),
+            "voiceInk": hex(colors.fileActivityForeground),
             "instantBackground": hex(.blackTransparent),
             "hairline": .double(Double(CGFloat.borderSize)),
             "kind": .string(kind),

@@ -301,7 +301,7 @@ on open(id) {
     } else if id == "faq" {
         if opening == "" {
             opening = id
-            try { await settingsRoot.openHelp("faq", false) } catch err { }
+            try { await settingsRoot.openHelp("faq", false) } catch err { showOpenError(err) }
             opening = ""
         }
     } else if id == "ask" {
@@ -372,11 +372,14 @@ on key(name, modifiers, repeated) {
         emit("searchOpen", ids[max(0, i)])
     }
 }
+func showOpenError(err) {
+    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+}
 on searchOpen(id) {
     if opening == "" {
         opening = id
         var next = nil
-        try { next = await account.openSetting(id, searchTarget(id)) } catch err { }
+        try { next = await account.openSetting(id, searchTarget(id)) } catch err { showOpenError(err) }
         opening = ""
         if next == "ask" { emit("ask", id, true) }
     }
@@ -386,7 +389,7 @@ on ask(anchor, fromSearch) {
         let choice = await ui.choose(l10n("Account.Confirm.AskQuestion"), l10n("Account.Confirm.GoToFaq"))
         if choice != nil && opening == "" {
             opening = anchor
-            try { await settingsRoot.openHelp(choice == 1 ? "faq" : "support", fromSearch) } catch err { }
+            try { await settingsRoot.openHelp(choice == 1 ? "faq" : "support", fromSearch) } catch err { showOpenError(err) }
             opening = ""
         }
     }

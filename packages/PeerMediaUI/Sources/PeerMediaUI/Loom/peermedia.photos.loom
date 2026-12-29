@@ -368,7 +368,7 @@ ZStack {
                 for row in monthRows(gridRows(), months) key row.id {
                     if row.timestamp != nil {
                         MediaMonthHeader(text: months ? monthTitle(row.timestamp, floor(app.now())) : formatDate(row.timestamp, "yMMMM", appLocale.language), ink: mediaSection(data),
-                                         fill: "clear", tinted: data.section != nil, grid: true).margin(bottom: months ? 2 : 0).id(row.id)
+                                         fill: "clear", tinted: data.section != nil, grid: true, language: appLocale.language ?? "").margin(bottom: months ? 2 : 0).id(row.id)
                     } else {
                         HStack(spacing: 0) {
                             if row.gap > 0 { Spacer().frame(width: row.gap * grid.step) }
