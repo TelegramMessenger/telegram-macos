@@ -43,30 +43,15 @@ enum WallpaperUploadRendering {
     static func cropWallpaperIfNeeded(_ wallpaper: Wallpaper, account: Account, rect: NSRect) -> Signal<Wallpaper, NoError> {
         Signal { subscriber in
             let resources = TelegramEngine(account: account).resources
-            let image: (String) -> LoomPixelImage? = { EngineMediaBoxContent.read(path: $0).flatMap { isolatedCGImage(data: $0, displayColorSpace: .displayP3) } }
-            func save(_ image: LoomPixelImage, size: CGSize) -> Disposable {
-                putToTemp(image: image, compress: false).start(next: { path in
-                    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
-                    let images = storeWallpaper(account, data, size: size, thumbnail: prepareWallpaperThumbnail(image, size: image.backingSize))
-                    if case let .file(slug, file, settings, _, _) = wallpaper, let resource = images.last?.resource {
-                        var attributes = file.attributes
-                        if let i = attributes.firstIndex(where: { if case .ImageSize = $0 { true } else { false } }) {
-                            attributes[i] = .ImageSize(size: PixelDimensions(size))
-                        }
-                        let updated = file.withUpdatedPreviewRepresentations(images).withUpdatedResource(resource).withUpdatedAttributes(attributes)
-                        subscriber.putNext(.file(slug: slug, file: updated, settings: settings, isPattern: false, gift: nil))
-                    } else { subscriber.putNext(.image(images, settings: wallpaper.settings)) }
-                }, completed: subscriber.putCompletion)
-            }
-            let source: LoomPixelImage?, dimensions: CGSize, size: CGSize
+            let path: String?, dimensions: CGSize, size: CGSize
             switch wallpaper {
             case let .image(images, _):
                 guard let largest = largestImageRepresentation(images) else { return EmptyDisposable }
-                source = image(resources.resourceStoragePath(resource: EngineMediaResource(largest.resource)))
+                path = resources.resourceStoragePath(resource: EngineMediaResource(largest.resource))
                 dimensions = largest.dimensions.size
                 size = rect.size.fitted(NSMakeSize(customWallpaperMaxPixelSide, customWallpaperMaxPixelSide))
             case let .file(_, file, _, false, _):
-                source = resources.completedResourceStoragePath(id: EngineMediaResource.Id(file.resource.id)).flatMap(image)
+                path = resources.completedResourceStoragePath(id: EngineMediaResource.Id(file.resource.id))
                 dimensions = file.dimensions?.size ?? WallpaperDimensions
                 size = WallpaperDimensions.aspectFitted(dimensions)
             default:
@@ -74,14 +59,27 @@ enum WallpaperUploadRendering {
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            guard let source, let cropped = cropWallpaperImage(source, dimensions: dimensions, rect: rect, outputSize: size) else {
+            guard let path, let data = EngineMediaBoxContent.read(path: path),
+                  let source = isolatedCGImage(data: data, displayColorSpace: .displayP3),
+                  let cropped = cropWallpaperImage(source, dimensions: dimensions, rect: rect, outputSize: size) else {
                 if case .file = wallpaper {
                     subscriber.putNext(wallpaper)
                     subscriber.putCompletion()
                 }
                 return EmptyDisposable
             }
-            return save(cropped, size: size)
+            return putToTemp(image: cropped, compress: false).start(next: { path in
+                guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
+                let images = storeWallpaper(account, data, size: size, thumbnail: prepareWallpaperThumbnail(cropped, size: cropped.backingSize))
+                if case let .file(slug, file, settings, _, _) = wallpaper, let resource = images.last?.resource {
+                    var attributes = file.attributes
+                    if let i = attributes.firstIndex(where: { if case .ImageSize = $0 { true } else { false } }) {
+                        attributes[i] = .ImageSize(size: PixelDimensions(size))
+                    }
+                    let updated = file.withUpdatedPreviewRepresentations(images).withUpdatedResource(resource).withUpdatedAttributes(attributes)
+                    subscriber.putNext(.file(slug: slug, file: updated, settings: settings, isPattern: false, gift: nil))
+                } else { subscriber.putNext(.image(images, settings: wallpaper.settings)) }
+            }, completed: subscriber.putCompletion)
         } |> runOn(resourcesQueue)
     }
 

@@ -169,7 +169,9 @@ final class AppNotificationsTests: XCTestCase {
         mediaBox.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
         mediaBox.encryptWrites = true
         mediaBox.storeResourceData(MediaResourceId("protected"), data: Data([4, 5, 6]), synchronous: true)
-        let stored = try XCTUnwrap(mediaBox.completedResourceStoragePath(id: MediaResourceId("protected"))), copies = root.appendingPathComponent("copies"), copy = copies.path + "/notification-sounds/" + (stored as NSString).lastPathComponent
+        let stored = try XCTUnwrap(mediaBox.completedResourceStoragePath(id: MediaResourceId("protected")))
+        let copies = root.appendingPathComponent("copies")
+        let copy = copies.path + "/notification-sounds/" + (stored as NSString).lastPathComponent
         XCTAssertEqual([notificationToneFilePath(stored, container: nil), notificationToneFilePath(stored, container: copies), notificationToneFilePath(stored, container: copies), notificationToneFilePath(root.path + "/absent", container: copies)], [nil, copy, copy, root.path + "/absent"])
         XCTAssertEqual([FileManager.default.contents(atPath: copy), MediaBoxContent.read(path: stored), FileManager.default.contents(atPath: stored)].map { $0 == Data([4, 5, 6]) }, [true, true, false])
     }
