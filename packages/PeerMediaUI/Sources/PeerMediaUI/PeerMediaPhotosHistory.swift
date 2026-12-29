@@ -83,15 +83,6 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
         let images: [String]
     }
 
-    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: EngineRawMessage]) -> [String: Bool] {
-        var ids: [String: Bool] = [:]
-        for id in selection {
-            let key = LoomMediaImages.key(id)
-            if indexed[key] != nil { ids[key] = true }
-        }
-        return ids
-    }
-
     private let location = ValuePromise<ChatHistoryLocation>(ignoreRepeated: false)
     private var locationValue: ChatHistoryLocation?
     private var pendingLocation: ChatHistoryLocation?
