@@ -36,7 +36,7 @@ let package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
-            .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "AccountTestSupport", package: "TelegramContext"),
         ])
     ]
