@@ -2,7 +2,6 @@ import InstantPageDocument
 import InstantPageRendering
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageUI
@@ -27,7 +26,7 @@ final class InstantPageBlockQuoteTests: XCTestCase {
                 ], caption: .empty, collapsed: nil)
             ], caption: .empty, collapsed: nil)
         ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil)))
         let doc = source.document(theme: instantPageThemeForType(.light, settings: .defaultSettings), ring: .black)
         let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
         let view = try LoomView(document: Document(data: Data(contentsOf: url), limits: .bundled), initialState: ["doc": .record(LoomRecord(doc))], frame: NSRect(x: 0, y: 0, width: 600, height: 800), trust: .app)

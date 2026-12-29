@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageDocument
@@ -24,7 +23,7 @@ final class InstantPageEmbedLockdownTests: XCTestCase {
     func testABlockedEmbedIsLeftOutOfThePage() {
         func source() -> InstantPageSource {
             let block = InstantPageBlock.webEmbed(url: "https://example.com", html: nil, dimensions: nil, caption: InstantPageCaption(text: .empty, credit: .empty), stretchToWidth: false, allowScrolling: true, coverId: nil)
-            return InstantPageSource(page: InstantPage(blocks: [block], media: [:], isComplete: true, rtl: false, url: "", views: nil), webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+            return InstantPageSource(page: InstantPage(blocks: [block], media: [:], isComplete: true, rtl: false, url: "", views: nil), webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil)))
         }
         LockdownMode.setRule(.never, for: .webEmbeds)
         let blocked = source()
