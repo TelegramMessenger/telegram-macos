@@ -1,13 +1,26 @@
 import Foundation
 import PlatformServices
+#if os(Linux)
+import Glibc
+#endif
 
 public final class LinuxProcessUsage: PlatformProcessUsage {
-    private static let ticksPerSecond = 100.0
+    private static let defaultTicksPerSecond: Double = {
+        #if os(Linux)
+        let value = sysconf(Int32(_SC_CLK_TCK))
+        return value > 0 ? Double(value) : 100.0
+        #else
+        return 100.0
+        #endif
+    }()
 
     private let readFile: (String) -> Data?
+    private let ticksPerSecond: Double
 
-    public init(readFile: @escaping (String) -> Data? = { try? Data(contentsOf: URL(fileURLWithPath: $0)) }) {
+    public init(readFile: @escaping (String) -> Data? = { try? Data(contentsOf: URL(fileURLWithPath: $0)) }, ticksPerSecond: Double? = nil) {
         self.readFile = readFile
+        let value = ticksPerSecond ?? Self.defaultTicksPerSecond
+        self.ticksPerSecond = value.isFinite && value > 0 ? value : Self.defaultTicksPerSecond
     }
 
     public var cpuSeconds: Double? {
