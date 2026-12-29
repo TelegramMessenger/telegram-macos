@@ -159,12 +159,8 @@ private final class RemoteAnimationsUploadJob {
             return .staleManifest
         }
 
-        let channel: TelegramChannel
-        switch self.resolveChannel() {
-        case let .success(value):
-            channel = value
-        case let .failure(code):
-            return code
+        guard let channel = self.resolveChannel() else {
+            return .notAdmin
         }
         let channelId = channel.id.id._internalGetInt64Value()
         if manifest.channelId != 0 && manifest.channelId != channelId {
@@ -328,12 +324,7 @@ private final class RemoteAnimationsUploadJob {
         return bytes
     }
 
-    private enum ChannelResult {
-        case success(TelegramChannel)
-        case failure(UploadExit)
-    }
-
-    private func resolveChannel() -> ChannelResult {
+    private func resolveChannel() -> TelegramChannel? {
         let resolved = self.wait(self.engine.peers.resolvePeerByName(name: self.username, referrer: nil, ageLimit: 0)
         |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
             if case let .result(peer) = result {
@@ -343,13 +334,13 @@ private final class RemoteAnimationsUploadJob {
         }, timeout: 60)
         guard let peer = resolved.flatMap({ $0 }), case let .channel(channel) = peer, case .broadcast = channel.info else {
             self.write("@\(self.username) is not a channel this account can see")
-            return .failure(.notAdmin)
+            return nil
         }
         guard channel.flags.contains(.isCreator) || (channel.adminRights?.rights.contains(.canPostMessages) ?? false) else {
             self.write("this account cannot post in @\(self.username)")
-            return .failure(.notAdmin)
+            return nil
         }
-        return .success(channel)
+        return channel
     }
 
     private func messages(peerId: EnginePeer.Id, from: Int32) -> [EngineRawMessage]? {
@@ -428,12 +419,8 @@ private final class RemoteAnimationsUploadJob {
             self.write("cannot read \(manifestPath)")
             return .staleManifest
         }
-        let channel: TelegramChannel
-        switch self.resolveChannel() {
-        case let .success(value):
-            channel = value
-        case let .failure(code):
-            return code
+        guard let channel = self.resolveChannel() else {
+            return .notAdmin
         }
         let channelId = channel.id.id._internalGetInt64Value()
         guard manifest.channelId == channelId else {
@@ -542,12 +529,8 @@ private final class RemoteAnimationsUploadJob {
 
     func inspect() -> Int32 {
         self.write("inspecting @\(self.username) without posting, output \(self.output)")
-        let channel: TelegramChannel
-        switch self.resolveChannel() {
-        case let .success(value):
-            channel = value
-        case let .failure(code):
-            return code.rawValue
+        guard let channel = self.resolveChannel() else {
+            return UploadExit.notAdmin.rawValue
         }
         var hashes: [String: String] = [:]
         let manifest = (try? Data(contentsOf: self.manifestURL)).flatMap { try? JSONDecoder().decode(RemoteAnimationManifest.self, from: $0) }

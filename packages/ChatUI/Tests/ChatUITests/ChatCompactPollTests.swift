@@ -335,12 +335,8 @@ extension ChatHistoryMediaModeTests {
             }
 
             let rows = try (1 ... 6).map { try pollRow(poll: deadline, id: Int32($0), in: context).item }
-            let frame = CGRect(x: 0, y: 0, width: 460, height: 160)
-            let window = UITestBootstrap.window(size: frame.size, deferred: false)
+            let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 160), rows: rows.reversed())
             defer { window.close() }
-            let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-            window.mount(list.view)
-            list.set(newestFirst: rows.reversed(), animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
             let farthest = try XCTUnwrap(rows.first)
             let key = list.key(for: farthest)
             XCTAssertNil(list.drawnRows.token(for: key))

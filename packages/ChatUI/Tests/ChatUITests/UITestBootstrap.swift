@@ -29,6 +29,17 @@ import InAppSettings
 
 enum UITestBootstrap {
     static func window(size: CGSize = .zero, deferred: Bool = true) -> TestWindow { .make(size, deferred: deferred) }
+    static func historyList(_ context: MediaModeTestContext, size: CGSize, rows: [HostedRowItem] = []) throws -> (list: ChatLoomHistoryList, window: TestWindow) {
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: environment, frame: CGRect(origin: .zero, size: size), bubbleShape: .direct))
+        let window = self.window(size: size, deferred: false)
+        window.mount(list.view)
+        if !rows.isEmpty {
+            list.set(newestFirst: rows, animated: false, drawnWidth: .init(points: size.width, epoch: 1, isSettled: true))
+        }
+        return (list, window)
+    }
+
     static func pointerWindow(size: CGSize) -> TestWindow { .make(size, titled: true) }
 
     static func keyWindow(size: CGSize) -> TestWindow {

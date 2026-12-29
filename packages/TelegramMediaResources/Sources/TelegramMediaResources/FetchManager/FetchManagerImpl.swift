@@ -278,33 +278,19 @@ private final class FetchManagerCategoryContext {
                 .min { $0.1 < $1.1 }
         }
         
-        if let topEntryId = self.topEntryIdAndPriority?.0 {
-            if let entry = self.entries[topEntryId] {
-                let ranges = entry.combinedRanges
-                
-                let activeContext: FetchManagerActiveContext
-                var restart = false
-                if let current = self.activeContexts[topEntryId] {
-                    activeContext = current
-                    restart = activeContext.ranges != ranges
-                } else {
-                    activeContext = FetchManagerActiveContext()
-                    self.activeContexts[topEntryId] = activeContext
-                    restart = true
-                }
-                
-                if restart {
-                    activeContext.ranges = ranges
-                    activeContext.disposable?.dispose()
-                    if ranges.rangeView.first == 0 ..< 2 * 1024 * 1024, ranges.rangeView.count == 2 {
-                        self.entryFinished(topEntryId, true)
-                    } else if !ranges.isEmpty {
-                        self.start(entry, ranges: ranges, in: activeContext)
-                    }
-                }
-            } else {
-                assertionFailure()
-            }
+        guard let topEntryId = self.topEntryIdAndPriority?.0 else { return }
+        guard let entry = self.entries[topEntryId] else { return assertionFailure() }
+        let ranges = entry.combinedRanges
+        let current = self.activeContexts[topEntryId]
+        if let current, current.ranges == ranges { return }
+        let activeContext = current ?? FetchManagerActiveContext()
+        self.activeContexts[topEntryId] = activeContext
+        activeContext.ranges = ranges
+        activeContext.disposable?.dispose()
+        if ranges.rangeView.first == 0 ..< 2 * 1024 * 1024, ranges.rangeView.count == 2 {
+            self.entryFinished(topEntryId, true)
+        } else if !ranges.isEmpty {
+            self.start(entry, ranges: ranges, in: activeContext)
         }
     }
     
@@ -491,63 +477,44 @@ public final class FetchManagerImpl: FetchManager {
     
     public func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet, statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority = .userInitiated) -> Signal<Void, NoError> {
         let queue = self.queue
+        let id = FetchManagerLocationEntryId(location: location, resourceId: resourceReference.resource.id, locationKey: locationKey)
         return Signal { [weak self] subscriber in
-            if let strongSelf = self {
-                var assignedEpisode: Int32?
-                
-                var assignedReferenceIndex: Int?
-                var assignedRangeIndex: Int?
-                
-                strongSelf.withCategoryContext(category, { context in
-                    context.withEntry(id: FetchManagerLocationEntryId(location: location, resourceId: resourceReference.resource.id, locationKey: locationKey), takeNew: { return (mediaReference, resourceReference, statsCategory, strongSelf.takeNextEpisodeId()) }, { entry in
-                        assignedEpisode = entry.episode
-                        if userInitiated {
-                            entry.userInitiated = true
-                        }
-                        let wasPaused = entry.isPaused
-                        entry.isPaused = false
-                        assignedReferenceIndex = entry.references.add(priority)
-                        if elevatedPriority {
-                            entry.elevatedPriorityReferenceCount += 1
-                        }
-                        assignedRangeIndex = entry.ranges.add(ranges)
-                        if userInitiated && !wasPaused {
-                            entry.userInitiatedPriority = strongSelf.takeNextUserInitiatedIndex()
-                        }
-                    })
-                })
-                
-                assert(assignedReferenceIndex != nil)
-                assert(assignedRangeIndex != nil)
-                
-                return ActionDisposable {
-                    queue.async {
-                        if let strongSelf = self {
-                            strongSelf.withCategoryContext(category, { context in
-                                context.withEntry(id: FetchManagerLocationEntryId(location: location, resourceId: resourceReference.resource.id, locationKey: locationKey), takeNew: nil, { entry in
-                                    if entry.episode == assignedEpisode {
-                                        if let assignedReferenceIndex = assignedReferenceIndex {
-                                            let previousCount = entry.references.copyItems().count
-                                            entry.references.remove(assignedReferenceIndex)
-                                            assert(entry.references.copyItems().count < previousCount)
-                                        }
-                                        if let assignedRangeIndex = assignedRangeIndex {
-                                            let previousCount = entry.ranges.copyItems().count
-                                            entry.ranges.remove(assignedRangeIndex)
-                                            assert(entry.ranges.copyItems().count < previousCount)
-                                        }
-                                        if elevatedPriority {
-                                            entry.elevatedPriorityReferenceCount -= 1
-                                            assert(entry.elevatedPriorityReferenceCount >= 0)
-                                        }
-                                    }
-                                })
-                            })
+            guard let self else { return EmptyDisposable }
+            var assigned: (episode: Int32, reference: Int, range: Int)?
+            self.withCategoryContext(category) { context in
+                context.withEntry(id: id, takeNew: { (mediaReference, resourceReference, statsCategory, self.takeNextEpisodeId()) }) { entry in
+                    if userInitiated {
+                        entry.userInitiated = true
+                    }
+                    let wasPaused = entry.isPaused
+                    entry.isPaused = false
+                    assigned = (entry.episode, entry.references.add(priority), entry.ranges.add(ranges))
+                    if elevatedPriority {
+                        entry.elevatedPriorityReferenceCount += 1
+                    }
+                    if userInitiated && !wasPaused {
+                        entry.userInitiatedPriority = self.takeNextUserInitiatedIndex()
+                    }
+                }
+            }
+            assert(assigned != nil)
+
+            return ActionDisposable { [weak self] in
+                queue.async {
+                    self?.withCategoryContext(category) { context in
+                        context.withEntry(id: id, takeNew: nil) { entry in
+                            guard let assigned, entry.episode == assigned.episode else { return }
+                            let previousCounts = (entry.references.copyItems().count, entry.ranges.copyItems().count)
+                            entry.references.remove(assigned.reference)
+                            entry.ranges.remove(assigned.range)
+                            assert(entry.references.copyItems().count < previousCounts.0 && entry.ranges.copyItems().count < previousCounts.1)
+                            if elevatedPriority {
+                                entry.elevatedPriorityReferenceCount -= 1
+                                assert(entry.elevatedPriorityReferenceCount >= 0)
+                            }
                         }
                     }
                 }
-            } else {
-                return EmptyDisposable
             }
         } |> runOn(self.queue)
     }

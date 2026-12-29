@@ -127,13 +127,9 @@ public final class ChatLoomAttachmentPreview {
         archive.set(nil)
         archived = nil
         kind = .none
-        if let lease {
-            owner.end(lease)
-            self.lease = nil
-        }
-        artwork.clearStickers()
-        view.publish("media", .null)
-        view.updateNow()
+        let ended = lease
+        lease = nil
+        artwork.clear(view, ending: ended)
     }
 
     var canResizeEditorBlock: Bool {

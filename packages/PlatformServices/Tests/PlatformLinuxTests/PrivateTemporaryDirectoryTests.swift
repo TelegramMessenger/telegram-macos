@@ -107,9 +107,10 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
             let folder = shared.appendingPathComponent(name), archive = folder.appendingPathComponent("tg_temp_archive_1_2")
             let date = name == "telegram-session-start1" ? Date() : Date(timeIntervalSinceNow: name == "telegram-session-queued" ? -29 * 86_400 : -31 * 86_400)
             try FileManager.default.createDirectory(at: archive, withIntermediateDirectories: true)
-            if name != "telegram-session-unsent" { _ = PlatformFiles.markAsQueued(archive) }
+            if name != "telegram-session-unsent" { _ = PlatformFiles.markAsQueued(archive, for: [1, -2]) }
             try FileManager.default.setAttributes([.posixPermissions: name == "telegram-session-shared" ? 0o755 : 0o700, .modificationDate: date], ofItemAtPath: folder.path)
         }
+        XCTAssertEqual(PlatformFiles.queuedMarks().filter { $0.owner == [1, -2] && $0.mark.path.contains("queued/") }.count, 1)
         XCTAssertEqual(try Set(names.dropFirst(2) + [running, start()].map(\.lastPathComponent)), try Set(FileManager.default.contentsOfDirectory(atPath: shared.path)))
     }
 

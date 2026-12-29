@@ -45,10 +45,21 @@ public enum PlatformFiles {
         entries(url)?.forEach { removeFiles(url.appendingPathComponent($0)) }
     }
 
-    public static func markAsQueued(_ folder: URL) -> URL {
-        let mark = URL(fileURLWithPath: "\(folder.path).\(UUID().uuidString)\(queuedMark)")
+    public static func markAsQueued(_ folder: URL, for owner: [Int64]) -> URL {
+        let mark = URL(fileURLWithPath: ([folder.path] + owner.map(String.init)).joined(separator: ".") + queuedMark)
         FileManager.default.createFile(atPath: mark.path, contents: nil)
         return mark
+    }
+
+    public static func queuedMarks() -> [(mark: URL, owner: [Int64])] {
+        func user(_ url: URL) -> NSNumber? {
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.ownerAccountID] as? NSNumber
+        }
+        let own = FileManager.default.temporaryDirectory, parent = own.deletingLastPathComponent()
+        let sessions = (entries(parent) ?? []).filter { $0.hasPrefix(sessionPrefix) && $0 != own.lastPathComponent }.map { parent.appendingPathComponent($0) }
+        return ([own] + sessions.filter { kind($0) == .directory && user($0) == user(own) }).flatMap { folder in
+            (entries(folder) ?? []).filter { $0.hasSuffix(queuedMark) }.map { (folder.appendingPathComponent($0), $0.split(separator: ".").compactMap { Int64($0) }) }
+        }
     }
 
     public static func exists(_ url: URL) -> Bool {

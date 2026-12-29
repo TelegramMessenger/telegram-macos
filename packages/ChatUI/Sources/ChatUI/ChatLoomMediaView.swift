@@ -112,13 +112,9 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     public func clear() {
         request = nil
         kind = .none
-        if let lease {
-            owner.end(lease)
-            self.lease = nil
-        }
-        artwork.clearStickers()
-        view.publish("media", .null)
-        view.updateNow()
+        let ended = lease
+        lease = nil
+        artwork.clear(view, ending: ended)
     }
 
     private static func makeLoom(frame: NSRect, owner: ChatLoomDrawnRows) -> LoomView? {
@@ -247,8 +243,11 @@ final class ChatLoomMediaArtwork {
         owner.installHostedLayers(on: view)
     }
 
-    func clearStickers() {
+    func clear(_ view: LoomView, ending lease: DrawnRowLease?) {
+        if let lease { owner.end(lease) }
         stickerLayers.removeAll()
+        view.publish("media", .null)
+        view.updateNow()
     }
 
     static func accessibilityFacts(_ media: Media) -> Value {

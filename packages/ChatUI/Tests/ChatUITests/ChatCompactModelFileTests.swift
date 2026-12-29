@@ -76,15 +76,12 @@ extension ChatHistoryMediaModeTests {
 
     private func withModelChat(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ files: ModelFiles = .init(),
                                _ body: (_ show: (Message) throws -> ChatCompactAttachmentItem) throws -> Void) throws {
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 400), environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: .direct))
-        let window = UITestBootstrap.window(size: frame.size, deferred: false)
-        window.mount(list.view)
+        let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 400))
         defer { window.close() }
         try withModelTiles(context, files) {
             try body { message in
                 let row = try modelRow(message, interaction)
-                list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+                list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: 460, epoch: 1, isSettled: true))
                 list.view.updateNow()
                 return row
             }

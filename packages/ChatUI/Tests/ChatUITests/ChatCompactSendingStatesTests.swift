@@ -78,7 +78,10 @@ extension ChatHistoryMediaModeTests {
             for (stored, isReady) in [(.Local, true), (.Remote(progress: 0), false)] as [(MediaResourceStatus, Bool)] {
                 let known = expectation(description: "\(stored)")
                 let status = ChatLoomDrawnRichMediaStatus.fileStatus(.single(stored), message: deliveryMessage(chat: peer, media: [archive]), context: context, archive: archive.resource as? LocalFileArchiveMediaResource)
-                _ = status.start(next: { XCTAssertEqual($0.archive == nil, isReady); known.fulfill() })
+                _ = status.start(next: {
+                    XCTAssertEqual($0.archive == nil, isReady)
+                    known.fulfill()
+                })
                 wait(for: [known], timeout: 5)
             }
             for round in [true, false] {

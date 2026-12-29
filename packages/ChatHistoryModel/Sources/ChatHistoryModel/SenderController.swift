@@ -134,9 +134,8 @@ public enum Sender {
         let storeArchives: ([EngineMessage.Id?]) -> Void = { ids in
             for case let (.message(_, _, _, reference?, _, _, _, _, _, _), id?) in zip(messages, ids) {
                 guard let archive = (reference.media as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource, archive.isStagingDirectory else { continue }
-                let isPacked: Signal<Void, NoError> = context.engine.resources.fetch(reference: reference.resourceReference(archive), userLocation: .peer(peerId), userContentType: .file, reportResultStatus: true) |> map { _ in () } |> `catch` { _ in .never() }
-                let mark = PlatformFiles.markAsQueued(URL(fileURLWithPath: archive.path))
-                _ = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { $0 != nil } |> distinctUntilChanged |> mapToSignal { $0 ? isPacked : .single(()) } |> take(1)).start(completed: { PlatformFiles.remove(mark) })
+                let mark = PlatformFiles.markAsQueued(URL(fileURLWithPath: archive.path), for: [context.account.id.int64, id.peerId.toInt64(), Int64(id.namespace), Int64(id.id)])
+                storeArchive(of: id, mark: mark, engine: context.engine)
             }
         }
         if let customChatContents {
@@ -189,6 +188,24 @@ public enum Sender {
             engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data)
             if asFile { return Self.png(resource, dimensions) }
             return photo(resource, id: resource.fileId)
+        }
+    }
+
+    private static func storeArchive(of id: EngineMessage.Id, mark: URL, engine: TelegramEngine) {
+        let archive = engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { message -> MediaResourceReference? in
+            guard let message = message?._asMessage(), let file = message.media.first as? TelegramMediaFile else { return nil }
+            return FileMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource)
+        }
+        let isDone = archive |> distinctUntilChanged(isEqual: { ($0 == nil) == ($1 == nil) }) |> mapToSignal { reference -> Signal<Void, NoError> in
+            guard let reference else { return .single(()) }
+            return engine.resources.fetch(reference: reference, userLocation: .peer(id.peerId), userContentType: .file, reportResultStatus: true) |> map { _ in () } |> `catch` { _ in .never() }
+        }
+        _ = (isDone |> take(1)).start(completed: { PlatformFiles.remove(mark) })
+    }
+
+    public static func resumeArchives(_ engine: TelegramEngine) {
+        for (mark, owner) in PlatformFiles.queuedMarks() where owner.count == 4 && owner[0] == engine.account.id.int64 {
+            storeArchive(of: EngineMessage.Id(peerId: EnginePeer.Id(owner[1]), namespace: Int32(clamping: owner[2]), id: Int32(clamping: owner[3])), mark: mark, engine: engine)
         }
     }
 
