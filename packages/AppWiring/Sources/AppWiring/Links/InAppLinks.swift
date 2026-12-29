@@ -382,8 +382,7 @@ private extension LinkResolver {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
         let lookup: Signal<Peer?, NoError>
         if isPrivate {
-            guard let channel = privateChannel(username, context: context) else { return showResolvedLinkPeerError(.privateAccess, window: window) }
-            lookup = channel
+            lookup = privateChannel(username, context: context) ?? .single(nil)
         } else {
             lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> mapToSignal { peer -> Signal<Peer?, NoError> in
                 guard peer == nil, referrer != nil else { return .single(peer?._asPeer()) }
@@ -391,7 +390,9 @@ private extension LinkResolver {
             }
         }
         _ = origin.preserving(pending(lookup |> take(1))).start(next: { peer in
-            if isPrivate, peer == nil || (peer as? TelegramChannel)?.participationStatus == .kicked { return showResolvedLinkPeerError(.privateAccess, window: window) }
+            if isPrivate, peer == nil || (peer as? TelegramChannel)?.participationStatus == .kicked {
+                return showResolvedLinkPeerError(.privateAccess, window: window)
+            }
             guard let peer else { LoomAppUI.info(L.alert.userDoesntExists, for: window); return }
             let message = postId.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) }
             let open: (Peer, MessageId?, ChatInitialAction?) -> Void = {
