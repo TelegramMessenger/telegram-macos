@@ -317,6 +317,20 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(read(film).value, bytes)
     }
 
+    func testAZipThatWaitsForAnotherFileToBeSentIsKeptAtOnce() throws {
+        let context = showAccount(), folder = Self.folder.appendingPathComponent("tg_temp_archive_22"), first = Self.folder.appendingPathComponent("first.txt")
+        try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in [first, folder.appendingPathComponent("second.txt")] { try Data("text".utf8).write(to: file) }
+        let archive = LocalFileArchiveMediaResource(randomId: 22, path: folder.path, isStagingDirectory: true)
+        _ = try waitForArchive(archive)
+        let files = [Self.file("first.txt", LocalFileReferenceMediaResource(localFilePath: first.path, randomId: 23, size: 4), "text/plain"), Self.file("Telegram Archive.zip", archive, "application/zip")]
+        let written = files.compactMap { Self.outcome(Sender.enqueue(media: $0, context: context, peerId: Self.friend, replyId: nil, threadId: nil)).value }.flatMap { $0.compactMap { $0 } }
+        XCTAssertEqual(written.count, 2)
+        XCTAssertTrue(Self.wait(20) { self.box.completedResourcePath(archive) != nil })
+        XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: folder.path) })
+        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(written, forEachMedia: nil) })
+    }
+
     func testAFilmOfTheAppGoesWhenAllItsMessagesHaveItAndEachCanBeSentAgain() throws {
         let context = showAccount(), bytes = try Data(contentsOf: Self.film), chats = [Self.friend, Self.account.peerId]
         for (name, isOwn, isShownBefore) in [("a trimmed film", true, true), ("a film that no window showed", true, false), ("a film of an earlier version", false, true)] {
