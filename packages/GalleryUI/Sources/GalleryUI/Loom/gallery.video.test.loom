@@ -50,6 +50,21 @@ test "unmuting restores the latest volume in the viewer and picture in picture" 
     expectCall("ui.publish", args: [["setVolume", 0.4]])
 }
 
+test "the speaker brings back the level that the volume was dragged down from" {
+    handle("playerSample", args: [["volume": 0.2], [:]])
+    handle("sliderScrub", args: ["volumeSlider", "start", nil])
+    handle("sliderChange", args: ["volumeSlider", 0.05])
+    handle("playerSample", args: [["volume": 0.05], [:]])
+    handle("sliderChange", args: ["volumeSlider", 0])
+    handle("playerSample", args: [["volume": 0], [:]])
+    handle("sliderScrub", args: ["volumeSlider", "end", nil])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.2]], count: 1)
+    handle("sliderScrub", args: ["volumeSlider", "start", nil])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.2]], count: 2)
+}
+
 test "the options button opens the dark options menu under itself" {
     tap("options")
     expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])
