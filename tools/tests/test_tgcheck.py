@@ -128,8 +128,33 @@ class SourceTests(unittest.TestCase):
                     with self.subTest(argument=argument):
                         targets, problem = resolve(argument)
                         self.assertIsNone(problem)
-                        self.assertEqual([(t["path"], t["exclude"], t["defines"]) for t in targets],
-                                         [("packages/Gallery/Sources/Full", ["Docs"], ["MAC_HOST"])])
+                        self.assertEqual([(t["path"], t["exclude"], tgcheck["swift_arguments"](t, "debug")) for t in targets],
+                                         [("packages/Gallery/Sources/Full", ["Docs"], ["-D", "MAC_HOST"])])
+
+    def test_typecheck_applies_mac_swift_settings_for_each_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Video")
+            sources = package / "Sources/Video"
+            sources.mkdir(parents=True)
+            (sources / "Video.swift").touch()
+            (package / "Package.swift").write_text(
+                'let portable = Context.environment["LOOM_PORTABLE"] == "1"\n'
+                'let native: [SwiftSetting] = [.define("NATIVE", .when(platforms: [.macOS])), '
+                '.unsafeFlags(["-Xcc", "-DCODEC=1"], .when(platforms: [.macOS], configuration: .release))]\n'
+                'let package = Package(name: "Video", targets: [.target(name: "Video", '
+                'cSettings: [.define("C_ONLY")], swiftSettings: portable ? [.define("PORTABLE")] : native + ['
+                '.define("DEVELOPMENT", .when(configuration: .debug)), '
+                '.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows]))])])\n'
+            )
+            check = tgcheck["typecheck"]
+            with patch.dict(check.__globals__, ROOT=directory, known_modules=set), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"/sdk")) as run:
+                target, = tgcheck["targets_of"](str(package))
+                for flavour in ("debug", "stable", "debug"):
+                    self.assertEqual(check(target, directory, False, False, directory, flavour)[0], 0)
+                    command = run.call_args.args[0]
+                    expected = ["-D", "NATIVE"] + (["-D", "DEVELOPMENT"] if flavour == "debug" else ["-Xcc", "-DCODEC=1"])
+                    self.assertEqual(command[command.index("-parse-as-library") + 1:command.index(str(sources / "Video.swift"))], expected)
 
     def test_exclude_uses_only_the_active_paths_inside_the_list(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -173,7 +198,8 @@ class SourceTests(unittest.TestCase):
             package = Path(directory, "packages/Demo")
             package.mkdir(parents=True)
             (package / "Package.swift").write_text(
-                'let package = Package(name: "Demo", targets: [.target(name: "Demo", exclude: ["Docs"])])\n'
+                'let package = Package(name: "Demo", targets: [.target(name: "Demo", exclude: ["Docs"], '
+                'swiftSettings: [.define("LOCAL"), .unsafeFlags(["-Xcc", "-DFLAG"])])])\n'
                 '#if swift(>=6.0)\nlet extra = true\n#endif\n'
             )
             resolve = tgcheck["resolve"]
@@ -182,6 +208,7 @@ class SourceTests(unittest.TestCase):
                 self.assertIsNone(problem)
                 self.assertEqual([t["name"] for t in targets], ["Demo"])
                 self.assertEqual(targets[0]["exclude"], ["Docs"])
+                self.assertEqual(tgcheck["swift_arguments"](targets[0], "debug"), ["-D", "LOCAL", "-Xcc", "-DFLAG"])
 
     def test_package_lookup_stops_at_the_checkout_boundary(self):
         with tempfile.TemporaryDirectory() as directory:
