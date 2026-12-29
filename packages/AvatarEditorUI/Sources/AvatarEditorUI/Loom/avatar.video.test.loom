@@ -1,3 +1,27 @@
+test "The editor takes twenty points off the window once before sizing the crop" {
+    set(windowWidth: 980, windowHeight: 760)
+    expect(cropSize() == ["width": 960, "height": 540])
+    expect(editorWidth() == 960 && editorHeight() == 740)
+    expect(defaultCrop() == ["x": 210, "y": 0, "side": 540])
+    expect(playerTop() == 8 && stripTop() == 596)
+}
+
+test "A narrow window limits the player and filmstrip to the same width" {
+    set(windowWidth: 340, windowHeight: 620)
+    expect(cropSize() == ["width": 320, "height": 180])
+    expect(editorWidth() == 320 && editorHeight() == 600)
+    expect(stripWidth() == 320 && defaultCrop().side == 180)
+}
+
+test "Each dimension stays at least one point after the inset" {
+    set(windowWidth: 20, windowHeight: 19)
+    expect(cropSize() == ["width": 1, "height": 1])
+    expect(stripWidth() == 1 && defaultCrop().side == 1)
+    expect(editorWidth() == 1 && editorHeight() == 1)
+    set(windowWidth: 21.5, windowHeight: 0)
+    expect(editorWidth() == 1.5 && editorHeight() == 1)
+}
+
 test "A fast drag of the end handle stops at the longest and the shortest clip" {
     handle("timelinePointer", args: [["phase": "down", "x": 258]])
     handle("timelinePointer", args: [["phase": "drag", "x": 600]])
