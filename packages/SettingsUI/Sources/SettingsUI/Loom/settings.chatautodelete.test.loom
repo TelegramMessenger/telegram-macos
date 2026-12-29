@@ -31,6 +31,17 @@ test "Done keeps the spinner in the button and closes once when the timer is sav
     expectCall("ui.done", count: 1)
 }
 
+test "leaving while Done waits asks before cancelling the timer change" {
+    scenario("saving")
+    handle("key", args: ["right"])
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("primary")
+    expectCall("ui.unsaved", args: [true], count: 1)
+    expectCall("ui.done", count: 0)
+    advance(500)
+    expectCall("ui.done", count: 1)
+}
+
 test "a failed save gives Done back with the error" {
     scenario("saveFails")
     handle("select", args: ["timeout", 2])
