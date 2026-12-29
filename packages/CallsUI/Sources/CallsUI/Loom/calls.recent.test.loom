@@ -18,6 +18,17 @@ test "older calls are asked for a hundred at a time, once each, until there are 
     expect(limit == 300)
 }
 
+test "the last page stops at the source limit even when the engine has older calls" {
+    set(limit: 4900, data: [...data, "limit": 4900, "more": true])
+    handle("loadMore", args: ["list"])
+    expect(limit == 5000)
+    set(data: [...data, "limit": 5000])
+    handle("loadMore", args: ["list"])
+    expect(limit == 5000 && !hasOlderCalls() && element("team").exists)
+    set(data: [...data, "calls": []])
+    expect(!element("recentCalls").exists)
+}
+
 test "a list with only older calls to show is not called empty" {
     set(data: ["ready": true, "limit": 100, "more": true, "calls": []])
     expect(element("recentCalls").exists)

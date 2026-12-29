@@ -145,14 +145,16 @@ component StartCall(empty) {
                   emptyText: l10n("RecentCalls.Empty"), width: width, empty: empty)
 }
 
-on loadMore(id) { if data.more && data.limit == limit { limit = limit + 100 } }
+func hasOlderCalls() = data.more == true && data.limit < 5000
+
+on loadMore(id) { if hasOlderCalls() && data.limit == limit { limit = limit + 100 } }
 
 on scrollToTop() { scroll.toOffset("recentCalls", 0, true) }
 
 ColumnPage(title: l10n("RecentCalls.RecentCalls"), edge: data.ready) {
     if !data.ready {
         Spacer()
-    } else if count(data.calls) == 0 && !data.more {
+    } else if count(data.calls) == 0 && !hasOlderCalls() {
         StartCall(empty: true)
     } else {
         ScrollView {
@@ -169,7 +171,7 @@ ColumnPage(title: l10n("RecentCalls.RecentCalls"), edge: data.ready) {
                     for c, i in calls key c.id {
                         CallRow(c: callPresentation(c), separator: i < lastIndex, groupLabel: groupLabel, missedLabel: missedLabel, outgoingLabel: outgoingLabel, incomingLabel: incomingLabel, deleteLabel: deleteLabel)
                     }
-                }.loadMore(hasMore: data.more ?? false, loading: data.limit != limit, token: data.limit)
+                }.loadMore(hasMore: hasOlderCalls(), loading: data.limit != limit, token: data.limit)
             }.fillWidth()
         }.id("recentCalls").fillWidth().fillHeight()
     }
