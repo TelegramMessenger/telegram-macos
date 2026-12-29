@@ -1,6 +1,7 @@
 import errno
 import json
 import os
+import platform
 import plistlib
 import re
 import secrets
@@ -45,10 +46,18 @@ def application(given, *, sampling=False):
             return max(paths, key=lambda path: path.stat().st_mtime)
     name = "Telegram gpui.app" if MAC else "Telegram.exe" if os.name == "nt" else "Telegram"
     products = ROOT / "packages/TelegramHost/.build"
+    arches = ()
+    if os.name == "nt":
+        machine = platform.machine().lower()
+        arches = next((pair for pair in (("amd64", "x86_64"), ("arm64", "aarch64")) if machine in pair), ())
     for config in ("debug", "release"):
         paths.extend(products.glob(f"*/{config}/{name}"))
         paths.extend(products.glob(f"{config}/{name}"))
         paths.extend(products.glob(f"*/Products/{config.capitalize()}/{name}"))
+        for arch in arches:
+            path = products / f"out/Products/{config.capitalize()}-windows-{arch}/{name}"
+            if path.is_file():
+                paths.append(path)
     if not paths:
         raise ValueError("No app found. Build Telegram in Xcode (Debug) or run python3 packages/TelegramHost/build.py --engine FOLDER, then pass --app PATH")
     return max(paths, key=lambda path: path.stat().st_mtime)
