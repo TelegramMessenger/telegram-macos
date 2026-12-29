@@ -2,6 +2,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools/loom/fixtures-to-test"
+sys.path.insert(0, str(ROOT / "tools"))
+from native_bash import bridge_bash
 loader = importlib.machinery.SourceFileLoader("fixtures_to_test", str(SCRIPT))
 spec = importlib.util.spec_from_loader("fixtures_to_test", loader)
 converter = importlib.util.module_from_spec(spec)
@@ -280,6 +283,74 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(converter.check("demo", path, "f", lines, "loom", 1), 1)
         self.assertIn("FAIL A (demo.test.loom:2): oops", out.getvalue())
         self.assertNotIn("A, B", out.getvalue())
+
+
+class NativeWrapperTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="fixture checkout ")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.script = self.root / "tools/loom/fixtures-to-test"
+        self.script.parent.mkdir(parents=True)
+        shutil.copyfile(SCRIPT, self.script)
+        shutil.copyfile(ROOT / "tools/native_bash.py", self.root / "tools/native_bash.py")
+        self.wrapper = self.script.with_name("loom")
+        self.wrapper.write_bytes(b'''#!/bin/bash
+set -eu
+[[ "$#" = 5 && "$1" = test && "$2" = demo && "$3" = --filter && "$4" = "f fixtures" && "$5" = --json ]]
+grep -Fq 'expect(f(2) == 4)' "$FIXTURE_OUTPUT"
+printf '%s\\n' "$FIXTURE_REPORT"
+''')
+        self.wrapper.chmod(0o755)
+        self.output = self.root / "generated tests.test.loom"
+
+    def check(self, *override, reported=None, **extra_env):
+        env = dict(os.environ, FIXTURE_OUTPUT=self.output.as_posix(), FIXTURE_REPORT=json.dumps({
+            "tests": [{"name": "f fixtures 1", "file": str(reported or self.output)}]}, ensure_ascii=True))
+        env.update(extra_env)
+        return subprocess.run([sys.executable, "-B", str(self.script), "--out", str(self.output),
+                               "--check", "demo", *override], cwd=self.root, env=env,
+                              input=b'{"fn":"f","args":[2],"result":4}\n', capture_output=True, timeout=30)
+
+    def assert_passed(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"1 passed, 0 failed (1 cases)", result.stdout)
+        self.assertIn("expect(f(2) == 4)", self.output.read_text(encoding="utf-8"))
+
+    def test_default_and_explicit_repository_wrapper(self):
+        if not bridge_bash():
+            self.skipTest("native Bash is needed for the shell fixture")
+        stale = self.root / "other.test.loom"
+        stale.touch()
+        for override in ((), ("--loom", str(self.wrapper))):
+            with self.subTest(override=override):
+                self.assert_passed(self.check(*override))
+                rejected = self.check(*override, reported=stale)
+                self.assertEqual(rejected.returncode, 2, rejected.stderr)
+                self.assertIn(b"other.test.loom", rejected.stderr)
+                self.assertNotIn(b"passed", rejected.stdout)
+
+    def test_explicit_native_binary_and_bash_overrides_remain_direct(self):
+        entry = self.root / "test"
+        entry.write_text('import os,sys\nassert sys.argv[1:] == ["demo", "--filter", "f fixtures", "--json"]\nprint(os.environ["FIXTURE_REPORT"])\n', encoding="utf-8")
+        self.assert_passed(self.check("--loom", sys.executable))
+        bash = bridge_bash()
+        if bash:
+            entry.write_bytes(b'''#!/bin/bash
+set -eu
+[[ "$#" = 4 && "$1" = demo && "$2" = --filter && "$3" = "f fixtures" && "$4" = --json ]]
+printf '%s\\n' "$FIXTURE_REPORT"
+''')
+            self.assert_passed(self.check("--loom", bash))
+
+    @unittest.skipUnless(sys.platform == "win32", "native Windows shell lookup")
+    def test_missing_native_bash_reports_a_clear_error(self):
+        empty = self.root / "empty PATH"
+        empty.mkdir()
+        result = self.check(PATH=str(empty))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(b"native Git Bash or MSYS2 Bash was not found", result.stderr)
+        self.assertNotIn(b"Traceback", result.stderr)
 
 
 if __name__ == "__main__":

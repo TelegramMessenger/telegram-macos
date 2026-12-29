@@ -14,6 +14,9 @@ CALL_ONLY = {"call", "element", "state"}
 LOOM_INT_LIMIT = 9 * 10 ** 15
 INT64_MIN, INT64_MAX = -(2 ** 63), 2 ** 63 - 1
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_LOOM = os.path.join(ROOT, "tools", "loom", "loom")
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from native_bash import wrapper_command
 
 
 class FixtureError(Exception):
@@ -215,7 +218,13 @@ def same_file(path, output):
 
 
 def check(screen, output, prefix, lines, loom, per_test=50):
-    command = [loom, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
+    runner = [loom]
+    if os.path.normcase(os.path.abspath(loom)) == os.path.normcase(DEFAULT_LOOM):
+        try:
+            runner = wrapper_command(loom)
+        except ValueError as error:
+            raise FixtureError(str(error)) from error
+    command = [*runner, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
     process = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
     report = parse_report(process.stdout)
     if report is None:
@@ -277,7 +286,7 @@ def main():
     parser.add_argument("--per-test", type=int, default=50, help="expects per test (default 50)")
     parser.add_argument("--tolerance", type=float, help="compare a double result as abs(fn(args) - result) <= tolerance")
     parser.add_argument("--check", metavar="SCREEN", help="after writing, run 'loom test SCREEN' (a screen id or .loom path) and list the failing cases by name")
-    parser.add_argument("--loom", default=os.path.join(ROOT, "tools", "loom", "loom"), help="the loom CLI (default: tools/loom/loom)")
+    parser.add_argument("--loom", default=DEFAULT_LOOM, help="the loom CLI (default: tools/loom/loom)")
     options = parser.parse_args()
     try:
         if options.per_test < 1:
