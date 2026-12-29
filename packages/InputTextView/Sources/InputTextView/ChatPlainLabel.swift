@@ -1,5 +1,5 @@
 import Foundation
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import LoomCore
 import PlatformServices; import FoundationUtils; import TelegramTheme

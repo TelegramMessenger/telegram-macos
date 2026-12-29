@@ -2,7 +2,7 @@ import Foundation
 import ChatCore
 import ChatHistoryModel
 import ChatMessageContent
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import LocalAnimations
 import Postbox

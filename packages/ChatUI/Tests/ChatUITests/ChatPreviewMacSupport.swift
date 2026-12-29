@@ -1,5 +1,5 @@
 import AppKit
-import InlineStickerLayer
+import InlineText
 import LoomAppKit
 import LoomCore
 import LoomUI

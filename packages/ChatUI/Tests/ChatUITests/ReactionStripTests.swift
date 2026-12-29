@@ -1,6 +1,6 @@
 import Foundation
 import ChatHistoryModel
-import InlineStickerLayer
+import InlineStickers
 import InputDataUI
 import Localization
 import LoomUI

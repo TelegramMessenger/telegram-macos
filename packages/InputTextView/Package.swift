@@ -84,7 +84,7 @@ package = Package(
                 "InputTextView",
                 "RichTextPasteCore",
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
+                .product(name: "InlineText", package: "InlineStickerLayer"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),

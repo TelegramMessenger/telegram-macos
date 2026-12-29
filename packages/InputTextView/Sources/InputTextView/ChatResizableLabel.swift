@@ -1,5 +1,5 @@
 import LoomCore; import Colors
-import InlineStickerLayer
+import InlineText
 import InputView
 import LoomUI
 

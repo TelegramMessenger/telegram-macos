@@ -8,7 +8,7 @@ import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
+import InlineText
 import Colors; import FoundationUtils
 import InputView
 

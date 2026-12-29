@@ -4,7 +4,7 @@ import Localization
 import Foundation
 import XCTest
 import TelegramCore
-import InlineStickerLayer
+import InlineText
 import InputView
 import TelegramUtils
 @testable import ChatUI

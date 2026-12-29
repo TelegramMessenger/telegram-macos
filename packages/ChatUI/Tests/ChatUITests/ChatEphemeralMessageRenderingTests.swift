@@ -1,5 +1,5 @@
 import Foundation; import ChatHistoryModel; import Localization; import SwiftSignalKit; import TelegramTheme
-import InlineStickerLayer
+import InlineText
 import TelegramCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
