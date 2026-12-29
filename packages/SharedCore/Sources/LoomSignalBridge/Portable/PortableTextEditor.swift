@@ -61,7 +61,7 @@ final class PortableTextLayout: PlatformTextLayout {
     var firstBaseline: CGPoint? { lines.firstBaseline }
     var lineCount: Int { lines.lines.count }
     var isComplete: Bool { true }
-    var endsWithEmptyLine: Bool { lines.endsWithEmptyLine }
+    var canMeasureInPlace: Bool { true }
     func invalidate() {
         lines.invalidate()
         onInvalidate?()
@@ -154,7 +154,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     private func showMenu(_ event: LoomInputEvent, at point: CGPoint) -> Bool {
         guard event.eventKind == .secondaryDown, let host else { return false }
         view.window?.makeFirstResponder(view)
-        let caret = editor.index(at: point), hasMarkedText = editor.markedRange.location != NSNotFound, isOnLastEmptyLine = layout.endsWithEmptyLine && caret == textStorage.length
+        let caret = editor.index(at: point), hasMarkedText = editor.markedRange.location != NSNotFound, isOnLastEmptyLine = caret == textStorage.length && editor.editedText.endsWithEmptyLine
         if !hasMarkedText, isOnLastEmptyLine || !NSLocationInRange(characterIndex(at: point), editor.selection) { editor.select(NSRange(location: caret, length: 0)) }
         let isEditable = editor.isEditable, selects = editor.selection.length > 0
         var commands: [PlatformTextCommand] = []
