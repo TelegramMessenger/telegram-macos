@@ -60,6 +60,7 @@ mod text_paste;
 
 mod draft_edits;
 mod source_diff;
+mod plugin_updates;
 mod file_check;
 mod host_names;
 mod app_manifest;

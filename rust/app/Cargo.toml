@@ -41,6 +41,7 @@ telegram-folder-badges = { path = "../folder-badges" }
 telegram-chat-position = { path = "../chat-position" }
 telegram-chat-changes = { path = "../chat-changes" }
 telegram-photo-editing = { path = "../photo-editing" }
+telegram-plugin-rules = { path = "../plugin-rules" }
 telegram-document-text = { path = "../document-text" }
 telegram-speech-features = { path = "../speech-features" }
 telegram-jpeg-writer = { path = "../jpeg-writer" }

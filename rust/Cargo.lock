@@ -1118,6 +1118,7 @@ dependencies = [
  "telegram-pixel-buffer",
  "telegram-plain-pictures",
  "telegram-plugin-composer",
+ "telegram-plugin-rules",
  "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-poll-rules",
