@@ -512,35 +512,12 @@ extension LoomMenuPresenter {
         menu.open()
         play(source)
         let start = ProcessInfo.processInfo.systemUptime, closed = onClose
-        func advance() { menu.advance(by: ProcessInfo.processInfo.systemUptime - start - menu.time) }
-        view.onHostPrimaryPointer = { [weak view] event, point in
-            guard let view, let kind = event.platformEvent?.kind else { return false }
-            advance()
-            let hit = rows.firstIndex { i in view.element(id: "menu.\(i)").map { view.rect(of: $0).contains(point) } == true }
-            let local = hit.map { CGPoint(x: point.x, y: row.midY + CGFloat($0) * row.height) } ?? point
-            switch kind {
-            case .mouseDown: menu.pointerDown(at: local)
-            case .mouseDragged: view.mouseExited(with: event); menu.pointerMoved(to: local)
-            case .mouseUp:
-                view.set("selected", .int(-1)); view.mouseMoved(with: event)
-                guard let hit, entries[rows[hit]].enabled else { menu.pointerCancelled(); return true }
-                if !entries[rows[hit]].submenu.isEmpty {
-                    menu.pointerCancelled(); view.onEmit?("menuOpen", [.int(rows[hit])]); return true
-                }
-                menu.pointerUp(at: local)
-                for case let .selected(index) in menu.takeEvents() { view.onEmit?("menuPick", [.int(rows[index])]) }
-                return true
-            default: return false
-            }
-            view.set("selected", .int(hit == nil ? -1 : menu.highlightedRow.map { rows[$0] } ?? -1))
-            return true
-        }
         onClose = { [weak source, weak self] in
             self?.onClose = nil
-            view.onHostPrimaryPointer = nil
             defer { closed?() }
             guard let source else { return }
-            advance(); menu.dismiss()
+            menu.advance(by: ProcessInfo.processInfo.systemUptime - start)
+            menu.dismiss()
             guard let window = Platform.current.application.makeAuxiliaryWindow(.effect, contentRect: menuFrame, title: ""),
                   let host = window.contentHost else { return play(source) }
             host.attachSlot(slot, below: nil)

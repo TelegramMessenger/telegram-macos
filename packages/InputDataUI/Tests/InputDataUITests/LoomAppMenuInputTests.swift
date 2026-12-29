@@ -25,6 +25,24 @@ final class LoomAppMenuInputTests: XCTestCase {
         addTeardownBlock { LoomMenuPresenter.closeAll(); window.close(); LoomAppMenuHooks.context = previous }
         return (window, anchor)
     }
+    func testClickingAnAnchoredMenuRowPicksOnce() throws {
+        let (window, _) = menuWindow(), context = LoomUIContext(theme: .light, localize: { $0 })
+        let document = try LoomCompiler.compile(#"Button { Text("More") }.frame(width: 40, height: 40).id("more")"#)
+        let page = LoomView(document: document, context: context, frame: window.contentView!.bounds, trust: .app)
+        window.contentView?.addSubview(page)
+        page.updateNow()
+        var options = LoomMenuOptions(event: UITestBootstrap.event(.mouseDown, in: window)), menu: LoomView?, picks: [Value] = []
+        options.announceAccessibility = { menu = $0 }
+        page.withMenu(options) {
+            page.showMenu([LoomMenuItem(title: "Info", reply: .string("info"))], context: context, media: nil, hasIcon: { _ in false },
+                          placement: .record(["glassAnchor": .string("more")])) { picks.append($0.reply) }
+        }
+        let view = try XCTUnwrap(menu), row = try XCTUnwrap(view.pageRect(id: "menu.0"))
+        let point = view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
+        view.mouseDown(with: try XCTUnwrap(UITestBootstrap.event(.mouseDown, in: view.hostWindow, at: point).loomEvent as? LoomPlatformEvent))
+        view.mouseUp(with: try XCTUnwrap(UITestBootstrap.event(.mouseUp, in: view.hostWindow, at: point).loomEvent as? LoomPlatformEvent))
+        XCTAssertEqual(picks, [.string("info")])
+    }
     func testMenusUseLegacyKeyboardPrioritiesUntilTheyClose() throws {
         let (window, anchor) = menuWindow()
         let owner = NSObject()
