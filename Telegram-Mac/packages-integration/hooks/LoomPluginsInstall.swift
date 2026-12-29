@@ -107,9 +107,7 @@ extension TelegramLoomPlugins {
     }
 
     static func loadStudio(for context: AccountContext, completion: @escaping (AssistantStudio?) -> Void) {
-        load(for: context) { service in
-            completion(service.flatMap { $0.runtime.available ? $0.studio : nil })
-        }
+        load(for: context) { service in completion(service.flatMap { $0.runtime.available ? $0.studio : nil }) }
     }
 
     private static func decodeAudioViaXPC(data: Data, fileExtension: String) throws -> Data {
