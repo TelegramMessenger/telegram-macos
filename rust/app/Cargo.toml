@@ -166,4 +166,6 @@ telegram-plugin-composer = { path = "../plugin-composer" }
 telegram-mention-order = { path = "../mention-order" }
 portable-sound-queue = { path = "../portable-sound-queue" }
 telegram-input-context = { path = "../input-context" }
+telegram-isolated-frame = { path = "../isolated-frame" }
+telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }

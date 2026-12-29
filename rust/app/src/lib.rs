@@ -438,5 +438,6 @@ mod speech_routing;
 mod poll_rules;
 mod proxy_rules;
 mod avatar_video;
+mod isolated_session;
 mod drop_target;
 mod link_parts;
