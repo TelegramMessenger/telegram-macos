@@ -132,7 +132,7 @@ final class ChatListRowLoomMenuTests: ChatListTestCase {
         let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let peer = TelegramUser(id: id, accessHash: nil, firstName: "Maya", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [.isVerified], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         var opened: EnginePeer.Id?
-        let menu = ChatListRowMenu.birthdays([peer], accountId: accountId) { opened = $0 }
+        let menu = ChatListRowMenu.birthdays([EnginePeer(peer)], accountId: accountId) { opened = $0 }
         let record = try XCTUnwrap(menu.record.asList?.first)
         XCTAssertEqual(field(record, "title"), .string("Maya"))
         XCTAssertEqual(field(record, "image"), .string("peer:" + String(id.toInt64())))
@@ -145,7 +145,7 @@ final class ChatListRowLoomMenuTests: ChatListTestCase {
         XCTAssertNil(opened)
         menu.perform(try XCTUnwrap(field(record, "id")))
         XCTAssertEqual(opened, id)
-        let own = try XCTUnwrap(ChatListRowMenu.birthdays([peer], accountId: id) { _ in }.record.asList?.first)
+        let own = try XCTUnwrap(ChatListRowMenu.birthdays([EnginePeer(peer)], accountId: id) { _ in }.record.asList?.first)
         XCTAssertNil(field(own, "nameMark"))
     }
 }

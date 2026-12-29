@@ -2,7 +2,6 @@ import PlatformServices
 import FoundationUtils
 import Foundation
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import InAppSettings
 import TelegramMedia
@@ -102,7 +101,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     private var didSuggestAutoarchive: Bool = false
 
     private var preloadStorySubscriptionsDisposable: Disposable?
-    private var preloadStoryResourceDisposables: [MediaId: Disposable] = [:]
+    private var preloadStoryResourceDisposables: [EngineMedia.Id: Disposable] = [:]
     private var lockdownMediaObserver: NSObjectProtocol?
 
     private let subContext: StarsSubscriptionsContext?
@@ -179,7 +178,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         preloadStorySubscriptionsDisposable = (context.engine.messages.preloadStorySubscriptions(isHidden: mode.groupId == .archive, preferHighQuality: preferHighQualityStories) |> deliverOnMainQueue).start(next: { [weak self] resources in
             guard let self, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) else { return }
-            var validIds = Set<MediaId>()
+            var validIds = Set<EngineMedia.Id>()
             for (_, info) in resources.sorted(by: { $0.value.priority < $1.value.priority }) {
                 guard let mediaId = info.media.id else { continue }
                 validIds.insert(mediaId)
@@ -367,7 +366,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     public func collapseOrExpandArchive() { toggleArchive(.collapsed) }
     public func toggleHideArchive() { toggleArchive(.hidden(true)) }
 
-    public func hidePromoItem(_ peerId: PeerId) {
+    public func hidePromoItem(_ peerId: EnginePeer.Id) {
         updateHiddenItemsState { var next = $0; next.promo.insert(peerId); return next }
         _ = hideAccountPromoInfoChat(account: context.account, peerId: peerId).start()
     }
@@ -433,7 +432,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
     }
 
-    private func menuOptions(_ rows: ChatListLoomBody, view: LoomView, key: String, event: PlatformInputEvent, peers: [Peer] = []) -> LoomMenuOptions {
+    private func menuOptions(_ rows: ChatListLoomBody, view: LoomView, key: String, event: PlatformInputEvent, peers: [EnginePeer] = []) -> LoomMenuOptions {
         var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: key))
         options.style = LoomMenuDocument.style(presentation.colors)
         ChatListRowLoomMenu.configureMedia(in: &options, for: peers, context: context)
@@ -458,7 +457,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         if case let .birthdays(birthdays)? = loomRows.entries[key]?.entry, !birthdays.isEmpty, let view = loomRows.screen.loomView {
             loomMenuDisposable.set(nil)
-            let peers = birthdays.map { $0.peer._asPeer() }
+            let peers = birthdays.map(\.peer)
             let menu = ChatListRowMenu.birthdays(peers, accountId: context.peerId) { [weak self] id in
                 guard let context = self?.context else { return }
                 confirmLockdownChatNavigation(context: context, peerId: id) {

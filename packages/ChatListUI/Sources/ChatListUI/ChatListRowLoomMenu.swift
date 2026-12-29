@@ -77,12 +77,12 @@ final class ChatListRowLoomMenu {
         return images
     }
 
-    static func configureMedia(in options: inout LoomMenuOptions, for peers: [Peer], context: any AccountContextProtocol) {
+    static func configureMedia(in options: inout LoomMenuOptions, for peers: [EnginePeer], context: any AccountContextProtocol) {
         let images = emojiImages(context: context)
         options.images = images
         guard !peers.isEmpty else { return }
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
-        avatars.replacePeers(peers)
+        avatars.replacePeers(peers.map { $0._asPeer() })
         options.images = avatars
         options.layers = { [weak context, weak avatars] element in
             guard let context else { return nil }
@@ -97,8 +97,8 @@ struct ChatListRowMenu {
     let perform: (Value) -> Void
     var hover: (Value) -> Void = { _ in }
 
-    static func birthdays(_ peers: [Peer], accountId: PeerId, open: @escaping (PeerId) -> Void) -> ChatListRowMenu {
-        let records: [Value] = peers.enumerated().map { index, peer in
+    static func birthdays(_ peers: [EnginePeer], accountId: PeerId, open: @escaping (PeerId) -> Void) -> ChatListRowMenu {
+        let records: [Value] = peers.map { $0._asPeer() }.enumerated().map { index, peer in
             var fields: LoomRecord = ["id": .int(index), "title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))]
             if peer.id != accountId, let size = PremiumStatusControl.controlSize(peer, false, left: false) {
                 fields["nameMark"] = .record([
