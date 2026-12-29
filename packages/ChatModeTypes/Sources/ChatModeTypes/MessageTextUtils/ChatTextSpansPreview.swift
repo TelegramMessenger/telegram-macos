@@ -217,7 +217,7 @@ extension ChatTextSpans {
         for range in spoilerRanges { add(range, 3) }
         for (i, emoji) in placed.enumerated() { add(emoji.range, 4, UInt32(i + 1)) }
         var pieces = [UInt32](repeating: 0, count: 1 + (layers.count / 2 + 1) * 5)
-        guard pieces.withUnsafeMutableBufferPointer({ telegram_text_preview_pieces(UInt64(length), layers, layers.count * 4, $0.baseAddress!, $0.count * 4) }) == TELEGRAM_RUST_DONE else { return nil }
+        guard telegram_text_preview_pieces(UInt64(length), layers, layers.count * 4, &pieces, pieces.count * 4) == TELEGRAM_RUST_DONE else { return nil }
         let source = string as NSString
         var out: [[String: Value]] = []
         var merges = false
