@@ -1,6 +1,6 @@
 import XCTest
 import NamedPipeFixtures
-import Postbox
+import TelegramCore
 @testable import OnDeviceSpeech
 
 final class SpeechRecognitionTests: XCTestCase {
@@ -19,7 +19,7 @@ final class SpeechRecognitionTests: XCTestCase {
 
     func testSpeakerLanguagesRoundTripThroughAccountPreferences() {
         let history = CaptionLanguages.History(entries: [.init(peer: 7, language: "no"), .init(peer: 8, language: "en")])
-        XCTAssertEqual(PreferencesEntry(history)?.get(CaptionLanguages.History.self), history)
+        XCTAssertEqual(EnginePreferencesEntry(history)?.get(CaptionLanguages.History.self), history)
     }
 
     private var directory: URL!
