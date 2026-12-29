@@ -418,6 +418,13 @@ name = "telegram-broadcast-timeline"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-call-parts"
+version = "0.1.0"
+dependencies = [
+ "telegram-isolated-payload",
+]
+
+[[package]]
 name = "telegram-call-pixels"
 version = "0.1.0"
 
