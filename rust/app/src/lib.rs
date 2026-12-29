@@ -76,6 +76,7 @@ mod message_timecodes;
 
 mod text_runs;
 mod link_overlay;
+mod block_split;
 mod bold_mark_plan;
 mod caption_segments;
 mod profile_segments;

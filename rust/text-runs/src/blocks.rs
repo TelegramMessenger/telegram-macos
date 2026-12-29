@@ -31,7 +31,7 @@ fn clip(range: &Range<i64>, length: i64) -> Range<i64> {
     start..range.end.clamp(start, length)
 }
 
-fn separate(entities: &[Entity], length: i64) -> Vec<Mark> {
+pub fn separate(entities: &[Entity], length: i64) -> Vec<Mark> {
     let mut marks = Vec::with_capacity(entities.len());
     let mut blocks = Vec::new();
     for (i, entity) in entities.iter().enumerate() {
