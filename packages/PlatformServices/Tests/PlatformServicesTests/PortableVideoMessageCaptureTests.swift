@@ -228,8 +228,8 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             bench.call { $0.start() }
             XCTAssertEqual(bench.take(), stopsDuringStart ? [] : ["failed unavailable"])
             XCTAssertEqual(spies.map { [$0.starts, $0.stops] }, [[0, 1]])
+            devices.onOpen = nil
             if !stopsDuringStart {
-                devices.onOpen = nil
                 XCTAssertEqual(bench.getReady().take(), ["ready"])
                 XCTAssertEqual(spies.map(\.starts), [0, 1])
             }
