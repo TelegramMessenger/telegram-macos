@@ -173,7 +173,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             guard share is ShareDeliveryObject else { select([:], nil); break }
             pendingAction.set((combineLatest(queue: .mainQueue(), paidMessageStars([id]), balance) |> take(1)).start(next: { select($0, $1) }))
         case let .shareSubmit(event, peers, threads, comment, entities, mode, schedule, activation):
-            let ids = Self.peerIds(peers), selects = share is SelectCallbackObject, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
+            let ids = Self.peerIds(peers), selects = share is ChatSelection, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
             let state = ChatTextRecords.state(comment, .list(entities))
             var threadIds: [EnginePeer.Id: Int64] = [:]
             for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[EnginePeer.Id(peer)] = thread } }
