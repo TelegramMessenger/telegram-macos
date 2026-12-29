@@ -63,14 +63,11 @@ extension TelegramEngine {
     }
 
     func storeSearchPeer(_ peer: Peer) -> Signal<PeerId, NoError> {
-        account.postbox.transaction { transaction -> PeerId in
-            if transaction.getPeer(peer.id) == nil {
-                updatePeersCustom(transaction: transaction, peers: [peer], update: { _, updated in updated })
-            }
-            if let group = transaction.getPeer(peer.id) as? TelegramGroup, let migrationReference = group.migrationReference {
+        peers.ensurePeerIsLocallyAvailable(peer: EnginePeer(peer)) |> map { stored -> PeerId in
+            if case let .legacyGroup(group) = stored, let migrationReference = group.migrationReference {
                 return migrationReference.peerId
             }
-            return peer.id
+            return stored.id
         }
     }
 
