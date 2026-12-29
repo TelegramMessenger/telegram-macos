@@ -1,5 +1,5 @@
 use loom_mini_app_rules::{
-    json::{self, Json},
+    json::{self, Json, Number},
     text::{script_string, trimmed},
 };
 use loom_strings::{characters, equal, order};
@@ -136,9 +136,17 @@ impl Manifest {
         };
         let dimension = |key, default| {
             let Some(value) = object.get(key) else { return Ok(default) };
-            let n = value.number().ok_or(InvalidManifest)?.double();
+            let number = value.number().ok_or(InvalidManifest)?;
+            let n = number.double();
             if n.fract() != 0.0 || n.abs() >= 100_000.0 {
                 return Err(InvalidManifest);
+            }
+            if let Number::Decimal { negative, mantissa, exponent } = number
+                && exponent < 0
+            {
+                let whole = 10u128.checked_pow(exponent.unsigned_abs()).map_or(0, |scale| mantissa / scale);
+                let whole = i64::try_from(whole).map_err(|_| InvalidManifest)?;
+                return Ok(if negative { -whole } else { whole });
             }
             Ok(n as i64)
         };

@@ -16,6 +16,7 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomStore", path: "../LoomStore"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
@@ -24,6 +25,7 @@ let package = Package(
         .target(
             name: "LoomAppsCore",
             dependencies: [
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomStore", package: "LoomStore"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),

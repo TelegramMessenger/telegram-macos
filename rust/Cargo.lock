@@ -1038,6 +1038,7 @@ dependencies = [
  "telegram-agent-markup",
  "telegram-album-grid",
  "telegram-animation-catalog",
+ "telegram-app-manifest",
  "telegram-assistant-motion",
  "telegram-call-pixels",
  "telegram-canvas-strokes",

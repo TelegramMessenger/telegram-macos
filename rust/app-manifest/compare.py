@@ -90,7 +90,12 @@ if CommandLine.arguments.count > 1 {
 '''
 swift += limits[:limits.index("public struct LoomStoreConfiguration")] + limits[limits.index("public enum LoomStoreError"):]
 for path in files:
-    swift += "\n".join(line for line in path.read_text().splitlines() if not line.startswith("import ")) + "\n"
+    if path.name == "LoomAppManifest.swift":
+        reference = "0afd1f9b01:" + str(path.relative_to(packages.parent))
+        text = subprocess.check_output(["git", "show", reference], cwd=root, text=True)
+    else:
+        text = path.read_text()
+    swift += "\n".join(line for line in text.splitlines() if not line.startswith("import ")) + "\n"
 
 
 def cases():
@@ -124,7 +129,7 @@ def cases():
         yield "M", payload
     for cp in [0x85, 0xad, 0x61c, 0x200d, 0x2066, 0xfeff, 0xe0001, 0xe0101, 0xe0120, 0xe017f, 0xe0180]:
         yield "M", json.dumps(dict(id="abc", title="A"+chr(cp)+"B")).encode()
-    for width in ["false", "2.4e2", "99999", "100000", "-0.0", "1.5", "1e309", "null"]:
+    for width in ["false", "2.4e2", "239.999999999999999999", "3.59999999999999999999e2", "99999", "100000", "-0.0", "1.5", "1e309", "null"]:
         yield "M", ('{"id":"abc","title":"T","width":'+width+'}').encode()
     for raw in ['{"id":"abc","title":"ok"}', '{"id":"abc","title":"test","width":280,"width":370}']:
         for encoding in ["utf-8-sig","utf-16","utf-32"]:

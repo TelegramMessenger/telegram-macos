@@ -135,3 +135,11 @@ fn limits_include_the_outer_header() {
     let deep = format!("{{\"k\":{}0{}}}", "[".repeat(15), "]".repeat(15));
     assert_eq!(frame("log", &deep, &[]), Err(WireError::Malformed));
 }
+
+#[test]
+fn dimensions_keep_the_integer_part_of_a_decimal_that_rounds_up() {
+    let below = br#"{"id":"abc","title":"A","width":239.999999999999999999}"#;
+    assert_eq!(Manifest::parse(below, &[]), Err(Failure::InvalidSize));
+    let inside = br#"{"id":"abc","title":"A","width":3.59999999999999999999e2}"#;
+    assert_eq!(Manifest::parse(inside, &[]).unwrap().width, 359);
+}

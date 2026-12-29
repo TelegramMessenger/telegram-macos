@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 developer-cli = ["loom-bridge/language-server"]
 
 [dependencies]
+telegram-app-manifest = { path = "../app-manifest" }
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-runtime = { path = "../../packages/Loom/rust/runtime" }
 loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }

@@ -58,6 +58,7 @@ mod draft_edits;
 mod source_diff;
 mod file_check;
 mod host_names;
+mod app_manifest;
 mod picture_compression;
 
 mod draft_blocks;
