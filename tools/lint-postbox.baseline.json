@@ -77,7 +77,6 @@
  "packages/PeerModerationUI": 1,
  "packages/PollResultsUI": 3,
  "packages/PollResultsUI:tests": 1,
- "packages/PremiumUI": 1,
  "packages/PreviewSenderUI": 4,
  "packages/PreviewSenderUI:tests": 3,
  "packages/SceneEffects": 1,

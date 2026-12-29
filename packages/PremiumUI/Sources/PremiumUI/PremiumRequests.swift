@@ -4,7 +4,6 @@ import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -67,11 +66,11 @@ extension PremiumBoardingSession: LoomPageBackend {
             revision += 1
             let (peer, status) = shownPeer, pack = status?.info
             header.merge([
-                "status": .bool(status != nil), "emojiId": .optionalString((peer?.emojiStatus?.fileId).map { String($0) }), "name": .optionalString(peer?.displayTitle),
+                "status": .bool(status != nil), "emojiId": .optionalString((peer?.emojiStatus?.fileId).map { String($0) }), "name": .optionalString(peer?._asPeer().displayTitle),
                 "pack": .optionalString(pack?.title), "packShortName": .optionalString(pack?.shortName), "packEmoji": .optionalString(pack == nil ? nil : status.map { String($0.emoji) }),
             ]) { $1 }
             emit(LoomAppDataUpdate([
-                "revision": .int(revision), "source": .string(kind), "isPremium": .bool(account?._asPeer().isPremium ?? false), "header": .record(LoomRecord(header)), "gift": gift,
+                "revision": .int(revision), "source": .string(kind), "isPremium": .bool(account?.isPremium ?? false), "header": .record(LoomRecord(header)), "gift": gift,
                 "periods": .list(periods), "optionPrices": .list(prices.map { ["months": .integer($0.months), "amount": .integer($1?.amount ?? $0.amount)] }),
                 "perkOrder": .list(perks.map { ["id": .string($0.rawValue), "business": .bool($0.isBusiness)] }),
                 "newPerks": .list(newPerks), "statusText": .string(promo.status), "statusEntities": linkEntities(promo.status, promo.statusEntities),
@@ -87,11 +86,11 @@ extension PremiumBoardingSession: LoomPageBackend {
         return true
     }
 
-    private func shownPeer(_ engine: TelegramEngine) -> Signal<(Peer?, StatusPack?), NoError> {
+    private func shownPeer(_ engine: TelegramEngine) -> Signal<(EnginePeer?, StatusPack?), NoError> {
         switch source {
         case let .profile(id):
             return engine.data.get(EngineItem.Peer.Peer(id: id)) |> mapToSignal { value in
-                guard let peer = value?._asPeer(), let status = peer.emojiStatus else { return .single((value?._asPeer(), nil)) }
+                guard let peer = value, let status = peer.emojiStatus else { return .single((value, nil)) }
                 return engine.stickers.resolveInlineStickers(fileIds: [status.fileId]) |> mapToSignal { files in
                     guard let file = files[status.fileId],
                           let reference = file.attributes.lazy.compactMap({ if case let .CustomEmoji(_, _, _, pack) = $0 { pack } else { nil } }).first else { return .single((peer, nil)) }
@@ -102,7 +101,7 @@ extension PremiumBoardingSession: LoomPageBackend {
                     } |> take(1)
                 }
             }
-        case let .gift(from, to, _, _, _): return engine.data.get(EngineItem.Peer.Peer(id: from == context.peerId ? to : from)) |> map { ($0?._asPeer(), nil) }
+        case let .gift(from, to, _, _, _): return engine.data.get(EngineItem.Peer.Peer(id: from == context.peerId ? to : from)) |> map { ($0, nil) }
         default: return .single((nil, nil))
         }
     }
@@ -127,7 +126,7 @@ final class PremiumLimitUsage: LoomBoundLibrary, LoomPageBackend {
         guard case let .limitUsage(kind, group) = read.fields else { return nil }
         let engine = backend.engine, count: Signal<Int?, NoError>
         switch kind {
-        case "pinned": count = engine.account.postbox.transaction { $0.getPinnedItemIds(groupId: PeerGroupId(rawValue: Int32(group.asInt ?? 0))).count }
+        case "pinned": count = engine.peers.getPinnedItemIds(location: .group(EnginePeerGroupId(rawValue: Int32(group.asInt ?? 0)))) |> map { $0.count }
         case "folders": count = engine.peers.updatedChatListFilters() |> take(1) |> map { $0.count }
         case "savedGifs", "favedStickers":
             let list = kind == "savedGifs" ? Namespaces.OrderedItemList.CloudRecentGifs : Namespaces.OrderedItemList.CloudSavedStickers
