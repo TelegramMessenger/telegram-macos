@@ -774,11 +774,11 @@ ScreenFill(fill: .card) {
                 ContentCard(targeted: dropTargeted, variant: .dropTarget) {
                     TintedLabel(text: title + "\n", font: 18, ink: "secondary").lineLimit(2).lineBreak(.middle).textAlign(.center)
                         .padding(h: 10).pixelCenter("round").accessibility(value: title, role: "staticTextValue").id("dropTitle")
-                }
-            }.fillWidth().fillHeight().dropKinds("files").onDropHover { emit("dropMoved", hovering) }.onDrop { emit("dropped", files) }
-                .transition(.fade).animation(duration: 0.25, curve: "easeOut").id("dropCard")
+                }.fillWidth().fillHeight().id("dropCard")
+            }.padding(8).fillWidth().fillHeight().dropKinds("files").onDropHover { emit("dropMoved", hovering) }.onDrop { emit("dropped", files) }
+                .transition(.fade).animation(duration: 0.25, curve: "easeOut").id("dropTarget")
         }
-    }.padding(8).fillWidth().fillHeight().hitThrough().aboveNatives()
+    }.fillWidth().fillHeight().hitThrough().aboveNatives()
         .dropKinds("files").onDropHover { if hovering { emit("dropEntered", count(files)) } else { emit("dropExited") } }.id("dropzone")
 
 }
