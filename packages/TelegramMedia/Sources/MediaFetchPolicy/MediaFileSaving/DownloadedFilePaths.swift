@@ -89,11 +89,11 @@ func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDo
     try? manager.createDirectory(atPath: folder, withIntermediateDirectories: isStandard)
 }
 
-public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {
+public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
-    let path = downloadFilePath(file, postbox)
+    let path = downloadFilePath(file, engine)
     let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
-    return combineLatest(queue: queue, path, downloadedFilePaths(postbox)) |> map { (expanded, paths) in
+    return combineLatest(queue: queue, path, downloadedFilePaths(engine)) |> map { (expanded, paths) in
         guard lockdownFileRule(file, scope: .extended) != .never, case (let boxPath, let folder, let name)? = expanded else {
             return nil
         }
@@ -122,15 +122,15 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
         let fileSize = MediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0
         let path = DownloadedPath(id: id, downloadedPath: adopted, size: Int64(fileSize), lastModified: downloadedPathTimestamp(lastModified))
         
-        _ = updateDownloadedFilePaths(postbox, { $0.withAddedPath(path) }).start()
+        _ = updateDownloadedFilePaths(engine, { $0.withAddedPath(path) }).start()
         
         return adopted
     }
 }
 
-private func downloadFilePath(_ file: TelegramMediaFile, _ postbox: Postbox) -> Signal<(String, String, PlatformDownloadName)?, NoError> {
-    return combineLatest(postbox.mediaBox.resourceData(file.resource), automaticDownloadSettings(postbox: postbox)) |> take(1) |> map { data, settings in
-        guard data.complete, let name = downloadName(file) else { return nil }
+private func downloadFilePath(_ file: TelegramMediaFile, _ engine: TelegramEngine) -> Signal<(String, String, PlatformDownloadName)?, NoError> {
+    return combineLatest(engine.resources.data(resource: EngineMediaResource(file.resource)), automaticDownloadSettings(postbox: engine.account.postbox)) |> take(1) |> map { data, settings in
+        guard data.isComplete, let name = downloadName(file) else { return nil }
         return (data.storagePath, settings.downloadFolder, name)
     }
 }

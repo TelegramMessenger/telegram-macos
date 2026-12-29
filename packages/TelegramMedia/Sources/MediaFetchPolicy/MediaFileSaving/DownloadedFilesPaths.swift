@@ -1,10 +1,9 @@
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 struct DownloadedPath: Codable, Equatable {
-    let id: MediaId
+    let id: EngineMedia.Id
     let downloadedPath: String
     let size: Int64
     let lastModified: Int32
@@ -26,7 +25,7 @@ struct DownloadedFilesPaths: Codable, Equatable {
         case paths = "p"
     }
 
-    func path(for mediaId: MediaId) -> DownloadedPath? {
+    func path(for mediaId: EngineMedia.Id) -> DownloadedPath? {
         paths.first { $0.id == mediaId }
     }
 
@@ -41,12 +40,12 @@ struct DownloadedFilesPaths: Codable, Equatable {
     }
 }
 
-func downloadedFilePaths(_ postbox: Postbox) -> Signal<DownloadedFilesPaths, NoError> {
-    return postbox.transaction { transaction in
-        return transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.downloadedPaths)?.get(DownloadedFilesPaths.self) ?? DownloadedFilesPaths.defaultValue
+func downloadedFilePaths(_ engine: TelegramEngine) -> Signal<DownloadedFilesPaths, NoError> {
+    return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.downloadedPaths)) |> map { entry in
+        return entry?.get(DownloadedFilesPaths.self) ?? DownloadedFilesPaths.defaultValue
     }
 }
 
-func updateDownloadedFilePaths(_ postbox: Postbox, _ f: @escaping(DownloadedFilesPaths) -> DownloadedFilesPaths) -> Signal<Never, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.downloadedPaths, default: .defaultValue, f) |> ignoreValues
+func updateDownloadedFilePaths(_ engine: TelegramEngine, _ f: @escaping(DownloadedFilesPaths) -> DownloadedFilesPaths) -> Signal<Never, NoError> {
+    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.downloadedPaths) { EnginePreferencesEntry(f($0?.get(DownloadedFilesPaths.self) ?? .defaultValue)) }
 }

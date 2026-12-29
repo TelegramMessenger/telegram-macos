@@ -187,7 +187,7 @@ public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
     let window = InputDataUIHooks.mainWindow()
     confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
-            _ = (copyToDownloads(file, postbox: account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
+            _ = (copyToDownloads(file, engine: TelegramEngine(account: account)) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
                 guard let path else { return explainUnsavedFile(file, for: window) }
                 if lockdownFileRule(file, scope: .extended) != .never {
                     Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
