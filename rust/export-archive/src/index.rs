@@ -103,6 +103,7 @@ mod tests {
     #[test]
     fn a_configuration_cannot_end_the_script() {
         let page = page_html(r#"{"x":"</script><script>alert(1)</script>"}"#);
+        assert!(!page.contains("</script><script>alert(1)"));
         assert!(page.contains(r#"{"x":"\u003c/script>\u003cscript>alert(1)\u003c/script>"}"#));
     }
 }
