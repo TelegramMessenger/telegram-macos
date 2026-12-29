@@ -16,7 +16,7 @@ public struct PreviewSenderAttachments {
     private let opened: Set<URL>
 
     public init(_ urls: [URL], state: PreviewSenderSendingState) { (self.urls, self.state, opened) = (Self.unique(urls), state, Set(urls)) }
-    public var hasNewFiles: Bool { !opened.isSuperset(of: urls) }
+    public var hasChanges: Bool { !opened.isSuperset(of: urls) || !previews.isEmpty }
 
     private static func unique(_ urls: [URL]) -> [URL] {
         var seen = Set<URL>()
