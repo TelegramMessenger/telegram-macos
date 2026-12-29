@@ -45,6 +45,10 @@ final class CacheStorageFolderTests: XCTestCase {
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-Double(days) * 86400)], ofItemAtPath: path)
     }
 
+    private func enforce(_ mediaBox: MediaBox) -> Disposable {
+        CacheStorageEnforcement.enforce(accountManager: manager) { [weak mediaBox] in mediaBox?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) }
+    }
+
     private func files(_ mediaBox: MediaBox) throws -> [String] {
         try ["", "/cache"].flatMap { folder in
             try FileManager.default.contentsOfDirectory(atPath: mediaBox.basePath + folder).filter { $0.hasPrefix("telegram-cloud-") || $0.hasPrefix("preview-") }.map { String($0.split(separator: "-").last!) + (folder.isEmpty ? "" : " preview") }
@@ -88,7 +92,7 @@ final class CacheStorageFolderTests: XCTestCase {
     func testTheMediaFoldersFollowTheSettingWhileTheAppRuns() throws {
         let first = try media("first"), second = try media("second"), closed = try media("closed"), all = try files(closed)
         let enforcement = DisposableSet()
-        for mediaBox in [first, second] { enforcement.add(CacheStorageEnforcement.enforce(mediaBox: mediaBox, accountManager: manager)) }
+        for mediaBox in [first, second] { enforcement.add(enforce(mediaBox)) }
         let before = try megabytes(first)
 
         save(gigabytes: 1)
@@ -105,7 +109,7 @@ final class CacheStorageFolderTests: XCTestCase {
 
         enforcement.dispose()
         save(gigabytes: 0)
-        let last = CacheStorageEnforcement.enforce(mediaBox: closed, accountManager: manager)
+        let last = enforce(closed)
         defer { last.dispose() }
         try wait(closed, for: [])
         XCTAssertEqual(try files(first).count, 6)

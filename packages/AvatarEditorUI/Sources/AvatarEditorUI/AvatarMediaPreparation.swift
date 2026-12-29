@@ -1,7 +1,6 @@
 import Foundation
 import LottiePlayer
 import MediaDecodeXPC
-import Postbox
 import TelegramMedia
 import TelegramCore
 import TelegramContext
@@ -75,7 +74,7 @@ func avatarMediaResourcePath(context: any AccountContextProtocol, fileReference:
     return MediaExport(fileReference, from: context.account.postbox, for: context.window).download()
         |> deliverOn(Queue())
         |> mapError { _ in .generic }
-        |> mapToSignal { MediaBoxContent.temporaryCopy(path: $0.storagePath, fileName: name).map { .single($0) } ?? .complete() }
+        |> mapToSignal { MediaExport.temporaryCopy(path: $0.storagePath, fileName: name).map { .single($0) } ?? .complete() }
         |> then(.fail(.generic))
         |> take(1)
 }

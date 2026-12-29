@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import DataUsageUI
@@ -6,26 +5,26 @@ import XCTest
 final class StorageSelectionTests: XCTestCase {
     private typealias Snapshot = StorageUsageSnapshot
 
-    private func message(_ id: MessageId) -> EngineMessage {
-        EngineMessage(Message(stableId: UInt32(id.id), stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+    private func message(_ id: EngineMessage.Id) -> EngineMessage {
+        EngineMessage(EngineRawMessage(stableId: UInt32(id.id), stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
                               timestamp: id.id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "",
-                              attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [],
+                              attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [],
                               associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
     }
 
-    private func chat(_ id: PeerId) -> EnginePeer {
+    private func chat(_ id: EnginePeer.Id) -> EnginePeer {
         .legacyGroup(TelegramGroup(id: id, title: "", photo: [], participantCount: 0, role: .member, membership: .Member, flags: [],
                                    defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0))
     }
 
     func testSelectionKeepsItsSizeAndClearingLooksUpEachMessageOnce() {
-        let chats = (1...6).map { PeerId(Int64($0)) }
+        let chats = (1...6).map { EnginePeer.Id(Int64($0)) }
         for _ in 0..<200 {
-            let ids = chats.flatMap { chat in (1...20).map { MessageId(peerId: chat, namespace: 0, id: $0) } }
+            let ids = chats.flatMap { chat in (1...20).map { EngineMessage.Id(peerId: chat, namespace: 0, id: $0) } }
             let visible = Set(chats.filter { _ in Int.random(in: 0..<4) > 0 })
             var checks = 0
-            func some(_ part: Int) -> [MessageId] { ids.filter { _ in Int.random(in: 0..<part) == 0 } }
-            func sized(_ ids: [MessageId]) -> [MessageId: Int64] { Dictionary(uniqueKeysWithValues: ids.map { ($0, Int64.random(in: 1...1_000)) }) }
+            func some(_ part: Int) -> [EngineMessage.Id] { ids.filter { _ in Int.random(in: 0..<part) == 0 } }
+            func sized(_ ids: [EngineMessage.Id]) -> [EngineMessage.Id: Int64] { Dictionary(uniqueKeysWithValues: ids.map { ($0, Int64.random(in: 1...1_000)) }) }
             func stats() -> StorageUsageStats {
                 let photos = sized(some(5)), files = sized(some(5))
                 return StorageUsageStats(categories: [
@@ -53,7 +52,7 @@ final class StorageSelectionTests: XCTestCase {
             XCTAssertEqual(result.excluded.map(\.id).sorted(), kept.compactMap { shown[$0]?.id }.sorted())
             XCTAssertEqual(Set(snapshot.messages.keys), Set(shown.keys))
 
-            var size: Int64 = 0, inChats: Set<MessageId> = []
+            var size: Int64 = 0, inChats: Set<EngineMessage.Id> = []
             for stats in snapshot.selectedPeers.compactMap({ snapshot.allStats?.peers[$0]?.stats }) {
                 let ids = Snapshot.msgIds(stats), sizes = Snapshot.msgSizes(stats)
                 size += Snapshot.totalCount(stats) - ids.subtracting(snapshot.selectedMessages).reduce(0) { $0 + (sizes[$1] ?? 0) }
