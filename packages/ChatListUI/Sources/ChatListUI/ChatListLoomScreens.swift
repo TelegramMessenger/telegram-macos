@@ -24,6 +24,13 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
 
     func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        if case let .savedSearch(query) = read.fields {
+            guard !query.isEmpty else { emit(LoomAppDataUpdate(["query": "", "items": []])); return {} }
+            return (combineLatest(context.engine.messages.searchLocalSavedMessagesPeers(peerId: context.account.peerId, query: query, indexNameMapping: [:]), HiddenChatsContext.context(for: context.account).visibility) |> deliverOnMainQueue).start(next: { peers, visibility in
+                let visible = peers.filter { visibility.isVisible($0.id) }
+                emit(LoomAppDataUpdate(["query": .string(query), "items": .list(visible.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: $0.id.avatarName) })], native: visible.map { $0._asPeer() }))
+            }).dispose
+        }
         guard case .savedDialogs = read.fields else { return nil }
         let context = self.context, account = context.account
         let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
