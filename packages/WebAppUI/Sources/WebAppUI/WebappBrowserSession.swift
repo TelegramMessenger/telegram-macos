@@ -566,7 +566,7 @@ final class WebappBrowserPageEntry {
     func menuItems() -> Value { page?.menuItems() ?? .list([]) }
     func menuPick(_ id: Value) { page?.menuPick(id) }
     func backPressed() { page?.backButtonPressed() }
-    func reloadPage() { page?.reloadPage() }
+    func reloadPage() { if let page { page.reloadPage() } else if request == nil { cancel?(); cancel = nil; startLoading() } }
     func add(_ tab: BrowserTabData.Data) -> Bool { analyticsOrigin.perform { page?.add(tab) ?? false } }
     func cancelPendingPageActions() { analyticsOrigin.perform { page?.cancelPendingPageActions() } }
     func fullscreenChanged(_ isFullscreen: Bool) { page?.fullscreenChanged(isFullscreen) }
