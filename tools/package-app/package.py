@@ -449,6 +449,10 @@ def system_library(name: str) -> bool:
     return name.startswith(SYSTEM_LIBRARIES)
 
 
+def linux_package_environment():
+    return {name: value for name, value in os.environ.items() if name not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
+
+
 def check_package(output, programs):
     for path in sorted(output.rglob("*")):
         name = path.relative_to(output).as_posix()
@@ -457,7 +461,7 @@ def check_package(output, programs):
         for folder in library_folders(path) if path.is_file() else ():
             if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
-    environment = {name: value for name, value in os.environ.items() if name not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
+    environment = linux_package_environment()
     environment["LC_ALL"] = "C"
     for program in programs:
         checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
@@ -1087,11 +1091,10 @@ def smoke(package, program, arguments):
         else:
             shutil.unpack_archive(package, folder)
         program = next(folder.iterdir()) / program
-        environment = dict(os.environ)
+        environment = linux_package_environment() if SYSTEM == "Linux" else dict(os.environ)
         if SYSTEM == "Windows":
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
         elif SYSTEM == "Linux":
-            environment.pop("LD_LIBRARY_PATH", None)
             for key, prefix in (("XDG_DATA_HOME", "xdg-data-"), ("XDG_CONFIG_HOME", "xdg-config-")):
                 environment[key] = tempfile.mkdtemp(prefix=prefix, dir=folder)
         shot = folder / "shot.png"
