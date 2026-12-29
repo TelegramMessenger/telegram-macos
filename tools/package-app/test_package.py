@@ -1282,10 +1282,21 @@ class WholePackageTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name).resolve()
 
-    def pack(self, stop, *arguments):
+    def pack(self, stop: str, *arguments: str, output: Path | None = None) -> subprocess.CompletedProcess[str]:
         command = "import sys, test_package; test_package.packing_run(*sys.argv[1:])"
-        return subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", command, str(self.root / "new"), stop, *arguments],
+        return subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", command, str(output or self.root / "new"), stop, *arguments],
                               cwd=Path(__file__).parent, capture_output=True, encoding="utf-8", check=False)
+
+    def test_file_as_output_parent_reports_error_before_build(self) -> None:
+        parent = self.root / "blocked"
+        parent.write_text("keep")
+        result = self.pack("never", output=parent / "new")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot prepare output directory", result.stderr)
+        self.assertIn(str(parent), result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(parent.read_text(), "keep")
+        self.assertEqual(list(self.root.iterdir()), [parent])
 
     def published(self):
         return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]
