@@ -51,13 +51,12 @@ struct PeerMediaListBatch {
         let messageId, month: Int32
     }
 
-    let entries: [PeerMediaSharedEntry]
+    let items: [Message]
     let messages: [String: Message]
     let index: Value
 
     init(_ update: PeerMediaUpdate, tags: EngineMessage.Tags, timeDifference: TimeInterval) {
-        let items = expandSharedMediaMessages(update.messages, where: sharedMediaPredicate(for: tags))
-        entries = items.map { .messageEntry($0, .single) }
+        items = expandSharedMediaMessages(update.messages, where: sharedMediaPredicate(for: tags))
         messages = Dictionary(items.map { (LoomMediaImages.key($0.id), $0) }, uniquingKeysWith: { _, current in current })
         index = messages.mapValues { Index(messageId: $0.id.id, month: peerMediaDateId($0.timestamp, timeDifference: timeDifference)) }.loomValue
     }
