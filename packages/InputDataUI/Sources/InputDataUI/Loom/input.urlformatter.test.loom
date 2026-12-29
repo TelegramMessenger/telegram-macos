@@ -132,6 +132,21 @@ test "padding an unchanged link keeps its escaped delimiter" {
     expectCall("app.urlDetect", args: ["https://example.com/Path%3FKey"], count: 1)
 }
 
+test "an unchanged link keeps its escaped trailing space" {
+    scenario("escaped-trailing-space")
+    handle("appear")
+    handle("primary")
+    expectCall("app.urlDetect", args: ["https://example.com/Path%3FKey%20"], count: 1)
+}
+
+test "removing a decoded trailing space counts as an edit" {
+    scenario("escaped-trailing-space")
+    handle("appear")
+    set(url: "https://example.com/Path?Key")
+    handle("primary")
+    expectCall("app.urlDetect", args: ["https://example.com/Path?Key"], count: 1)
+}
+
 test "an unrecognized original URL falls back to the decoded value" {
     scenario("decode-fallback")
     handle("appear")
