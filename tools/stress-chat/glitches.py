@@ -171,8 +171,8 @@ class Detector:
                 for n, dy in shifts.items():
                     if abs(dy - middle) > 6:
                         flag("row jump", b.rows[n])
-            # An independent gesture supplies only the photo after the last a-to-b step.
-            if a.gesture != b.gesture or (not evidence_only and b.gesture != c.gesture):
+            intentional_turn = not evidence_only and b.gesture != c.gesture
+            if a.gesture != b.gesture or intentional_turn:
                 self.direction = 0
             elif abs(middle) > 2:
                 if self.direction * middle < -4:
