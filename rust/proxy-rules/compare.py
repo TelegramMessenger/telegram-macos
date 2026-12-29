@@ -197,17 +197,23 @@ def main():
     parser.add_argument("--time", action="store_true")
     parser.add_argument("--record", action="store_true", help="write 2,000 answers of Swift into the tests")
     arguments = parser.parse_args()
+    if not arguments.record and arguments.count <= 0:
+        parser.error("--count must be positive")
     out = arguments.out.resolve()
     out.mkdir(exist_ok=True, parents=True)
     swift, rust = build(out)
     if arguments.record:
         inputs = list(cases(2, 2_000))
-        rows = [f"{case}|{answer}\n" for case, answer in zip(inputs, answers_of_the_crate(inputs, run(swift, inputs)))]
+        answers = run(swift, inputs)
+        if len(answers) != len(inputs):
+            raise SystemExit(f"expected {len(inputs)} Swift replies, got {len(answers)}")
+        rows = [f"{case}|{answer}\n" for case, answer in zip(inputs, answers_of_the_crate(inputs, answers))]
         (crate / "tests/swift.txt").write_text("".join(rows), encoding="utf-8", newline="\n")
         return
     inputs = list(cases(arguments.seed, arguments.count))
     expected, found = run(swift, inputs), run(rust, inputs)
-    assert len(expected) == len(found) == len(inputs), (len(expected), len(found), len(inputs))
+    if len(expected) != len(inputs) or len(found) != len(inputs):
+        raise SystemExit(f"expected {len(inputs)} replies each, got Swift {len(expected)} and Rust {len(found)}")
     expected = answers_of_the_crate(inputs, expected)
     print(f"{sum(map(is_refused_host, inputs))} hosts with CR LF are refused and not compared")
     different = [(case, left, right) for case, left, right in zip(inputs, expected, found) if left != right]
