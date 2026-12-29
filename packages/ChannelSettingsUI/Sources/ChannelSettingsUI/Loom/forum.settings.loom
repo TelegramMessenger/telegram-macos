@@ -10,6 +10,7 @@ state peerId = ""
 state data = ["ready": false, "channel": nil] from peers.forum(peerId)
 state pending = nil
 state busy = ""
+state lastMode = "tabs"
 
 func topicsEnabled() = data.channel?.isForum ?? false
 
@@ -17,7 +18,7 @@ func settings() = pending == nil ? ["isForum": topicsEnabled(), "mode": displayM
 
 func displayMode() {
     let channel = data.channel
-    return channel == nil ? "tabs" : (channel.displayForumAsSidebar ? "sidebar" : (channel.displayForumAsTabs ? "tabs" : "list"))
+    return !topicsEnabled() ? lastMode : (channel.displayForumAsSidebar ? "sidebar" : (channel.displayForumAsTabs ? "tabs" : "list"))
 }
 
 component DisplayChoice(id, title, mode, selected, waiting, inert) {
@@ -48,6 +49,7 @@ on chooseMode(mode) {
 on save(control, isForum, mode) {
     if busy == "" {
         busy = control
+        lastMode = mode
         pending = ["isForum": isForum, "mode": mode]
         try {
             let original = peerId
