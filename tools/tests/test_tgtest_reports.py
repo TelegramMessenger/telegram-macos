@@ -104,6 +104,16 @@ class LinuxManifestDiscoveryTests(unittest.TestCase):
             self.assertIn("CaptionRecognizerTests", tool["package_matches"](str(live), names))
 
 
+class SelectorModuleTests(unittest.TestCase):
+    def test_listing_distinguishes_class_from_directory_name(self):
+        tool = runpy.run_path(str(SCRIPT))
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Tests" / "EmptyTests").mkdir(parents=True)
+            self.assertEqual(tool["selector"](folder, "EmptyTests", {"DifferentTests"}), r"[./]EmptyTests(/|$)")
+            self.assertEqual(tool["selector"](folder, "DifferentTests", {"DifferentTests"}), r"^DifferentTests\.")
+            self.assertEqual(tool["selector"](folder, "EmptyTests"), r"^EmptyTests\.")
+
+
 class BridgeBashTests(unittest.TestCase):
     resolve = staticmethod(runpy.run_path(str(SCRIPT))["bridge_bash"])
 

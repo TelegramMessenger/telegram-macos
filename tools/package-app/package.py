@@ -1171,7 +1171,11 @@ def smoke(package, program, arguments):
 
 class App:
     def __init__(self, tree, jobs=None):
-        description = json.loads((tree / "package.json").read_text("utf-8"))
+        manifest = tree / "package.json"
+        try:
+            description = json.loads(manifest.read_text("utf-8"))
+        except FileNotFoundError:
+            sys.exit(f"package manifest not found: {manifest}")
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None

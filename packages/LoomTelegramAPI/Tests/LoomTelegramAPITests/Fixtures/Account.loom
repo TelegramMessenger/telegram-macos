@@ -54,7 +54,6 @@ on act() {
     chats.archive(peerId, true)
     chats.pin(peerId, "yes")
     chats.markRead("not a number")
-    peers.block(peerId, false)
     ui.copy("text")
     ui.share("https://t.me/telegram")
 }

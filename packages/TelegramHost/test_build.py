@@ -1212,6 +1212,57 @@ class BuildTests(unittest.TestCase):
         self.shared_windows_build()
         self.check_ready_programs()
 
+    def test_windows_loom_app_host_uses_the_window_library_reported_by_cargo(self):
+        self.shared_windows_build()
+        name = "loom-app-host"
+        self.write("packages/LoomApps/Package.swift", 'let library = Context.environment["LOOM_HOST_LIBRARY"]')
+        self.write("packages/LoomApps/Sources/LoomAppHostCLI/code.swift", "one")
+        self.git("add", "packages/LoomApps")
+        answer = package("LoomApps", [("LoomAppHostCLI", [], [])])
+        answer["products"] = [{"name": name, "targets": ["LoomAppHostCLI"]}]
+        seen, run = [], build.run
+
+        def describe(folder):
+            seen.append(("describe", os.environ.get("LOOM_HOST_LIBRARY")))
+            return self.describe(folder)
+
+        def capture(*command, **options):
+            if command[:2] == ("swift", "build") and options.get("cwd") == self.root / "packages/LoomApps":
+                step = "products" if "--show-bin-path" in command else "build"
+                seen.append((step, (os.environ | options).get("LOOM_HOST_LIBRARY")))
+                if step == "build":
+                    self.assertEqual(command.count("--disable-build-manifest-caching"), 1)
+            return run(*command, **options)
+
+        selected = self.ready.parent.as_posix()
+        last = self.ready.parent / "last-build.json"
+        with patch.dict(PACKAGES, LoomApps=answer), patch.object(build, "HELPERS", {"LoomApps": [name]}), \
+                patch.object(LinkedSources, "ask", staticmethod(describe)), patch.object(build, "run", capture), \
+                patch.dict(os.environ, LOOM_HOST_LIBRARY="old"):
+            self.assertEqual(self.build_program(), ["cargo", name])
+            self.assertEqual(seen, [(step, selected) for step in ("describe", "products", "build")])
+            self.assertTrue((self.ready.parent / "loom_gpui.lib").is_file())
+            seen.clear()
+            last.unlink()
+            os.environ["LOOM_HOST_LIBRARY"] = "other"
+            self.assertEqual(self.build_program("--only-app"), ["cargo"])
+            self.assertEqual(seen, [("describe", selected)])
+            last.unlink()
+            moved = self.root / "new target/release"
+            self.write(moved / "loom_gpui.dll.lib", "gpui")
+            with patch.object(build, "window_library", return_value=moved):
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library.*without"):
+                    self.build_program("--only-app")
+                self.assertFalse(last.exists())
+                self.assertEqual(self.build_program(), ["cargo", name])
+                self.assertEqual(seen[-1], ("build", moved.as_posix()))
+                last.unlink()
+                self.assertEqual(self.build_program(), ["cargo"])
+                (self.ready / name / "window-library.json").unlink()
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library.*without"):
+                    self.build_program("--only-app")
+                self.assertEqual(self.built, [])
+
     def test_windows_empty_cached_helper_does_not_replace_a_working_copy(self):
         self.shared_windows_build()
         self.build_program()

@@ -40,6 +40,19 @@ final class SharedMediaRowTests: XCTestCase {
             XCTAssertEqual(row.links.map(\.url), links)
             XCTAssertEqual([row.webpage == nil ? 0 : 1, row.text.components(separatedBy: "48213").count - 1], seen, row.text)
         }
+        XCTAssertNotNil(SharedMediaRow.covered(shown("HTTPS://A.ORG/48213#top or b.org", [(0 ..< 23, .Url), (27 ..< 32, .Url), (27 ..< 32, .Spoiler)]), webpage: door, firstPage: door).webpage)
+        XCTAssertNotNil(SharedMediaRow.covered(shown("http://a.org/48213 or b.org", [(0 ..< 18, .Url), (22 ..< 27, .Url), (22 ..< 27, .Spoiler)]), webpage: page("https://a.org/48213/"), firstPage: page("https://a.org/48213/")).webpage)
+        XCTAssertNil(SharedMediaRow.covered(shown("a.org/48213 or b.org", [(0 ..< 11, .Url), (15 ..< 20, .Url), (0 ..< 11, .Spoiler)]), webpage: page("https://A.ORG/48213/"), firstPage: page("https://A.ORG/48213/")).webpage)
+        XCTAssertNil(SharedMediaRow.covered(shown("a.org/secret or a.org/Secret", [(0 ..< 12, .Url), (16 ..< 28, .Url), (16 ..< 28, .Spoiler)]), webpage: page("https://a.org/Secret"), firstPage: page("https://a.org/Secret")).webpage)
+        XCTAssertNil(SharedMediaRow.covered(shown("a.org or b.org", [(0 ..< 5, .Email), (9 ..< 14, .Url), (9 ..< 14, .Spoiler)]), webpage: page("https://a.org"), firstPage: page("https://a.org")).webpage)
+    }
+
+    func testASimilarVisibleLinkDoesNotRevealTheCoveredPreview() {
+        let visible = "https://a.org/story"
+        for hidden in ["http://a.org/story", "https://a.org/story/", "https://a.org/story#part", "https://A.ORG/story"] {
+            let message = shown("one two", [(0 ..< 3, .TextUrl(url: visible)), (4 ..< 7, .TextUrl(url: hidden)), (4 ..< 7, .Spoiler)])
+            XCTAssertNil(SharedMediaRow.covered(message, webpage: page(hidden), firstPage: page(hidden)).webpage, hidden)
+        }
     }
 
     func testADateInFrontOfALinkShowsTheTimeOfTheReader() {
@@ -55,7 +68,7 @@ final class SharedMediaRowTests: XCTestCase {
     }
 
     func testALinkIsNamedByItsHostAndWithoutOneStaysWhole() {
-        for (url, host) in [("me@example.org", nil), ("mailto:me@example.org", nil), ("tel:+123456789", nil), ("/a", nil), ("https://example.org/a?b", "example.org"), ("https://www.example.org/a", "example.org"), ("www.example.org/a", "example.org"), ("example.org/a?b", "example.org"), ("example.org", "example.org"), ("example.org:8080/a", "example.org"), ("web.example.org/save/https://example.com", "web.example.org"),
+        for (url, host) in [("me@example.org", nil), ("mailto:me@example.org", nil), ("tel:+123456789", nil), ("/a", nil), ("https://example.org/a?b", "example.org"), ("https://www.example.org/a", "example.org"), ("www.example.org/a", "example.org"), ("https://WWW.example.org/a", "example.org"), ("WWW.example.org/a", "example.org"), ("Www.Example.org:8080/a", "Example.org"), ("www2.example.org/a", "www2.example.org"), ("example.org/a?b", "example.org"), ("example.org", "example.org"), ("example.org:8080/a", "example.org"), ("web.example.org/save/https://example.com", "web.example.org"),
                             ("пример.рф/путь", "пример.рф")] {
             let row = linkFields(shown(url, [(0 ..< url.utf16.count, .Url)]), nil)
             XCTAssertEqual([row["message"], try LoomRecordFields(row["links"]?.asList?.first)["url"], row["host"], row["hasPage"]], [.string(url), .string(url), host.map(Value.string) ?? .null, false], url)
