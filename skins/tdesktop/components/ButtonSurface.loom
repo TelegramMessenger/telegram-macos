@@ -11,6 +11,6 @@ component ButtonSurface(title, loading = false, fill = "accent", radius = 20, va
     } else if variant == "premium" {
         TextButtonFrame(title: title) { content }.cornerRadius(6).gradient(colors: premiumGradient, angle: 0).ripple("#FFFFFF26")
     } else {
-        TextButtonFrame(title: title) { content }.spacing(0).padding(h: 5, v: 5).background(.accent).cornerRadius(13, curve: "continuous").pressScale(1.03).pressOpacity(1)
+        TextButtonFrame(title: title) { content }.spacing(0).padding(h: 5, v: 5).background("filledButton").cornerRadius(13, curve: "continuous").pressScale(1.03).pressOpacity(1)
     }
 }

@@ -31,6 +31,14 @@ test "a refused request comes back and says why" {
     expectCall("ui.info", args: ["Only community admins can add chats."], count: 1)
 }
 
+test "Bulk approval shows progress until the requests return" {
+    scenario("refused")
+    handle("addAllConfirmed")
+    expect(element("loading").exists)
+    advance(200)
+    expect(!element("loading").exists && element("request-1").exists)
+}
+
 test "refused requests all come back with their buttons" {
     scenario("refused")
     handle("addAllConfirmed")

@@ -744,6 +744,19 @@ test "custom forum rails share the swipe distance and never attach to full width
     expect(!state("decision").retainRail && state("decision").left == 0)
 }
 
+test "A chat replacing the forum rail defers closing it" {
+    handle("openSelection", args: [false, true, true, false, false, true])
+    expect(state("decision").deferRail && !state("decision").additional)
+    expect(state("decision").inPlace && !state("decision").animated)
+    handle("openSelection", args: [false, false, true, false, false, false])
+    expect(!state("decision").deferRail && state("decision").animated)
+    handle("openSelection", args: [false, false, false, true, false, true])
+    expect(!state("decision").deferRail && state("decision").additional)
+    handle("openSelection", args: [true, false, false, false, true, true])
+    expect(!state("decision").deferRail && state("decision").additional)
+    expect(!state("decision").inPlace && state("decision").animated)
+}
+
 test "a row date becomes a time at local midnight and changes once a minute" {
     handle("rowDate", args: [1784073540 - dateParts(1784073540).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
     expect(state("decision") == "Tue")
