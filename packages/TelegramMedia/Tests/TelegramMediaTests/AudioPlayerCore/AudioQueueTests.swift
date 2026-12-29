@@ -1,5 +1,5 @@
 import Foundation
-import Postbox
+import TelegramCore
 @testable import TelegramMedia
 import XCTest
 
@@ -9,7 +9,7 @@ final class AudioQueueTests: XCTestCase {
         let subscription = UUID()
         _ = queue.reduce(.start, from: nil, request: subscription, choice: 0)
         _ = queue.reduce(.order(.random), from: nil, request: UUID(), choice: 0)
-        let tracks = (0 ..< count).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: MediaResourceId("\($0)")) }
+        let tracks = (0 ..< count).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: EngineMediaResource.Id("\($0)")) }
         _ = queue.reduce(.playlist(tracks, preferred: 0, updated: false), from: subscription, request: UUID(), choice: 0)
         return queue
     }

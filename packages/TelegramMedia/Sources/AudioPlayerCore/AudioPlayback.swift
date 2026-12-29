@@ -1,6 +1,6 @@
 import Foundation
 import MediaPlayerCore
-import Postbox
+import TelegramCore
 
 public struct APPlaybackState: Equatable {
     public enum Status { case playing, paused, waiting, stopped }
@@ -17,7 +17,7 @@ struct APPlayback {
     enum Kind { case music, voice, profile, single }
     struct Track: Equatable {
         let id: APEntryId
-        let resource: MediaResourceId
+        let resource: EngineMediaResource.Id
     }
     enum Event {
         case start, cleanup, playlist([Track], preferred: Int?, updated: Bool, selecting: Bool = false)
