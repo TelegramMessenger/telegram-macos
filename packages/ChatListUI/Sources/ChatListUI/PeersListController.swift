@@ -544,7 +544,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             }
             self.selectSearchSection(selected)
         }, setPeerAsTag: { [weak self] peer in
-            self?.updateState { var current = $0; current.peerTag = peer.flatMap { .init($0) }; return current }
+            self?.updateState { var current = $0; current.peerTag = peer; return current }
         })
     }
 

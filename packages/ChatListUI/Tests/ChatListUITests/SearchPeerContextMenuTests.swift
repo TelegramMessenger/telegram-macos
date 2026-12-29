@@ -125,7 +125,7 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
     }
 
     func testPopularItemEquality() {
-        let left = folderPeer(1), right = folderPeer(2), badge = UnreadSearchBadge.unmuted(2)
+        let left = EnginePeer(folderPeer(1)), right = EnginePeer(folderPeer(2)), badge = UnreadSearchBadge.unmuted(2)
         XCTAssertEqual(PopularItemType.savedMessages(left), .savedMessages(right)); XCTAssertEqual(PopularItemType.articles(3), .articles(3)); XCTAssertNotEqual(PopularItemType.articles(3), .articles(4))
         XCTAssertEqual(PopularItemType.peer(left, badge, true), .peer(left, badge, true)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(right, badge, true))
         XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, .muted(2), true)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, badge, false)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, nil, true)); XCTAssertNotEqual(PopularItemType.peer(left, .none, true), .peer(left, badge, true))

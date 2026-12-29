@@ -258,7 +258,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             requests.add((menu |> deliverOnMainQueue).start(next: show))
         } else {
             let preview = snapshot?.previews[peerId]
-            let item = ChatListRowItem(view.bounds.size, context: context, stableId: .chatId(.chatList(peer.id), peer.id, -1), mode: .chat, messages: preview?.messages ?? [], readState: preview?.readCounters, renderedPeer: EngineRenderedPeer(peer: peer), isMuted: preview?.isMuted == true)
+            let item = ChatListRowItem(view.bounds.size, context: context, stableId: .chatId(.chatList(peer.id), peer.id, -1), mode: .chat, messages: (preview?.messages ?? []).map(EngineMessage.init), readState: preview?.readCounters, renderedPeer: EngineRenderedPeer(peer: peer), isMuted: preview?.isMuted == true)
             requests.add((item.loomMenu() |> take(1) |> deliverOnMainQueue).start(next: show))
         }
     }

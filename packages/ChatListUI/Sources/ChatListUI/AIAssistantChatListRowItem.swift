@@ -1,6 +1,5 @@
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -22,7 +21,7 @@ final class AIAssistantChatListRowItem: ChatListRowItem {
         return .single(AppActions.perform(.chatListAIAssistantMenuItems, context, ()) ?? [])
     }
 
-    static func previewMessages(_ item: ChatListAIAssistantItem) -> [Message] {
+    static func previewMessages(_ item: ChatListAIAssistantItem) -> [EngineMessage] {
         ChatListSyntheticPreview.messages(peer: item.peer._asPeer(), text: item.preview, timestamp: item.timestamp)
     }
 }

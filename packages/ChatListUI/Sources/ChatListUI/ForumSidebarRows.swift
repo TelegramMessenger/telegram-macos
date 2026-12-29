@@ -337,7 +337,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             context: context,
             stableId: .chatId(item.id, item.renderedPeer.peerId, -1),
             mode: entry.mode,
-            messages: item.messages.map { $0._asMessage() },
+            messages: item.messages,
             index: item.chatListIndex,
             readState: item.readCounters,
             draft: item.draft,

@@ -113,7 +113,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     private var scrollupOnNextTransition = false
 
     weak var owningSearchField: ChatListSearchField?
-    var setPeerAsTag: ((Peer?) -> Void)? = nil
+    var setPeerAsTag: ((EnginePeer?) -> Void)? = nil
     let isLoading = Promise<Bool>(false)
     private(set) var searchTags: SearchTags?
     var hasInteractiveLoomResults: Bool { loomSearch.isInteractive }
@@ -439,7 +439,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             if isRecent, let rawId = row.peerId {
                 _ = context.engine.peers.removeRecentlySearchedPeer(peerId: PeerId(rawId)).start()
             } else if let rawId = row.peerId, let peer = payload.renderedPeersById[rawId]?.peer ?? payload.peersById[rawId] {
-                setPeerAsTag?(peer)
+                setPeerAsTag?(EnginePeer(peer))
             }
         case "miniApp":
             if row.kind == "message" {
@@ -480,7 +480,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                     _ = context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
                 }
             } else {
-                let type: PopularItemType = saved ? .savedMessages(peer) : .peer(peer, top.unread[peer.id], top.online[peer.id] == true)
+                let type: PopularItemType = saved ? .savedMessages(EnginePeer(peer)) : .peer(EnginePeer(peer), top.unread[peer.id], top.online[peer.id] == true)
                 showLoomSearchRowMenu(popularPeerMenu(for: type, context: context), event: event, valid: valid)
             }
         case "ad":
