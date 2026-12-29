@@ -169,29 +169,33 @@ on done() {
         if name == "" && current != nil && current != "" {
             confirmed = await ui.confirm(nil, l10n(isBroadcast() ? "ChannelVisibility.Confirm.MakePrivate.Channel" : "ChannelVisibility.Confirm.MakePrivate.Group", current))
         }
-        if confirmed && busy == "" {
-            busy = "save"
-            bar = barState()
-            try {
-                let send = joinToSend == (data.joinToSend ? "members" : "everyone") ? nil : joinToSend
-                let approval = joinToSend == "everyone" ? false : approve
-                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
-                saved = true
-                let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
-                try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
-            } catch err {
-                if err == "tooManyChannels" {
-                    try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
-                    ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
-                }
-                if err == "generic" {
-                    try { await ui.request(["step", "save_failed"]) } catch _ {}
-                    ui.info(l10n("UnknownError"))
-                }
+        if confirmed { emit("saveVisibility", current, name) }
+    }
+}
+
+on saveVisibility(current, name) {
+    if busy == "" && data.kind != "none" && doneEnabled() && data.addressName == current && updatedAddressName() == name {
+        busy = "save"
+        bar = barState()
+        try {
+            let send = joinToSend == (data.joinToSend ? "members" : "everyone") ? nil : joinToSend
+            let approval = joinToSend == "everyone" ? false : approve
+            let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
+            saved = true
+            let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
+            try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
+        } catch err {
+            if err == "tooManyChannels" {
+                try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
+                ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
             }
-            busy = ""
-            bar = barState()
+            if err == "generic" {
+                try { await ui.request(["step", "save_failed"]) } catch _ {}
+                ui.info(l10n("UnknownError"))
+            }
         }
+        busy = ""
+        bar = barState()
     }
 }
 
