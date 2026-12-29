@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass
 
 import fixtures
@@ -164,12 +165,13 @@ class Mac(Driver):
     native = True
 
     def start(self, rate, rows):
-        launcher.launch(self.args, rate, rows)
-        self.home = launcher.CACHE / "sessions" / json.loads(launcher.STATE.read_text())["session"]
+        self.session = ExitStack()
+        self.session.enter_context(launcher.session(self.args, rate, rows))
+        self.home = launcher.session_home()
 
     def stop(self):
-        if hasattr(self, "home"):
-            launcher.stop()
+        if hasattr(self, "session"):
+            self.session.close()
 
     def dev(self, *cmd):
         return launcher.dev(*cmd, timeout=self.remaining())
