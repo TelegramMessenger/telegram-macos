@@ -36,7 +36,7 @@ public struct EditImageCanvasStickerAnimation: Equatable, Codable {
 
     public let kind: Kind
     public let path: String
-    var contents: Data? { EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() }
+    var contents: Data? { EngineMediaBoxContent.read(path: path) }
     private let restoredFile: RestoredFile?
 
     public init(kind: Kind, path: String) {
@@ -162,7 +162,7 @@ private final class EditImageCanvasWebmReader {
 }
 
 private func editImageCanvasVideoByteSource(path: String) -> (() -> PlatformVideoByteSource?)? {
-    if !URL(fileURLWithPath: path).pathExtension.isEmpty, EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).reader()?.isEncrypted == false { return nil }
+    if !URL(fileURLWithPath: path).pathExtension.isEmpty, !EngineMediaBoxContent.isProtected(path: path) { return nil }
     return {
         EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).reader().map { reader in
             PlatformVideoByteSource(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }

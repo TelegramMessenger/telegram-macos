@@ -135,9 +135,12 @@ final class RecognitionResultTests: XCTestCase {
             var list: [Entry]
         }
         func replaceStored(_ change: @escaping (Earlier.Entry) -> Earlier.Entry) {
-            _ = engine.preferences.update(id: applicationSpecificPreferencesKey(1003)) { entry in
+            let stored = expectation(description: "Recognition cache updated")
+            let update = engine.preferences.update(id: applicationSpecificPreferencesKey(1003)) { entry in
                 entry?.get(Earlier.self).flatMap { EnginePreferencesEntry(Earlier(list: $0.list.map(change))) }
-            }.start()
+            }.start(completed: { stored.fulfill() })
+            defer { update.dispose() }
+            wait(for: [stored], timeout: 20)
         }
         replaceStored { Earlier.Entry(stableId: $0.stableId, texts: $0.texts + $0.texts, barcodes: $0.barcodes) }
         let earlier = recognize(engine: engine, answers: [:])

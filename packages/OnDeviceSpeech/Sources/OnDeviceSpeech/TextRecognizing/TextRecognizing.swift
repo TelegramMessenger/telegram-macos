@@ -301,7 +301,7 @@ internal extension TextRecognizing {
                     entries.list.append(entry)
                 }
                 entries.list = Array(entries.list.suffix(100))
-                
+
                 return EnginePreferencesEntry(entries)
             }
         }

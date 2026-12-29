@@ -101,10 +101,13 @@ final class WebGameSessionTests: WebPageTestCase {
         let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         let id = EngineMessage.Id(peerId: bot, namespace: Namespaces.Message.Cloud, id: 1)
         try openAccount()
-        _ = context.account.postbox.transaction { [game] transaction in
+        let saved = expectation(description: "Game message stored")
+        let write = context.account.postbox.transaction { [game] transaction in
             transaction.updatePeersInternal([TelegramUser(id: bot, accessHash: .personal(1), firstName: "Bot", lastName: nil, username: "gamebot", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)]) { $1 }
             _ = transaction.addMessages([.init(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: bot, text: "", attributes: [], media: [game])], location: .UpperHistoryBlock)
-        }.start()
+        }.start(completed: { saved.fulfill() })
+        defer { write.dispose() }
+        wait(for: [saved], timeout: 20)
         var seen: [String] = []
         libraries.implementAction("ui.share") { values, _ in seen.append(values.last?.text ?? "") }
         let usual = (LoomScreenConfiguration.missingScreen, LoomScreenConfiguration.missingLibrary)
