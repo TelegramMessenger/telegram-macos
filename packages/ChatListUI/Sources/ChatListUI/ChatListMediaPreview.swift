@@ -1,15 +1,14 @@
 import Foundation
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
 
-func chatListPreviewMedia(_ messages: [Message], context: any AccountContextProtocol, size: CGSize, limit: Int = .max) -> [(message: Message, media: Media, size: CGSize)] {
-    var specs: [(message: Message, media: Media, size: CGSize)] = []
+func chatListPreviewMedia(_ messages: [EngineRawMessage], context: any AccountContextProtocol, size: CGSize, limit: Int = .max) -> [(message: EngineRawMessage, media: EngineRawMedia, size: CGSize)] {
+    var specs: [(message: EngineRawMessage, media: EngineRawMedia, size: CGSize)] = []
     var index: Int32 = 0
 
-    func append(_ message: Message, media: Media, paid: Bool) {
+    func append(_ message: EngineRawMessage, media: EngineRawMedia, paid: Bool) {
         let message = paid ? message.withUpdatedId(.init(peerId: message.id.peerId, namespace: message.id.namespace, id: message.id.id &+ index)) : message
         index &+= 1
         guard specs.count < limit, !LockdownContentPolicy.restricts(message) else { return }
@@ -40,7 +39,7 @@ func chatListPreviewMedia(_ messages: [Message], context: any AccountContextProt
     return specs
 }
 
-func chatListMediaPreviewItem(context: any AccountContextProtocol, message: Message, media: Media) -> LoomMediaImages.Item? {
+func chatListMediaPreviewItem(context: any AccountContextProtocol, message: EngineRawMessage, media: EngineRawMedia) -> LoomMediaImages.Item? {
     let account = context.account
     guard !LockdownContentPolicy.restricts(message) else { return nil }
     if context.coversMedia(of: message) { return concealedChatListMediaPreviewItem(account: account, message: message, media: media) }
@@ -59,7 +58,7 @@ func chatListMediaPreviewItem(context: any AccountContextProtocol, message: Mess
     return nil
 }
 
-private func concealedChatListMediaPreviewItem(account: Account, message: Message, media: Media) -> LoomMediaImages.Item? {
+private func concealedChatListMediaPreviewItem(account: Account, message: EngineRawMessage, media: EngineRawMedia) -> LoomMediaImages.Item? {
     let image: TelegramMediaImage
     if let photo = media as? TelegramMediaImage {
         image = photo
