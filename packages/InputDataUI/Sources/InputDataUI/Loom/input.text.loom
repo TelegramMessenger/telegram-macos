@@ -26,16 +26,21 @@ state allowEmpty = false
 state valid = false
 state edited = false
 state finished = false
+state initialText = nil
+state unsaved = false from ui.unsaved(!finished && initialText != nil && text != initialText)
 
 func taken(value) = any(unavailable, item => lower(trim(item)) == lower(trim(value)))
 func accepts(value) = utf16(value) <= limit && (allowEmpty || trim(value) != "") && !taken(value)
 
-on appear() { valid = accepts(text) }
+on appear() {
+    if initialText == nil { initialText = text }
+    valid = accepts(text)
+}
 on input(id, value) { edited = true; valid = accepts(value) }
 on submit(id) { emit("primary") }
 on key(name) {
     if name == "return" { emit("primary") }
-    else if name == "escape" { navigate.back() }
+    else if name == "escape" && (initialText == nil || text == initialText) { navigate.back() }
     else { ui.pass() }
 }
 on primary() {
