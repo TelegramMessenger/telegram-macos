@@ -1070,6 +1070,17 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_existing_file_is_rejected_as_an_output_directory(self):
+        output = self.put("out", b"existing file")
+        for options in ((), ("--save",)):
+            with self.subTest(options=options):
+                result = subprocess.run([sys.executable, "-B", stage.__file__, *options, str(output)],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("is not a directory: choose another folder", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(output.read_bytes(), b"existing file")
+
     def test_missing_checkout_is_named_with_its_command(self):
         for present, wanted in (((), "submodule update --init -- submodules/telegram-ios"), (("submodules/TelegramCore/Sources/a.swift",), "-C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")):
             for name in present:
