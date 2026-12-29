@@ -46,18 +46,22 @@ func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<Engi
 }
 
 private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
+    return writeTemporaryFilm(named: "\(resource.randomId)") { path in
+        removeFile(at: path)
+        try FileManager.default.copyItem(atPath: resource.path, toPath: path)
+    }
+}
+
+private func writeTemporaryFilm(named name: @autoclosure @escaping () -> String, write: @escaping (String) throws -> Void) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
-        let exportPath = temporaryMediaFolder + "\(resource.randomId).mp4"
-        if FileManager.default.fileExists(atPath: exportPath) {
-            removeFile(at: exportPath)
-        }
+        let path = temporaryMediaFolder + "\(name()).mp4"
         do {
-            try FileManager.default.copyItem(atPath: resource.path, toPath: exportPath)
-            subscriber.putNext(.moveLocalFile(path: exportPath))
+            try write(path)
+            subscriber.putNext(.moveLocalFile(path: path))
             subscriber.putCompletion()
         } catch {
-            try? FileManager.default.removeItem(atPath: exportPath)
+            removeFile(at: path)
             subscriber.putError(.generic)
         }
         return EmptyDisposable
@@ -84,17 +88,7 @@ func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signa
 }
 
 func fetchLottieSoundData(resource: LottieSoundMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
-    return Signal { subscriber in
-        subscriber.putNext(.reset)
-        let remuxedPath = temporaryMediaFolder + "\(UUID().uuidString).mp4"
-        do {
-            try resource.data.write(to: URL(fileURLWithPath: remuxedPath), options: .atomic)
-            subscriber.putNext(.moveLocalFile(path: remuxedPath))
-            subscriber.putCompletion()
-        } catch {
-            try? FileManager.default.removeItem(atPath: remuxedPath)
-            subscriber.putError(.generic)
-        }
-        return EmptyDisposable
+    return writeTemporaryFilm(named: UUID().uuidString) { path in
+        try resource.data.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
 }
