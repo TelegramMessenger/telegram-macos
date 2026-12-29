@@ -246,3 +246,20 @@ test "Cancel keeps the saved tone" {
     expectCall("ui.ask", count: 1)
     expectCall("notifications.removeTone", count: 0)
 }
+
+test "chat tone capacity appears only when the saved sounds are full" {
+    set(settings: ["ready": true, "mute": "unmuted", "tone": "default", "cloud": nil, "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(!element("capacity").exists)
+    set(settings: ["ready": true, "mute": "unmuted", "tone": "default", "cloud": [["id": "cloud.1", "fileName": "Bell.mp3"], ["id": "cloud.2", "fileName": "Rain.mp3"]], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(element("capacity").text == "Limit Reached · 2 / 2")
+    expect(!element("upload").exists)
+    handle("upload")
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expectCall("notifications.uploadTone", count: 0)
+    set(settings: ["ready": true, "mute": "unmuted", "tone": "default", "cloud": [["id": "cloud.1", "fileName": "Bell.mp3"]], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(!element("capacity").exists)
+    expect(element("upload").exists)
+}
