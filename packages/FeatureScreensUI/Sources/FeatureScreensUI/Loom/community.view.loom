@@ -86,11 +86,11 @@ on menu(id) {
         var items = []
         if chat.botHasWebApp { items = items + [featureMenuEntry(l10n("ChatList.OpenMiniApp"), ["app", id], "menu_folder_bot")] }
         if section(chat) == "joined" {
-            items = items + [featureMenuEntry(l10n(chat.muted ? "CommunityView.Unmute" : "CommunityView.Mute"), ["mute", id], chat.muted ? "menu_unmuted" : "menu_mute")]
+            items = items + [featureMenuEntry(l10n(chat.muted ? "CommunityView.Unmute" : "CommunityView.Mute"), ["mute", id, chat.muted ? 0 : -1], chat.muted ? "menu_unmuted" : "menu_mute")]
         }
         if community.admin {
             items = items + [
-                featureMenuEntry(l10n(hiddenChat(chat) ? "CommunityView.ShowChat" : "CommunityView.HideChat"), ["visibility", id], hiddenChat(chat) ? "menu_eye" : "menu_eye_slash"),
+                featureMenuEntry(l10n(hiddenChat(chat) ? "CommunityView.ShowChat" : "CommunityView.HideChat"), ["visibility", id, hiddenChat(chat)], hiddenChat(chat) ? "menu_eye" : "menu_eye_slash"),
                 featureMenuDanger(l10n("CommunityView.RemoveFromCommunity"), ["remove", id], "menu_delete")
             ]
         }
@@ -105,9 +105,9 @@ on chatMenu(choice) {
         if choice[0] == "app" {
             emit("button", id)
         } else if choice[0] == "mute" && section(chat) == "joined" {
-            chats.mute(id, chat.muted ? 0 : -1)
+            chats.mute(id, choice[2])
         } else if choice[0] == "visibility" && community.admin {
-            try { await community.setLink(communityId, id, hiddenChat(chat)) } catch e { emit("communityViewFailed") }
+            try { await community.setLink(communityId, id, choice[2]) } catch e { emit("communityViewFailed") }
         } else if choice[0] == "remove" && community.admin {
             removal = id
             ui.confirm("removeConfirmed", nil, l10n("CommunityView.RemoveChatConfirm"), l10n("CommunityView.Remove"))
