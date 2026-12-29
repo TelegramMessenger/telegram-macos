@@ -80,6 +80,8 @@ final class SpotlightContextTests: WiringTestCase {
         let found = index.ids.compactMap(parseSpotlightIdentifier)
         XCTAssertEqual(Set(found), [SpotlightIdentifier(recordId: first.id, peerId: user(11, "").id), SpotlightIdentifier(recordId: first.id, peerId: user(12, "").id),
                                     SpotlightIdentifier(recordId: second.id, peerId: user(11, "").id)])
+        finish(first.postbox.transaction { $0.updatePeersInternal([self.user(1, "Anna")], update: { $1 }) } |> ignoreValues)
+        waitForTitles(["Bob → Anna", "Bob → Dora", "Carl → Anna"])
         spotlights.show([second], thumbnail: nil)
         waitForTitles(["Bob → Dora"])
         spotlights.show([], thumbnail: nil)
