@@ -277,6 +277,58 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"finished feed")
         self.assertEqual(target.stat().st_mode & 0o777, 0o640)
 
+    def test_linux_zip_refused_before_signing(self):
+        launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
+        output = self.folder / "versions.xml"
+        windows = self.package("windows.zip", windows_program(0x8664))
+        for machine, architecture, suffix in ((62, "x64", ".zip"), (183, "arm64", ".tar.gz")):
+            valid = self.linux_entrypoint_archive([
+                ("Telegram", launcher, 0o755), ("Telegram.bin", linux_program(machine), 0o755),
+            ])
+            # Match the valid tar's files and Unix permissions, changing only
+            # the container. A misleading suffix must not bypass detection.
+            invalid = self.folder / ("linux-" + architecture + suffix)
+            with tarfile.open(valid) as source, zipfile.ZipFile(invalid, "w") as archive:
+                for member in source:
+                    entry = zipfile.ZipInfo(member.name)
+                    entry.create_system = 3
+                    entry.external_attr = (stat.S_IFREG | member.mode) << 16
+                    archive.writestr(entry, source.extractfile(member).read())
+            for previous in (None, b"previous feed"):
+                with self.subTest(machine=machine, previous=previous):
+                    if previous is None:
+                        output.unlink(missing_ok=True)
+                    else:
+                        output.write_bytes(previous)
+                    with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                        with self.assertRaisesRegex(SystemExit, "ZIP archive for Linux.*needs a tar archive"):
+                            self.run_script(windows, invalid)
+                        signer.assert_not_called()
+                    if previous is None:
+                        self.assertFalse(output.exists())
+                    else:
+                        self.assertEqual(output.read_bytes(), previous)
+
+            # The archive with the same files but a tar container, alongside
+            # a Windows ZIP, still goes through the normal signing path.
+            with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                self.run_script(windows, valid)
+            self.assertEqual([call.args[0] for call in signer.call_args_list],
+                             ["public", "sign", "sign", "sign-feed"])
+            enclosures = ElementTree.parse(output).findall("channel/item/enclosure")
+            self.assertEqual([entry.get(NAMESPACE + "os") for entry in enclosures],
+                             ["windows-x64", "linux-" + architecture])
+
+            # Retain earlier diagnostics from the archive member scan.
+            with zipfile.ZipFile(invalid, "a") as archive:
+                archive.writestr("Telegram/.telegram-update-state", b"reserved")
+            output.write_bytes(b"previous feed")
+            with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                with self.assertRaisesRegex(SystemExit, "reserved update path"):
+                    self.run_script(invalid)
+                signer.assert_not_called()
+            self.assertEqual(output.read_bytes(), b"previous feed")
+
     def test_executable_format_must_match_the_platform(self):
         for name, program in (
             ("wrong.zip", linux_program(62)),

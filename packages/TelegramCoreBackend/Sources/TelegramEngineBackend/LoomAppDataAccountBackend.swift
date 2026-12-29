@@ -454,15 +454,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(["query": .string(query), "complete": .bool(remote.1), "peers": .list(results)], native: peers.map { $0._asPeer() })
             }
         case .reactionSenders: return peerList(engine.peers.channelsForPublicReaction(useLocalCache: false), limit: Int.max, records)
-        case .publicChannels(let inputRequired):
-            let required = inputRequired, slots: Signal<[EnginePeer], NoError> = required ? .single([]) |> then(publicChannelsAtLimit()) : .single([])
-            return slots |> map { peers in
-                let channels = peers.map { peer in records.peer(peer, presence: nil) { row in
-                    if case let .channel(channel) = peer { row["created"] = .integer(channel.creationDate) }
-                    row["username"] = .optionalString(peer.addressName)
-                } }
-                return LoomAppDataUpdate(["ready": true, "requiresUsername": .bool(required), "channels": .list(channels)], native: peers.map { $0._asPeer() })
-            }
         case .recommendedApps: return engine.peers.recommendedAppPeerIds() |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .peerKey($0) })) }
         case .starsSubscription(let inputId): return starsSubscription(inputId, records)
         case .me: return peer(accountPeerId, records)
@@ -488,13 +479,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .channelAdminInfo(let inputPeerId, let inputAdminId):
             guard let id = peerId(inputPeerId), let adminId = peerId(inputAdminId) else { return nil }
             return visible(id, channelAdminInfo(id, adminId: adminId))
-        case .memberCount(let inputId):
-            guard let id = peerId(inputId) else { return nil }
-            return visible(id, Signal { [engine] subscriber in
-                engine.account.viewTracker.forceUpdateCachedPeerData(peerId: id)
-                return (engine.data.subscribe(EngineItem.Peer.ParticipantCount(id: id))
-                |> distinctUntilChanged).start(next: { count in subscriber.putNext(LoomAppDataUpdate(count.map(Value.int) ?? .null)) })
-            })
         case .banned(let peer, _, let limit), .restricted(let peer, let limit):
             let query = if case let .banned(_, text, _) = requestRead.fields { text } else { "" }
             guard let id = peerId(.string(peer)), let manager = hooks.context?.peerChannelMemberCategoriesContextsManager else { return nil }
@@ -649,24 +633,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
                 let fallback = reaction(available?.reactions.first { $0.isEnabled })
                 return LoomAppDataUpdate(.record(["selected": selected, "fallback": fallback]), native: files)
-            }
-        case .availableReactions:
-            return engine.stickers.availableReactions() |> map { available in
-                guard let available else { return LoomAppDataUpdate(.null) }
-                var files: [TelegramMediaFile] = []
-                let items = available.reactions.map { item -> Value in
-                    files.append(item.activateAnimation._parse())
-                    let (id, reaction) = item.value.loomReaction
-                    return .record([
-                        "id": .string(id),
-                        "title": .string(item.title),
-                        "isEnabled": .bool(item.isEnabled),
-                        "isPremium": .bool(item.isPremium),
-                        "fileId": .string(String(item.activateAnimation.fileId.id)),
-                        "reaction": reaction,
-                    ])
-                }
-                return LoomAppDataUpdate(.list(items), native: files)
             }
         case .stickerPacks(let inputKind):
             guard let namespace = stickerPackNamespaces[inputKind] else { return nil }

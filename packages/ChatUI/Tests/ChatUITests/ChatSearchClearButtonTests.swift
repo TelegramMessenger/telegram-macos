@@ -8,7 +8,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -28,12 +27,12 @@ extension ChatHistoryMediaModeTests {
         let viewport = bounds, screen = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: bounds, chatTheme: theme, page: nil))
         let root = screen.view, slots = screen.slots
         container.addSubview(root)
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(19))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(19))
         let group = makeChatTestGroup(id: peerId, title: "Group", participantCount: 2)
-        let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), name: "Sender")
+        let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), name: "Sender")
         let query = "meeting"
-        let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
-                                          flags: [.Incoming], author: author, text: "Team meeting tomorrow", peers: SimpleDictionary([peerId: group, author.id: author]))
+        let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                          flags: [.Incoming], author: author, text: "Team meeting tomorrow", peers: EngineSimpleDictionary([peerId: group, author.id: author]))
         let location = ChatLocation.peer(peerId), interaction = ChatInteraction(chatLocation: location, context: context, mode: .history)
         interaction.update { $0.updatingHeader { $0.peer = group } }
         var searchResult = SearchMessagesResultState("", [])
@@ -55,10 +54,10 @@ extension ChatHistoryMediaModeTests {
             header.updateState(state, animated: animated, width: bounds.width - 24)
             place()
         }
-        var jumps: [(id: MessageId, usesSearchScroll: Bool)] = []
-        let secretId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(21))
+        var jumps: [(id: EngineMessage.Id, usesSearchScroll: Bool)] = []
+        let secretId = EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(21))
         let nothing = context.engine.messages.searchMessages(location: .peer(peerId: secretId, fromId: nil, tags: nil, reactions: nil, threadId: nil, minDate: nil, maxDate: nil), query: "harbour", state: nil)
-            |> map { result -> ([Message], SearchMessagesState?, Int32) in (result.0.messages, result.1, result.0.totalCount) }
+            |> map { result -> ([EngineRawMessage], SearchMessagesState?, Int32) in (result.0.messages, result.1, result.0.totalCount) }
         let interactions = ChatSearchInteractions(
             jump: { jumps.append(($0.id, $1 == nil)) },
             cancel: { [weak header] in if let header { setSearch(header, .init(main: .none), animated: true) } },

@@ -17,6 +17,15 @@ extension CreationPhoto: LoomPageBackend {
                 emit(LoomAppDataUpdate(.list(peers.compactMap { $0.flatMap { $0.id == accountPeerId || visibility.isVisible($0.id) ? LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: $0.id.avatarName) : nil } })))
             }).dispose
         }
+        if case let .publicChannels(required) = read.fields {
+            let records = LoomAppDataRecords(accountPeerId: backend.engine.account.peerId)
+            return ((required ? .single([]) |> then(backend.publicChannelsAtLimit()) : .single([])) |> deliverOnMainQueue).start(next: { peers in
+                emit(LoomAppDataUpdate(["ready": true, "requiresUsername": .bool(required), "channels": .list(peers.map { peer in records.peer(peer, presence: nil) {
+                    if case let .channel(channel) = peer { $0["created"] = .integer(channel.creationDate) }
+                    $0["username"] = .optionalString(peer.addressName)
+                } })], native: peers.map { $0._asPeer() }))
+            }).dispose
+        }
         guard read.operation == .privacyTimer else { return nil }
         return (backend.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { settings in
             let timeout = settings.messageAutoremoveTimeout

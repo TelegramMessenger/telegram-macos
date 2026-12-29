@@ -107,6 +107,16 @@ test "the empty title takes the keyboard when the opening animation ends, unless
     expect(didFocus)
 }
 
+test "a reverted call title follows the next rename without writing" {
+    handle("input", args: ["title", "Friday"])
+    handle("input", args: ["title", "Weekly sync"])
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+    expect(title == "Tuesday")
+}
+
 test "a field that already has the keyboard keeps it" {
     set(title: "", didFocus: false, presented: false, focused: "recordName")
     set(opening: ["pending": false, "remaining": 0])
