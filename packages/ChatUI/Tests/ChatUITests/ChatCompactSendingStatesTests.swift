@@ -75,7 +75,7 @@ extension ChatHistoryMediaModeTests {
             let archive = zip.withUpdatedResource(LocalFileArchiveMediaResource(randomId: 12, path: "/archive"))
             let upload = deliveryMessage(flags: [.Unsent], chat: peer, media: [archive])
             XCTAssertNotNil(ChatCompactAttachmentItem.make(size, entry: bubbleTestEntry(upload, isRead: false), interaction: interaction, presentation: theme))
-            for (stored, isReady) in [(.Local, true), (.Remote(progress: 0), false)] as [(MediaResourceStatus, Bool)] {
+            for (stored, isReady) in [(.Local, true), (.Remote(progress: 0), false)] as [(EngineMediaResourceStatus, Bool)] {
                 let known = expectation(description: "\(stored)")
                 let status = ChatLoomDrawnRichMediaStatus.fileStatus(.single(stored), message: deliveryMessage(chat: peer, media: [archive]), context: context, archive: archive.resource as? LocalFileArchiveMediaResource)
                 _ = status.start(next: {
