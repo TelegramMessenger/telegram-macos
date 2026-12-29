@@ -328,6 +328,22 @@ def sources(target):
     return sorted(files)
 
 
+def add_linked_targets(targets, changes, get_targets):
+    packages = {}
+    find_package = functools.cache(package_dir_of)
+    for change in changes:
+        path = os.path.normpath(os.path.join(ROOT, change))
+        package = find_package(os.path.dirname(path))
+        if package:
+            packages.setdefault(package, set()).add(path)
+    for package, paths in packages.items():
+        for target in get_targets(package):
+            if target["path"] in targets:
+                continue
+            if any(os.path.islink(f) and os.path.realpath(f) in paths for f in sources(target)):
+                targets[target["path"]] = target
+
+
 def module_map_flags(build):
     flags = []
     headers = set()
@@ -710,7 +726,8 @@ def main(argv):
         if layout.returncode:
             return layout.returncode
         try:
-            arguments += changed_files(base)
+            changes = changed_files(base)
+            arguments += changes
         except subprocess.CalledProcessError as error:
             print("tgcheck: cannot list changed Swift files: %s" % error, file=sys.stderr)
             return 1
@@ -739,6 +756,8 @@ def main(argv):
             continue
         for target in owning:
             targets[target["path"]] = target
+    if changed:
+        add_linked_targets(targets, changes, get_targets)
     for target in targets.values():
         for flavour in package_flavours:
             code, lines = typecheck(target, explicit, warnings, verbose, scratch, flavour)
