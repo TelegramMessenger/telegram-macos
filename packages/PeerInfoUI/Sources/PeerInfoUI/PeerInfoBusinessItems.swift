@@ -105,7 +105,7 @@ final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
         measuredWidth = blockWidth
         appearance = ink
         layout = PeerInfoStructure.record("layout", [
-            "schedule": .record(schedule), "width": .double(blockWidth), "leading": .double(PeerInfoCardAppearance.valueLeading), "trailing": .double(PeerInfoCardAppearance.valueTrailing), "revealed": .bool(revealed),
+            "schedule": .record(schedule), "language": .string(appCurrentLanguage.baseLanguageCode), "width": .double(blockWidth), "leading": .double(PeerInfoCardAppearance.valueLeading), "trailing": .double(PeerInfoCardAppearance.valueTrailing), "revealed": .bool(revealed),
             "ink": ink?.record["label"] ?? .null
         ], document: "peer.info.business-hours")
     }

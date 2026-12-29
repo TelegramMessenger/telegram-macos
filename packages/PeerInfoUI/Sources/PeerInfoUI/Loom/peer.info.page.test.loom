@@ -1680,3 +1680,8 @@ test "The emoji button of a group name is level with its first line" {
             "edit": ["key": "manage/", "width": 400, "cards": [["id": 1, "kind": "info", "fields": [["id": "title", "peerKind": "group"], ["id": "about"]]]]]]])
     expect(element("manage/titleEmoji").frame.y == element("manage/title").frame.y + 3)
 }
+
+test "buttons of a profile keep the capitals of German nouns" {
+    expect(headerActionButton(["columnWidth": 70, "h": 80, "inset": 10, "language": "de"], ["id": "call", "label": "Anruf", "icon": "", "textW": 30, "textH": 16], 0).title == "Anruf")
+    expect(headerActionButton(["columnWidth": 70, "h": 80, "inset": 10, "language": "en"], ["id": "call", "label": "Anruf", "icon": "", "textW": 30, "textH": 16], 0).title == "anruf")
+}
