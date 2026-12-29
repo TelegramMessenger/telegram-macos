@@ -707,7 +707,7 @@ on searchClosed() {
     }
 }
 
-func newsRunText(c, a, current, ordinal) = current && c.total > 1 ? l10n("News.Channels.PostOf", "\(a + ordinal - c.first)", "\(c.total)") : (c.total <= 1 ? l10n("SharedMedia.StoryCount_other", 1) : l10n("News.Channels.PostOf", c.count > 1 ? "\(a)–\(a + c.count - 1)" : "\(a)", "\(c.total)"))
+func newsRunText(c, a, current, ordinal) = current && c.total > 1 ? l10n("Star.Transaction.Availability.OfText", "\(a + ordinal - c.first)", "\(c.total)") : (c.total <= 1 ? l10n("SharedMedia.StoryCount_other", 1) : l10n("Star.Transaction.Availability.OfText", c.count > 1 ? "\(a)–\(a + c.count - 1)" : "\(a)", "\(c.total)"))
 
 component NewsChannelRow(c, ordinal, unread, now = 0, w = -1) {
     let current = ordinal >= c.first && ordinal <= c.last

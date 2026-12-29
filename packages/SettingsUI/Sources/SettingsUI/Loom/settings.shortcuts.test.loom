@@ -139,3 +139,11 @@ test "return outside the search for an action chooses nothing" {
     expect(picking && recordingCustom == "")
     expectCall("ui.pass", count: 1)
 }
+
+test "A shortcut that is not set, Reset and Remove use the words the language already has" {
+    scenario("german")
+    set(stored: ["overrides": [["id": "quick_search", "key": ""]], "custom": [["command": "show_settings", "key": "ctrl+G"]], "commands": stored.commands])
+    expect(element("value:quick_search").text == "Keine")
+    expect(element("reset:quick_search").text == "Zurücksetzen")
+    expect(element("remove:show_settings").text == "Entfernen")
+}

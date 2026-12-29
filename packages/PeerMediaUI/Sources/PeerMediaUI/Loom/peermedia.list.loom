@@ -86,7 +86,7 @@ func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0
 func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? appLocale.decimalSeparator ?? ".") + " • " + mediaDate(row, "medium")
 
 func formattedRow(row) {
-    if row.kind == "file" { return [...row, "title": row.title ?? l10n("Media.UnknownFileName"), "subtitle": fileSubtitle(row)] }
+    if row.kind == "file" { return [...row, "title": row.title ?? l10n("VoiceOver.Chat.Unknown"), "subtitle": fileSubtitle(row)] }
     if row.kind == "music" { return [...row, "title": trackTitle(row), "subtitle": trackSubtitle(row)] }
     if row.kind == "voice" { return [...row, "title": mediaDate(row, "medium"), "subtitle": row.author ?? ""] }
     return row

@@ -6,7 +6,7 @@ state tapped = -1
 state open = false
 
 func action() = card.canContinue ? "continue" : card.canRetry ? "retry" : ""
-func title() = action() == "continue" ? l10n("AIAssistant.FailureCard.Continue") : l10n("AIAssistant.FailureCard.Retry")
+func title() = action() == "continue" ? l10n("AIAssistant.Shortcuts.Continue") : l10n("Chat.ActivityRowItem.Retry")
 func keepCommandsWhole(text) = replace(text, "/", "/⁠") ?? text
 func busy() = card.running || tapped == card.revision
 func enabled() = action() != "" && !card.spent && !busy()
@@ -44,13 +44,13 @@ Surface(role: .surface, shape: .button) { VStack(spacing: 10, alignment: .leadin
             }
             Spacer()
             if card.details != "" {
-                TextButtonFrame(title: l10n("AIAssistant.FailureCard.Details"), selected: open) {
+                TextButtonFrame(title: l10n("Chat.ActivityRowItem.Details"), selected: open) {
                     HStack(spacing: 4) {
-                        Label(text: l10n("AIAssistant.FailureCard.Details"), role: .callout, tone: .secondary).lineLimit(1)
+                        Label(text: l10n("Chat.ActivityRowItem.Details"), role: .callout, tone: .secondary).lineLimit(1)
                         SymbolIcon(name: "chevron.right", ink: "secondary", size: 9, weight: "semibold").rotation(open ? 90 : 0).animation(duration: 0.25, curve: "easeOut")
                     }
                 }.frame(height: 28).pressOpacity(0.6)
-                    .accessibility(l10n("AIAssistant.FailureCard.Details"), role: "button", selected: open)
+                    .accessibility(l10n("Chat.ActivityRowItem.Details"), role: "button", selected: open)
                     .onTap { toggle() }
                     .id("toggle")
             }

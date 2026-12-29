@@ -1073,7 +1073,7 @@ func noticePresentation(row) {
            "top": 10, "gap": 0, "trailing": "close", "center": true, "tapRow": true, "label": row.label ?? title]
         : row.titleHeight != nil
         ? [...row, "top": 6, "gap": 2, "trailing": "button", "center": false, "tapRow": false,
-           "auctionStatusY": 8 + row.titleHeight, "button": l10n("ChatList.AuctionInfo.View")]
+           "auctionStatusY": 8 + row.titleHeight, "button": l10n("Chat.Service.Gift.View")]
         : row
 }
 

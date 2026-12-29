@@ -113,3 +113,9 @@ test "an ended subscription with a stale join flag offers renewal" {
     expectCall("navigate.invite", args: ["abc"])
     expectCall("stars.fulfilSubscription", count: 0)
 }
+
+test "The end of a subscription is named in the words the language already has" {
+    scenario("german")
+    expect(dateLabel(["status": "cancelled", "renewDate": 1768478400]) == "Läuft ab")
+    expect(dateLabel(["status": "expired", "renewDate": 1765800000]) == "Abgelaufen")
+}

@@ -115,7 +115,7 @@ func headerActionFor(d, id, muted, animateUnmute) {
         : id == "settings" ? headerActionStyle(l10n("PeerInfo.Bot.Settings"), "more", "menu_plus", nil)
         : id == "help" ? headerActionStyle(l10n("PeerInfo.Bot.Help"), "more", "menu_plus", nil)
         : id == "privacy" ? headerActionStyle(l10n("PeerInfo.Bot.Privacy"), "more", "menu_plus", nil)
-        : id == "manage" ? headerActionStyle(d.bot ? l10n("PeerInfo.Manage.Bot") : d.directory ? l10n("PeerInfo.Action.Manage") : d.broadcast ? l10n("PeerInfo.Manage.Channel") : l10n("PeerInfo.Manage.Group"), "manage", "menu_edit", nil)
+        : id == "manage" ? headerActionStyle(d.bot ? l10n("Chat.BotManager.Context.Manage") : d.directory ? l10n("PeerInfo.Action.Manage") : d.broadcast ? l10n("PeerInfo.Manage.Channel") : l10n("PeerInfo.Manage.Group"), "manage", "menu_edit", nil)
         : id == "addMembers" ? headerActionStyle(l10n("PeerInfo.Action.AddMembers"), "addMembers", "menu_plus", nil)
         : id == "boostStats" ? headerActionStyle(l10n("Stats.Boosts"), "boost", "menu_boost", "boosts")
         : id == "revenue" ? headerActionStyle(l10n("Stats.Monetization"), "stats", "menu_gram", nil)

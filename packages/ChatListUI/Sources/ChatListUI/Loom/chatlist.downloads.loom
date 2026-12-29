@@ -81,7 +81,7 @@ component FileRow(f, captionTop, canShow = f.status == "local" && !f.copyProtect
         HStack(spacing: 0, alignment: .top) {
             RoundedPicture(name: f.thumb, radius: f.previewCount > 0 ? 5 : 0).frame(width: 40, height: 40).id("thumb_\(f.id)").onTap { controlFile(f) }.focusable(f.status == "local")
             ZStack(alignment: .topLeading) {
-                Label(text: f.fileName ?? l10n("Media.UnknownFileName"), role: .textMedium).lineLimit(1).padding(top: 2)
+                Label(text: f.fileName ?? l10n("VoiceOver.Chat.Unknown"), role: .textMedium).lineLimit(1).padding(top: 2)
                 if canShow {
                     TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link").lineLimit(1)
                         .margin(top: captionTop).onTap { ui.publish(["finder", f.id]) }
@@ -98,7 +98,7 @@ component FileRow(f, captionTop, canShow = f.status == "local" && !f.copyProtect
             ProgressMeter(variant: .download, value: f.progress)
         }
     }.fillWidth().onTap { if f.status != "local" { controlFile(f) } }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
-        .accessibility(f.fileName ?? l10n("Media.UnknownFileName"), role: "button", value: fileMetadata(f)).id(f.id)
+        .accessibility(f.fileName ?? l10n("VoiceOver.Chat.Unknown"), role: "button", value: fileMetadata(f)).id(f.id)
         .onAccessibilityPress { controlFile(f) }
         .accessibilityAction(canShow ? l10n("Context.ShowInFinder") : "") {
             if canShow { ui.publish(["finder", f.id]) }

@@ -25,7 +25,7 @@ func peerName(s) = people.readyTitle(s.peer)
 func heroImage(s) = s.photo ?? (s.peer.avatar == "" ? "" : s.peer.avatar + ":letters:20")
 
 func hasEnded(s) = s.status == "expired" || (s.status == "cancelled" && s.renewDate <= app.now())
-func dateLabel(s) = l10n(s.status == "active" ? "Star.SubScreen.Row.Renew" : hasEnded(s) ? "Star.SubScreen.Row.Expired" : "Star.SubScreen.Row.Expires")
+func dateLabel(s) = l10n(s.status == "active" ? "Star.SubScreen.Row.Renew" : hasEnded(s) ? "AIAssistant.ChatContents.Expired" : "Wallet.TransactionController.Expires")
 
 func action(s, ended) {
     if ended { return "Star.SubScreen.Action.Renew" }
