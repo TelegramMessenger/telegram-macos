@@ -176,24 +176,15 @@ public enum PaletteColor: Int, CaseIterable, CodingKey {
         }
     }
 
-    fileprivate var isOpaque: Bool {
-        switch self {
-        case .background, .grayBackground, .grayForeground, .text, .link, .grayText, .accent, .textBubble_incoming, .textBubble_outgoing,
-             .grayTextBubble_incoming, .grayTextBubble_outgoing, .bubbleBackground_incoming, .linkBubble_incoming, .linkBubble_outgoing, .chatBackground:
-            return true
-        default:
-            return false
-        }
-    }
+    fileprivate static let opaque: [PaletteColor] = [
+        .background, .grayBackground, .grayForeground, .text, .link, .grayText, .accent, .textBubble_incoming, .textBubble_outgoing,
+        .grayTextBubble_incoming, .grayTextBubble_outgoing, .bubbleBackground_incoming, .linkBubble_incoming, .linkBubble_outgoing, .chatBackground
+    ]
 
-    fileprivate var keepsAlpha: Bool {
-        switch self {
-        case .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant, .selectMessage, .selectMessageBubble:
-            return true
-        default:
-            return false
-        }
-    }
+    private static let preservedAlpha: [PaletteColor] = [
+        .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant, .selectMessage, .selectMessageBubble
+    ]
+    fileprivate static let clampedAlpha = all.filter { !preservedAlpha.contains($0) }
 }
 
 struct PaletteInfo {
@@ -315,7 +306,7 @@ public class ColorPalette : ValueEquatable {
 
     convenience init(normalizing info: PaletteInfo, colors: [PlatformColor], outgoing: [PlatformColor]) {
         var colors = colors
-        for key in PaletteColor.all where key.isOpaque {
+        for key in PaletteColor.opaque {
             colors[key.rawValue] = colors[key.rawValue].withAlphaComponent(1.0)
         }
         let outgoing = outgoing.map { $0.withAlphaComponent(1.0) }
@@ -329,7 +320,7 @@ public class ColorPalette : ValueEquatable {
         keepReadable([.textBubble_incoming, .grayTextBubble_incoming, .grayIconBubble_incoming, .accentIconBubble_incoming],
                      on: colors[PaletteColor.bubbleBackground_incoming.rawValue])
         keepReadable([.textBubble_outgoing, .grayTextBubble_outgoing, .grayIconBubble_outgoing, .accentIconBubble_outgoing], on: blendedOutgoing)
-        for key in PaletteColor.all where !key.keepsAlpha {
+        for key in PaletteColor.clampedAlpha {
             let color = colors[key.rawValue]
             colors[key.rawValue] = color.withAlphaComponent(max(0.6, color.alphaComponent))
         }
