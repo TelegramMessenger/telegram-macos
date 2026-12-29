@@ -1,19 +1,14 @@
 import LoomCore; import PlatformServices
 import Foundation
 import InputDataUI
-import InputTextView
 import LoomUI; import FoundationUtils; import Colors
-import ChatInputText
 import Postbox
 import TelegramCore
 import ChatModeTypes
 import ColorPalette
-import SwiftSignalKit
-import InstantPageRendering
 import Strings
 import TelegramContext
 import TelegramLinks
-import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -193,7 +188,8 @@ open class WPLayout: Equatable {
         guard hasText, textLayout == nil || textWidth != width || textCutout != cutout else { return }
         textWidth = width
         textCutout = cutout
-        textLayout = previewText.layout(width: width, lineLimit: 10, cutouts: .init(topTrailing: cutout)).selectable(interactions: textInteractions, mayItems: mayCopyText, alwaysStaticItems: true, strokeLinks: presentation.renderType == .bubble || presentation.link == presentation.text, spoilerColor: spoilerColor, selectText: presentation.selectText, replacing: textLayout)
+        let cutouts: TelegramTextLayout.Cutouts = LoomView.interfaceRightToLeft ? .init(topLeading: cutout) : .init(topTrailing: cutout)
+        textLayout = previewText.layout(width: width, lineLimit: 10, cutouts: cutouts).selectable(interactions: textInteractions, mayItems: mayCopyText, alwaysStaticItems: true, strokeLinks: presentation.renderType == .bubble || presentation.link == presentation.text, spoilerColor: spoilerColor, selectText: presentation.selectText, replacing: textLayout)
     }
 
     private static func socialLink(_ url: String, site: String, opening: Bool) -> String? {

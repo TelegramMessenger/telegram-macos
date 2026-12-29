@@ -124,7 +124,7 @@ public final class TelegramTextLayout {
         self.cutouts = cutouts
         self.isBigEmoji = isBigEmoji
         self.centersOnlyFirstLine = centersOnlyFirstLine
-        drawnOrigins = zip(Self.origins(shape, centersOnlyFirstLine, nil), shape.lines).map { CGPoint(x: $0.x, y: $1.frame.minY) }
+        drawnOrigins = zip(Self.origins(shape, cutouts, centersOnlyFirstLine, nil), shape.lines).map { CGPoint(x: $0.x, y: $1.frame.minY) }
     }
 
     public convenience init(_ quoted: LoomCoreTextBackend.QuotedParagraph, embedded: [Any], width: CGFloat,
@@ -143,11 +143,16 @@ public final class TelegramTextLayout {
     }
 
     public func glyphOrigins(drawingSize: CGSize? = nil) -> [CGPoint] {
-        Self.origins(shape, centersOnlyFirstLine, drawingSize)
+        Self.origins(shape, cutouts, centersOnlyFirstLine, drawingSize)
     }
 
-    private static func origins(_ shape: Shape, _ centersOnlyFirstLine: Bool, _ drawingSize: CGSize?) -> [CGPoint] {
+    private static func origins(_ shape: Shape, _ cutouts: Cutouts, _ centersOnlyFirstLine: Bool, _ drawingSize: CGSize?) -> [CGPoint] {
         var origins = shape.glyphOrigins(drawingSize: drawingSize)
+        if let cutout = cutouts.topLeading, cutout.width > 0 {
+            for index in origins.indices where shape.lines[index].flush == 1 && shape.lines[index].frame.minX == cutout.width {
+                origins[index].x -= cutout.width
+            }
+        }
         guard centersOnlyFirstLine else { return origins }
         let left = round(((drawingSize ?? shape.size).width - shape.size.width) / 2)
         for index in origins.indices.dropFirst() {
