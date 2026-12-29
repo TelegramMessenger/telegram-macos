@@ -45,7 +45,7 @@ func peerMediaDateId(_ timestamp: Int32, timeDifference: TimeInterval) -> Int32 
     return Int32(clamping: mediaDateId(for: Int32(max(TimeInterval(Int32.min), min(TimeInterval(Int32.max), adjusted)))))
 }
 
-struct PeerMediaListBatch {
+struct PeerMediaUpdate {
     private struct Index: LoomEncodableRecord {
         let messageId, month: Int32
     }
@@ -53,28 +53,17 @@ struct PeerMediaListBatch {
     let items: [EngineRawMessage]
     let messages: [String: EngineRawMessage]
     let index: Value
-
-    init(_ update: PeerMediaUpdate, tags: EngineMessage.Tags, timeDifference: TimeInterval) {
-        items = expandSharedMediaMessages(update.messages, where: sharedMediaPredicate(for: tags))
-        messages = Dictionary(items.map { (LoomMediaImages.key($0.id), $0) }, uniquingKeysWith: { _, current in current })
-        index = messages.mapValues { Index(messageId: $0.id.id, month: peerMediaDateId($0.timestamp, timeDifference: timeDifference)) }.loomValue
-    }
-}
-
-public enum PeerMediaUpdateState {
-    case search, history, loading
-}
-
-struct PeerMediaUpdate {
-    let messages: [EngineRawMessage]
-    let updateType: PeerMediaUpdateState
+    let loading: Bool
     let earlierId: EngineMessage.Index?
     let automaticDownload: AutomaticMediaDownloadSettings
     let searchState: SearchState
 
-    init(messages: [EngineRawMessage] = [], updateType: PeerMediaUpdateState = .loading, earlierId: EngineMessage.Index? = nil, automaticDownload: AutomaticMediaDownloadSettings = .defaultSettings, searchState: SearchState = SearchState(state: .None, request: nil), contentSettings: ContentSettings = ContentSettings.default) {
-        self.messages = messages.filter { $0.restrictedText(contentSettings) == nil }
-        self.updateType = updateType
+    init(_ input: [EngineRawMessage]?, tags: EngineMessage.Tags, searchState: SearchState, contentSettings: ContentSettings, timeDifference: TimeInterval, earlierId: EngineMessage.Index? = nil, automaticDownload: AutomaticMediaDownloadSettings = .defaultSettings) {
+        let visible = input?.filter { $0.restrictedText(contentSettings) == nil } ?? []
+        items = expandSharedMediaMessages(visible, where: sharedMediaPredicate(for: tags))
+        messages = Dictionary(items.map { (LoomMediaImages.key($0.id), $0) }, uniquingKeysWith: { _, current in current })
+        index = messages.mapValues { Index(messageId: $0.id.id, month: peerMediaDateId($0.timestamp, timeDifference: timeDifference)) }.loomValue
+        loading = input == nil
         self.earlierId = earlierId
         self.automaticDownload = automaticDownload
         self.searchState = searchState
