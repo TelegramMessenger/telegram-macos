@@ -23,7 +23,7 @@
  "packages/ChatMessageContent:tests": 2,
  "packages/ChatModeTypes": 28,
  "packages/ChatModeTypes:tests": 14,
- "packages/ChatUI": 118,
+ "packages/ChatUI": 114,
  "packages/ChatUI:tests": 61,
  "packages/DataUsageUI": 5,
  "packages/DataUsageUI:tests": 2,
