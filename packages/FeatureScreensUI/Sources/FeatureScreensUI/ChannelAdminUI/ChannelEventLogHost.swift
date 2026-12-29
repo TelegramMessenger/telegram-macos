@@ -139,11 +139,11 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             }
             guard let channel = peer._asPeer() as? TelegramChannel, channel.hasPermission(.banMembers), !channel.isChannel,
                   let event = fields["event"]?.asString.flatMap({ entries[$0] }), let id = fields["peer"]?.asString else { return [] }
-            let member: Peer?, participant: ChannelParticipant?
+            let member: EnginePeer?, participant: ChannelParticipant?
             switch event.event.action {
-            case let .deleteMessage(m), let .sendMessage(m), let .editMessage(_, m): member = m.author; participant = nil
-            case let .participantToggleAdmin(_, p), let .participantToggleBan(_, p), let .participantInvite(p): member = p.peer._asPeer(); participant = p.participant
-            default: member = event.peers[event.event.peerId]; participant = nil
+            case let .deleteMessage(m), let .sendMessage(m), let .editMessage(_, m): member = m.author.map(EnginePeer.init); participant = nil
+            case let .participantToggleAdmin(_, p), let .participantToggleBan(_, p), let .participantInvite(p): member = p.peer; participant = p.participant
+            default: member = event.peers[event.event.peerId].map(EnginePeer.init); participant = nil
             }
             guard let member, String(member.id.toInt64()) == id else { return [] }
             return AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, member, participant)) ?? []

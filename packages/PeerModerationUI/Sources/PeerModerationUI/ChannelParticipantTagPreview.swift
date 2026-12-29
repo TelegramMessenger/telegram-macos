@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -19,7 +18,7 @@ final class TagPreviewMedia: LoomBoundLibrary, LoomPageBackend {
     private typealias TagPreviewMessage = (item: HostedRowItem, width: CGFloat, tag: String, presentation: TelegramPresentationTheme)
     static let prefix = "member-tag:"
     private weak var context: (any AccountContextProtocol)?
-    private let group: PeerId
+    private let group: EnginePeer.Id
     private let participant: RenderedChannelParticipant
     private let origin: AnalyticsContext
     private var cachedMessage: TagPreviewMessage?
