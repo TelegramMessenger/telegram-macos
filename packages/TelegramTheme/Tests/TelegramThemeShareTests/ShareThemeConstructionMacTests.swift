@@ -11,10 +11,6 @@ import PlatformServices
 import TelegramIconsTheme
 @testable import TelegramThemeShare
 import Colors; import FoundationUtils
-import LoomNavigation
-import LoomCore
-import LoomCompiler
-import LoomUI
 
 extension ShareThemeConstructionTests {
     func testAppearanceObserverLifetimesAndAllocationBudget() {
