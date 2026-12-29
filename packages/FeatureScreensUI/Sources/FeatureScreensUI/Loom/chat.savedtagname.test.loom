@@ -7,3 +7,39 @@ test "a typed tag name counts as unsaved until it is put back" {
     set(label: "Travel")
     expect(!hasDraft())
 }
+
+test "a pending tag rename neither repeats the write nor reports success" {
+    set(reaction: ["builtin": "👍"])
+    handle("appear")
+    type("label", "Ideas")
+    set(submitted: true)
+    handle("submit", args: ["label"])
+    handle("primary")
+    expectCall("savedMessages.setTagTitle", count: 0)
+    expectCall("ui.success", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(label == "Ideas" && hasDraft())
+}
+
+test "a completed tag rename acknowledges only the submitted label once" {
+    set(reaction: ["builtin": "👍"])
+    handle("appear")
+    type("label", "Ideas")
+    handle("primary")
+    handle("submit", args: ["label"])
+    expectCall("savedMessages.setTagTitle", args: [["builtin": "👍"], "Ideas"], count: 1)
+    expectCall("ui.success", args: [0.5], count: 1)
+    expectCall("ui.done", count: 1)
+    expect(openedLabel == "Ideas" && !hasDraft())
+}
+
+test "an unchanged tag closes without overwriting another device or announcing a save" {
+    scenario("label")
+    set(reaction: ["stars": true])
+    handle("appear")
+    handle("primary")
+    handle("submit", args: ["label"])
+    expectCall("savedMessages.setTagTitle", count: 0)
+    expectCall("ui.success", count: 0)
+    expectCall("ui.done", count: 1)
+}
