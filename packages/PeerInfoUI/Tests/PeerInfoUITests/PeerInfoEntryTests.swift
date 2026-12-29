@@ -229,9 +229,9 @@ final class PeerInfoEntryTests: XCTestCase {
             XCTAssertEqual(actual.ton, ton)
         }
 
-        XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 11, broadcast: true)))
-        XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 22)))
-        XCTAssertFalse(peerInfoInvitesToChannel(testUser(id: 23)))
+        XCTAssertTrue(peerInfoInvitesToChannel(EnginePeer(testChannel(id: 11, broadcast: true))))
+        XCTAssertTrue(peerInfoInvitesToChannel(EnginePeer(testChannel(id: 22))))
+        XCTAssertFalse(peerInfoInvitesToChannel(EnginePeer(testUser(id: 23))))
 
         XCTAssertEqual(peerInfoBirthdayCaptions(0), ["0️⃣"])
         XCTAssertEqual(peerInfoBirthdayCaptions(-101), ["1️⃣", "0️⃣", "1️⃣"])
