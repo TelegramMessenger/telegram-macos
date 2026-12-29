@@ -112,7 +112,6 @@ on open(id) {
     if chat != nil {
         if !accessible(chat) { ui.toast(l10n("Community.InviteOnlyInfo")) }
         else {
-            chats.refreshSelection()
             if opensForum(chat) { navigate.communityForum(id) }
             else { navigate.communityChat(id) }
         }

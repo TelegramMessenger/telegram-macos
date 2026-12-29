@@ -548,8 +548,33 @@ public extension ModalPresentable {
     }
 }
 
+public extension AccountContextProtocol {
+    var openChatLocation: ChatLocation? { bindings.rootNavigation().openChatLocation }
+    var openChatLocations: Signal<ChatLocation?, NoError> {
+        deferred { [weak self] in self?.bindings.rootNavigation().openChatLocations ?? .single(nil) } |> runOn(.mainQueue())
+    }
+}
+
 public extension LoomNavigationHost {
-    var asksWhenReplaced: Bool { stack.contains { ($0 as? LoomScreenController)?.asksWhenReplaced == true } }
+    var openChatSession: NavigationChat? {
+        guard let top = stack.lastIndex(of: controller) else { return nil }
+        return stack[...top].reversed().lazy.compactMap { ($0 as? LoomScreenController)?.pageSession as? NavigationChat }.first { $0.navigationChat != nil }
+    }
+
+    var openChatLocation: ChatLocation? { openChatSession?.navigationChat?.location }
+    var openChatLocations: Signal<ChatLocation?, NoError> {
+        (.single(()) |> then(controllerChanges)) |> mapToSignal { [weak self] _ -> Signal<ChatLocation?, NoError> in
+            guard let chat = self?.openChatSession?.navigationChat else { return .single(nil) }
+            return chat.updates |> map { Optional($0) }
+        } |> distinctUntilChanged
+    }
+
+    private var askingPage: LoomScreenController? { stack.reversed().lazy.compactMap { $0 as? LoomScreenController }.first { $0.asksWhenReplaced } }
+    var asksWhenReplaced: Bool { askingPage != nil }
+    func restoreOnRefusal(_ restore: @escaping () -> Void) {
+        let current = controller as? LoomScreenController
+        (current?.leavingQuestion?(false) != nil ? current : askingPage)?.restoreOnRefusal = restore
+    }
     func asksBeforeReplacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], then replace: @escaping () -> Void) -> Bool {
         LoomModals.asks(stack.dropFirst(count) + boxes.flatMap(\.screens), then: replace)
     }

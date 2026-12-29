@@ -7,9 +7,8 @@ test "tips save their visibility and hidden space ignores attempts to hide them"
     expect(showsTips())
 }
 
-test "the pane clears selection on stage and delegates arrows" {
-    handle("stage", args: [true])
-    expectCall("ui.publish", args: ["clearSelection"])
+test "the pane delegates arrows without changing selection" {
+    expectCall("ui.publish", count: 0)
     handle("key", args: ["right"])
     expectCall("ui.publish", args: ["right"])
 }

@@ -6,6 +6,10 @@ import LoomUI; import PlatformServices
 import ColorPalette
 import InAppSettings
 
+public protocol NavigationChat: AnyObject {
+    var navigationChat: (location: ChatLocation, updates: Signal<ChatLocation, NoError>)? { get }
+}
+
 public protocol AccountContextProtocol: AnyObject {
     associatedtype Shared: SharedAccountContextProtocol
     var sharedContext: Shared { get }
@@ -40,10 +44,7 @@ public protocol AccountContextProtocol: AnyObject {
     var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { get }
     var premiumLimits: PremiumLimitConfig { get }
     var premiumOrder: PremiumPromoOrder { get }
-    var globalPeerHandler: Promise<ChatLocation?> { get }
     var cloudThemeList: Signal<[TelegramTheme], NoError> { get }
-    var globalForumId: ValuePromise<PeerId?> { get }
-    var globalLocationId: ChatLocation? { get }
     var autoplayMedia: AutoplayMediaPreferences { get }
     var layoutValue: Signal<SplitViewState, NoError> { get }
     var isInGlobalSearch: Bool { get set }
@@ -79,7 +80,6 @@ public protocol AccountContextProtocol: AnyObject {
 #if !SHARE
 public extension AccountContextProtocol {
     func limit(_ limit: PremiumLimit) -> Int { premiumLimits.value(limit, premium: isPremium) }
-    func updateGlobalPeer() { _ = (globalPeerHandler.get() |> take(1)).start(next: { [weak self] in self?.globalPeerHandler.set(.single($0)) }) }
 }
 #endif
 

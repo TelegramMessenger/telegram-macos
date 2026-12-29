@@ -610,10 +610,14 @@ public enum AppLibrary {
             if args[0] == "marketplace", args[1] == "", let order: GiftOrder = call.ownerScreen?.hostObject("giftOrder") { return order.marketplace(call) }
             (call.ownerScreen?.hostObject("giftCatalog") as GiftCatalogAssets?)?.open(args[0].text, id: args[1].text, call: call)
         }
-        accountAction("navigate.chat") { context, args, _ in
-            guard let id = Int64(args[0].text) else { return }
-            confirmLockdownChatNavigation(context: context, peerId: PeerId(id)) { context.openChat(.peer(PeerId(id))) }
-            if context.bindings.rootNavigation().asksWhenReplaced { context.updateGlobalPeer() }
+        accountAction("navigate.chat") { context, args, call in
+            guard let id = args.first.flatMap(PeerId.init(loomArgument:)) else { return }
+            let restore = { [send = call.send] in send("restoreChatSelection", [id.loomValue]) }
+            confirmLockdownChatNavigation(context: context, peerId: id, cancelled: restore) {
+                if let owner = AppActions.perform(.featureExternalContext, context, id) ?? nil, owner !== context { restore() }
+                else { context.bindings.rootNavigation().restoreOnRefusal(restore) }
+                context.openChat(.peer(id), cancelled: restore)
+            }
         }
         libraries.implementAsync("navigate.lockdownMessage") { args, call in
             guard let context = account(call), let peer = Int64(args[0].text), let id = args[1].asInt else { return call.reply(.bool(false)) }

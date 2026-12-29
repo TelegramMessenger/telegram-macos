@@ -1456,7 +1456,7 @@ final class LoomAppDataTests: XCTestCase {
         let proxyServer: Value = ["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam", "address": "x"]
         let proxyClean: Value = ["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam"]
 
-        for action: LoomAppDataAction in [.refreshSelection, .measurePasscode, .refreshDataStorageUsage, .resetAutoDownload,
+        for action: LoomAppDataAction in [.measurePasscode, .refreshDataStorageUsage, .resetAutoDownload,
                                           .storageUsageClearSelected, .storageUsageScrollTop, .clearRecentSettings,
                                           .deleteHiddenSpace, .channelAdminTwoStep, .recentActionsLoadMore, .recentActionsPlayAudio,
                                           .recentActionsRestoreAudio, .foldersCreate, .channelWallpapersCancelImport,

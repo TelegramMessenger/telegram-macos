@@ -725,14 +725,15 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public var unsavedInput: () -> Bool = { false }
-    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; LoomAlertsBackend.closeAsk(owner: discardOwner) } } }
+    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; restoreOnRefusal = nil; LoomAlertsBackend.closeAsk(owner: discardOwner) } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private final class DiscardOwner {}; private lazy var discardOwner = DiscardOwner()
+    var restoreOnRefusal: (() -> Void)?
     private var pendingLeave: (() -> Void)?, isDiscarding = false
     public var asksWhenReplaced: Bool { !isFinishing && (leavingQuestion?(true) != nil || hasUnsavedInput) }
     public func asksBeforeLeaving(isReplaced: Bool = true, then leave: @escaping () -> Void) -> Bool {
-        guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window,
+        guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window ?? hostModal?.window,
               let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, owner: self.discardOwner, reply: $0) } : nil) else { return false }
         let isAsking = pendingLeave != nil
         pendingLeave = leave
@@ -740,7 +741,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         ask { [weak self] discards in
             guard let self, let leave = pendingLeave else { return }
             pendingLeave = nil
-            guard discards else { return }
+            let restore = restoreOnRefusal
+            restoreOnRefusal = nil
+            guard discards else { restore?(); return }
             isDiscarding = true
             leave()
             isDiscarding = false

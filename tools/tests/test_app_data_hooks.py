@@ -14,7 +14,7 @@ PORTABLE_HOST = REPO / "packages/TelegramHost/Sources/TelegramStart/StartContext
 WALLET = {"features", "walletBalance", "walletProtection"}
 CALLED_DIRECTLY = {
     "avatarName", "canSend", "clearRecentSettings", "countryFlag", "folderSharing", "languageCatalog", "languageCode", "listDate",
-    "localizationRevision", "onlineCounts", "refreshSelection", "solarTimes", "stickerName", "storeFolder", "updateMemberRank", "workspace",
+    "localizationRevision", "onlineCounts", "solarTimes", "stickerName", "storeFolder", "updateMemberRank", "workspace",
 }
 
 
@@ -92,9 +92,13 @@ class AppDataHookTests(unittest.TestCase):
         app = APP.read_text()
         self.assertIn("hooks.connect(self)", app)
         wiring = WIRING.read_text()
-        self.assertIn("confirmClearHistory = ", wiring)
-        broken = wiring.replace("confirmClearHistory = ", "let unused = ")
-        self.assertIn("confirmClearHistory", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), broken, mac(app)))
+        self.assertIn("openMiniApp = ", wiring)
+        broken = wiring.replace("openMiniApp = ", "let unused = ")
+        self.assertIn("openMiniApp", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), broken, mac(app)))
+        screens = SCREENS.read_text()
+        self.assertIn("chatLocation = context.openChatLocations", screens)
+        broken = screens.replace("chatLocation = ", "let unused = ")
+        self.assertIn("chatLocation", declared(BACKEND.read_text()) - installed(broken, WIRING.read_text(), mac(app)))
 
 
 if __name__ == "__main__":

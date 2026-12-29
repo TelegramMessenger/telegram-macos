@@ -416,9 +416,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
-    let globalPeerHandler = Promise<ChatLocation?>(nil)
-    let globalForumId = ValuePromise<PeerId?>(nil)
-    var globalLocationId: ChatLocation? { nil }
     lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
     let captureExclusionManager = CaptureExclusionManager()
     var autoplayMedia = AutoplayMediaPreferences.defaultSettings

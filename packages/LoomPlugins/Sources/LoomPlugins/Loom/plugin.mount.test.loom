@@ -19,7 +19,7 @@ test "empty pane mounts on demand and falls back when the plugin exits" {
     handle("willAppear")
     handle("appeared")
     expect(element("hosted-pane").frame.height == 480)
-    expectEvent("clearPeer", count: 1)
+    expect(active)
     expectEvent("route", count: 1)
     handle("willDisappear")
     expectEvent("stopRouting", count: 1)
