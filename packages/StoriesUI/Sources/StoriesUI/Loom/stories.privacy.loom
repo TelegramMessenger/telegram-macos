@@ -330,7 +330,7 @@ Screen {
                         ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03)
                             .id("emoji").accessibility(l10n("VoiceOver.Common.Emoji")).onTap { ui.publish(["emoji": true]) }
                     }.padding(trailing: 5, bottom: 5).fillWidth().fillHeight()
-                }.frame(height: 100).fillWidth()
+                }.frame(height: 100).fillWidth().id("captionBox").onTap { ui.focus("caption") }
             }
             SectionGap()
         }
