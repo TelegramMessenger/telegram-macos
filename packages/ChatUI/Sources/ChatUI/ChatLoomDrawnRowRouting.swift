@@ -95,9 +95,9 @@ enum ChatLoomDrawnRegionActions {
         guard target.region(at: local) == .avatar else { return false }
         let menu: LoomMenuHost?
         if let compact = target.item as? ChatCompactStickerLocationRow, let peer = compact.peer {
-            menu = ChatAvatarContextMenu.photoContextMenu(compact, peer: peer, setOpenProgress: { _ in })()
+            menu = ChatAvatarContextMenu.photoContextMenu(compact, peer: .init(peer), setOpenProgress: { _ in })()
         } else if let row = target.item as? any ChatCompactListRow, let peer = row.peer {
-            menu = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: { _ in })()
+            menu = ChatAvatarContextMenu.photoContextMenu(row, peer: .init(peer), setOpenProgress: { _ in })()
         } else {
             return false
         }

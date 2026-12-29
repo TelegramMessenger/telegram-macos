@@ -6,7 +6,6 @@ import AppAnalytics
 import Foundation; import Colors
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import RichTextEditorViews
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
@@ -89,7 +88,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     let analyticsContext: AnalyticsContext
     let editor: RichTextEditorView = { _ = _richTextEditorLocalizationSetup; return RichTextEditorView() }()
     private let chat: ChatInteraction?
-    private let editing: Message?
+    private let editing: EngineMessage?
     private let priorInput: ChatTextInputState?
     private var openedBlocks: [RichTextOutgoingBlock]?
     var isEditing: Bool { editing != nil }
@@ -118,7 +117,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         initialDocument: Document?,
         initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?,
         chat: ChatInteraction? = nil,
-        editing: Message? = nil,
+        editing: EngineMessage? = nil,
         priorInput: ChatTextInputState? = nil,
         analyticsContext: AnalyticsContext? = nil
     ) {
@@ -133,7 +132,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         self.priorInput = priorInput
         self.initialDraft = initialDraft
         self.lastAutosavedPage = initialDraft.flatMap { richTextInstantPage(from: $0.blocks, media: $0.media) }
-        self.mediaInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
+        self.mediaInteraction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
         self.mediaInteraction.inheritedAnalyticsContext = captured
 
         let editor = self.editor
@@ -634,8 +633,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                 let source = chat.captureAnalyticsContext(inherited: current)
                 source.withChatPresentation {
                     if let message = self.editing {
-                        let id = message.id
-                        let schedule = message.isScheduledMessage ? OutgoingScheduleInfoMessageAttribute(scheduleTime: message.scheduleTime ?? message.timestamp, repeatPeriod: message.scheduleRepeatPeriod) : nil
+                        let id = message.id, raw = message._asMessage()
+                        let schedule = raw.isScheduledMessage ? OutgoingScheduleInfoMessageAttribute(scheduleTime: raw.scheduleTime ?? message.timestamp, repeatPeriod: raw.scheduleRepeatPeriod) : nil
                         let edit = (context as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().edit(id, text, attributes, schedule) ?? .complete()
                         _ = source.preservingPresentation(edit).start(next: { [weak chat] result in
                             guard case .done(true) = result else { return }
@@ -817,11 +816,11 @@ private enum RichMediaControls {
 }
 
 @available(macOS 12, *)
-func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: Message? = nil, seed: ChatInputRichTextEditorSeed = .empty, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: EngineMessage? = nil, seed: ChatInputRichTextEditorSeed = .empty, morphRegion: (() -> ModalMorphRegion?)? = nil) {
     let context = chat.interactionContext
     func present(_ origin: AnalyticsContext, fragment: Document? = nil, page: InstantPage? = nil) {
         let paste = fragment != nil || page != nil
-        let target = paste ? chat.presentation.interfaceState.editState?.message : editing
+        let target = paste ? chat.presentation.interfaceState.editState.map { EngineMessage($0.message) } : editing
         if !paste, target == nil { chat.storePendingRichTextDraft?() }
         let input = chat.presentation.effectiveInput
         guard case let .record(plan) = ChatSendPresentation.output("editorSeed", fields: [
@@ -846,7 +845,7 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: Message?
         case "edit":
             guard let target else { return }
             if let rich = target.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first { draft = richTextOutgoing(from: rich.instantPage) }
-            else { document = richTextDocument(from: EngineMessage(target)) }
+            else { document = richTextDocument(from: target) }
         case "draft": if let page = chat.richTextDraft { draft = richTextOutgoing(from: page) }
         case "text":
             if !input.inputText.isEmpty {
@@ -865,7 +864,7 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: Message?
     }
     switch seed {
     case .empty:
-        present(editing.map { $0.containsSecretMedia ? Analytics.shared.unresolvedContext() : chat.captureAnalyticsContext(sourcePeerId: $0.id.peerId) } ?? chat.captureAnalyticsContext())
+        present(editing.map { $0._asMessage().containsSecretMedia ? Analytics.shared.unresolvedContext() : chat.captureAnalyticsContext(sourcePeerId: $0.id.peerId) } ?? chat.captureAnalyticsContext())
     case let .seeding(document): present(Analytics.shared.unresolvedContext(), fragment: document)
     case let .refetching(id):
         let original = chat.presentation.interfaceState.editState?.message.id
