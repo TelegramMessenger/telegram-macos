@@ -15,25 +15,6 @@ final class DateExtractionTests: XCTestCase {
         extractDates(from: text, referenceDate: referenceDate, words: Self.words).map { (text as NSString).substring(with: NSRange($0.range)) }
     }
 
-    func testRussianYearIsNotDetectedAsHour() {
-        XCTAssertTrue(matched("через 1 год").isEmpty)
-        XCTAssertEqual(matched("через 1 год = через 60 минут"), ["через 60 минут"])
-    }
-
-    func testRussianUkrainianAndBelarusianHoursAreDetected() {
-        XCTAssertEqual(matched("через 1 час"), ["через 1 час"])
-        XCTAssertEqual(matched("через 2 години"), ["через 2 години"])
-        XCTAssertEqual(matched("за годину"), ["за годину"])
-        XCTAssertEqual(matched("через 5 годин"), ["через 5 годин"])
-        XCTAssertEqual(matched("праз 1 гадзіну"), ["праз 1 гадзіну"])
-    }
-
-    func testOrdinaryWordsAfterANumberAreNotTimeUnits() {
-        for text in ["see you on the 1st", "I have 5 stickers", "I got 100 stars", "buy 3 messages", "5 tags", "2 sons", "4 monkeys", "7 oysters"] {
-            XCTAssertTrue(matched(text).isEmpty, text)
-        }
-    }
-
     func testPastTimesAreNotFutureDates() {
         for text in ["I left 5 minutes ago", "5 min. ago", "1 hour and 5 minutes ago", "1 hour, 5 minutes ago", "ушёл 30 минут назад", "2 дня тому назад", "2 часа, 5 минут назад", "1 ч. 5 мин. назад", "5 хвилин тому", "2 дні та 3 години тому", "vor 2 Stunden", "vor etwa 2 Stunden", "vor 1 Stunde und 5 Minuten", "vor 1 Std. und 5 Min.", "hace unas 2 horas", "il y a environ 3 jours", "5 minuti fa", "2 godziny i 5 minut temu", "2 soat va 5 daqiqa oldin", "2 kun burun"] {
             XCTAssertTrue(extractDates(from: text, referenceDate: referenceDate, words: Self.words).allSatisfy { if case .relative = $0.format { return false } else { return true } }, text)
@@ -41,28 +22,6 @@ final class DateExtractionTests: XCTestCase {
         for (text, expected) in [("Give me 2 hours. 5 minutes ago I was still busy", "2 hours"), ("ETA 20 min\n5 min ago I left home", "20 min"), ("буду 20 минут. 5 минут назад вышел", "20 минут"), ("vor 5 Minuten 20 Minuten Pause", "20 Minuten"), ("дам 5 минут тому парню", "5 минут"), ("brb 5 min, 1 hour ago I promised", "5 min"), ("перезвоню 5 мин. 2 часа назад был занят", "5 мин"), ("komm vor 18 Uhr 10 Minuten reichen", "10 Minuten"), ("5 minutes ago, back in 2 hours", "in 2 hours"), ("5 minutes, not long ago", "5 minutes")] {
             XCTAssertEqual(matched(text), [expected], text)
         }
-    }
-
-    func testDimensionLabelsAreNotDayCounts() {
-        XCTAssertTrue(matched("2D animation in 3D.").isEmpty)
-        XCTAssertEqual(matched("💡 Скинь 3D-модель через 5 минут"), ["через 5 минут"])
-        for text in ["2d", "in 3d", "3 D", "3 days", "in 2 DAYS", "13D"] {
-            XCTAssertEqual(matched(text), [text], text)
-        }
-    }
-
-    func testGermanSpanishAndUzbekUnitsAreStillDetected() {
-        XCTAssertEqual(matched("in 3 Stunden"), ["in 3 Stunden"])
-        XCTAssertEqual(matched("in 2 Std."), ["in 2 Std."])
-        XCTAssertEqual(matched("in 3 Tagen"), ["in 3 Tagen"])
-        XCTAssertEqual(matched("en 3 meses"), ["en 3 meses"])
-        XCTAssertEqual(matched("in 2 months"), ["in 2 months"])
-        XCTAssertEqual(matched("ichida 10 soniya"), ["ichida 10 soniya"])
-        XCTAssertEqual(matched("2 oy"), ["2 oy"])
-        XCTAssertEqual(matched("2 oydan keyin"), ["2 oydan"])
-        XCTAssertEqual(matched("1 mese"), ["1 mese"])
-        XCTAssertEqual(matched("3 mesi"), ["3 mesi"])
-        XCTAssertEqual(matched("3 mesece"), ["3 mesece"])
     }
 
     func testNextMonthDayIsClampedToTheLengthOfThatMonth() {
@@ -75,18 +34,12 @@ final class DateExtractionTests: XCTestCase {
         XCTAssertEqual(components.day, 28)
     }
 
-    func testWordsThatOnlyStartLikeAUnitAreNotDates() {
+    func testYearsLabelsWordsAndTokensThatOnlyLookLikeAUnitAreNotDates() {
         for text in [
             "заняли 1 место", "5 мест", "2 части", "5 секций", "2 секрета", "5 недостатков", "2 дна", "5 хвостов", "2 месседжа", "за часть",
             "keep in mind", "in section", "in secret", "2 minors", "3 minivans", "3 weekends", "2 daycares",
-            "en minoría", "3 Sektionen", "4 Tagebuch", "5 Kunden",
-        ] {
-            XCTAssertTrue(matched(text).isEmpty, text)
-        }
-    }
-
-    func testAlphanumericTokensThatStartWithAUnitAreNotDates() {
-        for text in [
+            "en minoría", "3 Sektionen", "4 Tagebuch", "5 Kunden", "через 1 год", "2D animation in 3D.",
+            "see you on the 1st", "I have 5 stickers", "I got 100 stars", "buy 3 messages", "5 tags", "2 sons", "4 monkeys", "7 oysters",
             "convert in 2 H264 passes", "convert in 2 H.264 passes", "after 3 S3 uploads",
             "in 10 min_read", "in 2 days2go", "in 1.5 H264 passes", "in 10,5 min_read", "in 1h30m",
         ] {
@@ -94,22 +47,16 @@ final class DateExtractionTests: XCTestCase {
         }
     }
 
-    func testNumericRelativeDatesWithPunctuationAndCompactUnits() {
+    func testOnlyTheDateIsTakenFromItsSentence() {
         for (text, expected) in [
-            ("(in 2 Std.)", "in 2 Std."), ("see you in 3 hours!", "in 3 hours"),
-            ("через 5 мин., если удобно", "через 5 мин."), ("in 2 days...", "in 2 days..."),
-            ("in 2h, please", "in 2h"), ("👋 in 2 hours", "in 2 hours"),
-        ] {
-            XCTAssertEqual(matched(text), [expected], text)
-        }
-    }
-
-    func testNumericRelativeDatesBeforeSentencePunctuationWithoutASpace() {
-        for (text, expected) in [
+            ("(in 2 Std.)", ["in 2 Std."]), ("see you in 3 hours!", ["in 3 hours"]),
+            ("через 5 мин., если удобно", ["через 5 мин."]), ("in 2 days...", ["in 2 days..."]),
+            ("in 2h, please", ["in 2h"]), ("👋 in 2 hours", ["in 2 hours"]),
             ("in 2 days...then", ["2 days"]), ("2 days...then", ["2 days"]),
             ("in 2 days…then", ["in 2 days"]), ("in 2 days.See you", ["2 days."]),
             ("in 2 days...then in 3 hours", ["2 days", "in 3 hours"]),
-            ("in 2 Std. 10 min.", ["in 2 Std.", "10 min"]),
+            ("in 2 Std. 10 min.", ["in 2 Std.", "10 min"]), ("2 oydan keyin", ["2 oydan"]),
+            ("через 1 год = через 60 минут", ["через 60 минут"]), ("💡 Скинь 3D-модель через 5 минут", ["через 5 минут"]),
         ] {
             XCTAssertEqual(matched(text), expected, text)
         }
@@ -129,9 +76,11 @@ final class DateExtractionTests: XCTestCase {
             "через 2 месяца", "5 месяцев", "через 5 хвилин", "через 3 дні", "через 2 тижні", "через 5 місяців",
             "праз 5 хвілін", "праз 3 дзён", "праз 2 тыдні", "in 5 secs", "in 10 min", "in 2 hrs", "in 3 days", "in 2 weeks", "in a month",
             "in 5 Minuten", "nach 2 Wochen", "in 3 Monaten", "dans 2 heures", "dans 3 jours", "dans 2 mois", "en 5 minutos", "en 3 días",
-            "5 daqiqa", "3 soat", "2 kun", "2 hafta",
+            "5 daqiqa", "3 soat", "2 kun", "2 hafta", "через 1 час", "через 2 години", "за годину", "через 5 годин", "праз 1 гадзіну",
+            "in 3 Stunden", "in 2 Std.", "in 3 Tagen", "en 3 meses", "in 2 months", "ichida 10 soniya", "2 oy", "1 mese", "3 mesi", "3 mesece",
+            "2d", "in 3d", "3 D", "3 days", "in 2 DAYS", "13D",
         ] {
-            XCTAssertEqual(matched(text), [text])
+            XCTAssertEqual(matched(text), [text], text)
         }
     }
 
