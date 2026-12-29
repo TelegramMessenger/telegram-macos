@@ -14,7 +14,9 @@ final class LinuxCaptureDevicesTests: XCTestCase {
         try FileManager.default.createDirectory(at: root.appendingPathComponent("sys/class/video4linux"), withIntermediateDirectories: true)
     }
 
-    private func write(_ text: String, to path: String) throws { try writeFixture(text, to: path, in: root, options: .atomic) }
+    private func write(_ text: String, to path: String) throws {
+        try writeFixture(text, to: path, in: root, options: .atomic)
+    }
 
     private func addNode(_ number: Int, _ name: String, at device: String, index: Int = 0, capabilities: String? = nil) throws {
         let node = "\(device)/video4linux/video\(number)"

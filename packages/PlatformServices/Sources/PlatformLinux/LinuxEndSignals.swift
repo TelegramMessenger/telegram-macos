@@ -28,7 +28,9 @@ enum LinuxEndSignals {
         for number in all where caught >> UInt64(number - 1) & 1 == 1 {
             signal(number) { _ in
                 let error = errno
-                for other in LinuxEndSignals.all where LinuxEndSignals.caught >> UInt64(other - 1) & 1 == 1 { signal(other, SIG_DFL) }
+                if LinuxEndSignals.caught >> UInt64(SIGTERM - 1) & 1 == 1 { signal(SIGTERM, SIG_DFL) }
+                if LinuxEndSignals.caught >> UInt64(SIGHUP - 1) & 1 == 1 { signal(SIGHUP, SIG_DFL) }
+                if LinuxEndSignals.caught >> UInt64(SIGINT - 1) & 1 == 1 { signal(SIGINT, SIG_DFL) }
                 var byte: UInt8 = 1
                 _ = write(LinuxEndSignals.output, &byte, 1)
                 errno = error
