@@ -4,6 +4,19 @@ test "open the profile and request the next page" {
     expectCall("blockedPeers.loadMore", count: 1)
 }
 
+test "the first blocked list waits twenty seconds and a late result clears the error" {
+    set(data: ["ids": [], "loading": true, "canLoadMore": true])
+    expect(!element("blocked-list-error").exists && listLoadDelay() == 20)
+    set(listTimedOut: true)
+    expect(element("blocked-list-error").exists)
+    set(data: ["ids": [], "loading": false, "canLoadMore": false])
+    expect(!element("blocked-list-error").exists && listLoadDelay() == 0)
+    set(data: ["ids": [], "loading": true, "canLoadMore": true, "total": 0])
+    expect(!element("blocked-list-error").exists && listLoadDelay() == 0)
+    set(data: ["ids": ["7"], "loading": true, "canLoadMore": true, "peers": [["id": "7", "title": "Ann"]]])
+    expect(!element("blocked-list-error").exists && element("7").exists && listLoadDelay() == 0)
+}
+
 test "stale and duplicate removals are ignored" {
     set(removing: ["42"])
     handle("remove", args: ["42"])
