@@ -79,7 +79,7 @@ on done() {
             ui.shake("name")
             scroll.to("name")
         } else if needsSlot() {
-            ui.alert(l10n("CreateChannel.Username.Error"))
+            ui.alert(l10n("CreateGroup.Username.Error"))
         } else if requiresUsername && (!hasValidation() || validation.availability != "available") {
             ui.shake("username")
             scroll.to("username")

@@ -59,9 +59,10 @@ func defaultScheduleDate() {
     return date <= scheduleCutoff(timestamp) ? nextScheduleMinute(timestamp) : date
 }
 
+func ofGroup() = data.isGroup || data.isSupergroup
 func headerText() = isAlone()
     ? l10n("DisplayMeAs.Alone")
-    : (data.isGroup || data.isSupergroup ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
+    : (ofGroup() ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
 
 func peerStatus(p) = p.subscribers == nil ? l10n("Chat.ChannelBadge")
     : p.isChannel ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers)
@@ -226,7 +227,7 @@ Screen {
                     TextButton(title: l10n(next.today ? "Time.TodayAt" : "Time.TomorrowAt", next.time), height: 40)
                         .fillWidth().id("suggested-time").onTap { scheduleDate = nextScheduleMinute(app.now()) }
                 } else {
-                    Footer(text: l10n("DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+                    Footer(text: l10n(ofGroup() ? "DisplayMeAs.Scheduled.Desc.Group" : "DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
                 }
             }
         }
