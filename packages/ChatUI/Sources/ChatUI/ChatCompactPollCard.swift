@@ -304,7 +304,7 @@ struct ChatCompactPollCard {
             "media": .bool(source.poll.options.contains(where: { $0.media != nil }))
         ]), let width = widths["width"]?.asFiniteDouble, let textWidth = widths["text"]?.asFiniteDouble,
            let headerWidth = widths["header"]?.asFiniteDouble, let mediaWidth = widths["media"]?.asFiniteDouble,
-           let nameWidth = widths["option"]?.asFiniteDouble, headerWidth > 0 else { return nil }
+           headerWidth > 0 else { return nil }
         func translatable(_ value: ChatCardText, maxWidth: CGFloat) -> (text: ChatDrawnSelectableText, shimmer: LoomPixelImage?)? {
             guard maxWidth > 0 else { return nil }
             switch value {
@@ -385,14 +385,12 @@ struct ChatCompactPollCard {
         var options: [Option] = []
         options.reserveCapacity(source.options.count)
         for option in source.options {
-            guard let (name, nameShimmer) = translatable(option.name, maxWidth: nameWidth) else { return nil }
-            var voteCount: ChatHostSelectableText?
-            if option.percent != nil, option.voteCount > 0 {
-                let string = ChatTextSpans(option.voteCount.formattedWithSeparator, color: source.grayColor, font: .normal(.small))
-                guard let layout = ChatHostSelectableText(string, width: 10_000, lines: 1) else { return nil }
-                voteCount = layout
-            }
-            guard let measure = ChatHistoryStatus.plan("pollAnswerSize", [
+            let votes = ChatTextSpans(option.voteCount.formattedWithSeparator, color: source.grayColor, font: .normal(.small))
+            let voteCount = option.percent != nil && option.voteCount > 0 ? ChatHostSelectableText(votes, width: 10_000, lines: 1) : nil
+            guard let nameWidth = ChatHistoryStatus.plan("pollNameWidth", [
+                "m": metrics.pollLayout, "widths": .record(widths), "inset": .double(ChatLoomDrawnPoll.optionInset), "voters": .int(option.recentVoters.count),
+                "media": .double(ChatLoomDrawnPoll.optionMediaSize + ChatLoomDrawnPoll.optionMediaGap), "count": .double(Double(voteCount?.layoutSize.width ?? 0))
+            ])?["width"]?.asFiniteDouble, let (name, nameShimmer) = translatable(option.name, maxWidth: nameWidth), let measure = ChatHistoryStatus.plan("pollAnswerSize", [
                 "width": .double(name.layoutSize.width), "height": .double(name.layoutSize.height), "metrics": .record(widths)
             ]), let w = measure["w"]?.asFiniteDouble, let h = measure["h"]?.asFiniteDouble else { return nil }
             let size = CGSize(width: w, height: h)
