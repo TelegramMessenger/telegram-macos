@@ -26,8 +26,11 @@ test "new group header formats member counts and enforces group limit" {
     expectCall("ui.request", args: [["proceed", ["10", "11"]]])
 }
 
-test "a member search names what was not found" {
-    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
+test "a member search shows that it is looking, then names what was not found" {
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": []])
+    expect(element("search-loading").exists && !element("searchEmpty").exists)
+    set(list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
+    expect(!element("search-loading").exists)
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
 }
 
