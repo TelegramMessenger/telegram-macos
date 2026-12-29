@@ -105,6 +105,7 @@ exec "$here"/@PROGRAM@ "$@"
 """
 MENU = r"""#!/bin/sh
 set -e
+[ ! -L "$0" ] || { echo 'add-to-menu must be a regular file' >&2; exit 1; }
 script=$(readlink -f "$0")
 here=${script%/*}
 if [ "$(printf '%s' "$here" | LC_ALL=C tr -cd '\001-\010\012-\037\177' | wc -c)" -ne 0 ]; then
@@ -269,6 +270,7 @@ OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.d
 AUTOSTART_ENTRY = "org.telegram.Autostart"
 FILES = "package-files"
 UNINSTALL = r"""#!/bin/sh
+[ ! -L "$0" ] || { echo 'uninstall must be a regular file' >&2; exit 1; }
 script=$(readlink -f "$0") || exit 1
 here=${script%/*}
 case $#${1-} in
