@@ -7,6 +7,7 @@ meta background = "clear"
 meta acceptsFocus = false
 
 import rowFields from "./chatlist.row-fields.loom"
+import amounts from "telegram:amounts"
 import previews from "telegram:preview"
 
 state panels = ["navigation": 50, "underButtons": 50, "downloads": true, "undo": true]
@@ -201,7 +202,7 @@ on auctionNotice(active, now, width) { decision = auctionNotice(active, now, wid
 state caption = [:]
 
 func balanceCaption(amount, names) {
-    let stars = l10n("ChatList.SubscriptionsLowBalance_other", amount)
+    let stars = amounts.groupStars(l10n("ChatList.SubscriptionsLowBalance_other", amount), amount)
     return count(names) == 1 ?
         ["title": l10n("ChatList.SubscriptionsLowBalance.Single.Title", stars, names[0]), "info": l10n("ChatList.SubscriptionsLowBalance.Single.Text")] :
         ["title": l10n("ChatList.SubscriptionsLowBalance.Multiple.Title", stars), "info": l10n("ChatList.SubscriptionsLowBalance.Multiple.Text")]

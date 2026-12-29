@@ -32,7 +32,7 @@ func giftRibbon(g, glass) {
 func giftStar(ink, size, weight) = ["text": "🤡", "emoji": "giftStar." + substring(ink, 1), "size": size, "weight": weight, "color": ink]
 func giftSpan(label, ink, size, weight) = ["text": label, "color": ink, "size": size, "weight": weight]
 func giftStarsLine(g) {
-    let label = l10n("Gift.Premium.PayOrStars", "🤡 " + str(g.alternate))
+    let label = l10n("Gift.Premium.PayOrStars", "🤡 " + amounts.stars(g.alternate, 0))
     let at = indexOf(label, "🤡")
     let ink = giftGold(g.palette)
     return at < 0 ? [giftSpan(label, ink, 11, "regular")] : [
@@ -64,7 +64,7 @@ func giftPrice(g, catalog, listing, glass, fill, badge) {
         [giftSpan(join ? l10n("StarGift.Option.Join") : label, ink, size, weight)]
     let measured = text.measure(spans, size)
     let priceGlass = (glass || (listing && g.liquid)) && (catalog || listing || (g.market && (starsPrice || g.onchain)))
-    let spoken = starsPrice ? (join ? l10n("StarGift.Option.Join") : l10nPlural("Star.List.Item.Count", amount ?? 0)) : label
+    let spoken = starsPrice ? (join ? l10n("StarGift.Option.Join") : amounts.starsLabel(amount ?? 0)) : label
     return g.preview || badge != nil || (starsPrice && amount == nil) ? nil : [
         "spans": spans, "spoken": resale == nil ? spoken : l10n("VoiceOver.Gift.PriceFrom", spoken),
         "effect": gold ? "giftEffect:" + g.asset : "", "glass": priceGlass, "dark": !tinted || g.palette.dark,
@@ -81,7 +81,7 @@ func giftTitle(g) {
 }
 func giftStatus(g, title, price, badge, ribbon, avatar, hidden, pin) = join(filter([
     price?.spoken,
-    g.alternate == nil ? nil : l10n("Gift.Premium.PayOrStars", l10nPlural("Star.List.Item.Count", g.alternate)),
+    g.alternate == nil ? nil : l10n("Gift.Premium.PayOrStars", amounts.starsLabel(g.alternate)),
     badge == nil ? nil : formatNumber(g.resellStars) + " " + l10n("VoiceOver.Common.Stars"),
     ribbon == nil || contains(title, ribbon.text) ? nil : ribbon.text,
     g.upgrade ? l10n("SelectGifts.Filter.Upgradable") : nil,
