@@ -1,4 +1,5 @@
 """Exercise the API generator cache with a real, local two-revision Swift package."""
+import os
 import shutil
 import subprocess
 import sys
@@ -113,6 +114,43 @@ class GeneratorRevisionTests(unittest.TestCase):
         control = self.generate(self.fixture.old)
         self.assert_revision(control, "old", "b = B;\n")
         self.assertEqual(control[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
+
+    def test_legacy_and_damaged_companions_are_restored_without_regenerating(self):
+        pin = self.fixture.old
+        self.assert_revision(self.generate(pin), "old")
+        revision = self.cache / "generator/revision.stamp"
+        companion = self.cache / "generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
+        stamp = (self.cache / "api.stamp").read_bytes()
+        other_revision = self.fixture.companion.read_bytes()
+        self.assertEqual(len(other_revision), companion.stat().st_size)
+        for legacy, data in ((True, other_revision), (False, other_revision), (False, b""), (False, None)):
+            with self.subTest(legacy=legacy, data=data):
+                if legacy:
+                    files.write(revision, pin)
+                if data is None:
+                    companion.unlink()
+                else:
+                    before = companion.stat()
+                    companion.write_bytes(data)
+                    os.utime(companion, ns=(before.st_atime_ns, before.st_mtime_ns))
+                result = self.generate(pin)
+                self.assert_revision(result, "old")
+                self.assertEqual(result[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
+                self.assertEqual((self.cache / "api.stamp").read_bytes(), stamp)
+                with patch.object(files, "git", side_effect=AssertionError):
+                    self.assert_revision(self.generate(pin), "old")
+
+    def test_failed_companion_lookup_does_not_stamp_the_wrong_source(self):
+        pin = self.fixture.old
+        self.generate(pin)
+        revision = self.cache / "generator/revision.stamp"
+        files.write(revision, pin)
+        companion = self.cache / "generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
+        companion.write_bytes(b"partial")
+        with patch.object(files, "git", side_effect=subprocess.CalledProcessError(1, "git")), self.assertRaises(SystemExit):
+            self.generate(pin)
+        self.assertEqual(revision.read_bytes(), pin.encode())
+        self.assert_revision(self.generate(pin), "old")
 
     def test_missing_generator_manifest_is_restored_when_the_api_needs_regenerating(self):
         self.assert_revision(self.generate(self.fixture.old), "old")
