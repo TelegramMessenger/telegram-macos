@@ -1,7 +1,6 @@
 import LoomCore; import LoomUI
 import Foundation
 import TelegramCore
-import Postbox
 import CurrencyFormat
 import ThemeSettings
 import ChatHistoryModel
@@ -143,8 +142,8 @@ public enum ChatServicePayloads {
             }
         }
 
-        public let from: PeerId
-        public let to: PeerId
+        public let from: EnginePeer.Id
+        public let to: EnginePeer.Id
         public let text: TelegramTextLayout
         public let info: TelegramTextLayout?
         public let source: Source
@@ -157,7 +156,7 @@ public enum ChatServicePayloads {
         public let giftMessage: GiftMessage?
         public let isPrepaidUpgrade: Bool
 
-        public init(from: PeerId, to: PeerId, text: LoomCoreTextBackend.Label, info: ChatTextSpans?, infoLineLimit: Int = 0, source: Source, ribbon: Ribbon?,
+        public init(from: EnginePeer.Id, to: EnginePeer.Id, text: LoomCoreTextBackend.Label, info: ChatTextSpans?, infoLineLimit: Int = 0, source: Source, ribbon: Ribbon?,
                     uniqueAttributes: UniqueAttributes?, giftMessage: GiftMessage?, authorTitle: LoomCoreTextBackend.Label?, author: EnginePeer?, isPrepaidUpgrade: Bool,
                     spoilersRevealed: Bool = false) {
             self.from = from
@@ -252,8 +251,8 @@ public enum ChatServicePayloads {
     
     public struct CommunityChangedData {
         public let text: String
-        public let communityId: PeerId
-        public init(text: String, communityId: PeerId) {
+        public let communityId: EnginePeer.Id
+        public init(text: String, communityId: EnginePeer.Id) {
             self.text = text
             self.communityId = communityId
         }
@@ -261,7 +260,7 @@ public enum ChatServicePayloads {
 
     public struct SuggestpostHeader {
         public let attributes: ChatServicePayloads.GiftData.UniqueAttributes
-        public init(text: String, peer: Peer, isIncoming: Bool) {
+        public init(text: String, senderName: String?) {
             let components = text.components(separatedBy: ":")
             let amount = components[1]
             let timestamp = components[2]
@@ -291,7 +290,7 @@ public enum ChatServicePayloads {
             let tableWidth: CGFloat = 140
             let labelColor = color.withAlphaComponent(0.7)
             attributes = .init(
-                header: ChatTextComposer(boldMarked: isIncoming ? L.chat.serviceSuggestPostHeaderTitle(peer.displayTitle) : L.chat.serviceSuggestPostHeaderTitleYou, color: color, font: .medium(.text), bold: .medium(.text)).label,
+                header: ChatTextComposer(boldMarked: senderName.map { L.chat.serviceSuggestPostHeaderTitle($0) } ?? L.chat.serviceSuggestPostHeaderTitleYou, color: color, font: .medium(.text), bold: .medium(.text)).label,
                 headerAlignment: .center,
                 attributes: [
                     .init(
