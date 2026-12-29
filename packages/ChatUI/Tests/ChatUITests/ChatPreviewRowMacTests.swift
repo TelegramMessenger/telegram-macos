@@ -4,7 +4,7 @@ import ChatModeTypes
 import Colors
 import FoundationUtils
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import InputView
 import LoomAppKit

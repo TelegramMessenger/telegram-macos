@@ -12,7 +12,7 @@ import LoomCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
+import InlineText
 
 // MARK: - Item
 

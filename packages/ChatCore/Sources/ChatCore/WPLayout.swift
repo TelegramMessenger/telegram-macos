@@ -10,7 +10,7 @@ import TelegramContext
 import TelegramLinks
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
+import InlineText
 
 
 public struct WPLayoutPresentation {

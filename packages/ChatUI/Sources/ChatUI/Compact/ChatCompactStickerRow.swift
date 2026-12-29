@@ -2,9 +2,8 @@ import LoomUI
 import Foundation
 import ChatCore
 import ChatHistoryModel
-import InlineStickerLayer
+import InlineText
 import InputTextView
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -28,7 +27,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
     var listChrome: ChatCompactChrome.List? { nil }
 
     struct Entry {
-        let message: Message
+        let message: EngineRawMessage
         let read: Bool
         let render: ChatItemRenderType
         let type: ChatItemType
@@ -58,7 +57,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         }
     }
 
-    let parent: Message
+    let parent: EngineRawMessage
     let renderType: ChatItemRenderType
     let itemType: ChatItemType
     let hasBubble: Bool
@@ -85,7 +84,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
     let headerForwardSource: ChatCompactForward.Source?
     private(set) var headerForward: ChatCompactForward.Header?
     var forwardHeader: ChatCompactForward.Header? { headerForward }
-    let peer: Peer?
+    let peer: EngineRawPeer?
     private let visibilityTitle: String?
     private(set) var visibilityBadge: ChatCompactVisibilityBadge.Layout?
     var geometry = ChatCompactStickerGeometry()

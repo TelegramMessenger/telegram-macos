@@ -65,6 +65,19 @@ extension TelegramEngine {
         account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: max(2, count),
                                                                fixedCombinedReadStates: nil, tag: tag, appendMessagesFromTheSameGroup: false, orderStatistics: [])
     }
+    public func loomReadFolderCounts(_ filters: [ChatListFilter], predicate: @escaping (ChatListFilter?) -> ChatListFilterPredicate?) -> Signal<[(ChatListFilter, Int)], NoError> {
+        account.postbox.transaction { transaction in
+            filters.map { ($0, predicate($0).map(transaction.getChatCountMatchingPredicate) ?? 0) }
+        }
+    }
+    public func loomReadCommunityMessages(_ peerId: EnginePeer.Id) -> Signal<[EngineMessage], NoError> {
+        let ignored = Set(Namespaces.Message.allNonRegular).union(Namespaces.Message.allEphemeral)
+        return account.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 10, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: Set(), tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .not(ignored), orderStatistics: []) |> map { view, _, _ in
+            guard let last = view.entries.last?.message else { return [] }
+            guard let group = last.groupingKey else { return [EngineMessage(last)] }
+            return view.entries.compactMap { $0.message.groupingKey == group ? EngineMessage($0.message) : nil }
+        }
+    }
     public func loomReadLiveEdge(peerId: PeerId, above newest: MessageIndex) -> Signal<[MessageHistoryEntry], NoError> {
         account.postbox.transaction { transaction in
             var entries: [MessageHistoryEntry] = []
@@ -361,6 +374,14 @@ extension TelegramEngine {
         }
     }
     public func loomReadInstalledEmoji(matching tokens: [String]) -> Signal<[StickerPackItem], NoError> { account.postbox.transaction { $0.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .any(tokens.map { ValueBoxKey($0) })).compactMap { $0 as? StickerPackItem } } }
+    public func loomReadReactionCollections(_ lists: [Int32], count: Int) -> Signal<(items: () -> [EngineItemCollectionId: [StickerPackItem]], packs: [StickerPackCollectionInfo], lists: [(Int32, [EngineCodableEntry])]), NoError> {
+        account.postbox.itemCollectionsView(orderedItemListCollectionIds: lists, namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: count) |> map { view in
+            let items = { view.entries.reduce(into: [EngineItemCollectionId: [StickerPackItem]]()) { result, entry in
+                if let item = entry.item as? StickerPackItem { result[entry.index.collectionId, default: []].append(item) }
+            } }
+            return (items, view.collectionInfos.compactMap { $0.1 as? StickerPackCollectionInfo }, view.orderedItemListsViews.map { ($0.collectionId, $0.items.map(\.contents)) })
+        }
+    }
     public func loomReadEmojiPacks(listIds: [Int32]) -> Signal<([LoomEmojiPack], [(Int32, [CodableEntry])]), NoError> {
         let infos = PostboxViewKey.itemCollectionInfos(namespaces: [Namespaces.ItemCollection.CloudEmojiPacks])
         let keys = listIds.map { PostboxViewKey.orderedItemList(id: $0) }

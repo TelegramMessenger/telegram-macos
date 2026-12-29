@@ -13,17 +13,8 @@ final class LinuxClockFormatTests: XCTestCase {
         super.tearDown()
     }
 
-    private func write(_ text: String, to path: String) throws {
-        let file = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: file)
-    }
-
     private func clock(_ desktop: String, _ locale: String, value: String) throws -> LinuxClockFormat? {
-        try write("#!/bin/sh\necho \"$@\" > '\(root.path)/asked'\ncat '\(root.path)/value'\n", to: "bin/gsettings")
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path + "/bin/gsettings")
-        try write(value + "\n", to: "value")
-        try write("", to: ".config/dconf/user")
+        try installSettingsFixture(value, in: root)
         return LinuxClockFormat(["XDG_CURRENT_DESKTOP": desktop, "LANG": locale, "PATH": root.path + "/bin:/usr/bin:/bin"], home: root.path)
     }
 
@@ -42,8 +33,8 @@ final class LinuxClockFormatTests: XCTestCase {
         XCTAssertEqual(asked(), "get org.gnome.desktop.interface clock-format\n")
         XCTAssertTrue(time().hasPrefix("15:45"), time())
         let changed = expectation(forNotification: NSLocale.currentLocaleDidChangeNotification, object: nil)
-        try write("'12h'\n", to: "value")
-        try write("changed", to: ".config/dconf/user")
+        try writeFixture("'12h'\n", to: "value", in: root)
+        try writeFixture("changed", to: ".config/dconf/user", in: root)
         wait(for: [changed], timeout: 10)
         XCTAssertTrue(time().hasPrefix("3:45"), time())
         withExtendedLifetime(watched) {}

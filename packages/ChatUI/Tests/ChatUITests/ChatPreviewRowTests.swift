@@ -3,7 +3,7 @@ import Foundation
 import LoomUI
 import ChatHistoryModel
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import LoomCore
 import Strings

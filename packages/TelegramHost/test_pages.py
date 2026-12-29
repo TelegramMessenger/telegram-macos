@@ -543,6 +543,65 @@ final class Host {
             return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
 
         report = self.page_report("a", start, "--click", "--fail-on-crash-or-hang", status=1)
+        self.assertEqual(report, "Page\tControl\tAnswer\na (day)\tSave\tchanged\na (night)\tSave\tcrashes\n")
+
+    def test_repeated_click_paths_keep_failures_across_workers(self):
+        for failed_attempt in (1, 2):
+            for end in ("crashes", "hangs"):
+                with self.subTest(failed_attempt=failed_attempt, end=end):
+                    counts = {"day": 0, "night": 0}
+                    lock = threading.Lock()
+
+                    def start(program, batch):
+                        lines = ["page-opens a"]
+                        if not batch[0]["click"]:
+                            lines.append('page-shown {"controls":["Save","Save"]}')
+                        else:
+                            with lock:
+                                counts[program.theme] += 1
+                                attempt = counts[program.theme]
+                            if program.theme == "night" and attempt == failed_attempt:
+                                pipe = Pipe(*lines, ends=end == "crashes")
+                                with patch.object(pipe, "get", side_effect=lambda timeout: queue.Queue.get(pipe, block=False)):
+                                    return program.follow(None, pipe, batch)
+                            lines.append('page-shown {"answer":"changed"}')
+                        return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
+
+                    report = self.page_report("a", start, "--jobs", "2", "--click", "--fail-on-crash-or-hang", status=1)
+                    self.assertEqual(counts, {"day": 2, "night": 2})
+                    self.assertEqual(report, f"Page\tControl\tAnswer\na (day)\tSave\tchanged\na (night)\tSave\t{end}\n")
+
+    def test_repeated_click_after_crash_still_discovers_menu_controls(self):
+        def start(program, batch):
+            lines = ["page-opens a"]
+            path = batch[0]["click"]
+            if not path:
+                lines.append('page-shown {"controls":["Save","Save"]}')
+            elif path == ["Save"]:
+                if len(batch) == 2 and program.theme == "night":
+                    return program.follow(None, Pipe(*lines), batch)
+                lines.append('page-shown {"answer":"changed","controls":["Confirm"]}')
+            else:
+                self.assertEqual(path, ["Save","Confirm"])
+                lines.append('page-shown {"answer":"changed"}')
+            return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
+
+        report = self.page_report("a", start, "--click", "--fail-on-crash-or-hang", status=1)
+        self.assertIn("a (night)\tSave\tcrashes\n", report)
+        self.assertIn("a\tSave > Confirm\tchanged\n", report)
+
+    def test_repeated_literal_crash_answer_does_not_replace_a_real_result(self):
+        def start(program, batch):
+            lines = ["page-opens a"]
+            if not batch[0]["click"]:
+                lines.append('page-shown {"controls":["Save","Save"]}')
+            elif len(batch) == 2:
+                lines.append('page-shown {"answer":"crashes"}')
+            else:
+                lines.append('page-shown {"answer":"changed"}')
+            return program.follow(None, Pipe(*lines, "page-closed a", "page-end"), batch)
+
+        report = self.page_report("a", start, "--click", "--fail-on-crash-or-hang")
         self.assertEqual(report, "Page\tControl\tAnswer\na\tSave\tchanged\n")
 
     def test_refusals_and_text_do_not_count_as_crashes_or_hangs(self):
@@ -910,6 +969,13 @@ final class Host {
         self.assertNotIn("text", control["state"])
         self.assertNotIn("toLang", control["state"])
 
+    def test_chat_switcher_gets_the_sample_chat_ids_as_strings(self):
+        header = {"id": "chat.switcher", "requires": ["account", "ids"]}
+        source = "state ids = []"
+        state = pages.request(header, source)["state"]
+        self.assertEqual(state.get("ids"), [str(pages.USER), str(pages.GROUP), str(pages.CHANNEL)])
+        self.assertNotIn("ids", pages.request({"id": "chat.screen"}, source)["state"])
+
     def test_poll_results_uses_the_voted_poll_in_message_lab(self):
         poll = pages.request({"id": "poll.results", "requires": ["account"]}, 'state peerId = ""\nstate messageId = 0')
         self.assertEqual(poll["state"]["peerId"], (1 << 32) + 7770300)
@@ -973,6 +1039,15 @@ final class Host {
         for name in ("invite.edit", "invite.details", "invitelinks.joinrequests"):
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
+
+    def test_invite_qr_gets_the_link_and_channel_flag_from_its_caller(self):
+        source = 'state isChannel = false\nstate link = ""'
+        qr = pages.request({"id": "invite.qr"}, source)["state"]
+        self.assertEqual(qr.get("link"), "https://t.me/+Chan")
+        self.assertIs(qr.get("isChannel"), True)
+        preview = pages.request({"id": "invite.joinPreview"}, source)["state"]
+        self.assertNotIn("link", preview)
+        self.assertNotIn("isChannel", preview)
 
     def test_failed_invitation_has_a_channel_and_a_recipient(self):
         header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}
@@ -1090,6 +1165,18 @@ class RegistrySelectionTests(unittest.TestCase):
                     status = stopped.code
             text = report.read_text(encoding="utf-8") if report.exists() else requests.getvalue()
             return status, visited, text, errors.getvalue()
+
+    def test_stdout_matches_file_with_one_trailing_newline(self):
+        headers = [{"id": "settings.language"}]
+        for click in (False, True):
+            with self.subTest(click=click):
+                status, _, stdout, errors = self.survey(headers, None, click=click)
+                self.assertEqual((status, errors), (0, ""))
+                status, _, report, errors = self.survey(headers, None, click=click, output=True)
+                self.assertEqual((status, errors), (0, ""))
+                self.assertEqual(stdout, report)
+                self.assertTrue(stdout.endswith("\n"))
+                self.assertFalse(stdout.endswith("\n\n"))
 
     def test_conflicting_registries_do_not_block_other_selected_pages(self):
         fresh = [{"id": "settings.root", "requires": ["account"]}, {"id": "settings.language"}]
@@ -1212,7 +1299,7 @@ class PageSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary) / "nope" / "debug"
             self.assertEqual(self.refuse(folder / "Telegram"),
-                             f"There is no folder beside the program: {folder}. Pass --program with the path printed by build.py.")
+                             f"There is no folder beside the program: {folder.resolve()}. Pass --program with the path printed by build.py.")
             folder.mkdir(parents=True)
             self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
 

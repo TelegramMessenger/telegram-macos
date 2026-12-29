@@ -67,7 +67,7 @@ fn quote(value: &str, text: &mut String) {
     text.push('"');
 }
 
-pub fn page_html(configuration: &str) -> String {
+fn page_html(configuration: &str) -> String {
     let safe = configuration.replace('<', "\\u003c");
     PAGE.replace(CONFIGURATION_PLACE, &safe)
 }
@@ -93,5 +93,17 @@ impl Configuration<'_> {
             salt
         );
         page_html(&configuration)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_html;
+
+    #[test]
+    fn a_configuration_cannot_end_the_script() {
+        let page = page_html(r#"{"x":"</script><script>alert(1)</script>"}"#);
+        assert!(!page.contains("</script><script>alert(1)"));
+        assert!(page.contains(r#"{"x":"\u003c/script>\u003cscript>alert(1)\u003c/script>"}"#));
     }
 }

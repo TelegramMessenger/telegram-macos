@@ -1,10 +1,12 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxMicrophoneTests: XCTestCase {
     private final class FakeBus: LinuxMicrophoneBus, PlatformObservation {
+        var sampleRate = 48_000
         var asked: [UInt32?] = []
         var closed = 0
         var refusal: PlatformMicrophoneError?
@@ -60,6 +62,13 @@ final class LinuxMicrophoneTests: XCTestCase {
         XCTAssertEqual(bus.closed, 1)
     }
 
+    func testTheSampleRateComesFromTheBus() throws {
+        bus.sampleRate = 16_000
+        let microphone = try start()
+        defer { microphone.stop() }
+        XCTAssertEqual(microphone.sampleRate, 16_000)
+    }
+
     func testTheHostGivesTheMicrophoneOnce() throws {
         LinuxCaptureDevices.hostMicrophone = bus
         defer { LinuxCaptureDevices.hostMicrophone = nil }
@@ -75,12 +84,9 @@ final class LinuxMicrophoneTests: XCTestCase {
         ]
         for files in listings {
             bus.asked = []
-            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            defer { try? FileManager.default.removeItem(at: root) }
+            let root = temporaryFolder()
             for (path, text) in files {
-                let file = root.appendingPathComponent(path)
-                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try Data(text.utf8).write(to: file)
+                try writeFixture(text, to: path, in: root)
             }
             let devices = LinuxCaptureDevices(root: root, microphone: bus)
             try start(XCTUnwrap(devices.microphones.first).uniqueID, devices).stop()

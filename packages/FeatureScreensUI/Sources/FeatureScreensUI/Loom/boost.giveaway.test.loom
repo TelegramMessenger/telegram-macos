@@ -1,3 +1,16 @@
+test "undoing giveaway terms releases the draft" {
+    handle("change", args: ["setup"])
+    expect(!hasDraft())
+    handle("toggle", args: ["show-winners"])
+    expect(hasDraft())
+    handle("toggle", args: ["show-winners"])
+    expect(!hasDraft())
+    handle("select", args: ["premium-quantity", 1])
+    expect(hasDraft())
+    handle("select", args: ["premium-quantity", 4])
+    expect(!hasDraft())
+}
+
 test "additional prizes footer omits duplicate quantity without custom prize" {
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],

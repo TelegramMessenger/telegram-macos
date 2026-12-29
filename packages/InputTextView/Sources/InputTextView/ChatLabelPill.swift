@@ -1,5 +1,5 @@
 import Foundation
-import InlineStickerLayer
+import InlineText
 import LoomCore
 import LoomUI
 import Colors

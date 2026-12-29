@@ -1,7 +1,7 @@
 import Colors
 import Foundation
 import FoundationUtils
-import InlineStickerLayer
+import InlineText
 import InputView
 import LoomCore
 import PlatformServices

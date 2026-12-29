@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -12,20 +11,16 @@ public struct StickerSettings: Codable, SettingsRecord, Equatable {
     public var emojiStickerSuggestionMode: EmojiStickerSuggestionMode
     public var trendingClosedOn: Int64?
     public var dynamicPackOrder: Bool
-    public static var defaultSettings: StickerSettings {
-        return StickerSettings(emojiStickerSuggestionMode: .all, trendingClosedOn: nil, dynamicPackOrder: true)
-    }
+    public static let defaultSettings = StickerSettings(emojiStickerSuggestionMode: .all, trendingClosedOn: nil, dynamicPackOrder: true)
 }
 
 extension StickerSettings {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         let emoji = try container.decode(Int32.self, forKey: "emojiStickerSuggestionMode")
-        
         self.emojiStickerSuggestionMode = EmojiStickerSuggestionMode(rawValue: emoji)!
         self.trendingClosedOn = try container.decodeIfPresent(Int64.self, forKey: "t.c.o")
         self.dynamicPackOrder = try container.decodeIfPresent(Bool.self, forKey: "dpo") ?? true
-
     }
     
     public func encode(to encoder: Encoder) throws {
@@ -36,10 +31,12 @@ extension StickerSettings {
     }
 }
 
-public func updateStickerSettingsInteractively(postbox: Postbox, _ f: @escaping (StickerSettings) -> StickerSettings) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.stickerSettings, default: .defaultSettings, f)
+public func updateStickerSettingsInteractively(engine: TelegramEngine, _ f: @escaping (StickerSettings) -> StickerSettings) -> Signal<Void, NoError> {
+    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.stickerSettings) { EnginePreferencesEntry(f($0?.get(StickerSettings.self) ?? .defaultSettings)) }
+    |> map { _ -> Void in } |> then(.single(()))
 }
 
-public func stickerSettings(postbox: Postbox) -> Signal<StickerSettings, NoError> {
-    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.stickerSettings, default: StickerSettings.defaultSettings)
+public func stickerSettings(engine: TelegramEngine) -> Signal<StickerSettings, NoError> {
+    return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.stickerSettings))
+    |> map { $0?.get(StickerSettings.self) ?? StickerSettings.defaultSettings }
 }

@@ -5,7 +5,6 @@ import ChatCore
 import AppAnalytics
 import Colors; import FoundationUtils
 import TelegramCore
-import Postbox
 import ChatModeTypes
 import SwiftSignalKit
 import TelegramMedia
@@ -145,16 +144,16 @@ final class ChatReactionsLayout {
         let disposable: MetaDisposable = MetaDisposable()
         let action:(MessageReaction.Reaction, Bool)->Void
         let context: any AccountContextProtocol
-        let message: Message
-        let openInfo: (PeerId)->Void
+        let message: EngineRawMessage
+        let openInfo: (EnginePeer.Id)->Void
         let runEffect:(MessageReaction.Reaction, Bool)->Void
         let canViewList: Bool
-        let avatars: [Peer]
+        let avatars: [EngineRawPeer]
         var rect: CGRect = .zero
         let analyticsContext: AnalyticsContext
         let starReact:()->Void
         
-        init(value: MessageReaction, recentPeers:[Peer], canViewList: Bool, message: Message, savedMessageTags: SavedMessageTags?, currentTag: MessageReaction.Reaction?, context: any AccountContextProtocol, mode: ChatReactionsLayout.Mode, source: Source, presentation: Theme, action:@escaping(MessageReaction.Reaction, Bool)->Void, openInfo: @escaping (PeerId)->Void, runEffect:@escaping(MessageReaction.Reaction, Bool)->Void, starReact: @escaping()->Void, analyticsContext: AnalyticsContext? = nil) {
+        init(value: MessageReaction, recentPeers:[EngineRawPeer], canViewList: Bool, message: EngineRawMessage, savedMessageTags: SavedMessageTags?, currentTag: MessageReaction.Reaction?, context: any AccountContextProtocol, mode: ChatReactionsLayout.Mode, source: Source, presentation: Theme, action:@escaping(MessageReaction.Reaction, Bool)->Void, openInfo: @escaping (EnginePeer.Id)->Void, runEffect:@escaping(MessageReaction.Reaction, Bool)->Void, starReact: @escaping()->Void, analyticsContext: AnalyticsContext? = nil) {
             let inherited = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : (analyticsContext ?? Analytics.shared.unresolvedContext())
             self.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: inherited)
             self.value = value
@@ -277,7 +276,7 @@ final class ChatReactionsLayout {
     
     typealias Mode = ReactionsMode
     
-    init(context: any AccountContextProtocol, message: Message, available: AvailableReactions?, savedMessageTags: SavedMessageTags?, engine:Reactions, theme: TelegramPresentationTheme, renderType: ChatItemRenderType, currentTag: MessageReaction.Reaction?, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, canSendReactions: @escaping () -> Bool, sendStars: @escaping () -> Void, openInfo:@escaping(PeerId)->Void, runEffect: @escaping(MessageReaction.Reaction, Bool)->Void, tagAction:@escaping(MessageReaction.Reaction)->Void, starReact:@escaping()->Void, reactionsDisabled:@escaping()->Void = {}, analyticsContext: AnalyticsContext? = nil, isReadOnly: Bool = false) {
+    init(context: any AccountContextProtocol, message: EngineRawMessage, available: AvailableReactions?, savedMessageTags: SavedMessageTags?, engine:Reactions, theme: TelegramPresentationTheme, renderType: ChatItemRenderType, currentTag: MessageReaction.Reaction?, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, canSendReactions: @escaping () -> Bool, sendStars: @escaping () -> Void, openInfo:@escaping(EnginePeer.Id)->Void, runEffect: @escaping(MessageReaction.Reaction, Bool)->Void, tagAction:@escaping(MessageReaction.Reaction)->Void, starReact:@escaping()->Void, reactionsDisabled:@escaping()->Void = {}, analyticsContext: AnalyticsContext? = nil, isReadOnly: Bool = false) {
         
         let inherited = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : (analyticsContext ?? Analytics.shared.unresolvedContext())
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: inherited)
@@ -290,7 +289,7 @@ final class ChatReactionsLayout {
         let reactions = message.effectiveReactions(context.peerId, isTags: mode == .tag)!
         let chatPeer = message.peers[message.id.peerId]
         let isDirect = message.id.peerId.namespace == Namespaces.Peer.CloudUser
-        let audience = ReactionAudience<MessageReaction.Reaction, Peer>(
+        let audience = ReactionAudience<MessageReaction.Reaction, EngineRawPeer>(
             mode: mode, isDirect: isDirect, isChannel: chatPeer?.isChannel == true, own: context.myPeer, partner: chatPeer,
             counts: reactions.reactions.map(\.count),
             recent: reactions.recentPeers.compactMap { recent in message.peers[recent.peerId].map { (reaction: recent.value, peer: $0) } })
@@ -298,7 +297,7 @@ final class ChatReactionsLayout {
             let source: Reaction.Source
             switch reaction.value {
             case let .custom(fileId):
-                let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
+                let mediaId = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)
                 source = .custom(fileId, message.associatedMedia[mediaId] as? TelegramMediaFile)
             case .builtin:
                 guard let current = available.flatMap({ reaction.facts.artwork(in: $0.reactions, id: \.value) }) else { return nil }
@@ -357,7 +356,7 @@ private extension MessageReaction {
     }
 }
 
-private let parsedReactionFiles: Atomic<[MediaId: (TelegramMediaFile.Accessor, TelegramMediaFile)]> = Atomic(value: [:])
+private let parsedReactionFiles: Atomic<[EngineMedia.Id: (TelegramMediaFile.Accessor, TelegramMediaFile)]> = Atomic(value: [:])
 
 func sharedParsedReactionFile(_ accessor: TelegramMediaFile.Accessor) -> TelegramMediaFile {
     let fileId = accessor.fileId

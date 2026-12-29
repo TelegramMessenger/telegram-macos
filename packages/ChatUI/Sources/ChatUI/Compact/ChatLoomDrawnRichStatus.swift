@@ -5,7 +5,6 @@ import TelegramMedia
 import ChatModeTypes
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -14,10 +13,10 @@ import HostedRows
 import Colors; import FoundationUtils
 
 struct ChatLoomDrawnRichSnapshot: Equatable {
-    let status: MediaResourceStatus
+    let status: EngineMediaResourceStatus
     let archive: ArchiveStatus?
 
-    init(_ status: MediaResourceStatus, archive: ArchiveStatus? = nil) {
+    init(_ status: EngineMediaResourceStatus, archive: ArchiveStatus? = nil) {
         self.status = status
         self.archive = archive
     }
@@ -298,11 +297,11 @@ final class ChatLoomDrawnRichPlayback: APDelegate {
     private final class Entry {
         weak var item: HostedRowItem?
         let stableId: ChatHistoryEntryId
-        let resource: MediaResourceId
+        let resource: EngineRawMediaResourceId
         var phase: Int
         let progress: Bool
 
-        init(item: HostedRowItem, stableId: ChatHistoryEntryId, resource: MediaResourceId, phase: Int, progress: Bool) {
+        init(item: HostedRowItem, stableId: ChatHistoryEntryId, resource: EngineRawMediaResourceId, phase: Int, progress: Bool) {
             self.item = item
             self.stableId = stableId
             self.resource = resource
@@ -338,17 +337,17 @@ final class ChatLoomDrawnRichPlayback: APDelegate {
         current?.add(listener: self)
     }
 
-    static func matches(_ song: APSongItem, stableId: ChatHistoryEntryId, resource: MediaResourceId?) -> Bool {
+    static func matches(_ song: APSongItem, stableId: ChatHistoryEntryId, resource: EngineRawMediaResourceId?) -> Bool {
         let same = switch (song.entry.stableId, stableId) { case let (.message(l), .message(r)): l.stableId == r.stableId; case let (.id(l), .maybeId(r)): l == r; default: false }
         return same && (resource == nil || resource == song.resource.id)
     }
 
-    private func current(_ stableId: ChatHistoryEntryId, resource: MediaResourceId) -> APState? {
+    private func current(_ stableId: ChatHistoryEntryId, resource: EngineRawMediaResourceId) -> APState? {
         guard let song = player?.currentSong, Self.matches(song, stableId: stableId, resource: resource) else { return nil }
         return song.state
     }
 
-    func state(_ message: Message, file: TelegramMediaFile, slot: String, item: HostedRowItem, context: any AccountContextProtocol, progress: Bool) -> APState? {
+    func state(_ message: EngineRawMessage, file: TelegramMediaFile, slot: String, item: HostedRowItem, context: any AccountContextProtocol, progress: Bool) -> APState? {
         attach(context)
         let stableId = message.chatStableId
         let resource = file.resource.id
@@ -364,7 +363,7 @@ final class ChatLoomDrawnRichPlayback: APDelegate {
         return state
     }
 
-    func bars(_ message: Message, slot: String, state: APState?) -> (mode: String, since: CGFloat?, from: [CGFloat]?)? {
+    func bars(_ message: EngineRawMessage, slot: String, state: APState?) -> (mode: String, since: CGFloat?, from: [CGFloat]?)? {
         barPhases.trim(limit: 256)
         return barPhases.update("\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", state: state, stableId: message.stableId)
     }
@@ -434,7 +433,7 @@ enum ChatLoomDrawnRichMediaStatus {
                     cutout: presentation.cutsOut)
     }
 
-    static func fetching(_ status: MediaResourceStatus, minimum: Float = 0) -> Radial? {
+    static func fetching(_ status: EngineMediaResourceStatus, minimum: Float = 0) -> Radial? {
         switch status {
         case let .Fetching(_, progress), let .Paused(progress):
             return Radial(state: "fetching", progress: CGFloat(max(progress, minimum)))
@@ -445,19 +444,19 @@ enum ChatLoomDrawnRichMediaStatus {
         }
     }
 
-    static func photoSnapshot(_ image: TelegramMediaImage, item: HostedRowItem, message: Message, slot: String, account: Account) -> ChatLoomDrawnRichSnapshot? {
+    static func photoSnapshot(_ image: TelegramMediaImage, item: HostedRowItem, message: EngineRawMessage, slot: String, account: Account) -> ChatLoomDrawnRichSnapshot? {
         ChatLoomDrawnRichStatus.snapshot("photo:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
             chatMessagePhotoStatus(account: account, photo: image) |> map { ChatLoomDrawnRichSnapshot($0) }
         }
     }
 
-    static func addPhoto(_ image: TelegramMediaImage, message: Message, slot: String, frame: CGRect, id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addPhoto(_ image: TelegramMediaImage, message: EngineRawMessage, slot: String, frame: CGRect, id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext, let snapshot = photoSnapshot(image, item: item, message: message, slot: slot, account: context.account),
               let radial = fetching(snapshot.status) else { return true }
         return chrome.element(dark(id, radial, frame: frame))
     }
 
-    static func addHidden(_ media: Media, message: Message, slot: String, frame: CGRect, id: String, secret: Bool,
+    static func addHidden(_ media: EngineRawMedia, message: EngineRawMessage, slot: String, frame: CGRect, id: String, secret: Bool,
                           approximate: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let snapshot: ChatLoomDrawnRichSnapshot?
@@ -487,12 +486,12 @@ enum ChatLoomDrawnRichMediaStatus {
         return chrome.element(dark(id, radial, frame: frame))
     }
 
-    static func fileSignal(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
+    static func fileSignal(_ file: TelegramMediaFile, message: EngineRawMessage, context: any AccountContextProtocol, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
         let status = chatMessageFileStatus(context: context, messageId: message.id, file: file)
         return fileStatus(status, message: message, context: context, archive: archives ? file.resource as? LocalFileArchiveMediaResource : nil)
     }
 
-    static func fileStatus(_ status: Signal<MediaResourceStatus, NoError>, message: Message, context: any AccountContextProtocol,
+    static func fileStatus(_ status: Signal<EngineMediaResourceStatus, NoError>, message: EngineRawMessage, context: any AccountContextProtocol,
                            archive: LocalFileArchiveMediaResource?, voice: Bool = false) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
         #if DEBUG || SAMPLE_ACCOUNT
         if let transfer = OfflineAccountSeed.stressTransfer(message.id) { return transfer |> map { ChatLoomDrawnRichSnapshot($0) } }
@@ -513,7 +512,7 @@ enum ChatLoomDrawnRichMediaStatus {
         }
     }
 
-    static func fileText(_ id: String, file: TelegramMediaFile, status: MediaResourceStatus, archive: ArchiveStatus?, message: Message,
+    static func fileText(_ id: String, file: TelegramMediaFile, status: EngineMediaResourceStatus, archive: ArchiveStatus?, message: EngineRawMessage,
                          at origin: CGPoint, color: PlatformColor) -> ChatLoomDrawnElement {
         var element = ChatLoomDrawnElement.rect(id, CGRect(origin: origin, size: .zero), color: .clear)
         element.custom = "rsFileText"
@@ -524,7 +523,7 @@ enum ChatLoomDrawnRichMediaStatus {
         return element
     }
 
-    static func addFile(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, message: Message, slot: String, rect: CGRect,
+    static func addFile(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, message: EngineRawMessage, slot: String, rect: CGRect,
                         id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let archives = file.resource is LocalFileArchiveMediaResource
@@ -558,7 +557,7 @@ enum ChatLoomDrawnRichMediaStatus {
         return chrome.element(activity("\(id).fp", radial, frame: CGRect(x: rect.minX, y: rect.minY, width: diameter, height: diameter), presentation: presentation))
     }
 
-    static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, message: Message, slot: String, cover: CGRect,
+    static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, message: EngineRawMessage, slot: String, cover: CGRect,
                          id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let snapshot = ChatLoomDrawnRichStatus.snapshot("music:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
@@ -595,7 +594,7 @@ enum ChatLoomDrawnRichMediaStatus {
         return chrome.element(element)
     }
 
-    static func voiceStatus(_ message: Message, item: HostedRowItem, slot: String, context: any AccountContextProtocol) -> MediaResourceStatus {
+    static func voiceStatus(_ message: EngineRawMessage, item: HostedRowItem, slot: String, context: any AccountContextProtocol) -> EngineMediaResourceStatus {
         if ChatLoomDrawnRichActions.isPending(message) {
             let snapshot = ChatLoomDrawnRichStatus.snapshot("voice:\(ChatLoomDrawnWebpage.messageToken(message.id)):\(slot)", item: item) {
                 context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { pending -> ChatLoomDrawnRichSnapshot in
@@ -610,7 +609,7 @@ enum ChatLoomDrawnRichMediaStatus {
         return message.flags.isSending ? .Fetching(isActive: true, progress: 0) : .Local
     }
 
-    static func addVoice(_ file: TelegramMediaFile, parameters: ChatMediaVoiceLayoutParameters, message: Message, slot: String, rect: CGRect,
+    static func addVoice(_ file: TelegramMediaFile, parameters: ChatMediaVoiceLayoutParameters, message: EngineRawMessage, slot: String, rect: CGRect,
                          id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let presentation = parameters.presentation

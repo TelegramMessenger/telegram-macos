@@ -60,15 +60,6 @@ public final class ExportStagingDirectory {
         _ = loom_bridge_free(id)
     }
 
-    static func isStagingName(_ name: String) -> Bool {
-        let input = Array(name.utf8)
-        var out: [UInt8] = [0]
-        guard telegram_export_name_check(1, input, input.count, &out, 1) == TELEGRAM_RUST_DONE else {
-            return false
-        }
-        return out[0] != 0
-    }
-
     @discardableResult
     public static func sweep(root: URL, now: Date = Date()) -> [String] {
         var input: [UInt8] = []

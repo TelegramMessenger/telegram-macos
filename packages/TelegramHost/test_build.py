@@ -209,6 +209,7 @@ class BuildTests(unittest.TestCase):
         self.version, self.built, self.ready, self.output = "Swift 6", [], self.root / "bin/helpers", self.root / "bin/app"
         self.output.mkdir(parents=True)
         self.write("grammars.dat", "words")
+        self.rust_library = build.rust_library
         changed = {"ROOT": self.root, **window_fixture(self.root), "HELPERS": {"Photos": ["PhotoService"], "Films": ["FilmService"]}, "GRAMMARS": self.root / "grammars.dat", "SYSTEM": "Linux", "PROGRAM": str, "run": self.run_command, "build_ffmpeg": lambda jobs: None, "rust_library": lambda *_, **__: True}
         for name, value in changed.items():
             patcher = patch.object(build, name, value)
@@ -257,11 +258,11 @@ class BuildTests(unittest.TestCase):
             program.chmod(0o755)
         self.built.append(name)
 
-    def helpers(self):
+    def helpers(self, **options):
         self.built.clear()
         build.tracked.cache_clear()
         with contextlib.redirect_stdout(io.StringIO()):
-            build.build_helpers(self.output, 4, self.ready)
+            build.build_helpers(self.output, 4, self.ready, **options)
         return self.built
 
     def check(self):
@@ -650,6 +651,53 @@ class BuildTests(unittest.TestCase):
             self.check()
         self.assertEqual(self.helpers(), ["FilmService"])
         self.assertEqual(self.helpers(), [])
+
+    def test_only_the_helpers_linked_to_a_rust_library_follow_its_compiler_flags(self):
+        script = "films/build.sh"
+        self.write("core-xprojects/" + script, "build")
+        folder = self.root / "core-xprojects/films/build/x64"
+        library = (script, "films", "packages/Photos/Sources/PhotoCore", "x64")
+        compile_library = Mock(side_effect=lambda _: (folder / "libfilms.a").write_text("built"))
+        with patch.dict(os.environ), patch.multiple(build, HELPER_LIBRARIES=[library], RUST=[], rust_library=self.rust_library, bash=compile_library):
+            os.environ.pop("RUSTFLAGS", None)
+            os.environ.pop("CARGO_ENCODED_RUSTFLAGS", None)
+            self.assertEqual(self.helpers(libraries=[library]), ["PhotoService", "FilmService"])
+            self.check()
+            changes = [("--cfg=one", None), ("--cfg=two", None), ("--cfg=two", "--cfg=two"), ("--cfg=two", "--cfg\x1fthree"),
+                       ("--cfg=two", ""), ("--cfg=shadowed", None), ("", None), (None, None)]
+            for plain, encoded in changes:
+                with self.subTest(plain=plain, encoded=encoded):
+                    for key, value in (("RUSTFLAGS", plain), ("CARGO_ENCODED_RUSTFLAGS", encoded)):
+                        if value is None:
+                            os.environ.pop(key, None)
+                        else:
+                            os.environ[key] = value
+                    compile_library.reset_mock()
+                    before = stamp.saved(folder)
+                    with self.assertRaisesRegex(SystemExit, "older: films[.]"):
+                        self.check()
+                    compile_library.assert_not_called()
+                    self.assertEqual(stamp.saved(folder), before)
+                    self.assertEqual(self.helpers(libraries=[library]), ["PhotoService"])
+                    self.assertRegex((folder / stamp.NAME).read_text().strip(), "^[0-9a-f]{64}$")
+                    if encoded is not None:
+                        os.environ["RUSTFLAGS"] = "--cfg=shadowed"
+                    self.check()
+                    self.assertEqual(self.helpers(libraries=[library]), [])
+                    compile_library.assert_called_once_with(script)
+
+    def test_an_old_library_stamp_does_not_identify_the_rust_flags(self):
+        projects = self.root / "core-xprojects"
+        self.write("core-xprojects/films/build.sh", "build")
+        self.write("core-xprojects/films/build/x64/libfilms.a", "original")
+        sources = "packages/Photos/Sources/PhotoCore"
+        old = stamp.digest([projects / "films/build.sh", projects / "keep-c-functions.sh", self.root / sources], build.SYSTEM, platform.machine())
+        self.assertTrue(old)
+        self.library(old)
+        with patch.dict(os.environ), patch.object(build, "RUST", []):
+            os.environ.pop("RUSTFLAGS", None)
+            os.environ.pop("CARGO_ENCODED_RUSTFLAGS", None)
+            self.assertFalse(self.rust_library("films/build.sh", "films", sources, inside="x64", build=False))
 
     def test_manifests_libraries_flags_and_the_compiler_count(self):
         self.helpers()

@@ -6,7 +6,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette
 import FoundationUtils
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import Postbox
 import TelegramContext

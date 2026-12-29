@@ -10,6 +10,7 @@ import sessions
 import session
 import time
 import ui
+import "telegram:refusals"
 
 state focus = ""
 state busy = ""
@@ -75,11 +76,10 @@ on revoke(id) {
 on terminate(id) {
     if busy == "" && any(data.sessions, s => !s.current && s.id == id) {
         busy = "revoke." + id
-        try {
-            await session.terminate(id)
-        } catch err {
-            if shared.sessionErrorKey(err) != "" { ui.info(l10n(shared.sessionErrorKey(err))) }
-        }
+        var reply = nil
+        try { reply = await race(session.terminate(id), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        let key = shared.sessionErrorKey(reply == true ? "error" : reply)
+        if key != "" { ui.info(l10n(key)) }
         busy = ""
     }
 }
@@ -92,11 +92,9 @@ on select(id) {
 on ttlPicked(days) {
     if busy == "" {
         busy = "ttl"
-        try {
-            await sessions.setTtl(days)
-        } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
+        var reply = nil
+        try { reply = await race(sessions.setTtl(days), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if saveReplyOutcome(reply).showError { ui.info(l10n("UnknownError")) }
         busy = ""
     }
 }
