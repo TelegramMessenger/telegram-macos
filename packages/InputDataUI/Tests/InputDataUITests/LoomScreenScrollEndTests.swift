@@ -7,11 +7,11 @@ import LoomTools
 @_spi(LoomDiagnostics) import LoomUI
 
 final class LoomScreenScrollEndTests: XCTestCase {
-    private func asked(rowsPerPage: Int, height: CGFloat) throws -> Value? {
+    private func asked(initialPages: String = "[1]", rowsPerPage: Int, height: CGFloat) throws -> Value? {
         UITestBootstrap.install()
         LoomCompilation.useInProcessCompiler()
         let source = """
-        state pages = [1]
+        state pages = \(initialPages)
         on scrollEnd() { if count(pages) < 8 { pages = pages + [count(pages) + 1] } }
         ScrollPage { VStack(spacing: 0) { for page in pages key page { Spacer().frame(width: 300, height: \(rowsPerPage * 46)) } } }
         """
@@ -27,5 +27,9 @@ final class LoomScreenScrollEndTests: XCTestCase {
 
     func testAListLongerThanTheWindowWaitsForTheScroll() throws {
         XCTAssertEqual(try asked(rowsPerPage: 32, height: 900), .list([.int(1)]))
+    }
+
+    func testAnEmptyListDoesNotAskForMorePages() throws {
+        XCTAssertEqual(try asked(initialPages: "[]", rowsPerPage: 16, height: 2200), .list([]))
     }
 }
