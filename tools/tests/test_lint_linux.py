@@ -51,6 +51,16 @@ def product(name, package, platforms=None):
 
 
 class LintLinuxTests(unittest.TestCase):
+    def test_nonpositive_jobs_fail_before_toolchain(self):
+        for jobs in ("0", "-1"):
+            with self.subTest(jobs=jobs), tempfile.TemporaryDirectory() as folder:
+                result = subprocess.run([sys.executable, "-B", str(TOOLS / "lint-linux"), "--jobs", jobs,
+                                         "--root", folder], capture_output=True, text=True, env={"PATH": ""})
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--jobs must be a positive integer", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.root = os.path.realpath(self.directory.name)
