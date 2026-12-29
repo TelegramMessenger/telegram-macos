@@ -193,6 +193,17 @@ test "the suggested name goes when a single chat is added" {
     expect(title == "")
 }
 
+test "a name that is too long for a folder is not suggested" {
+    scenario("new")
+    set(folderTitleLimit: 6)
+    set(data: [...data, "categoryPeers": ["groups": ["id": "3", "categoryName": "groups"]]])
+    handle("syncData")
+    expect(title == "Groups")
+    set(data: [...data, "title": "Groups", "categoryPeers": ["contacts": ["id": "1", "categoryName": "contacts"]]])
+    handle("syncData")
+    expect(title == "")
+}
+
 test "a typed name stays when the chat types change" {
     scenario("new")
     set(data: [...data, "categoryPeers": ["groups": ["id": "3", "categoryName": "groups"]]])
