@@ -224,3 +224,25 @@ test "story and message exceptions select their own tone and preserve an unsaved
     set(sound: "cloud.9")
     expect(!hasDraft())
 }
+
+test "removing a saved tone asks once and waits" {
+    handle("menu", args: ["cloud.7"])
+    handle("toneMenu", args: ["remove"])
+    expectCall("ui.ask", args: [["title": "Remove Tone", "text": "This action can't be undone", "ok": "Delete", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("notifications.removeTone", count: 0)
+}
+
+test "a saved tone is removed after a yes" {
+    scenario("confirmed")
+    handle("menu", args: ["cloud.7"])
+    handle("toneMenu", args: ["remove"])
+    expectCall("notifications.removeTone", args: ["cloud.7"], count: 1)
+}
+
+test "Cancel keeps the saved tone" {
+    scenario("cancelled")
+    handle("menu", args: ["cloud.7"])
+    handle("toneMenu", args: ["remove"])
+    expectCall("ui.ask", count: 1)
+    expectCall("notifications.removeTone", count: 0)
+}
