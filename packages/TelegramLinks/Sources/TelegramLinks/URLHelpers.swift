@@ -69,28 +69,17 @@ public struct ParsedWalletUrl {
 }
 
 public func parseWalletUrl(_ url: URL) -> ParsedWalletUrl? {
-    guard url.scheme == "ton" && url.host == "transfer" else {
-        return nil
-    }
-    var address: String?
+    guard url.scheme?.lowercased() == "ton", url.host?.lowercased() == "transfer" else { return nil }
     let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    if !path.isEmpty, !path.contains(where: { $0.isWhitespace }) {
-        address = path
-    }
+    guard !path.isEmpty, !path.contains(where: { $0.isWhitespace }) else { return nil }
     var amount: Int64?
     var comment: String?
-    if let query = url.query, let components = URLComponents(string: "/?" + query), let queryItems = components.queryItems {
-        for queryItem in queryItems {
-            if let value = queryItem.value {
-                if queryItem.name == "amount", !value.isEmpty, let amountValue = Int64(value) {
-                    amount = amountValue
-                } else if queryItem.name == "text", !value.isEmpty {
-                    comment = value
-                }
-            }
-        }
+    for item in url.query.flatMap({ URLComponents(string: "/?" + $0)?.queryItems }) ?? [] {
+        guard let value = item.value, !value.isEmpty else { continue }
+        if item.name == "amount", let parsed = Int64(value) { amount = parsed }
+        else if item.name == "text" { comment = value }
     }
-    return address.flatMap { ParsedWalletUrl(address: $0, amount: amount, comment: comment) }
+    return ParsedWalletUrl(address: path, amount: amount, comment: comment)
 }
 
 public enum ParsedSendGramsRecipient: Equatable {
@@ -106,7 +95,8 @@ public enum ParsedSendGramsLink: Equatable {
 }
 
 public func explicitUrl(_ url: String) -> String {
-    url.hasPrefix("http:") || url.hasPrefix("https:") || url.range(of: "://") != nil ? url : "https://\(url)"
+    let prefix = url.prefix(6).lowercased()
+    return prefix.hasPrefix("http:") || prefix.hasPrefix("https:") || url.range(of: "://") != nil ? url : "https://\(url)"
 }
 
 public func urlWithoutScheme(from url: URL) -> (url: String, host: String)? {
