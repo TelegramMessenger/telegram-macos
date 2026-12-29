@@ -46,11 +46,13 @@ state hideKey = true
 state editingShortcut = false
 state now = 0 from time.now(500, visible && canRecord() && call.recordingStart != nil)
 
+func selectedMicrophone() = find(devices.input, d => d.id == (devices.selected.input ?? ""))
 func microphone() {
-    let selected = devices.selected.input ?? ""
-    return find(devices.input, d => d.id == (selected == "" ? devices.defaultInput : selected))
+    let match = selectedMicrophone()
+    let active = match != nil && match.isConnected && !match.isSuspended ? match.id : devices.defaultInput
+    return find(devices.input, d => d.id == active)
 }
-func inputValue(mic) = (devices.selected.input ?? "") == "" || mic == nil ? l10n("CallSettings.Device.Default") : mic.title
+func inputValue(mic) = (devices.selected.input ?? "") == "" ? l10n("CallSettings.Device.Default") : (selectedMicrophone().title ?? mic.title ?? l10n("CallSettings.Device.Default"))
 func outputValue() {
     let selected = devices.selected.output ?? ""
     return find(devices.output, d => d.id == selected).title ?? l10n("CallSettings.Device.Default")
