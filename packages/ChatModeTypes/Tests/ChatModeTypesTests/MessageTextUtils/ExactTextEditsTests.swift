@@ -1,5 +1,4 @@
 import Colors
-import LoomUI
 import MessageTypes
 import TelegramCore
 import XCTest
