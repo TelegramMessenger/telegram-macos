@@ -56,7 +56,7 @@ final class WindowsSessionEventsTests: XCTestCase {
     }
 }
 
-private final class FakeSessionBus: WindowsSessionBus {
+final class FakeSessionBus: WindowsSessionBus {
     private let listeners = Listeners<(WindowsSessionSignal, @escaping () -> Void) -> Void>()
     func observe(_ handler: @escaping (WindowsSessionSignal, @escaping () -> Void) -> Void) -> PlatformObservation { listeners.add(handler) }
     func emit(_ signal: WindowsSessionSignal, handled: @escaping () -> Void = {}) { listeners.all.forEach { $0(signal, handled) } }

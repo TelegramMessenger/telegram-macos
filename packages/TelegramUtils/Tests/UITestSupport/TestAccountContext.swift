@@ -5,17 +5,16 @@ import InAppSettings
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
 open class TestAccountContext: AccountContextProtocol, SharedAccountContextProtocol {
-    private let isStrict: Bool, window: PlatformWindow?, id: PeerId?
+    private let isStrict: Bool, window: PlatformWindow?, id: EnginePeer.Id?
     private let search = ValuePromise<Bool>(false, ignoreRepeated: true)
     private var searches = false, content = ContentSettingsConfiguration.default, settings = ContentSettings.default, menuItems: (() -> [ContextMenuItem])?
 
-    public init(peerId: PeerId? = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), window: PlatformWindow? = nil, strict: Bool = false) {
+    public init(peerId: EnginePeer.Id? = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), window: PlatformWindow? = nil, strict: Bool = false) {
         (id, self.window, isStrict) = (peerId, window, strict)
     }
 
@@ -26,7 +25,7 @@ open class TestAccountContext: AccountContextProtocol, SharedAccountContextProto
 
     open var sharedContext: TestAccountContext { self }
     open var hostWindow: PlatformWindow { window! }
-    open var peerId: PeerId { id! }
+    open var peerId: EnginePeer.Id { id! }
     open var appConfiguration: AppConfiguration { .defaultValue }
     open var baseSettings: BaseApplicationSettings { .defaultSettings }
 
@@ -47,9 +46,9 @@ open class TestAccountContext: AccountContextProtocol, SharedAccountContextProto
     open var blockedPeersContext: BlockedPeersContext { fatalError() }
     open var webSessions: WebSessionsContext { fatalError() }
     open func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
-    open func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { fatalError() }
+    open func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> EngineChatLocationInput { fatalError() }
 
-    open var myPeer: Peer? { answer(nil) }
+    open var myPeer: EngineRawPeer? { answer(nil) }
     open var isPremium: Bool { answer(false) }
     open var isSupport: Bool { answer(false) }
     open var isExternal: Bool { answer(true) }
@@ -69,7 +68,7 @@ open class TestAccountContext: AccountContextProtocol, SharedAccountContextProto
     open var isKeyWindow: Signal<Bool, NoError> { answer(.single(true)) }
     open var contentSettings: ContentSettings { get { answer(settings) } set { settings = answer(newValue) } }
     open var contentConfig: ContentSettingsConfiguration { get { answer(content) } set { content = answer(newValue) } }
-    open var recentlyUserPeerIds: Signal<[PeerId], NoError> { answer(.single([])) }
+    open var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> { answer(.single([])) }
     open var cloudThemeList: Signal<[TelegramTheme], NoError> { answer(.single([])) }
     open var cancelGlobalSearch: ValuePromise<Bool> { answer(search) }
     open var isInGlobalSearch: Bool { get { answer(searches) } set { searches = answer(newValue) } }
@@ -84,10 +83,10 @@ open class TestAccountContext: AccountContextProtocol, SharedAccountContextProto
     open var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get { answer(menuItems) } set { menuItems = answer(newValue) } }
 
     open func isLite(_ key: LiteModeKey) -> Bool { answer(false) }
-    open func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { answer(.single(nil)) }
+    open func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<EngineMessage.Id?, NoError> { answer(.single(nil)) }
     open func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { answer(.single(0)) }
-    open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) { answer(()) }
-    open func addRecentlyUsedPeer(peerId: PeerId) { answer(()) }
+    open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) { answer(()) }
+    open func addRecentlyUsedPeer(peerId: EnginePeer.Id) { answer(()) }
     open func beginNewAuth(testingEnvironment: Bool) { answer(()) }
     open func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) { answer(()) }
     open func endCurrentCall() -> Signal<Bool, NoError> { answer(.single(true)) }

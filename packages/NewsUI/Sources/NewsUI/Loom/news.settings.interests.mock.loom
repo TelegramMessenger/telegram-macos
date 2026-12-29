@@ -1,0 +1,13 @@
+scenario "refused" {
+    state(["interests": ["selectedIds": [1], "categories": [["id": 1, "title": "Tech"], ["id": 2, "title": "Art"]]]])
+    library("newsSettings.setInterests", ["error": "failed"])
+}
+
+scenario "slowReplies" {
+    library("newsSettings.refreshInterests", ["delayMs": 45000, "value": nil])
+}
+
+scenario "retryLoadsTopics" {
+    library("newsSettings.refreshInterests", ["sequence": [["delayMs": 45000, "value": nil], ["delayMs": 1000, "value": nil]]])
+    library("newsSettings.interests", ["value": nil, "publish": [["delayMs": 11000, "value": ["selectedIds": [], "categories": [["id": 7, "title": "Science"]]]]]])
+}

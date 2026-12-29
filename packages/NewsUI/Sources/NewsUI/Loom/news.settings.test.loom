@@ -91,6 +91,43 @@ test "Return presses Done" {
     expectCall("ui.done", args: [true], count: 1)
 }
 
+test "missing replies show the interests error in News Settings after 30 seconds" {
+    scenario("slowReplies")
+    handle("appear")
+    advance(7500)
+    advance(3000)
+    advance(7500)
+    advance(4500)
+    advance(7499)
+    expectCall("newsSettings.refreshInterests", count: 3)
+    expect(!element("interestsFailed").exists)
+    advance(1)
+    expect(element("interestsFailed").exists)
+    expect(!element("interestsNone").exists)
+    advance(15000)
+    advance(5000)
+    advance(15000)
+    advance(5000)
+    expect(element("interestsFailed").exists)
+    expectCall("newsSettings.refreshInterests", count: 3)
+}
+
+test "a second request supplies selected topics to News Settings" {
+    scenario("retryLoadsTopics")
+    handle("appear")
+    advance(7500)
+    advance(2999)
+    expectCall("newsSettings.refreshInterests", count: 1)
+    advance(501)
+    expectCall("newsSettings.refreshInterests", count: 2)
+    expect(element("interestsChosen").text == "Science")
+    tap("interests")
+    expectCall("ui.push", args: ["news.settings.interests", ["picked": nil, "initialInterests": interests]])
+    advance(34000)
+    expect(element("interestsChosen").text == "Science")
+    expectCall("newsSettings.refreshInterests", count: 2)
+}
+
 test "a refused choice is said" {
     scenario("refused")
     tap("archive")

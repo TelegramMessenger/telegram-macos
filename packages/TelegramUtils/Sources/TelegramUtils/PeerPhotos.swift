@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -10,21 +9,21 @@ private struct PeerPhotos {
 }
 
 private struct PeerPhotosKey: Hashable {
-    let account: AccountRecordId, peerId: PeerId
+    let account: AccountRecordId, peerId: EnginePeer.Id
 }
 
 private let peerAvatars: Atomic<[PeerPhotosKey: PeerPhotos]> = Atomic(value: [:])
 private let maxCachedPeerPhotos = 200
 
-public func cachedPeerPhotos(account: AccountRecordId, peerId: PeerId) -> [TelegramPeerPhoto]? {
+public func cachedPeerPhotos(account: AccountRecordId, peerId: EnginePeer.Id) -> [TelegramPeerPhoto]? {
     peerAvatars.with { $0[PeerPhotosKey(account: account, peerId: peerId)]?.photos }
 }
 
-public func resetPeerPhotos(account: AccountRecordId, peerId: PeerId) {
+public func resetPeerPhotos(account: AccountRecordId, peerId: EnginePeer.Id) {
     _ = peerAvatars.modify { $0.filter { $0.key != PeerPhotosKey(account: account, peerId: peerId) } }
 }
 
-func updateCachedPeerPhotos(account: AccountRecordId, peerId: PeerId, photos: [TelegramPeerPhoto], cachedData: CachedPeerData?) -> [TelegramPeerPhoto] {
+func updateCachedPeerPhotos(account: AccountRecordId, peerId: EnginePeer.Id, photos: [TelegramPeerPhoto], cachedData: EngineCachedPeerData?) -> [TelegramPeerPhoto] {
     var photos = photos
     if let photo = cachedData?.personalPhoto ?? cachedData?.photo, !photos.contains(where: { $0.image.id == photo.id }) {
         photos.insert(TelegramPeerPhoto(image: photo, reference: nil, date: 0, index: 0, totalCount: photos.first?.totalCount ?? 0, messageId: nil), at: 0)
@@ -41,7 +40,7 @@ func updateCachedPeerPhotos(account: AccountRecordId, peerId: PeerId, photos: [T
     return photos
 }
 
-public func peerPhotos(context: any AccountContextProtocol, peerId: PeerId, force: Bool = false) -> Signal<[TelegramPeerPhoto], NoError> {
+public func peerPhotos(context: any AccountContextProtocol, peerId: EnginePeer.Id, force: Bool = false) -> Signal<[TelegramPeerPhoto], NoError> {
     let account = context.account.id, cached = peerAvatars.with { $0[PeerPhotosKey(account: account, peerId: peerId)] }
     let initial = Signal<[TelegramPeerPhoto], NoError>.single(cached?.photos ?? [])
     if !force, let cached, cached.time > Date().timeIntervalSince1970 { return initial }

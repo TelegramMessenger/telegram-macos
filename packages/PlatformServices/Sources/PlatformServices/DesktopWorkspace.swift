@@ -72,6 +72,11 @@ open class DesktopWorkspace: PlatformWorkspace {
         for url in urls { _ = open(url) }
     }
 
+    open func openDocumentOrReveal(_ file: URL) {
+        let type = try? FileManager.default.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType
+        if type != .typeRegular || !openDocument(file) { activateFileViewerSelecting([file]) }
+    }
+
     open func openDocument(_ file: URL) -> Bool { PlatformDownloadName.isDocument(file.lastPathComponent) && open(file) }
     open func openLocalFile(_ url: URL) -> Bool { base.open(url) }
     open func openURI(_ uri: String) -> Bool { false }

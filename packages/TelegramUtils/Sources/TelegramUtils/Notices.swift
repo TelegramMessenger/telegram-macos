@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -20,7 +19,7 @@ final class ApplicationSpecificMessageIdSetNotice: Codable {
     init(values: Set<String>) { self.values = values }
     private enum CodingKeys: String, CodingKey { case values = "v" }
 
-    func add(_ messageIds: [MessageId]) {
+    func add(_ messageIds: [EngineMessage.Id]) {
         for id in messageIds {
             values.insert("\(id.peerId.toInt64())_\(id.id)")
         }
@@ -29,23 +28,23 @@ final class ApplicationSpecificMessageIdSetNotice: Codable {
         }
     }
 
-    func asMessageIds() -> [MessageId] {
+    func asMessageIds() -> [EngineMessage.Id] {
         values.compactMap { key in
             let parts = key.split(separator: "_")
             guard parts.count == 2, let peerId = Int64(parts[0]), let id = Int32(parts[1]) else { return nil }
-            return MessageId(peerId: PeerId(peerId), namespace: Namespaces.Message.Cloud, id: id)
+            return EngineMessage.Id(peerId: EnginePeer.Id(peerId), namespace: Namespaces.Message.Cloud, id: id)
         }
     }
 }
 
-private func noticeKey(_ value: Int32) -> ValueBoxKey {
-    let key = ValueBoxKey(length: 4)
+private func noticeKey(_ value: Int32) -> EngineRawValueBoxKey {
+    let key = EngineRawValueBoxKey(length: 4)
     key.setInt32(0, value: value)
     return key
 }
 
-private func noticeKey(peerId: PeerId, key: Int32) -> ValueBoxKey {
-    let v = ValueBoxKey(length: 12)
+private func noticeKey(peerId: EnginePeer.Id, key: Int32) -> EngineRawValueBoxKey {
+    let v = EngineRawValueBoxKey(length: 12)
     v.setInt64(0, value: peerId.toInt64())
     v.setInt32(8, value: key)
     return v
@@ -55,19 +54,19 @@ private enum GlobalNotice: Int32 {
     case playedMessageEffectsSet = 3
     case walletGramTooltip = 90
 
-    var entryKey: NoticeEntryKey {
-        NoticeEntryKey(namespace: noticeKey(2), key: noticeKey(rawValue))
+    var entryKey: EngineNoticeEntryKey {
+        EngineNoticeEntryKey(namespace: noticeKey(2), key: noticeKey(rawValue))
     }
 }
 
-private func botPaymentLiabilityKey(_ peerId: PeerId) -> NoticeEntryKey {
-    NoticeEntryKey(namespace: noticeKey(1), key: noticeKey(peerId: peerId, key: 0))
+private func botPaymentLiabilityKey(_ peerId: EnginePeer.Id) -> EngineNoticeEntryKey {
+    EngineNoticeEntryKey(namespace: noticeKey(1), key: noticeKey(peerId: peerId, key: 0))
 }
 
 public struct ApplicationSpecificNotice {
-    private static func writeNotice<T: Encodable>(_ accountManager: AccountManager<TelegramAccountManagerTypes>, key: NoticeEntryKey, build: @escaping (AccountManagerModifier<TelegramAccountManagerTypes>) -> T) -> Signal<Void, NoError> {
+    private static func writeNotice<T: Encodable>(_ accountManager: AccountManager<TelegramAccountManagerTypes>, key: EngineNoticeEntryKey, build: @escaping (AccountManagerModifier<TelegramAccountManagerTypes>) -> T) -> Signal<Void, NoError> {
         accountManager.transaction { transaction in
-            if let entry = CodableEntry(build(transaction)) {
+            if let entry = EngineCodableEntry(build(transaction)) {
                 transaction.setNotice(key, entry)
             }
         }
@@ -90,23 +89,23 @@ public struct ApplicationSpecificNotice {
         accountManager.transaction { $0.setNotice(GlobalNotice.walletGramTooltip.entryKey, nil) }
     }
 
-    public static func getBotPaymentLiability(accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<Bool, NoError> {
+    public static func getBotPaymentLiability(accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
         accountManager.transaction {
             $0.getNotice(botPaymentLiabilityKey(peerId))?.get(ApplicationSpecificBoolNotice.self) != nil
         }
     }
 
-    public static func setBotPaymentLiability(accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<Void, NoError> {
+    public static func setBotPaymentLiability(accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: EnginePeer.Id) -> Signal<Void, NoError> {
         writeNotice(accountManager, key: botPaymentLiabilityKey(peerId)) { _ in ApplicationSpecificBoolNotice() }
     }
 
-    public static func playedMessageEffects(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<[MessageId]?, NoError> {
+    public static func playedMessageEffects(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<[EngineMessage.Id]?, NoError> {
         accountManager.noticeEntry(key: GlobalNotice.playedMessageEffectsSet.entryKey) |> map {
             $0.value?.get(ApplicationSpecificMessageIdSetNotice.self)?.asMessageIds()
         }
     }
 
-    public static func addPlayedMessageEffects(accountManager: AccountManager<TelegramAccountManagerTypes>, values: [MessageId]) -> Signal<Void, NoError> {
+    public static func addPlayedMessageEffects(accountManager: AccountManager<TelegramAccountManagerTypes>, values: [EngineMessage.Id]) -> Signal<Void, NoError> {
         writeNotice(accountManager, key: GlobalNotice.playedMessageEffectsSet.entryKey) {
             let current = $0.getNotice(GlobalNotice.playedMessageEffectsSet.entryKey)?.get(ApplicationSpecificMessageIdSetNotice.self) ?? ApplicationSpecificMessageIdSetNotice(values: [])
             current.add(values)

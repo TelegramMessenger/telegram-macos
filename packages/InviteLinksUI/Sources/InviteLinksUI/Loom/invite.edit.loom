@@ -21,6 +21,7 @@ import time
 import ui
 import amounts from "telegram:amounts"
 import timer from "telegram:timer"
+import "telegram:refusals"
 
 state peerId = ""
 state invite = nil
@@ -196,6 +197,15 @@ on link(url) { navigate.link(url) }
 
 on submit(id) { emit("primary") }
 
+on editSaveDeadline() {
+    if !saving { return }
+    try { await time.sleep(saveReplyTimeout) } catch _ { return }
+    time.cancelAwaits()
+    saving = false
+    button = buttonState()
+    if visible { ui.info(l10n("UnknownError")) }
+}
+
 on primary() {
     if visible && chat != nil && !saved && !saving {
         if feeOn && !isEditing && feeAmount() <= 0 {
@@ -212,12 +222,16 @@ on primary() {
                 let spec = isEditing ? edits(appr, cnt) : creation(appr, cnt)
                 var result = nil
                 if !isEditing { result = await peers.createInviteLink(peerId, spec) }
-                else if hasEdits(spec) { result = await peers.editInviteLink(peerId, invite.url, spec) }
+                else if hasEdits(spec) {
+                    emit("editSaveDeadline")
+                    result = await peers.editInviteLink(peerId, invite.url, spec)
+                }
                 saved = true
                 if visible { ui.done(result) }
             } catch err {
                 if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
+            if isEditing { time.cancelAwaits() }
             saving = false
             button = buttonState()
         }
