@@ -595,7 +595,7 @@ func settingUp() = contains(["creating", "empty", "restoring"], home.phase)
 func shownCollectibles() = filter(home.collectibles ?? [], c => !contains(sentCollectibles.ids, c.address))
 func hasTabs() = count(shownCollectibles()) > 0 || home.canLoadMoreCollectibles
 func selectedTab() = hasTabs() ? tab : "transactions"
-func loadingTransactions() = home.loadingMore || showsAll
+func loadingTransactions() = home.loadingMore || (showsAll && home.transactionsFailed != true)
 func loadingCollectibles() = home.refreshingCollectibles || home.loadingMoreCollectibles
 
 func idleTilePress() = ["id": "", "x": 0, "y": 0, "lifted": false]
@@ -1202,7 +1202,7 @@ ZStack(alignment: .topLeading) {
                 Label(text: l10n("Wallet.Controller.TermsAgreement", "https://telegram.org/tos"), role: .primary, tone: .muted).accessibility(role: "").markdown("links").onLink { emit("link", url) }.textAlign(.center).padding(leading: 20, top: 3, trailing: 20, bottom: 2).fillWidth()
             }
         }
-    }.loadMore(threshold: 240, loading: loadingTransactions() || loadingCollectibles(), token: [selectedTab(), selectedTab() == "collectibles" ? count(shownCollectibles()) : count(history())])
+    }.loadMore(threshold: 240, loading: home.loadingMore || loadingCollectibles(), token: [selectedTab(), selectedTab() == "collectibles" ? count(shownCollectibles()) : count(history())])
         .geometry($pageScroll).onChange { emit("pageScrolled") }
 
     if home.ready && selectedTab() == "transactions" && count(history()) > 0 { WalletHomeNote(text: smallTransfersNote(), pinned: true) }
