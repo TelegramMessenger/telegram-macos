@@ -1219,17 +1219,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .launchWebApp(let inputRequest): pendingWebApps.removeValue(forKey: inputRequest)?()
         case .fetchSharedMedia(let key, let item): transfers[key]?.activate(item, play: false, cancel: false)
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
-        case .themeBubbles, .themeFontSize, .themeFontFamily, .themeMonochrome:
-            guard let manager = hooks.accountManager else { return }
-            _ = updateThemeInteractivetly(accountManager: manager) { current in
-                switch requestAction.fields {
-                case .themeBubbles(let on): return current.withUpdatedBubbled(on)
-                case .themeFontSize(let size): return current.withUpdatedFontSize(CGFloat(size))
-                case .themeMonochrome(let on): return current.withUpdatedContentFilter(on ? .monochrome : .none)
-                case .themeFontFamily(let family): return current.withUpdatedFontFamily(.init(rawValue: family) ?? current.fontFamily)
-                default: return current
-                }
-            }.startStandalone()
+        case let .themeBubbles(on):
+            if let manager = hooks.accountManager { _ = updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedBubbled(on) }.startStandalone() }
         case .setNightMode(let inputMode): night?.setMode(inputMode)
         case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:

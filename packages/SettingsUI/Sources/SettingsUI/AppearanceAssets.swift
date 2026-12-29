@@ -59,6 +59,9 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
         case let .removeTheme(id): if let cloud = clouds[id] { removeTheme(cloud) }
         case let .dockIcon(id): selectDockIcon(id)
         case .resetTheme: resetTheme()
+        case let .themeFontSize(size): updateTheme { $0.withUpdatedFontSize(CGFloat(size)) }
+        case let .themeMonochrome(on): updateTheme { $0.withUpdatedContentFilter(on ? .monochrome : .none) }
+        case let .themeFontFamily(family): updateTheme { $0.withUpdatedFontFamily(.init(rawValue: family) ?? $0.fontFamily) }
         default: return false
         }
         return true
