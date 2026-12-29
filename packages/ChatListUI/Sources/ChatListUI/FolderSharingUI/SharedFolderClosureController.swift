@@ -146,7 +146,7 @@ public final class SharedFolderBinding: LoomBoundLibrary, LoomAppDataHost {
         let loaded = engine.data.get(EngineDataList(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
         let request = combineLatest(loaded, limits(deleting.compactMap(\.asString))) |> take(1) |> deliverOnMainQueue |> castError(String.self)
         |> mapToSignal { peers, limits -> Signal<ExportedChatFolderLink?, String> in
-            guard peers.contains(where: { $0.map { peerCanBeSharedInFolder($0._asPeer()) } == true }) else { return .single(nil) }
+            guard peers.contains(where: { $0.map { peerCanBeSharedInFolder($0) } == true }) else { return .single(nil) }
             if limits.limitFilters { return .fail("sharedFolders") }
             if limits.limitInvites { return .fail("sharedInvites") }
             return engine.peers.exportChatFolder(filterId: id, title: "", peerIds: ids) |> map { Optional($0) } |> mapError {

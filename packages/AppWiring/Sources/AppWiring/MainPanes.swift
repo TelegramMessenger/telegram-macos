@@ -213,7 +213,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         window.set(.Tab, .control, with: self, priority: .supreme) { [weak window] _ in
             if let switcher, switcher.isLoaded() { switcher.selectNext(); return .invoked }
             guard let window, !LoomModals.blocksContent(in: window), let data = recent, !data.isEmpty else { return .rejected }
-            let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) })], native: ["avatarPeers": data.peers]) as? LoomScreenModal
+            let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) })], native: ["avatarPeers": data.peers.map { $0._asPeer() }]) as? LoomScreenModal
             switcher = modal?.screen.host()
             return .invoked
         }
