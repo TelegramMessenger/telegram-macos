@@ -318,7 +318,7 @@ final class GalleryWiringTests: OfflineWindowTests {
                                      attributes: [.FileName(fileName: "plan.svg")], alternativeRepresentations: [])
         let pictures = { Set((try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "png" } ?? []) }, before = pictures()
         try withScreens(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), workspace: folders)) { _, context in
-            _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.with(\.downloadFolder, downloads) }.start()
+            _ = updateMediaDownloadSettingsInteractively(engine: context.engine) { $0.with(\.downloadFolder, downloads) }.start()
             defer { QuickLookPreview.current.hide() }
             let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9)), title: "Group", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
             try context.openGallery(.file(file, stored(file, in: context, of: group)))

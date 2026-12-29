@@ -129,7 +129,7 @@ public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, s
 }
 
 private func downloadFilePath(_ file: TelegramMediaFile, _ engine: TelegramEngine) -> Signal<(String, String, PlatformDownloadName)?, NoError> {
-    return combineLatest(engine.resources.data(resource: EngineMediaResource(file.resource)), automaticDownloadSettings(postbox: engine.account.postbox)) |> take(1) |> map { data, settings in
+    return combineLatest(engine.resources.data(resource: EngineMediaResource(file.resource)), automaticDownloadSettings(engine: engine)) |> take(1) |> map { data, settings in
         guard data.isComplete, let name = downloadName(file) else { return nil }
         return (data.storagePath, settings.downloadFolder, name)
     }

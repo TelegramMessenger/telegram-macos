@@ -799,7 +799,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(panels.window === window)
 
         try Self.files.createDirectory(at: downloads, withIntermediateDirectories: true)
-        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.with(\.downloadFolder, downloads.path) })
+        _ = Self.outcome(updateMediaDownloadSettingsInteractively(engine: TelegramEngine(account: Self.account)) { $0.with(\.downloadFolder, downloads.path) })
         showInFinder(program, account: Self.account)
         XCTAssertTrue(Self.wait { (try? Data(contentsOf: downloads.appendingPathComponent("setup.sh"))) == text })
     }

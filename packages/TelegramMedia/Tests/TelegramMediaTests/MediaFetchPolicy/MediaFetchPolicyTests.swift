@@ -54,7 +54,7 @@ final class MediaFetchPolicyTests: XCTestCase {
         }
 
         let engine = try TelegramEngine(account: OfflineAccount.open(at: root.path).account)
-        try read(updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.downloadFolder, downloads.path) })
+        try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, downloads.path) })
         let file = makeTestFile(id: 21, mimeType: "image/jpeg", attributes: [.FileName(fileName: "photo.jpg")])
         let script = makeTestFile(id: 22, mimeType: "video/mp4", attributes: [.FileName(fileName: "run.sh")])
         for item in [file, script] { engine.resources.storeResourceData(id: EngineMediaResource.Id(item.resource.id), data: Data("photo".utf8), synchronous: true) }

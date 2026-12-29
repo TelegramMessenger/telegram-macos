@@ -56,7 +56,7 @@ final class CopyToDownloadsTests: XCTestCase {
     func testDownloadCreatesItsMissingFolder() throws {
         try withEngine { engine, root in
             let folder = root.appendingPathComponent("Files")
-            try read(updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.downloadFolder, folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
             for index in 1...2 {
                 let file = makeTestFile(id: Int64(index), attributes: [.FileName(fileName: "report.pdf")])
                 engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data("report".utf8), synchronous: true)
@@ -73,7 +73,7 @@ final class CopyToDownloadsTests: XCTestCase {
         try withEngine(chats.engine) { engine, root in
             let folder = root.appendingPathComponent("Files")
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
-            try read(updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.downloadFolder, folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
             let film = makeTestFile(id: 1, attributes: [.FileName(fileName: "film.mp4"), .Video(duration: 1, size: PixelDimensions(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
             let file = makeTestFile(id: 2, attributes: [.FileName(fileName: "report.pdf")]), secret = makeTestFile(id: 3, attributes: [.FileName(fileName: "secret.pdf")])
             let store = DownloadedMediaStoreManagerImpl(engine: engine)
@@ -119,7 +119,7 @@ final class CopyToDownloadsTests: XCTestCase {
     }
 
     private func checkTemporaryCopy(_ engine: TelegramEngine, in folder: URL, automatic: Bool) throws {
-        try read(updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.downloadFolder, folder.path) })
+        try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
         let name = UUID().uuidString + ".pdf"
         let file = makeTestFile(id: 1, attributes: [.FileName(fileName: name)])
         engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data("report".utf8), synchronous: true)
@@ -136,7 +136,7 @@ final class CopyToDownloadsTests: XCTestCase {
             let folder = root.appendingPathComponent("Files")
             let backslashFolder = folder.path.replacingOccurrences(of: "/", with: "\\")
             let backslashHome = root.path.replacingOccurrences(of: "/", with: "\\")
-            try read(updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.downloadFolder, backslashFolder) })
+            try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, backslashFolder) })
             for (index, (name, expected)) in [("CON.pdf", "_CON.pdf"), ("a:b*?.pdf", "a_b__.pdf"), ("report.pdf. ", "report.pdf")].enumerated() {
                 let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
                 engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data(name.utf8), synchronous: true)
@@ -172,7 +172,7 @@ final class CopyToDownloadsTests: XCTestCase {
         try withEngine { engine, root in
             let folder = root.appendingPathComponent("Files")
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
-            try read(updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.downloadFolder, folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
             for (index, (name, expected)) in [("a\u{378}.pdf", "file.pdf"), ("b\u{1FAFF}.pdf", "file (1).pdf"), ("c.p\u{378}df", "file")].enumerated() {
                 let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
                 engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data(name.utf8), synchronous: true)
@@ -206,7 +206,7 @@ final class CopyToDownloadsTests: XCTestCase {
                 try manager.createDirectory(at: other, withIntermediateDirectories: false)
                 try Data("other program".utf8).write(to: other.appendingPathComponent(names[0]))
             }
-            try read(updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.downloadFolder, folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
             for (index, name) in names.enumerated() {
                 let file = makeTestFile(id: Int64(number * names.count + index + 1), attributes: [.FileName(fileName: name)])
                 engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data(name.utf8), synchronous: true)
