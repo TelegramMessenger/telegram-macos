@@ -321,14 +321,16 @@ final class AccountMediaTests: XCTestCase {
         let context = showAccount(), folder = Self.folder.appendingPathComponent("tg_temp_archive_22"), first = Self.folder.appendingPathComponent("first.txt")
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         for file in [first, folder.appendingPathComponent("second.txt")] { try Data("text".utf8).write(to: file) }
-        let archive = LocalFileArchiveMediaResource(randomId: 22, path: folder.path, isStagingDirectory: true)
-        _ = try waitForArchive(archive)
-        let files = [Self.file("first.txt", LocalFileReferenceMediaResource(localFilePath: first.path, randomId: 23, size: 4), "text/plain"), Self.file("Telegram Archive.zip", archive, "application/zip")]
-        let written = files.compactMap { Self.outcome(Sender.enqueue(media: $0, context: context, peerId: Self.friend, replyId: nil, threadId: nil)).value }.flatMap { $0.compactMap { $0 } }
-        XCTAssertEqual(written.count, 2)
-        XCTAssertTrue(Self.wait(20) { self.box.completedResourcePath(archive) != nil })
-        XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: folder.path) })
-        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(written, forEachMedia: nil) })
+        let archive = LocalFileArchiveMediaResource(randomId: 22, path: folder.path, isStagingDirectory: true), bytes = try Data(contentsOf: waitForArchive(archive))
+        let zip = Self.file("Telegram Archive.zip", archive, "application/zip"), file = Self.file("first.txt", LocalFileReferenceMediaResource(localFilePath: first.path, randomId: 23, size: 4), "text/plain")
+        let written = [(file, Self.friend), (zip, Self.friend), (zip, Self.account.peerId)].compactMap { Self.outcome(Sender.enqueue(media: [$0], caption: ChatTextInputState(inputText: $0.fileName ?? ""), context: context, peerId: $1, replyId: nil, threadId: nil)).value }.flatMap { $0.compactMap { $0 } }
+        XCTAssertEqual(written.count, 3)
+        XCTAssertTrue(Self.wait(20) { self.box.completedResourcePath(archive) != nil && !Self.files.fileExists(atPath: folder.path) })
+        _ = Self.outcome(resendMessages(account: Self.account, messageIds: [written[1]]))
+        let resent = try XCTUnwrap(message("Telegram Archive.zip"))
+        XCTAssertNotEqual(resent.id, written[1])
+        XCTAssertEqual(try read(restored(XCTUnwrap((resent.media.first as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource))).value, bytes)
+        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(written + [resent.id], forEachMedia: nil) })
     }
 
     func testAFilmOfTheAppGoesWhenAllItsMessagesHaveItAndEachCanBeSentAgain() throws {

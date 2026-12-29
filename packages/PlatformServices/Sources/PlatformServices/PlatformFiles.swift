@@ -382,6 +382,8 @@ extension PlatformFiles {
         if descriptor >= 0 { _ = flock(descriptor, LOCK_SH | LOCK_NB) }
     }
 
+    private static func holdsArchive(_ session: URL) -> Bool { entries(session)?.contains { $0.hasPrefix("tg_temp_archive_") } == true }
+
     private static func clean(_ shared: URL) {
         for name in entries(shared) ?? [] where name.hasPrefix(sessionPrefix) || isTemporaryName(name) {
             let url = shared.appendingPathComponent(name), descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -391,7 +393,7 @@ extension PlatformFiles {
             guard fstat(descriptor, &attributes) == 0, attributes.st_uid == getuid() else { continue }
             if isTemporaryName(name), attributes.st_mode & S_IFMT == S_IFREG, attributes.st_nlink == 1 { _ = fchmod(descriptor, S_IRUSR | S_IWUSR) }
             guard name.hasPrefix(sessionPrefix), name.utf8.count == sessionPrefix.utf8.count + 6, attributes.st_mode & (S_IFMT | 0o777) == S_IFDIR | S_IRWXU,
-                  let changed = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed.timeIntervalSinceNow < -60,
+                  let changed = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed.timeIntervalSinceNow < (holdsArchive(url) ? -24 * 60 * 60 : -60),
                   flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { continue }
             try? FileManager.default.removeItem(at: url)
         }
