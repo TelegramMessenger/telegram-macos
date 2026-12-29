@@ -57,7 +57,21 @@ final class DesktopShareEntryTests: XCTestCase {
         XCTAssertTrue(make("/opt/a=b/Telegram").writeOnce())
         let text = try read(entry)
         XCTAssertTrue(text.contains("TryExec=/opt/a=b/Telegram"))
-        XCTAssertTrue(text.contains(#"Exec=/bin/sh "/opt/a=b/Telegram" --share %F"#))
+        XCTAssertTrue(text.contains(#"Exec=/bin/sh -c "exec \\"\\$0\\" \\"\\$@\\"" "/opt/a=b/Telegram" --share %F"#))
+    }
+
+    func testAnEqualsPathStartsAnElfThroughTheShellWrapper() throws {
+        let executable = root + "/a=b/Telegram"
+        try FileManager.default.createDirectory(atPath: root + "/a=b", withIntermediateDirectories: false)
+        try FileManager.default.copyItem(atPath: "/bin/true", toPath: executable)
+        XCTAssertTrue(make(executable).writeOnce())
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", #"exec "$0" "$@""#, "telegram-share", executable, "--share"]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
     }
 
     func testAPathWithSpacesAndSpecialLettersIsQuotedForTheFormat() throws {

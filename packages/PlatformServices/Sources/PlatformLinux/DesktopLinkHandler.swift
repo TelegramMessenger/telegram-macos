@@ -178,8 +178,9 @@ enum DesktopEntryText {
 
     static func shellExecutable(_ text: String) -> (command: String, path: String)? {
         guard let path = Self.path(text) else { return nil }
+        let script = #"exec \\"\\$0\\" \\"\\$@\\""#
         let argument = Self.argument(text)
-        return (#"/bin/sh "# + "\"\(argument)\"", path)
+        return ("/bin/sh -c \"\(script)\" \"\(argument)\"", path)
     }
 
     private static func escaped(_ text: String, _ replacements: [Unicode.Scalar: String]) -> String {
