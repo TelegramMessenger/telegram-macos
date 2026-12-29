@@ -667,6 +667,7 @@ final class StoryListView {
     private func updateText(_ story: EngineStoryItem, revealed: Bool, animated: Bool) {
         let hasText = (!story.text.isEmpty && !(story.media._asMedia() is TelegramMediaUnsupported)) || story.forwardInfo != nil
         if hasText, let chrome {
+            chrome.put("protected", .bool(story.isForwardingDisabled && entry?.mediaPeer.id != context?.peerId))
             chrome.setCaption(text: story.text, entities: story.entities, revealed: revealed, animated: animated, arguments: arguments)
             chrome.setRepost(story.forwardInfo.map(StoryChromeRepostContent.init), arguments: story.forwardInfo != nil ? arguments : nil)
         } else {
