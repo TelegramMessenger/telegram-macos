@@ -6,7 +6,6 @@ import LoomCore
 import LoomTelegramAPI
 import Colors
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -347,7 +346,9 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         }
     }
 
-    private var chat: Peer? { if case let .chat(peer, _) = source { peer } else { nil } }
+    private var chat: (id: EnginePeer.Id, compactDisplayTitle: String, isUser: Bool)? {
+        if case let .chat(peer, _) = source { (peer.id, peer.compactDisplayTitle, peer.isUser) } else { nil }
+    }
     private func mutate(_ f: (inout State) -> Void) { f(&state); states.set(state) }
     private static func colorSettings(_ wallpaper: Wallpaper) -> WallpaperSettings {
         if case .image = wallpaper { return WallpaperSettings() }
@@ -391,7 +392,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             statusDisposable.set(nil)
             return mutate { s in s.fetching = false; s.fetchProgress = 0 }
         }
-        statusDisposable.set((context.account.postbox.mediaBox.resourceStatus(resource, approximateSynchronousValue: synchronous) |> deliverOnMainQueue).start(next: { [weak self] status in
+        statusDisposable.set((context.engine.resources.status(resource: resource, approximateSynchronousValue: synchronous) |> deliverOnMainQueue).start(next: { [weak self] status in
             switch status {
             case let .Fetching(_, progress), let .Paused(progress): self?.mutate { s in s.fetching = true; s.fetchProgress = Double(progress) }
             case .Local: self?.mutate { s in s.fetching = false; s.fetchProgress = 1.0 }
@@ -517,7 +518,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             |> mapToSignal { [context] in moveWallpaperToCache(postbox: context.account.postbox, wallpaper: $0) }
     }
 
-    private func startMedia(for wallpaper: Wallpaper, synchronous: Bool, force: Bool, onImage: @escaping (Bool) -> Void) -> MediaResource? {
+    private func startMedia(for wallpaper: Wallpaper, synchronous: Bool, force: Bool, onImage: @escaping (Bool) -> Void) -> EngineMediaResource? {
         let isDark = theme.colors.isDark
         let key: String = switch wallpaper {
         case let .image(reps, s): "img|\(largestImageRepresentation(reps)?.resource.id.stringRepresentation ?? "")|\(s.blur ? 1 : 0)"
@@ -544,7 +545,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         let intensity = abs(CGFloat(wallpaper.settings.intensity ?? 0)) / 100
         let transformed = WallpaperUploadRendering.render(src, args) |> map { img, _, _ in pattern && isDark ? generateDarkPatternMask(img, intensity: intensity) : img } |> deliverOnMainQueue
         imageDisposable.set(transformed.start(next: { [weak self] img in self?.loadedImage = img; onImage(true) }))
-        return largest.resource
+        return EngineMediaResource(largest.resource)
     }
 
     func handles(_ name: String) -> Bool { name.hasPrefix("wpLoaded:") || name.hasPrefix("wpPat:") }
