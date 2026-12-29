@@ -283,6 +283,8 @@ def generated_sources(sources, cache, *, jobs=None, flat_only=False):
         lean_current = bool(lean_stamp) and lean_stamp == source_stamp(lean_inputs, output, exclude="FlatSerialization/").encode()
     if flat_current and lean_current:
         return output
+    if not lean_current and platform.system() == "Windows" and shutil.which("link.exe") is None:
+        sys.exit("link.exe is not on PATH: generating the Lean sync core needs the MSVC linker. Install the Visual Studio C++ build tools and run from Developer PowerShell for VS")
     if not flat_only:
         stamp.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=cache, ignore_cleanup_errors=True) as scratch:
