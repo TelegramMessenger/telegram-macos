@@ -267,7 +267,7 @@ on primary() {
         } else {
             setSaving(false)
             if reply == "boostRequired" { navigate.boost(peerId, "reactions") }
-            else if outcome.showError { ui.info(l10n("UnknownError")) }
+            else if reply == true || reply == "failed" { ui.info(l10n("UnknownError")) }
         }
     }
 }

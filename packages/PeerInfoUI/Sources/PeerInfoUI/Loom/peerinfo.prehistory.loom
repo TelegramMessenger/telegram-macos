@@ -60,7 +60,7 @@ on done() {
                         bar = ["loading": true]
                         await peers.unlinkDiscussion(peerId)
                         let reply = await race(peers.setHistoryVisible(peerId, selection), time.sleep(saveReplyTimeout))
-                    if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
+                        if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                         ui.done()
                     } else {
                         saving = false
