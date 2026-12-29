@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import ModerationRules
-import Postbox
 import SwiftSignalKit
 import LoomUI
 import TelegramContext
@@ -54,7 +53,7 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         let data = backend.engine.data.subscribe(Item.Peer.Peer(id: peerId), Item.Peer.CachedData(id: peerId),
             Item.Configuration.Limits(), Item.Configuration.App()) |> map { peer, cached, limits, config in
             let paid = { (key: String, fallback: Int) in (config.data?[key] as? Double).flatMap(Int.init(exactly:)) ?? fallback }
-            return LoomAppDataUpdate(Self.moderation(peer?._asPeer(), cachedData: cached, maxMembers: Int(limits.maxSupergroupMemberCount),
+            return LoomAppDataUpdate(Self.moderation(peer, cachedData: cached, maxMembers: Int(limits.maxSupergroupMemberCount),
                 maxStars: paid("stars_paid_message_amount_max", 10000), commissionPermille: paid("stars_paid_message_commission_permille", 850)))
         } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         let work = (backend.visible(peerId, data) |> deliverOnMainQueue).start(next: emit)
@@ -62,9 +61,9 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         return { [subscriptions] in work.dispose(); subscriptions.remove(work) }
     }
 
-    private static func moderation(_ peer: Peer?, cachedData: CachedPeerData?, maxMembers: Int, maxStars: Int, commissionPermille: Int) -> Value {
-        let channel = peer as? TelegramChannel, defaults: TelegramChatBannedRights?
-        if let channel, cachedData is CachedChannelData { defaults = channel.defaultBannedRights } else if let group = peer as? TelegramGroup, cachedData is CachedGroupData {
+    private static func moderation(_ peer: EnginePeer?, cachedData: EngineCachedPeerData?, maxMembers: Int, maxStars: Int, commissionPermille: Int) -> Value {
+        let channel = peer?._asPeer() as? TelegramChannel, defaults: TelegramChatBannedRights?
+        if let channel, cachedData is CachedChannelData { defaults = channel.defaultBannedRights } else if case let .legacyGroup(group)? = peer, cachedData is CachedGroupData {
             defaults = group.defaultBannedRights
         } else { defaults = nil }
         guard let peer, let defaults else { return .null }
@@ -89,9 +88,9 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         guard let context, context.account === backend.engine.account else { return false }
         let peers = backend.engine.peers
         let operation: (EnginePeer.Id) -> Signal<Void, ConvertGroupToSupergroupError>
-        func confirm(_ key: String, _ request: @escaping (EnginePeer.Id) -> Signal<Never, NoError>, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) {
+        func confirm(_ key: String, _ request: @escaping (EnginePeer.Id) -> Signal<Never, NoError>, _ holds: @escaping (TelegramChannel?, EngineCachedPeerData?) -> Bool) {
             guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { return call.fail("failed") }
-            let signal = backend.engine.confirmed(request(id), in: id, holds) |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) }
+            let signal = backend.engine.confirmed(request(id), in: id) { holds($0 as? TelegramChannel, $1) } |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) }
             backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
         }
         switch write.fields {
@@ -103,8 +102,8 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
             return true
         case let .setPaidMessagePrice(key, price):
             let stars = price.map { StarsAmount(value: Int64($0), nanos: 0) }
-            confirm(key, { peers.updateChannelPaidMessagesStars(peerId: $0, stars: stars, broadcastMessagesAllowed: false) }) { peer, _ in
-                ((peer as? TelegramChannel)?.sendPaidMessageStars?.value ?? 0) == stars?.value ?? 0
+            confirm(key, { peers.updateChannelPaidMessagesStars(peerId: $0, stars: stars, broadcastMessagesAllowed: false) }) { channel, _ in
+                (channel?.sendPaidMessageStars?.value ?? 0) == stars?.value ?? 0
             }
             return true
         case let .setDefaultRights(key, mask):
