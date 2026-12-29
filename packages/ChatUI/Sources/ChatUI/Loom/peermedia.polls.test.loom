@@ -22,6 +22,14 @@ test "polls with legacy row handles distinguish an absent page from an empty one
     expect(!peerMediaWallpaper(["bubbled": false, "embeddedInProfile": false]))
 }
 
+test "the profile scopes both poll rows for history pointer lookup" {
+    set(data: ["ready": true, "hasHistory": true, "embeddedInProfile": true], rows: [["k": 11, "h": 120], ["k": 10, "h": 100]])
+    expect(element("polls_scroll").exists && element("history.rows").exists)
+    expect(element("history.rows").frame.y == element("m11").frame.y)
+    expect(element("m10").frame.y == element("m11").frame.y + 120)
+    expect(element("history.rows").frame.height == 220)
+}
+
 test "Retracting a poll tracks each pending row independently" {
     handle("pollRetraction", args: [17, true])
     handle("pollRetraction", args: [22, true])

@@ -1,5 +1,4 @@
 import ChatPermissions
-import TelegramMediaImages
 import TelegramMediaResources
 import FeatureNavigation
 import ImageDecodeXPC
@@ -8,7 +7,6 @@ import InputDataUI
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramTheme
@@ -34,6 +32,9 @@ public func saveImageAs(_ image: TelegramMediaImage, context: any AccountContext
 
 public struct MediaExport {
     private static let copying = MetaDisposable()
+    private static let saving = Atomic<Int>(value: 0)
+    private static var isAskingAboutSaves = false
+    public static var hasUnfinishedSaves: Bool { saving.with { $0 > 0 } }
 
     private let resource: MediaResourceReference
     private let file: TelegramMediaFile?
@@ -64,6 +65,17 @@ public struct MediaExport {
     private var mediaBox: MediaBox { postbox.mediaBox }
     private var isBlocked: Bool { file.map { lockdownFileRule($0, scope: .extended) == .never } ?? false }
 
+    public static func asksBeforeLosingSaves(in window: PlatformWindow, then leave: @escaping () -> Void) -> Bool {
+        guard hasUnfinishedSaves else { return false }
+        guard !isAskingAboutSaves else { return true }
+        isAskingAboutSaves = true
+        LoomAppUI.ask(L.downloads.quitAnyway, for: window) { answer in
+            isAskingAboutSaves = false
+            if answer.ok { leave() }
+        }
+        return true
+    }
+
     @discardableResult
     public func save() -> Disposable {
         authorize {
@@ -74,8 +86,13 @@ public struct MediaExport {
                 guard let url = result.value else { return }
                 guard !isBlocked else { return explainLockdownFileBlock(for: noticeWindow) }
                 guard let destination = try? SaveMediaDestination(url: url) else { return fail() }
-                fetch({ .single($0) }) { data in
+                var isCopying = false
+                _ = Self.saving.modify { $0 + 1 }
+                let finished = { _ = Self.saving.modify { $0 - 1 } }
+                fetch({ .single($0) }, ended: { if !isCopying { finished() } }) { data in
+                    isCopying = true
                     Queue.concurrentDefaultQueue().async {
+                        defer { finished() }
                         guard !isBlocked else { return }
                         let success = (try? destination.copy(from: data.storagePath)) != nil
                         Queue.mainQueue().async {
@@ -144,13 +161,13 @@ public struct MediaExport {
         }
     }
 
-    private func fetch<Value>(with disposable: MetaDisposable = MetaDisposable(), _ prepare: @escaping (MediaResourceData) -> Signal<Value, NoError>, _ ready: @escaping (Value) -> Void) {
+    private func fetch<Value>(with disposable: MetaDisposable = MetaDisposable(), _ prepare: @escaping (MediaResourceData) -> Signal<Value, NoError>, ended: @escaping () -> Void = {}, _ ready: @escaping (Value) -> Void) {
         let signal = mediaBox.resourceData(resource.resource) |> take(1) |> castError(FetchResourceError.self) |> deliverOnMainQueue |> mapToSignal { data -> Signal<MediaResourceData, FetchResourceError> in
             if data.complete { return .single(data) }
             LoomAppUI.toast(L.appUpdate.downloading, button: L.modal.cancel, for: noticeWindow) { _ in disposable.dispose() }
             return download()
         } |> mapToSignal(unlessForbidden) |> mapToSignal { prepare($0) |> castError(FetchResourceError.self) } |> mapToSignal(unlessForbidden)
-        disposable.set(signal.start(next: { value in
+        disposable.set((signal |> afterDisposed(ended)).start(next: { value in
             isBlocked ? explainLockdownFileBlock(for: noticeWindow) : ready(value)
         }, error: { _ in fail() }))
     }

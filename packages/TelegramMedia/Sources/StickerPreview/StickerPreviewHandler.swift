@@ -2,7 +2,6 @@ import Strings
 import TelegramCore
 
 import Foundation
-import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramContext

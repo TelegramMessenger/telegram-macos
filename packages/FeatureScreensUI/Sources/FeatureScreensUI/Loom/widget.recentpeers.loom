@@ -13,6 +13,17 @@ state favorite = nil from peers.top(8)
 state recent = nil from peers.opened(8)
 state theme = nil from app.theme()
 state section = "favorite"
+state shortcuts = ["overrides": []] from app.shortcuts()
+
+func searchHint(text, conjunction) {
+    let key = find(shortcuts.overrides, item => item.id == "quick_search")?.key
+    let token = contains(text, "⌘+K") ? "⌘+K" : "⌘K"
+    let either = " " + conjunction + " "
+    let remove = find([token + either, either + token, token + " ", " " + token], part => contains(text, part)) ?? token
+    return key == nil ? keyLabel(text)
+        : key != "" ? replace(text, token, keyNames.shortcutLabel(key))
+        : contains(text, "ESC") ? replace(text, remove, "") : replace(text, token, "ESC")
+}
 
 on change(name) {
     if (name == "favorite" || name == "recent") && favorite != nil && recent != nil {
@@ -94,7 +105,7 @@ ZStack(alignment: .topLeading) {
     VStack(alignment: .center, spacing: 0) {
         Spacer()
         if !keyNames.touchOnly() {
-            Label(text: keyLabel(l10n("Widget.Recent.Desc")), role: .secondary).accessibility(role: "").textAlign(.center).markdown()
+            Label(text: searchHint(l10n("Widget.Recent.Desc"), l10n("Passcode.Or")), role: .secondary).accessibility(role: "").textAlign(.center).markdown()
                 .id("search-description")
                 .onLink { navigate.quickSwitcher() }
         }

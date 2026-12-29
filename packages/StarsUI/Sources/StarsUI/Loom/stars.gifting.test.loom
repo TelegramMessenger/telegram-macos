@@ -1,4 +1,23 @@
 
+test "only the missing gift catalog times out" {
+    scenario("error")
+    set(catalog: [...catalog, "gifts": nil])
+    expect(element("stars-heading").exists && !element("catalog-connection").exists)
+
+    set(catalogTimedOut: true)
+    expect(element("catalog-connection").exists)
+    expect(catalogTimeout == 20)
+    handle("link", args: ["stars"])
+    expectCall("ui.modal", args: ["stars.promo", [:], ""], count: 1)
+
+    set(catalog: [...catalog, "gifts": []])
+    expect(!element("catalog-connection").exists)
+    set(catalog: [...catalog, "gifts": [
+        ["id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true]
+    ]])
+    expect(element("gift.auction").exists && !element("catalog-connection").exists)
+}
+
 test "A locked gift opens only the server explanation for that key" {
     set(catalog: ["gifts": [["key": "stars.42"]], "collectibles": [], "products": []])
     handle("gift", args: ["stars.42"])

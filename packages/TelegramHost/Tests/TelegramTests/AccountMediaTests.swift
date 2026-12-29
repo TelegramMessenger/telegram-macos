@@ -984,11 +984,16 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheLastSettingsAreForgotten() throws {
-        let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
+        let context = started(), postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
+        let page = try XCTUnwrap(LoomScreens.controller("settings.root", context: context) as? LoomScreenController)
+        _ = page.view
+        let view = try XCTUnwrap(page.loomView)
+        defer { _ = page }
         func recent() -> Int? { Self.outcome(postbox.transaction { $0.getOrderedListItems(collectionId: collection).count }).value }
         _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [OrderedItemListEntry(id: MemoryBuffer(data: Data(count: 8)), contents: CodableEntry(data: Data()))]) })
         XCTAssertEqual(recent(), 1)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.clearRecentSettings, [])), LoomCall { _, _ in })
+        XCTAssertEqual(LoomAppDataAction.clearRecentSettings.hostKey, "settings.sidebar")
+        view.context.libraries.callAction("account.clearRecentSettings", [], LoomCall(origin: view, trust: .app) { _, _ in })
         XCTAssertEqual(recent(), 0)
     }
 

@@ -110,6 +110,10 @@ on toggleMusic(id) {
     let first = count(picks) == 0
     let track = find(browse.saved + (browse.shared ?? []) + (results.tracks ?? []), track => track.id == id) ?? ["id": id, "resource": id]
     let same = pickOf(track)
+    if same == nil && count(picks) >= 100 {
+        ui.toast(l10n("GlobalSearch.Empty.Title.LimitReached"))
+        return
+    }
     if same == nil { pickedTracks = pickedTracks + [track] }
     picks = toggled(picks, same ?? id)
     if count(picks) == 0 {

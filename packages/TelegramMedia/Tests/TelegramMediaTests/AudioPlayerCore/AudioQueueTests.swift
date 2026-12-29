@@ -1,5 +1,4 @@
 import AccountTestSupport
-import Foundation
 import MediaPlayerCore
 import PlatformServices
 import SwiftSignalKit

@@ -291,7 +291,6 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     var trimmingCollage: Bool { collageTrimIndex != nil }
 
     func layoutSublayers() {
-        let bounds = CGRect(origin: .zero, size: stageSize)
         guard bounds.width > 0, bounds.height > 0 else { return }
         withoutLayerActions {
             for sub in [previewLayer, collageOverlay] { sub.frame = bounds }
@@ -488,7 +487,8 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     }
 
     private func publishCollageGuides() {
-        let guides = collage?.guides(filled: collageCount, trim: collageTrimIndex, dragTarget: collageDragTarget) ?? .null
+        let framing = collageTrimIndex.map { collageLayers[$0] }.map { $0.framing.constrained(imageSize: $0.mediaSize, in: $0.bounds.size) }
+        let guides = collage?.guides(filled: collageCount, trim: collageTrimIndex, dragTarget: collageDragTarget, framing: framing) ?? .null
         guard guides != publishedCollageGuides else { return }
         publishedCollageGuides = guides
         session?.publishCollageGuides(guides)
@@ -499,7 +499,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     }
 
     func setCollage(_ collage: StoryPhotoCollage?, tiles: [StoryCollageTile]) {
-        resetCollageDrag()
+        _ = endCollageDrag()
         resetCollagePlayback()
         for looper in collageLoopers.values {
             looper.invalidate()
@@ -624,12 +624,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
 
     func endCollageDrag() -> Int? {
         let start = collageDragIndex
-        resetCollageDrag()
-        return start
-    }
-
-    func resetCollageDrag() {
-        if let index = collageDragIndex, collageLayers.indices.contains(index) {
+        if let index = start, collageLayers.indices.contains(index) {
             withoutLayerActions {
                 collageLayers[index].setAffineTransform(.identity)
                 collageLayers[index].zPosition = 0
@@ -639,6 +634,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
         collageDragIndex = nil
         collageDragTarget = nil
         layoutSublayers()
+        return start
     }
 }
 
@@ -1221,6 +1217,10 @@ private final class StoryCreationSession {
             "dualReady": .bool(dualReady), "canChooseMedia": .bool(canChooseMedia), "canPhotosPicker": .bool(canPhotosPicker), "drafts": .list(draftRecords),
             "editingCollageTile": .bool(tile != nil), "editingAudibleTile": .bool(tile?.hasAudio == true),
             "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(tile?.playbackVolume ?? 1)),
+            "collageClips": .list(collageTiles.map { tile in
+                let values = [Double(tile.playbackVolume), tile.range?.lowerBound ?? 0, tile.range?.upperBound ?? 0]
+                return .record(["file": .string(tile.file.url.path), "values": .list(values.map(Value.double) + tile.framing.values)])
+            }),
             "isPlaying": .bool(isPlayingVideoOrAudio), "isMuted": .bool(adjustments.muted == true), "period": .int(storyPeriod),
             "captionHeight": .double(Double(captionHeight)), "hasVideoNote": .bool(note != nil), "isDualVideoNote": .bool(note?.timing.dualVideo != nil),
             "dualInsetVisible": .bool(note?.timing.dualVideo?.showsInset == true), "noteRecording": .bool(noteRecording),
@@ -3266,7 +3266,6 @@ private final class StoryCreationSession {
         guard !busy, collageTileEdit == nil, collageTiles.indices.contains(index) else { return }
         let tile = collageTiles[index]
         collageTileEdit = (index, tile)
-        collageTilePlaying = false
         stageLayer.beginCollageTileEdit(at: index, tile: tile)
         publishState()
         guard let duration = tile.videoDuration, let range = tile.range else { return }

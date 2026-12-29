@@ -177,9 +177,10 @@ extension ChatControllerView {
         let animated = animated && window != nil
 
         guard let screenLayout, let panel = ChatScreenHeaderLibrary.panel(interfaceState, chatInteraction: chatInteraction, search: searchInteractions, topics: monoforumHorizontalData, width: frame.width, layout: screenLayout) else { return }
+        let changed = header.state != panel.state
         header.updateState(panel.state, animated: animated, width: panel.width)
         if view.superview != nil {
-            movePanels(animated: animated)
+            if changed || !isPlaced { movePanels(animated: animated) }
         } else if let screen = screenPlan() {
             updateHeaderInsets(screen)
         }

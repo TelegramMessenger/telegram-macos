@@ -139,6 +139,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         case .openSectionScreen(let id): if let id { presentScreen(id, state: id == "settings.general" ? ["tabsHidden": .bool(LoomSkinHost.split?["navigationTabHeight"]?.asInt == 0)] : [:]) }
         case .searchSettings(let focused, _, _): search(focused: focused)
         case .settingsResponder: updateSearchKeyboard()
+        case .clearRecentSettings: context.engine.clearRecentSettingsSearchItems()
         default: break
         }
     }
