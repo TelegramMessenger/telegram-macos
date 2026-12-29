@@ -71,6 +71,9 @@ public extension ChatPane {
 }
 
 public protocol PollChatInteraction: ChatInteractionProtocol {
+    var chatLocation: ChatLocation { get }
+    var mode: ChatMode { get }
+    var storesDraft: Bool { get }
     func sendPoll(_ media: EngineRawMedia, caption: ChatTextInputState, sent: @escaping () -> Void)
     func appendPollOption(_ messageId: EngineMessage.Id, _ option: TelegramMediaPollOption, answered: @escaping (Bool) -> Void)
 }

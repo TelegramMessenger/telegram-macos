@@ -8,38 +8,12 @@ import PollDraftRules
 private let maxRewriteQuestionLength = 255
 private let maxRewriteOptionLength = 100
 
-enum NewPollMedia: Equatable {
-    case file(path: String, media: Media)
-    case sticker(TelegramMediaFile)
-    case cloud(Media)
-    case location(TelegramMediaMap, hasThumbnail: Bool)
+struct NewPollMedia: Equatable {
+    let media: Media
+    var hasThumbnail = false
 
     static func == (lhs: NewPollMedia, rhs: NewPollMedia) -> Bool {
-        switch (lhs, rhs) {
-        case let (.file(lPath, lMedia), .file(rPath, rMedia)):
-            return lMedia.isEqual(to: rMedia) && lPath == rPath
-        case let (.sticker(lFile), .sticker(rFile)):
-            return lFile.isEqual(to: rFile)
-        case let (.cloud(lMedia), .cloud(rMedia)):
-            return lMedia.isEqual(to: rMedia)
-        case let (.location(lMap, lThumb), .location(rMap, rThumb)):
-            return lMap == rMap && lThumb == rThumb
-        default:
-            return false
-        }
-    }
-
-    var hasThumbnail: Bool {
-        if case let .location(_, hasThumbnail) = self { return hasThumbnail }
-        return false
-    }
-
-    var media: Media {
-        switch self {
-        case let .file(_, media), let .cloud(media): return media
-        case let .sticker(file): return file
-        case let .location(map, _): return map
-        }
+        lhs.media.isEqual(to: rhs.media) && lhs.hasThumbnail == rhs.hasThumbnail
     }
 }
 

@@ -161,8 +161,12 @@ on appear() {
         options = [emptyOption("opt_1")]
         nextOptionId = 2
     }
+    if deadlineDate != nil && deadlineDate <= app.now() {
+        deadlineDate = nil
+        deadlineTimeout = 86400
+    }
     titleKey = isAddOption() ? "NewPoll.AddOptionTitle" : (preset.isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
-    button.title = buttonTitle()
+    button = buttonFor()
 }
 
 on fieldInput(id, raw, entities) {

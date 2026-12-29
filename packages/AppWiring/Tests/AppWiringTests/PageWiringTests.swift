@@ -525,6 +525,42 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")
     }
 
+    func testAnUnfinishedPollWaitsInItsChatWhenTheAppEndsWithoutAQuestion() throws {
+        let context = try account(), here = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
+        defer { AppQuit.isAgreed = false }
+        func open(_ peer: PeerId, _ source: ChatPollSource = .new, hidden: Bool = false) throws -> LoomScreenController {
+            let chat = ChatInteraction(chatLocation: .peer(peer), context: context)
+            chat.hiddenChatsFloor = hidden ? 1 : nil
+            let page = try XCTUnwrap(LoomScreens.modal("poll.new", context: context, native: ["interaction": chat, "source": source])).screen
+            page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 340, height: 720))
+            return page
+        }
+        func question(_ peer: PeerId, _ source: ChatPollSource = .new) throws -> Value? { try open(peer, source).slotValue("question") }
+        func write(hidden: Bool = false, agreed: Bool = false) throws {
+            let page = try open(here, hidden: hidden)
+            for (field, text) in [("question", "Where?"), ("opt_1", "Rome"), ("opt_2", "Oslo")] {
+                page.handle("fieldInput", [.string(field), .string(text), [["type": "bold", "offset": 0, "length": 4]]])
+            }
+            page.handle("toggleQuiz")
+            page.handle("selectQuiz", ["opt_2"])
+            page.loomView?.updateNow()
+            AppQuit.isAgreed = agreed
+            NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
+        }
+        try write(hidden: true)
+        XCTAssertEqual(try question(here), "", "a chat opened without its history keeps nothing")
+        try write(agreed: true)
+        XCTAssertEqual(try question(here), "", "the person agreed to lose it")
+        try write()
+        XCTAssertEqual(try question(context.peerId), "")
+        XCTAssertEqual(try question(here, .setup(isQuiz: false)), "")
+        let page = try open(here), entities: Value = [["type": "bold", "offset": 0, "length": 4]]
+        XCTAssertEqual(["question", "questionEntities", "mode", "rightAnswer"].map(page.slotValue), ["Where?", entities, "quiz", "opt_2"])
+        XCTAssertEqual(page.slotValue("options"), [["id": "opt_1", "text": "Rome", "entities": entities, "selected": false], ["id": "opt_2", "text": "Oslo", "entities": entities, "selected": true]])
+        XCTAssertEqual(page.slotValue("button"), ["title": "Modal.Send", "enabled": true, "loading": false])
+        waitUntil("It is offered once") { (try? question(here)) == "" }
+    }
+
     private struct SavedSongs: Codable { let files: [TelegramMediaFile], count: Int32 }
 
     func testAPollAChecklistSongsAndAStakeAskForTheirPriceWhileTheirWindowStays() throws {

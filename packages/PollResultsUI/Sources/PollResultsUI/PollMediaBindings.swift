@@ -12,6 +12,7 @@ import TelegramMediaImages
 import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils
+import PlatformServices
 import Strings
 import LoomCore
 import LoomTelegramAPI
@@ -37,6 +38,9 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private var stickerCallback: ((TelegramMediaFile) -> Void)?
     private var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)?
     private var agentToken = 0
+    private var pickedFiles: [String: (path: String, isFile: Bool)] = [:]
+    private var restoresMedia: (() -> Void)?
+    private var quitting: PlatformObservation?
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let interaction: any PollChatInteraction = arguments.native("interaction"), let source: ChatPollSource = arguments.native("source") else { return nil }
@@ -55,12 +59,66 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         case let .addOption(_, existing): screen.state["existingOptions"] = .list(existing.map(Value.string))
         }
         screen.state["preset"] = ["isChannel": .bool(isChannel), "isQuiz": isQuiz]
+        restoreDraft(&screen)
     }
 
     public func attach(_ screen: LoomScreenController) {
         self.screen = screen
         _ = screen.hostObject("page") { self }
         screen.onPublish = { [weak self] in self?.publish($0) }
+        quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.keepDraft() }
+        restoresMedia?()
+        restoresMedia = nil
+    }
+
+    private static let draftFields = ["question", "questionEntities", "description", "descriptionEntities", "explanation", "explanationEntities", "options", "nextOptionId", "rightAnswer",
+                                      "mode", "isAnonymous", "allowAddingOptions", "allowRevoting", "shuffleOptions", "limitDuration", "deadlineTimeout", "deadlineDate", "hideResults",
+                                      "restrictToSubscribers", "limitByCountry", "countries"]
+
+    private var draftId: EngineMediaResource.Id? {
+        let place = chatInteraction.chatLocation, kind: String
+        switch source {
+        case .new: kind = "new"
+        case let .setup(isQuiz): kind = isQuiz.map { $0 ? "quiz" : "poll" } ?? "any"
+        case .addOption: return nil
+        }
+        guard chatInteraction.storesDraft, place.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
+        return EngineMediaResource.Id("poll-draft_\(place.peerId.toInt64())_\(place.threadId ?? 0)_\(kind)" + (chatInteraction.mode == .scheduled ? "_scheduled" : ""))
+    }
+
+    private func keepDraft() {
+        guard !AppQuit.isAgreed, let draftId, let screen, screen.hasUnsavedInput, let view = screen.loomView else { return }
+        var draft: [String: Value] = [:]
+        Self.draftFields.forEach { draft[$0] = view.value(of: $0) }
+        draft["files"] = .record(LoomRecord(pickedFiles.mapValues { ["path": .string($0.path), "isFile": .bool($0.isFile)] }))
+        let ready = mediaBySlot.filter { uploadProgress[$0.key] == nil }
+        draft["media"] = .list(ready.keys.map(Value.string))
+        guard let fields = LoomJSON.boundedObject(.record(LoomRecord(draft))), let json = try? JSONSerialization.data(withJSONObject: fields) else { return }
+        let encoder = PostboxEncoder()
+        encoder.encodeData(json, forKey: "draft")
+        ready.forEach { encoder.encodeObject($1.media, forKey: $0) }
+        context.engine.resources.storeResourceData(id: draftId, data: encoder.makeData(), synchronous: true)
+    }
+
+    private func restoreDraft(_ screen: inout LoomScreenConfiguration) {
+        let resources = context.engine.resources
+        guard let draftId, let path = resources.completedResourceStoragePath(id: draftId),
+              let data = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { return }
+        _ = resources.removeCachedResources(ids: [draftId], force: true).start()
+        let decoder = PostboxDecoder(buffer: MemoryBuffer(data: data))
+        guard let json = decoder.decodeDataForKey("draft"), case let .record(draft)? = LoomJSON.decodeUTF8(json, maxBytes: 1 << 20, maxNodes: 1 << 16) else { return }
+        Self.draftFields.forEach { if let value = draft[$0] { screen.state[$0] = value } }
+        let media = (draft["media"]?.asList ?? []).compactMap { slot in (decoder.decodeObjectForKey(slot.text) as? Media).map { (slot.text, $0) } }
+        restoresMedia = { [weak self] in
+            for (slot, media) in media {
+                if let map = media as? TelegramMediaMap { self?.showLocation(map, in: slot) } else { self?.setSlotMedia(slot, .init(media: media)) }
+            }
+            guard case let .record(files)? = draft["files"] else { return }
+            for (slot, file) in files {
+                guard case let .record(file) = file, let path = file["path"]?.asString, FileManager.default.isReadableFile(atPath: path) else { continue }
+                self?.generateAndUpload(path: path, isFile: file["isFile"] == true, slotKey: slot)
+            }
+        }
     }
 
     public func close() {
@@ -97,31 +155,20 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func publishAttachments() {
-        attachments.set(attachmentsValue())
-    }
-
-    private func attachmentsValue() -> Value {
         var fields: [String: Value] = [:]
         for (slot, pollMedia) in mediaBySlot {
-            let rev = revisionBySlot[slot] ?? 0
-            let key = "\(slot)_\(rev)"
             let media = pollMedia.media
             let file = media as? TelegramMediaFile
-            let type: Value
-            let image: String
-            if let file, file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
-                type = .string("sticker")
+            let type: String
+            var image = LoomMediaImages.name(imageKey(slot))
+            if let file, isSticker(file) {
+                type = "sticker"
                 image = loomView.flatMap { LoomStickerFiles.owner(of: $0) }?.register(file) ?? ""
             } else {
-                if let file {
-                    type = file.isVideo ? .string("video") : .string("file")
-                } else {
-                    type = .string("other")
-                }
-                image = LoomMediaImages.name(key)
+                type = file.map { $0.isVideo ? "video" : "file" } ?? "other"
             }
             fields[slot] = .record([
-                "type": type,
+                "type": .string(type),
                 "hasFilePreview": .bool(file.map { !$0.previewRepresentations.isEmpty || $0.immediateThumbnailData != nil } ?? false),
                 "isLocation": .bool(media is TelegramMediaMap),
                 "hasThumbnail": .bool(pollMedia.hasThumbnail),
@@ -130,13 +177,16 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
                 "progress": .double(Double(uploadProgress[slot] ?? 0)),
             ])
         }
-        return .record(fields)
+        attachments.set(.record(fields))
     }
 
+    private func imageKey(_ slot: String) -> String { "\(slot)_\(revisionBySlot[slot] ?? 0)" }
+
+    private func isSticker(_ file: TelegramMediaFile) -> Bool { file.isSticker || file.isAnimatedSticker || file.isVideoSticker }
+
     private func setSlotMedia(_ slot: String, _ pollMedia: NewPollMedia?, visual: LoomMediaImages.Item? = nil) {
-        let rev = (revisionBySlot[slot] ?? 0) + 1
-        revisionBySlot[slot] = rev
-        let key = "\(slot)_\(rev)"
+        revisionBySlot[slot, default: 0] += 1
+        let key = imageKey(slot)
         mediaBySlot[slot] = pollMedia
         if let visual {
             images.update([key: visual])
@@ -146,7 +196,8 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         publishAttachments()
     }
 
-    private func replaceMedia(_ slot: String, with media: NewPollMedia?) {
+    private func replaceMedia(_ slot: String, with media: NewPollMedia?, keepsFile: Bool = false) {
+        if !keepsFile { pickedFiles[slot] = nil }
         uploadDisposables.set(nil, forKey: slot)
         uploadProgress[slot] = nil
         setSlotMedia(slot, media)
@@ -154,7 +205,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
 
     private func registerVisual(key: String, pollMedia: NewPollMedia) {
         let thumbSize = CGSize(width: 24, height: 24)
-        if let file = pollMedia.media as? TelegramMediaFile, file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
+        if let file = pollMedia.media as? TelegramMediaFile, isSticker(file) {
             return
         }
         let account = context.account
@@ -178,13 +229,13 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func upload(_ slot: String) {
-        guard case let .file(_, media) = mediaBySlot[slot] else { return replaceMedia(slot, with: nil) }
+        guard let media = mediaBySlot[slot]?.media else { return replaceMedia(slot, with: nil) }
         progress(slot, 0)
         guard let upload = context.engine.uploadPollMedia(media, peerId: chatInteraction.peerId) else { return replaceMedia(slot, with: nil) }
         uploadDisposables.set((upload |> deliverOnMainQueue).start(next: { [weak self] event in
             switch event {
             case let .progress(value): self?.progress(slot, value)
-            case let .result(.media(reference)): self?.replaceMedia(slot, with: .cloud(reference.media))
+            case let .result(.media(reference)): self?.replaceMedia(slot, with: .init(media: reference.media), keepsFile: true)
             }
         }, error: { [weak self] _ in self?.replaceMedia(slot, with: nil) }), forKey: slot)
     }
@@ -205,18 +256,17 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
             preparedPath = .single(path)
         }
         let account = context.account
-        let signal = preparedPath |> mapToSignal { path -> Signal<(Media, String), NoError> in
+        let signal = preparedPath |> mapToSignal { path -> Signal<Media, NoError> in
             let container = MediaSenderContainer(path: path, isFile: isFile)
-            return Sender.generateMedia(for: container, account: account, isSecretRelated: false) |> map { media, _ in
-                return (media, path)
-            }
+            return Sender.generateMedia(for: container, account: account, isSecretRelated: false) |> map { $0.0 }
         } |> deliverOnMainQueue
 
         let preparation = MetaDisposable()
+        pickedFiles[slotKey] = (path, isFile)
         uploadDisposables.set(preparation, forKey: slotKey)
-        preparation.set(signal.start(next: { [weak self] media, path in
+        preparation.set(signal.start(next: { [weak self] media in
             guard let self else { return }
-            self.setSlotMedia(slotKey, .file(path: path, media: media))
+            self.setSlotMedia(slotKey, .init(media: media))
             self.screen?.handle("prepared", [.string(slotKey)])
         }))
     }
@@ -239,24 +289,25 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
                 stickersController = picker
             }
             stickerCallback = { [weak self] file in
-                self?.replaceMedia(slot, with: .sticker(file))
+                self?.replaceMedia(slot, with: .init(media: file))
             }
             if let stickersController {
                 LoomPopovers.show(stickersController, in: view, element: anchorId, edge: .maxY, isStatic: true)
             }
         case "location":
-            let select: (TelegramMediaMap) -> Void = { [weak self] map in
-                guard let self else { return }
-                self.replaceMedia(slot, with: .location(map, hasThumbnail: false))
-                let name = "map:\(map.latitude),\(map.longitude):\(slot)_\(self.revisionBySlot[slot] ?? 0):thumbnail"
-                self.mapRequests[slot] = self.images.loadImage(name, size: CGSize(width: 48, height: 48), scale: 2) { [weak self] image, _ in
-                    guard let self, let image, case let .location(currentMap, _) = self.mediaBySlot[slot], currentMap == map else { return }
-                    self.setSlotMedia(slot, .location(map, hasThumbnail: true), visual: LoomMediaImages.Item(media: map, dimensions: CGSize(width: 24, height: 24), placeholder: image, signal: { _ in .complete() }))
-                }
-            }
+            let select: (TelegramMediaMap) -> Void = { [weak self] in self?.showLocation($0, in: slot) }
             LoomScreens.present("location.picker", context: context, state: ["destination": "select"], native: ["interaction": chatInteraction, "select": select])
         default:
             break
+        }
+    }
+
+    private func showLocation(_ map: TelegramMediaMap, in slot: String) {
+        replaceMedia(slot, with: .init(media: map))
+        let name = "map:\(map.latitude),\(map.longitude):\(imageKey(slot)):thumbnail"
+        mapRequests[slot] = images.loadImage(name, size: CGSize(width: 48, height: 48), scale: 2) { [weak self] image, _ in
+            guard let self, let image, self.mediaBySlot[slot]?.media as? TelegramMediaMap == map else { return }
+            self.setSlotMedia(slot, .init(media: map, hasThumbnail: true), visual: LoomMediaImages.Item(media: map, dimensions: CGSize(width: 24, height: 24), placeholder: image, signal: { _ in .complete() }))
         }
     }
 
