@@ -88,6 +88,16 @@ test "an existing shortcut is titled for editing" {
     expect(heading == "AIShortcut.EditorController.EditShortcut")
 }
 
+test "Save waits for a requested rewrite of existing steps" {
+    set(describe: "Include tomorrow")
+    handle("write")
+    handle("primary")
+    expectCall("ai.saveShortcut", count: 0)
+    handle("written", args: [["kind": "stopped"], nil])
+    handle("primary")
+    expectCall("ai.saveShortcut", count: 1)
+}
+
 test "a changed shortcut counts as unsaved until it is put back" {
     handle("appear")
     expect(!hasDraft())
