@@ -1,18 +1,15 @@
 import Foundation
 
 public struct DesktopLinkHandler {
-    private let executable: String
+    private let executable: String, menuIcon: String?
     private var installedDesktopFile: String?
-    private let menuIcon: String?
     private let files = FileManager.default
     var environment = ProcessInfo.processInfo.environment
     var home = NSHomeDirectory()
     var flatpakInfo = "/.flatpak-info"
 
     public init(executable: String, installedDesktopFile: String? = nil, menuIcon: String? = nil) {
-        self.executable = executable
-        self.installedDesktopFile = installedDesktopFile
-        self.menuIcon = menuIcon
+        (self.executable, self.installedDesktopFile, self.menuIcon) = (executable, installedDesktopFile, menuIcon)
     }
 
     public func registerUnlessTaken(scheme: String, installedEntry: String) {
@@ -60,16 +57,9 @@ public struct DesktopLinkHandler {
 
     private func runsProgram(_ lines: [String]) -> Bool {
         let argument = DesktopEntryText.argument(executable)
-        let commands = [
-            "Exec=\(argument)",
-            "Exec=\"\(argument)\"",
-            "Exec=env \(argument)",
-            "Exec=env \"\(argument)\"",
-            "Exec=/bin/sh \"\(argument)\"",
-        ]
-        return lines.contains { line in
-            commands.contains { line == $0 || line.hasPrefix($0 + " ") }
-        }
+        let quoted = "\"\(argument)\""
+        let commands = [argument, quoted, "env " + argument, "env " + quoted, "/bin/sh " + quoted].map { "Exec=" + $0 }
+        return lines.contains { line in commands.contains { line == $0 || line.hasPrefix($0 + " ") } }
     }
 
     private func isOpened(_ type: String, besides own: [String]) -> Bool {
@@ -154,9 +144,7 @@ enum DesktopEntryText {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try data.write(to: file, options: .atomic)
             return true
-        } catch {
-            return false
-        }
+        } catch { return false }
     }
 
     static func path(_ text: String) -> String? {
@@ -176,11 +164,10 @@ enum DesktopEntryText {
         escaped(text, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#, "\t": #"\\t"#])
     }
 
-    static func shellExecutable(_ text: String) -> (command: String, path: String)? {
-        guard let path = Self.path(text) else { return nil }
-        let script = #"exec \\"\\$0\\" \\"\\$@\\""#
-        let argument = Self.argument(text)
-        return ("/bin/sh -c \"\(script)\" \"\(argument)\"", path)
+    static func shareExecutable(_ text: String) -> (command: String, path: String)? {
+        guard text.contains("=") else { return executable(text, alwaysQuote: true) }
+        let script = argument(#"exec "$0" "$@""#)
+        return path(text).map { ("/bin/sh -c \"\(script)\" \"\(argument(text))\"", $0) }
     }
 
     private static func escaped(_ text: String, _ replacements: [Unicode.Scalar: String]) -> String {

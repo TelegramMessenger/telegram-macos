@@ -14,8 +14,7 @@ final class DesktopShareEntryTests: XCTestCase {
     private func make(_ executable: String = "/opt/Telegram/Telegram", icon: String? = nil) -> DesktopShareEntry {
         var made = DesktopShareEntry(executable: executable, icon: icon, marker: marker)
         made.environment = ["XDG_DATA_HOME": root + "/data", "SNAP": ""]
-        made.home = root + "/home"
-        made.flatpakInfo = root + "/flatpak-info"
+        (made.home, made.flatpakInfo) = (root + "/home", root + "/flatpak-info")
         return made
     }
 
@@ -66,10 +65,7 @@ final class DesktopShareEntryTests: XCTestCase {
         try FileManager.default.copyItem(atPath: "/bin/true", toPath: executable)
         XCTAssertTrue(make(executable).writeOnce())
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", #"exec "$0" "$@""#, executable, "--share"]
-        try process.run()
+        let process = try Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", #"exec "$0" "$@""#, executable, "--share"])
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
     }
@@ -94,8 +90,7 @@ final class DesktopShareEntryTests: XCTestCase {
         let process = Process(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/desktop-file-validate")
         process.arguments = [entry]
-        process.standardOutput = output
-        process.standardError = output
+        (process.standardOutput, process.standardError) = (output, output)
         try process.run()
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
