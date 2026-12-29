@@ -8,8 +8,7 @@ final class ColdStartLockStateTests: XCTestCase {
     func testPasscodeEntryOnlyWithARealPasscode() {
         for status in failures {
             for passcode in [AppPasscodeState.notSet, .unknown] {
-                let state = ColdStartLockState(status: status, passcode: passcode)
-                XCTAssertNotEqual(state, .passcode, "\(status.rawValue) \(passcode.rawValue)")
+                XCTAssertNotEqual(ColdStartLockState(status: status, passcode: passcode), .passcode, "\(status.rawValue) \(passcode.rawValue)")
             }
         }
         XCTAssertEqual(ColdStartLockState(status: .wrongPasscode, passcode: .set), .passcode)
@@ -19,8 +18,7 @@ final class ColdStartLockStateTests: XCTestCase {
     func testTransientFailuresAreNeutralWithRetry() {
         for status in [AppEncryptionStatus.deviceKeyUnavailable, .databaseUnavailable] {
             for passcode in [AppPasscodeState.notSet, .set, .unknown] {
-                let state = ColdStartLockState(status: status, passcode: passcode)
-                XCTAssertEqual(state, .unavailable(status))
+                XCTAssertEqual(ColdStartLockState(status: status, passcode: passcode), .unavailable(status))
             }
         }
         XCTAssertEqual(ColdStartLockState(status: .recoveryPending, passcode: .notSet), .unavailable(.recoveryPending))
@@ -29,8 +27,7 @@ final class ColdStartLockStateTests: XCTestCase {
 
     func testUnrecoverableStatesOfferResetButNotPasscode() {
         for status in [AppEncryptionStatus.deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged, .damaged] {
-            let state = ColdStartLockState(status: status, passcode: .notSet)
-            XCTAssertEqual(state, .unrecoverable(status))
+            XCTAssertEqual(ColdStartLockState(status: status, passcode: .notSet), .unrecoverable(status))
         }
         XCTAssertEqual(ColdStartLockState(status: .ok, passcode: .set), .unlocked)
     }

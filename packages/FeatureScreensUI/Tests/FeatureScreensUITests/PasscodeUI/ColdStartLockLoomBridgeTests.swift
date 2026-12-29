@@ -158,16 +158,19 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         }
     }
 
-    private func loaded(coldStart: Bool = false) throws -> Fixture {
+    private func loaded(coldStart: Bool = false, _ prepare: (Fixture) -> Void = { _ in }) throws -> Fixture {
         let fixture = Fixture(coldStart: coldStart)
+        prepare(fixture)
         try fixture.load()
+        addTeardownBlock { fixture.close() }
         return fixture
     }
 
-    private func drainMainQueue() {
+    private func drainMainQueue(_ fixture: Fixture) {
         let delivered = expectation(description: "main queue")
         DispatchQueue.main.async { delivered.fulfill() }
         wait(for: [delivered], timeout: 2)
+        _ = fixture.runtime.flush()
     }
 
     func testOpeningTheScreenAttachesAndStartsTheLockOnce() throws {
@@ -194,10 +197,8 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
     }
 
     func testSubmitSendsTheTypedPasscodeUnlessACheckRuns() throws {
-        let fixture = Fixture()
         var values: [String] = []
-        fixture.model.onValue = { values.append($0) }
-        try fixture.load()
+        let fixture = try loaded { $0.model.onValue = { values.append($0) } }
         try fixture.type("1234")
         try fixture.pressReturn()
         try fixture.tap("submit")
@@ -208,7 +209,6 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         try fixture.pressReturn()
         try fixture.tap("submit")
         XCTAssertEqual(values, ["1234", "1234"])
-        fixture.close()
     }
 
     func testThePasscodeNeverEntersTheDocument() throws {
@@ -223,15 +223,13 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         for slot in fixture.runtime.document.state {
             XCTAssertFalse(String(describing: fixture.runtime.value(of: slot.name)).contains("s3cret-passcode"), slot.name)
         }
-        fixture.close()
     }
 
     func testTheLogOutLinkRunsTheViewLogOut() throws {
-        let fixture = Fixture(coldStart: true)
-        fixture.model.logoutImpl = { fixture.ran.append("reset") }
-        try fixture.load()
+        var resets = 0
+        let fixture = try loaded(coldStart: true) { $0.model.logoutImpl = { resets += 1 } }
         try fixture.activateLogoutLink()
-        XCTAssertEqual(fixture.ran, ["reset"])
+        XCTAssertEqual(resets, 1)
         fixture.model.showRecovery(.opening)
         _ = fixture.runtime.flush()
         XCTAssertNil(fixture.find("logout"))
@@ -244,19 +242,15 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         fixture.model.focusInput()
         fixture.showRecovery(retry: false)
         fixture.model.hideRecovery()
-        drainMainQueue()
-        _ = fixture.runtime.flush()
+        drainMainQueue(fixture)
         XCTAssertEqual(fixture.calls, ["ui.shake:passcode", "ui.focus:passcode"])
         XCTAssertEqual(fixture.input?.secretText, "")
         XCTAssertEqual(fixture.lock("recovery"), .null)
-        fixture.close()
     }
 
     func testTheTouchIdButtonShowsWithTheFieldAndRunsTheViewTouchId() throws {
-        let fixture = Fixture()
         var asked = 0
-        fixture.model.touchIdImpl = { asked += 1 }
-        try fixture.load()
+        let fixture = try loaded { $0.model.touchIdImpl = { asked += 1 } }
         XCTAssertEqual(fixture.lock("touchId"), .bool(false))
         XCTAssertNil(fixture.find("touchId"))
         fixture.model.isTouchIdVisible = true
@@ -278,8 +272,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
     func testAnUnlockClosesTheScreenWithTrue() throws {
         let fixture = try loaded()
         fixture.model.unlock()
-        drainMainQueue()
-        _ = fixture.runtime.flush()
+        drainMainQueue(fixture)
         XCTAssertEqual(fixture.calls, ["ui.done:true"])
     }
 

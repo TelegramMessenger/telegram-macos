@@ -1,4 +1,5 @@
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PlatformScreenSharingTests: XCTestCase {
@@ -9,10 +10,8 @@ final class PlatformScreenSharingTests: XCTestCase {
     }
 
     func testSharingIsAvailableExactlyWhereTheSystemListsSources() {
-        let previous = Platform.current
-        defer { Platform.install(previous) }
         for sharing in [nil, Sources()] {
-            Platform.install(Platform.headless(screenSharing: sharing))
+            install(Platform.headless(screenSharing: sharing))
             XCTAssertEqual([Platform.current.screens.captureAvailable, Platform.current.screens.requestCaptureAccess()], [sharing != nil, sharing != nil])
         }
     }

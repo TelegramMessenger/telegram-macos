@@ -18,6 +18,18 @@ protocol PasscodeLockSession: LoomScreenLibrary {
 }
 
 extension PasscodeLockSession {
+    func recoveryReason(_ status: AppEncryptionStatus) -> ColdStartLockModel.Recovery {
+        switch status {
+        case .deviceKeyUnavailable: return .deviceKeyUnavailable
+        case .databaseUnavailable: return .databaseUnavailable
+        case .deviceKeyMissing: return .deviceKeyMissing
+        case .deviceKeyMismatch: return .deviceKeyMismatch
+        case .deviceKeyDamaged: return .deviceKeyDamaged
+        case .damaged: return .damaged
+        default: return .notReady
+        }
+    }
+
     func ask(_ text: String, erase: String? = nil, confirmed: @escaping () -> Void = {}) {
         guard let window = screen?.window else { return }
         var data = ModalAlertData(title: appName, info: text)
@@ -102,18 +114,6 @@ public final class ColdStartLock {
         }
     }
 
-    private func recoveryReason(_ status: AppEncryptionStatus) -> ColdStartLockModel.Recovery {
-        switch status {
-        case .deviceKeyUnavailable: return .deviceKeyUnavailable
-        case .databaseUnavailable: return .databaseUnavailable
-        case .deviceKeyMissing: return .deviceKeyMissing
-        case .deviceKeyMismatch: return .deviceKeyMismatch
-        case .deviceKeyDamaged: return .deviceKeyDamaged
-        case .damaged: return .damaged
-        default: return .notReady
-        }
-    }
-
     private func recheckBeforeErase(_ erase: @escaping () -> Void) {
         guard !unlocked else { return }
         deviceKeyRecovery.cancel()
@@ -178,8 +178,5 @@ public final class ColdStartLock {
             }
         })
     }
-    deinit {
-        deviceKeyRecovery.cancel()
-        verification.cancel()
-    }
+    deinit { disappear() }
 }

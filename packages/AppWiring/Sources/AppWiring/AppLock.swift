@@ -118,7 +118,9 @@ public final class AppLock {
         Signal { subscriber in
             let timer = SwiftSignalKit.Timer(timeout: 10, repeat: true, completion: { subscriber.putNext(()) }, queue: .mainQueue())
             timer.start()
-            let sleep = [PlatformWorkspaceEvent.willSleep, .didWake].map { Platform.current.workspace.observe($0) { subscriber.putNext(()) } }
+            let sleep = [PlatformWorkspaceEvent.willSleep, .didWake].map { event in
+                Platform.current.workspace.observe(event) { subscriber.putNext(()) }
+            }
             return ActionDisposable {
                 timer.invalidate()
                 sleep.forEach { $0.cancel() }

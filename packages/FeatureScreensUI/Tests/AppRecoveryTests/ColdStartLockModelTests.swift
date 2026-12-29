@@ -109,16 +109,14 @@ final class ColdStartLockModelTests: XCTestCase {
     }
 
     func testFocusAndLogOutReachTheScreen() {
-        var logouts = 0
-        var quits = 0
-        fixture.model.logoutImpl = { logouts += 1 }
-        fixture.model.quitImpl = { quits += 1 }
+        var ran: [String] = []
+        fixture.model.logoutImpl = { ran.append("logout") }
+        fixture.model.quitImpl = { ran.append("quit") }
         fixture.model.focusInput()
         XCTAssertEqual(fixture.events, [.focus])
         fixture.model.logoutImpl()
         fixture.model.quitImpl()
-        XCTAssertEqual(logouts, 1)
-        XCTAssertEqual(quits, 1)
+        XCTAssertEqual(ran, ["logout", "quit"])
         XCTAssertEqual(ColdStartLockModel.Event.rejected.rawValue, "lockRejected")
         XCTAssertEqual(ColdStartLockModel.Event.focus.rawValue, "lockFocus")
         XCTAssertEqual(ColdStartLockModel.Event.cleared.rawValue, "lockCleared")
