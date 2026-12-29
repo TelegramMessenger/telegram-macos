@@ -489,6 +489,9 @@ public final class HiddenChatsContext {
     }
 
     private func updatePrivate(_ f: (Set<EnginePeer.Id>) -> Set<EnginePeer.Id>, settings: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, HiddenChatsError> {
+        guard self.isPrivate else {
+            return .complete()
+        }
         var stored: PrivateState?
         _ = self.privateValue.modify { current in
             guard var current = current else {

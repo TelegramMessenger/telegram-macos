@@ -106,6 +106,14 @@ final class HiddenChatsDeleteSpaceTests: XCTestCase {
         XCTAssertEqual(slot.readPaddedSealedFile(name: self.list, label: self.label)?.count, 24)
     }
 
+    func testAChangeAfterTheSpaceIsClosedChangesNothingAndSaysNothing() throws {
+        let slot = try enterSpaceWithHiddenChats(), stored = slot.readPaddedSealedFile(name: self.list, label: self.label)
+        self.context.leavePrivate()
+        finish(self.context.hide([EnginePeer.Id(4)]))
+        finish(self.context.unhide([EnginePeer.Id(2)]))
+        XCTAssertEqual(slot.readPaddedSealedFile(name: self.list, label: self.label), stored)
+    }
+
     func testDeletingLeavesTheChatsOfAnotherAccount() throws {
         let slot = try enterSpaceWithHiddenChats()
         try slot.writePaddedSealedFile(Data(count: 8), name: "chats-u9", label: self.label)

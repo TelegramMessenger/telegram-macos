@@ -135,7 +135,7 @@ public final class HiddenChatsCoordinator {
         let signal = LoomPeerPicker.present(window: context.window, context: context, title: L.hiddenChats.hideChats, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots], excludePeerIds: excluded), limit: 100)
         |> castError(HiddenChatsError.self)
         |> mapToSignal { peerIds -> Signal<Never, HiddenChatsError> in
-            return peerIds.isEmpty ? .complete() : hidden.hide(peerIds) |> deliverOnMainQueue |> then(deferred { () -> Signal<Never, HiddenChatsError> in
+            return peerIds.isEmpty || !hidden.isPrivate ? .complete() : hidden.hide(peerIds) |> deliverOnMainQueue |> then(deferred { () -> Signal<Never, HiddenChatsError> in
                 scrubHiddenChatTraces(context: context, peerIds: Set(peerIds))
                 return unpinHiddenChats(context: context, peerIds: Set(peerIds)) |> castError(HiddenChatsError.self)
             })
