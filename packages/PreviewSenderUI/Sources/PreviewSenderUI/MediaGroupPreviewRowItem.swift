@@ -2,7 +2,6 @@ import ChatCore
 import Foundation
 import LoomCore
 import LoomTelegram
-import LoomUI
 import PreviewSenderRules
 
 final class MediaGroupPreviewRowItem: PreviewSenderItem {
