@@ -1,6 +1,8 @@
-import AccountTestSupport
+@testable import AccountTestSupport
+import FeatureNavigation
 import InputDataUI; import LoomCore; import LoomUI
-import LoomTelegramAPI; import NetworkPrimitives
+import LoomTelegramAPI
+import TelegramContext
 import SwiftSignalKit; @testable import TelegramCore
 import TelegramEngineBackend
 import XCTest
@@ -34,10 +36,26 @@ final class CommunityAdminTests: OfflinePageTestCase {
     }
 }
 
-final class CommunityLinkTests: XCTestCase {
+final class CommunityLinkTests: OfflinePageTestCase {
+    func testCommunityChatsInheritMuteUnlessExplicitlyUnmuted() throws {
+        let community = testChannel(7), inherited = testUser(2), audible = testUser(3)
+        try open { transaction in
+            var global = GlobalNotificationSettings.defaultSettings
+            global.remote.privateChats.enabled = false
+            transaction.updatePreferencesEntry(key: PreferencesKeys.globalNotifications) { _ in EnginePreferencesEntry(global) }
+            transaction.updatePeersInternal([community, inherited, audible]) { $1 }
+            transaction.updatePeerCachedData(peerIds: [community.id]) { _, _ in CachedCommunityData().withUpdatedLinkedPeers([inherited, audible].map { .init(peerId: $0.id, visible: true) }) }
+            transaction.updateCurrentPeerNotificationSettings([audible.id: TelegramPeerNotificationSettings.defaultSettings])
+        }
+        CommunityLoomScreens.register()
+        defer { AppActions.unregister(.featureCommunityViewSnapshot) }
+        defer { AppActions.unregister(.featureShowCommunityView) }
+        let snapshots = try XCTUnwrap(AppActions.perform(.featureCommunityViewSnapshot, context, (community.id, false)))
+        XCTAssertEqual(try OfflineAccount.first(snapshots |> filter { $0.previews.count == 2 }).previews.mapValues(\.isMuted), [inherited.id: true, audible.id: false])
+    }
+
     func testAHiddenCommunityOrChatStaysClosed() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), context = FeatureTestAccountContext()
-        context.offline = try OfflineAccount.open(at: root.path) { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }.account
+        try open { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }
         let community = testChannel(1).id, chat = testChannel(2).id, ids = [community, chat].map { String($0.toInt64()) }, both = ids.map(Value.string)
         let others = [LoomWriteRequest(.linkCommunity, both + [true]), LoomWriteRequest(.setCommunityAdmin, both + [.null, true])], all = LoomWriteRequest(.reviewAllCommunityRequests, [both[0], true]), review = LoomWriteRequest(.reviewCommunityRequest, both + [true])
         for (hidden, requests, answer) in [(community, others + [review, all], "hidden"), (chat, others + [review], "hidden"), (testChannel(3).id, [review, all], "generic")] {

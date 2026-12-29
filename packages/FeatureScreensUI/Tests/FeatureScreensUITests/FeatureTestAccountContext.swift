@@ -29,22 +29,19 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     func endInlinePlayer(animated: Bool) { endedAudio += 1 }
 }
 
-class OfflinePageTestCase: XCTestCase {
-    let context = FeatureTestAccountContext()
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-
+class FeaturePageTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         FeatureScreensTestTheme.install()
     }
+}
 
-    override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
-        super.tearDown()
-    }
+class OfflinePageTestCase: FeaturePageTestCase {
+    let context = FeatureTestAccountContext()
 
     func open(_ server: OfflineServer = OfflineServer(), _ fill: @escaping (Transaction) -> Void = { _ in }) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { OfflineAccount.removeAccountDirectory(root) }
         context.offline = try OfflineAccount.open(at: root.path, server: server, fill).account
     }
 
