@@ -527,11 +527,10 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             approve(query, nil)
             return
         }
-        let price = postState.price
-        let context = self.context
-        _ = (context.starsContext.state |> take(1) |> deliverOnMainQueue).startStandalone(next: { state in
-            if let state, state.balance.value >= price.value {
-                guard valid() else { return }
+        let price = postState.price, context = self.context
+        _ = withLoomSpinner(context.starsContext.knownBalance, progress: LoomSpinnerBinding.current, window: window).start(next: { balance in
+            guard valid() else { return }
+            if balance.value >= price.value {
                 approve(query, price)
             } else {
                 context.showStars(.buy(suffix: "global_search", amount: price.value))

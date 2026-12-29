@@ -100,8 +100,7 @@ enum GiftResalePurchase {
                 }))
             }
 
-            let balance = LoomAppDataAccountHooks.balance(buyForSelected == .ton ? context.tonContext : context.starsContext) |> take(1) |> map { $0?.balance ?? .zero }
-            _ = (balance |> deliverOnMainQueue).startStandalone(next: { myBalance in
+            disposables.add(context.currencyContext(buyForSelected).knownBalance.start(next: { myBalance in
                 if fullAmount > myBalance.value {
                     releasePayment()
                     if buyForSelected == .ton {
@@ -177,7 +176,7 @@ enum GiftResalePurchase {
                     paying = false
                     call.send("resaleState", ["failed", .null])
                 })
-            })
+            }))
         }
 
         showModalAlert(for: window, data: getData(), completion: { [weak window] _ in

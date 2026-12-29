@@ -80,6 +80,9 @@ public protocol AccountContextProtocol: AnyObject {
 public extension AccountContextProtocol {
     func limit(_ limit: PremiumLimit) -> Int { premiumLimits.value(limit, premium: isPremium) }
 }
+public extension StarsContext {
+    var knownBalance: Signal<StarsAmount, NoError> { state |> filter { $0 != nil } |> take(1) |> map { $0!.balance } |> deliverOnMainQueue }
+}
 #endif
 
 private final class AccountPeerObservation {

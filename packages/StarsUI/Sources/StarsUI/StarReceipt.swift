@@ -171,14 +171,8 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
 
     func changeFee() {
         let context = self.context
-        let privacySignal = context.privacy |> take(1) |> deliverOnMainQueue
-        _ = (privacySignal |> deliverOnMainQueue).startStandalone(next: { info in
-            if let info {
-                LoomScreens.open("settings.privacy.messages", context: context, native: [
-                    "noPaidMessages": info.noPaidMessages,
-                    "globalSettings": info.globalSettings,
-                ])
-            }
+        _ = pendingToast(context.privacy |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue, for: context.window).start(next: { info in
+            if let info { LoomScreens.open("settings.privacy.messages", context: context, native: ["noPaidMessages": info.noPaidMessages, "globalSettings": info.globalSettings]) }
         })
     }
 

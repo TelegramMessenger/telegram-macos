@@ -87,7 +87,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         reactions.checkStarsAmount = { [weak self] amount, peerId in
             guard let self else { return .single((false, false)) }
             let allowed = engine.data.get(TelegramEngine.EngineData.Item.Peer.ReactionSettings(id: peerId)) |> map { $0.knownValue?.starsAllowed == true }
-            return combineLatest(queue: .mainQueue(), starsContext.state |> filter { $0 != nil } |> take(1) |> map { $0!.balance.value >= amount }, allowed)
+            return combineLatest(queue: .mainQueue(), starsContext.knownBalance |> map { $0.value >= amount }, allowed)
         }
         reactions.failStarsAmount = { [weak self] amount, messageId in
             guard let self else { return }

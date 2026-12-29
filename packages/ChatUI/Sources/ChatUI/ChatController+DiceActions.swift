@@ -3,12 +3,11 @@ import SwiftSignalKit
 import InputDataUI
 import TelegramContext
 import InputView
+import LoomUI
 
 extension ChatController {
     func installDiceActions() {
-        let context = self.context
-        let chatInteraction = self.chatInteraction
-        let peerId: EnginePeer.Id = self.chatInteraction.peerId
+        let context = self.context, chatInteraction = self.chatInteraction, peerId = chatInteraction.peerId
         chatInteraction.sendGift = { morphRegion in
             if let gifting = LoomScreens.modal("stars.gifting", context: context, state: ["recipient": .string(String(peerId.toInt64()))]) {
                 LoomScreens.present(gifting, for: context.window, source: morphRegion.map { .region($0) } ?? .automatic)
@@ -16,19 +15,16 @@ extension ChatController {
         }
 
         chatInteraction.diceRoll = { [weak self] in
-            if let chatInteraction = self?.chatInteraction {
-                LoomScreens.open("chat.dice.stake", context: context, native: ["chatInteraction": chatInteraction], presentation: .modal)
-            }
+            guard let chatInteraction = self?.chatInteraction else { return }
+            LoomScreens.open("chat.dice.stake", context: context, native: ["chatInteraction": chatInteraction], presentation: .modal)
         }
 
         chatInteraction.sendDiceWithStake = { [weak self] stake in
-            _ = (context.tonContext.state |> deliverOnMainQueue |> take(1)).startStandalone(next: { tonState in
-                if let balance = tonState?.balance.value, balance >= stake {
-                    guard let interaction = self?.chatInteraction else { return }
-                    interaction.sendPaidMedias([TelegramMediaDice(emoji: "🎲", tonAmount: stake)])
+            _ = withLoomSpinner(context.tonContext.knownBalance, progress: LoomSpinnerBinding.current, window: context.window).start(next: { balance in
+                if balance.value >= stake {
+                    self?.chatInteraction.sendPaidMedias([TelegramMediaDice(emoji: "🎲", tonAmount: stake)])
                 } else {
-                    let needed = stake - (tonState?.balance.value ?? 0)
-                    LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(needed))], presentation: .modal)
+                    LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(stake - balance.value))], presentation: .modal)
                 }
             })
         }

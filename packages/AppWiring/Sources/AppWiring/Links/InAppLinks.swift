@@ -693,9 +693,7 @@ private extension LinkResolver {
     }
 
     func starsTopup(_ amount: Int64, purpose: String) {
-        let balance: Signal<StarsAmount?, NoError> = (((context.starsContext.state |> map { $0?.balance }) |> take(1)) |> deliverOnMainQueue)
-        _ = balance.startStandalone(next: { balance in
-            guard let balance else { return }
+        _ = pending(context.starsContext.knownBalance).start(next: { balance in
             if balance.value >= amount {
                 LoomAppUI.toast(L.stars.youHaveEnough, for: window, callback: { _ in
                     context.showStars(.buy(suffix: purpose), in: window)

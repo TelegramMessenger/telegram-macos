@@ -27,6 +27,17 @@ final class LinkWiringTests: WiringTestCase {
         InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { [environment] _ in environment }, globalLinkExecutor: { globalLinkExecutor })
     }
 
+    func testATopUpLinkWaitsForTheBalance() throws {
+        let server = PendingPageServer("getStarsStatus"), context = try account(server: server)
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([wiringUser(context.peerId, "Ada", accessHash: .personal(1))]) { $1 } }.start()
+        AppLinks.open("tg://stars_topup?balance=5&purpose=x", startsInteractively: true, in: context)
+        context.starsContext.load(force: true)
+        waitUntil("The balance is asked for") { server.requestCount > 0 }
+        XCTAssertEqual(toasts, [])
+        try server.reply { data in [0x6c9ce8ed, 0, 0xbbb6b4a3, 5, 0, 0, 0x1cb5c415, 0, 0x1cb5c415, 0].forEach { data.appendInt32(Int32(bitPattern: $0)) } }
+        waitUntil("The person hears that the Stars are enough") { toasts.count == 1 }
+    }
+
     func testEveryKindOfLinkHasItsMenuWords() throws {
         let context = try account(), links = globalLinkExecutor
         let cases: [(inAppLink, LinkType, String)] = [
