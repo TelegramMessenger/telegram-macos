@@ -322,16 +322,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 revision &+= 1
                 return LoomAppDataUpdate(["revision": .int(revision), "thread": .bool(thread != nil), "peer": id.map { .peerKey($0) } ?? .null])
             }
-        case .names(let inputIds):
-            let ids = [accountPeerId] + (inputIds).compactMap(peerId), requests = EngineDataList(ids.map(EngineItem.Peer.Peer.init(id:)))
-            return combineLatest(engine.data.get(requests), hooks.visibility) |> take(1) |> map { peers, visibility in
-                guard peers.first.flatMap({ $0 })?.id == accountPeerId else { return LoomAppDataUpdate([]) }
-                let names = peers.compactMap { peer -> Value? in
-                    guard let peer, peer.id == accountPeerId || visibility.isVisible(peer.id) else { return nil }
-                    return records.namedPeer(peer, id: peer.id.toInt64())
-                }
-                return LoomAppDataUpdate(.list(names))
-            }
         case .birthdays: return combineLatest(engine.account.stateManager.contactBirthdays, hooks.visibility) |> map { values, visibility in
                 let date = Calendar(identifier: .gregorian).dateComponents([.day, .month], from: Date())
                 let items = values.compactMap { id, birthday -> Value? in
