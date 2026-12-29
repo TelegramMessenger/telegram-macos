@@ -9,6 +9,10 @@ final class PositionRegressionTests: XCTestCase {
     private let sidePin: [InvariantId] = [.instant, .side, .pin, .presence, .rest]
     private let sideRead: [InvariantId] = [.instant, .side, .presence, .rest]
 
+    private func makeRows(keysFrom first: Int64, count: Int, height: Px) -> [RowSpec] {
+        (0..<count).map { RowSpec(key: RowKey(first + Int64($0)), heightPx: height, order: HistoryOrder(major: first + Int64($0))) }
+    }
+
     func testEverythingSeed26RowsAboveAMorphingPinRowFollowTheRunningPinFollow() {
         let run = EngineHarness.runChecked(Scenario(name: "everything 26", start: .pinned, frames: 75)
             .at(31, .grow(.newest, byPt: 4, at: .end, byUser: false))
@@ -133,7 +137,7 @@ final class PositionRegressionTests: XCTestCase {
         _ = engine.openFixture(specs, initialLines: world.lines)
         _ = engine.apply(PositionTransaction(ops: [.insert([specs[10], specs[20]], at: .end)]), snapshot: .testSnapshot())
         XCTAssertEqual(engine.rowCount, 300)
-        XCTAssertEqual(engine.geometry.totalPx, specs.reduce(0) { $0 + $1.heightPx })
+        XCTAssertEqual(engine.rows.last?.bottomPx, specs.reduce(0) { $0 + $1.heightPx })
     }
 
     func testReadingUpdatesSeed1072AShrinkPastTheEndOfAHeldRowClampsItsPointAndIsNotJudgedAgainstIt() {
