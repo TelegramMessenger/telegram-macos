@@ -297,6 +297,25 @@ test "voice pause and instant view icons render from skin components in normal a
     expectCall("media.playOrPause", args: ["clip"], count: 1)
 }
 
+test "a press on a voice row does what its round button does" {
+    set(session: "tab", data: ["selecting": false, "unsentFlag": 1, "rows": [
+        ["id": "clip", "kind": "voice", "thumb": "", "author": "Anna", "uploadFlags": 0, "progress": 0, "status": "remote"]
+    ]])
+    tap("clip")
+    expectCall("media.fetch", args: ["tab", "clip"], count: 1)
+    set(data: [...data, "rows": [[...data.rows[0], "status": "fetching"]]])
+    tap("clip")
+    expectCall("media.cancel", args: ["tab", "clip", false], count: 1)
+    set(data: [...data, "rows": [[...data.rows[0], "status": "local"]]])
+    tap("clip")
+    tap("thumb_clip")
+    expectCall("media.playOrPause", args: ["clip"], count: 2)
+    set(data: [...data, "selecting": true])
+    tap("clip")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "clip", "choice": "select"]], count: 1)
+    expectCall("media.playOrPause", args: ["clip"], count: 2)
+}
+
 test "month headers format the section timestamp at render time with stable ids" {
     set(data: ["mode": "history", "locale": "en_US", "zone": "UTC", "rows": [
         ["kind": "date", "id": "date_first", "timestamp": 1767225600],
