@@ -73,6 +73,20 @@
     }
   },
   "scenarios": {
+    "narrowGermanSummaries": {
+      "width": 360,
+      "strings": {
+        "PrivacySettings.LastSeen": "Zuletzt gesehen und online",
+        "PrivacySettings.LastSeenContactsMinusPlus": "Meine Kontakte (-%@, +%@)"
+      }
+    },
+    "narrowRussianSummaries": {
+      "width": 360,
+      "strings": {
+        "PrivacySettings.Messages": "Сообщения",
+        "PrivacySettings.Messages.MyContacts": "Мои контакты и пользователи Telegram Premium"
+      }
+    },
     "refused": {"libraries": {"dataStorage.setSensitive": {"value": {"kind": "refused"}}}},
     "loading": {
       "state": {
