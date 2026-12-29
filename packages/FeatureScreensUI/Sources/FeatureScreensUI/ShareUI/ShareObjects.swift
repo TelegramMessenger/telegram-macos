@@ -86,7 +86,7 @@ private extension ShareObject {
     func forward(_ messageIds: [EngineMessage.Id], with comment: ChatTextInputState?, to peerId: EnginePeer.Id, threadId: Int64?, paidStars: StarsAmount?, options: ChatForwardOptions = .init(), origin: AnalyticsContext) -> Signal<ShareRecipientDelivery, NoError> {
         let context = self.context, date = scheduleDate, repeatPeriod = scheduleRepeatPeriod, withoutSound = self.withoutSound, attributes = self.attributes(peerId, sendPaidMessageStars: paidStars)
         let hasComment = comment?.inputText.isEmpty == false
-        return context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer in
+        return context.engine.loadedPeer(peerId) |> map { $0._asPeer() } |> mapToSignal { peer in
             let origin = origin.restricting(peerId: peer.id)
             return origin.withPresentation {
                 let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: FastSettings.isChannelMessagesMuted(peerId, account: context.peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidStars)
@@ -374,7 +374,7 @@ public class ShareStoryObject: ShareObject {
         return shareDeliverBatch(context: context, origin: shareAnalyticsContext(context, inherited: nil, restricting: targetPeerIds), peerIds: targetPeerIds) { _, peerId in
             let resolvedThreadId = threadIds[peerId] ?? threadId
             let extraAttributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
-            return context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer in
+            return context.engine.loadedPeer(peerId) |> map { $0._asPeer() } |> mapToSignal { peer in
                 let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer.isMonoForum)
                 let forward = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: sendPaidMessageStars[peerId])
                 let caption = peer.canSendMessage() ? enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: comment, baseAttributes: extraAttributes, replyTo: replyId) : nil

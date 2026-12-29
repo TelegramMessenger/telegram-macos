@@ -81,7 +81,7 @@ public enum DeliveredNotifications {
         subscriptions.add(topics)
         subscriptions.add(posted.signal().start(next: { userInfo in
             guard case let .message(accountId, messageId, _, _)? = NotificationOpening(userInfo), accountId == id else { return }
-            _ = (postbox.transaction { $0.getMessage(messageId)?.threadId } |> deliverOnMainQueue).start(next: { [weak topics] threadId in
+            _ = (TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> map { $0?.threadId } |> deliverOnMainQueue).start(next: { [weak topics] threadId in
                 guard let topics, let threadId else { return }
                 let key = PostboxViewKey.messageHistoryThreadInfo(peerId: messageId.peerId, threadId: threadId)
                 let read = postbox.combinedView(keys: [key])
