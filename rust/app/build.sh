@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+unset CDPATH
 
 APP="$(cd "$(dirname "$0")" && pwd)"
 TARGETS="${CARGO_TARGET_DIR:-$APP/../target}"
