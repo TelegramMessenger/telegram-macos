@@ -73,7 +73,9 @@ on primary() {
 
 on link(url) {
     if authorName() != "" {
-        try { navigate.peer(await peers.resolve(authorName())) } catch err { }
+        try { navigate.peer(await peers.resolve(authorName())) } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
     }
 }
 
