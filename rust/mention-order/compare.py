@@ -7,9 +7,7 @@ import tempfile
 from pathlib import Path
 
 crate = Path(__file__).resolve().parent
-packages = crate.parents[1] / "packages"
-rules = packages / "ChatCore/Sources/ChatMessageRules"
-display = packages / "TelegramUtils/Sources/PeerDisplayName/PeerDisplayName.swift"
+revision = "9941a72872546e01c96b4ba5c62f005a00a4506c"
 
 types = r'''
 import Foundation
@@ -93,9 +91,18 @@ for count in [64, 200, 2000] {
 }
 '''
 
+def original(path):
+    try:
+        return subprocess.check_output(["git", "show", f"{revision}:packages/{path}"], cwd=crate,
+                                       env=dict(os.environ, GIT_NO_LAZY_FETCH="1"), encoding="utf-8")
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"The Swift reference needs {path} at {revision} in local Git history") from error
+
 def source():
-    files = [display, rules / "PairedInlineBotMention.swift", rules / "ComposerSuggestions.swift"]
-    return types + "\n".join(line for path in files for line in path.read_text().splitlines()
+    rules = "ChatCore/Sources/ChatMessageRules"
+    files = ["TelegramUtils/Sources/PeerDisplayName/PeerDisplayName.swift",
+             f"{rules}/PairedInlineBotMention.swift", f"{rules}/ComposerSuggestions.swift"]
+    return types + "\n".join(line for path in files for line in original(path).splitlines()
                              if not line.startswith("import ")).replace("public ", "").replace("package ", "") + "\n"
 
 def case(r, size):
@@ -124,7 +131,7 @@ def run():
         (out / "main.swift").write_text(source() + (speed if args.speed else driver))
         subprocess.run(["swiftc", "-O", out / "main.swift", "-o", out / "swift"], check=True)
         example = "speed" if args.speed else "compare"
-        subprocess.run(["cargo", "build", "--release", "--offline", "--example", example, "--target-dir", out], cwd=crate, check=True)
+        subprocess.run(["cargo", "build", "--release", "--offline", "--locked", "--example", example, "--target-dir", out], cwd=crate, check=True)
         programs = [out / "swift", out / "release/examples" / example]
         if args.speed:
             for p in programs:
