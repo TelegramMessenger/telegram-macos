@@ -2518,6 +2518,10 @@ class SmokeTests(unittest.TestCase):
                 self.smoke(script, rows)
             self.assertIn(message, str(stopped.exception))
 
+    def test_a_missing_program_is_reported_without_a_traceback(self):
+        with patch.object(package, "without_network", return_value=[]), self.assertRaisesRegex(SystemExit, "could not start"):
+            package.smoke(self.folder, "App", [])
+
 
 if __name__ == "__main__":
     unittest.main()

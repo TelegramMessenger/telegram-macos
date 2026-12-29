@@ -79,7 +79,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersMove(let from, let to):
             let isPremium = context.isPremium
             update { movingFolder(in: $0, from: from, to: to, showsAllChats: isPremium) }
-        case .foldersSetSidebar(let on): _ = updateChatListFolderSettings(context.account.postbox) { $0.with(\.sidebar, on).with(\.interacted, true) }.start()
+        case .foldersSetSidebar(let on): _ = updateChatListFolderSettings(context.engine) { $0.with(\.sidebar, on).with(\.interacted, true) }.start()
         case .foldersSetTags(let on): context.engine.peers.updateChatListFiltersDisplayTags(isEnabled: on)
         case .foldersTagsPremium, .folderEditorShowFolderTagsPremium: environment.showFolderTagsPremium()
         case .foldersRemove(let id): update { $0.filter { $0.folderId != Int32(id) } }

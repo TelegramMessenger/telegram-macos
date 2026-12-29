@@ -15,22 +15,23 @@ final class SavedMediaLimitTests: XCTestCase {
     private func value<T>(_ signal: Signal<T, NoError>) throws -> T { try OfflineAccount.first(signal, timeout: 10) }
     override func tearDown() { OfflineAccount.removeAccountDirectory(root) }
 
-    func testStickerSettingsKeepTheOtherPreferences() throws {
-        let keys = ApplicationSpecificPreferencesKeys.self
+    func testFolderAndStickerSettingsKeepTheOtherPreferences() throws {
         let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
         let read = { (key: ValueBoxKey) in try self.value(engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key))) }
-        let other = [keys.chatListSettings: EnginePreferencesEntry(ChatListFoldersSettings.defaultValue.with(\.sidebar, true).with(\.interacted, true)),
-                     keys.instantViewAppearance: EnginePreferencesEntry(InstantViewAppearance.defaultSettings.with(\.fontSerif, true)),
-                     keys.someSettings: EnginePreferencesEntry(SomeAccountSettings(lastChatReindexTime: nil, appVersion: "12", focusIntentStatusFallback: nil, focusIntentStatusActive: nil, focusIntentStatusEnabled: true))]
+        var other = [ApplicationSpecificPreferencesKeys.instantViewAppearance: EnginePreferencesEntry(InstantViewAppearance.defaultSettings.with(\.fontSerif, true)),
+                     ApplicationSpecificPreferencesKeys.someSettings: EnginePreferencesEntry(SomeAccountSettings(lastChatReindexTime: nil, appVersion: "12", focusIntentStatusFallback: nil, focusIntentStatusActive: nil, focusIntentStatusEnabled: true))]
         for (key, entry) in other { try value(engine.preferences.update(id: key) { _ in entry } |> map { _ in } |> then(.single(()))) }
-        XCTAssertNil(try read(keys.stickerSettings))
-        var expected = StickerSettings.defaultSettings
-        for change in [{ $0 }, { $0.with(\.dynamicPackOrder, false) }, { $0.with(\.emojiStickerSuggestionMode, .none) }] as [(StickerSettings) -> StickerSettings] {
-            expected = change(expected)
-            XCTAssertEqual(try value(updateStickerSettingsInteractively(engine: engine, change) |> map { 1 } |> reduceLeft(value: 0, f: +)), 1)
-            XCTAssertEqual(try read(keys.stickerSettings), EnginePreferencesEntry(expected))
+        func check<S: Codable, T>(_ key: ValueBoxKey, _ initial: S, _ first: @escaping (S) -> S, _ second: @escaping (S) -> S, _ update: (TelegramEngine, @escaping (S) -> S) -> Signal<T, NoError>, emissions: Int) throws {
+            XCTAssertNil(try read(key))
+            for (change, expected) in [({ $0 }, initial), (first, first(initial)), (second, second(first(initial)))] as [((S) -> S, S)] {
+                XCTAssertEqual(try value(update(engine, change) |> map { _ in 1 } |> reduceLeft(value: 0, f: +)), emissions)
+                XCTAssertEqual(try read(key), EnginePreferencesEntry(expected))
+            }
+            XCTAssertNotEqual(try read(key), EnginePreferencesEntry(second(initial)))
+            other[key] = EnginePreferencesEntry(second(first(initial)))
         }
-        XCTAssertNotEqual(try read(keys.stickerSettings), EnginePreferencesEntry(StickerSettings.defaultSettings.with(\.emojiStickerSuggestionMode, .none)))
+        try check(ApplicationSpecificPreferencesKeys.chatListSettings, .defaultValue, { $0.with(\.sidebar, true) }, { $0.with(\.interacted, true) }, updateChatListFolderSettings, emissions: 0)
+        try check(ApplicationSpecificPreferencesKeys.stickerSettings, .defaultSettings, { $0.with(\.dynamicPackOrder, false) }, { $0.with(\.emojiStickerSuggestionMode, .none) }, updateStickerSettingsInteractively, emissions: 1)
         for (key, entry) in other { XCTAssertEqual(try read(key), try XCTUnwrap(entry)) }
     }
 
