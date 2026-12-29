@@ -348,7 +348,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                                       emoji: LockdownContentPolicy.restricts(message) ? .dropped : .embedded(message.associatedMedia),
                                                       blocks: hasQuote ? ChatCompactTextEntry.blocks(message, entry: entry, interaction: interaction, presentation: presentation,
                                                                                                      incoming: isIncoming, bubbled: bubbled, syntax: true) : nil,
-                                                      mediaDuration: hasBlocks ? ChatMessageTimecode.mediaDuration(for: message) : nil)
+                                                      mediaDuration: hasBlocks ? ChatMessageTimecode.mediaDuration(for: EngineMessage(message)) : nil)
                 .flatMap({ spans in
                     guard message.id.peerId.namespace == Namespaces.Peer.SecretChat else { return spans }
                     let detected = linkValues(in: spans.string, type: [.Url, .Mention], context: context, openInfo: interaction.openInfo)

@@ -1206,8 +1206,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         nextTransaction.swap(nil)?()
 
-        if #available(macOS 10.15, *) {
-            chatInteraction.walletTransferAnimation?.updateOpenReadStates(processedView.originalView?.fixedReadStates)
+        if #available(macOS 10.15, *), case let .peer(states)? = processedView.originalView?.fixedReadStates {
+            chatInteraction.walletTransferAnimation?.updateOpenReadStates { states[$0.id.peerId]?.isIncomingMessageIndexRead($0) ?? true }
         }
         let reactionLandings = ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
         if let openingPosition {

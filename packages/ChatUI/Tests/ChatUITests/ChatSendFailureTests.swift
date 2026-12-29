@@ -68,9 +68,9 @@ final class ChatSendFailureTests: ChatEnglishUITestCase {
         let replyToVideo = msg(id: 3, media: [], replyTo: videoMsg)
         let plain = msg(id: 4, media: [])
 
-        XCTAssertEqual(ChatMessageTimecode.mediaDuration(for: videoMsg), 125)
-        XCTAssertNil(ChatMessageTimecode.mediaDuration(for: gifMsg))
-        XCTAssertEqual(ChatMessageTimecode.mediaDuration(for: replyToVideo), 125)
-        XCTAssertNil(ChatMessageTimecode.mediaDuration(for: plain))
+        XCTAssertEqual(ChatMessageTimecode.mediaDuration(for: EngineMessage(videoMsg)), 125)
+        XCTAssertNil(ChatMessageTimecode.mediaDuration(for: EngineMessage(gifMsg)))
+        XCTAssertEqual(ChatMessageTimecode.mediaDuration(for: EngineMessage(replyToVideo)), 125)
+        XCTAssertNil(ChatMessageTimecode.mediaDuration(for: EngineMessage(plain)))
     }
 }

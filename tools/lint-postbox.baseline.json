@@ -23,7 +23,7 @@
  "packages/ChatInputPanel:tests": 2,
  "packages/ChatListUI": 28,
  "packages/ChatListUI:tests": 11,
- "packages/ChatMessageContent": 21,
+ "packages/ChatMessageContent": 16,
  "packages/ChatMessageContent:tests": 2,
  "packages/ChatModeTypes": 46,
  "packages/ChatModeTypes:tests": 22,

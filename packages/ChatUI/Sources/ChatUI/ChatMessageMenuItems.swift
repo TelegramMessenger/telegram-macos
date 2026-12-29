@@ -373,7 +373,7 @@ func buildChatMenuItems(
     let isService = data.message.extendedMedia is TelegramMediaAction || mode.isSavedMode || mode == .preview || chatInteraction.isLogInteraction || storyMention
     let isEphemeralNamespace = Namespaces.Message.allEphemeral.contains(data.message.id.namespace)
     let canReplyToEphemeral = ChatMessageEligibility.allowsPrivateReply(data.message, accountPeerId: context.peerId)
-    let copyLinkKind = chatMessageCopyLinkKind(messageId: messageId, peer: peer, getPeer: { message.peers[$0] }, isService: isService)
+    let copyLinkKind = chatMessageCopyLinkKind(messageId: messageId, peer: peer.map(EnginePeer.init), getPeer: { message.peers[$0].map(EnginePeer.init) }, isService: isService)
 
     var facts: [String: Value] = [
         "messageMenuLayout": .bool(LoomSkinHost.token("messageMenuLayout", screen: "chat.message.menu") == 1),

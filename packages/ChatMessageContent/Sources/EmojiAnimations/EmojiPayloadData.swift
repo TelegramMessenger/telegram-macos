@@ -1,26 +1,15 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 
 typealias EmojiFile = (String, TelegramMediaFile)
 typealias EmojiPayloadData = (String, Data?, TelegramMediaFile)
 
-private func emojiStickerReference(_ file: TelegramMediaFile) -> StickerPackReference? {
-    for attr in file.attributes {
-        if case let .Sticker(_, reference, _) = attr {
-            return reference
-        }
-    }
-    return nil
-}
-
 func emojiResourceReference(_ file: TelegramMediaFile) -> MediaResourceReference {
-    if let stickerReference = emojiStickerReference(file) {
-        return FileMediaReference.stickerPack(stickerPack: stickerReference, media: file).resourceReference(file.resource)
-    } else {
-        return FileMediaReference.standalone(media: file).resourceReference(file.resource)
+    for case let .Sticker(_, reference?, _) in file.attributes {
+        return FileMediaReference.stickerPack(stickerPack: reference, media: file).resourceReference(file.resource)
     }
+    return FileMediaReference.standalone(media: file).resourceReference(file.resource)
 }
 
 func cachedEmojiPayloadData(files: [EmojiFile], cache: DicePayloadCache) -> [EmojiPayloadData]? {
@@ -50,21 +39,21 @@ func sameEmojiPayloadData(_ lhs: [EmojiPayloadData], _ rhs: [EmojiPayloadData]) 
     return true
 }
 
-func emojiPayloadData(files: [EmojiFile], mediaBox: MediaBox, cache: DicePayloadCache, queue: Queue) -> Signal<[EmojiPayloadData], NoError> {
+func emojiPayloadData(files: [EmojiFile], resources: TelegramEngine.Resources, cache: DicePayloadCache, queue: Queue) -> Signal<[EmojiPayloadData], NoError> {
     if files.isEmpty {
         return .single([])
     }
     return Signal { subscriber in
         let disposable = DisposableSet()
-        let resources = files.map { _, file in
-            return mediaBox.resourceData(file.resource)
+        let resourceSignals = files.map { _, file in
+            return resources.data(resource: EngineMediaResource(file.resource))
         }
-        disposable.add((combineLatest(resources)
+        disposable.add((combineLatest(resourceSignals)
         |> deliverOn(queue)
         |> map { resources -> [EmojiPayloadData] in
             return zip(files, resources).map { value, resource in
                 let data: Data?
-                if resource.complete {
+                if resource.isComplete {
                     data = cache.value(forKey: value.1.resource.id.stringRepresentation, load: { resource.read() })
                 } else {
                     data = nil
@@ -73,7 +62,7 @@ func emojiPayloadData(files: [EmojiFile], mediaBox: MediaBox, cache: DicePayload
             }
         }).start(next: subscriber.putNext, completed: subscriber.putCompletion))
         for (_, file) in files {
-            disposable.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: emojiResourceReference(file)).start())
+            disposable.add(resources.fetch(reference: emojiResourceReference(file), userLocation: .other, userContentType: .other).start())
         }
         return disposable
     }

@@ -23,12 +23,7 @@ public struct InteractiveEmojiConfiguration : Equatable {
     
     public let emojis: [String]
     private let confettiCompitable: [String: InteractiveEmojiConfetti]
-        
-    fileprivate init(emojis: [String], confettiCompitable: [String: InteractiveEmojiConfetti]) {
-        self.emojis = emojis
-        self.confettiCompitable = confettiCompitable
-    }
-    
+
     public static func with(appConfiguration: AppConfiguration) -> InteractiveEmojiConfiguration {
         guard let data = appConfiguration.data, let emojis = appConfiguration.diceEmojis else {
             return .defaultValue
@@ -54,22 +49,14 @@ public struct EmojiesSoundConfiguration : Equatable {
     }
     
     public let sounds: [String: TelegramMediaFile]
-    
-    fileprivate init(sounds: [String: TelegramMediaFile]) {
-        self.sounds = sounds
-    }
-    
+
     public static func with(appConfiguration: AppConfiguration) -> EmojiesSoundConfiguration {
-        guard let values = soundValues(in: appConfiguration) else { return .defaultValue }
+        guard let values = appConfiguration.data?["emojies_sounds"] as? [String: Any] else { return .defaultValue }
         var sounds: [String: TelegramMediaFile] = [:]
         for (key, value) in values {
             sounds[key] = soundFile(value)
         }
         return EmojiesSoundConfiguration(sounds: sounds)
-    }
-
-    private static func soundValues(in configuration: AppConfiguration) -> [String: Any]? {
-        return configuration.data?["emojies_sounds"] as? [String: Any]
     }
 
     private static func soundFile(_ value: Any) -> TelegramMediaFile? {
@@ -100,20 +87,8 @@ public struct AnimatedEmojiIndex: ValueEquatable {
     let hash: Int32?
     let version: Int
 
-    init(keys: Set<String>, hash: Int32?, version: Int) {
-        self.keys = keys
-        self.hash = hash
-        self.version = version
-    }
-
-    public var isEmpty: Bool {
-        return keys.isEmpty
-    }
-
-    public func isValueEqual(to rhs: AnimatedEmojiIndex) -> Bool {
-        let lhs = self
-        return lhs.version == rhs.version
-    }
+    public var isEmpty: Bool { keys.isEmpty }
+    public func isValueEqual(to rhs: AnimatedEmojiIndex) -> Bool { version == rhs.version }
 }
 
 private let animatedEmojiIndexVersion = Atomic<Int>(value: 0)
@@ -289,8 +264,6 @@ final class AnimatedEmojiStore {
         lock.unlock()
         if changed {
             items.removeAll()
-        }
-        if changed {
             self.generation.set(generation)
         }
         return index
@@ -521,19 +494,11 @@ open class DiceCache {
             }),
             center.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil, using: { [weak self] _ in
                 _ = diceCacheApplicationIsActive.swap(true)
-                self?.prewarm()
+                if let self, self.releasedWhileIdle.swap(false), !self.holder.isClosed, !self.holder.isLoaded {
+                    self.holder.touch()
+                }
             })
         ]
-    }
-
-    private func prewarm() {
-        if releasedWhileIdle.swap(false), !holder.isClosed, !holder.isLoaded {
-            holder.touch()
-        }
-    }
-
-    private var isCleanedUp: Bool {
-        return holder.isClosed
     }
 
     private func retained<T>(whenClosed: Signal<T, NoError>, _ body: @escaping (DiceCacheState) -> Signal<T, NoError>) -> Signal<T, NoError> {
@@ -549,24 +514,19 @@ open class DiceCache {
         }
     }
 
-    private static func emojiAppConfiguration(postbox: Postbox) -> Signal<AppConfiguration, NoError> {
-        return postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]) |> map { view in
-            view.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? .defaultValue
-        }
-    }
-
     private static func load(postbox: Postbox, engine: TelegramEngine, actualize: Bool) -> DiceCacheState {
         let state = DiceCacheState()
+        let appConfig = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
 
-        let availablePacks = emojiAppConfiguration(postbox: postbox)
+        let availablePacks = appConfig
         |> map { InteractiveEmojiConfiguration.with(appConfiguration: $0) }
         |> distinctUntilChanged
 
-        let emojiesSound = emojiAppConfiguration(postbox: postbox)
+        let emojiesSound = appConfig
         |> map { EmojiesSoundConfiguration.with(appConfiguration: $0) }
         |> distinctUntilChanged
         |> mapToSignal { value -> Signal<Never, NoError> in
-            let list = value.sounds.map { fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: $0.value.resource )) }
+            let list = value.sounds.map { engine.resources.fetch(reference: MediaResourceReference.standalone(resource: $0.value.resource), userLocation: .other, userContentType: .other) }
             let signals = combineLatest(list)
 
             return signals |> ignoreValues |> `catch` { _ -> Signal<Never, NoError> in return .complete() }
@@ -586,7 +546,7 @@ open class DiceCache {
                 return .complete()
             }
             let signals = files.map { file -> Signal<FetchResourceSourceType, FetchResourceError> in
-                return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: .other, userContentType: .other, reference: emojiResourceReference(file))
+                return engine.resources.fetch(reference: emojiResourceReference(file), userLocation: .other, userContentType: .other)
             }
             return combineLatest(signals) |> ignoreValues |> `catch` { _ -> Signal<Never, NoError> in return .complete() }
         }
@@ -689,7 +649,7 @@ open class DiceCache {
     }
 
     private func payloadData(effects: Bool, emoji: String, synchronous: Bool) -> Signal<[EmojiPayloadData], NoError> {
-        let mediaBox = postbox.mediaBox
+        let resources = engine.resources
         let key = emoji.withoutColorizer
         return retained(whenClosed: .complete()) { [weak self] state in
             guard let strongSelf = self else {
@@ -697,17 +657,17 @@ open class DiceCache {
             }
             let cache = state.payloadCache
             let live = combineLatest(strongSelf.liveEmojiFiles(state: state, effects: effects, key: key), state.isOpen.get()) |> deliverOnResourceQueue |> mapToSignal { [weak self] files, isOpen -> Signal<[EmojiPayloadData], NoError> in
-                guard isOpen, let self = self, !self.isCleanedUp else {
+                guard isOpen, let self = self, !self.holder.isClosed else {
                     return .complete()
                 }
-                return emojiPayloadData(files: files, mediaBox: mediaBox, cache: cache, queue: resourcesQueue)
+                return emojiPayloadData(files: files, resources: resources, cache: cache, queue: resourcesQueue)
             } |> runOn(resourcesQueue)
             if !synchronous {
                 return live
             }
             return Signal { subscriber in
                 var pending: [EmojiPayloadData]?
-                if let self = self, !self.isCleanedUp {
+                if let self = self, !self.holder.isClosed {
                     let files = state.emojiFiles.value(forKey: (effects ? "e:" : "d:") + key)
                     pending = cachedEmojiPayloadData(files: files ?? [], cache: cache)
                 }
