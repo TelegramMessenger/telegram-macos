@@ -245,3 +245,40 @@ test "percentages take the decimal mark of the region" {
     expect(percentOverviewTile("", ["value": 69, "total": 200], 0).value == replace("34.50%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(overviewTile(["title": "", "value": ["current": 950, "previous": 1000, "value": "950", "deltaMagnitude": "50"]], 0, [:]).detail == replace("-50 (5.00%)", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
 }
+
+test "statistics load can be retried after a missed answer" {
+    scenario("loading")
+    set(peerId: "123", data: ["ready": true, "loading": true, "overview": [:], "charts": [:], "posts": []])
+    handle("appear")
+    expect(statisticsActive == true)
+    expect(statisticsDeadline != nil)
+    advance(19999)
+    expect(element("overviewTile0").exists)
+    expect(!element("retryStatistics").exists)
+    advance(1)
+    expect(statisticsActive == false)
+    expect(lastStatistics == nil)
+    handle("retryStatistics")
+    expectCall("stats.channel", args: ["0"], count: 1)
+    expectCall("stats.channel", args: ["123"], count: 2)
+    expect(statisticsActive == true)
+    set(data: ["ready": true, "loading": false, "overview": [:], "charts": [:], "posts": []])
+    handle("change", args: ["data"])
+    advance(20000)
+    expect(statisticsActive == true)
+    expect(hasStatistics(data))
+    expect(displayedStatistics(statisticsActive, data, lastStatistics).overview == [:])
+}
+
+test "statistics load keeps the last figures when refreshing gets no answer" {
+    set(data: ["ready": true, "loading": false, "overview": ["followers": ["current": 123, "previous": 123]], "charts": [:], "posts": []])
+    handle("change", args: ["data"])
+    expect(hasStatistics(data))
+    expect(lastStatistics.overview.followers.current == 123)
+    expect(displayedStatistics(statisticsActive, data, lastStatistics).overview.followers.current == 123)
+    set(data: ["ready": true, "loading": true, "overview": [:], "charts": [:], "posts": []])
+    handle("change", args: ["data"])
+    advance(20000)
+    expect(statisticsActive == false)
+    expect(displayedStatistics(statisticsActive, data, lastStatistics).overview.followers.current == 123)
+}

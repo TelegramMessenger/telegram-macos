@@ -14,8 +14,48 @@ import theme
 import ui
 
 state peerId = ""
-state data = ["ready": false, "loading": true, "overview": [:], "charts": [:], "posts": []] from stats.channel(peerId)
+state data = nil from stats.channel(statisticsActive ? peerId : "0")
 state inks = nil from theme.components([.text, .green, .red])
+
+state statisticsActive = true
+state statisticsDeadline = nil
+state lastStatistics = nil
+
+func displayedStatistics(active, value, previous) = !active ? previous : hasStatistics(value) ? value : previous ?? value
+
+func startStatisticsDeadline() {
+    if statisticsDeadline != nil || !statisticsActive || hasStatistics(data) { return }
+    statisticsDeadline = after(20) {
+        statisticsDeadline = nil
+        if !hasStatistics(data) {
+            statisticsActive = false
+            data = nil
+        }
+    }
+}
+
+on appear() { startStatisticsDeadline() }
+
+on retryStatistics() {
+    if statisticsActive { return }
+    data = nil
+    statisticsActive = true
+    startStatisticsDeadline()
+}
+
+on change(name) {
+    if name != "data" || !statisticsActive { return }
+    if hasStatistics(data) {
+        lastStatistics = data
+        statisticsDeadline.cancel()
+        statisticsDeadline = nil
+    } else {
+        if data == nil { lastStatistics = nil }
+        startStatisticsDeadline()
+    }
+}
+
+func hasStatistics(value) = value.ready == true && value.loading == false
 
 state chartDetails = [:]
 state pendingZoom = [:]
@@ -148,32 +188,47 @@ component RecentPost(post, separated) {
     }
 }
 
-FillScreen(bottom: 0) {
-    if data.ready {
+component StatisticsContent(current) {
+    if current.ready {
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
                 Spacer().frame(height: sectionGap)
                 Header(text: l10n("ChannelStats.Overview"))
-                StatisticsOverview(overview: channelOverview(data), titles: metricTitles()).id("overview")
-                for graph in channelGraphs(data.charts, data.loading) key graph.id {
-                    ChartSection(graph: graph, chart: data.charts[graph.id])
+                StatisticsOverview(overview: channelOverview(current), titles: metricTitles()).id("overview")
+                for graph in channelGraphs(current.charts, current.loading) key graph.id {
+                    ChartSection(graph: graph, chart: current.charts[graph.id])
                 }
-                if !data.loading {
+                if !current.loading {
                     SectionGap()
-                    if count(data.posts) > 0 {
+                    if count(current.posts) > 0 {
                         Header(text: l10n("ChannelStats.Recent.Header"))
                         Card(trailing: 0) {
                             List(spacing: 0) {
-                                for post, index in recentPosts(data.posts) key post.id {
-                                    RecentPost(post: post, separated: index < count(data.posts) - 1)
+                                for post, index in recentPosts(current.posts) key post.id {
+                                    RecentPost(post: post, separated: index < count(current.posts) - 1)
                                 }
-                            }.frame(height: count(data.posts) * recentPostHeight)
+                            }.frame(height: count(current.posts) * recentPostHeight)
                         }
                         Spacer().frame(height: sectionGap)
                     }
                 }
             }.frame(width: "infinity", maxWidth: 640)
         }.fillWidth().pixelCenter()
+    }
+}
+
+ZStack {
+    let current = displayedStatistics(statisticsActive, data, lastStatistics)
+    if current == nil {
+        PageLayer {
+            if statisticsActive { LoadingState() }
+            else { StatisticsLoadError().fillHeight() }
+        }.fillHeight()
+    } else {
+        FillScreen(bottom: 0) {
+            if !statisticsActive { StatisticsLoadError().frame(height: 120) }
+            StatisticsContent(current: current)
+        }
     }
 }
 
