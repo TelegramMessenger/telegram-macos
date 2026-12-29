@@ -705,6 +705,9 @@ component NavButton(side, x, hasGroup, preview) {
             .onTap {
                 stepStory(!isNext, false)
             }
+        if !hasGroup {
+            BackdropZone(zoneId: side + "Backdrop", x: x, y: navY(), w: halfSize(), h: halfHeight())
+        }
     }
 }
 

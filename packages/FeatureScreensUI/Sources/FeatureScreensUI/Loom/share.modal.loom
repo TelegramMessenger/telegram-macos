@@ -65,6 +65,7 @@ state searchFocused = false
 state searchBlur = nil
 state tokenText = ""
 state folderId = 0
+state chatLimit = 50
 state destinations = []
 state listTop = 0
 state returnTop = 0
@@ -89,7 +90,7 @@ state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
 state paneMotion = "forward"
 state shownFolder = 0
-state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(usernames.searched(query), searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
+state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(usernames.searched(query), searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection, chatLimit)
 
 func purchaseText(item) = l10n("CollectibleItemInfo.ShareUsername", item.subject, dates.mediumDateIn(item.purchaseDate, app.now(), nil, nil),
     amounts.fourPlaces(format.currency(item.cryptoAmount, item.cryptoCurrency)), amounts.fourPlaces(format.currency(item.amount, item.currency)))
@@ -147,6 +148,10 @@ func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRi
 func hasDraft() = !submitting && trim(comment) != "" && (comment != givenComment || count(commentEntities) > 0)
 func picksChanged() = alwaysEnableDone && !submitting && !inDestination() && defaultsApplied
     && (count(tokens) != count(defaultsData.selected) || any(defaultsData.selected, t => pickedIds[t.id] != true))
+
+on scrollEnd() {
+    if items.moreAfter == chatLimit { chatLimit += 50 }
+}
 
 on appear() {
     givenComment = comment

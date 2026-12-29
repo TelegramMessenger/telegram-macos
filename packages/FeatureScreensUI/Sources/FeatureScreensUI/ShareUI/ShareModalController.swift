@@ -71,7 +71,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         .partiallyAccepted: (.partiallyAccepted, .partiallyAccepted, false), .rejected: (.rejected, .rejected, false), .sourceUnavailable: (.sourceUnavailable, .sourceUnavailable, false),
         .targetUnavailable: (.targetUnavailable, .targetUnavailable, false), .acceptanceUnknown: (.acceptanceUnknown, .unknown, false), .completionUnknown: (.acceptanceUnknown, .unknown, false),
     ]
-    private static let shareResultMap: [SharePickerResult: AnalyticsShareJourney.Result] = [.accepted: .accepted, .partiallyAccepted: .partiallyAccepted, .rejected: .rejected, .unknown: .unknown]
+    private static let shareResultMap: [SharePickerResult: AnalyticsShareJourney.Spec.Result] = [.accepted: .accepted, .partiallyAccepted: .partiallyAccepted, .rejected: .rejected, .unknown: .acceptanceUnknown]
 
     init(share: ShareObject, presentation: TelegramPresentationTheme?, origin: AnalyticsContext, completion: ((Bool) -> Void)?, resultCompletion: ((SharePickerResult) -> Void)?, forwardJourney: AnalyticsForwardPickerJourney?, shareJourney: AnalyticsShareJourney?) {
         (self.share, self.presentation, self.origin, self.completion, self.resultCompletion) = (share, presentation, origin, completion, resultCompletion)
