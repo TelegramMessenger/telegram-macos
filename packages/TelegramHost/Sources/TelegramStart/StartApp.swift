@@ -278,8 +278,11 @@ final class StartApp {
     }
 
     private func leave(_ windows: ArraySlice<(HandlerWindow, LoomNavigationHost)>, then quit: @escaping () -> Void) {
-        guard let (window, pages) = windows.first else { return quit() }
-        guard pages.asksBeforeClosing(window, then: { [weak self] in self?.leave(windows.dropFirst(), then: quit) }) else { return leave(windows.dropFirst(), then: quit) }
+        let window = windows.first?.0 ?? window, next = { [weak self] in
+            guard let self, !windows.isEmpty else { return quit() }
+            leave(windows.dropFirst(), then: quit)
+        }
+        guard windows.first?.1.asksBeforeClosing(window, then: next) ?? (!shared.lock.state.isLocked && shared.asksBeforeStoppingExport(in: window, then: next)) else { return next() }
         window.deminiaturize(nil)
         window.makeKeyAndOrderFront(nil)
     }

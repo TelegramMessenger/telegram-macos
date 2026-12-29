@@ -77,7 +77,7 @@ struct FullExportSettings {
 enum TakeoutSessionResult {
     case ready(Int64)
     case delay(Int32)
-    case failed(String)
+    case failed
 }
 
 func requestTakeoutSession(context: any AccountContextProtocol, settings: FullExportSettings) -> Signal<TakeoutSessionResult, NoError> {
@@ -103,17 +103,10 @@ func requestTakeoutSession(context: any AccountContextProtocol, settings: FullEx
         fileMaxSize = min(settings.sizeLimit, 4000 * 1024 * 1024)
     }
     return initTakeoutSession(network: context.account.network, contents: contents, fileMaxSize: fileMaxSize)
-    |> map { id -> TakeoutSessionResult in
-        return .ready(id)
-    }
+    |> map(TakeoutSessionResult.ready)
     |> `catch` { error -> Signal<TakeoutSessionResult, NoError> in
-        let description = error.errorDescription ?? ""
-        let prefix = "TAKEOUT_INIT_DELAY_"
-        if description.hasPrefix(prefix) {
-            let seconds = Int32(String(description.dropFirst(prefix.count))) ?? 1
-            return .single(.delay(max(1, seconds)))
-        }
-        return .single(.failed(description))
+        let description = error.errorDescription ?? "", prefix = "TAKEOUT_INIT_DELAY_"
+        return .single(description.hasPrefix(prefix) ? .delay(max(1, Int32(description.dropFirst(prefix.count)) ?? 1)) : .failed)
     }
 }
 
@@ -140,20 +133,15 @@ private final class FullExportRun {
     private var failures = ExportFailures()
     private let files = ExportFileSaver()
 
-    private struct ContactEntry {
-        public let name: String
-        public let phone: String?
-        public let colorIndex: Int
-        public let initials: String
-        public let photoSrc: String?
-    }
-    private struct FrequentContact {
-        public let name: String
-        public let category: String
-        public let rating: Double
-        public let colorIndex: Int
-        public let initials: String
-        public let photoSrc: String?
+    private struct Contact {
+        let peer: Peer, photoSrc: String?
+        var category = "", rating = 0.0
+        var name: String { peer.displayTitle }
+        var phone: String? { (peer as? TelegramUser)?.phone }
+
+        func entry(_ subtitle: String?, info: [String] = []) -> ExportListEntry {
+            ExportListEntry(colorIndex: colorIndexFor(peer.id), initials: initialsFor(name), title: name, subtitle: subtitle, info: info, photoSrc: photoSrc)
+        }
     }
     private struct OtherMediaItem {
         public let relativePath: String?
@@ -260,14 +248,12 @@ private final class FullExportRun {
         if !isCancelled, settings.sections.contains(.contacts) {
             emitStage(.contacts, chatCount: chatCount)
             writeList(gatherContacts(), section: "contacts", title: "Contacts", about: Self.contactsAbout) { contact in
-                ExportListEntry(colorIndex: contact.colorIndex, initials: contact.initials, title: contact.name,
-                                subtitle: contact.phone.flatMap { $0.isEmpty ? nil : "+\($0)" }, photoSrc: contact.photoSrc)
+                contact.entry(contact.phone.flatMap { $0.isEmpty ? nil : "+\($0)" })
             } record: { contact in
                 ["first_name": contact.name, "last_name": "", "phone_number": contact.phone ?? ""]
             }
             writeList(gatherFrequentContacts(), section: "frequent_contacts", title: "Frequent contacts", about: Self.frequentAbout, omitEmptyPage: true) { contact in
-                ExportListEntry(colorIndex: contact.colorIndex, initials: contact.initials, title: contact.name, subtitle: contact.category,
-                                info: contact.rating > 0 ? [String(format: "rating: %.2f", contact.rating)] : [], photoSrc: contact.photoSrc)
+                contact.entry(contact.category, info: contact.rating > 0 ? [String(format: "rating: %.2f", contact.rating)] : [])
             } record: { contact in
                 ["name": contact.name, "category": contact.category, "rating": contact.rating]
             }
@@ -491,11 +477,8 @@ private final class FullExportRun {
             return []
         }
         var images: [TelegramMediaImage] = (blockingFirst(context.engine.peers.requestPeerPhotos(peerId: user.id) |> `catch` { _ in .single([]) }, timeout: 60.0) ?? []).map { $0.image }
-        if images.isEmpty {
-            let representations = user.profileImageRepresentations
-            if !representations.isEmpty {
-                images = [TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])]
-            }
+        if images.isEmpty, !user.profileImageRepresentations.isEmpty {
+            images = [TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: user.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])]
         }
         var result: [String] = []
         for (index, image) in images.enumerated() {
@@ -512,31 +495,20 @@ private final class FullExportRun {
         return result
     }
 
-    private func gatherContacts() -> [ContactEntry] {
+    private func gatherContacts() -> [Contact] {
         let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false))
-        guard let list = blockingFirst(signal, timeout: 60.0) else {
-            return []
-        }
-        var result: [ContactEntry] = []
-        for peer in list.peers {
-            if isCancelled {
-                break
-            }
-            let underlying = peer._asPeer()
-            let name = underlying.displayTitle
-            let photoSrc = copyCachedAvatar(underlying, fileName: "contact_\(UInt64(bitPattern: underlying.id.toInt64())).jpg")
-            result.append(ContactEntry(name: name, phone: (underlying as? TelegramUser)?.phone, colorIndex: colorIndexFor(underlying.id), initials: initialsFor(name), photoSrc: photoSrc))
-        }
-        result.sort { $0.name.lowercased() < $1.name.lowercased() }
-        return result
+        let peers = blockingFirst(signal, timeout: 60.0)?.peers.map { $0._asPeer() } ?? []
+        var contacts: [Contact] = []
+        for peer in peers where !isCancelled { contacts.append(Contact(peer: peer, photoSrc: copyCachedAvatar(peer, prefix: "contact"))) }
+        return contacts.sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
-    private func copyCachedAvatar(_ peer: Peer, fileName: String) -> String? {
+    private func copyCachedAvatar(_ peer: Peer, prefix: String) -> String? {
         guard let representation = largestImageRepresentation(peer.profileImageRepresentations),
               let data = blockingFirst(context.account.postbox.mediaBox.resourceData(representation.resource) |> take(1), timeout: 3.0), data.complete else {
             return nil
         }
-        return files.save(data, as: fileName, in: "avatars", of: baseURL)
+        return files.save(data, as: "\(prefix)_\(UInt64(bitPattern: peer.id.toInt64())).jpg", in: "avatars", of: baseURL)
     }
 
     // MARK: - Chat enumeration
@@ -678,7 +650,7 @@ private final class FullExportRun {
             .flatMap { files.save($0, as: ChatExportName(baseName, prefix: "\(index)_"), in: subdir, of: baseURL) }.map { "\(subdir)/\($0.lastPathComponent)" }
     }
 
-    private func gatherFrequentContacts() -> [FrequentContact] {
+    private func gatherFrequentContacts() -> [Contact] {
         let botsSignal = context.account.postbox.transaction { transaction -> [(Peer, String, Double)] in
             transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentInlineBots).compactMap { entry in
                 let peerId = RecentPeerItemId(entry.id).peerId
@@ -690,15 +662,9 @@ private final class FullExportRun {
         }
         var raw = blockingFirst(botsSignal, timeout: 30.0) ?? []
         if let recent = blockingFirst(context.engine.peers.recentPeers() |> take(1), timeout: 30.0), case let .peers(peers) = recent {
-            for peer in peers {
-                raw.append((peer, "people", 0))
-            }
+            raw += peers.map { ($0, "people", 0) }
         }
-        return raw.map { peer, category, rating in
-            let name = peer.displayTitle
-            let photoSrc = copyCachedAvatar(peer, fileName: "frequent_\(UInt64(bitPattern: peer.id.toInt64())).jpg")
-            return FrequentContact(name: name, category: category, rating: rating, colorIndex: colorIndexFor(peer.id), initials: initialsFor(name), photoSrc: photoSrc)
-        }
+        return raw.map { Contact(peer: $0, photoSrc: copyCachedAvatar($0, prefix: "frequent"), category: $1, rating: $2) }
     }
 
     // MARK: - Helpers

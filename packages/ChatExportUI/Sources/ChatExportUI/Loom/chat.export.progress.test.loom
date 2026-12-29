@@ -1,8 +1,8 @@
-test "cancel a running export" {
+test "a running export asks before it stops" {
     set(data: ["phase": "progress", "failed": []])
     handle("primary")
-    expectCall("ui.publish", args: ["cancel"], count: 1)
-    expectCall("ui.done", count: 1)
+    expectCall("ui.publish", args: ["stop"], count: 1)
+    expectCall("ui.done", count: 0)
 }
 
 test "copying the password publishes and shows a toast" {
