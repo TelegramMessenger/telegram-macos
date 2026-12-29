@@ -1157,6 +1157,7 @@ dependencies = [
  "telegram-update-feed",
  "telegram-video-thumbnail",
  "telegram-video-trim",
+ "telegram-voice-pcm",
  "telegram-wav-pcm",
  "telegram-webp-writer",
  "telegram-widget-render-wire",
