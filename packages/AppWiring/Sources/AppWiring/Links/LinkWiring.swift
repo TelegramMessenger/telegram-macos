@@ -161,16 +161,11 @@ private func installLinkActions() {
         }, applyProxy: { applyExternalProxy($0, accountManager: context.sharedContext.accountManager) }, confirm: confirm)
         if case let .external(externalUrl, _) = result, let webpageId, LockdownMode.effectiveRule(for: .links) == .allow {
             let anchor = externalUrl.range(of: "#").map { String(externalUrl[$0.upperBound...]) }
-            setDisposable((webpagePreviewWithProgress(account: context.account, urls: [externalUrl], webpageId: webpageId) |> deliverOnMainQueue).start(next: { result in
-                switch result {
-                case let .result(webpage):
-                    if let webpage {
-                        progress(1.0)
-                        BrowserStateContext.get(context).open(tab: .instantView(url: externalUrl, webPage: webpage.webpage, anchor: anchor))
-                    }
-                case let .progress(value):
-                    progress(CGFloat(0.07 + value * (1.0 - 0.07)))
-                }
+            setDisposable((webpagePreviewWithProgress(account: context.account, urls: [externalUrl], webpageId: webpageId) |> deliverOnMainQueue).start(next: { [weak window] answer in
+                if case let .progress(value) = answer { return progress(CGFloat(0.07 + value * (1.0 - 0.07))) }
+                progress(1.0)
+                guard case let .result(webpage?) = answer else { return execute(inapp: result, window: window) }
+                BrowserStateContext.get(context).open(tab: .instantView(url: externalUrl, webPage: webpage.webpage, anchor: anchor))
             }))
         } else {
             progress(1.0)
