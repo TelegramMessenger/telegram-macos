@@ -42,7 +42,6 @@ public final class LoomStoreObservation {
 }
 
 public struct LoomStoreReview: Equatable {
-    private static let maximumConfirmDelaySeconds = 10
     public let title: String?
     public let action: String?
     public let preview: String?
@@ -59,17 +58,11 @@ public struct LoomStoreReview: Equatable {
         guard case let .record(fields) = value else { return nil }
 
         func text(_ key: String, limit: Int) -> String? {
-            guard case let .string(value)? = fields[key], !value.isEmpty, value.utf8.count <= limit else { return nil }
+            guard let value = fields[key]?.asString, !value.isEmpty, value.utf8.count <= limit else { return nil }
             return value
         }
-
-        let title = text("title", limit: 120)
-        let action = text("action", limit: 80)
-        let preview = text("preview", limit: 4_000)
-        let confirmDelaySeconds = fields["confirmDelaySeconds"].flatMap { value -> Int? in
-            guard case let .int(seconds) = value, (1...Self.maximumConfirmDelaySeconds).contains(seconds) else { return nil }
-            return seconds
-        }
+        let title = text("title", limit: 120), action = text("action", limit: 80), preview = text("preview", limit: 4_000)
+        let confirmDelaySeconds = fields["confirmDelaySeconds"].flatMap { value in if case let .int(seconds) = value, (1...10).contains(seconds) { return seconds }; return nil }
         guard title != nil || action != nil || preview != nil || confirmDelaySeconds != nil else { return nil }
         self.init(title: title, action: action, preview: preview, confirmDelaySeconds: confirmDelaySeconds)
     }

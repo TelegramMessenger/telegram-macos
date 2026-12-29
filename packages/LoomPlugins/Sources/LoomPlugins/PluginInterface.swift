@@ -3,6 +3,7 @@ import PlatformServices
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
+import LoomStore
 import LoomTelegramAPI
 import LoomUI
 
@@ -134,8 +135,7 @@ public final class LoomPluginInterface {
                 title: review?.title ?? self.localize("Plugins.ReviewChanges"),
                 primary: review?.action ?? self.localize("Plugins.ApplyChanges"),
                 fields: fields,
-                preview: review?.preview,
-                confirmDelaySeconds: review?.confirmDelaySeconds,
+                review: review,
                 done: completion
             )
         }
@@ -1238,11 +1238,8 @@ public final class LoomPluginInterface {
     }
 
     private func presentMutationConfirmation(plugin: String, title: String, primary: String, fields: [TelegramWritePreviewField],
-                                             preview: String? = nil, confirmDelaySeconds: Int? = nil,
-                                             done: @escaping (Bool) -> Void) {
-        var state: [String: Value] = ["primary": .string(primary)]
-        if let preview { state["preview"] = .string(preview) }
-        if let confirmDelaySeconds { state["confirmDelaySeconds"] = .int(confirmDelaySeconds) }
+                                             review: LoomStoreReview? = nil, done: @escaping (Bool) -> Void) {
+        let state = ["primary": Value.string(primary), "preview": review?.preview.flatMap(Value.string), "confirmDelaySeconds": review?.confirmDelaySeconds.map(Value.int)].compactMapValues { $0 }
         presentWriteSheet(plugin: plugin, title: title, fields: fields, height: 420, state: state, done: done)
     }
 
