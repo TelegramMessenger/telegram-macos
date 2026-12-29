@@ -31,7 +31,7 @@ func popularPeerMenu(for type: PopularItemType, context: any AccountContextProto
         let remove = SearchPeerMenuRemoval(kind: "popular", perform: {
             _ = context.engine.peers.removeRecentPeer(peerId: peer.id).start()
         })
-        return searchPeerMenu(peer: peer._asPeer(), context: context, remove: remove)
+        return searchPeerMenu(peer: peer, context: context, remove: remove)
     case let .savedMessages(peer):
         return searchPeerReadFacts(context: context, peerId: peer.id) |> map { facts -> ChatListRowMenu? in
             var record = facts
