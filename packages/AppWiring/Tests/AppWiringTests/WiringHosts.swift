@@ -188,6 +188,11 @@ class WiringTestCase: XCTestCase {
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 
+    func refuse(_ server: PendingPageServer, _ reason: String, code: Int32 = 400, after step: String, file: StaticString = #filePath, line: UInt = #line, when ready: (Int) -> Bool = { $0 == 1 }) {
+        waitUntil(step, file: file, line: line) { ready(server.requestCount) }
+        server.refuse(reason, code: code)
+    }
+
     func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2)) }
 
     func picture(width: Int = 2, height: Int = 1) throws -> LoomPixelImage {
