@@ -97,8 +97,10 @@ test "without the saved microphone the level belongs to the system's one" {
     set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "lid"], "defaultInput": "card"])
     expect(microphone().id == "card")
     expect(inputValue(microphone()) == "Built-in")
+    expect(where(deviceMenu("input"), "checked", true) == [deviceMenu("input")[0]])
     set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "gone"], "defaultInput": "card"])
     expect(microphone().id == "card")
+    expect(where(deviceMenu("input"), "checked", true) == [deviceMenu("input")[0]])
     set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "unplugged"], "defaultInput": "card"])
     expect(microphone().id == "card")
 }
