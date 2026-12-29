@@ -71,6 +71,7 @@ mod draft_blocks;
 mod mini_app;
 
 mod message_search;
+mod message_timecodes;
 
 mod text_runs;
 mod link_overlay;
