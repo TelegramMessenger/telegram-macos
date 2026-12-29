@@ -295,6 +295,7 @@ test "An auction counts down, finishes and formats its stock" {
     expect(auctionTime(["start": 60, "end": 3725], 0) == "starts in 01:00")
     expect(auctionTime(["start": 60, "end": 3725], 60) == "1:01:05")
     expect(auctionTime(["start": nil, "end": 3725], 3725) == "finished")
+    expect(auctionStock(["sold": false, "left": 1234]) == formatNumber(1234) + " left")
     expect(auctionStock(["sold": false, "left": 120]) == "120 left" && auctionStock(["sold": true, "left": 120]) == "sold out")
     expect(auctionSecond(["now": 50, "skew": 5], 0) == 50 && auctionSecond(["now": 50, "skew": 5], 100.5) == 105)
 }
