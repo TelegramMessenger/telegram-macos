@@ -1,4 +1,4 @@
-use telegram_lottie_chroma::{byte_table, wide_table};
+use telegram_lottie_chroma::{byte_table, wide_runs, wide_table};
 
 #[test]
 fn original_tables_and_padding_rounding() {
@@ -43,6 +43,12 @@ fn exact_rounding_breakpoints() {
 }
 
 fn compare(saturation: f64) {
+    let counts = wide_runs(saturation);
+    assert_eq!(counts.iter().sum::<u32>(), 65536);
+    let restored: Vec<_> = counts.into_iter().enumerate()
+        .flat_map(|(i, count)| std::iter::repeat_n((i * 64) as u16, count as usize))
+        .collect();
+    assert_eq!(restored, wide_table(saturation));
     for (sample, value) in byte_table(saturation).into_iter().enumerate() {
         let expected = (128.0 + (sample as f64 - 128.0) * saturation).round().min(255.0).max(0.0) as u8;
         assert_eq!(value, expected, "scale {saturation:?}, byte {sample}");
