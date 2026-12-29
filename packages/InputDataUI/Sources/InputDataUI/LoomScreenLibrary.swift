@@ -86,11 +86,14 @@ enum LoomScreenIndex {
     }
 
     static func load(in root: URL) -> [String: (bundle: URL, header: LoomScreenHeader)] {
-        var out: [String: (bundle: URL, header: LoomScreenHeader)] = [:]
-        for bundle in LoomScreenCatalog.bundles(in: root) {
-            let manifest = ["Contents/Resources/Loom/", "Loom/"].lazy.compactMap { try? Data(contentsOf: bundle.appendingPathComponent($0 + LoomScreenHeader.manifestName)) }.first
-            for header in manifest.flatMap({ try? LoomScreenHeader.headers(manifest: $0) }) ?? [] { out[header.id] = (bundle, header) }
+        let bundles = LoomScreenCatalog.bundles(in: root), lock = NSLock()
+        var parsed = [[LoomScreenHeader]](repeating: [], count: bundles.count), out: [String: (bundle: URL, header: LoomScreenHeader)] = [:]
+        DispatchQueue.concurrentPerform(iterations: bundles.count) { index in
+            let manifest = ["/Loom/", "/Contents/Resources/Loom/"].lazy.compactMap { FileManager.default.contents(atPath: bundles[index].path + $0 + LoomScreenHeader.manifestName) }.first
+            guard let headers = manifest.flatMap({ try? LoomScreenHeader.headers(manifest: $0) }) else { return }
+            lock.withLock { parsed[index] = headers }
         }
+        for (bundle, headers) in zip(bundles, parsed) { for header in headers { out[header.id] = (bundle, header) } }
         return out
     }
 }
