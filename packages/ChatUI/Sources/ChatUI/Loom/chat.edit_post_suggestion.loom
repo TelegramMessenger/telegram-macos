@@ -108,8 +108,12 @@ on select(id, index) {
     }
 }
 
+func latinPoint(raw) = replace(replace(replace(trim(raw), "٫", "."), "．", "."), "，", ",")
+func ungroupedTon(raw) = regexMatches(raw, "^[0-9]{1,3}(,[0-9]{3})+[.][0-9]+$") == true ? replace(raw, ",", "")
+    : regexMatches(raw, "^[0-9]{1,3}([.][0-9]{3})+,[0-9]+$") == true ? replace(raw, ".", "") : raw
+
 on input(raw) {
-    let typed = isTon() ? amounts.typedGrams(raw, 2) : amounts.typedStars(raw)
+    let typed = isTon() ? amounts.typedGrams(ungroupedTon(latinPoint(raw)), 2) : amounts.typedStars(raw)
     if isTon() || raw == typed || typed != "" {
         let entered = isTon() ? amounts.typedNanotons(typed) : amounts.wholeStars(typed) ?? 0
         let value = min(entered ?? maximum(), maximum())
