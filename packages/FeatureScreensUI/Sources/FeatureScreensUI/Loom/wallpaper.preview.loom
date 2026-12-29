@@ -232,6 +232,7 @@ on setIntensity(value) {
 }
 
 on apply() {
+    if mode == "color" && count(data.argb) > 0 && parseHex(hexText) == nil { ui.shake("colors.hex"); return }
     if forBoth && !data.premium {
         navigate.premium("settings", true)
     } else {
