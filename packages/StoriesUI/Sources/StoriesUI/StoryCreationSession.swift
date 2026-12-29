@@ -8,7 +8,6 @@ import InputView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaResources
@@ -745,12 +744,12 @@ private final class StoryCreationSession {
     private let soundtrackWaveform = MetaDisposable()
     private let collageThumbnails = MetaDisposable()
     private var editor: (String, () -> Void)?
-    private var candidates: [PeerId: Peer] = [:]
+    private var candidates: [EnginePeer.Id: EnginePeer] = [:]
     private let renderQueue = Queue(name: "StoryCreationImport")
 
     private var captionSuggestions: InputContextHelper?
     private var captionMention: StoryCaptionMention?
-    private var captionMentionPeers = Set<PeerId>()
+    private var captionMentionPeers = Set<EnginePeer.Id>()
 
     private var soundtrack: StoryCreationAudioTrack?
     private var soundtrackSnapshot: StoryCreationAudioTrack?
@@ -948,7 +947,7 @@ private final class StoryCreationSession {
         if let context {
             captionView.context = context
             let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-            interaction.movePeerToInput = { [weak self] in self?.insertCaptionMention($0) }
+            interaction.movePeerToInput = { [weak self] in self?.insertCaptionMention(EnginePeer($0)) }
             captionSuggestions = InputContextHelper(chatInteraction: interaction)
             captionSuggestions?.getHeight = { [weak self] in
                 guard let self else { return 0 }
@@ -1077,7 +1076,7 @@ private final class StoryCreationSession {
     func register() -> String {
         guard let context else { return "" }
         editor = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyEditor(state: { [weak self] update in self?.subscribe(update) ?? {} }, peers: { [weak self] peers in
-            self?.candidates = Dictionary(peers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            self?.candidates = Dictionary(peers.map { ($0.id, EnginePeer($0)) }, uniquingKeysWith: { first, _ in first })
         })
         return editor?.0 ?? ""
     }
@@ -1294,9 +1293,9 @@ private final class StoryCreationSession {
     func showCaptionMentions(_ args: [Value]) {
         guard let hostView, canSuggestCaptionMentions, args.count == 2, let query = args[0].asString,
               captionMention?.query == query, let ids = args[1].asList else { return }
-        let peers = ids.compactMap { Int64($0.text).flatMap { candidates[PeerId($0)] } }
+        let peers = ids.compactMap { Int64($0.text).flatMap { candidates[EnginePeer.Id($0)] } }
         captionMentionPeers = Set(peers.map(\.id))
-        captionSuggestions?.context(with: peers.isEmpty ? nil : .mentions(peers), for: hostView, relativeView: captionView.scrollView, animated: false)
+        captionSuggestions?.context(with: peers.isEmpty ? nil : .mentions(peers.map { $0._asPeer() }), for: hostView, relativeView: captionView.scrollView, animated: false)
     }
 
     func dismissCaptionMentions() {
@@ -1309,7 +1308,7 @@ private final class StoryCreationSession {
         if let hostView { captionSuggestions?.context(with: nil, for: hostView, relativeView: captionView.scrollView, animated: false) }
     }
 
-    private func insertCaptionMention(_ peer: Peer) {
+    private func insertCaptionMention(_ peer: EnginePeer) {
         let state = captionView.inputTextState
         guard canSuggestCaptionMentions, captionMentionPeers.contains(peer.id), let username = peer.addressName,
               let mention = captionMention, mention == StoryCaptionMention(text: state.string, selection: state.selectionRange) else { return }

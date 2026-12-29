@@ -17,11 +17,11 @@ public final class SingleStoryContentContextImpl: StoryContentContext {
     private var requestedStoryKeys = Set<StoryKey>()
     private var requestStoryDisposables = DisposableSet()
     
-    private var currentForwardInfoStories: [StoryId: Promise<EngineStoryItem?>] = [:]
+    private var currentForwardInfoStories: [EngineStoryId: Promise<EngineStoryItem?>] = [:]
     
     public init(
         source: StoryContentSource,
-        storyId: StoryId,
+        storyId: EngineStoryId,
         readGlobally: Bool
     ) {
         self.source = source
@@ -74,7 +74,7 @@ public final class SingleStoryContentContextImpl: StoryContentContext {
 
     public func navigate(navigation: StoryContentContextNavigation) {}
 
-    public func markAsSeen(id: StoryId) {
+    public func markAsSeen(id: EngineStoryId) {
         if readGlobally {
             _ = source.engine.messages.markStoryAsSeen(peerId: id.peerId, id: id.id, asPinned: false).startStandalone()
         }

@@ -11,12 +11,13 @@ package enum StoryPreviewMedia {
     case photo(ImageMediaReference, PixelDimensions?)
     case video(FileMediaReference, PixelDimensions?)
 
-    package init?(peer: PeerReference, storyId: Int32, media: Media) {
-        if let image = media as? TelegramMediaImage {
+    package init?(peer: PeerReference, storyId: Int32, media: EngineMedia) {
+        switch media {
+        case let .image(image):
             self = .photo(.story(peer: peer, id: storyId, media: image), image.representations.first?.dimensions)
-        } else if let file = media as? TelegramMediaFile {
+        case let .file(file):
             self = .video(.story(peer: peer, id: storyId, media: file), file.dimensions)
-        } else {
+        default:
             return nil
         }
     }
@@ -51,8 +52,8 @@ public struct StoryContentSource {
 }
 
 func syncForwardInfoStories(
-    _ stories: [StoryId: EngineStoryItem?],
-    into promises: inout [StoryId: Promise<EngineStoryItem?>],
+    _ stories: [EngineStoryId: EngineStoryItem?],
+    into promises: inout [EngineStoryId: Promise<EngineStoryItem?>],
     engine: TelegramEngine
 ) {
     for (storyId, story) in stories {
@@ -257,9 +258,9 @@ public final class StoryContentContextState {
         public let previousItemId: Int32?
         public let nextItemId: Int32?
         let allItems: [StoryContentItem]
-        public let forwardInfoStories: [StoryId: Promise<EngineStoryItem?>]
+        public let forwardInfoStories: [EngineStoryId: Promise<EngineStoryItem?>]
 
-        init(peer: EnginePeer, additionalPeerData: AdditionalPeerData, item: StoryContentItem, totalCount: Int, previousItemId: Int32?, nextItemId: Int32?, allItems: [StoryContentItem], forwardInfoStories: [StoryId: Promise<EngineStoryItem?>]) {
+        init(peer: EnginePeer, additionalPeerData: AdditionalPeerData, item: StoryContentItem, totalCount: Int, previousItemId: Int32?, nextItemId: Int32?, allItems: [StoryContentItem], forwardInfoStories: [EngineStoryId: Promise<EngineStoryItem?>]) {
             self.peer = peer
             self.additionalPeerData = additionalPeerData
             self.item = item
@@ -271,7 +272,7 @@ public final class StoryContentContextState {
         }
 
         public var mediaPeer: EnginePeer { item.itemPeer ?? peer }
-        public var mediaId: StoryId { StoryId(peerId: mediaPeer.id, id: item.storyItem.id) }
+        public var mediaId: EngineStoryId { EngineStoryId(peerId: mediaPeer.id, id: item.storyItem.id) }
 
         public func isValueEqual(to rhs: FocusedSlice) -> Bool {
             peer == rhs.peer && additionalPeerData == rhs.additionalPeerData && item == rhs.item
@@ -312,7 +313,7 @@ public protocol StoryContentContext: AnyObject {
     var state: Signal<StoryContentContextState, NoError> { get }
     
     func navigate(navigation: StoryContentContextNavigation)
-    func markAsSeen(id: StoryId)
+    func markAsSeen(id: EngineStoryId)
 }
 
 public extension StoryContentContext {
@@ -348,8 +349,8 @@ public final class StorySubscriptionOrder {
 }
 
 struct StoryDependencies {
-    var peers: [PeerId: Peer] = [:]
-    var cachedStories: [StoryId: EngineStoryItem?] = [:]
+    var peers: [EnginePeer.Id: Peer] = [:]
+    var cachedStories: [EngineStoryId: EngineStoryItem?] = [:]
 
     @inline(__always)
     mutating func add(_ item: Stories.Item, transaction: Transaction) {
@@ -360,7 +361,7 @@ struct StoryDependencies {
         }
         if case let .known(peerId, id, _) = item.forwardInfo {
             if let peer = transaction.getPeer(peerId) { peers[peer.id] = peer }
-            let storyId = StoryId(peerId: peerId, id: id)
+            let storyId = EngineStoryId(peerId: peerId, id: id)
             cachedStories[storyId] = .some(getCachedStory(storyId: storyId, transaction: transaction))
         }
         if let id = item.authorId, let peer = transaction.getPeer(id) { peers[peer.id] = peer }
@@ -398,7 +399,7 @@ public final class StoryContentContextImpl: StoryContentContext {
             }
         }
         
-        private var currentForwardInfoStories: [StoryId: Promise<EngineStoryItem?>] = [:]
+        private var currentForwardInfoStories: [EngineStoryId: Promise<EngineStoryItem?>] = [:]
         
         init(source: StoryContentSource, peerId: EnginePeer.Id, focusedId initialFocusedId: Int32?, loadIds: @escaping ([StoryKey]) -> Void) {
             self.source = source
@@ -439,9 +440,9 @@ public final class StoryContentContextImpl: StoryContentContext {
 
         private struct PeerContextUpdate {
             let views: CombinedView
-            let peers: [PeerId: Peer]
+            let peers: [EnginePeer.Id: Peer]
             let pendingForwardsInfo: [Int64: EngineStoryItem.ForwardInfo]
-            let forwardInfoStories: [StoryId: EngineStoryItem?]
+            let forwardInfoStories: [EngineStoryId: EngineStoryItem?]
             let preferHighQualityStories: Bool
         }
 
@@ -831,12 +832,12 @@ public final class StoryContentContextImpl: StoryContentContext {
         }
     }
     
-    public func markAsSeen(id: StoryId) {
+    public func markAsSeen(id: EngineStoryId) {
         let _ = self.source.engine.messages.markStoryAsSeen(peerId: id.peerId, id: id.id, asPinned: false).startStandalone()
     }
 }
 
-func projectStoredStory(from item: Stories.Item, peers: [PeerId: Peer], includeChannelReference: Bool) -> EngineStoryItem? {
+func projectStoredStory(from item: Stories.Item, peers: [EnginePeer.Id: Peer], includeChannelReference: Bool) -> EngineStoryItem? {
     guard let media = item.media else { return nil }
     var forward = item.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }
     if includeChannelReference, forward == nil {
@@ -851,7 +852,7 @@ func projectStoredStory(from item: Stories.Item, peers: [PeerId: Peer], includeC
 }
 
 @inline(__always)
-private func projectStoredStory(from item: Stories.Item, media: Media, resolveForward: () -> EngineStoryItem.ForwardInfo?, peer: (PeerId) -> Peer?) -> EngineStoryItem {
+private func projectStoredStory(from item: Stories.Item, media: Media, resolveForward: () -> EngineStoryItem.ForwardInfo?, peer: (EnginePeer.Id) -> Peer?) -> EngineStoryItem {
     return EngineStoryItem(
         id: item.id,
         timestamp: item.timestamp,
@@ -892,7 +893,7 @@ private func projectStoredStory(from item: Stories.Item, media: Media, resolveFo
     )
 }
 
-private func getCachedStory(storyId: StoryId, transaction: Transaction) -> EngineStoryItem? {
+private func getCachedStory(storyId: EngineStoryId, transaction: Transaction) -> EngineStoryItem? {
     guard let entry = transaction.getStory(id: storyId)?.get(Stories.StoredItem.self),
           case let .item(item) = entry, let media = item.media else { return nil }
     return projectStoredStory(from: item, media: media, resolveForward: {
@@ -900,7 +901,7 @@ private func getCachedStory(storyId: StoryId, transaction: Transaction) -> Engin
     }, peer: transaction.getPeer)
 }
 
-public func storyVideoPreloadRange(_ file: TelegramMediaFile) -> (Range<Int64>, MediaBoxFetchPriority)? {
+public func storyVideoPreloadRange(_ file: TelegramMediaFile) -> (Range<Int64>, EngineMediaBoxFetchPriority)? {
     for attribute in file.attributes {
         if case let .Video(_, _, _, preloadSize, _, _, _) = attribute {
             guard let preloadSize else { return nil }
@@ -914,31 +915,31 @@ public func storyVideoPreloadRange(_ file: TelegramMediaFile) -> (Range<Int64>, 
     return nil
 }
 
-public func storyFetchSignal(mediaBox: MediaBox, peer: PeerReference, storyId: Int32, media: EngineMedia, resource: MediaResource, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<Never, NoError> {
-    fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peer.id), userContentType: .story, reference: .media(media: .story(peer: peer, id: storyId, media: media._asMedia()), resource: resource), range: range)
+public func storyFetchSignal(resources: TelegramEngine.Resources, peer: PeerReference, storyId: Int32, media: EngineMedia, resource: TelegramMediaResource, range: (Range<Int64>, EngineMediaBoxFetchPriority)? = nil) -> Signal<Never, NoError> {
+    resources.fetch(reference: .media(media: .story(peer: peer, id: storyId, media: media._asMedia()), resource: resource), userLocation: .peer(peer.id), userContentType: .story, range: range)
         |> ignoreValues
         |> `catch` { _ -> Signal<Never, NoError> in .complete() }
 }
 
-public func storyMediaFetch(_ info: StoryPreloadInfo, mediaBox: MediaBox) -> Signal<Never, NoError> {
+public func storyMediaFetch(_ info: StoryPreloadInfo, resources: TelegramEngine.Resources) -> Signal<Never, NoError> {
     switch info.media {
     case let .image(image):
         guard let representation = largestImageRepresentation(image.representations) else { return .complete() }
-        return storyFetchSignal(mediaBox: mediaBox, peer: info.peer, storyId: info.storyId, media: info.media, resource: representation.resource)
+        return storyFetchSignal(resources: resources, peer: info.peer, storyId: info.storyId, media: info.media, resource: representation.resource)
     case let .file(file):
-        return storyFetchSignal(mediaBox: mediaBox, peer: info.peer, storyId: info.storyId, media: info.media, resource: file.resource, range: storyVideoPreloadRange(file))
+        return storyFetchSignal(resources: resources, peer: info.peer, storyId: info.storyId, media: info.media, resource: file.resource, range: storyVideoPreloadRange(file))
     default: return .complete()
     }
 }
 
-public func storyMediaStatus(_ media: EngineMedia, mediaBox: MediaBox) -> Signal<Never, NoError> {
+public func storyMediaStatus(_ media: EngineMedia, resources: TelegramEngine.Resources) -> Signal<Never, NoError> {
     switch media {
     case let .image(image):
         guard let representation = largestImageRepresentation(image.representations) else { return .complete() }
-        return mediaBox.resourceData(representation.resource) |> filter(\.complete) |> take(1) |> ignoreValues
+        return resources.data(resource: EngineMediaResource(representation.resource)) |> filter(\.isComplete) |> take(1) |> ignoreValues
     case let .file(file):
         let fetchRange = storyVideoPreloadRange(file)
-        return mediaBox.resourceRangesStatus(file.resource) |> filter { ranges in fetchRange.map { ranges.isSuperset(of: RangeSet($0.0)) } ?? true } |> take(1) |> ignoreValues
+        return resources.resourceRangesStatus(resource: EngineMediaResource(file.resource)) |> filter { ranges in fetchRange.map { ranges.isSuperset(of: RangeSet($0.0)) } ?? true } |> take(1) |> ignoreValues
     default: return .complete()
     }
 }

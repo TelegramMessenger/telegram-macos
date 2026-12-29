@@ -2,7 +2,6 @@ import Foundation; import PlatformServices
 import Colors
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import FoundationUtils
 import LoomTelegram
 import ChatHistoryModel
@@ -70,7 +69,7 @@ final class StoryListView {
 
     var storyId: AnyHashable? { entry?.item.storyItem.id }
     var story: StoryContentItem? { entry?.item }
-    var id: PeerId? { entry?.peer.id }
+    var id: EnginePeer.Id? { entry?.peer.id }
     var textResponder: LoomFocusTarget? { inputView?.input }
     var inputTextView: InputEditingSession? { inputView?.text }
     var hasInput: Bool { textResponder != nil }
@@ -292,7 +291,7 @@ final class StoryListView {
         case "author":
             if let peerId = story?.peer?.id { arguments?.actions?.openPeerInfo(peerId, chrome?.headerAnchor(values.first)) }
         case "date":
-            if let id = values.first?.asString.flatMap(Int64.init) { arguments?.actions?.openChat(PeerId(id), nil, nil) }
+            if let id = values.first?.asString.flatMap(Int64.init) { arguments?.actions?.openChat(EnginePeer.Id(id), nil, nil) }
         case "mute": arguments?.interaction.toggleMuted()
         case "noSound": arguments?.actions?.showTooltipText(L.story.controlsVideoNoSound, "menu_speaker_muted")
         case "volume":
@@ -563,7 +562,7 @@ final class StoryListView {
 
         let mediaPeer = entry.mediaPeer
         let previous = current
-        let current = StoryLayoutView.makeView(for: entry.item.storyItem, isHighQuality: entry.additionalPeerData.preferHighQualityStories, peerId: mediaPeer.id, peer: mediaPeer._asPeer(), context: context, frame: aspectSize().bounds, arguments: arguments)
+        let current = StoryLayoutView.makeView(for: entry.item.storyItem, isHighQuality: entry.additionalPeerData.preferHighQualityStories, peerId: mediaPeer.id, peer: mediaPeer, context: context, frame: aspectSize().bounds, arguments: arguments)
         self.current = current
 
         previous?.onStateUpdate = nil
@@ -631,7 +630,7 @@ final class StoryListView {
 
     private func openChromeRepost() {
         guard let story = story?.storyItem, let arguments, case let .known(peer, id, _) = story.forwardInfo else { return }
-        let storyId = StoryId(peerId: peer.id, id: id)
+        let storyId = EngineStoryId(peerId: peer.id, id: id)
         if storyId.id != 0 {
             arguments.actions?.openStory(storyId)
         } else {

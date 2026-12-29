@@ -1,19 +1,19 @@
 import Foundation
 import LoomUI
+import TelegramCore
 import TelegramTheme
-import Postbox
 import SwiftSignalKit
 
 private let storyImageCache = LoomScopedImageCache(countLimit: 8, byteLimit: 20 * 1024 * 1024, idleTimeout: 60, closedScopeGrace: 0, volatileAfter: 30)
 
-private func storyImageCacheKey(media: Media, arguments: TransformImageArguments, scale: CGFloat, highQuality: Bool) -> Int {
+private func storyImageCacheKey(media: EngineMedia, arguments: TransformImageArguments, scale: CGFloat, highQuality: Bool) -> Int {
     var hasher = Hasher()
-    hasher.combine(PhotoCacheKeyEntry.media(media, arguments, scale, nil))
+    hasher.combine(PhotoCacheKeyEntry.media(media._asMedia(), arguments, scale, nil))
     hasher.combine(highQuality)
     return hasher.finalize()
 }
 
-func cachedStoryMedia(media: Media, arguments: TransformImageArguments, scale: CGFloat) -> Signal<TransformImageResult?, NoError> {
+func cachedStoryMedia(media: EngineMedia, arguments: TransformImageArguments, scale: CGFloat) -> Signal<TransformImageResult?, NoError> {
     if let value = storyImageCache.image(forKey: storyImageCacheKey(media: media, arguments: arguments, scale: scale, highQuality: true)) {
         return .single(TransformImageResult(value.0, true))
     }
@@ -23,7 +23,7 @@ func cachedStoryMedia(media: Media, arguments: TransformImageArguments, scale: C
     return .single(nil)
 }
 
-func cacheStoryMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat) {
+func cacheStoryMedia(_ result: TransformImageResult, media: EngineMedia, arguments: TransformImageArguments, scale: CGFloat) {
     guard let image = result.image else {
         return
     }

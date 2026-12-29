@@ -1,7 +1,7 @@
 import Colors
 import Foundation
-import Postbox
 import TelegramContext
+import TelegramCore
 import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
@@ -24,8 +24,8 @@ final class StoryStreamImages {
         source = peers
     }
 
-    func replace(peers authors: [Peer]) {
-        peers.replacePeers(authors)
+    func replace(peers authors: [EnginePeer]) {
+        peers.replacePeers(authors.map { $0._asPeer() })
     }
 
     func putSticker(_ key: String, item: InlineStickerItem, color: PlatformColor) -> String {

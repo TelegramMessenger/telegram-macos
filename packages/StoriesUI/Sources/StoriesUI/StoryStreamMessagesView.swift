@@ -4,7 +4,6 @@ import Foundation
 import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

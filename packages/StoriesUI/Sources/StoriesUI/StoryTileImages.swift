@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomUI; import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -22,15 +21,15 @@ final class StorySourceLifetime {
 }
 
 enum StoryTiles {
-    static func transitionSlot(_ view: LoomView, _ peerId: PeerId, _ storyId: Int32) -> ObjectIdentifier? {
+    static func transitionSlot(_ view: LoomView, _ peerId: EnginePeer.Id, _ storyId: Int32) -> ObjectIdentifier? {
         let id = key(peerId, storyId)
         if let source = view.interactionView(id: id), source.visibleFraction >= 0.5 { return ObjectIdentifier(source) }
         _ = view.reveal(id: id, animated: false, flash: false)
         return view.interactionView(id: id).map(ObjectIdentifier.init)
     }
 
-    static func key(_ peerId: PeerId, _ storyId: Int32) -> String {
-        LoomMediaImages.key(MessageId(peerId: peerId, namespace: 0, id: storyId))
+    static func key(_ peerId: EnginePeer.Id, _ storyId: Int32) -> String {
+        LoomMediaImages.key(EngineMessage.Id(peerId: peerId, namespace: 0, id: storyId))
     }
 
     final class TileThumbnails: LoomLayeredImageSource {
@@ -101,9 +100,9 @@ final class StoryTileImages {
         self.avatars = avatars
     }
 
-    func rows(_ list: [StoryListContextState.Item], album: PeerReference? = nil, grid: (owner: PeerId, pinned: [Int32])? = nil) -> Value {
-        var next: [String: StoryListContextState.Item] = [:], peers: [PeerId: Peer] = [:], images: [String: LoomMediaImages.Item] = [:]
-        var revisions: [StoryId: [StoryListContextState.Item]] = [:], rows: [Value] = []
+    func rows(_ list: [StoryListContextState.Item], album: PeerReference? = nil, grid: (owner: EnginePeer.Id, pinned: [Int32])? = nil) -> Value {
+        var next: [String: StoryListContextState.Item] = [:], peers: [EnginePeer.Id: EnginePeer] = [:], images: [String: LoomMediaImages.Item] = [:]
+        var revisions: [EngineStoryId: [StoryListContextState.Item]] = [:], rows: [Value] = []
         for item in list {
             let id = StoryTiles.key(item.id.peerId, item.id.id), story = item.storyItem
             let owner = item.peer.flatMap { $0.id == item.id.peerId ? PeerReference($0._asPeer()) : nil }
@@ -113,7 +112,7 @@ final class StoryTileImages {
                 revisions[item.id, default: []].append(item)
             }
             next[id] = item
-            let peer = avatars == nil ? nil : item.peer?._asPeer()
+            let peer = avatars == nil ? nil : item.peer
             if let peer { peers[peer.id] = peer }
             let media = story.media._asMedia(), file = media as? TelegramMediaFile, image = media as? TelegramMediaImage
             if items[id]?.storyItem != story || images[id] != nil {
@@ -135,7 +134,7 @@ final class StoryTileImages {
                     (row["live"], row["seenCount"]) = (live, views)
                     row["selectable"] = .bool(item.id.peerId == album.id && story.id > 0 && !story.isPending)
                 } else {
-                    (row["peerId"], row["author"]) = (.string(String(item.id.peerId.toInt64())), .string(peer?.displayTitle ?? ""))
+                    (row["peerId"], row["author"]) = (.string(String(item.id.peerId.toInt64())), .string(peer?._asPeer().displayTitle ?? ""))
                     (row["livePhoto"], row["views"]) = (live, views)
                     row["privacyBase"] = story.privacy.map { .integer($0.base.rawValue) } ?? .null
                 }
@@ -145,7 +144,7 @@ final class StoryTileImages {
         thumbnails.remove(items.keys.filter { next[$0] == nil })
         items = next
         thumbnails.update(images)
-        avatars?.update(Array(peers.values))
+        avatars?.update(peers.values.map { $0._asPeer() })
         return .list(rows)
     }
 }

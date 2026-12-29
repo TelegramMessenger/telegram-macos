@@ -3,21 +3,20 @@ import HiddenChats
 import InputDataUI
 import LoomCore; import LoomTelegramAPI; import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMediaImages
 
 final class StoryAlbumPicker: LoomAppDataHost, LoomScreenLibrary {
-    private let context: any AccountContextProtocol, peerId: PeerId, folderId: Int64, list: PeerStoryListContext, album: PeerStoryListContext
+    private let context: any AccountContextProtocol, peerId: EnginePeer.Id, folderId: Int64, list: PeerStoryListContext, album: PeerStoryListContext
     private let apply: ([EngineStoryItem], [EngineStoryItem]) -> Void
     private let tiles: StoryTileImages, images: LoomImageSource, lifetime = StorySourceLifetime()
     private weak var window: PlatformWindow?
     private var listState: StoryListContextState?, albumState: StoryListContextState?
     private var requested = Set<AnyHashable>(), submitted = false
 
-    init(context: any AccountContextProtocol, window: PlatformWindow, folderId: Int64, peerId: PeerId, listContext: PeerStoryListContext?, albumContext: PeerStoryListContext?, callback: @escaping ([EngineStoryItem], [EngineStoryItem]) -> Void) {
+    init(context: any AccountContextProtocol, window: PlatformWindow, folderId: Int64, peerId: EnginePeer.Id, listContext: PeerStoryListContext?, albumContext: PeerStoryListContext?, callback: @escaping ([EngineStoryItem], [EngineStoryItem]) -> Void) {
         let thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         (self.context, self.window, self.folderId, self.peerId, apply) = (context, window, folderId, peerId, callback)
         list = listContext ?? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: nil)

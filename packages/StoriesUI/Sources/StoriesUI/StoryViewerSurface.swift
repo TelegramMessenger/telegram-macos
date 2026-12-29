@@ -3,7 +3,6 @@ import ChatPermissions
 import StoryViewerPolicy
 import Strings
 import Colors
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import InAppSettings
@@ -33,9 +32,9 @@ import AppAnalytics
 
 enum StoryStreamBan: Equatable {
     case block
-    case channel(PeerId)
+    case channel(EnginePeer.Id)
 
-    init?(_ selection: [Value], storyPeerId: PeerId?, accountPeerId: PeerId) {
+    init?(_ selection: [Value], storyPeerId: EnginePeer.Id?, accountPeerId: EnginePeer.Id) {
         guard selection.first == .bool(true), let storyPeerId else { return nil }
         self = storyPeerId == accountPeerId ? .block : .channel(storyPeerId)
     }
@@ -43,7 +42,7 @@ enum StoryStreamBan: Equatable {
 
 func storiesBundleStickerFile(_ name: String) -> TelegramMediaFile {
     let resource = LocalBundleResource(name: name, ext: "tgs")
-    return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
+    return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: Int64(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
 }
 
 struct StoryReactionAction {
@@ -90,9 +89,9 @@ final class StoryInteraction {
             }
         }
 
-        var inputs: [PeerId: ChatTextInputState] = [:]
+        var inputs: [EnginePeer.Id: ChatTextInputState] = [:]
         var input: ChatTextInputState { findInput(entryId) }
-        func findInput(_ entryId: PeerId?) -> ChatTextInputState { entryId.flatMap { inputs[$0] } ?? ChatTextInputState() }
+        func findInput(_ entryId: EnginePeer.Id?) -> ChatTextInputState { entryId.flatMap { inputs[$0] } ?? ChatTextInputState() }
 
         var isPaused: Bool = true
         var mouseDown: Bool = false
@@ -108,9 +107,9 @@ final class StoryInteraction {
         var hasLikePanel: Bool = false
         var magnified: Bool = false
         var isMuted: Bool = false
-        var focusedStoryId: StoryId?
+        var focusedStoryId: EngineStoryId?
         var storyId: Int32? { focusedStoryId?.id }
-        var entryId: PeerId? = nil
+        var entryId: EnginePeer.Id? = nil
         var closed: Bool = false
         var lastHideMessageId: Int64? = nil
         var messageStarPrice: Int64? = nil
@@ -159,7 +158,7 @@ final class StoryInteraction {
         presentationPromise.get() |> filter { [weak self] update in self?.presentation == update.value }
     }
     private let replyActions: StoryReplyActionGate
-    private static var keptReplies: [AccountRecordId?: [PeerId: ChatTextInputState]] = [:]
+    private static var keptReplies: [AccountRecordId?: [EnginePeer.Id: ChatTextInputState]] = [:]
     private let account: AccountRecordId?
 
     init(presentation: State = .init(isMuted: FastSettings.storyIsMuted), account: AccountRecordId? = nil) {
@@ -303,7 +302,7 @@ final class StoryArguments {
 
 func selectedStoryReactions(_ reaction: MessageReaction.Reaction?) -> [MessageReaction.Reaction] { reaction.map { $0 == .stars ? [] : [$0] } ?? [] }
 
-private func openStoryChat(_ context: any AccountContextProtocol, _ peerId: PeerId, _ messageId: MessageId?, _ initial: ChatInitialAction?) {
+private func openStoryChat(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ messageId: EngineMessage.Id?, _ initial: ChatInitialAction?) {
     if let chat = chatSession(context.bindings.rootNavigation().controller), chat.chatLocation.peerId == peerId {
         if let target = ChatFocusTarget(messageId: messageId) { chat.chatInteraction.focusMessageId(nil, target, .CenterEmpty) }
     } else {
@@ -316,7 +315,7 @@ private func showStoryRepost<Context: AccountContextProtocol>(_ story: StoryCont
     LoomScreens.present("stories.privacy", context: context, native: ["post": StoryPostMedia(context: context, presentation: darkAppearance, reason: .share(story))])
 }
 
-func storyReactionsWindow(context: any AccountContextProtocol, peerId: PeerId, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [MessageReaction.Reaction]) -> Signal<PlatformWindow?, NoError> {
+func storyReactionsWindow(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [MessageReaction.Reaction]) -> Signal<PlatformWindow?, NoError> {
     storyReactionsValues(context: context, peerId: peerId, react: react, onClose: onClose, name: "reactions", selectedItems: selectedItems) |> map { value in
         guard let (panel, view) = value else { return nil }
         panel.contentHost?.attachSlot(view, below: nil)
@@ -326,11 +325,11 @@ func storyReactionsWindow(context: any AccountContextProtocol, peerId: PeerId, r
     }
 }
 
-private func storyReactions(context: any AccountContextProtocol, peerId: PeerId, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomView?, NoError> {
+private func storyReactions(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomView?, NoError> {
     storyReactionsValues(context: context, peerId: peerId, react: react, onClose: onClose, selectedItems: selectedItems) |> map { $0?.1 }
 }
 
-private func storyReactionsValues(context: any AccountContextProtocol, peerId: PeerId, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<(PlatformWindow, LoomView)?, NoError> {
+private func storyReactionsValues(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<(PlatformWindow, LoomView)?, NoError> {
     let builtin = context.reactions.stateValue
     let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
         let items = view.orderedItemListsViews
@@ -377,11 +376,11 @@ private func storyReactionsValues(context: any AccountContextProtocol, peerId: P
 
 enum StoryTooltipSource {
     case reaction(StoryReactionAction)
-    case media([Media])
+    case media([EngineMedia])
     case text
-    case pinned(Peer, Bool)
+    case pinned(EnginePeer, Bool)
     case notice(String, argument: String? = nil)
-    case privacy(Peer, closeFriends: Bool, contacts: Bool)
+    case privacy(EnginePeer, closeFriends: Bool, contacts: Bool)
     case countdown(String, Int)
     case restricted(String)
     case tooltip(String, String)
@@ -394,7 +393,7 @@ public enum StoryViewerLoomLibrary {
         }
     }
 
-    private static func present(_ context: any AccountContextProtocol, storyContent: StoryContentContext, peerId: PeerId,
+    private static func present(_ context: any AccountContextProtocol, storyContent: StoryContentContext, peerId: EnginePeer.Id,
                                 initial: StoryInitialIndex?, origin: AnalyticsContext) {
         let session = Session(context: context, stories: storyContent, initialId: initial, analyticsContext: origin.restricting(peerId: peerId))
         let viewer = LoomScreens.present("stories.viewer", context: context, native: ["session": session, "analyticsContext": session.analyticsOrigin], style: .background)
@@ -441,7 +440,7 @@ public enum StoryViewerLoomLibrary {
         })
     }
 
-    public static func showSingleStory<Context: AccountContextProtocol>(context: Context, storyId: StoryId, initialId: StoryInitialIndex? = nil, emptyCallback: (() -> Void)? = nil, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)? = nil) {
+    public static func showSingleStory<Context: AccountContextProtocol>(context: Context, storyId: EngineStoryId, initialId: StoryInitialIndex? = nil, emptyCallback: (() -> Void)? = nil, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)? = nil) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: storyId.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -455,7 +454,7 @@ public enum StoryViewerLoomLibrary {
         _ = (waiting?(read) ?? pendingToast(read, for: context.hostWindow)).start()
     }
 
-    static func listTransition(_ initial: StoryInitialIndex?, groupId: PeerId, focused: @escaping () -> StoryContentItem?) -> StoryInitialIndex? {
+    static func listTransition(_ initial: StoryInitialIndex?, groupId: EnginePeer.Id, focused: @escaping () -> StoryContentItem?) -> StoryInitialIndex? {
         guard let initial, let transitionSlot = initial.transitionSlot else { return initial }
         return StoryInitialIndex(peerId: initial.peerId, id: initial.id, messageId: initial.messageId, transitionSlot: { peerId, messageId, storyId in
             if peerId == groupId, let item = focused(), item.storyItem.id == storyId, let author = item.itemPeer {
@@ -465,7 +464,7 @@ public enum StoryViewerLoomLibrary {
         }, setProgress: initial.setProgress)
     }
 
-    static func showListStory<Context: AccountContextProtocol>(context: Context, listContext: StoryListContext, peerId: PeerId, initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext?) {
+    static func showListStory<Context: AccountContextProtocol>(context: Context, listContext: StoryListContext, peerId: EnginePeer.Id, initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext?) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -495,10 +494,11 @@ public enum StoryViewerLoomLibrary {
         .init(key: .Minus, modifiers: [.command], name: "zoomOut", defaultPass: .rejected, requiresEmptyInput: false),
     ]
 
-    static func mediaFacts(_ medias: [Media]) -> Value {
-        let file = medias.first as? TelegramMediaFile
+    static func mediaFacts(_ medias: [EngineMedia]) -> Value {
+        let isImage = if case .image? = medias.first { true } else { false }
+        let file: TelegramMediaFile? = if case let .file(file)? = medias.first { file } else { nil }
         return .record([
-            "count": .int(medias.count), "image": .bool(medias.first is TelegramMediaImage),
+            "count": .int(medias.count), "image": .bool(isImage),
             "sticker": .bool(file.map { $0.isSticker || $0.isAnimatedSticker || $0.isVideoSticker } ?? false),
             "video": .bool(file?.isVideo == true), "animated": .bool(file?.isAnimated == true),
             "music": .bool(file.map { $0.isMusic || $0.isMusicFile } ?? false),
@@ -545,7 +545,7 @@ public enum StoryViewerLoomLibrary {
         private var statePublish: ((Value) -> Void)?
         private var viewportSize: NSSize
         private var tooltipFiles: [String: TelegramMediaFile] = [:]
-        private var pendingDelete: StoryId?
+        private var pendingDelete: EngineStoryId?
         private var deleteRevision = 0
         private var reactionsControl: StoryViewerReactionsControl?
         private var likesControl: LoomHostedControl?
@@ -583,7 +583,7 @@ public enum StoryViewerLoomLibrary {
             self.initialId = initialId
             self.analyticsOrigin = origin
             self.interactions = StoryInteraction(account: context.account.id)
-            self.chatSession = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
+            self.chatSession = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
             self.chatSession.inheritedAnalyticsContext = origin
             self.inputContext = InputContextHelper(chatInteraction: chatSession)
             self.entertainmentHost = StoriesHooks.makeStoryEntertainment(context, NSMakeSize(350, 350), darkAppearance, origin)
@@ -627,7 +627,7 @@ public enum StoryViewerLoomLibrary {
                 makeParabollic = false
                 reactionsControl?.invokeFirst()
             case "closeLikePanel": closeLikePanel()
-            case "openTooltipChat": if let raw = args.first?.asString.flatMap(Int64.init) { openChat(PeerId(raw), nil, nil) }
+            case "openTooltipChat": if let raw = args.first?.asString.flatMap(Int64.init) { openChat(EnginePeer.Id(raw), nil, nil) }
             case "openTooltipLink":
                 if args.first?.asString == "premium" {
                     context.showPremium(.stories__save_to_gallery, theme: darkAppearance)
@@ -1217,18 +1217,17 @@ public enum StoryViewerLoomLibrary {
         }
 
         private func updateAdjacentPreviews(state: StoryContentContextState) {
-            var peers: [Peer] = []
+            var peers: [EnginePeer] = []
             var items: [String: LoomMediaImages.Item] = [:]
             for (side, slice) in [("prev", state.previousSlice), ("next", state.nextSlice)] {
                 guard let slice else { continue }
-                let peer = slice.peer._asPeer()
-                peers.append(peer)
+                peers.append(slice.peer)
                 let story = slice.item.storyItem
-                if let reference = PeerReference(peer), let preview = StoryPreviewMedia(peer: reference, storyId: story.id, media: story.media._asMedia()) {
+                if let reference = PeerReference(slice.peer._asPeer()), let preview = StoryPreviewMedia(peer: reference, storyId: story.id, media: story.media) {
                     items[previewMediaKey(side: side, slice: slice)] = preview.item(account: context.account)
                 }
             }
-            if !peers.isEmpty { avatars.update(peers) }
+            if !peers.isEmpty { avatars.update(peers.map { $0._asPeer() }) }
             let nextKeys = Set(items.keys)
             let stale = Array(previewThumbnailKeys.subtracting(nextKeys))
             if !stale.isEmpty { thumbnails.remove(stale) }
@@ -1297,11 +1296,11 @@ public enum StoryViewerLoomLibrary {
             case .text:
                 fields = ["kind": .string("message")]
             case let .pinned(peer, pinned):
-                fields = ["kind": .string(pinned ? "pinned" : "unpinned"), "channel": .bool(peer.isChannel)]
+                fields = ["kind": .string(pinned ? "pinned" : "unpinned"), "channel": .bool(peer._asPeer().isChannel)]
             case let .notice(kind, argument):
                 fields = ["kind": .string(kind), "argument": argument.map(Value.string) ?? .null]
             case let .privacy(peer, closeFriends, contacts):
-                fields = ["kind": .string("privacy"), "argument": .string(peer.compactDisplayTitle), "closeFriends": .bool(closeFriends), "contacts": .bool(contacts)]
+                fields = ["kind": .string("privacy"), "argument": .string(peer._asPeer().compactDisplayTitle), "closeFriends": .bool(closeFriends), "contacts": .bool(contacts)]
             case let .countdown(kind, seconds):
                 fields = ["kind": .string(kind), "seconds": .int(seconds)]
             case let .restricted(text):
@@ -1322,13 +1321,13 @@ public enum StoryViewerLoomLibrary {
         func deleteStory(_ story: StoryContentItem) {
             guard !closed, storyMutation.canStart, let peerId = story.peerId else { return }
             deleteRevision += 1
-            pendingDelete = StoryId(peerId: peerId, id: story.storyItem.id)
+            pendingDelete = EngineStoryId(peerId: peerId, id: story.storyItem.id)
             _ = hostScreen?.handle("confirmStoryDelete", [.int(deleteRevision)])
         }
 
         func notice(_ kind: String) { send("notice", [.string(kind)]) }
 
-        private func executeDelete(_ target: StoryId) {
+        private func executeDelete(_ target: EngineStoryId) {
             guard !closed, storyMutation.canStart, let playback else { return }
             storyMutation.run(playback.delete(target.peerId, target.id), pending: menuProgress(target.id), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
                 guard let self, !self.closed, let slice = self.stories.stateValue?.slice, slice.mediaId == target else { return }
@@ -1471,7 +1470,7 @@ public enum StoryViewerLoomLibrary {
         private func setLocked(_ locked: Bool) { interactions.update { $0.lock = locked } }
         private var canAvoidGroupRestrictions: Bool { stories.stateValue?.slice?.additionalPeerData.canAvoidRestrictions == true }
 
-        private func captureStoryReplyContext(_ peerId: PeerId) -> AnalyticsContext {
+        private func captureStoryReplyContext(_ peerId: EnginePeer.Id) -> AnalyticsContext {
             guard let peer = chatSession.peer else { return Analytics.shared.unresolvedContext() }
             return chatSession.captureAnalyticsContext(sourcePeerId: peer.id).restricting(peerId: peerId)
         }
@@ -1541,7 +1540,7 @@ public enum StoryViewerLoomLibrary {
             }
             chatSession.sendMediasWithAnalytics = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission, part, spoilerIndices in
                 guard let self else { submission?.discard(); return }
-                self.handleSendMediasWithAnalytics(medias: medias, caption: caption, isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, submission: submission, part: part, spoilerIndices: spoilerIndices)
+                self.handleSendMediasWithAnalytics(medias: medias.map(EngineMedia.init), caption: caption, isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, submission: submission, part: part, spoilerIndices: spoilerIndices)
             }
             let forwardStoryMedia: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] container, journey, inheritedContext, recordingRequest in
                 guard let self else {
@@ -1557,7 +1556,7 @@ public enum StoryViewerLoomLibrary {
             chatSession.attachFiles = { [weak self] in self?.handleSelectStoryAttachments($0) }
         }
 
-        private func makeOpenChatAction() -> (PeerId, MessageId?, ChatInitialAction?) -> Void {
+        private func makeOpenChatAction() -> (EnginePeer.Id, EngineMessage.Id?, ChatInitialAction?) -> Void {
             return { [weak self, context] peerId, messageId, initial in
                 let open: () -> Void = {
                     openStoryChat(context, peerId, messageId, initial)
@@ -1571,11 +1570,11 @@ public enum StoryViewerLoomLibrary {
             }
         }
 
-        func openChat(_ peerId: PeerId, _ messageId: MessageId?, _ initial: ChatInitialAction?) {
+        func openChat(_ peerId: EnginePeer.Id, _ messageId: EngineMessage.Id?, _ initial: ChatInitialAction?) {
             makeOpenChatAction()(peerId, messageId, initial)
         }
 
-        private func makeOpenPeerInfoAction() -> (PeerId, PlatformHost?) -> Void {
+        private func makeOpenPeerInfoAction() -> (EnginePeer.Id, PlatformHost?) -> Void {
             let openChatAction = makeOpenChatAction()
             return { [weak self, context] peerId, view in
                 guard peerId != context.peerId else {
@@ -1615,7 +1614,7 @@ public enum StoryViewerLoomLibrary {
             }
         }
 
-        func openPeerInfo(_ peerId: PeerId, _ view: PlatformHost?) {
+        func openPeerInfo(_ peerId: EnginePeer.Id, _ view: PlatformHost?) {
             makeOpenPeerInfoAction()(peerId, view)
         }
 
@@ -1718,7 +1717,7 @@ public enum StoryViewerLoomLibrary {
         func activateMediaArea(_ area: MediaArea) { current?.showMediaAreaViewer(area) }
         func deactivateMediaArea() { current?.hideMediaAreaViewer() }
         func showTooltipText(_ text: String, _ animation: String) { showTooltip(.tooltip(text, animation)) }
-        func sendMessage(_ peerId: PeerId, _ id: Int32) {
+        func sendMessage(_ peerId: EnginePeer.Id, _ id: Int32) {
             guard !chatSession.holdsSending() else { return }
             handleSendText(input: interactions.presentation.input, peerId: peerId, id: id, source: .text, stars: interactions.presentation.messageStarPrice, inheritedContext: captureStoryReplyContext(peerId))
         }
@@ -1728,8 +1727,8 @@ public enum StoryViewerLoomLibrary {
             interactions.update { $0.recordType = FastSettings.recordingState }
         }
 
-        static func key(_ story: StoryId) -> String { "\(story.peerId.toInt64()).\(story.id)" }
-        func mediaPhase(_ phase: String, _ story: StoryId) { send("mediaPhase", [.string(phase), .string(Self.key(story))]) }
+        static func key(_ story: EngineStoryId) -> String { "\(story.peerId.toInt64()).\(story.id)" }
+        func mediaPhase(_ phase: String, _ story: EngineStoryId) { send("mediaPhase", [.string(phase), .string(Self.key(story))]) }
 
         private func markAsRead(_ slice: StoryContentContextState.FocusedSlice) {
             Analytics.shared.send(AnalyticsEvents.storiesView(owner: slice.mediaPeer.id == context.peerId ? .self : .other, peerType: AnalyticsValues.PeerType(peer: slice.mediaPeer._asPeer())))
@@ -1743,7 +1742,7 @@ public enum StoryViewerLoomLibrary {
             } else if let peerId = story.peer?.id, let list = storyViewList {
                 let viewers = StoryViewerImages(context: context, list: list, peerId: peerId, isChannel: story.peer?._asPeer().isChannel == true, story: story.storyItem, presentation: darkAppearance, analyticsContext: captureStoryReplyContext(peerId))
                 LoomScreens.present("stories.viewers", context: context, native: ["viewers": viewers, "analyticsContext": viewers.analytics], onResult: { value in
-                    if let id = value.asString.flatMap(Int64.init) { openPeerInfoAction(PeerId(id), nil) }
+                    if let id = value.asString.flatMap(Int64.init) { openPeerInfoAction(EnginePeer.Id(id), nil) }
                 })
             }
         }
@@ -1753,7 +1752,7 @@ public enum StoryViewerLoomLibrary {
             storyMutation.run(playback.pin(peerId, story.storyItem), pending: menuProgress(story.storyItem.id), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
                 guard let self, !self.closed, let slice = self.stories.stateValue?.slice,
                       slice.peer.id == peerId, slice.item.storyItem.id == story.storyItem.id else { return }
-                self.showTooltip(.pinned(peer._asPeer(), !story.storyItem.isPinned))
+                self.showTooltip(.pinned(peer, !story.storyItem.isPinned))
             }
         }
 
@@ -1767,7 +1766,7 @@ public enum StoryViewerLoomLibrary {
         }
 
         func showFriendsTooltip(_ story: StoryContentItem) {
-            guard let peer = story.peer?._asPeer() else { return }
+            guard let peer = story.peer else { return }
             showTooltip(.privacy(peer, closeFriends: story.storyItem.isCloseFriends, contacts: story.storyItem.isContacts))
         }
 
@@ -1813,11 +1812,11 @@ public enum StoryViewerLoomLibrary {
             LoomScreens.present("stories.privacy", context: context, native: ["post": StoryPostMedia(context: context, presentation: darkAppearance, reason: .settings(story))])
         }
 
-        func loadForward(_ storyId: StoryId) -> Promise<EngineStoryItem?> {
+        func loadForward(_ storyId: EngineStoryId) -> Promise<EngineStoryItem?> {
             stories.stateValue?.slice?.forwardInfoStories[storyId] ?? .init(nil)
         }
 
-        func openStory(_ storyId: StoryId) {
+        func openStory(_ storyId: EngineStoryId) {
             let origin = chatSession.captureAnalyticsContext(sourcePeerId: storyId.peerId)
             StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, analyticsContext: origin)
         }
@@ -1983,7 +1982,7 @@ public enum StoryViewerLoomLibrary {
             return true
         }
 
-        private func handleSendText(input: ChatTextInputState, peerId: PeerId, id: Int32, source: StoryTooltipSource, stars: Int64?, inheritedContext: AnalyticsContext) {
+        private func handleSendText(input: ChatTextInputState, peerId: EnginePeer.Id, id: Int32, source: StoryTooltipSource, stars: Int64?, inheritedContext: AnalyticsContext) {
             let interactions = self.interactions
             guard !closed, !interactions.presentation.lock,
                   interactions.presentation.entryId == peerId, interactions.presentation.storyId == id else { return }
@@ -2117,12 +2116,12 @@ public enum StoryViewerLoomLibrary {
             }
         }
 
-        private func storyReplyAnalyticsContext(inherited: AnalyticsContext?, peerId: PeerId?) -> AnalyticsContext {
+        private func storyReplyAnalyticsContext(inherited: AnalyticsContext?, peerId: EnginePeer.Id?) -> AnalyticsContext {
             guard let peer = chatSession.peer, let peerId else { return Analytics.shared.unresolvedContext() }
             return chatSession.captureAnalyticsContext(inherited: inherited ?? Analytics.shared.unresolvedContext()).restricting(peerId: peer.id).restricting(peerId: peerId)
         }
 
-        private func sendStoryReply(peerId: PeerId, analyticsContext: AnalyticsContext, tooltip: StoryTooltipSource,
+        private func sendStoryReply(peerId: EnginePeer.Id, analyticsContext: AnalyticsContext, tooltip: StoryTooltipSource,
                                     onRestrict: @escaping (AnalyticsContext) -> Void, onOpenConfirmation: () -> Void,
                                     onCancelConfirmation: @escaping () -> Void, onEnd: @escaping () -> Void,
                                     enqueue: @escaping (AnalyticsContext, @escaping () -> Void) -> Void) {
@@ -2157,7 +2156,7 @@ public enum StoryViewerLoomLibrary {
             guard checkSendRateAndPermission(slice: slice, rights: sendingRights(for: file), onSlowMode: { stickerRequest?.fail(.slowMode) }, onRestricted: { stickerRequest?.fail(.chatPermission) }) else { return }
             guard slice?.peer.id == peerId else { stickerRequest?.end(); return }
             let context = self.context
-            sendStoryReply(peerId: peerId, analyticsContext: analyticsContext, tooltip: .media([file]),
+            sendStoryReply(peerId: peerId, analyticsContext: analyticsContext, tooltip: .media([.file(file)]),
                            onRestrict: { stickerRequest?.restrict(to: $0) },
                            onOpenConfirmation: { stickerRequest?.step(.openConfirmation) },
                            onCancelConfirmation: { stickerRequest?.step(.cancelConfirmation); stickerRequest?.cancel() },
@@ -2193,7 +2192,7 @@ public enum StoryViewerLoomLibrary {
         }
 
         private func handleSendMediasWithAnalytics(
-            medias: [Media], caption: ChatTextInputState, isCollage: Bool, additionText: ChatTextInputState?,
+            medias: [EngineMedia], caption: ChatTextInputState, isCollage: Bool, additionText: ChatTextInputState?,
             silent: Bool, atDate: ChatInteraction.Schedule?, isSpoiler: Bool, messageEffect: AvailableMessageEffects.MessageEffect?,
             leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int>
         ) {
@@ -2207,11 +2206,11 @@ public enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
             guard !medias.isEmpty else { submission?.discard(); return }
-            guard checkSendRateAndPermission(slice: slice, rights: medias.flatMap { sendingRights(for: $0) }, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
+            guard checkSendRateAndPermission(slice: slice, rights: medias.flatMap { sendingRights(for: $0._asMedia()) }, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
             guard slice?.peer.id == peerId else { submission?.discard(); return }
             setLocked(true)
             let resultGroup = submission?.group(part: part, count: 1)
-            _ = analyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
+            _ = analyticsContext.preservingPresentation(Sender.enqueue(media: medias.map { $0._asMedia() }, caption: caption, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
                 resultGroup?.complete(index: 0, buildResult: {
                     guard expectedCount > 0, ids.count == expectedCount else { return nil }
                     let acceptedCount = ids.compactMap { $0 }.count

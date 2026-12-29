@@ -110,7 +110,7 @@ final class StoryContentContextTests: StoryTestCase {
         let source = source(account)
         let context = try viewer(source, focus: nil)
         expect(context, key(anna, 2), stories: (1, 3), people: (nil, boris))
-        context.markAsSeen(id: StoryId(peerId: anna.id, id: 3))
+        context.markAsSeen(id: EngineStoryId(peerId: anna.id, id: 3))
         _ = try first(source.subscriptions(false) |> filter { [self] in $0.items.map(\.peer.id) == [boris.id, clara.id, anna.id] })
         context.navigate(navigation: .peer(.next))
         expect(context, key(boris, 4), stories: (nil, 5), people: (anna, clara))
@@ -176,9 +176,9 @@ final class StoryContentContextTests: StoryTestCase {
     func testASingleMissingStoryIsLoadedOnce() throws {
         let account = try open { [self] in $0.updatePeersInternal([anna._asPeer()]) { $1 } }
         let source = source(account) { [self] transaction, ids in
-            for id in ids { transaction.setStory(id: StoryId(peerId: anna.id, id: id), value: CodableEntry(item(id))!) }
+            for id in ids { transaction.setStory(id: EngineStoryId(peerId: anna.id, id: id), value: CodableEntry(item(id))!) }
         }
-        let context = SingleStoryContentContextImpl(source: source, storyId: StoryId(peerId: anna.id, id: 7), readGlobally: true)
+        let context = SingleStoryContentContextImpl(source: source, storyId: EngineStoryId(peerId: anna.id, id: 7), readGlobally: true)
         expect(context, key(anna, 7))
         XCTAssertEqual(loaded, [key(anna, 7)])
     }
@@ -187,18 +187,18 @@ final class StoryContentContextTests: StoryTestCase {
         let account = try openPeople()
         let source = source(account)
         let context = try viewer(source, focus: anna)
-        context.markAsSeen(id: StoryId(peerId: anna.id, id: 3))
+        context.markAsSeen(id: EngineStoryId(peerId: anna.id, id: 3))
         wait("seen") { (try? readMark(account, anna)) == 3 }
-        context.markAsSeen(id: StoryId(peerId: anna.id, id: 2))
-        SingleStoryContentContextImpl(source: source, storyId: StoryId(peerId: boris.id, id: 5), readGlobally: false).markAsSeen(id: StoryId(peerId: boris.id, id: 5))
-        SingleStoryContentContextImpl(source: source, storyId: StoryId(peerId: boris.id, id: 4), readGlobally: true).markAsSeen(id: StoryId(peerId: boris.id, id: 4))
+        context.markAsSeen(id: EngineStoryId(peerId: anna.id, id: 2))
+        SingleStoryContentContextImpl(source: source, storyId: EngineStoryId(peerId: boris.id, id: 5), readGlobally: false).markAsSeen(id: EngineStoryId(peerId: boris.id, id: 5))
+        SingleStoryContentContextImpl(source: source, storyId: EngineStoryId(peerId: boris.id, id: 4), readGlobally: true).markAsSeen(id: EngineStoryId(peerId: boris.id, id: 4))
         wait("a single story is seen") { (try? readMark(account, boris)) == 4 }
         XCTAssertEqual(try readMark(account, anna), 3)
     }
 
     func testAProfileListFollowsTheFocusedStoryAndCountsAViewWithoutTheSeenMark() throws {
         let account = try openPeople()
-        func row(_ id: Int32) -> StoryListContextState.Item { .init(id: StoryId(peerId: anna.id, id: id), storyItem: story(id: id).storyItem, peer: nil) }
+        func row(_ id: Int32) -> StoryListContextState.Item { .init(id: EngineStoryId(peerId: anna.id, id: id), storyItem: story(id: id).storyItem, peer: nil) }
         let list = List([row(9), row(8), row(7)])
         let context = PeerStoryListContentContextImpl(source: source(account), peerId: anna.id, listContext: list, initialId: 8)
         expect(context, key(anna, 8), stories: (9, 7))
@@ -209,25 +209,25 @@ final class StoryContentContextTests: StoryTestCase {
         expect(context, key(anna, 8), stories: (9, 7))
         context.navigate(navigation: .item(.next))
         expect(context, key(anna, 7), stories: (8, nil))
-        context.markAsSeen(id: StoryId(peerId: anna.id, id: 7))
+        context.markAsSeen(id: EngineStoryId(peerId: anna.id, id: 7))
         wait("the view is counted") { server.requests.contains(StoryServer.incrementStoryViews(userId: 1, ids: [7])) }
         XCTAssertEqual(try readMark(account, anna), 1)
     }
 
     func testOnlyEnoughBoostsLiftTheLimitsOfAGroupHoweverItsStoryIsOpened() throws {
-        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(50))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(50))
         let group = EnginePeer(TelegramChannel(id: id, accessHash: .personal(1), title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: TelegramChatBannedRights(flags: .banSendVoice, untilDate: Int32.max), usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil))
         for (required, applied, isLifted) in [(nil, nil, false), (0, nil, false), (2, 1, false), (2, 2, true)] as [(Int32?, Int32?, Bool)] {
             let account = try open { [self] transaction in
                 transaction.updatePeersInternal([own._asPeer()]) { $1 }
                 put([item(1)], of: group, in: transaction)
-                transaction.setStory(id: StoryId(peerId: id, id: 1), value: CodableEntry(item(1))!)
+                transaction.setStory(id: EngineStoryId(peerId: id, id: 1), value: CodableEntry(item(1))!)
                 transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied) }
             }
-            let row = StoryListContextState.Item(id: StoryId(peerId: id, id: 1), storyItem: story(id: 1).storyItem, peer: nil)
+            let row = StoryListContextState.Item(id: EngineStoryId(peerId: id, id: 1), storyItem: story(id: 1).storyItem, peer: nil)
             let contexts: [(String, StoryContentContext)] = [
                 ("the feed", try viewer(source(account), focus: group, single: true)),
-                ("a link", SingleStoryContentContextImpl(source: source(account), storyId: StoryId(peerId: id, id: 1), readGlobally: false)),
+                ("a link", SingleStoryContentContextImpl(source: source(account), storyId: EngineStoryId(peerId: id, id: 1), readGlobally: false)),
                 ("the profile", PeerStoryListContentContextImpl(source: source(account), peerId: id, listContext: List([row]), initialId: 1)),
             ]
             for (place, context) in contexts {
