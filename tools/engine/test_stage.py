@@ -503,6 +503,45 @@ class EngineTests(FolderTests):
             self.stage(*self.NAMES)
             self.assertEqual(package.read_bytes(), stage.manifest().encode())
 
+    def interrupted_manifest_write(self, path, text):
+        if path.name == "Package.swift":
+            files.extended(path).write_bytes(text.encode("utf-8")[:20])
+            raise OSError("manifest write interrupted")
+        files.write(path, text)
+
+    def test_interrupted_first_manifest_write_can_be_retried(self):
+        output = self.root / "out"
+        with patch.object(stage, "write", self.interrupted_manifest_write), self.assertRaisesRegex(OSError, "manifest write interrupted"):
+            self.stage(*self.NAMES)
+        self.assertTrue((output / "cache/unfinished").exists())
+        self.assertFalse((output / "Package.swift").exists())
+        self.assertFalse(list(output.glob(".stage-manifest-*")))
+        self.stage(*self.NAMES)
+        self.assertEqual((output / "Package.swift").read_bytes(), stage.manifest().encode())
+        self.assertFalse((output / "cache/unfinished").exists())
+        self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
+
+    def test_interrupted_manifest_update_keeps_the_previous_package_and_retries(self):
+        self.stage(*self.NAMES)
+        output = self.root / "out"
+        package = output / "Package.swift"
+        original = package.read_bytes()
+        if sys.platform != "win32":
+            package.chmod(0o640)
+        mode = package.stat().st_mode
+        with patch.object(stage, "SERVICES", self.root / "other"):
+            with patch.object(stage, "write", self.interrupted_manifest_write), self.assertRaisesRegex(OSError, "manifest write interrupted"):
+                self.stage(*self.NAMES)
+            self.assertTrue((output / "cache/unfinished").exists())
+            self.assertEqual(package.read_bytes(), original)
+            self.assertEqual(package.stat().st_mode, mode)
+            self.assertFalse(list(output.glob(".stage-manifest-*")))
+            self.stage(*self.NAMES)
+            self.assertEqual(package.read_bytes(), stage.manifest().encode())
+            self.assertEqual(package.stat().st_mode, mode)
+            self.assertFalse((output / "cache/unfinished").exists())
+            self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
+
     def test_manifest_escapes_quotes_and_backslashes_in_services_path(self):
         unusual = self.root / 'Telegram "next"' / r'sub\dir'
         with patch.object(stage, "SERVICES", unusual):
