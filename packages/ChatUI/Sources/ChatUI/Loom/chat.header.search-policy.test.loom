@@ -42,6 +42,14 @@ test "navigation and display count distinguish selected and loaded results" {
     expect(chatSearchControls(output).current == 0 && chatSearchControls(output).total == 0 && chatSearchControls(output).suggestionIndex == nil)
 }
 
+test "a search that is answered without a message is told apart from one that still runs" {
+    set(output: ["loaded": 0, "total": 0, "index": -1, "token": false])
+    expect(chatSearchControls([...output, "answered": false]).total == 0)
+    expect(chatSearchControls([...output, "answered": true]).total == -1 && chatSearchControls([...output, "answered": true]).current == 0)
+    expect(chatSearchControls([...output, "answered": true, "total": 3]).total == -1)
+    expect(chatSearchControls([...output, "answered": true, "loaded": 4, "total": 10, "index": 0]).total == 10)
+}
+
 test "accessory buttons respect chat modes peer kinds and active tokens" {
     set(output: ["token": false, "group": true, "supergroup": false, "monoforum": false,
         "history": true, "thread": false, "topic": false, "scheduled": false, "pinned": false])
