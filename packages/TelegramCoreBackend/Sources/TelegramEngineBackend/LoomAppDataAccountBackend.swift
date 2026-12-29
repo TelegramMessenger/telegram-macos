@@ -597,12 +597,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(.record(["premium": .bool(isPremium), "current": records.limits(isPremium ? premium : free), "free": records.limits(free),
                     "max": records.limits(premium), "maxGroupMembers": .integer(chat.maxGroupMemberCount), "maxSupergroupMembers": .integer(chat.maxSupergroupMemberCount)]))
             }
-        case .checkThemeSlug(let inputSlug):
-            guard let slug = inputSlug else { return .single(LoomAppDataUpdate(.null)) }
-            func result(_ status: String) -> LoomAppDataUpdate { LoomAppDataUpdate(["slug": .string(slug), "status": .string(status)]) }
-            let check = getTheme(account: engine.account, slug: slug) |> map { _ in result("taken") }
-                |> `catch` { error -> AppDataSignal in .single(result(error == .slugInvalid ? "invalid" : "")) }
-            return .single(LoomAppDataUpdate(.null)) |> then(check |> delay(0.2, queue: .mainQueue()))
         case .nightSchedule: return night?.schedule
         case .config(let key):
             return engine.data.subscribe(EngineItem.Configuration.App())

@@ -184,6 +184,12 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        if case let .checkThemeSlug(slug) = read.fields {
+            emit(.emptyUpdate)
+            guard let slug else { return {} }
+            let check = getTheme(account: context.account, slug: slug) |> map { _ in "taken" } |> `catch` { error -> Signal<String, NoError> in .single(error == .slugInvalid ? "invalid" : "") }
+            return (check |> delay(0.2, queue: .mainQueue())).start(next: { emit(LoomAppDataUpdate(["slug": .string(slug), "status": .string($0)])) }).dispose
+        }
         guard read.operation == .themePreview else { return nil }
         if original != nil {
             let subscription = revisions.get().start(next: { [weak self] revision in
