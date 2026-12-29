@@ -1,16 +1,15 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-package func searchPeerMembers(context: any AccountContextProtocol, peerId: PeerId, chatLocation: ChatLocation, query: String) -> Signal<[Peer], NoError> {
+package func searchPeerMembers(context: any AccountContextProtocol, peerId: EnginePeer.Id, chatLocation: ChatLocation, query: String) -> Signal<[EngineRawPeer], NoError> {
     guard peerId.namespace == Namespaces.Peer.CloudChannel else {
         return context.engine.peers.searchGroupMembers(peerId: peerId, query: query) |> map { $0.map { $0._asPeer() } }
     }
 
     return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
-        |> mapToSignal { cachedData -> Signal<[Peer], NoError> in
+        |> mapToSignal { cachedData -> Signal<[EngineRawPeer], NoError> in
             let searchesLocally: Bool
             if case .peer = chatLocation, let count = (cachedData as? CachedChannelData)?.participantsSummary.memberCount, count <= 64 {
                 searchesLocally = true
@@ -18,7 +17,7 @@ package func searchPeerMembers(context: any AccountContextProtocol, peerId: Peer
                 searchesLocally = false
             }
 
-            return Signal<[Peer], NoError> { subscriber in
+            return Signal<[EngineRawPeer], NoError> { subscriber in
                 let manager = context.peerChannelMemberCategoriesContextsManager
                 let searchQuery = query.isEmpty ? nil : query
                 let updated: (ChannelMemberListState) -> Void = { state in

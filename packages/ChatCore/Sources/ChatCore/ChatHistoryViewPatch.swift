@@ -1,5 +1,5 @@
 import Foundation
-import Postbox
+import TelegramCore
 import ChatHistoryModel
 import ChatModeTypes
 
@@ -8,31 +8,31 @@ public struct ChatHistoryViewPatch {
     public static let candidateLimit = 16
 
     public struct Slice {
-        public let entries: [MessageHistoryEntry]
+        public let entries: [EngineRawMessageHistoryEntry]
         public let atStart: Bool
         public let atEnd: Bool
 
-        public init(entries: [MessageHistoryEntry], atStart: Bool, atEnd: Bool) {
+        public init(entries: [EngineRawMessageHistoryEntry], atStart: Bool, atEnd: Bool) {
             self.entries = entries
             self.atStart = atStart
             self.atEnd = atEnd
         }
     }
 
-    private static func sharesFrame(_ old: MessageHistoryView, _ new: MessageHistoryView, _ ranksEntryId: ItemCacheEntryId) -> Bool {
+    private static func sharesFrame(_ old: EngineRawMessageHistoryView, _ new: EngineRawMessageHistoryView, _ ranksEntryId: EngineItemCacheEntryId) -> Bool {
         old.earlierId == new.earlierId && old.laterId == new.laterId && old.holeEarlier == new.holeEarlier && old.holeLater == new.holeLater
             && old.isLoading == new.isLoading && old.isAnchorOnlyWhileLoading == new.isAnchorOnlyWhileLoading
             && old.peerStoryStats == new.peerStoryStats && old.tag == new.tag && rankData(old, ranksEntryId) == rankData(new, ranksEntryId)
     }
 
-    public static func candidates(from old: MessageHistoryView, to new: MessageHistoryView, ranksEntryId: ItemCacheEntryId, patchesReads: Bool) -> (indices: [Int], reads: [MessageId: Bool])? {
+    public static func candidates(from old: EngineRawMessageHistoryView, to new: EngineRawMessageHistoryView, ranksEntryId: EngineItemCacheEntryId, patchesReads: Bool) -> (indices: [Int], reads: [EngineMessage.Id: Bool])? {
         guard old !== new, old.entries.count == new.entries.count, sharesFrame(old, new, ranksEntryId) else {
             return nil
         }
         var result: [Int] = []
-        var reads: [MessageId: Bool] = [:]
+        var reads: [EngineMessage.Id: Bool] = [:]
         var lastIncoming: Int?
-        func effectiveRead(_ entry: MessageHistoryEntry, at index: Int) -> Bool {
+        func effectiveRead(_ entry: EngineRawMessageHistoryEntry, at index: Int) -> Bool {
             if entry.message.flags.contains(.Incoming) {
                 return entry.isRead
             }
@@ -71,7 +71,7 @@ public struct ChatHistoryViewPatch {
         return (result, reads)
     }
 
-    public static func appended(from old: MessageHistoryView, to new: MessageHistoryView, ranksEntryId: ItemCacheEntryId) -> Int? {
+    public static func appended(from old: EngineRawMessageHistoryView, to new: EngineRawMessageHistoryView, ranksEntryId: EngineItemCacheEntryId) -> Int? {
         let appended = new.entries.count - old.entries.count
         guard old !== new, appended > 0, appended <= candidateLimit, old.entries.count > neighborhood, sharesFrame(old, new, ranksEntryId) else {
             return nil
@@ -87,7 +87,7 @@ public struct ChatHistoryViewPatch {
         return appended
     }
 
-    public static func applyAppend(_ appended: Int, view: MessageHistoryView, previous: [ChatWrappedEntry], project: (Slice) -> [ChatWrappedEntry]) -> (entries: [ChatWrappedEntry], cut: Int)? {
+    public static func applyAppend(_ appended: Int, view: EngineRawMessageHistoryView, previous: [ChatWrappedEntry], project: (Slice) -> [ChatWrappedEntry]) -> (entries: [ChatWrappedEntry], cut: Int)? {
         let count = view.entries.count
         let pivot = count - appended - 1 - neighborhood / 2
         guard pivot >= 1, view.entries[pivot].message.groupingKey == nil else {
@@ -111,18 +111,18 @@ public struct ChatHistoryViewPatch {
         return (Array(previous[..<cut]) + projected[(newPosition + 1)...], cut)
     }
 
-    public static func slice(_ view: MessageHistoryView, around index: Int) -> Slice {
+    public static func slice(_ view: EngineRawMessageHistoryView, around index: Int) -> Slice {
         let lower = max(0, index - neighborhood)
         let upper = min(view.entries.count - 1, index + neighborhood)
         return Slice(entries: Array(view.entries[lower ... upper]), atStart: lower == 0, atEnd: upper == view.entries.count - 1)
     }
 
-    public static func apply(candidates: [Int], reads: [MessageId: Bool] = [:], view: MessageHistoryView, previous: [ChatWrappedEntry], project: (Slice) -> [ChatWrappedEntry]) -> (entries: [ChatWrappedEntry], positions: [Int])? {
+    public static func apply(candidates: [Int], reads: [EngineMessage.Id: Bool] = [:], view: EngineRawMessageHistoryView, previous: [ChatWrappedEntry], project: (Slice) -> [ChatWrappedEntry]) -> (entries: [ChatWrappedEntry], positions: [Int])? {
         guard !candidates.isEmpty || !reads.isEmpty else {
             return (previous, [])
         }
         var replacements: [ChatHistoryEntryId: ChatWrappedEntry] = [:]
-        var pending: [MessageId: [ChatHistoryEntryId]] = [:]
+        var pending: [EngineMessage.Id: [ChatHistoryEntryId]] = [:]
         for index in candidates {
             let id = view.entries[index].message.id
             let projected = project(slice(view, around: index)).filter { $0.entry.messages.contains { $0.id == id } }
@@ -135,7 +135,7 @@ public struct ChatHistoryViewPatch {
             pending[id] = projected.map { $0.stableId }
         }
         var result = previous
-        var matched: [MessageId: [ChatHistoryEntryId]] = [:]
+        var matched: [EngineMessage.Id: [ChatHistoryEntryId]] = [:]
         var positions: [Int] = []
         for (position, wrapped) in previous.enumerated() {
             let touched: Bool
@@ -188,7 +188,7 @@ public struct ChatHistoryViewPatch {
         return (result, positions)
     }
 
-    private static func rankData(_ view: MessageHistoryView, _ key: ItemCacheEntryId) -> Data? {
+    private static func rankData(_ view: EngineRawMessageHistoryView, _ key: EngineItemCacheEntryId) -> Data? {
         for entry in view.additionalData {
             if case let .cacheEntry(id, data) = entry, id == key {
                 return data?.data

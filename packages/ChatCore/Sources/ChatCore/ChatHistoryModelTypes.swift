@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import ChatHistoryModel
 import ChatModeTypes
@@ -6,7 +5,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
-public func chatHistoryContains(_ message: Message, threadId: Int64?, tag: HistoryViewInputTag?) -> Bool {
+public func chatHistoryContains(_ message: EngineRawMessage, threadId: Int64?, tag: EngineHistoryViewInputTag?) -> Bool {
     if let threadId, message.threadId != threadId {
         return false
     }
@@ -23,7 +22,7 @@ public func chatHistoryContains(_ message: Message, threadId: Int64?, tag: Histo
     }
 }
 
-public func chatHistoryCanSelect(_ message: Message) -> Bool {
+public func chatHistoryCanSelect(_ message: EngineRawMessage) -> Bool {
     guard let media = message.media.first else {
         return true
     }
@@ -44,11 +43,11 @@ public func chatHistoryCanSelect(_ message: Message) -> Bool {
     return !message.hasVanishingMedia
 }
 
-public func chatHistoryDragTakes(_ message: Message, selecting: Bool) -> Bool {
+public func chatHistoryDragTakes(_ message: EngineRawMessage, selecting: Bool) -> Bool {
     !selecting || !(message.media.first is TelegramMediaAction) || chatHistoryCanSelect(message)
 }
 
-public func chatHistoryKeepsReadState(peer: Peer?, chatLocation: ChatLocation) -> Bool {
+public func chatHistoryKeepsReadState(peer: EngineRawPeer?, chatLocation: ChatLocation) -> Bool {
     if case .thread = chatLocation {
         return true
     }
@@ -73,17 +72,17 @@ extension ChatHistoryLocation {
 
 public final class ChatWrappedEntry : Comparable {
     public let appearance: AppearanceWrapperEntry<ChatHistoryEntry>
-    public let tag: HistoryViewInputTag?
+    public let tag: EngineHistoryViewInputTag?
     public let channelCommentButton: Bool?
 
-    public init(appearance: AppearanceWrapperEntry<ChatHistoryEntry>, tag: HistoryViewInputTag?, commentDiscussionGroupId: CachedChannelData.LinkedDiscussionPeerId?) {
+    public init(appearance: AppearanceWrapperEntry<ChatHistoryEntry>, tag: EngineHistoryViewInputTag?, commentDiscussionGroupId: CachedChannelData.LinkedDiscussionPeerId?) {
         self.appearance = appearance
         self.tag = tag
         self.channelCommentButton = commentDiscussionGroupId.map {
             ChatMessageEligibility.hasChannelCommentButton(for: ChatMessageEligibility.effectiveCommentMessage(appearance.entry), discussionGroupId: $0)
         }
     }
-    private init(appearance: AppearanceWrapperEntry<ChatHistoryEntry>, tag: HistoryViewInputTag?, channelCommentButton: Bool?) {
+    private init(appearance: AppearanceWrapperEntry<ChatHistoryEntry>, tag: EngineHistoryViewInputTag?, channelCommentButton: Bool?) {
         self.appearance = appearance
         self.tag = tag
         self.channelCommentButton = channelCommentButton
@@ -105,7 +104,7 @@ public func <(lhs:ChatWrappedEntry, rhs: ChatWrappedEntry) -> Bool {
     return lhs.appearance.entry < rhs.appearance.entry
 }
 
-public func linkedDiscussionGroupId(peer: Peer?, cachedData: CachedPeerData?) -> CachedChannelData.LinkedDiscussionPeerId {
+public func linkedDiscussionGroupId(peer: EngineRawPeer?, cachedData: EngineCachedPeerData?) -> CachedChannelData.LinkedDiscussionPeerId {
     guard let peer = peer as? TelegramChannel, let cachedData = cachedData as? CachedChannelData else {
         return .unknown
     }
@@ -118,7 +117,7 @@ public func linkedDiscussionGroupId(peer: Peer?, cachedData: CachedPeerData?) ->
 }
 
 public final class ChatHistoryView {
-    public let originalView: MessageHistoryView?
+    public let originalView: EngineRawMessageHistoryView?
     public let filteredEntries: [ChatWrappedEntry]
     public let theme: TelegramPresentationTheme
     public let locationInput: ChatHistoryLocationInput
@@ -127,7 +126,7 @@ public final class ChatHistoryView {
 
     public let patchedTail: Int?
 
-    public init(originalView: MessageHistoryView?, filteredEntries: [ChatWrappedEntry], theme: TelegramPresentationTheme, locationInput: ChatHistoryLocationInput, patch: (base: ChatHistoryView, positions: [Int])? = nil, tail: (base: ChatHistoryView, cut: Int)? = nil) {
+    public init(originalView: EngineRawMessageHistoryView?, filteredEntries: [ChatWrappedEntry], theme: TelegramPresentationTheme, locationInput: ChatHistoryLocationInput, patch: (base: ChatHistoryView, positions: [Int])? = nil, tail: (base: ChatHistoryView, cut: Int)? = nil) {
         self.originalView = originalView
         self.filteredEntries = filteredEntries
         self.theme = theme
@@ -154,8 +153,8 @@ public final class ChatHistoryView {
 
 public struct ChatHistoryState : Equatable {
     public let isDownOfHistory:Bool
-    fileprivate let replyStack:[MessageId]
-    public init (isDownOfHistory:Bool = true, replyStack:[MessageId] = []) {
+    fileprivate let replyStack:[EngineMessage.Id]
+    public init (isDownOfHistory:Bool = true, replyStack:[EngineMessage.Id] = []) {
         self.isDownOfHistory = isDownOfHistory
         self.replyStack = replyStack
     }
@@ -164,7 +163,7 @@ public struct ChatHistoryState : Equatable {
         return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: self.replyStack)
     }
     
-    public func withAddingReply(_ messageId:MessageId) -> ChatHistoryState {
+    public func withAddingReply(_ messageId:EngineMessage.Id) -> ChatHistoryState {
         return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: replyStack + [messageId])
     }
     
@@ -172,11 +171,11 @@ public struct ChatHistoryState : Equatable {
         return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: [])
     }
     
-    public func reply() -> MessageId? {
+    public func reply() -> EngineMessage.Id? {
         return replyStack.last
     }
     
-    public func withRemovingReplies(max: MessageId) -> ChatHistoryState {
+    public func withRemovingReplies(max: EngineMessage.Id) -> ChatHistoryState {
         return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: replyStack.filter { $0 > max })
     }
 }

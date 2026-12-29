@@ -1,15 +1,14 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatCore
 
 final class ChatDragSelectionRuleTests: XCTestCase {
-    private func message(_ media: [Media]) -> Message {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(1))
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1),
+    private func message(_ media: [EngineRawMedia]) -> EngineRawMessage {
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: EnginePeer.Id.Id._internalFromInt64Value(1))
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1),
                        globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [],
-                       localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: media, peers: SimpleDictionary(),
-                       associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil,
+                       localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: media, peers: EngineSimpleDictionary(),
+                       associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil,
                        associatedStories: [:])
     }
 

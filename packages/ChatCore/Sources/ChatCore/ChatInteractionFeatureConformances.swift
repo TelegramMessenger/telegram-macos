@@ -2,17 +2,16 @@ import AppAnalytics
 import ChatInputText; import ChatPermissions
 import FeatureNavigation; import InputDataUI; import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 import ChatModeTypes
 
 extension ChatInteraction: ChatInteractionProtocol {
-    public var presentationPeer: Peer? {
+    public var presentationPeer: EngineRawPeer? {
         return self.presentation.peer
     }
-    public var presentationCachedData: (any CachedPeerData)? {
+    public var presentationCachedData: (any EngineCachedPeerData)? {
         return self.presentation.cachedData
     }
     public var presentationSlowMode: SlowMode? {
@@ -30,7 +29,7 @@ extension ChatInteraction: ChatInteractionProtocol {
                                            canSchedule: state.canSchedule)
         }
     }
-    public func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?) {
+    public func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: EngineItemCollectionId?) {
         self.sendAppFile(file, silent, query, scheduled, collectionId, nil, nil)
     }
     public func sendFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, analyticsContext: AnalyticsContext) {
@@ -48,7 +47,7 @@ extension ChatInteraction: ChatInteractionProtocol {
 }
 
 extension ChatInteraction {
-    public func sendPaidMedias(_ medias: [Media], _ caption: ChatTextInputState = ChatTextInputState(), silent: Bool = false, sent: @escaping () -> Void = {}) {
+    public func sendPaidMedias(_ medias: [EngineRawMedia], _ caption: ChatTextInputState = ChatTextInputState(), silent: Bool = false, sent: @escaping () -> Void = {}) {
         let send: (Schedule?) -> Void = { [weak self] in self?.sendMedias(medias, caption, medias.count > 1, nil, silent, $0, false, nil, false) }
         guard medias.allSatisfy({ peer?.canSendMessage(mode.isThreadMode, media: $0, threadData: presentation.threadInfo, cachedData: presentation.cachedData) != false }) else { return send(nil) }
         confirmChatPaidMessages(self, count: medias.count, analyticsContext: captureAnalyticsContext(), invoke: { [weak self] in
@@ -57,7 +56,7 @@ extension ChatInteraction {
     }
 
     public var photoStickerSender: ((String) -> Void)? {
-        let sticker = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 0), partialReference: nil, resource: LocalFileMediaResource(fileId: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)], alternativeRepresentations: [])
+        let sticker = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 0), partialReference: nil, resource: LocalFileMediaResource(fileId: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)], alternativeRepresentations: [])
         guard peer != nil, presentation.sendRefusal(for: sticker) == nil else { return nil }
         return { [weak self] path in
             guard let self else { return }
@@ -69,8 +68,8 @@ extension ChatInteraction {
 }
 
 extension ChatInteraction: PollChatInteraction {
-    public func sendPoll(_ media: Media, caption: ChatTextInputState, sent: @escaping () -> Void) { sendPaidMedias([media], caption, sent: sent) }
-    public func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption, answered: @escaping (Bool) -> Void) { addPollOption(messageId, option, answered) }
+    public func sendPoll(_ media: EngineRawMedia, caption: ChatTextInputState, sent: @escaping () -> Void) { sendPaidMedias([media], caption, sent: sent) }
+    public func appendPollOption(_ messageId: EngineMessage.Id, _ option: TelegramMediaPollOption, answered: @escaping (Bool) -> Void) { addPollOption(messageId, option, answered) }
 }
 
 extension ChatInteraction: LocationChatInteraction {
