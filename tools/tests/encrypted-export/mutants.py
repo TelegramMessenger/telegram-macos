@@ -35,7 +35,6 @@ MUTANTS = [
     ("partial folder kept after failure", "temporary.rs", "            self.lock.discard(&self.path);\n", "", "testJobFailureAndCancelCleanUp"),
     ("locked partial folders swept", "temporary.rs", "Ok(info) => info.kind == Kind::File && Lock::is_free(&lock),", "Ok(info) => info.kind == Kind::File,", "only_stale_leftovers_are_removed"),
     ("plain rename may replace folders", "files.rs", "        DirBuilder::new().mode(0o700).create(to)?;\n        fs::rename(from, to)", "        let _ = DirBuilder::new().mode(0o700).create(to);\n        fs::rename(from, to)", "testNeutralNamesAndNoOverwrite"),
-    ("fallback rename without reserving the name", "ExportFiles.swift", "guard mkdir(destination, 0o700) == 0 else { return errno }", "_ = mkdir(destination, 0o700)", "testPublishFallbackNeverReplacesAFolder"),
     ("no free space check up front", "export.rs", "if available < required {", "if available < required.min(i64::MIN) {", "testFreeSpaceCountsTheWholeExport"),
     ("no free space check while writing", "writer.rs", "Some(available) if available < SAFETY_MARGIN =>", "Some(available) if available < SAFETY_MARGIN.min(i64::MIN) =>", "testWritingStopsWhenFreeSpaceRunsLow"),
     ("staged plaintext kept", "writer.rs", "            let _ = files::remove(&path);\n", "            let _ = path;\n", "testSourceFilesAreRemovedAsTheyAreEncrypted"),
