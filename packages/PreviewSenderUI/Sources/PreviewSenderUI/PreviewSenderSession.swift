@@ -2073,7 +2073,7 @@ private final class PreviewSenderSession {
             let range = NSRange(string: input.inputText, range: stringRange)
             if !input.isAnimatedEmoji(at: range) {
                 let query = String(input.inputText[stringRange])
-                let signal = InputSwapSuggestionsPanelItems(query, peerId: chat.peerId, context: context) |> deliverOnMainQueue
+                let signal = InputSwapSuggestionsPanelItems(query, peerId: chat.peerId, context: context, installedEmoji: context.engine.loomReadInstalledEmoji(exactly:)) |> deliverOnMainQueue
                 inputSwapDisposable.set(signal.start(next: { [weak self] files in
                     self?.updateTextInputSuggestions(files, range: range, animated: animated)
                 }))

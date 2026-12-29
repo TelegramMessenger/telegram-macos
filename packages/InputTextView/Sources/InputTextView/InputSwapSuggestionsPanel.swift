@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import TelegramCore
-import TelegramEngineBackend
 import SwiftSignalKit
 import InAppSettings
 import Strings
@@ -230,9 +229,9 @@ public final class InputSwapSuggestionsPanel {
 private let emojiSwapQueue = Queue(name: "EmojiSwapSuggestions", qos: .utility)
 
 private extension TelegramEngine {
-    func emojiSwapCandidates(_ query: String) -> Signal<([StickerPackItem], [StickerPackItem], RecentUsedEmoji), NoError> {
+    func emojiSwapCandidates(_ installed: Signal<[StickerPackItem], NoError>) -> Signal<([StickerPackItem], [StickerPackItem], RecentUsedEmoji), NoError> {
         let featured = account.viewTracker.featuredEmojiPacks() |> map { $0.flatMap(\.topItems) }
-        return combineLatest(queue: emojiSwapQueue, loomReadInstalledEmoji(exactly: query), featured, recentUsedEmoji(postbox: account.postbox))
+        return combineLatest(queue: emojiSwapQueue, installed, featured, recentUsedEmoji(postbox: account.postbox))
     }
 }
 
@@ -240,7 +239,7 @@ private func swapIdentity(_ id: EngineMedia.Id) -> Value {
     .string("\(id.namespace):\(id.id)")
 }
 
-public func InputSwapSuggestionsPanelItems(_ query: String, peerId: EnginePeer.Id, context: any AccountContextProtocol, ignorePremium: Bool = false) -> Signal<[TelegramMediaFile], NoError> {
+public func InputSwapSuggestionsPanelItems(_ query: String, peerId: EnginePeer.Id, context: any AccountContextProtocol, installedEmoji: (String) -> Signal<[StickerPackItem], NoError>, ignorePremium: Bool = false) -> Signal<[TelegramMediaFile], NoError> {
     guard let source = LoomScreenRegistry.entry("input.swap.suggestions")?.source,
           let document = try? source.bundledDocument() else { return .single([]) }
     let runtime = LoomRule(document: document, trust: .app)
@@ -248,7 +247,7 @@ public func InputSwapSuggestionsPanelItems(_ query: String, peerId: EnginePeer.I
     guard runtime.run("eligibility", eligibility, reading: "permitted")?.isTruthy == true else { return .single([]) }
 
     let query = query.emojiUnmodified
-    return context.engine.emojiSwapCandidates(query) |> map { installed, featured, recent in
+    return context.engine.emojiSwapCandidates(installedEmoji(query)) |> map { installed, featured, recent in
         let local = installed.map { swapIdentity($0.file.fileId) }
         let other: [Value] = featured.map { item in
             .record([
