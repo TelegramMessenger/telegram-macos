@@ -14,6 +14,7 @@ import messages
 import media
 import account
 import ui
+import counts from "telegram:counts"
 import searchField from "telegram:searchfield"
 
 state searchButton = ["image": "theme:Icon_TouchBar_Search:accentIcon", "label": "VoiceOver.Common.Search"]
@@ -123,7 +124,7 @@ on submitMusic(silent) {
     if count(picks) > 0 {
         let extra = captionExcess()
         if extra > 0 {
-            ui.info(l10n(extra == 1 ? "Chat.Input.Error.MessageTooLong_one" : "Chat.Input.Error.MessageTooLong_other", extra))
+            ui.info(counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra))
         } else {
             ui.publish(["tracks": picks, "caption": comment, "silent": silent])
         }
