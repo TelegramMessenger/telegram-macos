@@ -27,7 +27,7 @@ final class MiniAppPageTests: WebPageTestCase {
     }
 
     private func open(sameOrigin: Bool = false, simple: Bool = false, store: PlatformWebStore = .shared, serve: Bool = true) throws {
-        let data = WebpageModalBotData(bot: bot, buttonText: "", keepAliveSignal: nil, sameOrigin: sameOrigin)
+        let data = WebpageModalBotData(bot: .user(bot), buttonText: "", keepAliveSignal: nil, sameOrigin: sameOrigin)
         let surface = try XCTUnwrap(WebpageSurface.make(context: context, url: launch, title: "Shop", requestData: simple ? .simple(url: launch, botdata: data, source: .generic) : .normal(url: launch, botdata: data), browser: link(), store: { store }))
         page = surface.page
         disconnect = connect { [unowned self] in states.append($0) }
