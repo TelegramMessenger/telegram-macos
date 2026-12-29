@@ -21,7 +21,7 @@ test "Birthday captions preserve age and cake rules while gifting follows the th
     handle("birthday", args: [["date": "January 5", "years": 21, "today": true]])
     expect(result.text == "🎂 January 5 (21 years old)" && result.gift)
     handle("birthday", args: [["date": "January 5", "today": true]])
-    expect(result.text == "January 5" && result.gift)
+    expect(result.text == "🎂 January 5" && result.gift)
     handle("birthday", args: [["date": "January 5", "years": 0, "yesterday": true]])
     expect(result.text == "January 5" && result.gift)
     handle("birthday", args: [["date": "January 5", "years": 21, "tomorrow": true]])
