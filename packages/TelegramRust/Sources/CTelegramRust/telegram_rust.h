@@ -234,6 +234,7 @@ TELEGRAM_RUST_ANSWER(telegram_sticker_prepare);
 
 TELEGRAM_RUST_ANSWER(telegram_document_records_cards);
 TELEGRAM_RUST_ANSWER(telegram_document_records_crop);
+TELEGRAM_RUST_FILL(telegram_document_records_units);
 TELEGRAM_RUST_FILL(telegram_document_records_safe_link);
 TELEGRAM_RUST_FILL(telegram_document_records_plain_link);
 TELEGRAM_RUST_ANSWER(telegram_markdown_article);

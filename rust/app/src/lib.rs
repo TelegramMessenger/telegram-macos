@@ -326,6 +326,7 @@ loom_bridge::border! {
     fill telegram_clipboard_bitmap_bytes = clipboard_pictures::bitmap_bytes;
     fill telegram_clipboard_probe_bitmap = clipboard_pictures::probe_bitmap;
     fill telegram_clipboard_decode_bitmap = clipboard_pictures::decode_bitmap;
+    fill telegram_document_records_units = document_records::units;
     fill telegram_document_records_safe_link = document_records::safe_link;
     fill telegram_document_records_plain_link = document_records::plain_link;
     fill telegram_html_preview_is_widget = html_preview::widget;
