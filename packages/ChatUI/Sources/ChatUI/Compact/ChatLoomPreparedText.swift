@@ -1,12 +1,9 @@
 import Foundation
 import LoomCore; import PlatformServices
 import InlineStickerLayer
-import InputTextView
 import LoomUI
 import LottiePlayer
 import TelegramTheme
-import Colors
-import InputView
 
 struct ChatLoomPreparedText {
     let layout: TelegramTextLayout
@@ -56,7 +53,7 @@ struct ChatLoomPreparedText {
         let quotes = layout.quotes, items = layout.embeddedItems
         let prepared = BubblePreparedText(shape: layout.shape, string: layout.label.string, quotes: quotes.map { ($0.frame, $0.isCode) },
                                           emojis: ChatLoomDrawnHostText.placements(items), spoilers: spoilerRanges, hasCutout: layout.hasCutout,
-                                          features: ChatLoomHostTextFeatures.configured)
+                                          features: ChatLoomHostTextFeatures.configured, size: layout.size)
         lazy var emojiColor = layout.ink(at: layout.label.length - 1) ?? theme.colors.text
         return prepared.hostLayout(fold: fold, drawingSize: drawingSize, drawsEmoji: drawsEmoji, emojiMinWidth: emojiMinWidth, borderSize: .borderSize,
                                    vouchedKeys: ChatLoomTextBubble.AttributeKeys.prepared, ink: presentation.colors.text.cgColor,
@@ -70,7 +67,7 @@ struct ChatLoomPreparedText {
     }
 
     func spoilerRects() -> [(range: NSRange, rect: CGRect)] {
-        BubblePreparedText.spoilerRects(spoilerRanges, in: layout.shape)
+        BubblePreparedText.spoilerRects(spoilerRanges, in: layout.shape, origins: layout.glyphOrigins())
     }
 
     private func linkStrokeFills() -> [(rect: CGRect, color: LoomColor)] {
@@ -79,6 +76,6 @@ struct ChatLoomPreparedText {
         let links = text.linkRuns.filter { interactions.isDomainLink($0.value, text.substring($0.range)) }.map { link in
             (range: link.range, color: (layout.ink(at: link.range.location) ?? theme.colors.link).cgColor)
         }
-        return BubblePreparedText.linkStrokeFills(links, in: layout.shape) { $0.offset(at: $1) }
+        return BubblePreparedText.linkStrokeFills(links, in: layout.shape, origins: layout.glyphOrigins()) { $0.offset(at: $1) }
     }
 }

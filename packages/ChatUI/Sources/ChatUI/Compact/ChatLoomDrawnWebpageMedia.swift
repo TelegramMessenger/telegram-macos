@@ -11,7 +11,6 @@ import Foundation; import InputTextView
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import Colors
 import UniqueGiftBackground
 
 enum ChatLoomDrawnWebpageMedia {
