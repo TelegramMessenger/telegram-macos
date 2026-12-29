@@ -1994,6 +1994,17 @@ int main(int argc, char **argv) {
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertFalse(self.output.exists() or entry.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "a package manifest for Linux")
+    def test_uninstall_removes_files_from_a_crlf_manifest(self):
+        self.installed()
+        manifest = self.output / package.FILES
+        manifest.write_bytes(manifest.read_bytes().replace(b"\n", b"\r\n"))
+
+        result = self.script("uninstall")
+
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists())
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_rejects_file_paths_outside_the_package(self):
         entry = self.installed()
