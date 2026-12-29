@@ -5,26 +5,13 @@ import PlatformTestSupport
 import XCTest
 
 final class WindowsAccessibilityTests: XCTestCase {
-    private final class AssistiveSource: StandInAccessibilitySource<WindowsAssistiveState>, WindowsAssistiveSource {
-        override init(_ state: WindowsAssistiveState = WindowsAssistiveState()) { super.init(state) }
+    private typealias Node = StandInAccessibilitySource.Node
+
+    private final class AssistiveSource: StandInAccessibilitySource, WindowsAssistiveSource {
         func currentAssistiveState() -> WindowsAssistiveState { read() }
-        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
     }
 
-    private final class Node: PlatformAccessibilityNode {
-        let label: String?
-        let role: PlatformAccessibilityRole
-        let screenFrame: CGRect
-        let parent: Any? = nil
-        var children: [Any]?
-
-        init(_ label: String?, _ role: PlatformAccessibilityRole = .group, screenFrame: CGRect = .zero, children: [Any]? = nil) {
-            self.label = label
-            self.role = role
-            self.screenFrame = screenFrame
-            self.children = children
-        }
-    }
+    private let labels = StandInAccessibilitySource.labels
 
     func testReadsChangesMadeWhileInstallingSourceObservers() {
         let settings = SettingsSource()
@@ -66,6 +53,16 @@ final class WindowsAccessibilityTests: XCTestCase {
         XCTAssertFalse(accessibility.reduceMotion)
     }
 
+    func testTheCaretBlinksAsWindowsAnswersOrStandsStill() {
+        var answer: UInt32 = 530
+        let accessibility = WindowsAccessibility(appearance: WindowsAppearanceCenter(source: SettingsSource()), assistive: AssistiveSource(), caretBlinkTime: { answer })
+        XCTAssertEqual(accessibility.caretBlinkInterval, 0.53)
+        answer = .max
+        XCTAssertEqual(accessibility.caretBlinkInterval, 0)
+        answer = 0
+        XCTAssertNil(accessibility.caretBlinkInterval)
+    }
+
     func testDeduplicatesAssistiveTechnologyChangesAndCancelsCleanly() {
         let settings = SettingsSource()
         let appearance = WindowsAppearanceCenter(source: settings, deliver: { $0() })
@@ -98,10 +95,6 @@ final class WindowsAccessibilityTests: XCTestCase {
         }
 
         XCTAssertEqual(assistive.cancelled, 1)
-    }
-
-    private func labels(_ elements: [Any]) -> [String] {
-        elements.map { ($0 as? Node)?.label ?? "?" }
     }
 
     func testReadingOrderFollowsTheWindowInBothDirections() {

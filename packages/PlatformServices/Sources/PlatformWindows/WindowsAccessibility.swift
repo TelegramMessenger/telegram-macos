@@ -1,51 +1,52 @@
 import Foundation
 import PlatformServices
+#if os(Windows)
+import WinSDK
+#endif
 
-public struct WindowsAssistiveState: Equatable {
-    public var screenReaderEnabled: Bool
-    public var switchControlEnabled: Bool
+public typealias WindowsAssistiveState = DesktopAccessibilityState
 
-    public init(screenReaderEnabled: Bool = false, switchControlEnabled: Bool = false) {
-        self.screenReaderEnabled = screenReaderEnabled
-        self.switchControlEnabled = switchControlEnabled
-    }
+public protocol WindowsAssistiveSource: DesktopAccessibilitySource {
+    func currentAssistiveState() -> WindowsAssistiveState
 }
 
-public protocol WindowsAssistiveSource: AnyObject {
-    func currentAssistiveState() -> WindowsAssistiveState
-    func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation
-    func announce(_ text: String)
+public extension WindowsAssistiveSource {
+    func currentState() -> DesktopAccessibilityState { currentAssistiveState() }
 }
 
 public final class WindowsAccessibility: DesktopAccessibility {
-    private final class Source: DesktopAccessibilitySource {
-        private let assistive: WindowsAssistiveSource
-
-        init(_ assistive: WindowsAssistiveSource) { self.assistive = assistive }
-
-        func currentState() -> DesktopAccessibilityState {
-            let state = assistive.currentAssistiveState()
-            return DesktopAccessibilityState(screenReaderEnabled: state.screenReaderEnabled, switchControlEnabled: state.switchControlEnabled)
-        }
-
-        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { assistive.observeChanges(handler) }
-        func announce(_ text: String) { assistive.announce(text) }
-    }
-
     private let appearance: WindowsAppearanceCenter
+    private let caretBlinkTime: () -> UInt32
 
     public init(
         appearance: WindowsAppearanceCenter,
         assistive: WindowsAssistiveSource,
-        maxAnnouncementUTF16Units: Int = defaultMaxAnnouncementUTF16Units,
+        caretBlinkTime: @escaping () -> UInt32 = WindowsAccessibility.systemCaretBlinkTime,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.appearance = appearance
-        super.init(source: Source(assistive), maxAnnouncementUTF16Units: maxAnnouncementUTF16Units, deliver: deliver)
+        self.caretBlinkTime = caretBlinkTime
+        super.init(source: assistive, deliver: deliver)
     }
 
     public override var reduceMotion: Bool { appearance.reduceMotion }
     public override var reduceTransparency: Bool { appearance.reduceTransparency }
+
+    public override var caretBlinkInterval: TimeInterval? {
+        switch caretBlinkTime() {
+        case 0: return nil
+        case .max: return 0
+        case let milliseconds: return TimeInterval(milliseconds) / 1000
+        }
+    }
+
+    public static func systemCaretBlinkTime() -> UInt32 {
+        #if os(Windows)
+        return GetCaretBlinkTime()
+        #else
+        return 0
+        #endif
+    }
 
     public override func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation {
         appearance.observeDisplayOptions(handler)

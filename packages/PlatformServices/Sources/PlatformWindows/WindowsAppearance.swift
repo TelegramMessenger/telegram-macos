@@ -6,14 +6,9 @@ public struct WindowsColorChannels: Equatable {
     public let green: Double
     public let blue: Double
     public let alpha: Double
+}
 
-    public init(red: Double, green: Double, blue: Double, alpha: Double) {
-        self.red = red
-        self.green = green
-        self.blue = blue
-        self.alpha = alpha
-    }
-
+public extension WindowsColorChannels {
     private init?(packed: UInt32, redBlueSwapped: Bool) {
         let a = (packed >> 24) & 0xff
         guard a > 0 else { return nil }
@@ -28,15 +23,15 @@ public struct WindowsColorChannels: Equatable {
         )
     }
 
-    public init?(abgr: UInt32) {
+    init?(abgr: UInt32) {
         self.init(packed: abgr, redBlueSwapped: true)
     }
 
-    public init?(argb: UInt32) {
+    init?(argb: UInt32) {
         self.init(packed: argb, redBlueSwapped: false)
     }
 
-    public var platformRGBA: PlatformDeviceRGBA {
+    var platformRGBA: PlatformDeviceRGBA {
         (red: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(alpha))
     }
 }
@@ -63,18 +58,12 @@ public struct WindowsSystemSettingsSnapshot: Equatable {
     }
 }
 
-public struct WindowsAppearanceState: Equatable {
-    public let effectiveAppearance: PlatformAppearance
-    public let accentColor: WindowsColorChannels?
-    public let reduceMotion: Bool
-    public let reduceTransparency: Bool
-
-    public init(_ snapshot: WindowsSystemSettingsSnapshot) {
+extension DesktopAppearanceState where Accent == WindowsColorChannels {
+    init(_ snapshot: WindowsSystemSettingsSnapshot) {
+        self.init(reduceMotion: snapshot.clientAreaAnimation == false, reduceTransparency: snapshot.enableTransparency == 0)
         effectiveAppearance = snapshot.appsUseLightTheme == 0 ? .dark : .light
-        accentColor = snapshot.accentColorABGR.flatMap(WindowsColorChannels.init(abgr:))
+        accent = snapshot.accentColorABGR.flatMap(WindowsColorChannels.init(abgr:))
             ?? snapshot.colorizationColorARGB.flatMap(WindowsColorChannels.init(argb:))
-        reduceMotion = snapshot.clientAreaAnimation == false
-        reduceTransparency = snapshot.enableTransparency == 0
     }
 }
 
@@ -102,7 +91,6 @@ public final class WindowsAppearanceCenter: DesktopAppearance<WindowsColorChanne
     public var accentColor: PlatformDeviceRGBA? { accent?.platformRGBA }
 
     public func refresh() {
-        let next = WindowsAppearanceState(source.currentSettings())
-        apply(DesktopAppearanceState(effectiveAppearance: next.effectiveAppearance, accent: next.accentColor, reduceMotion: next.reduceMotion, reduceTransparency: next.reduceTransparency))
+        apply(DesktopAppearanceState(source.currentSettings()))
     }
 }

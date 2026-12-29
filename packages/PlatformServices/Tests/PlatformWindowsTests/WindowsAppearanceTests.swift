@@ -11,23 +11,15 @@ final class SettingsSource: StandInSource<WindowsSystemSettingsSnapshot>, Window
 
 final class WindowsAppearanceTests: XCTestCase {
     func testDefaultsWhenSettingsAreMissingOrInvalid() {
-        let missing = WindowsAppearanceState(WindowsSystemSettingsSnapshot())
-        XCTAssertEqual(missing.effectiveAppearance, .light)
-        XCTAssertNil(missing.accentColor)
-        XCTAssertFalse(missing.reduceMotion)
-        XCTAssertFalse(missing.reduceTransparency)
-
-        let invalid = WindowsAppearanceState(WindowsSystemSettingsSnapshot(
+        let expected = DesktopAppearanceState<WindowsColorChannels>(effectiveAppearance: .light, accent: nil, reduceMotion: false, reduceTransparency: false)
+        XCTAssertEqual(DesktopAppearanceState(WindowsSystemSettingsSnapshot()), expected)
+        XCTAssertEqual(DesktopAppearanceState(WindowsSystemSettingsSnapshot(
             appsUseLightTheme: 2,
             accentColorABGR: 0x00112233,
             colorizationColorARGB: 0x00445566,
             clientAreaAnimation: true,
             enableTransparency: 7
-        ))
-        XCTAssertEqual(invalid.effectiveAppearance, .light)
-        XCTAssertNil(invalid.accentColor)
-        XCTAssertFalse(invalid.reduceMotion)
-        XCTAssertFalse(invalid.reduceTransparency)
+        )), expected)
     }
 
     func testAccentColorDecodingAndFallback() {
@@ -47,17 +39,13 @@ final class WindowsAppearanceTests: XCTestCase {
             alpha: Double(0x80) / 255.0
         ))
 
-        let fallback = WindowsAppearanceState(WindowsSystemSettingsSnapshot(
+        XCTAssertEqual(DesktopAppearanceState(WindowsSystemSettingsSnapshot(
             appsUseLightTheme: 0,
             accentColorABGR: 0x00ff0000,
             colorizationColorARGB: 0xff102030,
             clientAreaAnimation: false,
             enableTransparency: 0
-        ))
-        XCTAssertEqual(fallback.effectiveAppearance, .dark)
-        XCTAssertEqual(fallback.accentColor, WindowsColorChannels(argb: 0xff102030))
-        XCTAssertTrue(fallback.reduceMotion)
-        XCTAssertTrue(fallback.reduceTransparency)
+        )), DesktopAppearanceState(effectiveAppearance: .dark, accent: WindowsColorChannels(argb: 0xff102030), reduceMotion: true, reduceTransparency: true))
     }
 
     func testIndependentDeduplicatedNotificationsAndCancellation() {
