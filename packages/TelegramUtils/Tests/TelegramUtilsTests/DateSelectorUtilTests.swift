@@ -77,7 +77,7 @@ final class DateSelectorUtilTests: XCTestCase {
         install("ru")
         XCTAssertEqual([1609, 3215, 8047].map(stringForDistance), ["1 миля", "2 мили", "5 миль"])
         XCTAssertTrue(birthday.formatted.contains("янв"))
-        for (region, code, text) in [("en-US", "en", "May 3, 2021"), ("en-GB", "en", "3 May 2021"), ("de-DE", "de", "3. Mai 2021"), ("en-US", "ru", "3 мая 2021 г."), ("ja-JP", "ja", "2021年5月3日")] {
+        for (region, code, text) in [("en-US", "en", "May 3, 2021"), ("en-GB", "en", "3 May 2021"), ("de-DE", "de", "3. Mai 2021"), ("en-US", "ru", "3 мая 2021\u{A0}г."), ("ja-JP", "ja", "2021年5月3日")] {
             SystemLanguage.refresh(SystemLanguage(preferred: [region]))
             install(code)
             XCTAssertEqual(DateSelectorUtil.formatDay(Date(timeIntervalSince1970: 1_620_043_200)), text)
