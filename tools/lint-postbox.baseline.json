@@ -28,7 +28,7 @@
  "packages/InAppSettings:tests": 1,
  "packages/InlineStickerLayer": 12,
  "packages/InlineStickerLayer:tests": 3,
- "packages/InputDataUI": 2,
+ "packages/InputDataUI": 1,
  "packages/InstantPageRendering": 3,
  "packages/LottiePlayer": 3,
  "packages/PeerInfoUI": 7,
