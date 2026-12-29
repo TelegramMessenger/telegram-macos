@@ -62,6 +62,12 @@ struct NewPollOption: Equatable {
     var textState: Updated_ChatTextInputState
     let selected: Bool
     private(set) var media: NewPollMedia?
+
+    func outgoing(index: Int, date: Int32? = nil, addedBy: PeerId) -> TelegramMediaPollOption? {
+        let input = textState.trimmed.textInputState()
+        guard let identifier = PollDraftOptionRules.optionIdentifier(forPreparedText: input.inputText, index: index) else { return nil }
+        return TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: identifier, media: media?.media, date: date, addedBy: addedBy)
+    }
 }
 
 struct NewPollState: Equatable {
@@ -92,22 +98,13 @@ struct NewPollState: Equatable {
     }
 
     func addedOption(existingOptionCount: Int, accountPeerId: PeerId, timestamp: Int32, isPremium: Bool) -> TelegramMediaPollOption? {
-        guard let option = options.first else {
-            return nil
-        }
-        let input = pollTextInputForSending(option.textState.textInputState(), isPremium: isPremium).textInputState().trimmed.textInputState()
-        guard let opaqueIdentifier = PollDraftOptionRules.optionIdentifier(forPreparedText: input.inputText, index: existingOptionCount) else {
-            return nil
-        }
-        return TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: opaqueIdentifier, media: option.media?.media, date: timestamp, addedBy: accountPeerId)
+        forSending(isPremium: isPremium).options.first?.outgoing(index: existingOptionCount, date: timestamp, addedBy: accountPeerId)
     }
 
     var agentPayload: PollAgentPayload? {
-        guard textState.textInputState().messageTextEntities().isEmpty else {
-            return nil
-        }
         let filled = options.filter { !$0.textState.string.trimmed.isEmpty }
-        guard filled.allSatisfy({ $0.textState.textInputState().messageTextEntities().isEmpty }) else {
+        guard textState.textInputState().messageTextEntities().isEmpty,
+              filled.allSatisfy({ $0.textState.textInputState().messageTextEntities().isEmpty }) else {
             return nil
         }
         return PollAgentPayload(kind: isQuiz ? "quiz" : "poll", question: textState.string.trimmed, options: filled.map { $0.textState.string.trimmed }, questionLimit: maxRewriteQuestionLength, optionLimit: maxRewriteOptionLength)
@@ -117,19 +114,16 @@ struct NewPollState: Equatable {
         var pollOptions: [TelegramMediaPollOption] = []
         var answers: [Data]?
         for (i, option) in self.options.enumerated() {
-            let input = option.textState.trimmed.textInputState()
-            guard let identifier = PollDraftOptionRules.optionIdentifier(forPreparedText: input.inputText, index: i) else { continue }
-            pollOptions.append(TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: identifier, media: option.media?.media, date: nil, addedBy: accountPeerId))
+            guard let sent = option.outgoing(index: i, addedBy: accountPeerId) else { continue }
+            pollOptions.append(sent)
             if option.selected {
-                answers = [identifier]
+                answers = [sent.opaqueIdentifier]
             }
         }
 
-        let solution: TelegramMediaPollResults.Solution?
+        var solution: TelegramMediaPollResults.Solution?
         if isQuiz && (!self.quizExplanation.string.isEmpty || self.solutionMedia != nil) {
             solution = TelegramMediaPollResults.Solution(text: self.quizExplanation.string, entities: self.quizExplanation.textInputState().messageTextEntities(), media: self.solutionMedia?.media)
-        } else {
-            solution = nil
         }
 
         let isAnonymous = fields["isAnonymous"]?.isTruthy ?? true

@@ -2,6 +2,9 @@
   "width": 340,
   "height": 720,
   "libraries": {
+    "app.now": {
+      "value": 1760000000
+    },
     "account.isPremium": {
       "value": true
     },

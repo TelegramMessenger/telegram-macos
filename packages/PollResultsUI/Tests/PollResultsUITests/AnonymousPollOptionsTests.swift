@@ -8,19 +8,10 @@ import LoomCore
 final class AnonymousPollOptionsTests: XCTestCase {
     private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
-    private func poll(_ fields: [String: Value] = [:]) -> TelegramMediaPoll {
+    private func poll(_ fields: [String: Value]) -> TelegramMediaPoll {
         let options: Value = [["id": "first", "text": "First"], ["id": "second", "text": "Second"]]
         let draft = fields.merging(["question": "Question", "options": options]) { $1 }
         return NewPollState(draft: LoomRecord(draft), media: [:]).media(accountPeerId: accountId)
-    }
-
-    func testOrdinaryAnonymousPollRemainsAnonymous() {
-        let poll = poll()
-        XCTAssertEqual(poll.publicity, .anonymous)
-        XCTAssertFalse(poll.openAnswers)
-        XCTAssertEqual(poll.kind, .poll(multipleAnswers: false))
-        XCTAssertEqual(poll.text, "Question")
-        XCTAssertEqual(poll.options.map { $0.text }, ["First", "Second"])
     }
 
     func testQuizKeepsOriginalOptionIndicesAndDoesNotSubmitAnEmptyFirstOption() {
@@ -32,7 +23,7 @@ final class AnonymousPollOptionsTests: XCTestCase {
         XCTAssertEqual(poll.options.map(\.text), ["First", "Second"])
         XCTAssertEqual(poll.options.map(\.opaqueIdentifier), [Data("1".utf8), Data("2".utf8)])
         XCTAssertEqual(poll.correctAnswers, [Data("2".utf8)])
-        XCTAssertNil(draft.addedOption(existingOptionCount: 4, accountPeerId: accountId, timestamp: 100, isPremium: false))
+        for isPremium in [false, true] { XCTAssertNil(draft.addedOption(existingOptionCount: 4, accountPeerId: accountId, timestamp: 100, isPremium: isPremium)) }
     }
 
     func testEveryModeKeepsItsPrivacyOpenAnswersAndDuration() {
@@ -45,6 +36,7 @@ final class AnonymousPollOptionsTests: XCTestCase {
                 func sent(_ limits: [String: Value], adding: Bool = true) -> TelegramMediaPoll {
                     let fields: [String: Value] = ["mode": mode, "isAnonymous": .bool(anonymous), "allowAddingOptions": .bool(adding), "hideResults": true]
                     let poll = poll(fields.merging(limits) { $1 })
+                    XCTAssertEqual([poll.text] + poll.options.map(\.text), ["Question", "First", "Second"])
                     XCTAssertEqual(poll.publicity, anonymous ? .anonymous : .public)
                     XCTAssertEqual(poll.openAnswers, adding && !anonymous)
                     XCTAssertEqual(poll.kind, kind)

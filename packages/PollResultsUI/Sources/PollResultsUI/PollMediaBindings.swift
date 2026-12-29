@@ -36,10 +36,11 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private var loomView: LoomView? { screen?.loomView }
     private var stickersController: LoomScreenHost?
     private var stickerCallback: ((TelegramMediaFile) -> Void)?
-    private var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)?
-    private var agentToken = 0
+    private var agentPending: (disposable: MetaDisposable, finish: (() -> Void)?)?
     private var pickedFiles: [String: KeptPoll.PickedFile] = [:]
     private var kept: KeptPoll?
+    private var sentPoll: Data?
+    private let arrived = DispatchSemaphore(value: 0), arrival = MetaDisposable()
     private var waitsForNextLaunch = false
     private var quitting: PlatformObservation?
 
@@ -50,7 +51,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     deinit {
-        if quitting != nil, !waitsForNextLaunch { forgetPoll() }
+        if quitting != nil, !waitsForNextLaunch, let keptId { _ = context.engine.resources.removeCachedResources(ids: [keptId], force: true).start() }
         close()
     }
 
@@ -91,17 +92,23 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
 
     private var keptPath: String? { keptId.flatMap { context.engine.resources.completedResourceStoragePath(id: $0) } }
 
-    private func keepPoll() {
-        guard !AppQuit.isAgreed, let screen, screen.hasUnsavedInput, let view = screen.loomView else { return forgetPoll() }
+    private var unfinishedPoll: Data? {
+        guard let view = loomView else { return nil }
         let fields = LoomRecord(KeptPoll.fieldNames.reduce(into: [:]) { $0[$1] = view.value(of: $1) })
         let ready = mediaBySlot.filter { uploadProgress[$0.key] == nil }.mapValues(\.media)
-        guard let keptId, let data = KeptPoll(fields: fields, media: ready, files: pickedFiles).encoded else { return }
-        waitsForNextLaunch = true
-        context.engine.resources.storeResourceData(id: keptId, data: data, synchronous: true)
+        return KeptPoll(fields: fields, media: ready, files: pickedFiles).encoded
     }
 
-    private func forgetPoll() {
-        if let keptPath { try? FileManager.default.removeItem(atPath: keptPath) }
+    private func keepPoll() {
+        guard let keptId, !waitsForNextLaunch else { return }
+        let isLeft = AppQuit.isAgreed || screen?.hasUnsavedInput != true
+        if let poll = sentPoll ?? (isLeft ? nil : unfinishedPoll), sentPoll == nil || arrived.wait(timeout: .now() + 1) == .timedOut {
+            waitsForNextLaunch = true
+            context.engine.resources.storeResourceData(id: keptId, data: poll, synchronous: true)
+        } else {
+            sentPoll = nil
+            if let keptPath { try? FileManager.default.removeItem(atPath: keptPath) }
+        }
     }
 
     private func restoreMedia() {
@@ -115,6 +122,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func close() {
+        arrival.dispose()
         uploadDisposables.dispose()
         mapRequests.removeAll()
         cancelRewrite()
@@ -221,9 +229,9 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func upload(_ slot: String) {
-        guard pickedFiles[slot] != nil, let media = mediaBySlot[slot]?.media else { return replaceMedia(slot, with: nil) }
+        guard pickedFiles[slot] != nil, let media = mediaBySlot[slot]?.media,
+              let upload = context.engine.uploadPollMedia(media, peerId: chatInteraction.peerId) else { return replaceMedia(slot, with: nil) }
         progress(slot, 0)
-        guard let upload = context.engine.uploadPollMedia(media, peerId: chatInteraction.peerId) else { return replaceMedia(slot, with: nil) }
         uploadDisposables.set((upload |> deliverOnMainQueue).start(next: { [weak self] event in
             switch event {
             case let .progress(value): self?.progress(slot, value)
@@ -238,17 +246,12 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func generateAndUpload(path: String, isFile: Bool, slotKey: String) {
-        let preparedPath: Signal<String, NoError>
-        if !isFile, FeatureFilePanelsHooks.photoExts.contains(path.nsstring.pathExtension.lowercased()) {
-            preparedPath = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
-                guard let image else { return .single(path) }
-                return putToTemp(image: image, compress: true)
-            }
-        } else {
-            preparedPath = .single(path)
-        }
+        let isPhoto = !isFile && FeatureFilePanelsHooks.photoExts.contains(path.nsstring.pathExtension.lowercased())
+        let image: Signal<LoomPixelImage?, NoError> = isPhoto ? isolatedImageSignal(URL(fileURLWithPath: path)) : .single(nil)
         let account = context.account
-        let signal = preparedPath |> mapToSignal { path -> Signal<Media, NoError> in
+        let signal = image |> mapToSignal { image -> Signal<String, NoError> in
+            image.map { putToTemp(image: $0, compress: true) } ?? .single(path)
+        } |> mapToSignal { path -> Signal<Media, NoError> in
             let container = MediaSenderContainer(path: path, isFile: isFile)
             return Sender.generateMedia(for: container, account: account, isSecretRelated: false) |> map { $0.0 }
         } |> deliverOnMainQueue
@@ -324,11 +327,10 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func cancelRewrite() {
-        if let pending = agentPending {
-            agentPending = nil
-            pending.disposable.dispose()
-            pending.finish?()
-        }
+        guard let pending = agentPending else { return }
+        agentPending = nil
+        pending.disposable.dispose()
+        pending.finish?()
     }
 
     private func rewrite(_ draft: LoomRecord, reply: @escaping (Value) -> Void) {
@@ -340,21 +342,16 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
             return
         }
         cancelRewrite()
-        agentToken += 1
-        let token = agentToken
         let disposable = MetaDisposable()
         var finish: (() -> Void)?
-        if let view = loomView, let card = view.element(id: "questionCard") {
-            let rect = view.rect(of: card)
-            if rect.width > 0, view.bounds.contains(rect) {
-                finish = PollResultsHooks.agentGlow?(view, rect, 10)
-            }
+        if let view = loomView, let card = view.element(id: "questionCard"), case let rect = view.rect(of: card),
+           rect.width > 0, view.bounds.contains(rect) {
+            finish = PollResultsHooks.agentGlow?(view, rect, 10)
         }
-        agentPending = (token, disposable, finish)
+        agentPending = (disposable, finish)
         disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] text in
-            guard let self, let pending = self.agentPending, pending.token == token else { return }
-            self.agentPending = nil
-            pending.finish?()
+            guard let self, self.agentPending?.disposable === disposable else { return }
+            self.cancelRewrite()
             if text != encoded, let rewritten = payload.decode(text) {
                 reply(.record(["question": .string(rewritten.question), "options": .list(rewritten.options.map(Value.string))]))
             } else {
@@ -365,16 +362,25 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
 
     private func send(_ draft: LoomRecord) {
         let prepared = NewPollState(draft: draft, media: mediaBySlot).forSending(isPremium: context.isPremium)
-        chatInteraction.sendPoll(prepared.media(accountPeerId: context.peerId), caption: prepared.descriptionState.textInputState()) { [weak screen] in screen?.finish(.null) }
+        let poll = prepared.media(accountPeerId: context.peerId)
+        chatInteraction.sendPoll(poll, caption: prepared.descriptionState.textInputState()) { [weak self] in
+            guard let self else { return }
+            self.sentPoll = self.keptId.flatMap { _ in self.unfinishedPoll }
+            if self.sentPoll != nil {
+                let search = self.context.account.postbox.transaction { $0.getMedia(poll.pollId) != nil } |> restart |> filter { $0 } |> take(1)
+                self.arrival.set(search.start(completed: { [arrived = self.arrived] in arrived.signal() }))
+            }
+            if self.waitsForNextLaunch {
+                self.waitsForNextLaunch = false
+                self.keepPoll()
+            }
+            self.screen?.finish(.null)
+        }
     }
 
     private func addOption(_ fields: LoomRecord) {
         guard case let .addOption(messageId, existingOptions) = source else { return }
-        let id = fields["id"]?.asString ?? ""
-        let text = fields["text"]?.asString ?? ""
-        let inputState = ChatTextRecords.state(text, fields["entities"])
-        let pollOption = NewPollOption(identifier: id, textState: inputState.textInputState(), selected: false, media: mediaBySlot[id])
-        let state = NewPollState(options: [pollOption])
+        let state = NewPollState(draft: ["options": [.record(fields)]], media: mediaBySlot)
         guard let result = state.addedOption(existingOptionCount: existingOptions.count, accountPeerId: context.peerId, timestamp: context.timestamp, isPremium: context.isPremium) else {
             _ = screen?.handle("optionRefused")
             return
