@@ -1,6 +1,5 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Foundation; import PlatformServices
 import RichTextEditorCore
-import struct RichTextEditorCore.Document
 
 @available(macOS 12, *)
 protocol TextPasteboard {
