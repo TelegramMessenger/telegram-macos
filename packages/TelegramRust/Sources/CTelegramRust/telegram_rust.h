@@ -138,6 +138,9 @@ TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
 TELEGRAM_RUST_RAW_FILL(telegram_svg_tint);
 TELEGRAM_RUST_RAW_FILL(telegram_qr_mesh_background);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_color);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_palette);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_swatch);
 TELEGRAM_RUST_RAW_FILL(telegram_story_histograms);
 TELEGRAM_RUST_RAW_FILL(telegram_folder_badges);
 
