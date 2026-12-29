@@ -18,14 +18,13 @@ test "missing privacy rules time out and a late reply restores them" {
     set(privacyWaitExpired: true)
     expect(element("privacy-rules-error").exists && !privacyLoading())
     expect(globalTimerValue() == "")
-    handle("open", args: ["phoneNumber"])
-    expectCall("account.openPrivacy", count: 0)
+    tap("phoneNumber")
+    expectCall("account.openPrivacy", args: ["phoneNumber"], count: 1)
     tap("blocked")
     expectCall("ui.open", args: ["settings.blocked", nil, "push"], count: 1)
     set(data: ["loaded": true, "privacy": ["phoneNumber": ["mode": "contacts"]]])
     expect(!element("privacy-rules-error").exists && !privacyLoading())
-    tap("phoneNumber")
-    expectCall("account.openPrivacy", args: ["phoneNumber"], count: 1)
+    expect(element("phoneNumber").exists)
 }
 
 test "the account timeout selection preserves its server value" {

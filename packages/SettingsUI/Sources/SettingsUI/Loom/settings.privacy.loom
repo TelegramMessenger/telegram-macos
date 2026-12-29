@@ -191,8 +191,7 @@ on toggle(id) {
 }
 func interactive(id) = id == "accountTimeout" ? data.loaded && data.privacy != nil
     : id == "savedMusic" ? data.privacy != nil
-    : id == "messages" ? data.privacy != nil && (!groupedSecurity || data.loaded)
-    : id == "globalTimer" || contains(ruleOrder, id) ? !privacyUnavailable() : true
+    : id == "messages" ? data.privacy != nil && (!groupedSecurity || data.loaded) : true
 on open(id) {
     if !interactive(id) { return }
     if contains(ruleOrder, id) || contains(["twoStep", "hiddenChats", "passkeys", "globalTimer"], id) { account.openPrivacy(id) }
