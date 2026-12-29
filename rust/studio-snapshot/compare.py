@@ -167,6 +167,7 @@ def inputs():
 
 
 def answers(data):
+    data = memoryview(data)
     at = 0
     while at < len(data):
         start = at
@@ -191,31 +192,68 @@ def run(binary, data, *options):
     return subprocess.run([binary, *options], input=data, stdout=subprocess.PIPE, check=True).stdout
 
 
-cases = list(inputs())
-written = run(out / "swift", framed(cases[:20_000]), "write")
-at = 0
-rewritten = 0
-while at < len(written):
-    if len(written) - at < 4:
-        raise SystemExit("incomplete Swift writer frame header")
-    length = struct.unpack_from("<I", written, at)[0]
-    end = at + 4 + length
-    if end > len(written):
-        raise SystemExit("incomplete Swift writer frame body")
-    cases.append(written[at + 4:end])
-    at = end
-    rewritten += 1
-stream = framed(cases)
-results = []
-for binary in [out / "swift", out / "target/release/examples/decode"]:
-    results.append(list(answers(run(binary, stream))))
-swift, rust = results
-if len(swift) != len(cases) or len(rust) != len(cases):
-    raise SystemExit(f"expected {len(cases)} replies, got Swift {len(swift)} and Rust {len(rust)}")
-differing = [index for index, (a, b) in enumerate(zip(swift, rust)) if a != b]
-accepted = sum(not answer.startswith(b"\xff\xff\xff\xff") for answer in swift)
-print(f"seed {args.seed}: {len(cases)} inputs, {accepted} accepted, {len(cases) - accepted} refused, "
-      f"{rewritten} of them written by PropertyListEncoder, {len(differing)} differ")
-for index in differing[:5]:
-    print(index, cases[index][:200], swift[index][:80], rust[index][:80])
+BATCH_BYTES = 16 * 1024 * 1024
+BATCH_CASES = 4096
+
+
+def batches(values):
+    batch, size = [], 0
+    for value in values:
+        length = len(value) + 4
+        if batch and (size + length > BATCH_BYTES or len(batch) == BATCH_CASES):
+            yield batch
+            batch, size = [], 0
+        batch.append(value)
+        size += length
+    if batch:
+        yield batch
+
+
+def writer_frames(data):
+    at = 0
+    while at < len(data):
+        if len(data) - at < 4:
+            raise SystemExit("incomplete Swift writer frame header")
+        length = struct.unpack_from("<I", data, at)[0]
+        end = at + 4 + length
+        if end > len(data):
+            raise SystemExit("incomplete Swift writer frame body")
+        yield data[at + 4:end]
+        at = end
+
+
+def compare_batch(cases):
+    stream = framed(cases)
+    swift, rust = [list(answers(run(binary, stream)))
+                   for binary in (out / "swift", out / "target/release/examples/decode")]
+    if len(swift) != len(cases) or len(rust) != len(cases):
+        raise SystemExit(f"expected {len(cases)} replies, got Swift {len(swift)} and Rust {len(rust)}")
+    return swift, rust
+
+
+refused_reply = b"\xff\xff\xff\xff"
+original_count = rewritten = accepted = differing = 0
+for batch in batches(inputs()):
+    to_write = min(len(batch), max(0, 20_000 - original_count))
+    encoded = list(writer_frames(run(out / "swift", framed(batch[:to_write]), "write"))) if to_write else []
+    swift, rust = compare_batch(batch + encoded)
+    original_swift = swift[:len(batch)]
+    expected = [reply for reply in original_swift[:to_write] if reply != refused_reply]
+    if len(encoded) != len(expected):
+        raise SystemExit(f"expected {len(expected)} Swift-written snapshots, got {len(encoded)}")
+    written_swift, written_rust = swift[len(batch):], rust[len(batch):]
+    if written_swift != expected or written_rust != written_swift:
+        raise SystemExit(f"Swift writer round trip differs in batch starting at original input {original_count}")
+    for index, (case, left, right) in enumerate(zip(batch, original_swift, rust[:len(batch)], strict=True)):
+        if left != right:
+            if differing < 5:
+                print(original_count + index, case[:200], bytes(left[:80]), bytes(right[:80]))
+            differing += 1
+    accepted += sum(reply != refused_reply for reply in swift)
+    rewritten += len(encoded)
+    original_count += len(batch)
+
+total = original_count + rewritten
+print(f"seed {args.seed}: {total} inputs, {accepted} accepted, {total - accepted} refused, "
+      f"{rewritten} of them written by PropertyListEncoder, {differing} differ")
 raise SystemExit(1 if differing else 0)
