@@ -227,7 +227,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia)).start(next: { [autoplayMediaValue] entry in
             _ = autoplayMediaValue.swap(entry?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)
         }))
-        subscriptions.add(InAppSettings.stickerSettings(postbox: postbox).start(next: { [stickerSettingsValue] in _ = stickerSettingsValue.swap($0) }))
+        subscriptions.add(InAppSettings.stickerSettings(engine: engine).start(next: { [stickerSettingsValue] in _ = stickerSettingsValue.swap($0) }))
 
         var previousCount: Int?
         subscriptions.add(engine.peers.updatedChatListFilters().start(next: { filters in

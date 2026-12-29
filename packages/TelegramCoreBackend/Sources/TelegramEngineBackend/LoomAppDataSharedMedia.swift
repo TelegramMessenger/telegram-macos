@@ -90,9 +90,9 @@ public extension TelegramEngine {
         return combineLatest(status, resources.data(id: .init(resource))) |> map { ($0, $1.isComplete, $1.storagePath) }
     }
     func mediaDownloadSettings() -> Signal<AutomaticMediaDownloadSettings, NoError> { automaticDownloadSettings(engine: self) }
-    package func stickerPreferences() -> Signal<StickerSettings, NoError> { stickerSettings(postbox: account.postbox) }
+    package func stickerPreferences() -> Signal<StickerSettings, NoError> { stickerSettings(engine: self) }
     package func updateStickerPreferences(_ change: @escaping (StickerSettings) -> StickerSettings) -> Signal<Void, NoError> {
-        updateStickerSettingsInteractively(postbox: account.postbox, change)
+        updateStickerSettingsInteractively(engine: self, change)
     }
     func discardUnsentMedia(_ id: MessageId) {
         _ = account.postbox.transaction { [messages] in messages.deleteMessages(transaction: $0, ids: [id]) }.start()
