@@ -40,6 +40,7 @@ state requesting = false
 state revoking = false
 state cooldown = nil
 state throttled = false
+state appLocale = nil from app.locale()
 
 state data = [
     "ready": false,
@@ -960,7 +961,7 @@ QrStudioCanvas(color: data.baseColor) {
                                 Spacer().frame(height: 18)
                             }
                             if count(paletteRows) > 0 {
-                                TintedLabel(text: upper(l10n("QrStudio.ColorsTabView.Title")), font: 13, ink: panelSecondary(), weight: "semibold")
+                                TintedLabel(text: capitals(l10n("QrStudio.ColorsTabView.Title"), appLocale.language), font: 13, ink: panelSecondary(), weight: "semibold")
                                     .lineLimit(1)
                                     .textAlign(.center)
                                     .frame(height: 17)
@@ -1048,7 +1049,7 @@ QrStudioCanvas(color: data.baseColor) {
                         ScrollView {
                             VStack(spacing: 0, alignment: .center) {
                                 Spacer().frame(height: 16)
-                                TintedLabel(text: upper(l10n("QrStudio.GiftsTabView.Title")), font: 13, ink: panelSecondary(), weight: "semibold")
+                                TintedLabel(text: capitals(l10n("QrStudio.GiftsTabView.Title"), appLocale.language), font: 13, ink: panelSecondary(), weight: "semibold")
                                     .lineLimit(1)
                                     .textAlign(.center)
                                     .frame(height: 17)

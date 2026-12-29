@@ -1,6 +1,5 @@
 import ChatModeTypes
 import PlatformServices; import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramMedia
 
@@ -17,7 +16,7 @@ final class GalleryControls {
     private let thumbs: GalleryThumbnails
     let avatars: any LoomPeerAvatarSource
     private var pending: [String: Value]
-    private var peerId: PeerId?
+    private var peerId: EnginePeer.Id?
     private weak var screen: LoomScreenController?
     private var menuActions: [String: () -> Void] = [:]
     private let zoomDisposable = MetaDisposable()
@@ -109,10 +108,10 @@ final class GalleryControls {
 
     func animateOut() { _ = screen?.handle("hide") }
 
-    static func entryFacts(_ entry: GalleryEntry, cachedData: CachedPeerData?) -> Value {
+    static func entryFacts(_ entry: GalleryEntry, cachedData: EngineCachedPeerData?) -> Value {
         switch entry {
         case let .instantMedia(media, _):
-            return .record(["kind": .string("instantMedia"), "protected": .bool(entry.isProtected(cachedData: cachedData)), "media": mediaFacts(media.media)])
+            return .record(["kind": .string("instantMedia"), "protected": .bool(entry.isProtected(cachedData: cachedData)), "media": mediaFacts(EngineMedia(media.media))])
         case let .message(messageEntry):
             let message = messageEntry.message
             let ad = message?.adAttribute != nil
@@ -120,20 +119,20 @@ final class GalleryControls {
                 "kind": .string("message"),
                 "ad": .bool(ad),
                 "protected": .bool(entry.isProtected(cachedData: cachedData)),
-                "media": ad ? .null : mediaFacts(message?.anyMedia, messageDetails: true),
+                "media": ad ? .null : mediaFacts(message?.anyMedia.map(EngineMedia.init), messageDetails: true),
             ])
         case let .photo(_, _, photo, _, _, _, _, _, _):
             return .record(["kind": .string("photo"), "videoCount": .int(photo.videoRepresentations.count)])
         case let .media(media, _, _):
-            return .record(["kind": .string("media"), "media": mediaFacts(media)])
+            return .record(["kind": .string("media"), "media": mediaFacts(EngineMedia(media))])
         }
     }
 
-    private static func mediaFacts(_ media: (any Media)?, messageDetails: Bool = false) -> Value {
-        if media is TelegramMediaImage {
+    private static func mediaFacts(_ media: EngineMedia?, messageDetails: Bool = false) -> Value {
+        switch media {
+        case .image:
             return .record(["kind": .string("image")])
-        }
-        if let file = media as? TelegramMediaFile {
+        case let .file(file):
             let video = file.isVideo
             return .record([
                 "kind": .string("file"),
@@ -142,8 +141,7 @@ final class GalleryControls {
                 "graphic": .bool(messageDetails && !video && file.isGraphicFile),
                 "hls": .bool(messageDetails && video && isHLSVideo(file: file)),
             ])
-        }
-        if let webpage = media as? TelegramMediaWebpage {
+        case let .webpage(webpage):
             let playable: Bool
             if messageDetails, case let .Loaded(content) = webpage.content {
                 playable = ExternalVideo.isPlayable(content)
@@ -151,8 +149,8 @@ final class GalleryControls {
                 playable = false
             }
             return .record(["kind": .string("webpage"), "playable": .bool(playable)])
+        default: return .null
         }
-        return .null
     }
 
     private func set(_ values: [String: Value]) {

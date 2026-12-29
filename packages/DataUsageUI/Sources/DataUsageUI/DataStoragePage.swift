@@ -5,7 +5,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import OnDeviceSpeech
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -30,7 +29,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     private let resets = ValuePromise<Int>(0, ignoreRepeated: true)
     private var resetCount = 0
     var speech: any SpeechControls = SpeechModels.shared
-    private static var lastUsage: [PeerId: (storage: Int64?, network: Int64?)] = [:]
+    private static var lastUsage: [EnginePeer.Id: (storage: Int64?, network: Int64?)] = [:]
 
     private let context: any AccountContextProtocol
     private let usage = Promise<(storage: Int64?, network: Int64?)>(), content = Promise<ContentSettingsConfiguration>()
@@ -180,8 +179,8 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
         _ = updateAutoplayMediaSettingsInteractively(engine: context.engine, change).startStandalone()
     }
 
-    private func updateExceptions(_ ids: [String], _ change: @escaping (inout [AccountSpecificCacheStorageSettings.Value], [PeerId]) -> Void) {
-        let ids = ids.compactMap { Int64($0).map(PeerId.init) }
+    private func updateExceptions(_ ids: [String], _ change: @escaping (inout [AccountSpecificCacheStorageSettings.Value], [EnginePeer.Id]) -> Void) {
+        let ids = ids.compactMap { Int64($0).map(EnginePeer.Id.init) }
         _ = updateAccountSpecificCacheStorageSettingsInteractively(postbox: context.account.postbox) { settings in
             var settings = settings
             change(&settings.peerStorageTimeoutExceptions, ids)

@@ -24,6 +24,8 @@ state codeLength = 0
 state lastLength = 0
 state error = ""
 state checking = false
+state asking = false
+state refused = false
 state button = ["loading": false]
 
 func shownPhone() = app.formatPhone(startsWith(phone, "+") ? phone : "+" + phone)
@@ -33,10 +35,10 @@ func left() = timeout() < 0 ? -1 : max(0, timeout() - elapsed)
 func limit() = info.length > 0 ? info.length : 255
 func clock(key) = l10n(key, countdown.wholeMinutes(left()), countdown.secondsOfMinute(left()))
 func fallback() = info.type == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
-func option() = info.next == nil ? ""
+func option() = info.next == nil ? (info.type == "call" ? l10n("Login.PhoneDialed") : "")
     : left() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode")
     : left() > 0 ? (info.next == 1 ? clock("Login.willCall") : info.next == 0 ? clock("Login.willSendSms") : fallback())
-    : info.next == 1 ? l10n("Login.PhoneDialed") : fallback()
+    : fallback()
 func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", shownPhone()) : l10n("CancelResetAccount.TextSMS", shownPhone()) + "\n\n" + option()
 
 on appear() {
@@ -49,11 +51,28 @@ on change(name) {
     if seconds >= 0 && requested != start {
         if (name == "info" && seconds == 0) || (name == "elapsed" && seconds > 0 && elapsed >= seconds) {
             requested = start
-            try {
-                info = await account.nextResetCode(phone, info.hash)
-                emit("change", "info")
-            } catch err {
-            }
+            emit("askCode")
+        }
+    }
+}
+
+on askCode() {
+    if asking { return }
+    asking = true
+    try {
+        info = await account.nextResetCode(phone, info.hash)
+        hash = info.hash
+        asking = false
+        if refused {
+            refused = false
+            error = ""
+        }
+        emit("change", "info")
+    } catch err {
+        asking = false
+        if err != "cancelled" {
+            refused = true
+            error = refusals.refusal(err)
         }
     }
 }
@@ -113,4 +132,9 @@ Screen {
     Card { CodeInputRow(secret: "accountReset.code", id: "code", length: codeLength, placeholder: l10n("TwoStepAuth.RecoveryCode"), limit: limit(), counter: limit() > 30) }
     if error != "" { InputError(text: error) }
     Footer(text: footer())
+    if refused {
+        VStack(spacing: 0, alignment: .center) {
+            TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8, loading: asking).id("askCode").onTap { emit("askCode") }
+        }.fillWidth()
+    }
 }

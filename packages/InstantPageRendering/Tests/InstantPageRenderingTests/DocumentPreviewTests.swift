@@ -9,7 +9,7 @@ import XCTest
 final class DocumentPreviewTests: XCTestCase {
     func testRichRunsMatchPasteboardTypographyWithGaps() throws {
         let value = DocumentAttributedText(text: "😀 bold link", runs: [
-            .init(location: 3, length: 4, fontSize: 18, bold: true, italic: true, underline: 9, foreground: [1, 0, 0, 1], alignment: NSTextAlignment.center.rawValue),
+            .init(location: 3, length: 4, fontSize: 18, bold: true, italic: true, underline: 9, foreground: [1, 0, 0, 1], alignment: 1),
             .init(location: 8, length: 4, strikethrough: 2, background: [0, 1, 0, 1], link: "https://example.org")
         ])
         let label = try XCTUnwrap(DocumentPreviewRenderer.label(.rich(value)))

@@ -10,14 +10,19 @@ import TelegramScreenBackend
 
 extension CreationPhoto: LoomPageBackend {
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        if case let .names(inputIds) = read.fields {
+            let accountPeerId = backend.engine.account.peerId, ids = [accountPeerId] + inputIds.compactMap { backend.peerId($0.text) }
+            return (combineLatest(backend.engine.data.get(EngineDataList(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))), backend.hooks.visibility) |> take(1) |> deliverOnMainQueue).start(next: { peers, visibility in
+                guard peers.first.flatMap({ $0 })?.id == accountPeerId else { return emit(LoomAppDataUpdate([])) }
+                emit(LoomAppDataUpdate(.list(peers.compactMap { $0.flatMap { $0.id == accountPeerId || visibility.isVisible($0.id) ? LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: $0.id.avatarName) : nil } })))
+            }).dispose
+        }
         guard read.operation == .privacyTimer else { return nil }
         return (backend.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { settings in
             let timeout = settings.messageAutoremoveTimeout
             emit(LoomAppDataUpdate(["available": .bool(timeout != nil), "timeout": .integer(timeout ?? 0)]))
         }).dispose
     }
-
-    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         let peers = backend.engine.peers, created: Signal<EnginePeer.Id, Value>

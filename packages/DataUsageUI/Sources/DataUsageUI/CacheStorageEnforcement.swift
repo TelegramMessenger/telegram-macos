@@ -1,6 +1,5 @@
 import Foundation
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 
 public struct CacheStorageLimits: Equatable {
@@ -38,13 +37,11 @@ public enum CacheStorageEnforcement {
         }
     }
 
-    public static func enforce(mediaBox: MediaBox, accountManager: AccountManager<TelegramAccountManagerTypes>, interval: Double = rescanInterval) -> Disposable {
+    public static func enforce(accountManager: AccountManager<TelegramAccountManagerTypes>, interval: Double = rescanInterval, apply: @escaping (CacheStorageLimits) -> Void) -> Disposable {
         let settings = accountManager.sharedData(keys: [SharedDataKeys.cacheStorageSettings])
         |> map { sharedData -> CacheStorageSettings in
             sharedData.entries[SharedDataKeys.cacheStorageSettings]?.get(CacheStorageSettings.self) ?? CacheStorageSettings.defaultSettings
         }
-        return limits(settings: settings, rescans: rescans(every: interval, queue: Queue())).start(next: { [weak mediaBox] limits in
-            mediaBox?.setMaxStoreTimes(general: limits.general, shortLived: limits.shortLived, gigabytesLimit: limits.gigabytes)
-        })
+        return limits(settings: settings, rescans: rescans(every: interval, queue: Queue())).start(next: apply)
     }
 }

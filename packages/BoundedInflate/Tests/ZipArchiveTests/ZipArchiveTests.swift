@@ -83,17 +83,9 @@ final class ZipArchiveTests: XCTestCase {
     }
 
     func testALinkThatIsPickedItselfStoresItsTargetUnderItsOwnName() throws {
-        let link = root.appendingPathComponent("name of the link")
-        do {
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file("target", Data([7])))
-        } catch {
-            #if os(Windows)
-            throw XCTSkip("Creating symbolic links is unavailable on this host")
-            #else
-            throw error
-            #endif
-        }
-        try ZipArchive.write([link], to: zip)
+        let picked = root.appendingPathComponent("name of the link")
+        try link(picked, to: file("target", Data([7])), allowJunction: false)
+        try ZipArchive.write([picked], to: zip)
         let entries = try Archive(Data(contentsOf: zip)).entries
         XCTAssertEqual(entries.map(\.name), ["name of the link"])
         XCTAssertEqual(entries.map(\.data), [Data([7])])
@@ -102,7 +94,7 @@ final class ZipArchiveTests: XCTestCase {
     func testALinkToAFolderThatIsPickedItselfStoresTheFilesOfTheFolder() throws {
         let picked = root.appendingPathComponent("name of the link")
         _ = try (file("album/1.txt", Data([1])), file("album/deep/2.txt", Data([2])))
-        guard (try? FileManager.default.createSymbolicLink(at: picked, withDestinationURL: root.appendingPathComponent("album"))) != nil else { throw XCTSkip("Creating symbolic links is unavailable on this host") }
+        try link(picked, to: root.appendingPathComponent("album"), allowJunction: false)
         try ZipArchive.write([picked], to: zip)
         let entries = try Archive(Data(contentsOf: zip)).entries.sorted { $0.name < $1.name }
         XCTAssertEqual(entries.map(\.name), ["name of the link/1.txt", "name of the link/deep/2.txt"])
@@ -192,14 +184,19 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertThrowsError(try ZipArchive.write([folder], to: zip)) { XCTAssertEqual($0 as? ZipError, .zipFail) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path))
     }
+
+    func testReadingAFileSetsCloseOnExec() throws {
+        let opened = try XCTUnwrap(ZipFile(reading: file("regular", Data([1])).path))
+        defer { opened.close() }
+        let flags = fcntl(opened.descriptor, F_GETFD)
+        XCTAssertGreaterThanOrEqual(flags, 0)
+        XCTAssertNotEqual(flags & FD_CLOEXEC, 0)
+    }
     #endif
 
     func testAFolderThatCannotBeListedFailsWhereverItIsAndLeavesNoArchive() throws {
         let album = root.appendingPathComponent("album"), first = try file("album/1.txt", Data([1]))
         _ = try (file("album/closed/2.txt"), file("album/deep/er/closed/3.txt"), file("album/zz/4.txt", Data([4])))
-        #if !os(Windows)
-        try XCTSkipIf(geteuid() == 0, "root reads every folder")
-        #endif
         for (closed, picked) in [("album/closed", [album]), ("album/deep/er/closed", [first, album]), ("album", [album])] {
             let open = try denyListing(root.appendingPathComponent(closed))
             defer { open() }
@@ -215,9 +212,6 @@ final class ZipArchiveTests: XCTestCase {
         _ = try (file("volume/docs/1", Data([1])), file("volume/$RECYCLE.BIN/S-1-5-21/2"), file("volume/.fseventsd/3", Data([3])))
         let system = ["lost+found", ".Trashes", ".Spotlight-V100", ".DocumentRevisions-V100", ".TemporaryItems", ".Trash", ".Trash-1000", "System Volume Information"].map(volume.appendingPathComponent)
         for folder in system { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        #if !os(Windows)
-        try XCTSkipIf(geteuid() == 0, "root reads every folder")
-        #endif
         let isRoot = { (path: String) in path == volume.path + "/" }
         func names(_ picked: URL, _ isRoot: (String) -> Bool) throws -> Set<String> {
             Set(try ZipSource.files(in: [picked], isVolumeRoot: isRoot)?.map(\.name) ?? [])
@@ -288,10 +282,10 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertTrue(CreateDirectoryW(longPath(url), nil), url.path)
     }
 
-    private func link(_ url: URL, to target: URL) throws {
-        if (try? FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)) == nil {
-            try run("cmd", ["/c", "mklink", "/J"], [url, target])
-        }
+    private func link(_ url: URL, to target: URL, allowJunction: Bool = true) throws {
+        guard (try? FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)) == nil else { return }
+        guard allowJunction else { throw XCTSkip("Creating symbolic links is unavailable on this host") }
+        try run("cmd", ["/c", "mklink", "/J"], [url, target])
     }
 
     private func run(_ program: String, _ options: [String], _ urls: [URL], _ rest: [String] = []) throws {
@@ -351,6 +345,7 @@ final class ZipArchiveTests: XCTestCase {
     }
     #else
     private func denyListing(_ folder: URL) throws -> () -> Void {
+        try XCTSkipIf(geteuid() == 0, "root reads every folder")
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
         return { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
     }
@@ -359,7 +354,7 @@ final class ZipArchiveTests: XCTestCase {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
-    private func link(_ url: URL, to target: URL) throws {
+    private func link(_ url: URL, to target: URL, allowJunction: Bool = true) throws {
         try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
     }
 

@@ -46,6 +46,7 @@ public final class DesktopFilePanels: OpenPanelPhotoPicker {
     }
 
     public func cancelAll() { registry.cancelAll() }
+    public func cancel(over window: AnyObject) { registry.panels(over: window).forEach { $0.cancel() } }
     public func isOpen(over window: AnyObject) -> Bool { registry.isOpen(over: window) }
 }
 
@@ -64,8 +65,12 @@ public final class DesktopFilePanelRegistry {
     deinit { cancelAll() }
 
     public func cancelAll() {
-        let panels = lock.withLock { active.values.map(\.panel) }
-        panels.forEach { $0.cancel() }
+        panels(over: nil).forEach { $0.cancel() }
+    }
+    public func isOpen(over window: AnyObject) -> Bool { !panels(over: window).isEmpty }
+
+    fileprivate func panels(over window: AnyObject?) -> some Collection<PlatformPanel> {
+        lock.withLock { active.values }.lazy.filter { window == nil || $0.window() === window }.map(\.panel)
     }
 
     public func present<Value>(host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
@@ -78,7 +83,7 @@ public final class DesktopFilePanelRegistry {
         var parent: AnyObject?
         if case let .sheet(window) = host { parent = window }
         lock.withLock { active[ObjectIdentifier(panel)] = (panel, { [weak parent] in parent }) }
-        if case let .sheet(window) = host, let observation = observeParentClose(window, { [weak panel] in panel?.cancel() }) {
+        if let parent, let observation = observeParentClose(parent, { [weak panel] in panel?.cancel() }) {
             panel.keep(observation)
         }
         willPresent?(panel)
@@ -87,8 +92,6 @@ public final class DesktopFilePanelRegistry {
         }
         return panel
     }
-
-    public func isOpen(over window: AnyObject) -> Bool { lock.withLock { active.values.contains { $0.window() === window } } }
 }
 
 public final class DesktopFilePanel<Value>: PlatformPanel {
