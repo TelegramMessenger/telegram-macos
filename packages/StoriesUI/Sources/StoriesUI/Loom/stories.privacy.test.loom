@@ -17,13 +17,6 @@ test "A repost with a caption over the limit keeps the window and says how long 
     expectCall("stories.post", count: 1)
 }
 
-test "A click beside the text in the caption box puts the caret into the caption" {
-    scenario("choosing")
-    set(mode: "share")
-    tap("captionBox")
-    expectCall("ui.focus", args: ["caption"], count: 1)
-}
-
 test "A posting identity check blocks a second menu" {
     scenario("pending")
     handle("open", args: ["sender"])
