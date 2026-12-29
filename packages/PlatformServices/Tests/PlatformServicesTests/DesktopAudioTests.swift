@@ -220,4 +220,112 @@ final class DesktopAudioTests: XCTestCase {
         XCTAssertTrue(try self.output(audio).start())
         XCTAssertEqual(connections.count, 1)
     }
+
+    func testConcurrentStartsOpenTheDeviceOnceAndNotifyOnce() throws {
+        final class BlockingDevice: DesktopSoundDevice {
+            private let lock = NSLock()
+            private let entered = DispatchSemaphore(value: 0)
+            private let release = DispatchSemaphore(value: 0)
+            private(set) var openCount = 0
+            private(set) var openStreams = 0
+
+            var isLive: Bool { true }
+
+            func waitUntilEntered() -> Bool {
+                entered.wait(timeout: .now() + 5) == .success
+            }
+
+            func allowReturn() {
+                release.signal()
+            }
+
+            func open(_ wants: @escaping () -> Bool) -> Bool {
+                let isFirst: Bool = lock.withLock {
+                    openCount += 1
+                    openStreams += 1
+                    return openCount == 1
+                }
+                if isFirst {
+                    entered.signal()
+                    _ = release.wait(timeout: .now() + 5)
+                }
+                return true
+            }
+
+            func run(_ source: PlatformPCMSource) -> Bool { true }
+            func fill(from source: PlatformPCMSource) {}
+            func interrupt() {}
+            func pause() {}
+            func reset(_ reposition: () -> Void) { reposition() }
+            func setSpeed(_ speed: Double) {}
+            func setVolume(_ gain: Float) {}
+
+            func close() {
+                lock.withLock {
+                    if openStreams > 0 { openStreams -= 1 }
+                }
+            }
+        }
+
+        final class StartResults {
+            private let lock = NSLock()
+            private var values: [Bool] = []
+
+            func append(_ value: Bool) {
+                lock.withLock { values.append(value) }
+            }
+
+            func all() -> [Bool] {
+                lock.withLock { values }
+            }
+        }
+
+        let watchLock = NSLock()
+        var allowWatch = false
+        var watchCalls = 0
+        let audio = Audio(watch: { _ in
+            watchLock.withLock {
+                guard allowWatch else { return nil }
+                watchCalls += 1
+                return PlatformBlockObservation {}
+            }
+        })
+        let blocking = BlockingDevice()
+        audio.next = blocking
+        let watching = audio.observeDefaultOutput {}
+        watchLock.withLock { allowWatch = true }
+        let output = try output(audio)
+
+        let group = DispatchGroup()
+        let secondStarting = DispatchSemaphore(value: 0)
+        let results = StartResults()
+
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            results.append(output.start())
+            group.leave()
+        }
+
+        XCTAssertTrue(blocking.waitUntilEntered())
+
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            secondStarting.signal()
+            results.append(output.start())
+            group.leave()
+        }
+
+        XCTAssertEqual(secondStarting.wait(timeout: .now() + 5), .success)
+        Thread.sleep(forTimeInterval: 0.05)
+        blocking.allowReturn()
+
+        XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(results.all(), [true, true])
+        XCTAssertEqual(blocking.openCount, 1)
+        XCTAssertEqual(watchLock.withLock { watchCalls }, 1)
+
+        output.close()
+        XCTAssertEqual(blocking.openStreams, 0)
+        watching?.cancel()
+    }
 }

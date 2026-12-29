@@ -180,20 +180,22 @@ private final class DesktopSoundPump {
     }
 
     private func open() -> Bool? {
-        let (phase, wasOpen) = lock.withLock { (self.phase, isOpen) }
-        guard phase == .stopped || phase == .running else { return nil }
-        guard !wasOpen else { return false }
-        guard device.open({ [weak self] in self?.fill() ?? false }) else { return nil }
-        lock.withLock {
-            isOpen = true
-            device.setSpeed(speed)
-            device.setVolume(gain)
+        filling.withLock {
+            let (phase, wasOpen) = lock.withLock { (self.phase, isOpen) }
+            guard phase == .stopped || phase == .running else { return nil }
+            guard !wasOpen else { return false }
+            guard device.open({ [weak self] in self?.fill() ?? false }) else { return nil }
+            lock.withLock {
+                isOpen = true
+                device.setSpeed(speed)
+                device.setVolume(gain)
+            }
+            guard current != .closed else {
+                device.close()
+                return nil
+            }
+            return true
         }
-        guard current != .closed else {
-            device.close()
-            return nil
-        }
-        return true
     }
 
     private func fill() -> Bool {
