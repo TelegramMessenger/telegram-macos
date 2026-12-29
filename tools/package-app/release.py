@@ -112,8 +112,11 @@ def beginnings(path, wanted):
                     entries[canonical] = entries.get(target)
                 else:
                     entries[canonical] = None
-            if len(parts) == 2 and parts[1] in wanted and member.isfile():
-                found[parts[1]] = archive.extractfile(member).read(1 << 16)
+            if len(parts) == 2 and parts[1] in wanted:
+                source = entries.get(canonical) if parts[1] == "Telegram.bin" else member
+                if source is not None and source.isfile():
+                    with archive.extractfile(source) as file:
+                        found[parts[1]] = file.read(1 << 16)
         system = package_system(found)
         if problem is None and system and system.startswith("linux-"):
             problem = linux_entrypoint_problem(archive, entries, next(iter(roots)))

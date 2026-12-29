@@ -160,6 +160,17 @@ class ReleaseTests(unittest.TestCase):
                     else:
                         self.assertEqual(output.read_bytes(), previous)
 
+    def test_linux_architecture_comes_from_the_effective_binary_hardlink(self):
+        for previous in ([], [("Telegram.bin", linux_program(62), 0o755)]):
+            with self.subTest(previous_binary=bool(previous)):
+                archive = self.linux_entrypoint_archive([
+                    ("Telegram", b"#!/bin/sh\n", 0o755),
+                    *previous,
+                    ("Core", linux_program(183), 0o755),
+                    ("Telegram.bin", ("Telegram/Core",), 0o644),
+                ])
+                self.assertEqual(release.read_package(archive)["system"], "linux-arm64")
+
     def test_linux_entrypoint_effective_regular_and_hardlink_modes(self):
         launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
         binary = linux_program(62)
