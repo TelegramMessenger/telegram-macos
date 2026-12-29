@@ -31,36 +31,6 @@ public struct PreviewSenderPaintRequest {
     public let finishRendering: (Bool) -> Void
     public let applyResult: (URL, OpaqueEditedImageData?) -> Bool
     public let retryEditing: () -> Bool
-
-    public init(
-        context: any AccountContextProtocol,
-        url: URL,
-        existingData: OpaqueEditedImageData?,
-        image: LoomPixelImage,
-        analyticsContext: AnalyticsContext,
-        onCancelled: @escaping () -> Void,
-        beginExport: @escaping () -> Bool,
-        setDisposable: @escaping (Disposable?) -> Void,
-        startRendering: @escaping (@escaping () -> Void) -> Void,
-        updatePreview: @escaping (LoomPixelImage?) -> Void,
-        finishRendering: @escaping (Bool) -> Void,
-        applyResult: @escaping (URL, OpaqueEditedImageData?) -> Bool,
-        retryEditing: @escaping () -> Bool
-    ) {
-        self.context = context
-        self.url = url
-        self.existingData = existingData
-        self.image = image
-        self.analyticsContext = analyticsContext
-        self.onCancelled = onCancelled
-        self.beginExport = beginExport
-        self.setDisposable = setDisposable
-        self.startRendering = startRendering
-        self.updatePreview = updatePreview
-        self.finishRendering = finishRendering
-        self.applyResult = applyResult
-        self.retryEditing = retryEditing
-    }
 }
 
 public struct PreviewSenderImageEditorHooks {

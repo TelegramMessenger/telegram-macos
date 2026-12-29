@@ -62,15 +62,6 @@ package = Package(
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PreviewSenderUI",
             exclude: ["Loom"],
-            sources: [
-                "CanCollage.swift",
-                "MediaGroupPreviewRowItem.swift",
-                "MediaPreviewRowItem.swift",
-                "PreviewSenderChildAction.swift",
-                "PreviewSenderSession.swift",
-                "PreviewSenderLoomScreens.swift",
-                "Strings+PreviewSenderUI.swift",
-            ],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PreviewSenderUITests",

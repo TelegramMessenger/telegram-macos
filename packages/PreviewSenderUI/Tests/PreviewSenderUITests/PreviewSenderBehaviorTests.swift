@@ -1,18 +1,20 @@
 import Foundation
+import FoundationUtils
 import LoomUI
 import Postbox
 import PlatformServices; import LoomCore; import Colors
 import TelegramCore
+import TelegramMediaImages
 import TelegramMediaResources
 import TelegramTheme
 import XCTest
 @testable import PreviewSenderUI
 
 final class PreviewSenderBehaviorTests: XCTestCase {
-    private func makeImage(id: Int64 = 1) -> TelegramMediaImage {
+    private func makeImage(id: Int64 = 1, path: String? = nil) -> TelegramMediaImage {
         TelegramMediaImage(
             imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-            representations: [],
+            representations: path.map { [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1, height: 1), resource: LocalFileReferenceMediaResource(localFilePath: $0, randomId: id), progressiveSizes: [], immediateThumbnailData: nil)] } ?? [],
             immediateThumbnailData: nil,
             reference: nil,
             partialReference: nil,
@@ -104,5 +106,26 @@ final class PreviewSenderBehaviorTests: XCTestCase {
         XCTAssertTrue(canEditPreviewVideo(localVideo))
         XCTAssertFalse(canEditPreviewVideo(instantVideo))
         XCTAssertFalse(canEditPreviewVideo(remoteVideo))
+    }
+
+    func testAClosedWindowLeavesOnlyWhatWasSentAndTheFilesOfThePerson() throws {
+        for isSent in [false, true] {
+            let folder = "tg_image_\(UInt32.random(in: .min ... .max)).d", names = [UUID(), UUID(), UUID()].map { "tg_image_\($0.uuidString).jpeg" }
+            let paths = (["", "/tg_image_4000000001.png", ".png"].map { folder + $0 } + ["tg_temp_archive_4000000001_1", "tg_image_4000000001.png", "tg_preview_1_4000000001.mp4"] + names).map { NSTemporaryDirectory() + $0 }
+            let folders = [paths[0], paths[3]], archives = folders.map { EngineMedia.file(makeFile(resource: LocalFileArchiveMediaResource(randomId: 1, path: $0))) }
+            for path in folders { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) }
+            PendingVideoRenders.shared.add(path: paths[7], info: PendingVideoRenderInfo(duration: 1, dimensions: .zero, hasAudio: false, source: paths[5], frame: { nil }), rendering: .never())
+            defer { for path in paths { try? FileManager.default.removeItem(atPath: path) } }
+            let photos = paths[6...].map { EngineMedia.image(makeImage(path: $0)) }, copies = TemporaryCopies()
+            for path in paths[1...2] + paths[4...] + [paths[3] + "/photo.png"] { try Data([1]).write(to: URL(fileURLWithPath: path)) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: paths[3])
+            copies.add(Set(paths[...2] + paths[4...5]))
+            for media in archives + photos[...1] { copies.add(media) }
+            copies.close(keeping: isSent ? [photos[1]] : [])
+            for photo in photos[1...] { copies.add(photo) }
+            prepareQueue.sync {}
+            TemporaryCopies.queue.sync {}
+            XCTAssertEqual(paths.map(FileManager.default.fileExists), [true, true, true, false, false, isSent, false, isSent, false])
+        }
     }
 }
