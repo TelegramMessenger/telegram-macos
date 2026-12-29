@@ -479,13 +479,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .channelAdminInfo(let inputPeerId, let inputAdminId):
             guard let id = peerId(inputPeerId), let adminId = peerId(inputAdminId) else { return nil }
             return visible(id, channelAdminInfo(id, adminId: adminId))
-        case .memberCount(let inputId):
-            guard let id = peerId(inputId) else { return nil }
-            return visible(id, Signal { [engine] subscriber in
-                engine.account.viewTracker.forceUpdateCachedPeerData(peerId: id)
-                return (engine.data.subscribe(EngineItem.Peer.ParticipantCount(id: id))
-                |> distinctUntilChanged).start(next: { count in subscriber.putNext(LoomAppDataUpdate(count.map(Value.int) ?? .null)) })
-            })
         case .banned(let peer, _, let limit), .restricted(let peer, let limit):
             let query = if case let .banned(_, text, _) = requestRead.fields { text } else { "" }
             guard let id = peerId(.string(peer)), let manager = hooks.context?.peerChannelMemberCategoriesContextsManager else { return nil }
