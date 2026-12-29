@@ -14,8 +14,8 @@ public struct SettingsAgentItem: Equatable {
 }
 
 public enum SettingsAgentSearch {
-    static func catalog<Context: AccountContextProtocol>(context: Context, data: SettingsRootData<Context>, recent: Bool) -> Signal<Value, NoError> {
-        let entries = settingsSearchableItems(context: context)
+    static func catalog<Context: AccountContextProtocol>(context: Context, data: SettingsRootData<Context>, recent: Bool, features: Value) -> Signal<Value, NoError> {
+        let entries = settingsSearchableItems(context: context, features: features)
         let menu = recent ? Signal<[SettingsSearchableItem<Context>]?, NoError>.single(nil) |> then(entries |> map(Optional.some)) : entries |> map(Optional.some)
         let faq: Signal<[SettingsSearchableItem<Context>], NoError> = .single([]) |> then(recent && LoomSkinHost.token("accountInfoLayout", screen: "settings.root") != 1 ? .complete() : faqSearchableItems(context: context))
         let history: Signal<[SettingsSearchableItemId]?, NoError> = recent ? context.engine.settingsSearchRecentItems() |> map(Optional.some) : .single(nil)

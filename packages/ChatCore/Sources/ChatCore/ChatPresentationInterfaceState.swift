@@ -1,7 +1,6 @@
 import LoomCore
 import ChatPermissions
 import HistoryPointer
-import Postbox
 import TelegramCore
 import LoomUI; import PlatformServices
 import SwiftSignalKit
@@ -23,13 +22,13 @@ extension ChatEditState {
 }
 
 public final class ChatPinnedMessage: Equatable {
-    public let messageId: MessageId
-    public let message: Message?
+    public let messageId: EngineMessage.Id
+    public let message: EngineRawMessage?
     public let isLatest: Bool
     public let index: Int
     public let totalCount: Int
-    public let others:[MessageId]
-    public init(messageId: MessageId, message: Message?, others: [MessageId] = [], isLatest: Bool, index:Int = 0, totalCount: Int = 1) {
+    public let others:[EngineMessage.Id]
+    public init(messageId: EngineMessage.Id, message: EngineRawMessage?, others: [EngineMessage.Id] = [], isLatest: Bool, index:Int = 0, totalCount: Int = 1) {
         self.messageId = messageId
         self.message = message
         self.others = others
@@ -63,10 +62,10 @@ public enum ChatPresentationInputQuery: Equatable {
 public struct ChatActiveGroupCallInfo: Equatable {
     public var activeCall: CachedChannelData.ActiveCall
     public let data: GroupCallPanelData?
-    public let callJoinPeerId: PeerId?
+    public let callJoinPeerId: EnginePeer.Id?
     public var joinHash: String?
     public let isLive: Bool
-    public init(activeCall: CachedChannelData.ActiveCall, data: GroupCallPanelData?, callJoinPeerId: PeerId?, joinHash: String?, isLive: Bool) {
+    public init(activeCall: CachedChannelData.ActiveCall, data: GroupCallPanelData?, callJoinPeerId: EnginePeer.Id?, joinHash: String?, isLive: Bool) {
         self.activeCall = activeCall
         self.data = data
         self.callJoinPeerId = callJoinPeerId
@@ -79,9 +78,9 @@ public struct ChatSearchModeState : Equatable {
     public var inSearch: Bool
     public var peer: EnginePeer?
     public var query: String?
-    public var tag: HistoryViewInputTag?
+    public var tag: EngineHistoryViewInputTag?
     public var showAll: Bool = false
-    public init(inSearch: Bool, peer: EnginePeer? = nil, query: String? = nil, tag: HistoryViewInputTag? = nil, showAll: Bool = false) {
+    public init(inSearch: Bool, peer: EnginePeer? = nil, query: String? = nil, tag: EngineHistoryViewInputTag? = nil, showAll: Bool = false) {
         self.inSearch = inSearch
         self.peer = peer
         self.query = query
@@ -123,12 +122,12 @@ public enum ChatState : Equatable {
     }
 
     public struct NewsChannelData: Equatable {
-        public let peerId: PeerId
+        public let peerId: EnginePeer.Id
         public let title: String
         public let isMember: Bool
         public let isMuted: Bool
         public let isInNews: Bool
-        public init(peerId: PeerId, title: String, isMember: Bool, isMuted: Bool, isInNews: Bool) {
+        public init(peerId: EnginePeer.Id, title: String, isMember: Bool, isMuted: Bool, isInNews: Bool) {
             self.peerId = peerId
             self.title = title
             self.isMember = isMember
@@ -275,7 +274,7 @@ public final class ChatPresentationInterfaceState: Equatable {
             self.init(canTranslate: state.canTranslate, translate: state.translate, from: state.from, to: state.to, paywall: state.paywall, tone: state.tone, result: state.result, translationEligibility: state.translationEligibility)
         }
 
-        public func pinnedTranslationResult(for message: Message, accountPeerId: PeerId) -> ChatLiveTranslateContext.State.Result? {
+        public func pinnedTranslationResult(for message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> ChatLiveTranslateContext.State.Result? {
             guard canTranslate, translate else {
                 return nil
             }
@@ -303,11 +302,11 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     public struct Header: Equatable {
-        public var peer: Peer? { didSet { restrictionInfo = (peer as? TelegramChannel)?.restrictionInfo ?? restrictionInfo } }
-        public var mainPeer: Peer?
-        public var accountPeer: Peer?
+        public var peer: EngineRawPeer? { didSet { restrictionInfo = (peer as? TelegramChannel)?.restrictionInfo ?? restrictionInfo } }
+        public var mainPeer: EngineRawPeer?
+        public var accountPeer: EngineRawPeer?
         public var restrictionInfo: PeerAccessRestrictionInfo?
-        public var cachedData: CachedPeerData?
+        public var cachedData: EngineCachedPeerData?
         public var presence: TelegramUserPresence?
         public var notificationSettings: TelegramPeerNotificationSettings?
         public var mutedByDefault = false
@@ -319,21 +318,22 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var isBlocked: Bool?
         public var isNotAccessible = false
         public var hasScheduled = false
+        public var hasPendingSend = false
         public var slowMode: SlowMode?
         public var groupCall: ChatActiveGroupCallInfo?
         public var messageSecretTimeout: CachedPeerAutoremoveTimeout?
         public var allowedReactions: PeerAllowedReactions?
         public var sendAsPeers: [SendAsPeer]?
-        public var currentSendAsPeerId: PeerId?
+        public var currentSendAsPeerId: EnginePeer.Id?
         public var inviteRequestsPending: Int32?
         public var botMenu: BotMenu?
         public var attachItems: [AttachMenuBot] = []
         public var savedMessageTags: SavedMessageTagsValue?
         public var displaySavedChatsAsTopics = false
-        public var playedMessageEffects: [MessageId] = []
+        public var playedMessageEffects: [EngineMessage.Id] = []
         public var connectedBot: ChatBotManagerData?
         public var shortcuts: ShortcutMessageList?
-        public var adMessage: Message?
+        public var adMessage: EngineRawMessage?
         public var discussionGroupId: CachedChannelData.LinkedDiscussionPeerId = .unknown
         public var peerStatus: ChatPeerStatus?
         public var starsState: StarsContext.State?
@@ -342,10 +342,10 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var removePaidMessageFeeData: RemovePaidMessageFeeData?
 
         public static func == (lhs: Header, rhs: Header) -> Bool {
-            guard arePeersEqual(lhs.peer, rhs.peer), arePeersEqual(lhs.mainPeer, rhs.mainPeer), arePeersEqual(lhs.accountPeer, rhs.accountPeer),
+            guard zip([lhs.peer, lhs.mainPeer, lhs.accountPeer], [rhs.peer, rhs.mainPeer, rhs.accountPeer]).allSatisfy({ old, new in old.map { old in new.map(old.isEqual) ?? false } ?? (new == nil) }),
                   lhs.restrictionInfo == rhs.restrictionInfo, lhs.presence == rhs.presence, lhs.threadInfo == rhs.threadInfo, lhs.isGeneralTopicClosed == rhs.isGeneralTopicClosed, lhs.translateState == rhs.translateState,
                   lhs.pinnedMessageId == rhs.pinnedMessageId, lhs.canPinMessage == rhs.canPinMessage, lhs.isBlocked == rhs.isBlocked,
-                  lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
+                  lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.hasPendingSend == rhs.hasPendingSend, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
                   lhs.messageSecretTimeout == rhs.messageSecretTimeout, lhs.allowedReactions == rhs.allowedReactions, lhs.sendAsPeers == rhs.sendAsPeers,
                   lhs.currentSendAsPeerId == rhs.currentSendAsPeerId, lhs.inviteRequestsPending == rhs.inviteRequestsPending, lhs.botMenu == rhs.botMenu,
                   lhs.savedMessageTags == rhs.savedMessageTags, lhs.displaySavedChatsAsTopics == rhs.displaySavedChatsAsTopics,
@@ -358,7 +358,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     public private(set) var header = Header()
-    public var peer: Peer? { header.peer }
+    public var peer: EngineRawPeer? { header.peer }
     private var actionPeer: EnginePeer? {
         switch peer {
         case let user as TelegramUser: return .user(user)
@@ -369,11 +369,11 @@ public final class ChatPresentationInterfaceState: Equatable {
         default: return nil
         }
     }
-    public var mainPeer: Peer? { header.mainPeer }
-    public var accountPeer: Peer? { header.accountPeer }
+    public var mainPeer: EngineRawPeer? { header.mainPeer }
+    public var accountPeer: EngineRawPeer? { header.accountPeer }
     public var restrictionInfo: PeerAccessRestrictionInfo? { header.restrictionInfo }
-    public var cachedData: CachedPeerData? { header.cachedData }
-    public var formerGroup: PeerId? { (cachedData as? CachedChannelData)?.migrationReference?.maxMessageId.peerId }
+    public var cachedData: EngineCachedPeerData? { header.cachedData }
+    public var formerGroup: EnginePeer.Id? { (cachedData as? CachedChannelData)?.migrationReference?.maxMessageId.peerId }
     public var presence: TelegramUserPresence? { header.presence }
     public var notificationSettings: TelegramPeerNotificationSettings? { header.notificationSettings }
     public var mutedByDefault: Bool { header.mutedByDefault }
@@ -389,16 +389,16 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var messageSecretTimeout: CachedPeerAutoremoveTimeout? { header.messageSecretTimeout }
     public var allowedReactions: PeerAllowedReactions? { header.allowedReactions }
     public var sendAsPeers: [SendAsPeer]? { header.sendAsPeers }
-    public var currentSendAsPeerId: PeerId? { header.currentSendAsPeerId }
+    public var currentSendAsPeerId: EnginePeer.Id? { header.currentSendAsPeerId }
     public var inviteRequestsPending: Int32? { header.inviteRequestsPending }
     public var botMenu: BotMenu? { header.botMenu }
     public var attachItems: [AttachMenuBot] { header.attachItems }
     public var savedMessageTags: SavedMessageTagsValue? { header.savedMessageTags }
     public var displaySavedChatsAsTopics: Bool { header.displaySavedChatsAsTopics }
-    public var playedMessageEffects: [MessageId] { header.playedMessageEffects }
+    public var playedMessageEffects: [EngineMessage.Id] { header.playedMessageEffects }
     public var connectedBot: ChatBotManagerData? { header.connectedBot }
     public var shortcuts: ShortcutMessageList? { header.shortcuts }
-    public var adMessage: Message? { header.adMessage }
+    public var adMessage: EngineRawMessage? { header.adMessage }
     public var discussionGroupId: CachedChannelData.LinkedDiscussionPeerId { header.discussionGroupId }
     public var peerStatus: ChatPeerStatus? { header.peerStatus }
     public var starsState: StarsContext.State? { header.starsState }
@@ -411,7 +411,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var chatMode: ChatMode
     public private(set) var searchMode: ChatSearchModeState
     public private(set) var inputQueryResult: ChatPresentationInputQueryResult?
-    public private(set) var keyboardButtonsMessage: Message?
+    public private(set) var keyboardButtonsMessage: EngineRawMessage?
     public private(set) var initialAction: ChatInitialAction?
     public private(set) var historyCount: Int?
     public private(set) var recording: (any ChatRecordingHandle)?
@@ -428,7 +428,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var isEmojiSection: Bool
     public private(set) var canInvokeBasicActions: (delete: Bool, forward: Bool)
     public private(set) var hidePinnedMessage: Bool = false
-    public private(set) var tempPinnedMaxId: MessageId?
+    public private(set) var tempPinnedMaxId: EngineMessage.Id?
     public private(set) var reportMode: ReportReasonValue?
     public private(set) var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
     public private(set) var acknowledgedPaidMessage: Bool = false
@@ -477,7 +477,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         return self.interfaceState.messageEffect?.effect
     }
     
-    public func canSendReactions(to peer: Peer) -> Bool {
+    public func canSendReactions(to peer: EngineRawPeer) -> Bool {
         return canSendReactionsToPeer(EnginePeer(peer), ignoreDefault: peer.id == self.peer?.id && canBypassChatRestrictions(cachedData))
     }
     
@@ -574,7 +574,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         return texts.contains(nil) ? nil : texts.first ?? nil
     }
 
-    public func sendRefusal(for media: Media? = nil, cachedData newer: CachedPeerData? = nil) -> String? {
+    public func sendRefusal(for media: EngineRawMedia? = nil, cachedData newer: EngineCachedPeerData? = nil) -> String? {
         let cachedData = newer ?? cachedData, rights = sendingRights(for: media.map(EngineMedia.init))
         if let text = permissionText(from: peer, forAll: rights, cachedData: cachedData) { return text }
         if peer?.canSend(rights, isThreadMode: chatMode.isThreadMode, threadData: threadInfo, cachedData: cachedData) != false { return nil }
@@ -656,9 +656,9 @@ public final class ChatPresentationInterfaceState: Equatable {
         }
 
         if let threadId = chatLocation.threadId,
-           (chatMode.isSavedMessagesThread && PeerId(threadId) != accountPeer?.id)
+           (chatMode.isSavedMessagesThread && EnginePeer.Id(threadId) != accountPeer?.id)
            || (chatMode.isThreadMode && chatLocation.peerId == accountPeer?.id) {
-            return .action(L.chatInput.openChat, { $0.openInfo(PeerId(threadId), true, nil, nil) }, right: nil, left: nil)
+            return .action(L.chatInput.openChat, { $0.openInfo(EnginePeer.Id(threadId), true, nil, nil) }, right: nil, left: nil)
         }
 
         if case .pinned = chatMode {
@@ -911,7 +911,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         
     }
 
-    public func updatedHistory(count: Int?, keyboard: Message?, processed: Bool = false, reply: Bool = false) -> ChatPresentationInterfaceState {
+    public func updatedHistory(count: Int?, keyboard: EngineRawMessage?, processed: Bool = false, reply: Bool = false) -> ChatPresentationInterfaceState {
         updating { snapshot in
             snapshot.historyCount = count
             snapshot.keyboardButtonsMessage = keyboard
@@ -946,7 +946,7 @@ public final class ChatPresentationInterfaceState: Equatable {
          return updating { $0.recording = nil }
     }
     
-    public func withEditMessage(_ message:Message) -> ChatPresentationInterfaceState {
+    public func withEditMessage(_ message:EngineRawMessage) -> ChatPresentationInterfaceState {
         return self.updatedInterfaceState({$0.withEditMessage(message)})
     }
     
@@ -962,31 +962,31 @@ public final class ChatPresentationInterfaceState: Equatable {
         return updating { $0.urlPreview = urlPreview }
     }
     
-    public func isSelectedMessageId(_ messageId:MessageId) -> Bool {
+    public func isSelectedMessageId(_ messageId:EngineMessage.Id) -> Bool {
         return selectionState?.selectedIds.contains(messageId) == true
     }
     
-    public func withUpdatedSelectedMessage(_ messageId: MessageId) -> ChatPresentationInterfaceState {
+    public func withUpdatedSelectedMessage(_ messageId: EngineMessage.Id) -> ChatPresentationInterfaceState {
         withUpdatedSelectedMessages((selectionState?.selectedIds ?? []).union([messageId]))
     }
     
-    public func withUpdatedSelectedMessages(_ ids:Set<MessageId>) -> ChatPresentationInterfaceState {
+    public func withUpdatedSelectedMessages(_ ids:Set<EngineMessage.Id>) -> ChatPresentationInterfaceState {
         return updating { $0.selectionState = self.selectionState?.withUpdatedSelectedIds(ids) }
     }
     
-    public func withToggledSelectedMessage(_ messageId: MessageId) -> ChatPresentationInterfaceState {
+    public func withToggledSelectedMessage(_ messageId: EngineMessage.Id) -> ChatPresentationInterfaceState {
         var selectedIds = selectionState?.selectedIds ?? []
         let anchor = HistoryPointer.toggleSelection(messageId, in: &selectedIds, anchor: selectionState?.lastSelectedId, event: Platform.current.input.currentEvent)
         return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: anchor ?? (selectedIds.count == 1 ? selectedIds.first : nil)) }
     }
     
-    public func withSelectedMessages(_ ids: [MessageId]) -> ChatPresentationInterfaceState {
+    public func withSelectedMessages(_ ids: [EngineMessage.Id]) -> ChatPresentationInterfaceState {
         ids.reduce(self) { current, id in
             current.isSelectedMessageId(id) ? current : current.withToggledSelectedMessage(id)
         }
     }
 
-    public func withRemovedSelectedMessage(_ messageId: MessageId) -> ChatPresentationInterfaceState {
+    public func withRemovedSelectedMessage(_ messageId: EngineMessage.Id) -> ChatPresentationInterfaceState {
         withUpdatedSelectedMessages((selectionState?.selectedIds ?? []).subtracting([messageId]))
     }
     
@@ -1021,7 +1021,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         return updating { $0.hidePinnedMessage = hidePinnedMessage }
     }
     
-    public func withUpdatedTempPinnedMaxId(_ tempPinnedMaxId: MessageId?) -> ChatPresentationInterfaceState {
+    public func withUpdatedTempPinnedMaxId(_ tempPinnedMaxId: EngineMessage.Id?) -> ChatPresentationInterfaceState {
         return updating { $0.tempPinnedMaxId = tempPinnedMaxId }
     }
     

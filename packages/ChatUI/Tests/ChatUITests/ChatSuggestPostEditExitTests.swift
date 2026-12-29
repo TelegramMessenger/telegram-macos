@@ -1,13 +1,12 @@
 import XCTest
-import Postbox
 import TelegramCore
 import ChatHistoryModel
 
 final class ChatSuggestPostEditExitTests: XCTestCase {
-    private let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
+    private let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
 
-    private func post() -> Message {
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Post", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func post() -> EngineRawMessage {
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Post", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func editing(mode: ChatInterfaceState.ChannelSuggestPost.Mode) -> ChatInterfaceState {

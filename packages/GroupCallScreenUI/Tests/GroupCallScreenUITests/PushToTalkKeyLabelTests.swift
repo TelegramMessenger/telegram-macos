@@ -86,7 +86,7 @@ final class PushToTalkKeyLabelTests: XCTestCase {
         let document = try LoomScreenSource.bundled(id: "calls.groupsettings", bundle: .module).bundledDocument()
         let call: Value = .record(["ready": .bool(true), "canManage": .bool(true), "title": "", "isStream": .bool(false), "mode": "pushToTalk", "shortcut": names, "permission": .bool(true),
                                    "noise": .bool(false), "timeOffset": .int(0), "peers": .list([])])
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: ["call": call], trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), initialState: ["call": call], trust: .app)
         _ = runtime.flush()
         var row: Element?
         runtime.root.forEachDescendant { if $0.style.id == "shortcut" { row = $0 } }

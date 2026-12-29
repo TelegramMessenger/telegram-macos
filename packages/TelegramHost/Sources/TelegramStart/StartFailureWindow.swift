@@ -1,8 +1,7 @@
-import AppWiring
 import Foundation; import Strings
 import InputDataUI
 import Localization
-import LoomCore; import LoomSignalBridge; import LoomUI
+import LoomSignalBridge; import LoomUI
 import PlatformServices
 import TelegramTheme
 
@@ -30,8 +29,7 @@ public final class StartFailureWindow {
         window = PortableWindow(size: size)
         InputDataUIHooks.install(mainWindow: { [unowned window] in window }, loomEnvironment: { _ in environment })
         let buttons = (failure.canTryAgain ? ["AppDelegate.TryAgain"] : []) + ["AppDelegate.Quit"], retries = failure.canTryAgain
-        let message: Value = ["title": .string(failure.title), "info": .string(failure.info), "infoColor": .string(theme.colors.darkGrayText.loomSRGBHex(uppercase: false)), "buttons": .list(buttons.map { .string(_NSLocalizedString($0)) })]
-        screen = LoomEmbeddedScreen(.bundled(id: "alerts.startup", bundle: AlertsLoomScreens.loomBundle), environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 350, height: size.height), state: ["m": message])
+        screen = AlertsLoomScreens.startup(title: failure.title, info: failure.info, buttons: buttons.map { _NSLocalizedString($0) }, theme: theme, environment: environment, frame: CGRect(x: 0, y: 0, width: 350, height: size.height))
         window.root.backgroundColor = environment.context.theme.colors["background"] ?? theme.colors.background.cgColor
         if let view = screen?.view {
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]

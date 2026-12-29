@@ -169,7 +169,7 @@ def comparison(previous, current):
     return deltas
 
 
-def compare_phase(previous, current, action):
+def compare_phase(previous, current, action, *, arrival_after=None):
     if previous.get("source") != current.get("source"):
         raise ValueError("The reports used different frame samplers")
     if not previous.get("window_size") or not current.get("window_size"):
@@ -177,6 +177,8 @@ def compare_phase(previous, current, action):
     if previous["window_size"] != current["window_size"]:
         raise ValueError("The reports used different window sizes")
     if action != "rest" and not all(item.get("full_history", item.get("endpoint_seen")) for item in (previous, current)):
+        return "incomplete"
+    if action == "down" and arrival_after is not None and any((item.get("max_id") or 0) <= arrival_after for item in (previous, current)):
         return "incomplete"
     if current["p95_ms"] == previous["p95_ms"]:
         return "unchanged"
@@ -225,7 +227,7 @@ def measure(args):
                 print(f"{rate} {action}  {json.dumps(numbers)}", flush=True)
                 if args.compare:
                     previous = old["runs"][str(rate)][action]
-                    direction = numbers["comparison"] = compare_phase(previous, numbers, action)
+                    direction = numbers["comparison"] = compare_phase(previous, numbers, action, arrival_after=args.count if rate else None)
                     if direction == "incomplete":
                         print("Incomplete traversal. Speed comparison skipped.")
                     else:

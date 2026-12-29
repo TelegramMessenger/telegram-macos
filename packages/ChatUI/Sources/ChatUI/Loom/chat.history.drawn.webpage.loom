@@ -2,6 +2,7 @@ import "./chat.history.drawn.audio.loom"
 import "./chat.history.drawn.visual.loom"
 import "telegram:colors"
 import "telegram:timer"
+import counts from "telegram:counts"
 
 component WpWall(e) {
     LinkPreviewWall(e: e)
@@ -14,7 +15,7 @@ component WpGift(e) {
 func auctionSecond(e, now) = now > 0 ? floor(now + e.skew) : e.now
 func auctionTime(e, second) = e.start != nil && e.start > second ? l10n("StarGift.Auction.StartsIn", timerText(e.start - second))
     : e.end > second ? timerText(e.end - second) : l10n("Chat.Link.Preview.Auction.Finished")
-func auctionStock(e) = e.sold ? l10n("Chat.Link.Preview.Auction.SoldOut") : l10nPlural("Gifting.StarGift.Badge.Remaining", e.left)
+func auctionStock(e) = e.sold ? l10n("Chat.Link.Preview.Auction.SoldOut") : counts.grouped(l10nPlural("Gifting.StarGift.Badge.Remaining", e.left), e.left)
 func auctionRuns(auctions, now) = any(auctions, auction => now == 0 || auction.end > now)
 
 component WpAuction(e, now = 0) {

@@ -1,5 +1,4 @@
 import Localization
-import Postbox
 import TelegramCore
 import TelegramUtils
 import XCTest
@@ -11,7 +10,7 @@ final class PaymentServiceTextTests: XCTestCase {
         defer { applyStrings([]) }
         let account = MessageTextTestFixtures.user(id: 1, firstName: "Alex")
         let peer = MessageTextTestFixtures.user(id: 2, firstName: "Ada")
-        var peers = SimpleDictionary<PeerId, Peer>()
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[account.id] = account
         peers[peer.id] = peer
         let message = MessageTextTestFixtures.message(peerId: peer.id, author: account, media: [TelegramMediaAction(action: .paidMessagesRefunded(count: 1, stars: 10))], peers: peers)

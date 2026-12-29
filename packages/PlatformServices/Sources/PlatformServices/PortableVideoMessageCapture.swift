@@ -40,11 +40,16 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         guard source.permissions.status(of: .video) != .denied, source.permissions.status(of: .audio) != .denied else { return fail(.permissionDenied) }
         let cameras = source.devices.cameras(includingMuxed: false).filter { $0.isConnected && !$0.isSuspended }, usual = source.devices.defaultCamera?.uniqueID
         guard let camera = cameras.first(where: { $0.uniqueID == usual }) ?? cameras.first, let session = source.makeSession(camera.uniqueID) else { return fail(.unavailable) }
-        self.session = session
         feed.connect(on: queue, hearsSound: true) { [weak self] event in self?.receive(event) }
         feed.addSound()
         feed.start()
-        guard feed.soundRate != nil else { return fail(.unavailable) }
+        guard feed.soundRate != nil, !state.isStopped else {
+            feed.connect(on: queue, hearsSound: false) { _ in }
+            feed.stop()
+            session.stop()
+            return fail(.unavailable)
+        }
+        self.session = session
         session.start(preview: mirror) { [feed] event in
             switch event {
             case let .frame(frame, _): feed.show(frame)
@@ -110,7 +115,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
     }
 
     private func receive(_ event: PortableCameraFeed.Event) {
-        guard !state.isStopped else { return }
+        guard !state.isStopped, session != nil else { return }
         switch event {
         case let .frame(frame, time):
             guard warmUp == 0 else { return warmUp -= 1 }

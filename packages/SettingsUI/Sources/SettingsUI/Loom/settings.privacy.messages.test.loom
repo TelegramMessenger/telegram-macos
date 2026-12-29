@@ -114,3 +114,15 @@ test "a fee chosen here is still there after another choice was tried" {
     tap("charge")
     expect(selection.mode == "paid" && selection.price == 400)
 }
+
+test "the share of the fee has the decimal mark of the region" {
+    set(commissionRate: 855, selection: ["mode": "paid", "price": 100])
+    expect(contains(priceFooter(), formatNumber(85.5) + "% of the selected fee"))
+}
+
+test "the share of the fee in dollars follows the rate of the server" {
+    set(selection: ["mode": "paid", "price": 1000])
+    expect(contains(priceFooter(), "(~" + formatNumber(11.05) + "$)"))
+    set(withdrawRate: 1000)
+    expect(contains(priceFooter(), "(~" + formatNumber(8.5) + "$)"))
+}

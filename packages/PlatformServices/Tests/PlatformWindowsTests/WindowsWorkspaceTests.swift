@@ -47,7 +47,7 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(shell.revealed.map(\.folder), ["C:\\", "D:\\album", "\\\\server\\\u{301}share"])
         XCTAssertEqual(shell.revealed.flatMap(\.paths), paths)
     }
-    private let sessionBus = FakeWorkspaceSessionBus()
+    private let sessionBus = FakeSessionBus()
     private let base = FakeBaseWorkspace()
     private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
     private lazy var workspace = WindowsWorkspace(shell: shell, events: events, base: base, deliver: { $0() })
@@ -124,10 +124,7 @@ final class WindowsWorkspaceTests: XCTestCase {
         let localhost = try XCTUnwrap(URL(string: "file://localhost/C:/Users/Alice/note.txt"))
         let unc = try XCTUnwrap(URL(string: "file://fileserver/share/a.txt"))
 
-        XCTAssertTrue(workspace.open(link))
-        XCTAssertTrue(workspace.open(local))
-        XCTAssertTrue(workspace.open(localhost))
-        XCTAssertTrue(workspace.open(unc))
+        for url in [link, local, localhost, unc] { XCTAssertTrue(workspace.open(url), url.absoluteString) }
         XCTAssertTrue(workspace.openFile("\\\\?\\C:\\Users\\Alice\\file.txt"))
         XCTAssertTrue(workspace.openFile("\\\\?\\UNC\\fileserver\\share\\doc.pdf"))
         workspace.open([local, link], withApplicationAt: local)
@@ -205,15 +202,9 @@ final class WindowsWorkspaceTests: XCTestCase {
         let uncFile = try XCTUnwrap(URL(string: "file://fileserver/share/sub/item.bin"))
 
         workspace.activateFileViewerSelecting([first, second, duplicate, otherFolder, rootFile, uncFile])
-        XCTAssertEqual(shell.revealed.count, 4)
-        XCTAssertEqual(shell.revealed[0].folder, "C:\\Users\\Alice")
-        XCTAssertEqual(shell.revealed[0].paths, ["C:\\Users\\Alice\\a.txt", "c:\\users\\alice\\b.txt"])
-        XCTAssertEqual(shell.revealed[1].folder, "D:\\Media")
-        XCTAssertEqual(shell.revealed[1].paths, ["D:\\Media\\photo.png"])
-        XCTAssertEqual(shell.revealed[2].folder, "C:\\")
-        XCTAssertEqual(shell.revealed[2].paths, ["C:\\top.txt"])
-        XCTAssertEqual(shell.revealed[3].folder, "\\\\fileserver\\share\\sub")
-        XCTAssertEqual(shell.revealed[3].paths, ["\\\\fileserver\\share\\sub\\item.bin"])
+        XCTAssertEqual(shell.revealed.map(\.folder), ["C:\\Users\\Alice", "D:\\Media", "C:\\", "\\\\fileserver\\share\\sub"])
+        XCTAssertEqual(shell.revealed.map(\.paths), [["C:\\Users\\Alice\\a.txt", "c:\\users\\alice\\b.txt"],
+                                                    ["D:\\Media\\photo.png"], ["C:\\top.txt"], ["\\\\fileserver\\share\\sub\\item.bin"]])
         XCTAssertEqual(shell.openedFolders, [])
 
         shell.revealed.removeAll()
@@ -341,6 +332,7 @@ final class FakeShellBus: WindowsBrowserShell {
     var links: [String] = []
     var files: [String] = []
     var revealed: [(folder: String, paths: [String])] = []
+    var onReveal: (() -> Void)?
     var openedFolders: [String] = []
     var recycled: [[String]] = []
     var answers: DispatchQueue?
@@ -358,6 +350,7 @@ final class FakeShellBus: WindowsBrowserShell {
 
     func revealItems(_ paths: [String], inFolder folder: String) -> Bool {
         revealed.append((folder, paths))
+        onReveal?()
         return accept
     }
 
@@ -370,15 +363,6 @@ final class FakeShellBus: WindowsBrowserShell {
         guard let answers else { return completion(recycleResult) }
         answers.async { [recycleResult] in completion(recycleResult) }
     }
-}
-
-private final class FakeWorkspaceSessionBus: WindowsSessionBus {
-    private var handler: ((WindowsSessionSignal, @escaping () -> Void) -> Void)?
-    func observe(_ handler: @escaping (WindowsSessionSignal, @escaping () -> Void) -> Void) -> PlatformObservation {
-        self.handler = handler
-        return PlatformBlockObservation { [weak self] in self?.handler = nil }
-    }
-    func emit(_ signal: WindowsSessionSignal) { handler?(signal, {}) }
 }
 
 class FakeBaseWorkspace: StandInWorkspace, PlatformWorkspace {

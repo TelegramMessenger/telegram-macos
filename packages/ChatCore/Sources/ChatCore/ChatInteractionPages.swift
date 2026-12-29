@@ -5,7 +5,6 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -30,8 +29,8 @@ public extension ChatInteraction {
         return LoomScreens.present(calendar, for: context.window)
     }
 
-    func showLocationPicker(morphRegion: (() -> ModalMorphRegion?)?) {
-        LoomScreens.present(LoomScreens.modal("location.picker", context: interactionContext, native: ["interaction": self, "analyticsContext": captureAnalyticsContext()]), for: interactionContext.window, morphRegion: morphRegion)
+    func showLocationPicker(morphRegion: (() -> ModalMorphRegion?)? = nil, select: ((TelegramMediaMap) -> Void)? = nil) {
+        LoomScreens.present(LoomScreens.modal("location.picker", context: interactionContext, native: ["interaction": self, "analyticsContext": captureAnalyticsContext(), "select": select as Any]), for: interactionContext.window, morphRegion: morphRegion)
     }
 
     func showPoll(_ source: ChatPollSource, morphRegion: (() -> ModalMorphRegion?)? = nil) {
@@ -65,25 +64,25 @@ public func showProxy(_ server: ProxyServerSettings, context: any AccountContext
     LoomScreens.present("proxy.alert", context: context, state: ["server": LoomAppDataAccountBackend.proxyServerRecord(server)], style: .alert)
 }
 
-public func showPaymentReceipt(_ messageId: MessageId, invoice: TelegramMediaInvoice, context: any AccountContextProtocol, analyticsContext: AnalyticsContext? = nil) {
+public func showPaymentReceipt(_ messageId: EngineMessage.Id, invoice: TelegramMediaInvoice, context: any AccountContextProtocol, analyticsContext: AnalyticsContext? = nil) {
     LoomScreens.open("payments.receipt", context: context, state: ["messageId": .int(Int(messageId.id))], native: ["peerId": messageId.peerId, "invoice": invoice, "analyticsContext": analyticsContext as Any], window: context.window)
 }
 
 public extension AccountContextProtocol {
-    func bindLoomTransfers(resource: @escaping (String) -> MediaResource?, play: ((String) -> Void)? = nil, fetch: ((String, Bool) -> Void)? = nil) -> (key: String, close: () -> Void) {
+    func bindLoomTransfers(resource: @escaping (String) -> EngineRawMediaResource?, play: ((String) -> Void)? = nil, fetch: ((String, Bool) -> Void)? = nil) -> (key: String, close: () -> Void) {
         (self as? any LoomAppDataAccountProviding)?.loomAppData.bindTransfers(resource: resource, play: play, fetch: fetch) ?? ("", {})
     }
 }
 
-public func chatTopicSnapshot(items: [EngineChatList.Item], peer: Peer?, monochrome: Bool, media: (EngineChatList.Item, Int64) -> String?) -> LoomRecord {
+public func chatTopicSnapshot(items: [EngineChatList.Item], peer: EngineRawPeer?, monochrome: Bool, media: (EngineChatList.Item, Int64) -> String?) -> LoomRecord {
     LoomAppDataAccountBackend.topicSnapshot(items, peer: peer, monochrome: monochrome, title: { $0.displayTitle }, pin: { $0.chatListIndex.pinningIndex }, media: media)
 }
 
-public func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?, floor: Int32) -> Signal<[Message], NoError> {
+public func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64?, floor: Int32) -> Signal<[EngineRawMessage], NoError> {
     let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
     return combineLatest(context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: threadId), index: .upperBound, anchorIndex: .upperBound, count: 32, fixedCombinedReadStates: nil) |> filter { !$0.0.isLoading }, hiddenChatsContext.mainMessages(peerId: peerId))
-    |> map { view, main -> [Message] in
-        var ids = Set<MessageId>()
+    |> map { view, main -> [EngineRawMessage] in
+        var ids = Set<EngineMessage.Id>()
         return (view.0.entries.map(\.message) + main.filter { threadId == nil || $0.threadId == threadId }).filter { message in
             return hiddenChatsContext.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: floor) && ids.insert(message.id).inserted
         }

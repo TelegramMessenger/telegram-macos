@@ -1,3 +1,13 @@
+test "a wish cannot change underneath the pending gift" {
+    handle("input", args: ["message", "Happy birthday", []])
+    set(sending: true)
+    handle("input", args: ["message", "Late correction", []])
+    expect(messageText == "Happy birthday")
+    set(sending: false)
+    handle("input", args: ["message", "Retry", []])
+    expect(messageText == "Retry")
+}
+
 test "a two-year Premium gift keeps both years in its preview" {
     set(live: ["kind": "premium", "premiumMonths": 24, "premiumCurrency": "USD", "premiumAmount": 8000, "myName": "Mia"])
     expect(contains(element("preview").text, "2 years Premium"))

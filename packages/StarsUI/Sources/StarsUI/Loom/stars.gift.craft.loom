@@ -2063,42 +2063,44 @@ component ModalChrome() {
             Spacer()
             RoundIcon(kind: "more", id: "craft.more").opacity(1 - 0.6 * lockA).onTap { if !busy() { ui.menu("menuPicked", craftMenu()) } }.accessibility(l10n("StarGift.Craft.MenuMore"), role: "button")
         }.frame(width: modalW - 32, height: 36).margin(top: 16)
-        for i in range(4) key i {
-            if showsSticker(i) {
-                let lp = stickerPose(i)
-                Media(giftList[i].model.sticker).frame(width: lp[2], height: lp[2]).offset(x: lp[0], y: lp[1] - lp[2] / 2).opacity(lp[3]).accessibility(giftList[i].name, role: "image").id("craft.sticker\(i)_\(giftList[i].id)")
-            }
-        }
-        for gh in slice(ghosts, 0, 8) key gh.id {
-            ZStack {
-                GiftCraftDustTile(image: gh.g.bg.dust, side: 66 * 1.0116, radius: 16.5 * 1.0116).offset(x: slotPts[gh.slot][0] * 0.0116, y: slotPts[gh.slot][1] * 0.0116)
-                Picture(name: gh.g.model.image).frame(width: slotModelSize(), height: slotModelSize()).offset(x: slotPts[gh.slot][0] * 0.0309, y: slotPts[gh.slot][1] * 0.0309).id(gh.id + ".model")
-            }.frame(width: 240, height: 240).shader("giftCraftGiftDust", clock - gh.t, gh.g.c1, slotPts[gh.slot][0] < 0 ? -1 : 1, [0 - slotPts[gh.slot][0], 0 - slotPts[gh.slot][1]], gh.mode == "in" ? 1 : 0, animated: true).offset(x: slotPts[gh.slot][0], y: cubeY + slotPts[gh.slot][1] - 120).accessibility(role: "none").id(gh.id)
-        }
-        if phase == "idle" && !requesting {
-            for i in range(4) key i { if !has(i) { SlotHit(i: i) } }
-        }
-        if badgesA() > 0.01 {
+        ZStack(alignment: .top) {
             for i in range(4) key i {
-                if badgeOn(i) { BonusBadge(i: i).opacity((1 - badgeGone(i)) * badgesA()).scale(1 - 0.25 * badgeGone(i)).offset(x: slotPts[i][0] + offs[i][0] + 33 - 18, y: cubeY + slotPts[i][1] + offs[i][1] - 33 - 6 - floatY(i) * 100).transition("springGrow@0.6|") }
+                if showsSticker(i) {
+                    let lp = stickerPose(i)
+                    Media(giftList[i].model.sticker).frame(width: lp[2], height: lp[2]).offset(x: lp[0], y: lp[1] - lp[2] / 2).opacity(lp[3]).accessibility(giftList[i].name, role: "image").id("craft.sticker\(i)_\(giftList[i].id)")
+                }
             }
-            for i in range(4) key "x\(i)" {
-                if i > 0 && badgeOn(i) { RemoveBadge(i: i).opacity((1 - badgeGone(i)) * badgesA()).scale((1 - 0.25 * badgeGone(i)) * xPressK(i)).offset(x: slotPts[i][0] + offs[i][0] - 33 + 4, y: cubeY + slotPts[i][1] + offs[i][1] - 33 - 7 - floatY(i) * 100).transition("springGrow@0.6|") }
+            for gh in slice(ghosts, 0, 8) key gh.id {
+                ZStack {
+                    GiftCraftDustTile(image: gh.g.bg.dust, side: 66 * 1.0116, radius: 16.5 * 1.0116).offset(x: slotPts[gh.slot][0] * 0.0116, y: slotPts[gh.slot][1] * 0.0116)
+                    Picture(name: gh.g.model.image).frame(width: slotModelSize(), height: slotModelSize()).offset(x: slotPts[gh.slot][0] * 0.0309, y: slotPts[gh.slot][1] * 0.0309).id(gh.id + ".model")
+                }.frame(width: 240, height: 240).shader("giftCraftGiftDust", clock - gh.t, gh.g.c1, slotPts[gh.slot][0] < 0 ? -1 : 1, [0 - slotPts[gh.slot][0], 0 - slotPts[gh.slot][1]], gh.mode == "in" ? 1 : 0, animated: true).offset(x: slotPts[gh.slot][0], y: cubeY + slotPts[gh.slot][1] - 120).accessibility(role: "none").id(gh.id)
             }
-        }
-        for d in slice(dusts, 0, 2) key d.id {
-            ZStack {
-                GiftCraftDustTile(image: d.g.bg.dust, side: 66, radius: 16.5)
-                Picture(name: d.g.model.image).frame(width: 63, height: 63)
-            }.frame(width: 240, height: 240).shader("giftCraftGiftDust", clock - d.t, d.g.c1, 1, [0, -1], 0, animated: true).scale(101.4 / 66).offset(y: cubeY - 120).accessibility(role: "none").id(d.id)
-        }
-        if failAt > -50 {
-            FailFace().scale(failScale()).opacity(clamp01((clock - failAt) / 0.18)).offset(y: cubeY - 100).id("craft.failface")
-        }
-        if cardShown() && result != nil {
-            ResultCard().offset(x: tilt[0], y: cubeY - cardH() / 2 + tilt[1])
-            Media(result.model.sticker).frame(width: cardModel(), height: cardModel()).offset(x: tilt[0] * 1.9, y: cubeY - cardModel() / 2 + tilt[1] * 1.9).opacity(clamp01((cardT() - 0.04) / 0.16)).accessibility(role: "none").id("craft.resultSticker")
-        }
+            if phase == "idle" && !requesting {
+                for i in range(4) key i { if !has(i) { SlotHit(i: i) } }
+            }
+            if badgesA() > 0.01 {
+                for i in range(4) key i {
+                    if badgeOn(i) { BonusBadge(i: i).opacity((1 - badgeGone(i)) * badgesA()).scale(1 - 0.25 * badgeGone(i)).offset(x: slotPts[i][0] + offs[i][0] + 33 - 18, y: cubeY + slotPts[i][1] + offs[i][1] - 33 - 6 - floatY(i) * 100).transition("springGrow@0.6|") }
+                }
+                for i in range(4) key "x\(i)" {
+                    if i > 0 && badgeOn(i) { RemoveBadge(i: i).opacity((1 - badgeGone(i)) * badgesA()).scale((1 - 0.25 * badgeGone(i)) * xPressK(i)).offset(x: slotPts[i][0] + offs[i][0] - 33 + 4, y: cubeY + slotPts[i][1] + offs[i][1] - 33 - 7 - floatY(i) * 100).transition("springGrow@0.6|") }
+                }
+            }
+            for d in slice(dusts, 0, 2) key d.id {
+                ZStack {
+                    GiftCraftDustTile(image: d.g.bg.dust, side: 66, radius: 16.5)
+                    Picture(name: d.g.model.image).frame(width: 63, height: 63)
+                }.frame(width: 240, height: 240).shader("giftCraftGiftDust", clock - d.t, d.g.c1, 1, [0, -1], 0, animated: true).scale(101.4 / 66).offset(y: cubeY - 120).accessibility(role: "none").id(d.id)
+            }
+            if failAt > -50 {
+                FailFace().scale(failScale()).opacity(clamp01((clock - failAt) / 0.18)).offset(y: cubeY - 100).id("craft.failface")
+            }
+            if cardShown() && result != nil {
+                ResultCard().offset(x: tilt[0], y: cubeY - cardH() / 2 + tilt[1])
+                Media(result.model.sticker).frame(width: cardModel(), height: cardModel()).offset(x: tilt[0] * 1.9, y: cubeY - cardModel() / 2 + tilt[1] * 1.9).opacity(clamp01((cardT() - 0.04) / 0.16)).accessibility(role: "none").id("craft.resultSticker")
+            }
+        }.frame(width: modalW, height: mh()).layoutDirection(.leftToRight)
         CraftTexts().margin(top: craftTextTop)
         if demoTipShown() {
             DemoTip().margin(top: 60).transition("fade|fade")

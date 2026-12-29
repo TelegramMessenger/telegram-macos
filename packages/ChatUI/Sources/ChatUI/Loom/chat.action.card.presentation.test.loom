@@ -87,13 +87,13 @@ test "A build that sells gifts only for Stars can still refuse a TON offer" {
 test "An on-chain offer is reviewed by the seller and withdrawn by the buyer" {
     handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 0,
                             "status": "Soon", "answers": true, "ticks": true]])
-    expect(count(layout.buttons) == 2 && layout.buttons[0].region == "decline" && layout.buttons[1].region == "review" && layout.marked == "You were offered\n**2.5 Grams** for\n**Plush Pepe #7**.\n\nSoon")
+    expect(count(layout.buttons) == 2 && layout.buttons[0].region == "decline" && layout.buttons[1].region == "review" && layout.marked == "You were offered\n**" + formatUnits(25, 1) + " Grams** for\n**Plush Pepe #7**.\n\nSoon")
     handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 3,
                             "status": "Soon", "answers": true, "ticks": true]])
-    expect(contains(layout.marked, "**2.5 Grams** (~$7.50) for"))
+    expect(contains(layout.marked, "**" + formatUnits(25, 1) + " Grams** (~$" + formatUnits(750, 2, 2, 2) + ") for"))
     handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 0, "status": "Soon",
                             "answers": false, "ticks": true, "buyer": true, "withdraws": true]])
-    expect(count(layout.buttons) == 1 && layout.buttons[0].region == "withdraw" && contains(layout.marked, "You offered **2.5 Grams** for **Plush Pepe #7**."))
+    expect(count(layout.buttons) == 1 && layout.buttons[0].region == "withdraw" && contains(layout.marked, "You offered **" + formatUnits(25, 1) + " Grams** for **Plush Pepe #7**."))
     handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 0,
                             "status": "Soon", "answers": false, "ticks": false]])
     expect(count(layout.buttons) == 0 && !layout.ticks)
@@ -128,4 +128,10 @@ test "Two offer buttons share the width of the card and one keeps its own" {
     expect(layout.buttons == [])
     handle("place", args: [["kind": "offer", "width": 240, "side": 80, "info": ["w": 200, "h": 60], "buttons": [[:]], "buttonHeight": 30]])
     expect(layout == nil)
+}
+
+test "The dollars of an on-chain offer have the decimal mark of the region" {
+    handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 3,
+                            "status": "Soon", "answers": true, "ticks": true]])
+    expect(contains(layout.marked, " (~$" + formatUnits(750, 2, 2, 2) + ") for"))
 }

@@ -7,6 +7,11 @@ from unittest.mock import patch
 import fixtures
 
 
+MEDIA_NAMES = {"photo.jpg", "photo.png", *(f"face{n}.jpg" for n in range(12)),
+               "video.mp4", "animation.mp4", "round.mp4", "sticker.webm", "sticker.webp",
+               "voice.ogg", "audio.m4a", "sticker.tgs", "readings.csv"}
+
+
 class FixtureTests(unittest.TestCase):
     def test_interrupted_media_index_is_rebuilt(self):
         with tempfile.TemporaryDirectory() as name:
@@ -17,16 +22,46 @@ class FixtureTests(unittest.TestCase):
                     index.write_bytes(broken)
                     with self.assertRaisesRegex(ValueError, "Install ffmpeg"):
                         fixtures.media(folder)
-                (folder / "photo.jpg").write_bytes(b"abc")
-                index.write_bytes(b'{"photo.jpg":3}')
+                for asset in MEDIA_NAMES:
+                    (folder / asset).write_bytes(b"abc")
+                complete = {asset: 3 for asset in MEDIA_NAMES}
+                index.write_text(json.dumps(complete))
                 fixtures.media(folder)
+
+    def test_incomplete_valid_media_index_cannot_prepare_a_stress_history(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            index = folder / "stress-v2"
+            for asset in MEDIA_NAMES:
+                (folder / asset).write_bytes(b"abc")
+            complete = {asset: 3 for asset in MEDIA_NAMES}
+            rows = fixtures.history(300)
+            with patch.object(fixtures.shutil, "which", return_value=None):
+                for invalid in ({"photo.jpg": 3}, dict(complete, **{"video.mp4": 0}),
+                                {k: v for k, v in complete.items() if k != "voice.ogg"}):
+                    with self.subTest(index=invalid):
+                        (folder / "stress.json").unlink(missing_ok=True)
+                        (folder / "video.mp4").write_bytes(b"" if invalid.get("video.mp4") == 0 else b"abc")
+                        index.write_text(json.dumps(invalid))
+                        with self.assertRaisesRegex(ValueError, "Install ffmpeg"):
+                            fixtures.prepare(folder, rows)
+                        self.assertFalse((folder / "stress.json").exists())
+                index.write_text(json.dumps(complete))
+                (folder / "video.mp4").unlink()
+                with self.assertRaisesRegex(ValueError, "Install ffmpeg"):
+                    fixtures.prepare(folder, rows)
+                (folder / "video.mp4").write_bytes(b"abc")
+                fixtures.prepare(folder, rows)
+                self.assertEqual(len(json.loads((folder / "stress.json").read_text())["rows"]), 300)
 
     def test_failed_media_index_replacement_leaves_the_previous_index(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
             index = folder / "stress-v2"
             index.write_text('{"photo.jpg":3}')
-            with patch.object(fixtures.shutil, "which", return_value="ffmpeg"), patch.object(fixtures.subprocess, "run"):
+            def render(command, **kwargs):
+                Path(command[-1]).write_bytes(b"fixture")
+            with patch.object(fixtures.shutil, "which", return_value="ffmpeg"), patch.object(fixtures.subprocess, "run", side_effect=render):
                 error = OSError("interrupted")
                 with patch.object(Path, "replace", side_effect=error), self.assertRaisesRegex(OSError, "interrupted"):
                     fixtures.media(folder)

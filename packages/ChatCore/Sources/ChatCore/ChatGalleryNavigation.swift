@@ -1,13 +1,13 @@
 import AppAnalytics
 import ChatModeTypes
 import HiddenChats
-import Postbox
+import TelegramCore
 import TelegramContext
 
 extension ChatMediaLayoutParameters: GalleryContentInteractions {}
 
 public extension ChatInteraction {
-    func openGallery(_ message: Message, type: GalleryAppearType = .alone, from source: ChatLoomHistoryModel? = nil, interactions: ChatMediaLayoutParameters? = nil) {
+    func openGallery(_ message: EngineRawMessage, type: GalleryAppearType = .alone, from source: ChatLoomHistoryModel? = nil, interactions: ChatMediaLayoutParameters? = nil) {
         let context = interactionContext
         let holder = type == .alone ? nil : contextHolder()
         let type = type == .history && HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId) ? .alone : type

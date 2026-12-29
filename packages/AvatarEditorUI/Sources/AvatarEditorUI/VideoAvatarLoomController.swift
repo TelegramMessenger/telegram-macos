@@ -12,10 +12,9 @@ public func selectVideoAvatar(context: any AccountContextProtocol, path: String,
         signal(.single(.error))
         return
     }
-    let size = CGSize(width: max(1, contentSize.width - 20), height: max(1, contentSize.height - 20))
     let session = VideoAvatarSession(video: video, confirm: confirm)
     guard let modal = LoomScreens.modal("avatar.video", context: context, state: [
-        "windowWidth": .double(size.width), "windowHeight": .double(size.height), "backingScale": .double(context.window.backingScaleFactor),
+        "windowWidth": .double(contentSize.width), "windowHeight": .double(contentSize.height), "backingScale": .double(context.window.backingScaleFactor),
         "renderWidth": .double(video.renderSize.width), "renderHeight": .double(video.renderSize.height),
         "videoDuration": .double(video.duration), "caption": .string(caption)
     ], native: ["session": session], onResult: session.complete) else {
@@ -98,7 +97,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
             self.screen?.set("playhead", .double(playhead))
         }, ended: { [weak self] in
             guard let self, self.requests.isLatest(request, .playback) else { return }
-            self.playback(trim, position: trim.start, playing: true)
+            self.screen?.handle("playbackEnded")
         })
     }
 
@@ -124,18 +123,14 @@ private final class VideoAvatarSession: LoomScreenLibrary {
             reply(.done(success: false))
             return
         }
-        var received = false
-        previewDisposable.set((covers |> take(1) |> deliverOnMainQueue).start(next: { [weak self] high, low in
-            received = true
+        let firstCover = covers |> then(.single((nil, nil))) |> take(1)
+        previewDisposable.set((firstCover |> deliverOnMainQueue).start(next: { [weak self] high, low in
             guard let self, self.requests.isLatest(request, .preview) else { return }
             if let high, let low {
                 self.images.store.cover = high
                 self.images.store.coverSmall = low
             }
             VideoAvatarPreviewReply.received(images: high != nil && low != nil, animated: animated).forEach(reply)
-        }, completed: { [weak self] in
-            guard !received, self?.requests.isLatest(request, .preview) == true else { return }
-            reply(.done(success: false))
         }))
     }
 

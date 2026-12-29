@@ -73,3 +73,14 @@ test "returning to the same words waits for a fresh answer but a focus change do
     advance(250)
     expect(element("search-43").exists)
 }
+
+test "deleting a saved chat names that chat in both questions" {
+    scenario("confirmed")
+    handle("menu", args: ["7"])
+    handle("picked", args: ["delete"])
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Travel", "Are you sure you want to delete saved messages?", "Delete"], count: 1)
+    expectCall("savedMessages.delete", count: 0)
+    handle("deleteConfirmed")
+    expectCall("ui.confirmDestructive", args: ["Delete", "Travel\n\nAre you sure you want to delete saved messages?", "Delete"], count: 1)
+    expectCall("savedMessages.delete", args: ["7"], count: 1)
+}

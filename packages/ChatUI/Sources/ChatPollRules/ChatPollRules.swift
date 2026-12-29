@@ -75,8 +75,9 @@ public struct ChatPollRules {
     public var hidesResults: Bool { poll.hideResultsUntilClose && !poll.isClosed }
     public var hasSelected: Bool { options.contains(where: \.isSelected) }
     public var solution: TelegramMediaPollResults.Solution? { hasSelected || poll.isClosed ? poll.results.solution : nil }
-    public var showsTimeLeft: Bool { poll.deadlineTimeout != nil && !poll.isClosed && (poll.hideResultsUntilClose || !hasSelected) }
-    public func closes(sent date: Int32) -> Int32? { poll.deadlineTimeout.map { Int32(clamping: Int64(date) + Int64($0)) } }
+    private var absoluteDeadline: Int32? { poll.deadlineDate.flatMap { $0 > 0 ? $0 : nil } }
+    public var showsTimeLeft: Bool { (poll.deadlineTimeout != nil || absoluteDeadline != nil) && !poll.isClosed && (poll.hideResultsUntilClose || !hasSelected) }
+    public func closes(sent date: Int32) -> Int32? { poll.deadlineTimeout.map { Int32(clamping: Int64(date) + Int64($0)) } ?? absoluteDeadline }
     public func takesOptions(limit: Int) -> Bool { poll.openAnswers && !poll.isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && poll.options.count < limit }
     private var takesVote: Bool { !isPending && !poll.isClosed && !vote.isSending && !hasSelected }
 

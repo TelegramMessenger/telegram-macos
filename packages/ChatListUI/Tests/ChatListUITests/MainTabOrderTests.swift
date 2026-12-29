@@ -1,4 +1,7 @@
+import InputDataUI
+import LoomCore
 import LoomUI
+import SharedCore
 import XCTest
 @testable import ChatListUI
 
@@ -6,6 +9,37 @@ final class MainTabOrderTests: XCTestCase {
     private var defaults: UserDefaults!, suite: String!
     override func setUp() { super.setUp(); suite = "MainTabOrderTests.\(UUID().uuidString)"; defaults = UserDefaults(suiteName: suite) }
     override func tearDown() { defaults.removePersistentDomain(forName: suite); super.tearDown() }
+
+    func testUnreadyTabWaitsAndFastClickShowsTheLastTab() throws {
+        TestTheme.scaledOnce
+        ControllerSignals.install()
+        let env = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let doc = Document(state: [StateSlot(name: "data", initial: .bool(false))],
+                           nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Ready")))])],
+                           meta: ["ready": .string("data"), "readyWithoutTimeout": .bool(true)])
+        let make = { try LoomScreenController(.binary(doc.encoded()), environment: env) }
+        let first = LoomScreenHost(), second = try make(), third = try make(), tabs = MainTabContainerHost(context: nil)
+        for (name, page) in [("chats", first), ("settings", second), ("calls", third)] {
+            tabs.add(tab: TabAnimatedItem(.symbol(name), controller: page))
+        }
+        tabs.controller.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
+        let shown = { (tabs.controller as? LoomScreenController)?.currentState["pages"]?.asList?.compactMap(\.asString) ?? [] }
+        let finish: (LoomScreenController) -> Void = { $0.set("data", .bool(true)); $0.loomView?.updateNow() }
+        let key: (LoomScreenHost) -> String = MainTabBarModel.key
+        tabs.select(index: 0)
+        XCTAssertEqual(shown(), [key(first)])
+        tabs.select(index: 1)
+        XCTAssertTrue(tabs.current === second && shown() == [key(first)])
+        tabs.select(index: 2)
+        finish(second)
+        XCTAssertTrue(tabs.current === third && shown() == [key(first)])
+        finish(third)
+        XCTAssertEqual(shown(), [key(third)])
+        tabs.select(index: 0)
+        XCTAssertEqual(shown(), [key(first)])
+        tabs.select(index: 1)
+        XCTAssertEqual(shown(), [key(second)])
+    }
 
     func testDeferredSelectionKeepsTheCurrentTabUntilConfirmed() throws {
         TestTheme.scaledOnce

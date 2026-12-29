@@ -40,7 +40,6 @@ pub use paint::{Ink, Paint, Reference};
 pub use picture::{PictureReader, PreparedTexture};
 pub use text::{FontFace, FontMetrics, FontReader, FontStyle};
 pub use tint::Tint;
-pub use tint::parse as parse_tint;
 pub use tree::{Declaration, Element, Span, Tree};
 pub use words::{Blend, Kind, Name};
 

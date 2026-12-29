@@ -55,7 +55,7 @@ func diceMultipliers(parameters) = parameters == nil ? [] : (count(parameters) <
 func diceReturnLabel(multiplier) {
     let value = multiplier / 1000
     let whole = floor(value)
-    return "x" + (whole == value ? str(whole) : fixed(value, 1))
+    return "x" + (whole == value ? str(whole) : amounts.decimal(value, 1))
 }
 
 func streakSpans(text) {
@@ -162,7 +162,7 @@ FillScreen(bottom: 0) {
                 SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }.id("dismiss")
                 Spacer()
                 if balance() != nil {
-                    TonBalanceText(prefix: l10n("Star.Purchase.Balance", ""), amount: tonLabel(balance())).lineLimit(1).id("balance")
+                    TonBalanceText(prefix: l10n("Star.Purchase.Balance", ""), amount: tonLabel(balance())).lineLimit(2).textAlign(.trailing).id("balance")
                 }
             }.padding(top: 10, leading: 10, trailing: 12).fillWidth()
         }.fillWidth()

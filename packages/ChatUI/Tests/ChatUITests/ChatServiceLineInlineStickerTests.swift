@@ -1,9 +1,8 @@
 import Foundation
 import ChatModeTypes
-import InlineStickerLayer
+import InlineText
 import LocalAnimations
 import LockdownMode
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramMediaResources
@@ -16,14 +15,14 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func storyMention(chat: Peer, incoming: Bool, expired: Bool) -> Message {
-        let storyId = StoryId(peerId: chat.id, id: 5)
-        let stories: [StoryId: CodableEntry] = expired ? [storyId: CodableEntry(data: Data())] : [:]
-        return makeChatTestMessage(stableId: 1, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? chat : nil, media: [TelegramMediaStory(storyId: storyId, isMention: true)], peers: SimpleDictionary([chat.id: chat]), associatedStories: stories)
+    private func storyMention(chat: EngineRawPeer, incoming: Bool, expired: Bool) -> EngineRawMessage {
+        let storyId = EngineStoryId(peerId: chat.id, id: 5)
+        let stories: [EngineStoryId: EngineCodableEntry] = expired ? [storyId: EngineCodableEntry(data: Data())] : [:]
+        return makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? chat : nil, media: [TelegramMediaStory(storyId: storyId, isMention: true)], peers: EngineSimpleDictionary([chat.id: chat]), associatedStories: stories)
     }
 
-    private func iconServiceMessage(chat: Peer, action: TelegramMediaActionType, incoming: Bool) -> Message {
-        makeChatTestMessage(stableId: 1, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? chat : nil, media: [TelegramMediaAction(action: action)], peers: SimpleDictionary([chat.id: chat]))
+    private func iconServiceMessage(chat: EngineRawPeer, action: TelegramMediaActionType, incoming: Bool) -> EngineRawMessage {
+        makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? chat : nil, media: [TelegramMediaAction(action: action)], peers: EngineSimpleDictionary([chat.id: chat]))
     }
 
     func testServiceLineInlineStickersStoryTopicPaymentAndLockdown() throws {
@@ -34,8 +33,8 @@ extension ChatHistoryMediaModeTests {
         let spans = spanText.spans(color: PlatformColor(white: 0.5, alpha: 1))
         XCTAssertTrue(spans.string == clown + "text" && spans.emojis.map(\.range) == [NSRange(location: 0, length: clown.utf16.count)] && spans.emojis.first?.fileId == bundled.fileId.id)
 
-        let topicFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 88), resource: ForumTopicIconResource(title: "Topic", bgColors: [PlatformColor(0xff0000)], strokeColors: [PlatformColor(0x0000ff)], iconColor: 0), mimeType: "image/png", size: nil, attributes: [])
-        let remoteFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), resource: LocalFileMediaResource(fileId: 77), mimeType: "application/x-tgsticker", size: nil, attributes: [.Animated])
+        let topicFile = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 88), resource: ForumTopicIconResource(title: "Topic", bgColors: [PlatformColor(0xff0000)], strokeColors: [PlatformColor(0x0000ff)], iconColor: 0), mimeType: "image/png", size: nil, attributes: [])
+        let remoteFile = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 77), resource: LocalFileMediaResource(fileId: 77), mimeType: "application/x-tgsticker", size: nil, attributes: [.Animated])
         let lockdownText = ChatTextComposer("A B C D tail", color: PlatformColor(white: 0.5, alpha: 1), font: .normal(13))
         for (file, id, emoji, loc) in [(nil as TelegramMediaFile?, Int64(1), "~~1~~", 11), (remoteFile, 77, "\u{1F381}", 7), (topicFile, 88, "~~88~~", 5), (bundled, bundled.fileId.id, clown, 0)] {
             lockdownText.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: id, file: file, emoji: emoji))), color: PlatformColor(white: 0.5, alpha: 1), font: .normal(13)), at: loc)

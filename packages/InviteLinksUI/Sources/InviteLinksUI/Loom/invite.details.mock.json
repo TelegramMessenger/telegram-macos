@@ -2,6 +2,7 @@
     "width": 340,
     "height": 900,
     "libraries": {
+        "account.config": {"byArgument": {"stars_usd_withdraw_rate_x1000": {"value": 1300}}},
         "time.now": {"value": 1700000000},
         "peers.inviteLinkDetails": {
             "value": {

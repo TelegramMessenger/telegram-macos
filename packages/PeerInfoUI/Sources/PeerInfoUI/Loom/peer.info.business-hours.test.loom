@@ -223,3 +223,8 @@ test "At closing time a normal overnight shift leaves the header on the current 
     expect(result.today == "Opens in 30 minutes" && result.accessibility == "Closed, Opens in 30 minutes")
     expect(result.days[0].day == "Wednesday")
 }
+
+test "the title of the opening hours keeps the capital of a German noun" {
+    expect(businessLayout(["title": "Zeiten", "status": "", "today": "", "open": true, "days": []], ["width": 260, "language": "de"]).title.text == "Zeiten")
+    expect(businessLayout(["title": "Hours", "status": "", "today": "", "open": true, "days": []], ["width": 260, "language": "en"]).title.text == "hours")
+}

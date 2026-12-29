@@ -25,6 +25,7 @@ func reactionPalette(raw) {
     let more = hasMore(raw)
     let capped = raw.onMessage != nil && raw.limit != nil && count(raw.onMessage) >= raw.limit
     let choices = capped ? map(raw.onMessage, r => allowedChoice(raw.enabled, r, !more))
+        : more && !raw.tags && raw.catalog && count(raw.recent) == 0 ? filter(raw.enabled, r => r.kind == "builtin" && r.premium == false)
         : more ? map(raw.recent, r => topChoice(raw.enabled, r))
         : !raw.catalog ? []
         : raw.allowedKind == "all" ? raw.enabled

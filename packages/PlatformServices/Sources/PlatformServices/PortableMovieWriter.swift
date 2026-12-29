@@ -143,11 +143,13 @@ public final class PortableMovieWriter: PlatformMovieWriter {
     }
 
     public func finish(at end: PlatformVideoTime, completed: @escaping (Bool) -> Void) {
-        let starts: Bool = lock.withLock {
+        let starts: Bool? = lock.withLock {
+            if state == .finishing { return nil }
             guard state == .open else { return false }
             state = .finishing
             return true
         }
+        guard let starts else { return completed(false) }
         guard starts, let ticks = end.ticks(in: Self.timescale), let soundEnd = end.ticks(in: Int32(soundRate)) else {
             cancel()
             return completed(false)

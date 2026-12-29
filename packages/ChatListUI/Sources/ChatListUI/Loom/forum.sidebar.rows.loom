@@ -4,6 +4,7 @@ meta structuralAnimation = 0
 
 import theme
 import ui
+import counts from "telegram:counts"
 import rowFields from "./chatlist.row-fields.loom"
 import marks from "./chatlist.row-marks.loom"
 import rowMenus from "./chatlist.row-menu.loom"
@@ -24,10 +25,10 @@ func entries() = directory ? map(filter(rows, row => row.id != "root"), row => [
 func sidebarRows() = !saved || profileMediaList != 1 || mediaRows == nil ? entries()
     : [["id": "saved-media", "directoryHeight": 16 + (mediaRows == [] ? 0 : 14 + 42 * count(mediaRows))]] + entries()
 
-func mediaLabel(id, total) = id == 3 || id == 2 || id == 9
+func mediaLabel(id, total) = counts.grouped(id == 3 || id == 2 || id == 9
     ? l10nPlural("PeerInfo.MediaList." + (id == 3 ? "Audio" : id == 2 ? "Links" : "Polls"), total)
     : markdown.plain(l10n(id == 10 ? "Stars.Transfer.Photos_other" : id == 11 ? "Stars.Transfer.Videos_other" :
-        id == 1 ? "SharedMedia.FileCount_other" : id == 4 ? "SharedMedia.VoiceCount_other" : "SharedMedia.GifCount_other", total))
+        id == 1 ? "SharedMedia.FileCount_other" : id == 4 ? "SharedMedia.VoiceCount_other" : "SharedMedia.GifCount_other", total)), total)
 
 component SavedMediaDirectory(height) {
     VStack(spacing: 0) {

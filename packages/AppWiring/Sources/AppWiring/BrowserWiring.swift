@@ -7,7 +7,6 @@ import InstantPageUI
 import LockdownMode
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend

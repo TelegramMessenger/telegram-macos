@@ -1,5 +1,4 @@
 import AccountTestSupport
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatPermissions
@@ -13,8 +12,8 @@ final class CopyProtectionTests: XCTestCase {
         testChannel(admin ? [.canDeleteMessages] : nil, info: isGroup ? .group(.init(flags: [])) : .broadcast(.init(flags: [])), flags: creator ? flags.union(.isCreator) : flags)
     }
 
-    private func bareMessage(peerId: PeerId, flags: MessageFlags = []) -> Message {
-        Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Text", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func bareMessage(peerId: EnginePeer.Id, flags: EngineMessage.Flags = []) -> EngineRawMessage {
+        EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Text", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testBasicGroupAppliesFlagForEveryRole() {
@@ -56,7 +55,7 @@ final class CopyProtectionTests: XCTestCase {
     }
 
     func testSecretChatAndExplicitPeerFallback() {
-        let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+        let secret = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
         XCTAssertFalse(secret.isCopyProtected(cachedData: nil))
         XCTAssertTrue(secret.isCopyProtected(cachedData: CachedUserData().withUpdatedFlags(.copyProtectionEnabled)))
         XCTAssertTrue(chatExportIsRestricted(peer: secret, cachedData: nil))

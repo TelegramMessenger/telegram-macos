@@ -31,7 +31,7 @@ enum ChatLoomDrawnInvoiceImages {
     }
 
     static func key(_ message: Message, arguments: TransformImageArguments) -> String {
-        "\(ChatLoomDrawnWebpage.messageToken(message))_\(Int(arguments.boundingSize.width * 100))x\(Int(arguments.boundingSize.height * 100))"
+        "\(ChatLoomDrawnWebpage.messageToken(message.id))_\(Int(arguments.boundingSize.width * 100))x\(Int(arguments.boundingSize.height * 100))"
     }
 
     static func photo(_ photo: TelegramMediaWebFile, message: Message, arguments: TransformImageArguments) -> String {

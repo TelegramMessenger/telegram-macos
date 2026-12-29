@@ -1,33 +1,23 @@
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramUtils
 
 private extension TelegramEngine {
-    func failedMessage(_ id: MessageId) -> Signal<(String?, Peer?)?, NoError> {
-        account.postbox.transaction { transaction -> (String?, Peer?)? in
-            guard let group = transaction.getMessageFailedGroup(id), !group.isEmpty else { return nil }
+    func failedMessage(_ id: EngineMessage.Id) -> Signal<(String?, EngineRawPeer?)?, NoError> {
+        combineLatest(messages.failedMessageGroup(id: id), data.get(EngineData.Item.Peer.Peer(id: id.peerId))) |> map { group, peer -> (String?, EngineRawPeer?)? in
+            guard !group.isEmpty else { return nil }
             let code = group.first(where: { $0.id == id })?.attributes.lazy.compactMap {
                 ($0 as? OutgoingMessageInfoAttribute)?.sendErrorCode
             }.first
-            return (code, transaction.getPeer(id.peerId))
-        }
-    }
-
-    func failedAlbum(_ id: MessageId, delete: Bool) -> Signal<[MessageId], NoError> {
-        account.postbox.transaction { transaction in
-            guard let message = transaction.getMessage(id), message.flags.contains(.Failed) else { return [] }
-            let group = message.groupingKey == nil ? [message] : transaction.getMessageGroup(id) ?? [message]
-            let ids = group.filter { $0.flags.contains(.Failed) }.map(\.id)
-            if delete { transaction.deleteMessages(ids, forEachMedia: { _ in }) }
-            return ids
+            return (code, peer?._asPeer())
         }
     }
 }
 
 extension ChatInteraction {
-    public func resendFailed(_ id: MessageId) {
+    public func resendFailed(_ id: EngineMessage.Id) {
         let engine = interactionContext.engine
         if Namespaces.Message.allWelcomeMessages.contains(id.namespace) || Namespaces.Message.allEphemeral.contains(id.namespace) {
             _ = engine.messages.retryEphemeralOutgoingMessage(messageId: id).startStandalone()
@@ -41,10 +31,10 @@ extension ChatInteraction {
                           third: retry ? spec?["third"]?.asString : nil, for: self.interactionContext.window) { answer in
                 guard answer.ok else { return }
                 if !retry || answer.third {
-                    _ = engine.failedAlbum(id, delete: true).start()
+                    _ = engine.loomWriteFailedAlbum(id, delete: true).start()
                     return
                 }
-                _ = (engine.failedAlbum(id, delete: false) |> deliverOnMainQueue).start(next: { ids in
+                _ = (engine.loomWriteFailedAlbum(id, delete: false) |> deliverOnMainQueue).start(next: { ids in
                     guard !ids.isEmpty else { return }
                     confirmChatPaidMessages(self, count: ids.count, alwaysAsk: true, analyticsContext: self.captureAnalyticsContext(), invoke: {
                         _ = resendMessages(account: engine.account, messageIds: ids).start()

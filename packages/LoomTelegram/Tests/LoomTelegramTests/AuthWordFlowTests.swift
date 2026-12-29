@@ -25,7 +25,7 @@ final class AuthWordFlowTests: XCTestCase {
         .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error ?? ""), "errorRevision": .int(error == nil ? 0 : errorRevision), "kind": .string(kind), "startsWith": startsWith.map(Value.string) ?? .null, "number": .string("+1 555 123 4567")])
     }
 
-    private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
+    private func makeRuntime(_ initial: Value) throws -> LoomRustSession {
         let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.word.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { [unowned self] args, _, update in
@@ -38,13 +38,13 @@ final class AuthWordFlowTests: XCTestCase {
         let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.word"))
         XCTAssertEqual(doc.meta["acceptsFocus"], .bool(false))
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func type(_ runtime: LoomRuntime, length: Int) throws {
+    private func type(_ runtime: LoomRustSession, length: Int) throws {
         let field = try XCTUnwrap(find(runtime, "word"))
         runtime.perform(action: try XCTUnwrap(field.style.onChange), on: field, arguments: [.record(["kind": .string("type"), "length": .int(length)])])
         _ = runtime.flush()

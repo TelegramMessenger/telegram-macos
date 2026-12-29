@@ -125,7 +125,7 @@ on change(name) {
 
 func bidButton() = ["title": custom ? "Star.Auction.PlaceBid" : l10n("Star.Auction.Place", amounts.starsLabel(amount)), "loading": submitting]
 
-func wholeBidNote() = l10n("MessagesPrivacy.Controller.EnterWholeNumber", available())
+func wholeBidNote() = amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", available()), available())
 
 func sweeping(id) = opening == id && sweepTick > 0
 

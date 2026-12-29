@@ -8,6 +8,7 @@ meta ready = "data"
 requires account
 
 import account
+import format
 import navigate
 import ui
 import text
@@ -49,7 +50,7 @@ func limitPercent(kind, freeLimit, premiumLimit, currentCount) =
     max(0.0, min(1.0, (currentCount ?? freeLimit) * 1.0 / premiumLimit))
 
 func formatLimit(kind, value) =
-    kind == "upload_max_fileparts" ? sizes.whole(value) : str(value)
+    kind == "upload_max_fileparts" ? sizes.whole(value) : format.number(value)
 
 func limitLottie(kind) =
     kind == "accounts" ? "lottie:premium_addone:tint" : "lottie:premium_double:tint"
@@ -77,7 +78,7 @@ func currentCount(d) =
 
 func badgeText(d) =
     d.kind == "upload_max_fileparts" ? (d.suppliedCount == nil ? formatLimit(d.kind, d.freeLimit) : sizes.text(d.suppliedCount)) :
-    str(d.kind == "accounts" || d.kind == "dialog_filters_pinned" ? d.freeLimit :
+    format.number(d.kind == "accounts" || d.kind == "dialog_filters_pinned" ? d.freeLimit :
         d.kind == "dialog_filters_chats" ? (d.pinnedCount ?? d.freeLimit) : (currentCount(d) ?? d.freeLimit))
 
 func badgeX(width, d) = 20 + (310 - width) * limitPercent(d.kind, d.freeLimit, d.premiumLimit, currentCount(d))

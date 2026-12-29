@@ -35,7 +35,7 @@ final class SelectorRowTests: WindowTestCase {
         XCTAssertTrue(doc.nodes.contains { $0.props.contains { $0.key == .tapOnPress } })
         let decoded = try Document(data: doc.encoded())
         XCTAssertEqual(decoded, doc)
-        let runtime = LoomRuntime(document: decoded)
+        let runtime = LoomRustSession(document: decoded)
         var flagged = false
         runtime.root.forEachDescendant { if $0.style.tapOnPress { flagged = true } }
         XCTAssertTrue(flagged || runtime.root.style.tapOnPress)

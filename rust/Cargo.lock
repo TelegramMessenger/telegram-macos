@@ -681,13 +681,6 @@ name = "telegram-html-widgets"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-ico-pixels"
-version = "0.1.0"
-dependencies = [
- "telegram-png-pixels",
-]
-
-[[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
 
@@ -780,6 +773,10 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "telegram-lottie-chroma"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-lottie-request"
@@ -1106,7 +1103,6 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
- "telegram-ico-pixels",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
@@ -1116,8 +1112,9 @@ dependencies = [
  "telegram-language-model",
  "telegram-link-parts",
  "telegram-linux-mime",
- "telegram-lottie-request",
  "telegram-localized-format",
+ "telegram-lottie-chroma",
+ "telegram-lottie-request",
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
@@ -1414,6 +1411,9 @@ dependencies = [
 [[package]]
 name = "telegram-widget-wire"
 version = "0.1.0"
+dependencies = [
+ "telegram-isolated-payload",
+]
 
 [[package]]
 name = "telegram-windows-capture-devices"

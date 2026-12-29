@@ -60,10 +60,7 @@ final class GalleryControls {
         case "zoomOut": viewer.pager.zoomOut()
         case "rotate": viewer.pager.rotateLeft()
         case "fastSave": viewer.saveAs(true)
-        case "close": viewer.interactions.close()
-        case "dismiss":
-            guard let event = Platform.current.input.currentEvent else { return viewer.interactions.close() }
-            _ = viewer.interactions.dismiss(event)
+        case "close", "dismiss": viewer.interactions.close()
         default: break
         }
     }

@@ -194,6 +194,14 @@ final class SettingsRootDataTests: XCTestCase {
         XCTAssertTrue(replies[0].hasPrefix("success"), replies[0])
     }
 
+    func testPickedPrivacyExceptionsKeepTheListedOrderAndLeaveOutUnknownPeers() throws {
+        let chats = try PrivateChats(), ids = [3, 9, 3, 2].map { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }
+        defer { chats.close() }
+        let merged = try chats.value(chats.engine.mergePrivacyExceptionPeers([], picked: ids))
+        XCTAssertEqual(merged.map(\.peer.id), [ids[0], ids[3]])
+        XCTAssertEqual(try chats.value(chats.engine.mergePrivacyExceptionPeers(merged, picked: [ids[3], ids[0]])), merged)
+    }
+
     private func openContext() throws -> OfflineContext {
         UITestBootstrap.install()
         let offline = try OfflineAccount.open(at: root, server: server), context = OfflineContext(offline.account, offline.manager)

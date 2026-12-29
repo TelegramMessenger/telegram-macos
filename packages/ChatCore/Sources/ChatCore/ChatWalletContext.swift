@@ -1,3 +1,5 @@
+import InputDataUI
+import TelegramContext
 import SwiftSignalKit
 import TelegramCore
 
@@ -70,5 +72,8 @@ public protocol ChatWalletContext: AnyObject {
     var chatFiatRateState: Signal<ChatWalletFiatRate?, NoError> { get }
     var chatTransferSnapshot: ChatWalletTransferSnapshot { get }
     var chatTransferState: Signal<ChatWalletTransferSnapshot, NoError> { get }
+    func normalizeTransferAddress(_ address: String) -> String?
+    func showTransaction(context: any AccountContextProtocol, data: ChatServicePayloads.WalletTransferData, timestamp: Int32, decrypt: Bool, source: LoomModalSource)
+    func presentSend(context: any AccountContextProtocol, chat: ChatInteraction, recipient: ChatWalletSendRecipient, flyIntoChat: Bool, region: (() -> ModalMorphRegion?)?)
     func openTonConnectRequest(sessionId: Int64, messageId: EngineMessage.Id)
 }

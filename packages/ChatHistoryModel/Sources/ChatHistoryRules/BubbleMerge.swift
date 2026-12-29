@@ -1,4 +1,3 @@
-import Postbox
 import RepliesPeerIds
 import TelegramCore
 
@@ -14,7 +13,7 @@ public struct BubbleRunRule: Equatable {
     public static let standard = BubbleRunRule(window: simpleDif, joinsRoundVideos: false)
 }
 
-private func mediaBreaksBubbleMerge(_ media: Media, rule: BubbleRunRule) -> Bool {
+private func mediaBreaksBubbleMerge(_ media: EngineRawMedia, rule: BubbleRunRule) -> Bool {
     if let story = media as? TelegramMediaStory { return story.isMention }
     if let file = media as? TelegramMediaFile {
         for attribute in file.attributes {
@@ -30,13 +29,13 @@ private func mediaBreaksBubbleMerge(_ media: Media, rule: BubbleRunRule) -> Bool
 }
 
 private struct BubbleMergeAttributes {
-    var sourceRefPeerId: PeerId?
+    var sourceRefPeerId: EnginePeer.Id?
     var sourceAuthor: SourceAuthorInfoMessageAttribute?
     var authorSignature: String?
     var hasPaidStars = false
     var hasInlineMarkup = false
 
-    init(_ message: Message, needSourceRef: Bool, needInlineMarkup: Bool) {
+    init(_ message: EngineRawMessage, needSourceRef: Bool, needInlineMarkup: Bool) {
         guard !message.attributes.isEmpty else { return }
         var sawMarkup = false
         for attribute in message.attributes {
@@ -56,7 +55,7 @@ private struct BubbleMergeAttributes {
     }
 }
 
-private func resolvedAuthorId(_ message: Message, useRawAuthor: Bool, sourceRefPeerId: PeerId?, sourceAuthor: SourceAuthorInfoMessageAttribute?) -> PeerId? {
+private func resolvedAuthorId(_ message: EngineRawMessage, useRawAuthor: Bool, sourceRefPeerId: EnginePeer.Id?, sourceAuthor: SourceAuthorInfoMessageAttribute?) -> EnginePeer.Id? {
     if useRawAuthor { return message.author?.id }
     var authorId = message.author?.id
     if let sourceRefPeerId {
@@ -67,7 +66,7 @@ private func resolvedAuthorId(_ message: Message, useRawAuthor: Bool, sourceRefP
     return sourceAuthor?.originalAuthor.map { message.peers[$0]?.id } ?? authorId
 }
 
-private func bubbleEffectivelyIncoming(_ message: Message, accountPeerId: PeerId, channel: TelegramChannel?, sourceAuthor: SourceAuthorInfoMessageAttribute?) -> Bool {
+private func bubbleEffectivelyIncoming(_ message: EngineRawMessage, accountPeerId: EnginePeer.Id, channel: TelegramChannel?, sourceAuthor: SourceAuthorInfoMessageAttribute?) -> Bool {
     if message.id.peerId == accountPeerId {
         if let sourceAuthor {
             if sourceAuthor.originalOutgoing || sourceAuthor.originalAuthor == accountPeerId { return false }
@@ -84,25 +83,25 @@ private func bubbleEffectivelyIncoming(_ message: Message, accountPeerId: PeerId
     return message.flags.contains(.Incoming) || isBroadcast
 }
 
-private func resolvedAnonymousAdminSignature(_ channel: TelegramChannel?, authorId: PeerId?, authorSignature: String?) -> String? {
+private func resolvedAnonymousAdminSignature(_ channel: TelegramChannel?, authorId: EnginePeer.Id?, authorSignature: String?) -> String? {
     guard let channel, case .group = channel.info, authorId == channel.id, let signature = authorSignature, !signature.isEmpty else { return nil }
     return signature
 }
 
-public func isSameListAuthor(upper: Message, lower: Message, accountPeerId: PeerId?) -> Bool {
+public func isSameListAuthor(upper: EngineRawMessage, lower: EngineRawMessage, accountPeerId: EnginePeer.Id?) -> Bool {
     let authorId = upper.author?.id
     guard authorId == lower.author?.id else { return false }
     let upperIncoming = accountPeerId.map(upper.effectivelyIncoming) ?? upper.flags.contains(.Incoming)
     let lowerIncoming = accountPeerId.map(lower.effectivelyIncoming) ?? lower.flags.contains(.Incoming)
     guard upperIncoming == lowerIncoming else { return false }
-    func signature(_ msg: Message) -> String? {
+    func signature(_ msg: EngineRawMessage) -> String? {
         guard msg.id.peerId.namespace == Namespaces.Peer.CloudChannel else { return nil }
         return resolvedAnonymousAdminSignature(msg.peers[msg.id.peerId] as? TelegramChannel, authorId: authorId, authorSignature: msg.authorSignatureAttribute?.signature)
     }
     return signature(upper) == signature(lower)
 }
 
-public func shouldMergeBubbles(upper: Message, lower: Message, accountPeerId: PeerId, rule: BubbleRunRule = .standard) -> Bool {
+public func shouldMergeBubbles(upper: EngineRawMessage, lower: EngineRawMessage, accountPeerId: EnginePeer.Id, rule: BubbleRunRule = .standard) -> Bool {
     let peerId = upper.id.peerId
     guard peerId == lower.id.peerId else { return false }
 

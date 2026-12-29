@@ -60,7 +60,7 @@ public extension CurrencyAmount {
     var fullyFormatted: String {
         switch currency {
         case .ton: return amount.string(currency) + " TON"
-        case .stars: return L.star.listItemCount(Int(amount.value)).replacingOccurrences(of: "\(amount.value)", with: amount.value.separatedNumber)
+        case .stars: return L.star.listItemCount(Int(amount.value)).replacingOccurrences(of: "\(amount.value)", with: amount.value.formattedWithSeparator)
         }
     }
 }

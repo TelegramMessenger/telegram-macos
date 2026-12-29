@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 
 public struct LocalVoiceTranscript: Codable, Equatable {
@@ -30,14 +29,14 @@ public struct LocalVoiceTranscript: Codable, Equatable {
         (self.resourceId, self.text, self.words) = (resourceId, text, words)
     }
 
-    public static func voiceFile(in message: Message) -> TelegramMediaFile? {
+    public static func voiceFile(in message: EngineRawMessage) -> TelegramMediaFile? {
         guard message.autoclearTimeout == nil, !message.flags.isSending,
               let file = message.media.first as? TelegramMediaFile, file.isVoice || file.isInstantVideo else { return nil }
         if message.id.peerId.namespace == Namespaces.Peer.SecretChat, (file.duration ?? 0) > maximumDuration { return nil }
         return file
     }
 
-    public static func finishedCloud(in message: Message, resourceId: String) -> LocalVoiceTranscript? {
+    public static func finishedCloud(in message: EngineRawMessage, resourceId: String) -> LocalVoiceTranscript? {
         guard let transcript = message.audioTranscription, !transcript.isPending, transcript.error == nil, !transcript.text.isEmpty else { return nil }
         return LocalVoiceTranscript(resourceId: resourceId, text: transcript.text, words: cloudWords(transcript))
     }
@@ -64,11 +63,11 @@ public struct LocalVoiceTranscript: Codable, Equatable {
         return words
     }
 
-    public static func canOpenOnDevice(in message: Message, resourceId: String, preferred: Bool, enabled: Bool) -> Bool {
+    public static func canOpenOnDevice(in message: EngineRawMessage, resourceId: String, preferred: Bool, enabled: Bool) -> Bool {
         enabled || (preferred && message.id.peerId.namespace != Namespaces.Peer.SecretChat && stored(in: message, resourceId: resourceId) != nil)
     }
 
-    public static func stored(in message: Message, resourceId: String) -> LocalVoiceTranscript? {
+    public static func stored(in message: EngineRawMessage, resourceId: String) -> LocalVoiceTranscript? {
         guard let transcript = message.derivedDataAttribute?.data[derivedDataKey(resourceId: resourceId)]?.get(LocalVoiceTranscript.self),
               transcript.resourceId == resourceId, !transcript.text.isEmpty else { return nil }
         return transcript

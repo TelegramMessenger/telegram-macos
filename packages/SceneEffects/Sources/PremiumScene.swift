@@ -85,6 +85,11 @@ public final class PremiumScene: LoomSlotControl, LoomNativeAnimatedControl {
     }
 }
 
+public protocol DiamondFlightReceiver: AnyObject {
+    func prepare(id: String)
+    func receive(id: String, source: DiamondFlight?) -> Bool
+}
+
 public final class DiamondFlight {
     public let scene: PremiumScene
     public let view: LoomView

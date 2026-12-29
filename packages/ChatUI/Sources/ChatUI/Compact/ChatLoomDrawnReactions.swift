@@ -1,7 +1,7 @@
 import Colors
 import InputDataUI
 import Foundation; import PlatformServices
-import InlineStickerLayer
+import InlineText
 import InputView
 import LoomCore
 import LoomUI
@@ -38,13 +38,9 @@ enum ChatLoomDrawnReactions {
         }
     }
 
-    static func iconID(_ value: MessageReaction.Reaction) -> String {
-        "reaction-icon-" + id(value)
-    }
+    static func iconID(_ value: MessageReaction.Reaction) -> String { "reaction-icon-" + id(value) }
 
-    static func layout(_ item: HostedRowItem?) -> ChatReactionsLayout? {
-        (item as? ChatReactionsRow)?.reactionsLayout
-    }
+    static func layout(_ item: HostedRowItem?) -> ChatReactionsLayout? { (item as? ChatReactionsRow)?.reactionsLayout }
 
     static func reaction(in item: HostedRowItem?, id: String) -> Reaction? {
         layout(item)?.reactions.first { Self.id($0.value.value) == id }
@@ -55,12 +51,14 @@ enum ChatLoomDrawnReactions {
         return layout(item)?.reactions.first { $0.rect.contains(local) }
     }
 
-    static func showMenu(_ reaction: Reaction, event: PlatformInputEvent, root: LoomView) -> Bool {
+    static func showMenu(_ reaction: Reaction, event: PlatformInputEvent, root: LoomView, source: (row: Int, frame: CGRect)? = nil) -> Bool {
         if reaction.value.value == .stars {
             reaction.starReact()
             return true
         }
         guard let menu = reaction.loadMenu() else { return false }
+        menu.options.glassFrame = source?.frame
+        menu.options.glassAnchor = source.map { "reaction.\($0.row).\(id(reaction.value.value))" }
         menu.options.onClose = { [weak reaction] in reaction?.cancelMenu() }
         LoomMenuHost.present(menu, event: event, for: root)
         return true

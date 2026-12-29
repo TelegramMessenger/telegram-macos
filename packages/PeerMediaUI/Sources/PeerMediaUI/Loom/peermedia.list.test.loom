@@ -56,6 +56,59 @@ test "links without previews use the uppercased initial or L" {
     expect(linkInitial("a") == "A")
 }
 
+test "a bare link shows its parsed host or the full address without a repeated subtitle" {
+    set(data: ["samples": [
+        linkLabels(["message": "me@example.org", "links": [["url": "me@example.org"]]]),
+        linkLabels(["message": "mailto:me@example.org", "links": [["url": "mailto:me@example.org"]]]),
+        linkLabels(["message": "tel:+123456789", "links": [["url": "tel:+123456789"]]]),
+        linkLabels(["message": "/a", "links": [["url": "/a"]]]),
+        linkLabels(["message": "https://example.org/a?b", "host": "example.org", "links": [["url": "https://example.org/a?b"]]]),
+        linkLabels(["message": "https://www.example.org/a", "host": "example.org", "links": [["url": "https://www.example.org/a"]]]),
+        linkLabels(["message": "www.example.org/a", "host": "example.org", "links": [["url": "www.example.org/a"]]]),
+        linkLabels(["message": "example.org/a?b", "host": "example.org", "links": [["url": "example.org/a?b"]]]),
+        linkLabels(["message": "example.org", "host": "example.org", "links": [["url": "example.org"]]]),
+        linkLabels(["message": "example.org:8080/a", "host": "example.org", "links": [["url": "example.org:8080/a"]]]),
+        linkLabels(["message": "web.example.org/save/https://example.com", "host": "web.example.org", "links": [["url": "web.example.org/save/https://example.com"]]]),
+        linkLabels(["message": "пример.рф/путь", "host": "пример.рф", "links": [["url": "пример.рф/путь"]]])
+    ]])
+    expect(data.samples[0].title == "me@example.org" && data.samples[0].initial == "L" && data.samples[0].subtitle == "")
+    expect(data.samples[1].title == "mailto:me@example.org" && data.samples[1].initial == "L" && data.samples[1].subtitle == "")
+    expect(data.samples[2].title == "tel:+123456789" && data.samples[2].initial == "L" && data.samples[2].subtitle == "")
+    expect(data.samples[3].title == "/a" && data.samples[3].initial == "L" && data.samples[3].subtitle == "")
+    expect(data.samples[4].title == "example.org" && data.samples[4].initial == "e" && data.samples[4].subtitle == "")
+    expect(data.samples[5].title == "example.org" && data.samples[5].initial == "e" && data.samples[5].subtitle == "")
+    expect(data.samples[6].title == "example.org" && data.samples[6].initial == "e" && data.samples[6].subtitle == "")
+    expect(data.samples[7].title == "example.org" && data.samples[7].initial == "e" && data.samples[7].subtitle == "")
+    expect(data.samples[8].title == "example.org" && data.samples[8].initial == "e" && data.samples[8].subtitle == "")
+    expect(data.samples[9].title == "example.org" && data.samples[9].initial == "e" && data.samples[9].subtitle == "")
+    expect(data.samples[10].title == "web.example.org" && data.samples[10].initial == "w" && data.samples[10].subtitle == "")
+    expect(data.samples[11].title == "пример.рф" && data.samples[11].initial == "п" && data.samples[11].subtitle == "")
+    expect(linkLabels(["message": "🇨🇾.org", "host": "🇨🇾.org", "links": [["url": "🇨🇾.org"]]]).initial == "🇨🇾")
+    expect(linkLabels(["message": "é.org", "host": "é.org", "links": [["url": "é.org"]]]).initial == "é")
+}
+
+test "a link keeps the message with its formatted date or its covered text" {
+    set(data: ["kind": "link", "message": "At 12:00: example.org", "host": "example.org", "links": [["url": "example.org"]]])
+    expect(formattedRow(data).title == "example.org" && formattedRow(data).subtitle == data.message)
+    set(data: ["kind": "link", "message": "Open ⠂⠄", "links": []])
+    expect(formattedRow(data).title == "" && formattedRow(data).subtitle == "Open ⠂⠄" && formattedRow(data).initial == "L")
+}
+
+test "a preview chooses the page title then site then host in both shared link views" {
+    set(data: ["kind": "link", "postedAt": 1729598400, "message": "see example.org/knots", "links": [["url": "example.org/knots"]], "host": "example.org"])
+    expect(formattedRow(data).subtitle == "see example.org/knots")
+    set(data: [...data, "hasPage": true, "pageURL": "https://example.org/knots"])
+    expect(formattedRow(data).title == "example.org" && formattedRow(data).subtitle == "")
+    set(data: [...data, "site": "Example", "pageText": "How to tie"])
+    expect(formattedRow(data).title == "Example" && formattedRow(data).subtitle == "How to tie" && formattedRow(data).initial == "e")
+    set(data: [...data, "pageTitle": "Knots"])
+    expect(formattedRow(data).title == "Knots" && sharedLink(data, nil).headline == "Knots")
+    set(data: [...data, "pageTitle": ""])
+    expect(formattedRow(data).title == "")
+    set(data: ["kind": "link", "message": "details", "hasPage": true, "pageURL": "tel:+123", "links": []])
+    expect(formattedRow(data).initial == "t" && formattedRow(data).title == "")
+}
+
 test "placeholder thumbnails play music or select the message" {
     set(data: [
         "thumbFill": "background", "note": "media:note", "noteWidth": 18, "noteHeight": 22,
@@ -146,6 +199,17 @@ test "month titles and the dates of files and links follow the Telegram language
     expect(startsWith(sectionTitle(["timestamp": 1760529600]), "октябрь 2025"))
     expect(startsWith(fileSubtitle(["postedAt": 1760529600, "bytes": 1024]), "1 KB • 15 окт. 2025"))
     expect(sharedLink(["postedAt": 1760529600, "title": "Plan", "links": []], nil).day == "15 октября")
+}
+
+test "a voice uses the broadcast name before its author and profile colors before file colors" {
+    set(data: ["voiceInk": "baseInk", "voiceBackground": "baseFill", "postedAt": 1704067200, "kind": "voice"])
+    expect(formattedRow(data).subtitle == "")
+    expect(voiceInk() == "baseInk" && voiceFill() == "baseFill")
+    set(data: [...data, "author": "Noor", "colors": ["background": "profileInk", "accent": "profileFill"]])
+    expect(formattedRow(data).subtitle == "Noor")
+    expect(voiceInk() == "profileInk" && voiceFill() == "profileFill")
+    expect(formattedRow([...data, "broadcastTitle": "Radio"]).subtitle == "Radio")
+    expect(formattedRow([...data, "broadcastTitle": ""]).subtitle == "")
 }
 
 test "an unheard voice keeps its date heading, broadcast author and playback target" {
@@ -260,6 +324,17 @@ test "profile link directory groups by local day and preserves the displayed lin
     expect(element("link_first_0").text == (listRows(data.rows)[0].directory == true ? "See itinerary" : "https://www.example.org/trip"))
     tap("link_first_0")
     expectCall("ui.publish", args: [["action": "openLink", "id": "first", "url": "https://www.example.org/trip"]], count: 1)
+}
+
+test "an address inside a shared link does not rename it" {
+    set(data: ["postedAt": 1729598400, "hasPage": false, "title": "example.org", "links": [["url": "https://example.org/?next=https://other.net/"]]])
+    expect(sharedLink(data, nil).headline == "Example" && sharedLink(data, nil).letter == "E")
+    expect(sharedLinkDomain("example.org:8080/save/https://other.net") == "Example" && sharedLinkDomain("https://www.example.org/#//other.net") == "Example")
+}
+
+test "a message with two links shows the letter of the page in its preview" {
+    set(data: ["postedAt": 1729598400, "hasPage": true, "title": "Trip", "initial": "b", "pageURL": "https://beta.org", "links": [["url": "https://alpha.org"], ["url": "https://beta.org"]]])
+    expect(sharedLink(data, nil).letter == "B" && sharedLink(data, nil).headline == "Trip")
 }
 
 test "file action icons switch on download state without changing row hit targets" {
@@ -414,6 +489,15 @@ test "list initial and following requests use the viewport height" {
     set(height: 800, data: ["ready": true, "loading": false, "mode": "history", "rows": []])
     handle("loadMore", args: ["shared"])
     expect(batch == 48)
+}
+
+test "paging follows the query when a search is cleared" {
+    set(session: "list", data: ["ready": true, "loading": false, "query": "harbour", "rows": []])
+    expect(contains(element("searchEmpty").text, "harbour"))
+    expectCall("media.page", args: ["list", "search"], count: 1)
+    set(data: [...data, "query": ""])
+    expect(element("historyEmpty").exists)
+    expectCall("media.page", args: ["list", "history"], count: 1)
 }
 
 test "equal-time expanded items retain separate stable keys" {

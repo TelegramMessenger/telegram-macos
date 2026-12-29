@@ -1,12 +1,11 @@
-import Postbox
 import TelegramCore
 import TelegramContext
 
 public struct MediaGridItem {
-    public let message: Message
+    public let message: EngineRawMessage
     public let context: any AccountContextProtocol
 
-    public init(message: Message, context: any AccountContextProtocol) {
+    public init(message: EngineRawMessage, context: any AccountContextProtocol) {
         self.message = message
         self.context = context
     }

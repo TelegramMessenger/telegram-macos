@@ -1,13 +1,12 @@
 import Foundation
 import ChatCore
 import HostedRows; import PlatformServices
-import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
 
 protocol ChatCompactMediaChromeRow: ChatFloatingAvatarRow, ChatCompactVerifiedRow {
-    var parent: Message { get }
+    var parent: EngineRawMessage { get }
     var listChrome: ChatCompactChrome.List? { get }
     var mediaChrome: ChatCompactChrome.Layout? { get }
     var chromeBubble: CGRect { get }
@@ -29,7 +28,7 @@ extension ChatCompactChrome {
         var clock: ChatLoomDrawnRowChrome.Clock?
         var failed: ChatLoomTextBubble.Check?
 
-        static func state(_ messages: [Message], updating: Bool) -> (sending: Bool, failed: Bool) {
+        static func state(_ messages: [EngineRawMessage], updating: Bool) -> (sending: Bool, failed: Bool) {
             var sending = updating
             for message in messages {
                 if message.flags.contains(.Failed) { return (false, true) }
@@ -71,10 +70,11 @@ extension ChatCompactChrome {
 }
 
 extension ChatHistoryMessageRow {
-    var hiddenSpoiler: MessageId? {
-        guard let message = (self as? ChatCompactMediaItem)?.captionMessage ?? message, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id),
-              message.shownText.entities.contains(where: { $0.type == .Spoiler }) else { return nil }
-        return message.id
+    var hiddenSpoiler: EngineMessage.Id? {
+        guard let message = (self as? ChatCompactMediaItem)?.captionMessage ?? message, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id) else { return nil }
+        func hidden(_ entities: [MessageTextEntity]) -> Bool { entities.contains { $0.type == .Spoiler } }
+        if let poll = message.media.first as? TelegramMediaPoll, hidden(poll.textEntities) || poll.options.contains(where: { hidden($0.entities) }) { return message.id }
+        return hidden(message.shownText.entities) ? message.id : nil
     }
 
     var spoilerActions: [PlatformAccessibilityAction] {
@@ -116,7 +116,7 @@ extension ChatCompactMediaChromeRow where Self: HostedRowItem {
 }
 
 extension ChatCompactMediaChromeRow {
-    var firstMessage: Message? { parent }
+    var firstMessage: EngineRawMessage? { parent }
     var historyChannelCommentButton: Bool? { nil }
     var forwardHeader: ChatCompactForward.Header? { nil }
     var mediaHeader: ChatCompactChrome.Header? { mediaChrome?.header }
@@ -128,7 +128,7 @@ extension ChatCompactMediaChromeRow {
     var markup: ChatCompactChrome.Markup? { nil }
 
     func activate(_ anchor: String) -> Bool {
-        ChatCompactChrome.activateMarkup(anchor, markup: markup, message: parent, interaction: chatInteraction) ?? false
+        ChatCompactChrome.activateMarkup(anchor, markup: markup, message: EngineMessage(parent), interaction: chatInteraction) ?? false
     }
 
     func openCompactComments() -> Bool {
@@ -136,8 +136,8 @@ extension ChatCompactMediaChromeRow {
         ChatCompactChrome.openComments(comments, interaction: chatInteraction)
         return true
     }
-    var compactVerification: Peer? { mediaHeader?.verification }
-    var peer: Peer? { listChrome?.peer ?? mediaChrome?.peer }
+    var compactVerification: EngineRawPeer? { mediaHeader?.verification }
+    var peer: EngineRawPeer? { listChrome?.peer ?? mediaChrome?.peer }
     var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? listChrome?.leadingInset ?? 0) }
     var nameHide: String? { nil }
     var canHasFloatingPhoto: Bool {

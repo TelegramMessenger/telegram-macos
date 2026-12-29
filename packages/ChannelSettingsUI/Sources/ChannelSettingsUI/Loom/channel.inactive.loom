@@ -12,6 +12,7 @@ meta analytics = "app.too_many_chats"
 import shared from "./channel.shared.loom"
 import account
 import app
+import format
 import navigate
 import peers
 import time
@@ -142,9 +143,11 @@ on primary() {
 
 component PremiumLimit(free, maximum) {
     let gradient = shared.premiumLimitGradient()
-    shared.PremiumLimitBody(free: free, maximum: maximum, info: l10n("Premium.Limit.Channels.Info", "\(free)", "\(maximum)"), fillScale: true) {
+    let freeText = format.number(free)
+    let maximumText = format.number(maximum)
+    shared.PremiumLimitBody(free: freeText, maximum: maximumText, info: l10n("Premium.Limit.Channels.Info", freeText, maximumText), fillScale: true) {
         slot pointer {
-            PremiumLimitPointer(text: free, ratio: shared.premiumLimitRatio(free, maximum), colors: gradient)
+            PremiumLimitPointer(text: freeText, ratio: shared.premiumLimitRatio(free, maximum), colors: gradient)
         }
         slot action {
             PremiumShimmerButton(title: l10n("Premium.Limit.Increase"), colors: gradient)

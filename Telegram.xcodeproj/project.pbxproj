@@ -554,8 +554,6 @@
 		E4DE6C9E47626A24B1A918AC /* PreviewSenderUI in Frameworks */ = {isa = PBXBuildFile; productRef = 66D10A3FB399F0E2A40A92C3 /* PreviewSenderUI */; };
 		AD1A8F34C7B34ED65CCDDB40 /* ChatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 49AB5936420B8E66741742E7 /* ChatUI */; };
 		CF3044E7BC85202D41532337 /* ChatUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9015F12CCB6A7B8ABB58C3B /* ChatUIHooksInstall.swift */; };
-		BA53448A1863246ABB8C0CCD /* ChatInputUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B2EB301E42F123389E007B6 /* ChatInputUIHooksInstall.swift */; };
-		87EAF8DF281FDA48AE27010B /* ChatHistoryUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFA27691A4B5D2C357418516 /* ChatHistoryUIHooksInstall.swift */; };
 		ACADD392C53F9BCE3ADDF47E /* LoomDebugPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37B1FB09AFFF0DF74935CDE /* LoomDebugPreview.swift */; };
 		001DCCC4C2AC0246BC3F5DD2 /* DevInspectorInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14DAD2D643C232AEF81C0593 /* DevInspectorInstall.swift */; };
 		5113DCB9775DA17AFE136B5C /* LoomDebugPreview+Mockups.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D46F4D82887825A572E29C /* LoomDebugPreview+Mockups.swift */; };
@@ -563,7 +561,6 @@
 		E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */; };
 		55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */; };
 		A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65065DACC903E5991FF2771 /* LoomUIInstall.swift */; };
-		F1564EF116C51EF7E77AEB24 /* LoomUIActionsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */; };
 		1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */; };
 		D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */; };
 		771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */; };
@@ -1578,8 +1575,6 @@
 		C2016F431EAA4967003AF981 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/ShareViewController.strings"; sourceTree = "<group>"; };
 		C2016F451EAA4967003AF981 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		B9015F12CCB6A7B8ABB58C3B /* ChatUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatUIHooksInstall.swift; sourceTree = "<group>"; };
-		0B2EB301E42F123389E007B6 /* ChatInputUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatInputUIHooksInstall.swift; sourceTree = "<group>"; };
-		BFA27691A4B5D2C357418516 /* ChatHistoryUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatHistoryUIHooksInstall.swift; sourceTree = "<group>"; };
 		B37B1FB09AFFF0DF74935CDE /* LoomDebugPreview.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomDebugPreview.swift; sourceTree = "<group>"; };
 		14DAD2D643C232AEF81C0593 /* DevInspectorInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DevInspectorInstall.swift; sourceTree = "<group>"; };
 		F6D46F4D82887825A572E29C /* LoomDebugPreview+Mockups.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "LoomDebugPreview+Mockups.swift"; sourceTree = "<group>"; };
@@ -1587,7 +1582,6 @@
 		4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomDemoInstall.swift; sourceTree = "<group>"; };
 		4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomEditorConsentInstall.swift; sourceTree = "<group>"; };
 		D65065DACC903E5991FF2771 /* LoomUIInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIInstall.swift; sourceTree = "<group>"; };
-		C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIActionsInstall.swift; sourceTree = "<group>"; };
 		2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIContextExtensions.swift; sourceTree = "<group>"; };
 		089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUpdatesInstall.swift; sourceTree = "<group>"; };
 		CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomPluginsInstall.swift; sourceTree = "<group>"; };
@@ -3177,8 +3171,6 @@
 			children = (
 				C239B489F7FBD73E44A98343 /* LoomAppsInstall.swift */,
 				694BC93769D0422AC9308ED5 /* CallsCoreHooksInstall.swift */,
-				BFA27691A4B5D2C357418516 /* ChatHistoryUIHooksInstall.swift */,
-				0B2EB301E42F123389E007B6 /* ChatInputUIHooksInstall.swift */,
 				B37B1FB09AFFF0DF74935CDE /* LoomDebugPreview.swift */,
 				14DAD2D643C232AEF81C0593 /* DevInspectorInstall.swift */,
 				F6D46F4D82887825A572E29C /* LoomDebugPreview+Mockups.swift */,
@@ -3186,7 +3178,6 @@
 				4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */,
 				4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */,
 				D65065DACC903E5991FF2771 /* LoomUIInstall.swift */,
-				C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */,
 				2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */,
 				089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */,
 				CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */,
@@ -4883,8 +4874,6 @@
 				BD2936A2750E3FE6BCE9E2B3 /* DeclareEncodables.swift in Sources */,
 				0559C406EB7D21559190974E /* SkinWindowTitlebar.swift in Sources */,
 				CF3044E7BC85202D41532337 /* ChatUIHooksInstall.swift in Sources */,
-				BA53448A1863246ABB8C0CCD /* ChatInputUIHooksInstall.swift in Sources */,
-				87EAF8DF281FDA48AE27010B /* ChatHistoryUIHooksInstall.swift in Sources */,
 				ACADD392C53F9BCE3ADDF47E /* LoomDebugPreview.swift in Sources */,
 				001DCCC4C2AC0246BC3F5DD2 /* DevInspectorInstall.swift in Sources */,
 				5113DCB9775DA17AFE136B5C /* LoomDebugPreview+Mockups.swift in Sources */,
@@ -4892,7 +4881,6 @@
 				E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */,
 				55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */,
 				A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */,
-				F1564EF116C51EF7E77AEB24 /* LoomUIActionsInstall.swift in Sources */,
 				1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */,
 				D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */,
 				771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */,

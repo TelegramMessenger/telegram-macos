@@ -2,7 +2,6 @@ import HiddenChats
 import InputDataUI
 import LoomCore; import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -11,12 +10,12 @@ import TelegramUtils
 
 public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSource, LoomPeerLookup {
     private final class Load {
-        let peerId: PeerId, size: CGSize, scale: CGFloat, forceForum: Bool, font: LoomFont?
+        let peerId: EnginePeer.Id, size: CGSize, scale: CGFloat, forceForum: Bool, font: LoomFont?
         let update: (LoomPixelImage?, Bool) -> Void
         private var disposable: Disposable?, generation: UInt64 = 0, cancelled = false
         private(set) var hasDeliveredImage = false
 
-        init(peerId: PeerId, size: CGSize, scale: CGFloat, font: LoomFont?, forceForum: Bool, update: @escaping (LoomPixelImage?, Bool) -> Void) {
+        init(peerId: EnginePeer.Id, size: CGSize, scale: CGFloat, font: LoomFont?, forceForum: Bool, update: @escaping (LoomPixelImage?, Bool) -> Void) {
             self.peerId = peerId; self.size = size; self.scale = scale; self.font = font; self.forceForum = forceForum; self.update = update
         }
         func deliver(_ image: LoomPixelImage?, animated: Bool) { hasDeliveredImage = image != nil; update(image, animated) }
@@ -33,7 +32,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
     }
 
     private final class Batch {
-        var ids: [PeerId] = []
+        var ids: [EnginePeer.Id] = []
         var subscription: Disposable?
         deinit { subscription?.dispose() }
     }
@@ -57,16 +56,16 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
     }()
 
     private let account: Account
-    private var avatarAccounts: [PeerId: Account] = [:]
+    private var avatarAccounts: [EnginePeer.Id: Account] = [:]
     public let fallback: LoomImageSource?
     private let roundsForumAvatars: Bool, rules: PeerAvatarRules
     private let placeholderFont: (CGSize) -> LoomFont
     public var loadsPlaceholdersSynchronously = false
     public var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
     private let themed = ThemedImages()
-    private var peers: [PeerId: Peer] = [:]
-    private var loads: [PeerId: [ObjectIdentifier: Load]] = [:]
-    private var resolving: [PeerId: Batch] = [:]
+    private var peers: [EnginePeer.Id: EngineRawPeer] = [:]
+    private var loads: [EnginePeer.Id: [ObjectIdentifier: Load]] = [:]
+    private var resolving: [EnginePeer.Id: Batch] = [:]
     private var collecting: Batch?
 
     public init(account: Account, fallback: LoomImageSource? = nil, roundsForumAvatars: Bool = false, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) {
@@ -83,7 +82,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
     public func owns(_ name: String) -> Bool { name.hasPrefix(PeerAvatarName.prefix) || name.hasPrefix(Self.lookPrefix) }
     public func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
 
-    public static func savedLookName(_ peerId: PeerId, accountPeerId: PeerId) -> String {
+    public static func savedLookName(_ peerId: EnginePeer.Id, accountPeerId: EnginePeer.Id) -> String {
         if peerId.isAnonymousSavedMessages { return lookPrefix + "anonymous" }
         if peerId == accountPeerId { return lookPrefix + "saved" }
         if peerId == repliesPeerId { return lookPrefix + "replies" }
@@ -122,17 +121,17 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
         return rendered
     }
 
-    private func avatarEquivalent(_ lhs: Peer, _ rhs: Peer) -> Bool { rules.looksSame(lhs, rhs) { peers[$0] != nil } }
+    private func avatarEquivalent(_ lhs: EngineRawPeer, _ rhs: EngineRawPeer) -> Bool { rules.looksSame(lhs, rhs) { peers[$0] != nil } }
 
-    public func peer(_ peerId: PeerId) -> Peer? { peers[peerId] }
-    public func updateAccount(_ account: Account, peer: Peer) { guard peer.id == account.peerId else { return }; avatarAccounts[peer.id] = account; update([peer]) }
-    public func update(_ peers: [Peer]) { update(peers, removed: []) }
+    public func peer(_ peerId: EnginePeer.Id) -> EngineRawPeer? { peers[peerId] }
+    public func updateAccount(_ account: Account, peer: EngineRawPeer) { guard peer.id == account.peerId else { return }; avatarAccounts[peer.id] = account; update([peer]) }
+    public func update(_ peers: [EngineRawPeer]) { update(peers, removed: []) }
 
-    private func update(_ peers: [Peer], removed: Set<PeerId>) {
+    private func update(_ peers: [EngineRawPeer], removed: Set<EnginePeer.Id>) {
         if removed.isEmpty, peers.count == 1, let p = peers.first, self.peers[p.id] === p { return }
-        var originals: [PeerId: Peer?] = [:]
+        var originals: [EnginePeer.Id: EngineRawPeer?] = [:]
         for id in removed { if let old = self.peers.removeValue(forKey: id) { originals[id] = old } }
-        var linked: Set<PeerId>?
+        var linked: Set<EnginePeer.Id>?
         for peer in peers {
             let id = peer.id, prev = self.peers.updateValue(peer, forKey: id)
             if prev === peer { continue }
@@ -163,15 +162,15 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
         }
     }
 
-    private func linkedMainIds(before originals: [PeerId: Peer?]) -> Set<PeerId> {
-        var out: Set<PeerId> = []
+    private func linkedMainIds(before originals: [EnginePeer.Id: EngineRawPeer?]) -> Set<EnginePeer.Id> {
+        var out: Set<EnginePeer.Id> = []
         for id in loads.keys where id.namespace == Namespaces.Peer.CloudChannel {
             if let ch = (originals[id] ?? peers[id]) as? TelegramChannel, ch.isMonoForum, let main = ch.linkedMonoforumId { out.insert(main) }
         }
         return out
     }
 
-    public func replacePeers(_ peers: [Peer]) {
+    public func replacePeers(_ peers: [EngineRawPeer]) {
         resolving = [:]; collecting = nil
         let previous = self.peers
         self.peers = Dictionary(peers.lazy.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
@@ -211,14 +210,14 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
         }
     }
 
-    private func releaseResolvedPeer(_ id: PeerId) {
+    private func releaseResolvedPeer(_ id: EnginePeer.Id) {
         guard resolving[id] != nil, loads[id] == nil else { return }
         if id.namespace == Namespaces.Peer.CloudChannel, !roundsForumAvatars, linkedMainIds(before: [:]).contains(id) { return }
         resolving[id] = nil
         if let ch = peers.removeValue(forKey: id) as? TelegramChannel, ch.isMonoForum, let main = ch.linkedMonoforumId { releaseResolvedPeer(main) }
     }
 
-    private func resolvePeer(_ peerId: PeerId) {
+    private func resolvePeer(_ peerId: EnginePeer.Id) {
         guard resolving[peerId] == nil else { return }
         let batch = collecting ?? Batch()
         if collecting == nil {
@@ -229,7 +228,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
         resolving[peerId] = batch
     }
 
-    private func resolve(_ ids: [PeerId]) -> Signal<[Peer], NoError> {
+    private func resolve(_ ids: [EnginePeer.Id]) -> Signal<[EngineRawPeer], NoError> {
         let peers = TelegramEngine(account: account).data.subscribe(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
         return combineLatest(peers, HiddenChatsContext.context(for: account).visibility) |> map { [own = account.peerId] peers, visibility in
             ids.compactMap { $0 == own || visibility.allowsActivity(from: $0) ? peers[$0]??._asPeer() : nil }
@@ -238,13 +237,13 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
 
     private func startResolving(_ batch: Batch) {
         if collecting === batch { collecting = nil }
-        var seen: Set<PeerId> = []
+        var seen: Set<EnginePeer.Id> = []
         let ids = batch.ids.filter { resolving[$0] === batch && seen.insert($0).inserted }
         guard !ids.isEmpty else { return }
         batch.subscription = (resolve(ids) |> deliverOnMainQueue).start(next: { [weak self, weak batch] found in
             guard let self, let batch else { return }
             let foundPeers = found.filter { self.resolving[$0.id] === batch }
-            let removed = found.count == ids.count ? Set<PeerId>() : Set(ids.filter { self.resolving[$0] === batch }).subtracting(foundPeers.map(\.id))
+            let removed = found.count == ids.count ? Set<EnginePeer.Id>() : Set(ids.filter { self.resolving[$0] === batch }).subtracting(foundPeers.map(\.id))
             if !self.roundsForumAvatars {
                 for peer in foundPeers where peer.isMonoForum {
                     if let main = (peer as? TelegramChannel)?.linkedMonoforumId, self.peers[main] == nil { self.resolvePeer(main) }
@@ -267,14 +266,14 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
         load.subscribe(version) { update in sig.start(next: { image, animated in LoomImagePipeline.deliverOnMain { update(image, animated) } }) }
     }
 
-    private static func deletedImage(_ peer: Peer, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
+    private static func deletedImage(_ peer: EngineRawPeer, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         let factor = max(1, scale), idx = Int(peer.id.id._internalGetInt64Value() % 7)
         let colors = theme.colors.peerColors(idx), icon = theme.icons[.deletedAccount]
         let key = LookKey(look: "deleted:\(idx):\(peer.isMonoForum ? 1 : 0)", size: size, scale: factor, top: colors.top, bottom: colors.bottom, icon: icon)
         return cachedLook(key, size: size, scale: factor, bubble: peer.isMonoForum, iconBox: NSMakeSize(max(8, min(50, size.width - 20)), max(8, min(50, size.height - 20))))
     }
 
-    private static func cachedImage(_ peer: Peer, main: Peer?, size: CGSize, scale: CGFloat, font: LoomFont, roundsForumAvatars: Bool, forceForum: Bool) -> LoomPixelImage? {
+    private static func cachedImage(_ peer: EngineRawPeer, main: EngineRawPeer?, size: CGSize, scale: CGFloat, font: LoomFont, roundsForumAvatars: Bool, forceForum: Bool) -> LoomPixelImage? {
         if peer.emptyAvatar != nil { return nil }
         if let u = peer as? TelegramUser, u.firstName == nil && u.lastName == nil { return deletedImage(peer, size: size, scale: scale) }
         let isForum = !roundsForumAvatars && (peer.isForumOrMonoForum || peer is TelegramCommunity)
@@ -282,7 +281,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
         return cachedPeerAvatarImage(peer: peer, representation: look.smallProfileImage, displayLetters: peerDisplayLetters(look), displayDimensions: size, scale: scale, font: font, disableForum: !isForum && !forceForum, forceForum: forceForum)
     }
 
-    private static func avatarSignal(_ peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont, syncPlaceholder: Bool, roundsForumAvatars: Bool, forceForum: Bool, genCap: Bool) -> Signal<(LoomPixelImage?, Bool), NoError> {
+    private static func avatarSignal(_ peer: EngineRawPeer, main: EngineRawPeer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont, syncPlaceholder: Bool, roundsForumAvatars: Bool, forceForum: Bool, genCap: Bool) -> Signal<(LoomPixelImage?, Bool), NoError> {
         if let empty = peer.emptyAvatar { return .single((emptyAvatarImage(size, type: empty, bubble: false, scale: scale), false)) }
         if let u = peer as? TelegramUser, u.firstName == nil && u.lastName == nil { return .single((deletedImage(peer, size: size, scale: scale), false)) }
         let isForum = !roundsForumAvatars && (peer.isForumOrMonoForum || peer is TelegramCommunity)

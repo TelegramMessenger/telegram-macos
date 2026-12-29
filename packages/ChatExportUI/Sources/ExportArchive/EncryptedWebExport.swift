@@ -11,33 +11,6 @@ public enum EncryptedWebExport {
     public static let safetyMargin: Int64 = 256 * 1024 * 1024
     public static let spaceCheckInterval: UInt64 = 64 * 1024 * 1024
 
-    struct Item {
-        let url: URL
-        let path: String
-        let size: UInt64
-    }
-
-    static func scan(_ folder: URL) throws -> [Item] {
-        let input = Array(folder.path.utf8)
-        guard let bytes = telegram_export_scan(0, input, input.count).bytes, !bytes.isEmpty else {
-            throw ExportArchiveError.io(operation: "list", path: folder.path, code: EIO)
-        }
-        if bytes[0] != 0 {
-            var offset = 0
-            throw ExportWire.decodeError(bytes, at: &offset)
-        }
-        var offset = 1
-        let count = Int(ExportWire.readU32(bytes, at: &offset))
-        var items: [Item] = []
-        items.reserveCapacity(count)
-        for _ in 0 ..< count {
-            let relative = ExportWire.readString(bytes, at: &offset)
-            let size = ExportWire.readU64(bytes, at: &offset)
-            items.append(Item(url: folder.appendingPathComponent(relative), path: relative, size: size))
-        }
-        return items
-    }
-
     public static func availableCapacity(_ url: URL) -> Int64? {
         ExportFiles.availableCapacity(url)
     }
@@ -47,35 +20,6 @@ public enum EncryptedWebExport {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm"
         return "\(namePrefix) \(formatter.string(from: date))"
-    }
-
-    static func finalName(_ base: String, attempt: Int) -> String {
-        attempt <= 1 ? base : "\(base) \(attempt)"
-    }
-
-    static func isPartialName(_ name: String) -> Bool {
-        let input = Array(name.utf8)
-        var out: [UInt8] = [0]
-        guard telegram_export_name_check(0, input, input.count, &out, 1) == TELEGRAM_RUST_DONE else {
-            return false
-        }
-        return out[0] != 0
-    }
-
-    static func publish(_ partial: URL, in directory: URL, base: String, rename exclusive: (String, String) -> Int32 = ExportFiles.exclusiveRename) throws -> URL {
-        var attempt = 1
-        while true {
-            let candidate = directory.appendingPathComponent(finalName(base, attempt: attempt), isDirectory: true)
-            let code = ExportFiles.publishFallback(from: partial.path, to: candidate.path, code: exclusive(partial.path, candidate.path))
-            if code == 0 {
-                return candidate
-            }
-            if (code == EEXIST || code == ENOTEMPTY) && attempt < 10000 {
-                attempt += 1
-                continue
-            }
-            throw ExportArchiveError.io(operation: "rename", path: candidate.path, code: code)
-        }
     }
 
     enum SessionStep<T> {

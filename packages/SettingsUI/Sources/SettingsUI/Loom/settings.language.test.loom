@@ -1,3 +1,24 @@
+test "choosing English again cancels a pending German switch" {
+    set(downloading: "de")
+    handle("apply", args: ["en"])
+    expect(downloading == "")
+    expectCall("language.apply", count: 0)
+}
+
+test "an open translation menu cannot undo a newer language choice" {
+    handle("select", args: ["doNotTranslate"])
+    set(data: [...data, "ignoredCodes": ["de"]])
+    handle("ignore", args: ["de"])
+    expectCall("language.doNotTranslate", count: 0)
+    handle("menu", args: ["doNotTranslate"])
+    set(data: [...data, "ignoredCodes": []])
+    handle("ignore", args: ["de"])
+    expectCall("language.doNotTranslate", count: 0)
+    handle("select", args: ["doNotTranslate"])
+    handle("ignore", args: ["de"])
+    expectCall("language.doNotTranslate", args: ["de"], count: 1)
+}
+
 test "Traditional Chinese variants select the right menu item and preserve the stored key" {
     set(data: [...data, "baseLanguage": "zh-hant-raw", "ignoredCodes": [], "translationLanguages": [
         ["language": "Chinese (Simplified)", "codes": ["zh-CN", "zh"]],
@@ -108,4 +129,15 @@ test "the arrows and return choose a language that was found" {
     handle("key", args: ["down"])
     handle("key", args: ["return"])
     expectCall("language.apply", args: ["ka"], count: 1)
+}
+
+test "Do Not Translate lists the translated names in the order of these names" {
+    set(data: [...data, "baseLanguage": "xx", "ignoredCodes": [], "translationLanguages": [
+        ["language": "Castilian", "codes": ["es"], "localizationKey": "Translate.Language.Spanish"],
+        ["language": "High German", "codes": ["de"], "localizationKey": "Translate.Language.German"]
+    ]])
+    expect(ignoreMenu()[0].title == "German" && ignoreMenu()[1].title == "Spanish")
+    set(data: [...data, "ignoredCodes": ["es", "de"]])
+    expect(ignoreMenu()[0].title == "German" && ignoreMenu()[1].title == "Spanish")
+    expect(ignoredLanguages()[0].codes == ["de"] && ignoredLanguages()[1].codes == ["es"])
 }

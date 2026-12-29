@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramMedia
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
@@ -10,11 +9,11 @@ final class ChatLayoutUtilsTests: XCTestCase {
     private let stickerAttr = TelegramMediaFileAttribute.Sticker(displayText: "🙂", packReference: nil, maskData: nil)
 
     private func photo(_ width: Int32, _ height: Int32, id: Int64 = 1) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: 0, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: width, height: height), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: width, height: height), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
     private func file(_ mime: String = "application/octet-stream", size: Int64? = nil, attrs: [TelegramMediaFileAttribute] = [], preview: [TelegramMediaImageRepresentation] = []) -> TelegramMediaFile {
-        makeChatTestMediaFile(fileId: MediaId(namespace: 0, id: 1), resource: LocalFileMediaResource(fileId: 1), previewRepresentations: preview, mimeType: mime, size: size, attributes: attrs)
+        makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 1), resource: LocalFileMediaResource(fileId: 1), previewRepresentations: preview, mimeType: mime, size: size, attributes: attrs)
     }
 
     private func videoAttr(_ w: Int32, _ h: Int32, flags: TelegramMediaVideoFlags = []) -> TelegramMediaFileAttribute {
@@ -37,7 +36,7 @@ final class ChatLayoutUtilsTests: XCTestCase {
     }
 
     func testContentSizeAcrossMediaKinds() {
-        let emptyPhoto = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 2), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let emptyPhoto = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 2), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let thumb = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 90, height: 90), resource: LocalFileMediaResource(fileId: 9), progressiveSizes: [], immediateThumbnailData: nil)
         let animSticker = file("application/x-tgsticker", attrs: [.FileName(fileName: "s.tgs"), .ImageSize(size: PixelDimensions(width: 512, height: 256))])
         let staticThin = file("image/webp", size: 50_000, attrs: [stickerAttr, .ImageSize(size: PixelDimensions(width: 500, height: 20))])
@@ -45,7 +44,7 @@ final class ChatLayoutUtilsTests: XCTestCase {
         let paidPortrait = TelegramMediaPaidContent(amount: 10, extendedMedia: [.preview(dimensions: PixelDimensions(width: 1120, height: 2560), immediateThumbnailData: nil, videoDuration: nil)])
         let paidMulti = TelegramMediaPaidContent(amount: 10, extendedMedia: [.preview(dimensions: PixelDimensions(width: 400, height: 300), immediateThumbnailData: nil, videoDuration: nil), .preview(dimensions: PixelDimensions(width: 400, height: 300), immediateThumbnailData: nil, videoDuration: nil)])
 
-        let cases: [(Media, CGFloat, Bool, Bool, CGSize)] = [
+        let cases: [(EngineRawMedia, CGFloat, Bool, Bool, CGSize)] = [
             (photo(1120, 2560), 500, false, false, CGSize(width: 140, height: 320)),
             (photo(1120, 2560), 500, true, false, CGSize(width: 320, height: 320)),
             (photo(40, 30), 500, false, false, CGSize(width: 200, height: 150)),
@@ -97,8 +96,8 @@ final class ChatLayoutUtilsTests: XCTestCase {
             XCTAssertEqual(ChatLayoutUtils.contentSize(for: media, with: width, hasText: hasText, isFile: isFile), expected)
         }
 
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let grouped = GroupedLayout([1, 2].map { id in makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(id)), groupingKey: 1, timestamp: 0, flags: [.Incoming], media: [photo(800, 600, id: Int64(10 + id))]) })
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let grouped = GroupedLayout([1, 2].map { id in makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(id)), groupingKey: 1, timestamp: 0, flags: [.Incoming], media: [photo(800, 600, id: Int64(10 + id))]) })
         let groupedSize = ChatLayoutUtils.contentSize(for: paidMulti, with: 500, groupedLayout: grouped, spacing: 2)
         XCTAssertEqual(groupedSize, grouped.dimensions)
         XCTAssertTrue(groupedSize.width > 0 && groupedSize.height > 0)
@@ -109,7 +108,7 @@ final class ChatLayoutUtilsTests: XCTestCase {
         let animated = [TelegramMediaFileAttribute.Animated, videoAttr(320, 240)]
         XCTAssertFalse(ChatLoomVisualBubble.supports(file("image/GIF", attrs: animated)))
         XCTAssertTrue(ChatLoomVisualBubble.supports(file("video/mp4", attrs: animated)))
-        let cases: [(Media, ChatMediaContentKind, ChatLoomMediaView.Kind)] = [
+        let cases: [(EngineRawMedia, ChatMediaContentKind, ChatLoomMediaView.Kind)] = [
             (photo(400, 300), .interactive, .visual),
             (file("image/webp", size: 50_000, attrs: [stickerAttr]), .sticker, .sticker),
             (file("video/mp4", attrs: [videoAttr(384, 384, flags: [.instantRoundVideo])]), .instantVideo, .round),

@@ -31,7 +31,7 @@ final class WalletHomeTestRow {
     }()
 
     private let strings = Strings()
-    private lazy var runtime = Self.document.map { LoomRuntime(document: $0, environment: strings, libraries: LoomTelegramLibraries.registry(), trust: .app) }
+    private lazy var runtime = Self.document.map { LoomRustSession(document: $0, environment: strings, libraries: LoomTelegramLibraries.registry(), trust: .app) }
 
     func resolve(_ input: LoomRecord) -> LoomRecord? {
         evaluate("resolve", [.record(input)])

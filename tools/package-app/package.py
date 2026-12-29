@@ -1090,7 +1090,10 @@ def smoke(package, program, arguments):
             shutil.copytree(package, folder / package.name)
         else:
             shutil.unpack_archive(package, folder)
-        program = next(folder.iterdir()) / program
+        try:
+            program = next(folder.iterdir()) / program
+        except StopIteration:
+            sys.exit(f"{package.name} has no package folder")
         environment = linux_package_environment() if SYSTEM == "Linux" else dict(os.environ)
         if SYSTEM == "Windows":
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
@@ -1100,6 +1103,8 @@ def smoke(package, program, arguments):
         shot = folder / "shot.png"
         try:
             result = subprocess.run([*without_network(), str(program), "--root", str(folder / "data"), *arguments, "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
+        except OSError as error:
+            sys.exit(f"{program.name} from {package.name} could not start: {error}")
         except subprocess.TimeoutExpired as stopped:
             sys.exit(f"{program.name} from {package.name} did not finish its screenshot in five minutes\n{said(stopped)}")
         if result.returncode or not shot.exists():

@@ -20,6 +20,7 @@ state measureButtons = proxySettingsLayout == 1
 state showUseCalls = true
 state settings = ["enabled": false, "selectedKind": nil, "serverCount": 0, "calls": false] from proxy.settings()
 state system = nil from proxy.system()
+state removalIds = []
 state known = ["saved": [], "active": nil] from proxy.servers()
 
 func serverList(known) {
@@ -140,10 +141,16 @@ on rightButton() { if measureButtons { ui.menu("proxyMore", proxyTopActions()) }
 on proxyMore(choice) {
     if choice == "import" { proxy.importClipboard() }
     if choice == "removeAll" {
+        removalIds = unique(map(serverList(known), "id"))
         ui.confirm("removeConfirmed", l10n("ProxySettings.Title"), l10n("ProxySettings.RemoveAllPrompt"), l10n("ChatToolsActions.DeleteAll"))
     }
 }
-on removeConfirmed() { for server in serverList(known) { proxy.remove(server.id) } }
+on removeConfirmed() {
+    let ids = removalIds
+    removalIds = []
+    let current = map(serverList(known), "id")
+    for id in ids { if contains(current, id) { proxy.remove(id) } }
+}
 on askRemove(id) {
     let server = first(serverList(known), server => server.id == id)
     if server != nil && (await ui.ask(removals.proxy(server.host + ":" + server.port))).ok { proxy.remove(id) }

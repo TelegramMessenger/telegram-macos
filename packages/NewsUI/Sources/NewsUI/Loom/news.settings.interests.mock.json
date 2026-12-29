@@ -1,8 +1,0 @@
-{
-  "scenarios": {
-    "refused": {
-      "state": {"interests": {"selectedIds": [1], "categories": [{"id": 1, "title": "Tech"}, {"id": 2, "title": "Art"}]}},
-      "libraries": {"newsSettings.setInterests": {"error": "failed"}}
-    }
-  }
-}

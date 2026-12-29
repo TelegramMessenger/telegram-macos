@@ -21,6 +21,24 @@ test "rows change the call settings" {
     expectCall("calls.joinGroupAs", args: ["1"], count: 1)
 }
 
+test "the note under the shortcut names a live stream in a channel and a video chat in a group" {
+    scenario("pushToTalk")
+    set(call: mergeRecord(state("call"), ["permission": true, "callPeer": ["isChannel": false, "isGigagroup": false]]))
+    expect(shortcutNote() == "When the Video Chat window is in focus, you can also use ⎵ regardless of this setting.")
+    set(call: mergeRecord(state("call"), ["callPeer": ["isChannel": true, "isGigagroup": false]]))
+    expect(shortcutNote() == "When the Live Stream window is in focus, you can also use ⎵ regardless of this setting.")
+}
+
+test "the last row ends a live stream in a channel and a video chat in a group" {
+    expect(element("end").text == "End Video Chat")
+    tap("end")
+    expectCall("ui.ask", args: [["title": "End video chat", "text": "Are you sure you want to end this video chat?", "ok": "End", "palette": "call"]], count: 1)
+    set(call: mergeRecord(state("call"), ["callPeer": ["isChannel": true, "isGigagroup": false]]))
+    expect(element("end").text == "End Live Stream")
+    tap("end")
+    expectCall("ui.ask", args: [["title": "End live stream", "text": "Are you sure you want to end this live stream?", "ok": "End", "palette": "call"]], count: 1)
+}
+
 test "the speaker link is revoked after a yes" {
     scenario("confirmed")
     tap("resetLink")

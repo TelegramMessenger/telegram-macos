@@ -4,14 +4,13 @@ use telegram_export_text::{
     Account, ChatEntry, Colors, ExportName, IndexPage, InfoRow, JsonText, LengthUnit, ListEntry, Marks, MenuItem,
     Node, Profile, Story, chat_footer, chat_header, chat_media, chat_message, chat_service, chats_page, escape,
     index_page, is_allowed_href, list_page, profile_page, script, single_message_html, single_message_runs,
-    single_rich_body, stories_page, style, userpic,
+    single_rich_body, stories_page, style,
 };
 
 border! {
     answer telegram_export_text_escape = escape_text;
     answer telegram_export_text_style = render_style;
     answer telegram_export_text_script = render_script;
-    answer telegram_export_text_userpic = render_userpic;
     answer telegram_export_text_page = render_page;
     answer telegram_export_text_name = run_name;
     answer telegram_export_text_json_open = json_open;
@@ -157,16 +156,6 @@ pub fn render_style(has_colors: u64, mut input: &[u8]) -> LoomBridgeAnswer {
 
 pub fn render_script(_: u64, _: &[u8]) -> LoomBridgeAnswer {
     bytes(|| Some(script().as_bytes().to_vec()))
-}
-
-pub fn render_userpic(size: u64, mut input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let size = u32::try_from(size).ok()?;
-        let color_index = read_i64(&mut input)?;
-        let initials = read_str(&mut input)?;
-        let photo = read_opt_str(&mut input)?;
-        input.is_empty().then(|| userpic(color_index, initials, photo, size))
-    })
 }
 
 pub fn render_page(kind: u64, mut input: &[u8]) -> LoomBridgeAnswer {

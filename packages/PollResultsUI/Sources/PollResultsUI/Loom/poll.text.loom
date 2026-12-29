@@ -96,9 +96,15 @@ func firstPasteLines(text, k) {
         : (count(head) > k ? slice(head, 0, k) : slice(joinPasteHalves(head, firstPasteLines(substring(text, half), k - count(head) + 1)), 0, k))
 }
 
+func firstPasteTasks(text, limit, length, k) {
+    let lines = firstPasteLines(text, k)
+    let tasks = filter(map(lines, line => substring(trim(line), 0, length)), s => s != "")
+    return count(tasks) >= limit || count(lines) < k || k >= 50000 ? slice(tasks, 0, limit)
+        : firstPasteTasks(text, limit, length, min(k * 8, 50000))
+}
+
 func pasteTasks(text, limit, length) {
     let maxCount = max(0, limit)
     let maxLen = max(0, length)
-    let lines = firstPasteLines(normalizePasteLines(text), maxCount)
-    return filter(map(lines, line => substring(trim(line), 0, maxLen)), s => s != "")
+    return firstPasteTasks(normalizePasteLines(text), maxCount, maxLen, maxCount)
 }

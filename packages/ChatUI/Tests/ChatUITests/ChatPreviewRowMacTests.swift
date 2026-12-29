@@ -4,13 +4,12 @@ import ChatModeTypes
 import Colors
 import FoundationUtils
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import InputView
 import LoomAppKit
 import LoomCore
 @testable import LoomUI
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramCore
@@ -61,12 +60,12 @@ extension ChatHistoryMediaModeTests {
 
     func testReplySurfaceSpeaksAndNeverCopiesProtectedReplies() throws {
         let text = "A reply that is much longer than the bubble and has to be cut at the end of its only line, whatever the width is"
-        let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)), title: "Group", participantCount: 3)
+        let group = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)), title: "Group", participantCount: 3)
         let source = cardMessage(id: 9, chat: group, media: []).withUpdatedText(text), interaction = try previewInteraction()
         let item = try previewItem(tagEntry(nil, renderType: .bubble, replyTo: source), interaction: interaction)
         let row = try previewView(item), surface = try XCTUnwrap(previewReplySurface(in: row)), acc = try XCTUnwrap(surface.element(id: "preview-reply"))
 
-        var opened = [MessageId](), focused = 0
+        var opened = [EngineMessage.Id](), focused = 0
         interaction.focusInputField = { focused += 1 }; interaction.focusMessageId = { _, target, _ in opened.append(target.messageId) }
         let window = PreviewPointerWindow.host(row); defer { window.close() }
         let btn = try XCTUnwrap(surface.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityLabel() == acc.style.accessibilityLabel })
@@ -86,7 +85,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAvatarRingInkAndFloatingStoryTransition() throws {
-        let interaction = try previewInteraction(), stories = PeerStoryStats(totalCount: 1, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
+        let interaction = try previewInteraction(), stories = EnginePeerStoryStats(totalCount: 1, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
         let item = try previewItem(tagEntry(nil, renderType: .list), interaction: interaction), row = try previewView(item)
         let avatarSurf = { self.descendants(LoomView.self, in: row).first { $0.element(id: "preview-avatar") != nil } }
         let surface = try XCTUnwrap(avatarSurf()), art = try XCTUnwrap(surface.element(id: "preview-avatar"))
@@ -146,7 +145,7 @@ extension ChatHistoryMediaModeTests {
         let root = mount.view, paragraph = try XCTUnwrap(previewParagraph(in: root))
         paragraph.setTextSelection(try XCTUnwrap(paragraph.element(id: "body-ink")), NSRange(location: 0, length: 7))
         XCTAssertEqual(paragraph.selectedText, "Visible")
-        for flags: MessageFlags in [.Incoming, [.Incoming, .CopyProtected]] {
+        for flags: EngineMessage.Flags in [.Incoming, [.Incoming, .CopyProtected]] {
             let inv = try previewItem(tagEntry(nil, renderType: .bubble, text: "\u{200B}", flags: flags), interaction: interaction)
             XCTAssertTrue(mount.bind(inv, in: CGRect(x: 0, y: 0, width: inv.width, height: inv.height), animated: false) && previewParagraph(in: root) === paragraph)
             try assertProtectedNonSelectable(paragraph, selectLength: 1)

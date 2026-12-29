@@ -1,5 +1,5 @@
 import AccountTestSupport; import Foundation; import InputDataUI; import LoomCore; import LoomTelegram; import LoomTelegramAPI; import Postbox; import SwiftSignalKit; import TelegramCore; import TelegramEngineBackend; import TelegramMedia; import TelegramMediaResources; import UITestSupport
-import ChatModeTypes; import LoomUI; import TelegramContext; import XCTest
+import ChatModeTypes; import LoomUI; import TelegramContext; import TelegramUtils; import XCTest
 @testable import ChatListUI
 
 private final class DownloadsContext: TestAccountContext, FetchManagerContextProviding {
@@ -9,6 +9,7 @@ private final class DownloadsContext: TestAccountContext, FetchManagerContextPro
     deinit { chats.close() }
     override var account: Account { chats.engine.account }
     override var engine: TelegramEngine { chats.engine }
+    override var accountManager: AccountManager<TelegramAccountManagerTypes> { chats.manager }
     override var bindings: AccountContextBindings { AccountContextBindings(rootNavigation: { [self] in LoomNavigationHost(LoomScreenHost(frame: .zero), window) }) }
 }
 
@@ -139,6 +140,30 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
             }
             RunLoop.main.run(until: Date() + 0.5)
             XCTAssertTrue(try context.chats.value(context.account.postbox.transaction { $0.getMessageCounterStats(key)?.count == 0 && $0.getCombinedPeerReadState(peer.id)?.isUnread != true }), thread == nil ? "chat" : "topic")
+        }
+    }
+
+    func testThePersonInTheDirectMessagesOfAChannelIsReadOrMarkedAlone() throws {
+        let context = DownloadsContext(), people = [context.chats.open, context.chats.locked].compactMap { $0.peers[$0.id.peerId] }, direct = ChatListLoomBench.sampleMonoforum(people[0], index: 0).0
+        _ = try context.chats.value(context.account.postbox.transaction { tx in
+            tx.updatePeersInternal([direct]) { $1 }
+            for (number, person) in people.enumerated() {
+                _ = tx.addMessages([StoreMessage(id: MessageId(peerId: direct.id, namespace: Namespaces.Message.Cloud, id: Int32(number + 2)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: person.id.toInt64(), timestamp: 2, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: person.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
+                let data = MessageHistoryThreadData(creationDate: 1, isOwnedByMe: false, author: person.id, info: EngineMessageHistoryThread.Info(title: "", icon: nil, iconColor: 0), incomingUnreadCount: 5, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 3, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+                tx.setMessageHistoryThreadInfo(peerId: direct.id, threadId: person.id.toInt64(), info: StoredMessageHistoryThreadInfo(data: CodableEntry(data)!, summary: .init(totalUnreadCount: 5, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
+            }
+            tx.setPeerThreadCombinedState(peerId: direct.id, state: StoredPeerThreadCombinedState(data: CodableEntry(data: Data()), validIndexBoundary: .init(timestamp: 0, threadId: 0, messageId: 1)))
+        })
+        let sidebar = ForumSidebarRows(context: context, onSelect: { _, _ in }), list = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: direct.id), location: .Initial(50, nil), filter: nil, account: context.account)
+        for (action, offered, state) in [("read", true, "0 false"), ("unread", false, "0 true"), ("read", true, "0 false")] {
+            sidebar.update(items: try context.chats.value(list).list.items, selectedThreadId: nil, kind: .channelMessages, parentPeer: EngineRenderedPeer(peer: EnginePeer(direct)))
+            let menu = try XCTUnwrap(context.chats.value(sidebar.menu(for: "t.\(people[0].id.toInt64())")))
+            guard case let .record(fields) = menu.record else { return XCTFail(action) }
+            XCTAssertEqual([fields["direct"], fields["unread"]], [.bool(true), .bool(offered)], action)
+            menu.perform(.list([.string(action)]))
+            RunLoop.main.run(until: Date() + 0.5)
+            let shown = try context.chats.value(list).list.items.map { "\($0.renderedPeer.peerId.id._internalGetInt64Value()): \($0.readCounters?.count ?? -1) \($0.readCounters?.markedUnread == true)" }
+            XCTAssertEqual(Set(shown), ["2: \(state)", "3: 5 false"], action)
         }
     }
 

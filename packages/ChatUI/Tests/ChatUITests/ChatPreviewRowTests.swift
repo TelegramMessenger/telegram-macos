@@ -3,10 +3,9 @@ import Foundation
 import LoomUI
 import ChatHistoryModel
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import LoomCore
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramCore
@@ -21,20 +20,20 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func tagEntry(_ tag: String?, renderType: ChatItemRenderType, text: String = "Reinhardt, we need to find you some new tunes.",
-                  attributes: [MessageAttribute] = [], replyTo: Message? = nil, storyStats: PeerStoryStats? = nil, flags: MessageFlags = .Incoming, hasAuthor: Bool = true) -> ChatHistoryEntry {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
+                  attributes: [EngineMessage.Attribute] = [], replyTo: EngineRawMessage? = nil, storyStats: EnginePeerStoryStats? = nil, flags: EngineMessage.Flags = .Incoming, hasAuthor: Bool = true) -> ChatHistoryEntry {
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
         let group = makeChatTestGroup(id: peerId, title: "Group", participantCount: 3)
-        let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Sender")
-        var associated = SimpleDictionary<MessageId, Message>(), attributes = attributes
+        let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Sender")
+        var associated = EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>(), attributes = attributes
         if let replyTo { associated[replyTo.id] = replyTo; attributes.append(ReplyMessageAttribute(messageId: replyTo.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)) }
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
                                       flags: flags, author: hasAuthor ? author : nil, text: text, attributes: attributes,
-                                      peers: SimpleDictionary([peerId: group, author.id: author]), associatedMessages: associated)
+                                      peers: EngineSimpleDictionary([peerId: group, author.id: author]), associatedMessages: associated)
         return .MessageEntry(msg, msg.index, true, renderType, .Full(rank: tag, rankType: tag == nil ? .none : .admin, header: .normal), nil, .init(nil, .init(authorStoryStats: storyStats)))
     }
 
     func previewInteraction(selects: Bool = false) throws -> ChatInteraction {
-        let i = ChatInteraction(chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))), context: try sharedCardAccount(), isLogInteraction: true, disableSelectAbility: !selects)
+        let i = ChatInteraction(chatLocation: .peer(EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))), context: try sharedCardAccount(), isLogInteraction: true, disableSelectAbility: !selects)
         i.isMemberTagPreview = true; return i
     }
     func previewItem(_ entry: ChatHistoryEntry, interaction: ChatInteraction) throws -> ChatCompactTextItem {
@@ -83,7 +82,7 @@ extension ChatHistoryMediaModeTests {
         let croppedMount = try XCTUnwrap(ChatDirectPreviewMount(item: cropped, frame: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height), news: true))
         XCTAssertTrue(previewReplySurface(in: croppedMount.view) == nil && previewParagraph(in: croppedMount.view) != nil)
 
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")
         let entry = tagEntry("Captain", renderType: .bubble, replyTo: cardMessage(id: 8, chat: peer, media: []).withUpdatedText("Previous message"))
         let size = CGSize(width: 460, height: 72), frame = CGRect(origin: .zero, size: size)
         let unmeas = try XCTUnwrap(ChatMessagePreview.makeRow(size, entry: entry, interaction: interaction, presentation: theme) as? ChatCompactTextItem)
@@ -103,7 +102,7 @@ extension ChatHistoryMediaModeTests {
 
     func testReplySurfaceProtectedRepliesAndThumbnails() throws {
         let text = "A reply that is much longer than the bubble and has to be cut at the end of its only line, whatever the width is"
-        let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)), title: "Group", participantCount: 3)
+        let group = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)), title: "Group", participantCount: 3)
         let source = cardMessage(id: 9, chat: group, media: []).withUpdatedText(text), interaction = try previewInteraction()
         let item = try previewItem(tagEntry(nil, renderType: .bubble, replyTo: source), interaction: interaction)
         let reply = try XCTUnwrap(item.previewReply), message = try XCTUnwrap(reply.measuredHistoryMessage)
@@ -111,7 +110,7 @@ extension ChatHistoryMediaModeTests {
         let row = try previewView(item), surface = try XCTUnwrap(previewReplySurface(in: row)), acc = try XCTUnwrap(surface.element(id: "preview-reply"))
         XCTAssertTrue(surface.nativeView(for: acc) == nil && acc.style.accessibilityRole == "button" && acc.style.accessibilityLabel.hasSuffix(text) && surface.frame.size == reply.size && surface.subviews.isEmpty)
 
-        var opened = [MessageId](), focused = 0
+        var opened = [EngineMessage.Id](), focused = 0
         interaction.focusInputField = { focused += 1 }; interaction.focusMessageId = { _, target, _ in opened.append(target.messageId) }
         let window = TestWindow.hosting(row); defer { window.close() }
         window.click(surface, at: CGPoint(x: surface.bounds.midX, y: surface.bounds.midY))
@@ -119,7 +118,7 @@ extension ChatHistoryMediaModeTests {
         let preview = ChatLoomAppearancePreview(context: interaction.context, layout: .settings); preview.interaction.isMemberTagPreview = true; preview.update(entries: [item.entry], presentation: theme)
         XCTAssertTrue(preview.height(width: 460) > 24 && preview.makeControl() != nil)
 
-        let elsewhere = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")
+        let elsewhere = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")
         let foreign = try previewItem(tagEntry(nil, renderType: .list, replyTo: cardMessage(id: 9, chat: elsewhere, media: []).withUpdatedText(text)), interaction: interaction)
         let friend = cardMessage(id: 9, chat: elsewhere, media: []), locked = CachedUserData().withUpdatedFlags(.copyProtectionEnabled)
         for parent in [friend, source] {
@@ -145,7 +144,7 @@ extension ChatHistoryMediaModeTests {
         let doc = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: ChatUIResources.bundle).bundledDocument()
         func photoReply(id: Int64, msgId: Int32, prot: Bool) -> ReplyModel {
             let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
-            let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             var src = cardMessage(id: msgId, chat: group, media: [photo]).withUpdatedText("A photo caption")
             if prot { src = src.withUpdatedFlags(.CopyProtected) }
             let m = ReplyModel(message: nil, replyMessageId: src.id, context: interaction.interactionContext, replyMessage: src); m.measureSize(200); return m
@@ -165,7 +164,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAvatarSurfacesMissingPeerAndFloatingStoryTransition() throws {
-        let interaction = try previewInteraction(), stories = PeerStoryStats(totalCount: 1, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
+        let interaction = try previewInteraction(), stories = EnginePeerStoryStats(totalCount: 1, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
         let item = try previewItem(tagEntry(nil, renderType: .list), interaction: interaction), row = try previewView(item)
         let avatarSurf = { self.descendants(LoomView.self, in: row).first { $0.element(id: "preview-avatar") != nil } }
         let surface = try XCTUnwrap(avatarSurf()), art = try XCTUnwrap(surface.element(id: "preview-avatar"))
@@ -183,7 +182,7 @@ extension ChatHistoryMediaModeTests {
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
         XCTAssertNotNil(fv.element(id: "preview-avatar-ring"))
         XCTAssertTrue(try fv.nativeSubviews.isEmpty && XCTUnwrap(fv.element(id: "preview-avatar")).style.accessibilityRole == "button" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
-        var opened: [(MessageId, PeerId)] = []; interaction.openChatPeerStories = { id, p, _ in opened.append((id, p)) }
+        var opened: [(EngineMessage.Id, EnginePeer.Id)] = []; interaction.openChatPeerStories = { id, p, _ in opened.append((id, p)) }
         fv.handle("activateAvatar", [.bool(true)])
         XCTAssertTrue(try opened.count == 1 && opened.first?.0 == XCTUnwrap(storyItem.message).id && opened.first?.1 == XCTUnwrap(storyItem.peer).id)
         let anchor = try XCTUnwrap(floating.storyControl as? LoomInteractionView)
@@ -205,7 +204,7 @@ extension ChatHistoryMediaModeTests {
         let ordinary = try previewItem(tagEntry(nil, renderType: .bubble, text: "Visible mock"), interaction: interaction)
         let oFrame = CGRect(x: 0, y: 0, width: ordinary.width, height: ordinary.height), mount = try XCTUnwrap(ordinary.mountPreview(in: oFrame))
         let root = mount.view, paragraph = try XCTUnwrap(previewParagraph(in: root))
-        for flags: MessageFlags in [.Incoming, [.Incoming, .CopyProtected]] {
+        for flags: EngineMessage.Flags in [.Incoming, [.Incoming, .CopyProtected]] {
             let inv = try previewItem(tagEntry(nil, renderType: .bubble, text: "\u{200B}", flags: flags), interaction: interaction)
             let lbl = try XCTUnwrap(inv.previewText), meas = try XCTUnwrap(inv.body).host
             XCTAssertTrue(lbl.layoutSize.width == 0 && meas.size == lbl.layoutSize && ChatPreviewParagraph.prepare(lbl).isShell && !ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas).isShell && ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas.withHighlight([CGRect(x: 0, y: 0, width: 5, height: 3)], color: PlatformColor(0xff0000).cgColor)).isShell)

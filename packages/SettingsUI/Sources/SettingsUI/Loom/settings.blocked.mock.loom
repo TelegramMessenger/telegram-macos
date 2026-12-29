@@ -1,0 +1,23 @@
+scenario "default" {
+    state(["data": ["loading": false, "canLoadMore": true, "total": 2, "ids": ["42", "99"], "peers": [["id": "42", "title": "Maya"], ["id": "99", "title": "Kai"]]]])
+    library("account.me", ["value": ["id": "1", "kind": "user", "title": "Me"]])
+    library("blockedPeers.unblock", ["value": nil])
+}
+
+scenario "editing" {
+    width(320)
+    state(["editing": true])
+}
+
+scenario "empty" {
+    width(900)
+    state(["data": ["loading": false, "canLoadMore": false, "ids": []]])
+}
+
+scenario "failure" {
+    library("blockedPeers.unblock", ["error": "failed"])
+}
+
+scenario "slowReply" {
+    library("blockedPeers.unblock", ["sequence": [["delayMs": 45000, "error": "failed"], ["delayMs": 16000, "value": nil]]])
+}

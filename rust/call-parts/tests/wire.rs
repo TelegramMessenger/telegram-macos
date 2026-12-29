@@ -142,3 +142,20 @@ fn compact_header_keeps_the_same_fields_after_label_validation() {
     compact[0] ^= 0x80;
     assert!(compact_header(3, &compact).is_none());
 }
+
+#[test]
+fn film_validation_does_not_materialize_frames() {
+    for (count, size) in [(0, 0), (1, 0), (1, 64), (512, 0), (513, 0), (1, 8 << 20), (1, (8 << 20) + 1)] {
+        let mut b = film(1, 1280, 720, count);
+        let payload = vec![33; size as usize];
+        for i in 0..count {
+            frame(&mut b, i, u8::from(i == 0), size, &payload);
+        }
+        assert_eq!(Film::validates(&b), Film::read(&b).is_some());
+        for i in [0, 1, 8, b.len().saturating_sub(1)] {
+            assert_eq!(Film::validates(&b[..i]), Film::read(&b[..i]).is_some());
+        }
+        b.push(0);
+        assert!(!Film::validates(&b));
+    }
+}

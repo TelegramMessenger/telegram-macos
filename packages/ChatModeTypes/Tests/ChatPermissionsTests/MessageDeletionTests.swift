@@ -1,4 +1,3 @@
-import Postbox
 import RepliesPeerIds
 import SharedCore
 import TelegramCore
@@ -8,7 +7,7 @@ import XCTest
 final class MessageDeletionTests: XCTestCase {
     private let hour: Int32 = 60 * 60, now: Int32 = 1_800_000_000
     private let supergroup = TelegramChannelInfo.group(.init(flags: []))
-    private lazy var secretChat = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+    private lazy var secretChat = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
 
     func testAnOwnGroupMessageIsDeletedForEveryoneAsLongAsTheServerAllowsDeleting() {
         let chat = group(.member)
@@ -35,14 +34,14 @@ final class MessageDeletionTests: XCTestCase {
     }
 
     func testChannelsSupergroupsAndSecretChatsDeleteForEveryoneWithoutAsking() {
-        for chat in [testChannel(.canPostMessages), testChannel(nil, info: supergroup), secretChat] as [Peer] {
+        for chat in [testChannel(.canPostMessages), testChannel(nil, info: supergroup), secretChat] as [EngineRawPeer] {
             XCTAssertEqual(reach(testMessage(in: chat, timestamp: ago(72))), .everyone)
         }
         XCTAssertEqual(reach(testMessage(in: me, timestamp: ago(1))), .onlyMe)
     }
 
     func testAMessageThatOnlyYouSeeIsDeletedForYou() {
-        let chats: [Peer] = [testChannel(nil), testChannel(nil, info: supergroup), group(.member), group(.creator(rank: nil)), friend]
+        let chats: [EngineRawPeer] = [testChannel(nil), testChannel(nil, info: supergroup), group(.member), group(.creator(rank: nil)), friend]
         for chat in chats {
             for own in [true, false] {
                 let message = testMessage(in: chat, own: own, namespace: Namespaces.Message.EphemeralLocal, timestamp: ago(1))
@@ -53,7 +52,7 @@ final class MessageDeletionTests: XCTestCase {
     }
 
     func testAScheduledMessageIsDeletedForYouBecauseNobodySawIt() {
-        for chat in [testChannel(.canPostMessages), testChannel(nil, info: supergroup), group(.creator(rank: nil)), friend] as [Peer] {
+        for chat in [testChannel(.canPostMessages), testChannel(nil, info: supergroup), group(.creator(rank: nil)), friend] as [EngineRawPeer] {
             for namespace in Namespaces.Message.allScheduled {
                 let message = testMessage(in: chat, namespace: namespace, timestamp: ago(-1))
                 XCTAssertTrue(canDelete(message))
@@ -73,7 +72,7 @@ final class MessageDeletionTests: XCTestCase {
     }
 
     func testTheNoteAboutAScreenshotStays() {
-        for chat in [friend, secretChat] as [Peer] {
+        for chat in [friend, secretChat] as [EngineRawPeer] {
             for own in [true, false] {
                 XCTAssertFalse(canDelete(testMessage(in: chat, own: own, media: [note(.historyScreenshot)])))
                 XCTAssertTrue(canDelete(testMessage(in: chat, own: own, media: [note(.historyCleared)])))
@@ -154,7 +153,7 @@ final class MessageDeletionTests: XCTestCase {
     }
 
     private var bot: TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6)), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6)), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private func ago(_ hours: Int32) -> Int32 { now - hours * hour }
@@ -163,7 +162,7 @@ final class MessageDeletionTests: XCTestCase {
 
     private func group(_ role: TelegramGroupRole) -> TelegramGroup { testGroup(role) }
 
-    private func deletion(_ messages: [Message], revoke: Int32 = LimitsConfiguration.timeIntervalForever, privately: Int32 = LimitsConfiguration.timeIntervalForever, incoming: Bool = true) -> MessageDeletion {
+    private func deletion(_ messages: [EngineRawMessage], revoke: Int32 = LimitsConfiguration.timeIntervalForever, privately: Int32 = LimitsConfiguration.timeIntervalForever, incoming: Bool = true) -> MessageDeletion {
         var limits = LimitsConfiguration.defaultValue
         limits.canRemoveIncomingMessagesInPrivateChats = incoming
         limits.maxMessageRevokeInterval = revoke
@@ -171,9 +170,9 @@ final class MessageDeletionTests: XCTestCase {
         return MessageDeletion(messages, account: .init(peerId: me.id, limits: limits, timestamp: now))
     }
 
-    private func reach(_ message: Message, revoke: Int32 = LimitsConfiguration.timeIntervalForever, privately: Int32 = LimitsConfiguration.timeIntervalForever, incoming: Bool = true) -> MessageDeletion.Reach {
+    private func reach(_ message: EngineRawMessage, revoke: Int32 = LimitsConfiguration.timeIntervalForever, privately: Int32 = LimitsConfiguration.timeIntervalForever, incoming: Bool = true) -> MessageDeletion.Reach {
         deletion([message], revoke: revoke, privately: privately, incoming: incoming).reach
     }
 
-    private func canDelete(_ message: Message) -> Bool { ChatPermissions.canDelete(message, accountPeerId: me.id) }
+    private func canDelete(_ message: EngineRawMessage) -> Bool { ChatPermissions.canDelete(message, accountPeerId: me.id) }
 }

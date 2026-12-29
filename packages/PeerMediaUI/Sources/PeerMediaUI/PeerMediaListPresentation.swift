@@ -8,7 +8,6 @@ import LoomCore
 import LoomUI
 import ChatModeTypes
 import PlatformServices
-import Postbox
 import SharedMediaRows
 import SwiftSignalKit
 import Colors
@@ -25,15 +24,15 @@ final class PeerMediaListPresentation {
     private let tags: EngineMessage.Tags
     private var artwork = ArtworkChanges<LoomMediaImages.Item>()
     private var chromeCache = PeerMediaListChromeCache()
-    private var lastPeer: Peer?
-    private var lastCachedData: CachedPeerData?
+    private var lastPeer: EngineRawPeer?
+    private var lastCachedData: EngineCachedPeerData?
     private var rowsRevision = 0
     private var rowCache: [String: CachedRow] = [:]
 
     private struct RowSignature: Equatable {
         let stableId: UInt32
         let stableVersion: UInt32
-        let status: MediaResourceStatus?
+        let status: EngineMediaResourceStatus?
         let complete: Bool
         let hasVideo: Bool
         let selected: Bool
@@ -78,10 +77,10 @@ final class PeerMediaListPresentation {
         }
     }
 
-    init(context: any AccountContextProtocol, tags: EngineMessage.Tags) {
+    init(context: any AccountContextProtocol, tags: EngineMessage.Tags, images: LoomMediaImages) {
         self.context = context
         self.tags = tags
-        images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        self.images = images
     }
 
     var analytics: AnalyticsScreen {
@@ -93,7 +92,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(messages: [Message], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(messages: [EngineRawMessage], resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, loading: Bool, query: String) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -108,7 +107,8 @@ final class PeerMediaListPresentation {
 
         let rows: [Value] = messages.map { message in
             let id = LoomMediaImages.key(message.id)
-            let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: status(id), complete: complete(id), hasVideo: hasVideo(id),
+            let state = resource(id)
+            let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: state?.status, complete: state?.complete == true, hasVideo: state?.videoPath != nil,
                                          selected: interface.presentation.isSelectedMessageId(message.id),
                                          revision: chrome.revision, rowsRevision: rowsRevision)
             if let cached = rowCache[id], cached.signature == signature {
@@ -124,10 +124,9 @@ final class PeerMediaListPresentation {
         }
 
         var fields = chrome.baseRecord
-        fields["ready"] = .bool(ready)
+        fields["ready"] = .bool(true)
         fields["loading"] = .bool(loading)
-        fields["mode"] = .string(provider)
-        fields["search"] = .list([.string(search.request), .bool(search.state == .Focus), .bool(search.responder)])
+        fields["query"] = .string(query)
         fields["timeDifference"] = .double(context.timeDifference)
         fields["rows"] = .list(rows)
         fields["selecting"] = .bool(interface.presentation.isSelecting)
@@ -145,11 +144,11 @@ final class PeerMediaListPresentation {
         return value
     }
 
-    static func copyProtected(_ message: Message, cachedData: CachedPeerData?) -> Bool {
+    static func copyProtected(_ message: EngineRawMessage, cachedData: EngineCachedPeerData?) -> Bool {
         message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData)
     }
 
-    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?) -> [String: Value] {
+    private func row(_ message: EngineRawMessage, id: String, status: EngineMediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?) -> [String: Value] {
         let file = message.anyMedia as? TelegramMediaFile
         var fields: [String: Value] = [
             "id": .string(id),
@@ -179,14 +178,11 @@ final class PeerMediaListPresentation {
         if kind == .link {
             return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
         }
-        var author = ""
-        if kind == .voice {
-            author = message.chatPeer(context.peerId)?.displayTitle ?? ""
-            if let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
-                author = channel.displayTitle
-            }
+        let author = kind == .voice ? message.chatPeer(context.peerId)?.displayTitle : nil
+        if kind == .voice, let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
+            fields["broadcastTitle"] = .string(channel.displayTitle)
         }
-        fields.merge(kind.fields(file, attributes: message.attributes, author: author)) { _, value in value }
+        fields.merge(kind.fields(file, attributes: message.attributes, author: author ?? "")) { _, value in value }
         guard let file else { return fields }
         switch kind {
         case .file:
@@ -216,7 +212,7 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    private func linkRow(_ message: Message, id: String, interface: ChatInteraction) -> [String: Value] {
+    private func linkRow(_ message: EngineRawMessage, id: String, interface: ChatInteraction) -> [String: Value] {
         let row = SharedMediaRow.covered(message.shownText, webpage: message.anyMedia as? TelegramMediaWebpage,
                                          firstPage: message.media.lazy.compactMap { $0 as? TelegramMediaWebpage }.first)
         var fields = SharedMediaRow.linkFields(row, webURL: { url in
@@ -330,7 +326,6 @@ struct PeerMediaListChromeCache {
         }
         let searching = theme.icons[.emptySearch]
         let colors = theme.colors
-        let voiceInk = profile?.backgroundColor ?? colors.fileActivityForeground
 
         var artworkKeys: [String] = []
         artworkKeys.reserveCapacity(4)
@@ -350,8 +345,8 @@ struct PeerMediaListChromeCache {
         var baseRecord: [String: Value] = [
             "tinted": .bool(profile != nil),
             "captionHeight": .double(Double(LoomCoreTextBackend.LabelLayout(.init("A", font: theme.fonts.normal(12.5))).size.height)),
-            "voiceBackground": hex(profile?.accentColor ?? colors.fileActivityBackground),
-            "voiceInk": hex(voiceInk),
+            "voiceBackground": hex(colors.fileActivityBackground),
+            "voiceInk": hex(colors.fileActivityForeground),
             "instantBackground": hex(.blackTransparent),
             "hairline": .double(Double(CGFloat.borderSize)),
             "kind": .string(kind),

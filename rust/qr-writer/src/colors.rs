@@ -1,0 +1,184 @@
+pub type Rgb = [f64; 3];
+
+fn mix(x: Rgb, y: Rgb, t: f64) -> Rgb {
+    std::array::from_fn(|i| x[i] + (y[i] - x[i]) * t)
+}
+
+fn bytes(rgb: u32) -> Rgb {
+    [16, 8, 0].map(|shift| f64::from((rgb >> shift) & 0xff) / 255.)
+}
+
+fn linear(c: f64) -> f64 {
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+
+#[inline]
+pub(crate) fn gamma(c: f64) -> f64 {
+    let x = c.clamp(0., 1.);
+    if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1. / 2.4) - 0.055 }
+}
+
+fn luminance([r, g, b]: Rgb) -> f64 {
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+pub fn oklab(rgb: Rgb) -> [f64; 3] {
+    let [r, g, b] = rgb.map(linear);
+    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+    [
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    ]
+}
+
+#[inline]
+pub(crate) fn linear_rgb([light, a, b]: [f64; 3]) -> Rgb {
+    let l = (light + 0.3963377774 * a + 0.2158037573 * b).powf(3.);
+    let m = (light - 0.1055613458 * a - 0.0638541728 * b).powf(3.);
+    let s = (light - 0.0894841775 * a - 1.2914855480 * b).powf(3.);
+    [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    ]
+}
+
+fn from_oklab(lab: [f64; 3]) -> Rgb {
+    linear_rgb(lab).map(gamma)
+}
+
+fn halve(mut low: f64, mut high: f64, steps: usize, fits: impl Fn(f64) -> bool) -> (f64, f64) {
+    for _ in 0..steps {
+        let middle = (low + high) / 2.;
+        if fits(middle) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    (low, high)
+}
+
+pub fn ink(rgb: Rgb) -> Rgb {
+    let [light, a, b] = oklab(rgb);
+    let (sin, cos) = {
+        let hue = b.atan2(a);
+        (hue.sin(), hue.cos())
+    };
+    let widest = |light: f64| {
+        let shown = |chroma: f64| {
+            linear_rgb([light, chroma * cos, chroma * sin]).iter().all(|c| (-1e-4..=1. + 1e-4).contains(c))
+        };
+        halve(0., 0.45, 20, shown).0
+    };
+    let relative = ((a * a + b * b).sqrt() / widest(light).max(1e-6)).min(1.);
+    let target = luminance(rgb).clamp(0.06, 0.2);
+    let at = |light: f64| {
+        let chroma = relative * widest(light);
+        from_oklab([light, chroma * cos, chroma * sin])
+    };
+    let (low, high) = halve(0.15, light.max(0.3), 26, |light| luminance(at(light)) <= target);
+    at((low + high) / 2.)
+}
+
+pub fn blend(x: Rgb, y: Rgb, t: f64) -> Rgb {
+    from_oklab(mix(oklab(x), oklab(y), t))
+}
+
+pub fn pastel([r, g, b]: Rgb) -> Rgb {
+    let high = [g, b].into_iter().fold(r, |high, c| if c >= high { c } else { high });
+    let low = [g, b].into_iter().fold(r, |low, c| if c < low { c } else { low });
+    let d = high - low;
+    let saturation = if (high + low) / 2. > 0.5 { d / (2. - high - low) } else { d / (high + low) };
+    let hue = if high == r {
+        (g - b) / d + if g < b { 6. } else { 0. }
+    } else if high == g {
+        (b - r) / d + 2.
+    } else {
+        (r - g) / d + 4.
+    } / 6.;
+    if saturation > 0. {
+        let saturation = saturation.min(0.8);
+        let q = 0.8 + saturation - 0.8 * saturation;
+        let p = 1.6 - q;
+        [hue + 1. / 3., hue, hue - 1. / 3.].map(|t| {
+            let t = if t < 0. {
+                t + 1.
+            } else if t > 1. {
+                t - 1.
+            } else {
+                t
+            };
+            if t < 1. / 6. {
+                p + (q - p) * 6. * t
+            } else if t < 1. / 2. {
+                q
+            } else if t < 2. / 3. {
+                p + (q - p) * (2. / 3. - t) * 6.
+            } else {
+                p
+            }
+        })
+    } else {
+        [0.8; 3]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub colors: [Rgb; 9],
+    pub ink: Rgb,
+}
+
+impl Palette {
+    pub fn profile(center: u32, edge: u32) -> Palette {
+        let edge = bytes(edge);
+        Palette::new(bytes(center), edge, mix(edge, [0.; 3], 0.45), [1.; 3])
+    }
+
+    pub fn backdrop(center: u32, edge: u32, pattern: u32, text: u32) -> Palette {
+        Palette::new(bytes(center), bytes(edge), bytes(pattern), bytes(text))
+    }
+
+    fn new(center: Rgb, edge: Rgb, pattern: Rgb, text: Rgb) -> Palette {
+        let toward = |t| mix(center, edge, t);
+        let (corner, side, low) = (toward(0.85), toward(0.5), mix(edge, pattern, 0.12));
+        Palette {
+            colors: [corner, toward(0.35), corner, side, mix(center, text, 0.1), side, low, toward(0.62), low],
+            ink: ink(blend(center, edge, 0.72)),
+        }
+    }
+}
+
+pub fn swatch(colors: &[Rgb; 9], side: usize) -> Option<Vec<u8>> {
+    if side < 2 {
+        return None;
+    }
+    let mut pixels = vec![0; side.checked_mul(side)?.checked_mul(4)?];
+    let radius = side as f64 / 2.;
+    let cell = |i: usize| {
+        let at = i as f64 / (side - 1) as f64 * 2.;
+        let first = (at as usize).min(1);
+        let t = at - first as f64;
+        (first, t * t * (3. - 2. * t))
+    };
+    for (y, line) in pixels.chunks_exact_mut(side * 4).enumerate() {
+        let (row, v) = cell(y);
+        let dy = y as f64 + 0.5 - radius;
+        for (x, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let dx = x as f64 + 0.5 - radius;
+            let alpha = (radius - (dx * dx + dy * dy).sqrt()).clamp(0., 1.);
+            if alpha <= 0. {
+                continue;
+            }
+            let (column, u) = cell(x);
+            let across = |row: usize| mix(colors[row * 3 + column], colors[row * 3 + column + 1], u);
+            let [r, g, b] = mix(across(row), across(row + 1), v).map(|c| (c * alpha * 255.) as u8);
+            *pixel = [r, g, b, (alpha * 255.) as u8];
+        }
+    }
+    Some(pixels)
+}

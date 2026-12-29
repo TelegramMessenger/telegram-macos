@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import Postbox
 import TelegramCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatHistoryModel
@@ -12,7 +11,7 @@ import ChatModeTypes
 @testable import ChatUI
 
 final class ChatListModeRowsTests: ChatUITestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private let base: Int32 = 1_793_673_600
     private var presentation: TelegramPresentationTheme!
 
@@ -24,19 +23,19 @@ final class ChatListModeRowsTests: ChatUITestCase {
 
     private func user(_ id: Int64, _ title: String, premium: Bool = false, videoAvatar: Bool = false) -> TelegramUser {
         let photo = videoAvatar ? [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 160, height: 160), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: true)] : []
-        return makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), firstName: title, photo: photo, flags: premium ? [.isPremium] : [])
+        return makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), firstName: title, photo: photo, flags: premium ? [.isPremium] : [])
     }
 
-    private func history(chat: Peer, _ lines: [(author: Peer, offset: Int32)]) -> [MessageHistoryEntry] {
+    private func history(chat: EngineRawPeer, _ lines: [(author: EngineRawPeer, offset: Int32)]) -> [EngineRawMessageHistoryEntry] {
         let me = user(100, "Me")
         return lines.enumerated().map { index, line in
-            var peers: [PeerId: Peer] = [chat.id: chat, me.id: me]; peers[line.author.id] = line.author
-            let msg = makeChatTestMessage(stableId: UInt32(index + 1), id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), timestamp: base + line.offset, flags: line.author.id != accountId ? [.Incoming] : [], author: line.author, text: "Message \(index + 1)", peers: SimpleDictionary(peers))
-            return MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+            var peers: [EnginePeer.Id: EngineRawPeer] = [chat.id: chat, me.id: me]; peers[line.author.id] = line.author
+            let msg = makeChatTestMessage(stableId: UInt32(index + 1), id: EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), timestamp: base + line.offset, flags: line.author.id != accountId ? [.Incoming] : [], author: line.author, text: "Message \(index + 1)", peers: EngineSimpleDictionary(peers))
+            return EngineRawMessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
         }
     }
 
-    private func headers(_ input: [MessageHistoryEntry]) -> [Bool] {
+    private func headers(_ input: [EngineRawMessageHistoryEntry]) -> [Bool] {
         messageEntries(input, location: input.first.map { .peer($0.message.id.peerId) }, dayGrouping: true, renderType: .list, chatTheme: presentation, accountPeerId: accountId)
             .filter { $0.message != nil && !$0.isFakeMessage }.sorted { $0.message!.id.id < $1.message!.id.id }
             .map { if case .Full = $0.itemType { return true }; return false }
@@ -44,10 +43,10 @@ final class ChatListModeRowsTests: ChatUITestCase {
 
     func testListAuthorGroupingTimestampsSeparatorsAndNotices() {
         let other = user(201, "Other"), me = user(100, "Me"), third = user(202, "Third")
-        let group = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(300)), title: "Group", info: .group(.init(flags: [])))
+        let group = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(300)), title: "Group", info: .group(.init(flags: [])))
 
         let extreme = zip(history(chat: other, [(other, 0), (other, 1), (other, 2)]), [Int32.min, Int32.max - 1, Int32.max]).map { e, ts in
-            MessageHistoryEntry(message: e.message.withUpdatedTimestamp(ts), isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+            EngineRawMessageHistoryEntry(message: e.message.withUpdatedTimestamp(ts), isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
         }
         XCTAssertEqual(headers(extreme), [true, true, false])
         XCTAssertEqual(headers(history(chat: group, [(other, 0), (other, 20), (me, 40), (other, 60), (me, 80), (me, 100), (third, 120), (third, 130), (other, 140)])), [true, false, true, true, true, false, true, false, true])
@@ -57,8 +56,8 @@ final class ChatListModeRowsTests: ChatUITestCase {
         let baseMsg = history(chat: other, [(other, 0)])[0].message
         let processing = PendingProcessingMessageAttribute(approximateCompletionTime: base + 100)
         let payment = PaidStarsMessageAttribute(stars: StarsAmount(value: 5, nanos: 0), postponeSending: false)
-        func project(_ attrs: [MessageAttribute]) -> [ChatHistoryEntry] {
-            messageEntries([MessageHistoryEntry(message: baseMsg.withUpdatedAttributes(attrs), isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))], renderType: .list, accountPeerId: accountId)
+        func project(_ attrs: [EngineMessage.Attribute]) -> [ChatHistoryEntry] {
+            messageEntries([EngineRawMessageHistoryEntry(message: baseMsg.withUpdatedAttributes(attrs), isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))], renderType: .list, accountPeerId: accountId)
         }
         let both = project([processing, payment])
         XCTAssertTrue(both.map(\.isFakeMessage) == [true, true, false] && Set(both.map(\.stableId)).count == 3 && Array(both.dropFirst().map(\.stableId)) == project([payment]).map(\.stableId))

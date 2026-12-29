@@ -4,7 +4,6 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
-import Postbox
 import TelegramCore
 import TelegramTheme
 
@@ -13,7 +12,7 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
     static let verticalInset: CGFloat = 3
 
     let entry: ChatHistoryEntry
-    let message: Message
+    let message: EngineRawMessage
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
     let content: ChatAssistantWidgetAttribute.Content
@@ -39,7 +38,7 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
         return ChatCompactAssistantWidgetItem(size, entry: entry, message: message, interaction: interaction, presentation: presentation, content: content)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, content: ChatAssistantWidgetAttribute.Content) {
+    private init(_ size: NSSize, entry: ChatHistoryEntry, message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, content: ChatAssistantWidgetAttribute.Content) {
         self.entry = entry
         self.message = message
         self.chatInteraction = interaction

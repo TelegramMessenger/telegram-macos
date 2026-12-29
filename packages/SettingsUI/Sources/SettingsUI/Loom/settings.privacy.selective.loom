@@ -10,6 +10,7 @@ requires account
 import account
 import navigate
 import ui
+import counts from "telegram:counts"
 import "telegram:avatar"
 
 state data = nil from account.privacyRule()
@@ -82,14 +83,14 @@ func exceptionPickerTitle(kind, enable) {
 let groupedExceptions = accountInfoLayout == 1
 func groupedExceptionValue(users, premiumUsers, bots) {
     let category = premiumUsers ? l10n("PrivacySettings.PremiumUsers") : bots ? l10n("ChatList.Filter.MiniApps") : ""
-    let amount = l10nPlural("PrivacySettingsController.UserCount", users)
+    let amount = counts.grouped(l10nPlural("PrivacySettingsController.UserCount", users), users)
     return users == 0 ? (category == "" ? l10n("PrivacySettingsController.AddUsers") : category)
         : category == "" ? amount : category + " & " + amount
 }
 
 func exceptionValue(users, premiumUsers, bots) = groupedExceptions ? groupedExceptionValue(users, premiumUsers, bots) : users == 0
     ? (bots ? l10n("PrivacySettings.Gifts.EnableForBots") : premiumUsers ? l10n("PrivacySettings.PremiumUsers") : l10n("PrivacySettingsController.AddUsers"))
-    : l10n("PrivacySettingsController.UserCount_other", users) + (premiumUsers ? ", " + l10n("PrivacySettings.PremiumUsers") : "")
+    : counts.grouped(l10n("PrivacySettingsController.UserCount_other", users), users) + (premiumUsers ? ", " + l10n("PrivacySettings.PremiumUsers") : "")
         + (bots ? ", " + l10n("PrivacySettings.Gifts.EnableForBots") : "")
 
 func allGiftsDisallowed(g) = g.unlimited && g.limited && g.unique && g.premium && !g.channel

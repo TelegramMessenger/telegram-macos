@@ -16,7 +16,7 @@ final class AuthLoadingFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["background"], .string("clear"))
         XCTAssertEqual(document.meta["acceptsFocus"], .bool(false))
 
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
         let container = try XCTUnwrap(runtime.root)
         XCTAssertEqual(container.kind, .zstack)
         XCTAssertEqual(container.layoutChildren.count, 1)

@@ -89,8 +89,8 @@ public extension IsolatedOperationID {
 
 public extension IsolatedHelper {
     static let callParts = IsolatedHelper(name: "CallPartsService", operations: [
-        IsolatedOperation(id: .callSound, maximumRequestBytes: 4 << 20, maximumReplyBytes: 8 << 20, timeLimit: 2, validateRequest: { !$0.isEmpty }, validateReply: { reply, _ in CallSound(reply) != nil }),
-        IsolatedOperation(id: .callFilm, maximumRequestBytes: 32 << 20, maximumReplyBytes: 40 << 20, timeLimit: 2, validateRequest: { CallPartHeader($0) != nil }, validateReply: { reply, _ in CallFilm(reply) != nil }),
+        IsolatedOperation(id: .callSound, maximumRequestBytes: 4 << 20, maximumReplyBytes: 8 << 20, timeLimit: 2, validateRequest: { !$0.isEmpty }, validateReply: { reply, _ in if reply.count > 1 << 20 { return CallSound(reply) != nil }; var unused: UInt8 = 0; return telegram_call_sound_validate(0, Array(reply), reply.count, &unused, 0) == TELEGRAM_RUST_DONE }),
+        IsolatedOperation(id: .callFilm, maximumRequestBytes: 32 << 20, maximumReplyBytes: 40 << 20, timeLimit: 2, validateRequest: { CallPartHeader($0) != nil }, validateReply: { reply, _ in if reply.count > 2 << 20 || (reply.count > 64 << 10 && reply[reply.startIndex+5] == 0 && reply[reply.startIndex+6] == 0 && reply[reply.startIndex+7] == 0 && reply[reply.startIndex+8] <= 2) { return CallFilm(reply) != nil }; var unused: UInt8 = 0; return telegram_call_film_validate(0, Array(reply), reply.count, &unused, 0) == TELEGRAM_RUST_DONE }),
     ], maximumConcurrentRequests: 2)
 }
 

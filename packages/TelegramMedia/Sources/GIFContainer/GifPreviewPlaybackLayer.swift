@@ -7,7 +7,7 @@ import LoomUI
 import LoomSignalBridge
 import SwiftSignalKit
 import TelegramCore
-import Postbox; import TelegramContext
+import TelegramContext
 import TelegramMediaImages
 import TelegramMediaResources
 import TelegramTheme
@@ -20,14 +20,14 @@ public final class LoomMediaPlayerLayer: LoomSlotLayer {
     public var nativeContent: LoomHostLayer { surface.layer }
     public var playsMedia: Bool { true }
 
-    public static func avatarVideo(context: any AccountContextProtocol, peer: Peer) -> Signal<TelegramMediaImage.VideoRepresentation?, NoError> {
+    public static func avatarVideo(context: any AccountContextProtocol, peer: EngineRawPeer) -> Signal<TelegramMediaImage.VideoRepresentation?, NoError> {
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalPhoto(id: peer.id), TelegramEngine.EngineData.Item.Peer.Photo(id: peer.id)) |> mapToSignal { personal, photo in
             if let image = (personal.knownValue ?? nil) ?? (photo.knownValue ?? nil), let video = image.videoRepresentations.last { return .single(video) }
             return peerPhotos(context: context, peerId: peer.id) |> map { $0.first?.image.videoRepresentations.last }
         } |> distinctUntilChanged(isEqual: { $0?.resource.id == $1?.resource.id })
     }
 
-    public init(context: any AccountContextProtocol, peer: Peer, video: TelegramMediaImage.VideoRepresentation? = nil) {
+    public init(context: any AccountContextProtocol, peer: EngineRawPeer, video: TelegramMediaImage.VideoRepresentation? = nil) {
         let stream: Signal<TelegramMediaImage.VideoRepresentation?, NoError> = video.map { .single($0) } ?? Self.avatarVideo(context: context, peer: peer)
         photos.set((stream |> deliverOnMainQueue).start(next: { [weak self, account = context.account] video in
             guard let self else { return }

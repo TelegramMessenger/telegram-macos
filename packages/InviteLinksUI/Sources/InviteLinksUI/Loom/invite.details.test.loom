@@ -1,3 +1,15 @@
+test "the last live join invalidates share and QR from an open menu" {
+    set(details: [...details, "joinedCount": 2, "invite": [...details.invite, "limit": 3, "joined": 2]])
+    expect(canShare())
+    handle("linkMenu")
+    set(details: [...details, "joinedCount": 3])
+    handle("linkAction", args: ["share"])
+    handle("linkAction", args: ["qr"])
+    expectCall("ui.share", count: 0)
+    expectCall("ui.modal", count: 0)
+    expect(!canShare())
+}
+
 test "join date follows the Telegram language" {
     set(appLocale: ["language": "en"])
     expect(status(["date": 1709955600, "viaFolder": false]) == formatDate(1709955600, "dateTime", "en"))
@@ -521,4 +533,10 @@ test "large numbers of people are grouped" {
     set(details: [...details, "invite": [...details.invite, "limit": 99999]])
     expect(subscribersText("12345 $", 12345) == "12345 $ / month x 12,345")
     expect(contains(element("usageLimit").text, "99,999 people can join via this link"))
+}
+
+test "the monthly income follows the rate of the server" {
+    expect(monthlyRevenue(200, ["stars": "500", "nanos": 0]) == "~$" + formatNumber(1300))
+    set(withdrawRate: 1000)
+    expect(monthlyRevenue(200, ["stars": "500", "nanos": 0]) == "~$" + formatNumber(1000))
 }

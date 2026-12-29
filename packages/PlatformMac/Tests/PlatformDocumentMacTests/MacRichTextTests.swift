@@ -15,6 +15,14 @@ final class MacRichTextTests: XCTestCase {
         XCTAssertNil(read(rtf, []))
     }
 
+    func testAlignmentsAreCountedFromLeftToNatural() {
+        for (number, side) in [NSTextAlignment.left, .center, .right, .justified, .natural].enumerated() {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = side
+            MacRichText(NSAttributedString(string: "a", attributes: [.paragraphStyle: paragraph])).visitRuns { XCTAssertEqual($0.alignment, number); return true }
+        }
+    }
+
     func testRunsCarryPlainValuesAndStopOnRequest() throws {
         let source = NSMutableAttributedString(string: "mono ", attributes: [.font: try XCTUnwrap(NSFont(name: "Menlo-Bold", size: 12)), .foregroundColor: NSColor(deviceRed: 1, green: 0.5, blue: 0, alpha: 1), .underlineStyle: 1])
         source.append(NSAttributedString(string: "link", attributes: [.link: try XCTUnwrap(URL(string: "https://example.org"))]))

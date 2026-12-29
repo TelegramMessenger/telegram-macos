@@ -5,6 +5,22 @@
     "peerId": "100"
   },
   "libraries": {
+    "ui.ask": {
+      "sequence": [
+        {
+          "delayMs": 100,
+          "value": {
+            "ok": false
+          }
+        },
+        {
+          "delayMs": 100,
+          "value": {
+            "ok": true
+          }
+        }
+      ]
+    },
     "peers.joinRequests": {
       "sequence": [
         {

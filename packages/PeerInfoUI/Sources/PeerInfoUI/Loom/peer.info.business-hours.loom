@@ -1,4 +1,5 @@
 import text
+import casing from "telegram:casing"
 
 state result = nil
 
@@ -159,7 +160,7 @@ func businessLayout(p, style) {
     let width = max(1, style.width - lead - trail)
     let column = max(1, width - arrow - 6)
     let right = style.width - trail - arrow - 6
-    let title = businessField(lower(p.title), 13, width, 1, style.ink ?? "secondary", lead, 10, 0, nil)
+    let title = businessField(casing.small(p.title, style.language), 13, width, 1, style.ink ?? "secondary", lead, 10, 0, nil)
     let y = title.height + 14
     let status = businessField(p.status, 14, width, 1, style.ink == nil ? (p.open ? "green" : "red") : p.open ? "white" : style.ink, lead, y, 0, nil)
     let today = businessField(p.today, 13, column - status.width - 8, nil, style.ink ?? "secondary", 0, y, 0, nil)

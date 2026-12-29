@@ -297,19 +297,3 @@ package struct QrStudioStageStack<Item> {
         return removed
     }
 }
-
-package enum QrStudioSweep {
-    package static func hash(_ x: Int32, _ y: Int32) -> Double {
-        var h = UInt32(bitPattern: x) &* 0x8DA6_B343 ^ UInt32(bitPattern: y) &* 0xD816_3841
-        h ^= h >> 13; h = h &* 0x5BD1_E995; h ^= h >> 15
-        return Double(h & 0xFFFF) / 65535.0
-    }
-
-    package static func noise(_ x: Double, _ y: Double) -> Double {
-        let ix = floor(x), iy = floor(y), ux = QrStudioCurve.smooth(x - ix), uy = QrStudioCurve.smooth(y - iy)
-        let i = Int32(ix), j = Int32(iy)
-        let a = self.hash(i, j), b = self.hash(i &+ 1, j), c = self.hash(i, j &+ 1), d = self.hash(i &+ 1, j &+ 1)
-        let ab = a + (b - a) * ux
-        return ab + (c + (d - c) * ux - ab) * uy
-    }
-}

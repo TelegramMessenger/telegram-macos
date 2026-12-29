@@ -225,3 +225,25 @@ test "the lines between the servers are as long as the line above them" {
     expect(!element("line").exists || element("line:p2").frame.x == element("line").frame.x && element("line:p2").frame.width == element("line").frame.width)
     expect(!element("line:p3").exists)
 }
+
+test "delete all spares a new active proxy that was absent from the question" {
+    scenario("mtproto")
+    handle("proxyMore", args: ["removeAll"])
+    set(known: ["saved": [[...known.saved[0], "active": false, "selected": false]], "active": [...known.active, "id": "p4", "host": "new.example.com"]])
+    handle("removeConfirmed")
+    expectCall("proxy.remove", args: ["p4"], count: 0)
+    expectCall("proxy.remove", args: ["p2"], count: 1)
+    handle("removeConfirmed")
+    expectCall("proxy.remove", count: 1)
+}
+
+test "a replacement saved proxy needs its own confirmation" {
+    scenario("mtproto")
+    handle("proxyMore", args: ["removeAll"])
+    set(known: ["saved": [[...known.saved[0], "id": "p5", "host": "new.example.com", "active": false, "selected": false]], "active": nil])
+    handle("removeConfirmed")
+    expectCall("proxy.remove", count: 0)
+    handle("proxyMore", args: ["removeAll"])
+    handle("removeConfirmed")
+    expectCall("proxy.remove", args: ["p5"], count: 1)
+}

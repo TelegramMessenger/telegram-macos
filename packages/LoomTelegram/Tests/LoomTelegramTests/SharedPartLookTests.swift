@@ -5,14 +5,14 @@ import XCTest
 import LoomTelegram
 
 final class SharedPartLookTests: TelegramLoomTestCase {
-    private func layout(_ source: String, state: [String: Value] = [:]) throws -> LoomRuntime {
-        let runtime = LoomRuntime(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), initialState: state)
+    private func layout(_ source: String, state: [String: Value] = [:]) throws -> LoomRustSession {
+        let runtime = LoomRustSession(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), initialState: state)
         _ = runtime.flush()
         FixedMeasurer().layout(runtime, in: CGSize(width: 400, height: 400))
         return runtime
     }
 
-    private func elements(_ runtime: LoomRuntime, _ kind: NodeKind) -> [Element] {
+    private func elements(_ runtime: LoomRustSession, _ kind: NodeKind) -> [Element] {
         var found: [Element] = []
         runtime.root.forEachDescendant { if $0.kind == kind { found.append($0) } }
         return found

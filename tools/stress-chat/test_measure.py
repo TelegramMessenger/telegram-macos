@@ -116,6 +116,26 @@ class MeasurementTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "window size"):
                     measure.measure(args)
 
+    def test_compare_needs_an_arrival_on_the_return_to_a_live_edge(self):
+        history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
+        def run(last, p95):
+            phase = dict(p95_ms=p95, window_size=[1440, 900])
+            return dict(rest=phase, up=dict(phase, endpoint_seen=True), down=dict(phase, endpoint_seen=True, max_id=last))
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(measure.launcher, "MAC", True), \
+             patch.object(measure.launcher, "session"), patch.object(measure.time, "sleep"):
+            baseline, output = Path(folder) / "old.json", Path(folder) / "new.json"
+            for rate, old, new, expected in ((10, 301, 300, "incomplete"), (100, 300, 301, "incomplete"),
+                                             (10, 301, 302, "faster"), (0, 300, 300, "faster")):
+                baseline.write_text(json.dumps(dict(history, runs={str(rate): run(old, 20)})))
+                args = SimpleNamespace(**history, app=Path(folder), compare=baseline, output=output, rate=rate)
+                with self.subTest(rate=rate, old=old, new=new), patch.object(measure, "run_phase", side_effect=run(new, 10).values()):
+                    measure.measure(args)
+                    result = json.loads(output.read_text())["runs"][str(rate)]
+                    self.assertEqual(result["down"]["comparison"], expected)
+                    self.assertEqual("change" in result["down"], expected == "faster")
+                    self.assertEqual(result["up"]["comparison"], "faster")
+
     def test_stale_and_headless_are_distinct(self):
         samples = [[i / 120, 0, 0, 0, [], [], int(i == 1), 1, {"headless": True, "loom": {"renders": i}, "rows": []}] for i in range(3)]
         numbers = measure.summarize([{"samples": samples}])

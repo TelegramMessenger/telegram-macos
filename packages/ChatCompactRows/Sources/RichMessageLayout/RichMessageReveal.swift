@@ -57,7 +57,6 @@ public enum ChatLoomDrawnRichTextReveal {
 
     public static let frame: Double = 1.0 / 60.0
     public static let horizon: Double = 10
-    public static let fullCount = Int(Int32.max)
     public static let freedLifetime: Double = 300
 
     public static func simulate(_ stream: Stream, now: Double) -> (samples: [Keyframe], complete: Bool) {

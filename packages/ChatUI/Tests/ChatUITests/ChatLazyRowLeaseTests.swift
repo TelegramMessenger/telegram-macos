@@ -1,5 +1,4 @@
 import Foundation
-import InlineStickerLayer
 import XCTest
 import ChatHistoryModel
 import ColorPalette

@@ -400,3 +400,39 @@ test "the overview protects later bio text until its own save finishes" {
     advance(500)
     expect(!hasDraft())
 }
+
+test "a missing save reply gives Edit Profile back after 30 seconds" {
+    scenario("saveTimeout")
+    set(lastName: "Byron")
+    handle("done")
+    advance(29999)
+    expect(bar.loading && submitted != nil)
+    expectCall("ui.alert", count: 0)
+    advance(1)
+    expect(!bar.loading && bar.enabled && submitted == nil)
+    expect(lastName == "Byron")
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    expectCall("account.updateProfile", count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a missing save reply gives the inline bio editor back after 30 seconds" {
+    scenario("saveTimeout")
+    set(layout: 1, about: "Analyst", aboutEdited: true, visible: true)
+    handle("saveBio")
+    advance(29999)
+    expect(savingBio && aboutEdited)
+    expectCall("ui.alert", count: 0)
+    advance(1)
+    expect(!savingBio && aboutEdited && about == "Analyst")
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    handle("saveBio")
+    expectCall("account.updateProfile", args: [nil, nil, "Analyst"], count: 2)
+    expect(!savingBio && !aboutEdited)
+    advance(15000)
+    expectCall("account.updateProfile", count: 2)
+}

@@ -1,8 +1,7 @@
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import ChatCore
 import ChatHistoryModel
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -18,7 +17,7 @@ final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
     let story: TelegramMediaStory
     let storyItem: Stories.StoredItem
     let peer: PeerReference
-    let author: Peer
+    let author: EngineRawPeer
     let isLoading: Bool
     let info: TelegramTextLayout
     let ring: Ring?
@@ -33,7 +32,7 @@ final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
         return readMaxId < item.id && isIncoming ? .unseen : .seen
     }
 
-    static func isLoading(_ message: Message, story: TelegramMediaStory, context: any AccountContextProtocol) -> Bool {
+    static func isLoading(_ message: EngineRawMessage, story: TelegramMediaStory, context: any AccountContextProtocol) -> Bool {
         message.associatedStories[story.storyId] == nil && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
     }
 
@@ -56,15 +55,15 @@ final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
         }
         guard let author = message.author, let peer = PeerReference(author) else { return nil }
         let isIncoming = message.isIncoming(context.account, renderType == .bubble)
-        let text = ChatCompactServiceTexts.storyMention(message, isIncoming: isIncoming, isLoading: loading)
+        let text = ChatCompactServiceTexts.storyMention(EngineMessage(message), isIncoming: isIncoming, isLoading: loading)
         let info = TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(presentation.fontSize), color: presentation.chatServiceItemTextColor.cgColor), width: textWidth, alignment: .center)
         let ring = ring(for: stored, readMaxId: entry.additionalData.storyReadMaxId, isIncoming: isIncoming, isLoading: loading, now: context.timestamp)
         return ChatCompactStoryMentionItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, story: story, storyItem: stored,
                                            peer: peer, author: author, isLoading: loading, info: info, ring: ring, channelCommentButton: channelCommentButton)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
-                 story: TelegramMediaStory, storyItem: Stories.StoredItem, peer: PeerReference, author: Peer, isLoading: Bool, info: TelegramTextLayout, ring: Ring?,
+    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
+                 story: TelegramMediaStory, storyItem: Stories.StoredItem, peer: PeerReference, author: EngineRawPeer, isLoading: Bool, info: TelegramTextLayout, ring: Ring?,
                  channelCommentButton: Bool?) {
         self.story = story
         self.storyItem = storyItem

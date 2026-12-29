@@ -5,6 +5,7 @@ meta closeButton = true
 meta width = 360
 meta height = 0
 meta button = "AiStylePreview.AddStyle"
+meta returnKey = "primary"
 meta buttonState = "button"
 meta analytics = "chat.ai_editor.style_preview"
 meta host = "FeatureScreensUI.AIStylePage"
@@ -72,7 +73,9 @@ on primary() {
 
 on link(url) {
     if authorName() != "" {
-        try { navigate.peer(await peers.resolve(authorName())) } catch err { }
+        try { navigate.peer(await peers.resolve(authorName())) } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
     }
 }
 

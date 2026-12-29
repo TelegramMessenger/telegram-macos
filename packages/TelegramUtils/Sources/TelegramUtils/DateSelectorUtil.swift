@@ -4,7 +4,7 @@ import LocalizedDateFormatting
 
 public struct DateSelectorUtil {
     public static var dayFormatter: DateFormatter {
-        localizedFormatter(prefix: "selector.day") { $0.dateFormat = "MMM d, yyyy" }
+        localizedFormatter(prefix: "selector.day") { $0.setLocalizedDateFormatFromTemplate("yMMMd") }
     }
 
     #if canImport(Darwin)
@@ -19,11 +19,8 @@ public struct DateSelectorUtil {
     public static var chatDateFormatter: DateFormatter { LocalizedDateFormatting.shortTimeFormatter() }
     public static var chatFullDateFormatter: DateFormatter { FormatterCache.dateFormatter("selector.full") { ($0.dateStyle, $0.timeStyle) = (.medium, .medium) } }
 
-    private static let dayFields: Set<Calendar.Component> = [.year, .month, .day]
-
     public static func formatDay(_ date: Date) -> String {
-        let calendar = Calendar(identifier: .gregorian)
-        guard calendar.dateComponents(dayFields, from: date) == calendar.dateComponents(dayFields, from: Date()) else { return dayFormatter.string(from: date) }
+        guard date.isToday else { return dayFormatter.string(from: date) }
         #if canImport(Darwin)
         return dayFormatterRelative.string(from: date)
         #else
@@ -35,9 +32,9 @@ public struct DateSelectorUtil {
     public static func shortFormatTime(_ date: Date) -> String { chatDateFormatter.string(from: date) }
 
     private static func localizedFormatter(prefix: String, configure: (DateFormatter) -> Void) -> DateFormatter {
-        let code = appCurrentLanguage.languageCode
-        return FormatterCache.dateFormatter("\(prefix).\(code)") {
-            $0.locale = Locale(identifier: code)
+        let locale = displayLocale
+        return FormatterCache.dateFormatter("\(prefix).\(locale.identifier)") {
+            $0.locale = locale
             configure($0)
         }
     }

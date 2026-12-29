@@ -78,6 +78,18 @@ pub fn icns_representation(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
+pub fn icns_pixels(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let coding = match id & 0xff {
+        0 => icns::Coding::PlainRgb,
+        1 => icns::Coding::PackedRgb,
+        2 => icns::Coding::PackedArgb,
+        _ => return false,
+    };
+    let Ok(length) = usize::try_from(id >> 8) else { return false };
+    let Some((payload, mask)) = input.split_at_checked(length) else { return false };
+    icns::pixels(coding, payload, mask, output)
+}
+
 pub fn pdf_image_header(_id: u64, input: &[u8], output: &mut [u8]) -> bool {
     if output.len() != 24 {
         return false;
@@ -216,6 +228,10 @@ mod tests {
         assert!(!is_done(heif_parse(0, &[])));
         let mut short = [0u8; 4];
         assert!(!icns_representation(16, b"icns", &mut short));
+        assert!(!icns_pixels(3, &[], &mut short));
+        assert!(!icns_pixels(5 << 8, &[0; 4], &mut short));
+        assert!(icns_pixels(4 << 8, &[0, 255, 128, 0, 128], &mut short));
+        assert_eq!(short, [128, 64, 0, 128]);
         assert!(!pdf_image_header(0, &[], &mut short));
         assert!(!heif_bitstream(10, b"abc", &mut []));
     }

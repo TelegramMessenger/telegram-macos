@@ -357,7 +357,7 @@ final class LeakTests: XCTestCase {
                 v.scroll(scroll, toOffset: 0, animated: true)
             }
             v.updateNow()
-            return [WeakBox(v.runtime, "LoomRuntime"), WeakBox(v.runtime.root, "root")]
+            return [WeakBox(v.runtime, "LoomRustSession"), WeakBox(v.runtime.root, "root")]
         }
 
         try assertViewFreed("VStack { Text(\"Letters in a window\").color(.red).id(\"t\") }", prelude: nil) { v, _ in

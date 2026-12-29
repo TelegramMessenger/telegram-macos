@@ -58,3 +58,11 @@ test "a changed address counts as unsaved until it is put back" {
     set(city: "Cupertino")
     expect(!hasDraft())
 }
+
+test "the countries follow the alphabet of the language" {
+    scenario("full")
+    set(countries: [["id": "ZW", "title": "Simbabwe"], ["id": "AT", "title": "Österreich"]], country: "AT")
+    expect(contains(element("country").text, "Österreich"))
+    tap("country")
+    expectCall("ui.pickValue", args: ["countryPicked", "Country", "AT", [["id": "AT", "title": "Österreich"], ["id": "ZW", "title": "Simbabwe"]]], count: 1)
+}

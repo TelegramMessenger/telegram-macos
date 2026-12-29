@@ -34,3 +34,16 @@ test "the shown link keeps at most 16384 characters" {
     expect(displayLink("https://t.me/bot?start=x") == "https://t.me/bot?start=x")
     expect(count(displayLink(padStart("", 17000, "a"))) == 16384)
 }
+
+test "a whole commission has no decimal and a fraction has the mark of the region" {
+    set(commission: 150)
+    expect(commissionText() == "15%")
+    set(commission: 25)
+    expect(commissionText() == formatNumber(2.5) + "%")
+}
+
+test "the number of people who opened a link has its thousands separator" {
+    set(link: ["url": "https://t.me/weatherbot?start=_tgr_x", "participants": 1234])
+    expect(startsWith(element("opened").text, formatNumber(1234) + " users opened"))
+    expect(contains(element("participants").text, formatNumber(1234)))
+}

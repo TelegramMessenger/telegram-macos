@@ -5,8 +5,8 @@ import LoomCore
 final class ChatListMiniAppMenuTests: XCTestCase {
     func testCopyKeepsSelectionForTheMountedCaption() throws {
         let document = Document(nodes: [Node(kind: .text)])
-        let button = try XCTUnwrap(LoomRuntime(document: document).root)
-        let replacement = try XCTUnwrap(LoomRuntime(document: document).root)
+        let button = try XCTUnwrap(LoomRustSession(document: document).root)
+        let replacement = try XCTUnwrap(LoomRustSession(document: document).root)
         var copied: [String] = []
         let menu = ChatListMiniAppMenu(copy: { copied.append($0) })
 
@@ -24,7 +24,7 @@ final class ChatListMiniAppMenuTests: XCTestCase {
     }
 
     func testCopySelectsTheFullLocalizedWord() throws {
-        let button = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .text)])).root)
+        let button = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .text)])).root)
         var copied: String?
         let menu = ChatListMiniAppMenu(copy: { copied = $0 })
 

@@ -4,7 +4,6 @@ import ChatHistoryModel
 import Foundation; import InputDataUI; import InputTextView
 import LoomCore
 import LoomTelegram
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMediaResources
@@ -16,14 +15,13 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
     struct Live {
         let title: ChatResizableSpans
         let updated: ChatResizableSpans
-        let timeout: Int32
-        let start: Double
+        let timer: Value
+        var refresh: TimeInterval?
         let color: PlatformColor
     }
 
-    let map: TelegramMediaMap
     let parameters: ChatMediaMapLayoutParameters
-    let live: Live?
+    private(set) var live: Live?
     private let reply: ChatCompactReply?
     override var compactReply: ChatCompactReply? { reply }
     private let neighbors: MessageBubbleImageNeighbors
@@ -40,7 +38,6 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
 
     private init?(_ size: CGSize, entry: ChatHistoryEntry, data: Entry, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, map: TelegramMediaMap) {
-        self.map = map
         let context = interaction.interactionContext
         let message = data.message
         let live = Self.live(map, message: message, context: context, presentation: presentation, isIncoming: message.isIncoming(context.account, data.render == .bubble),
@@ -64,33 +61,42 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
         }
     }
 
-    private static func live(_ map: TelegramMediaMap, message: Message, context: any AccountContextProtocol,
+    private static func live(_ map: TelegramMediaMap, message: EngineRawMessage, context: any AccountContextProtocol,
                              presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool) -> Live? {
         guard let timeout = map.liveBroadcastingTimeout else { return nil }
         let edit = message.attributes.last { $0 is EditedMessageAttribute } as? EditedMessageAttribute
         let facts: Value = ["timeout": .int(Int(timeout)), "timestamp": .int(Int(message.timestamp)), "updated": .int(Int(edit?.date ?? message.timestamp)),
                             "now": .double(Date().timeIntervalSince1970), "offset": .double(context.timeDifference)]
         guard case let .record(plan)? = ChatCompactStickerGeometry.document.value("live", [facts], slot: "plan"),
-              let title = plan["title"]?.asString, let updated = plan["updated"]?.asString, let start = plan["start"]?.asFiniteDouble else { return nil }
+              let title = plan["title"]?.asString, let updated = plan["updated"]?.asString else { return nil }
         let bubble = presentation.chat.bubble(isIncoming, bubbled)
         return Live(title: ChatResizableSpans(ChatTextSpans(title, color: bubble.text, font: .bold(.text)), lines: 1),
                     updated: ChatResizableSpans(ChatTextSpans(updated, color: bubble.grayText, font: .normal(.text)), lines: 1),
-                    timeout: timeout, start: start, color: bubble.text)
+                    timer: plan["timer"] ?? .null, refresh: plan["refresh"]?.asFiniteDouble, color: bubble.text)
     }
 
-    var fullFilled: Bool { isBubbled && map.venue == nil }
+    func refreshLiveLocation(at time: TimeInterval? = nil) {
+        live?.refresh = nil
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, (time ?? 0) - Date().timeIntervalSince1970)) { [weak self] in
+            guard let self, let history = owner as? ChatLoomHistoryModel, history.optionalItem(at: index) === self else { return }
+            live?.refresh = time
+            guard time == nil || history.surface?.surfaceIsRealized(self) == true,
+                  let row = Self.make(history.frame.size, entry: entry, interaction: chatInteraction, presentation: presentation) else { return }
+            _ = row.makeSize(history.rowOwnerWidth, oldWidth: 0)
+            history.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(index, row)], state: .saveVisible(.upper, false)))
+        }
+    }
+
+    var fullFilled: Bool { isBubbled && !parameters.isVenue }
 
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = {
         guard live == nil else { return nil }
-        return ChatCompactReactions.layout(parent, entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: !isBubbled,
+        return ChatCompactReactions.layout(EngineMessage(parent), entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: !isBubbled,
                                            isOutOfBounds: fullFilled, canApply: { [weak self] in self != nil })
     }()
 
     var reactionsFrame: CGRect? { geometry.reactions }
     var elementsInset: CGFloat { fullFilled ? ChatCompactRowGeometry.bubbleInset : 0 }
-    var liveTitleFrame: CGRect? { geometry.title }
-    var liveUpdatedFrame: CGRect? { geometry.updated }
-    var liveTimerFrame: CGRect? { geometry.timer }
 
     var positionFlags: PlatformCorners? {
         guard fullFilled else { return nil }
@@ -159,7 +165,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
     }
 }
 
-func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, message: Message) {
+func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, message: EngineRawMessage) {
     let venue: Value = ["latitude": .double(map.latitude), "longitude": .double(map.longitude),
                         "title": (map.venue?.title).loomValue, "address": (map.venue?.address).loomValue]
     var state = ["venue": venue]

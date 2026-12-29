@@ -61,9 +61,7 @@ struct StoryReactionAction {
 final class StoryInteraction {
     private var resumesAudio: (() -> Void)?
 
-    func quietAudio(_ pause: () -> (() -> Void)?) {
-        if resumesAudio == nil { resumesAudio = pause() }
-    }
+    func quietAudio(_ pause: () -> (() -> Void)?) { if resumesAudio == nil { resumesAudio = pause() } }
 
     func resumeAudio() {
         let resume = resumesAudio
@@ -93,20 +91,10 @@ final class StoryInteraction {
         var input: ChatTextInputState { findInput(entryId) }
         func findInput(_ entryId: EnginePeer.Id?) -> ChatTextInputState { entryId.flatMap { inputs[$0] } ?? ChatTextInputState() }
 
-        var isPaused: Bool = true
-        var mouseDown: Bool = false
-        var longDown: Bool = false
-        var inputInFocus: Bool = false
-        var hasPopover: Bool = false
-        var hasMenu: Bool = false
-        var hasModal: Bool = false
-        var windowIsKey: Bool = false
-        var _inTransition: Bool = false
-        var lock: Bool = false
-        var hasReactions: Bool = false
-        var hasLikePanel: Bool = false
-        var magnified: Bool = false
-        var isMuted: Bool = false
+        var isPaused = true, mouseDown = false, longDown = false, inputInFocus = false
+        var hasPopover = false, hasMenu = false, hasModal = false, windowIsKey = false
+        var _inTransition = false, lock = false, hasReactions = false, hasLikePanel = false
+        var magnified = false, isMuted = false
         var focusedStoryId: EngineStoryId?
         var storyId: Int32? { focusedStoryId?.id }
         var entryId: EnginePeer.Id? = nil
@@ -147,10 +135,7 @@ final class StoryInteraction {
 
     static var menuIsShown: Bool { LoomMenuPresenter.isShown(excluding: ["volume"]) || Platform.current.application.hasWindow(named: "reactions") }
 
-    struct Update: Equatable {
-        let value: State
-        let animated: Bool
-    }
+    struct Update: Equatable { let value: State, animated: Bool }
 
     private(set) var presentation: State
     private let presentationPromise: ValuePromise<Update>
@@ -158,13 +143,13 @@ final class StoryInteraction {
         presentationPromise.get() |> filter { [weak self] update in self?.presentation == update.value }
     }
     private let replyActions: StoryReplyActionGate
-    private static var keptReplies: [AccountRecordId?: [EnginePeer.Id: ChatTextInputState]] = [:]
-    private let account: AccountRecordId?
+    private weak var drafts: AccountDrafts?
+    private typealias Replies = [EnginePeer.Id: ChatTextInputState]
 
-    init(presentation: State = .init(isMuted: FastSettings.storyIsMuted), account: AccountRecordId? = nil) {
-        self.account = account
+    init(presentation: State = .init(isMuted: FastSettings.storyIsMuted), drafts: AccountDrafts? = nil) {
+        self.drafts = drafts
         self.presentation = presentation
-        self.presentation.inputs = Self.keptReplies[account] ?? [:]
+        self.presentation.inputs = drafts?[Replies.self] ?? [:]
         self.replyActions = StoryReplyActionGate(closed: presentation.closed)
         self.presentationPromise = ValuePromise(.init(value: self.presentation, animated: false))
     }
@@ -181,7 +166,7 @@ final class StoryInteraction {
         let cancelled = oldScope != newScope ? updated.inputRecording : nil
         if oldScope != newScope { (updated.inputRecording, updated.lock, updated.messageStarPrice) = (nil, false, nil) }
         presentation = updated
-        if updated.closed, !oldValue.closed { Self.keptReplies[account] = updated.inputs.filter { !$0.value.inputText.isEmpty } }
+        if updated.closed, !oldValue.closed { drafts?[Replies.self] = updated.inputs.filter { !$0.value.inputText.isEmpty } }
         replyActions.update(from: oldScope, to: newScope)
         cancelled?.analyticsRecordingJourney?.cancel()
         cancelled?.cancel()
@@ -278,7 +263,7 @@ final class StoryArguments {
         session.analyticsRecordingJourney = journey
         if let video = session as? ChatRecordingVideoState {
             let send = recordingSender(analyticsContext)
-            recordingPreview = VideoRecorderModal.present(context, video, { send($0, nil) }, send, { [weak interaction] in interaction?.resetRecording() })
+            recordingPreview = VideoRecorderModal.present(context, video, { media, request in _ = media.start(next: { send($0, request) }) }, { [weak interaction] in interaction?.resetRecording() })
             guard recordingPreview != nil else { return nil }
         } else {
             recordingPreview = nil
@@ -332,9 +317,7 @@ private func storyReactions(context: any AccountContextProtocol, peerId: EngineP
 private func storyReactionsValues(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<(PlatformWindow, LoomView)?, NoError> {
     let builtin = context.reactions.stateValue
     let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
-        let items = view.orderedItemListsViews
-            .last(where: { $0.collectionId == Namespaces.OrderedItemList.CloudTopReactions })?
-            .items.compactMap { $0.contents.get(RecentReactionItem.self) } ?? []
+        let items = Reactions.recentItems(view.lists.last { $0.0 == Namespaces.OrderedItemList.CloudTopReactions })
         return items.filter { value in
             if context.isPremium { return true }
             if case .custom = value.content { return false }
@@ -582,7 +565,7 @@ public enum StoryViewerLoomLibrary {
             self.stories = stories
             self.initialId = initialId
             self.analyticsOrigin = origin
-            self.interactions = StoryInteraction(account: context.account.id)
+            self.interactions = StoryInteraction(drafts: context.sessionDrafts)
             self.chatSession = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
             self.chatSession.inheritedAnalyticsContext = origin
             self.inputContext = InputContextHelper(chatInteraction: chatSession)
@@ -1444,7 +1427,7 @@ public enum StoryViewerLoomLibrary {
                     let range = NSRange(string: input.inputText, range: stringRange)
                     if !input.isAnimatedEmoji(at: range) {
                         let query = String(input.inputText[stringRange])
-                        let signal = InputSwapSuggestionsPanelItems(query, peerId: chatSession.peerId, context: context)
+                        let signal = InputSwapSuggestionsPanelItems(query, peerId: chatSession.peerId, context: context, installedEmoji: context.engine.loomReadInstalledEmoji(exactly:))
                         |> deliverOnMainQueue
                         inputSwapDisposable.set(signal.start(next: { [weak self] files in
                             if let self {

@@ -57,20 +57,9 @@ public final class IsolatedChannel {
         let done = DispatchSemaphore(value: 0), answerLock = NSLock()
         var answer: Data?, hasTimedOut = false
         let call = start(kind, body) { data in
-            answerLock.withLock {
-                guard !hasTimedOut else { return }
-                answer = data
-                done.signal()
-            }
+            answerLock.withLock { guard !hasTimedOut else { return }; answer = data; done.signal() }
         }
-        let didTimeOut: Bool
-        if let timeout {
-            didTimeOut = done.wait(timeout: .now() + timeout) == .timedOut
-        } else {
-            done.wait()
-            didTimeOut = false
-        }
-        if didTimeOut {
+        if done.wait(timeout: timeout.map { .now() + $0 } ?? .distantFuture) == .timedOut {
             answerLock.withLock { hasTimedOut = true }
             if let call { lock.withLock { calls.removeValue(forKey: call) } }
         }
@@ -100,34 +89,23 @@ public final class IsolatedChannel {
     func begin(_ make: @escaping () -> Handlers?) {
         queue.async { [self] in
             guard let made = make() else { return close() }
-            let isLate = lock.withLock { () -> Bool in
-                if !hasReportedEnd { handlers = made }
-                return hasReportedEnd
-            }
-            if isLate { made.onEnd() }
+            if lock.withLock({ if !hasReportedEnd { handlers = made }; return hasReportedEnd }) { made.onEnd() }
         }
     }
 
     @discardableResult
     func end() -> Bool {
         let (isFirst, waiting) = lock.withLock { () -> (Bool, [(Data?) -> Void]) in
-            defer {
-                hasEnded = true
-                calls = [:]
-            }
+            defer { hasEnded = true; calls = [:] }
             return (!hasEnded, Array(calls.values))
         }
         guard isFirst else { return false }
         waiting.forEach { $0(nil) }
         queue.async { [self] in
-            let ended = lock.withLock { () -> Handlers? in
-                defer {
-                    handlers = nil
-                    hasReportedEnd = true
-                }
+            lock.withLock {
+                defer { handlers = nil; hasReportedEnd = true }
                 return handlers
-            }
-            ended?.onEnd()
+            }?.onEnd()
         }
         return true
     }
@@ -138,12 +116,11 @@ public final class IsolatedChannel {
             return true
         }
         let cost = envelope.body.count
-        let isAdmitted = lock.withLock { () -> Bool in
+        guard lock.withLock({ () -> Bool in
             guard backlog.messages < Self.maximumBacklogMessages, cost <= Self.maximumBacklogBytes - backlog.bytes else { return false }
             backlog = (backlog.messages + 1, backlog.bytes + cost)
             return true
-        }
-        guard isAdmitted else { return false }
+        }) else { return false }
         let reply = envelope.event == .call ? { [weak self] (body: Data) in
             guard let self, self.isOpen else { return }
             self.table.post(.reply, self, kind: envelope.kind, call: envelope.call, body: body)
@@ -227,11 +204,7 @@ final class IsolatedChannelTable {
 
     func add(_ id: UInt64) -> IsolatedChannel {
         let channel = IsolatedChannel(id: id, table: self)
-        let isLate = lock.withLock { () -> Bool in
-            if !hasEnded { channels[id] = channel }
-            return hasEnded
-        }
-        if isLate { channel.end() }
+        if lock.withLock({ if !hasEnded { channels[id] = channel }; return hasEnded }) { channel.end() }
         return channel
     }
 
@@ -241,19 +214,17 @@ final class IsolatedChannelTable {
     }
 
     func end() {
-        let ended = lock.withLock { () -> [IsolatedChannel] in
-            defer { channels = [:] }
-            hasEnded = true
+        lock.withLock {
+            defer { channels = [:]; hasEnded = true }
             return channels.values.sorted { $0.id < $1.id }
-        }
-        ended.forEach { $0.end() }
+        }.forEach { $0.end() }
     }
 
     @discardableResult
     func post(_ event: IsolatedChannelEnvelope.Event, _ channel: IsolatedChannel, kind: UInt16 = 0, call: UInt32 = 0, body: Data = Data(),
               attachments: IsolatedAttachments = IsolatedAttachments()) -> Bool {
         guard body.count <= maximumMessageBytes else {
-            channel.close()
+            if event == .open { channel.end(); remove(channel) } else { channel.close() }
             return false
         }
         let envelope = IsolatedChannelEnvelope(epoch: epoch, channel: channel.id, event: event, kind: kind, call: call, body: body)
@@ -300,28 +271,31 @@ public final class IsolatedChannels {
     public var openCount: Int { routeLock.withLock { route.table }?.count ?? 0 }
 
     public func open(_ kind: UInt16, _ body: Data = Data(), onMessage: @escaping (IsolatedChannel.Message) -> Void, onEnd: @escaping () -> Void) -> IsolatedChannel {
-        lock.lock()
-        defer { lock.unlock() }
-        let table = active?.table ?? begin()
-        lastID += 1
-        let channel = table.add(lastID)
-        channel.begin { IsolatedChannel.Handlers(onMessage: onMessage, onEnd: onEnd) }
-        table.post(.open, channel, kind: kind, body: body)
-        return channel
+        let make = { IsolatedChannel.Handlers(onMessage: onMessage, onEnd: onEnd) }
+        guard body.count <= limits.maximumChannelMessageBytes else {
+            let channel = IsolatedChannel(id: 0, table: IsolatedChannelTable(epoch: 0, maximumMessageBytes: 0, send: { _ in }))
+            channel.end(); channel.begin(make)
+            return channel
+        }
+        return lock.withLock {
+            let table = active?.table ?? begin()
+            lastID += 1
+            let channel = table.add(lastID)
+            channel.begin(make)
+            table.post(.open, channel, kind: kind, body: body)
+            return channel
+        }
     }
 
     public func giveUpHelper(of channel: IsolatedChannel) {
-        lock.lock()
-        let lease = active?.table[channel.id] === channel ? active?.lease : nil
-        lock.unlock()
-        lease?.giveUpHelper()
+        lock.withLock { active?.table[channel.id] === channel ? active?.lease : nil }?.giveUpHelper()
     }
 
     public func holdPriority(_ held: Bool, for channel: IsolatedChannel) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let active, active.table[channel.id] === channel else { return }
-        setHolder(channel.id, held)
+        lock.withLock {
+            guard let active, active.table[channel.id] === channel else { return }
+            setHolder(channel.id, held)
+        }
     }
 
     private func setHolder(_ id: UInt64, _ held: Bool) {
@@ -332,10 +306,7 @@ public final class IsolatedChannels {
 
     private func begin() -> IsolatedChannelTable {
         let service = self.service()
-        let epoch = routeLock.withLock { () -> UInt64 in
-            route.lastEpoch += 1
-            return route.lastEpoch
-        }
+        let epoch = routeLock.withLock { route.lastEpoch += 1; return route.lastEpoch }
         service.receive { [weak self] message in self?.receive(message) ?? true }
         let lease = service.lease { [weak self] in self?.lose(epoch) }
         let table = IsolatedChannelTable(epoch: epoch, maximumMessageBytes: limits.maximumChannelMessageBytes, send: { [weak lease] in lease?.post($0) })
@@ -345,21 +316,20 @@ public final class IsolatedChannels {
     }
 
     private func prune(_ table: IsolatedChannelTable) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard active?.table === table else { return }
-        for id in holders where table[id] == nil { setHolder(id, false) }
-        if table.isEmpty { active = nil }
+        lock.withLock {
+            guard active?.table === table else { return }
+            for id in holders where table[id] == nil { setHolder(id, false) }
+            if table.isEmpty { active = nil }
+        }
     }
 
     private func lose(_ epoch: UInt64) {
-        lock.lock()
-        let lost = active?.table.epoch == epoch ? active?.table : nil
-        if lost != nil {
+        let lost = lock.withLock { () -> IsolatedChannelTable? in
+            guard active?.table.epoch == epoch else { return nil }
             holders = []
-            active = nil
+            defer { active = nil }
+            return active?.table
         }
-        lock.unlock()
         lost?.end()
     }
 
@@ -404,11 +374,7 @@ public final class IsolatedChannelHost {
         guard envelope.channel > lastID else { return false }
         lastID = envelope.channel
         let channel = current.add(envelope.channel)
-        if current.count > maximumChannels {
-            channel.close()
-        } else {
-            channel.begin { [accept] in accept(channel, envelope.kind, envelope.body) }
-        }
+        if current.count > maximumChannels { channel.close() } else { channel.begin { [accept] in accept(channel, envelope.kind, envelope.body) } }
         return true
     }
 

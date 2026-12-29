@@ -1,7 +1,6 @@
-import Postbox
 import TelegramCore
 
-public func sharedMediaPredicate(for tags: MessageTags) -> (Media) -> Bool {
+public func sharedMediaPredicate(for tags: EngineMessage.Tags) -> (EngineRawMedia) -> Bool {
     if tags.contains(.photoOrVideo) {
         return { media in
             if media is TelegramMediaImage { return true }
@@ -27,16 +26,16 @@ public func sharedMediaPredicate(for tags: MessageTags) -> (Media) -> Bool {
 
 private let richSharedMediaNamespaceBase: Int32 = 0x0010_0000
 
-public func isExpandedSharedMediaMessageId(_ id: MessageId) -> Bool {
+public func isExpandedSharedMediaMessageId(_ id: EngineMessage.Id) -> Bool {
     return id.namespace >= richSharedMediaNamespaceBase
 }
 
-public func isRichSharedMediaItem(_ message: Message) -> Bool {
+public func isRichSharedMediaItem(_ message: EngineRawMessage) -> Bool {
     return message.richText != nil || isExpandedSharedMediaMessageId(message.id)
 }
 
-public func expandSharedMediaMessages(_ messages: [Message], where predicate: (Media) -> Bool, reverseMedia: Bool = false) -> [Message] {
-    var result: [Message] = []
+public func expandSharedMediaMessages(_ messages: [EngineRawMessage], where predicate: (EngineRawMedia) -> Bool, reverseMedia: Bool = false) -> [EngineRawMessage] {
+    var result: [EngineRawMessage] = []
     for message in messages {
         guard message.media.isEmpty, message.richText != nil else {
             result.append(message)
@@ -49,7 +48,7 @@ public func expandSharedMediaMessages(_ messages: [Message], where predicate: (M
         for (index, media) in medias.enumerated() {
             var synthetic = message.withUpdatedMedia([media])
             if index > 0 {
-                let id = MessageId(peerId: message.id.peerId, namespace: richSharedMediaNamespaceBase &+ Int32(index), id: message.id.id)
+                let id = EngineMessage.Id(peerId: message.id.peerId, namespace: richSharedMediaNamespaceBase &+ Int32(index), id: message.id.id)
                 let stableId: UInt32 = 0x8000_0000 | (UInt32(truncatingIfNeeded: index) << 24) | (message.stableId & 0x00FF_FFFF)
                 synthetic = synthetic.withUpdatedId(id).withUpdatedStableId(stableId)
             }
@@ -59,15 +58,15 @@ public func expandSharedMediaMessages(_ messages: [Message], where predicate: (M
     return result
 }
 
-public extension Message {
-    func sharedMediaMatching(_ predicate: (Media) -> Bool) -> [Media] {
+public extension EngineRawMessage {
+    func sharedMediaMatching(_ predicate: (EngineRawMedia) -> Bool) -> [EngineRawMedia] {
         return self.effectiveMedia.filter(predicate)
     }
 
-    func withUpdatedStableId(_ stableId:UInt32) -> Message {
-        return Message(stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
+    func withUpdatedStableId(_ stableId:UInt32) -> EngineRawMessage {
+        return EngineRawMessage(stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
     }
-    func withUpdatedId(_ messageId:MessageId) -> Message {
-        return Message(stableId: stableId, stableVersion: stableVersion, id: messageId, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
+    func withUpdatedId(_ messageId:EngineMessage.Id) -> EngineRawMessage {
+        return EngineRawMessage(stableId: stableId, stableVersion: stableVersion, id: messageId, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
     }
 }

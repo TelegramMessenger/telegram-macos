@@ -185,7 +185,7 @@ test "a bid with a fraction says so and waits until it is a whole number" {
     type("customAmount", "125")
     type("customAmount", ",")
     type("customAmount", "5")
-    expect(state("customText") == "125,5" && state("error") == "Enter a whole number from 1 to 4000.")
+    expect(state("customText") == "125,5" && state("error") == "Enter a whole number from 1 to 4,000.")
     handle("submit", args: ["customAmount"])
     expectCall("ui.shake", args: ["customAmount"], count: 1)
     expectCall("gifts.submitBid", count: 0)

@@ -15,11 +15,6 @@ public struct AccountContextInitialData {
         self.isPremium = isPremium
         self.appConfiguration = appConfiguration
     }
-
-    public static func read(_ transaction: Transaction, peerId: PeerId) -> AccountContextInitialData {
-        let isPremium = (transaction.getPeer(peerId) as? TelegramUser)?.flags.contains(.isPremium) ?? false
-        return AccountContextInitialData(isPremium: isPremium, appConfiguration: LaunchAppConfiguration(entry: transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)))
-    }
 }
 
 private final class AccountMainQueueContexts {
@@ -232,13 +227,13 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia)).start(next: { [autoplayMediaValue] entry in
             _ = autoplayMediaValue.swap(entry?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)
         }))
-        subscriptions.add(InAppSettings.stickerSettings(postbox: postbox).start(next: { [stickerSettingsValue] in _ = stickerSettingsValue.swap($0) }))
+        subscriptions.add(InAppSettings.stickerSettings(engine: engine).start(next: { [stickerSettingsValue] in _ = stickerSettingsValue.swap($0) }))
 
         var previousCount: Int?
-        subscriptions.add(engine.peers.updatedChatListFilters().start(next: { filters in
+        subscriptions.add(engine.peers.updatedChatListFilters().start(next: { [engine] filters in
             defer { previousCount = filters.count }
             guard let previousCount, filters.count > previousCount, filters.count > 3 else { return }
-            _ = updateChatListFolderSettings(postbox, { $0.interacted ? $0 : $0.with(\.sidebar, true) }).start()
+            _ = updateChatListFolderSettings(engine, { $0.interacted ? $0 : $0.with(\.sidebar, true) }).start()
         }))
     }
 

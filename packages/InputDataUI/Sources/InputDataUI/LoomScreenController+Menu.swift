@@ -93,13 +93,9 @@ public struct LoomMenuOptions {
         init(_ owner: AnyObject, _ appear: @escaping () -> ((CGPoint) -> Void)?) { (self.owner, self.appear) = (owner, appear) }
     }
 
-    public static func setCursorAppearance(_ owner: AnyObject, for view: LoomView, appear: @escaping () -> ((CGPoint) -> Void)?) {
-        Hosts.current.attach(Accessory(owner, appear), to: view)
-    }
+    public static func setCursorAppearance(_ owner: AnyObject, for view: LoomView, appear: @escaping () -> ((CGPoint) -> Void)?) { Hosts.current.attach(Accessory(owner, appear), to: view) }
 
-    public static func cursorAppearance(for view: PlatformHost) -> AnyObject? {
-        ((view as? LoomView).flatMap(Hosts.current.accessory) as? Accessory)?.owner
-    }
+    public static func cursorAppearance(for view: PlatformHost) -> AnyObject? { ((view as? LoomView).flatMap(Hosts.current.accessory) as? Accessory)?.owner }
 
     public static func topPanel(_ window: PlatformWindow) -> LoomMenuPresenter.TopPanel? {
         guard let host = window.contentHost?.subhosts.first, let view = host as? LoomHost else { return nil }
@@ -203,9 +199,8 @@ public enum LoomMenuDocument {
     }
     static func styled(_ context: LoomUIContext) -> LoomUIContext { LoomSkinHost.menuResolver == nil ? context : LoomSkinHost.style?("ui.menu", context, .bundled) ?? context }
 
-    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, style: LoomMenuPresenter.Style, followsTheme: Bool, glass: Bool = false, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
+    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, style: LoomMenuPresenter.Style, followsTheme: Bool, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
         var context = styled(base), skin = skinState(dark: style.dark), panel = style
-        if glass { (panel.backdrop, panel.fill) = (.glass, PlatformColor.clear.cgColor) }
         let levels = NSHashTable<LoomView>.weakObjects()
         if followsTheme {
             context.theme.colors["menuBackground"] = style.fill
@@ -287,8 +282,7 @@ public enum LoomMenuDocument {
 
     public static func style(_ presentation: ColorPalette = theme.colors) -> LoomMenuPresenter.Style {
         let glass = Platform.current.glass.enabled, blur = Platform.current.glass.blurEnabled, dark = presentation.isDark
-        let fill = presentation.backdropColor(nativeGlass: glass, blur: blur)
-        let skin = LoomSkinHost.menu
+        let fill = presentation.backdropColor(nativeGlass: glass, blur: blur), skin = LoomSkinHost.menu
         let background = (dark ? skin?.night : skin?.day)?["background"].flatMap(LoomSkinMenuStyle.color)
 #if os(macOS)
         let submenus = LoomSkinHost.token("menuKeyboardSubmenus", screen: "ui.menu") == 1
@@ -335,9 +329,8 @@ struct LoomMenuButton {
                   let rect = view.pageRect(id: id), rect.contains(bounds) else { return false }
             return min(rect.width, rect.height) <= max(bounds.width, bounds.height) * 2
         }
-        let id = glass ?? hit.style.id
+        let id = glass ?? hit.style.id, named = id.isEmpty ? [] : view.attachmentLayers(id: id)
         frame = glass.flatMap { view.pageRect(id: $0) } ?? bounds
-        let named = id.isEmpty ? [] : view.attachmentLayers(id: id)
         layers = named.isEmpty ? view.pressTarget(at: point, includingTaps: true)?.layer.map { [$0] } ?? [] : named
     }
 }
@@ -394,8 +387,8 @@ public extension LoomView {
         let own = LoomScreenController.owner(of: self).map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
         let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
         let glass = Platform.current.glass.enabled && buttonFrame != nil
-        let follows = !glass && options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows, glass: glass) { [images] document, context, state in
+        let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images] document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, layers: options?.layers, trust: .app)
         }
         var trigger = presentation.event
@@ -467,17 +460,15 @@ private weak var returningMenu: PlatformAuxiliaryWindow?
 extension LoomMenuPresenter {
     func presentSurface(in source: LoomView, anchor: String?, buttonSource: LoomMenuButton?, view: LoomView, entries: [LoomMenuEntry]) {
         guard let anchorRect, let menuFrame, let slot = (windows.first as? PlatformWindow)?.contentHost?.subhosts.first, let panel = slot as? LoomKeyframeTarget else { return }
-        (slot.subhosts.first as? LoomPlatformView)?.layer?.sublayers?.first { $0 is LoomMenuShadowLayer }?.isHidden = true
-        let frame = menuFrame.insetBy(dx: LoomMenuSurface.inset, dy: LoomMenuSurface.inset)
+        let shadow = (slot.subhosts.first as? LoomPlatformView)?.layer?.sublayers?.first { $0 is LoomMenuShadowLayer }
+        let frame = menuFrame.insetBy(dx: LoomMenuSurface.inset, dy: LoomMenuSurface.inset), target = CGRect(origin: .zero, size: frame.size)
         let button = CGRect(x: anchorRect.minX - frame.minX, y: frame.maxY - anchorRect.maxY, width: anchorRect.width, height: anchorRect.height)
-        let target = CGRect(origin: .zero, size: frame.size), rows = entries.indices.filter { !entries[$0].separator }
-        guard let first = rows.first, let item = view.element(id: "menu.\(first)") else { return }
-        let row = view.rect(of: item)
-        guard row.height > 0, target.width > 0, target.height > 0 else { return }
+        let rows = entries.indices.filter { !entries[$0].separator }
+        guard let first = rows.first, let row = view.element(id: "menu.\(first)").map({ view.rect(of: $0) }),
+              row.height > 0, target.width > 0, target.height > 0 else { return }
         var settings = LoomSurfaceMenuSettings()
         (settings.rowHeight, settings.rowInset) = (row.height, CGSize(width: row.minX, height: row.minY))
-        var menu = LoomSurfaceMenu(source: button, destination: target, destinationRadius: style.cornerRadius, rowCount: rows.count,
-                                   reducesMotion: Platform.current.accessibility.reduceMotion, settings: settings)
+        var menu = LoomSurfaceMenu(source: button, destination: target, destinationRadius: style.cornerRadius, rowCount: rows.count, reducesMotion: Platform.current.accessibility.reduceMotion, settings: settings)
         func play(_ root: LoomView, completion: (() -> Void)? = nil) {
             var sample = menu, frames = [menu.frame]
             repeat { sample.advance(by: 1.0 / 120); frames.append(sample.frame) } while !sample.isAtRest && frames.count < LoomKeyframes.maxFrames
@@ -505,12 +496,23 @@ extension LoomMenuPresenter {
             let ink = LoomKeyframes(values: ["opacity": frames.map { $0.menuContentOpacity }, "scale": frames.map { $0.morph.lensScale },
                                               "blur": frames.map { $0.morph.lensBlur }], duration: duration)
             let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, maximumBlur: menu.morph.settings.lensBlurRadius, holdsLastFrame: !menu.isPresented, completesWhenCut: true)
+            shadow?.isHidden = true
             panel.applyKeyframes(motion, options, completion: completion)
             view.applyKeyframes(ink, options, completion: nil)
         }
         returningMenu?.hide()
         menu.open()
-        play(source)
+        #if os(macOS) && !LOOM_PORTABLE
+        let filters = view.layer?.filters
+        #endif
+        play(source) { [weak self] in
+            guard self?.isClosed == false else { return }
+            panel.removeKeyframes()
+            shadow?.isHidden = false
+            #if os(macOS) && !LOOM_PORTABLE
+            view.layer?.filters = filters
+            #endif
+        }
         let start = ProcessInfo.processInfo.systemUptime, closed = onClose
         onClose = { [weak source, weak self] in
             self?.onClose = nil

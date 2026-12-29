@@ -1,9 +1,8 @@
 import TelegramCore
 
-import Postbox
 
 
-public func isEqualMessages(_ lhsMessage: Message, _ rhsMessage: Message) -> Bool {
+public func isEqualMessages(_ lhsMessage: EngineRawMessage, _ rhsMessage: EngineRawMessage) -> Bool {
 
     // Same instance → identical by definition. Hits often when the same
     // Message reference reappears in two diffs.
@@ -36,7 +35,7 @@ public func isEqualMessages(_ lhsMessage: Message, _ rhsMessage: Message) -> Boo
     return equalEntries(lhsMessage.peers, rhsMessage.peers) { $0.displayTitle == $1.displayTitle }
 }
 
-private func equalEntries<Key: Hashable, Item>(_ lhs: SimpleDictionary<Key, Item>, _ rhs: SimpleDictionary<Key, Item>, by equal: (Item, Item) -> Bool) -> Bool {
+private func equalEntries<Key: Hashable, Item>(_ lhs: EngineSimpleDictionary<Key, Item>, _ rhs: EngineSimpleDictionary<Key, Item>, by equal: (Item, Item) -> Bool) -> Bool {
     guard lhs.count == rhs.count else { return false }
     if lhs.count == 0 { return true }
     var index: [Key: Item] = [:]

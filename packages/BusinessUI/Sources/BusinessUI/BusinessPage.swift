@@ -140,7 +140,7 @@ extension BusinessPage {
             let file = screen?.stickerFiles.file(sticker)
             guard sticker.isEmpty || file != nil else { return call.fail("failed") }
             let intro = title.isEmpty && text.isEmpty && file == nil ? nil : TelegramBusinessIntro(title: title, text: text, stickerFile: file)
-            save(.known(intro), Self.merged, over: data.get(Item.BusinessIntro(id: me)), call) { if case let .known(intro) = $0 { account.updateBusinessIntro(intro: intro) } else { .complete() } }
+            save(.known(intro), Self.merged, over: data.get(Item.BusinessIntro(id: me)), call, exact: intro == nil) { if case let .known(intro) = $0 { account.updateBusinessIntro(intro: intro) } else { .complete() } }
         case let .setChatbot(config):
             save(config, Self.connectedBot, Self.merged, over: data.get(Item.BusinessConnectedBot(id: me)), call) { account.setAccountConnectedBot(bot: $0) }
         case let .setBusinessMessage("away", draft):
@@ -154,9 +154,9 @@ extension BusinessPage {
         }
     }
 
-    private var refresh: Signal<Never, NoError> { context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) |> ignoreValues }
-    private func save<Setting: Equatable>(_ mine: Setting, _ merge: @escaping (Versions<Setting>) -> Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
-        Self.save({ [seen = opened as? Setting] now in seen.map { merge(Versions(mine: mine, seen: $0, now: now)) } ?? mine }, over: refresh |> map { _ -> Setting in } |> then(saved), refresh: refresh, call, by: send)
+    private var refresh: Signal<Bool, NoError> { context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) }
+    private func save<Setting: Equatable>(_ mine: Setting, _ merge: @escaping (Versions<Setting>) -> Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, exact: Bool = false, by send: @escaping (Setting) -> Signal<Never, NoError>) {
+        Self.save({ [seen = opened as? Setting] now in seen.map { merge(Versions(mine: mine, seen: $0, now: now)) } ?? mine }, over: saved, refresh: refresh, call, exact: exact, by: send)
     }
     private func save<Setting: Equatable>(_ draft: Value, _ read: (LoomRecord) -> Setting?, _ merge: @escaping (Versions<Setting>) -> Setting?, over saved: Signal<Setting?, NoError>, _ call: LoomCall, by send: @escaping (Setting?) -> Signal<Never, NoError>) {
         let mine = Self.record(draft).flatMap(read), seen = opened as? Setting
@@ -164,15 +164,16 @@ extension BusinessPage {
         Self.save({ now in
             guard let mine, let seen else { return .some(mine) }
             return now.flatMap { merge(Versions(mine: mine, seen: seen, now: $0)) }.map(Optional.some)
-        }, over: refresh |> map { _ -> Setting? in } |> then(saved), refresh: refresh, call, by: send)
+        }, over: saved, refresh: refresh, call, by: send)
     }
 
-    static func save<Setting: Equatable>(_ value: @escaping (Setting) -> Setting?, over saved: Signal<Setting, NoError>, refresh: Signal<Never, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
+    static func save<Setting: Equatable>(_ value: @escaping (Setting) -> Setting?, over saved: Signal<Setting, NoError>, refresh: Signal<Bool, NoError>, _ call: LoomCall, exact: Bool = false, by send: @escaping (Setting) -> Signal<Never, NoError>) {
         call.waiveTimeout()
-        call.onCancel((saved |> take(1) |> deliverOnMainQueue).start(next: { old in
-            guard let value = value(old) else { return call.fail("changed") }
-            let answer = send(value) |> then(refresh) |> map { _ -> Setting in } |> then(saved |> take(1)) |> deliverOnMainQueue
-            let request = answer.start(next: { $0 == value || $0 != old ? call.reply() : call.fail("refused") })
+        let read = refresh |> filter { $0 } |> mapToSignal { _ in saved } |> map(Optional.some) |> then(.single(nil)) |> take(1) |> deliverOnMainQueue
+        call.onCancel(read.start(next: { old in
+            guard let old, let value = value(old) else { return call.fail("changed") }
+            let answer = send(value) |> map { _ -> Setting? in } |> then(read)
+            let request = answer.start(next: { $0 == value || (!exact && $0 != nil && $0 != old) ? call.reply() : call.fail("refused") })
             call.onCancel { request.dispose(); _ = refresh.startStandalone() }
         }).dispose)
     }
@@ -213,9 +214,7 @@ extension BusinessPage {
         times.sorted { $0.lowerBound < $1.lowerBound }.reduce(into: []) { result, next in
             if let last = result.last, last.upperBound >= next.lowerBound {
                 result[result.count - 1] = last.lowerBound ..< max(last.upperBound, next.upperBound)
-            } else {
-                result.append(next)
-            }
+            } else { result.append(next) }
         }
     }
     private static func days(_ hours: TelegramBusinessHours) -> [[Range<Int>]] {
@@ -244,9 +243,8 @@ extension BusinessPage {
         return .init(address: fields.kept(\.address), coordinates: fields.kept(\.coordinates))
     }
     static func merged(_ all: Versions<CachedTelegramBusinessIntro>) -> CachedTelegramBusinessIntro {
-        func intro(_ cached: CachedTelegramBusinessIntro) -> TelegramBusinessIntro {
-            if case let .known(intro?) = cached { intro } else { .init(title: "", text: "", stickerFile: nil) }
-        }
+        if all.mine == .known(nil) { return all.mine }
+        func intro(_ cached: CachedTelegramBusinessIntro) -> TelegramBusinessIntro { if case let .known(intro?) = cached { intro } else { .init(title: "", text: "", stickerFile: nil) } }
         let fields = Versions<TelegramBusinessIntro>(mine: intro(all.mine), seen: intro(all.seen), now: intro(all.now))
         let title = fields.kept(\.title), text = fields.kept(\.text)
         let sticker = fields.mine.stickerFile?.fileId == fields.seen.stickerFile?.fileId ? fields.now.stickerFile : fields.mine.stickerFile

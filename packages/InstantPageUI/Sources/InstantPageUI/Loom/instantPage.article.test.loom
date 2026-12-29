@@ -512,3 +512,10 @@ test "an article that closes tells which details are open" {
     expect(state("visible") == false)
     expectCall("ui.publish", args: [["leave", ["0": true, "1": true]]], count: 1)
 }
+
+test "the numbers of a list are measured in the font they are drawn with" {
+    set(doc: ["fonts": ["paragraph": ["size": 17, "weight": "regular", "serif": true]]])
+    expect(markerFont() == ["size": 17, "weight": "regular", "design": "serif"])
+    set(doc: ["fonts": ["paragraph": ["size": 15, "weight": "regular", "serif": false]]])
+    expect(markerFont() == ["size": 15, "weight": "regular", "design": "default"])
+}

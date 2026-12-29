@@ -1,6 +1,5 @@
 import Colors; import Foundation
 import ColorPalette
-import Postbox
 import TelegramCore
 import TelegramTheme
 import ThemeSettings

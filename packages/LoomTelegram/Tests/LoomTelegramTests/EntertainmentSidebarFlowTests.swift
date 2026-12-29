@@ -51,9 +51,9 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
             return libraries
         }
 
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
 
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+        func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) {
             calls.append(Call(name, args))
             switch name {
             case "prepare":
@@ -69,11 +69,11 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
             }
         }
 
-        func runtime() throws -> LoomRuntime {
+        func runtime() throws -> LoomRustSession {
             let file = featureLoomFile("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.sidebar.loom")
             let libraries = libraries()
             let compiled = try compileFeatureLoom(file, libraries: libraries)
-            let runtime = LoomRuntime(document: try Document(data: compiled.encoded()), libraries: libraries, trust: .app)
+            let runtime = LoomRustSession(document: try Document(data: compiled.encoded()), libraries: libraries, trust: .app)
             runtime.delegate = self
             runtime.activateSources()
             _ = runtime.flush()
@@ -117,14 +117,14 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
 
     func testReleasingTheSidebarCancelsThePermissionWatch() throws {
         let flow = Flow()
-        var runtime: LoomRuntime? = try flow.runtime()
+        var runtime: LoomRustSession? = try flow.runtime()
         XCTAssertEqual(runtime?.activeSubscriptions, 1)
         runtime = nil
         XCTAssertEqual(flow.sourceCancellations, 1)
         XCTAssertNil(flow.publishPermission)
     }
 
-    private func mountedPicker(in runtime: LoomRuntime) -> Element? {
+    private func mountedPicker(in runtime: LoomRustSession) -> Element? {
         var picker: Element?
         runtime.root.forEachDescendant { if $0.style.id == "picker" { picker = $0 } }
         return picker

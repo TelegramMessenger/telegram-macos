@@ -355,6 +355,14 @@ scenario "recording-organizer" {
     ]])
 }
 
+scenario "remove-from-call" {
+    state(data: ["callMembers": [["peerId": "101", "title": "Ada", "hasState": true]]])
+    library("ui.ask", ["sequence": [
+        ["delayMs": 100, "value": ["button": "cancel", "ok": false, "checked": false]],
+        ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]],
+    ]])
+}
+
 scenario "conference" {
     state(data: ["isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"]])
 }

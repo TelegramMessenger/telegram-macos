@@ -89,9 +89,10 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             LoomAppUI.toast(text, for: context.window)
         }
         interface.didChange = { [weak self] in
-            self?.host.refreshHooks()
-            self?.refreshMessages()
-            self?.host.refreshSurfaces()
+            guard let self else { return }
+            TelegramLoomPlugins.refreshHooks()
+            self.refreshMessages()
+            self.host.refreshSurfaces()
         }
         connect(self)
         runtime.setAvailable(false)

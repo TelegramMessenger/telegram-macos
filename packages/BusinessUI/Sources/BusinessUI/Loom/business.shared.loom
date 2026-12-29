@@ -3,6 +3,7 @@ import time
 
 let businessCategoryNames = ["existingChats", "newChats", "contacts", "nonContacts"]
 let businessRecipientHeight = 44
+let businessSaveTimeout = 30000
 
 func timeTimestamp(m, offset) = 1705276800 + (((m % 1440) + 1440) % 1440) * 60 - offset
 func formatTime(m) {

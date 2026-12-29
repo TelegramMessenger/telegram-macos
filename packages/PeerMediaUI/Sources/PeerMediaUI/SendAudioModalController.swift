@@ -8,7 +8,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,7 +22,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
     private let chatInteraction: ChatInteraction
     private let browseMore = ValuePipe<String?>(), searchMore = ValuePipe<String?>()
     private var localIds: [EngineMedia.Id: Int32] = [:]
-    private var sections: [Section: [String: Message]] = [:]
+    private var sections: [Section: [String: EngineRawMessage]] = [:]
     private var chosen = [String: TelegramMediaFile]()
 
     init?(_ arguments: LoomScreenArguments) {
@@ -70,21 +69,21 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
         chatInteraction.showPreviewSender(paths.map { URL(fileURLWithPath: $0.text) }, true, nil)
     }
 
-    private func message(_ id: String) -> Message? {
+    private func message(_ id: String) -> EngineRawMessage? {
         id.split(separator: "_", maxSplits: 1).first.flatMap { Section(rawValue: String($0)) }.flatMap { sections[$0]?[id] }
     }
 
     private func audio(_ id: String) -> TelegramMediaFile? { chosen[id] ?? (message(id)?.media.first as? TelegramMediaFile) }
 
-    private func localMessage(_ file: TelegramMediaFile, tags: EngineMessage.Tags) -> Message {
+    private func localMessage(_ file: TelegramMediaFile, tags: EngineMessage.Tags) -> EngineRawMessage {
         let id = localIds[file.fileId] ?? Int32(localIds.count + 1)
         localIds[file.fileId] = id
         let messageId = EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Local, id: id)
-        return Message(stableId: UInt32(id), stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: tags, globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [file], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: tags, globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [file], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func records(_ messages: [Message], section: Section) -> [Value] {
-        var tracks: [String: Message] = [:]
+    private func records(_ messages: [EngineRawMessage], section: Section) -> [Value] {
+        var tracks: [String: EngineRawMessage] = [:]
         let records: [Value] = messages.compactMap { message in
             guard let file = message.media.first as? TelegramMediaFile else { return nil }
             let id = "\(section.rawValue)_\(message.id.namespace)_\(message.id.id)_\(message.id.peerId.toInt64())"
@@ -139,7 +138,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
         })
     }
 
-    private func visibleMessages(query: String, loadMore: Signal<Void, NoError>, visibility: Signal<LoomTelegramReadVisibility, NoError>) -> Signal<[Message]?, NoError> {
+    private func visibleMessages(query: String, loadMore: Signal<Void, NoError>, visibility: Signal<LoomTelegramReadVisibility, NoError>) -> Signal<[EngineRawMessage]?, NoError> {
         let messages = peerMediaSearchMessages(loadMore: loadMore) { [engine = context.engine] state in
             engine.messages.searchMessages(location: .general(scope: .everywhere, groupId: nil, tags: [.music], minDate: nil, maxDate: nil, folderId: nil, communityId: nil), query: query, state: state)
         }

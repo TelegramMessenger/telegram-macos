@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import InAppSettings
 @testable import InstantPageRendering
@@ -11,12 +10,12 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
             .paragraph(.plain("Status and links")),
             .divider
         ]
-        let encoder = PostboxEncoder()
+        let encoder = EnginePostboxEncoder()
         encoder.encodeString("footer", forKey: "id")
         encoder.encodeBool(true, forKey: "na")
         encoder.encodeInt64(1, forKey: "s")
         encoder.encodeInt64(3, forKey: "e")
-        let group = TypingDraftBlockGroup(decoder: PostboxDecoder(buffer: MemoryBuffer(data: encoder.makeData())))
+        let group = TypingDraftBlockGroup(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: encoder.makeData())))
         let layout = instantPageTestLayout(blocks, draftGroups: [group])
         let map = layout.computeRevealCostMap()
         let body = try XCTUnwrap(map.draftSegments.first)
@@ -26,16 +25,14 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
         let before = [body.key: body.cost - 1]
         let atBoundary = [body.key: body.cost]
 
-        let hidden = map.resolvedReveal(revealedCount: 0, layout: layout, draftCursors: before)
-        guard case .hidden = hidden[1], case .hidden = hidden[2] else {
-            return XCTFail("An unanimated group must wait for the preceding body")
+        func kept(_ count: Int) -> [Int]? {
+            map.revealPlan(layout: layout, main: [], segments: [body.key: [(time: 0, count: count)]], pieces: [(top: 1, kind: 3), (top: 2, kind: 2)])?.kept
         }
+
+        XCTAssertEqual(kept(body.cost - 1), [], "An unanimated group must wait for the preceding body")
         XCTAssertLessThan(map.revealedItemsMaxY(revealedCount: 0, layout: layout, draftCursors: before), layout.items[1].frame.minY)
 
-        let shown = map.resolvedReveal(revealedCount: 0, layout: layout, draftCursors: atBoundary)
-        guard case .full = shown[1], case .full = shown[2] else {
-            return XCTFail("All children should appear whole at the group boundary")
-        }
+        XCTAssertEqual(kept(body.cost), [0, 1], "All children should appear whole at the group boundary")
         XCTAssertEqual(map.revealedItemsMaxY(revealedCount: 0, layout: layout, draftCursors: atBoundary), layout.items[2].frame.maxY)
     }
 

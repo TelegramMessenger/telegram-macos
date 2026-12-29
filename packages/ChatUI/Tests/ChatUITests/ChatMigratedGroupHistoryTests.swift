@@ -2,27 +2,26 @@ import Foundation
 import ChatHistoryModel
 import TelegramTheme
 import XCTest
-import Postbox
 import TelegramCore
 import ChatModeTypes
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
     func testOriginalGroupIsUsedOnlyForItsOwnSupergroup() throws {
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(51))
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(52))
-        let unrelated = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(53))
+        let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(51))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(52))
+        let unrelated = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(53))
         let group = TelegramGroup(id: groupId, title: "Group", photo: [], participantCount: 7, role: .member,
                                   membership: .Member, flags: [], defaultBannedRights: nil,
                                   migrationReference: .init(peerId: channelId, accessHash: 1), creationDate: 0, version: 0)
-        var peers = SimpleDictionary<PeerId, Peer>()
-        let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
+        let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
         peers[author.id] = author
         peers[groupId] = group
-        let row = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1),
+        let row = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1),
                           globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming],
                           tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author,
-                          text: "Before migration", attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(),
+                          text: "Before migration", attributes: [], media: [], peers: peers, associatedMessages: EngineSimpleDictionary(),
                           associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         XCTAssertEqual(ChatCompactChrome.historyPeer(row, chatPeerId: channelId, chatPeer: nil, mode: .history)?.id, groupId)
         XCTAssertNil(ChatCompactChrome.historyPeer(row, chatPeerId: unrelated, chatPeer: nil, mode: .history))
@@ -38,7 +37,7 @@ extension ChatHistoryMediaModeTests {
             let options = ["Red", "Green", "Blue"].enumerated().map {
                 TelegramMediaPollOption(text: $0.element, entities: [], opaqueIdentifier: Data([UInt8($0.offset)]), date: nil, addedBy: nil)
             }
-            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous,
+            let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous,
                                          kind: .poll(multipleAnswers: false), text: "Pick a colour", textEntities: [], options: options, correctAnswers: nil,
                                          results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
                                          isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)

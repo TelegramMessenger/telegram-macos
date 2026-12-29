@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import ColorPalette
 import ApiCredentials
 import FoundationUtils; import Colors

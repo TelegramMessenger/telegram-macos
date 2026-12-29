@@ -2,18 +2,17 @@ import ChatCore
 import ChatModeTypes
 import Foundation
 import InputView
-import Postbox
 import TelegramCore
 import TelegramUtils
 import XCTest
 
 final class ChatBottomPanelStateTests: XCTestCase {
-    private let groupId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+    private let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
     private let silent: TelegramChatBannedRightsFlags = [.banSendText, .banSendInstantVideos, .banSendVoice, .banSendPhotos, .banSendVideos, .banSendStickers,
                                                              .banSendGifs, .banSendPolls, .banSendFiles, .banSendInline, .banSendMusic]
 
     private func channel(_ info: TelegramChannelInfo = .group(.init(flags: [])), flags: TelegramChannelFlags = [], status: TelegramChannelParticipationStatus = .member,
-                         rights: TelegramChatAdminRightsFlags? = nil, banned: TelegramChatBannedRightsFlags = [], personal: TelegramChatBannedRightsFlags = [], direct: PeerId? = nil) -> TelegramChannel {
+                         rights: TelegramChatAdminRightsFlags? = nil, banned: TelegramChatBannedRightsFlags = [], personal: TelegramChatBannedRightsFlags = [], direct: EnginePeer.Id? = nil) -> TelegramChannel {
         TelegramChannel(id: groupId, accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: info, flags: flags,
                         restrictionInfo: nil, adminRights: rights.map { TelegramChatAdminRights(rights: $0) }, bannedRights: TelegramChatBannedRights(flags: personal, untilDate: Int32.max),
                         defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: Int32.max), usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
@@ -22,12 +21,12 @@ final class ChatBottomPanelStateTests: XCTestCase {
     }
 
     private func user(_ id: Int64, flags: UserInfoFlags = [], bot: Bool = false) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil,
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil,
                      photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
                      profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private func state(_ peer: Peer, mode: ChatMode = .history, inTopic: Bool = false, _ change: (inout ChatPresentationInterfaceState.Header) -> Void = { _ in }) -> ChatPresentationInterfaceState {
+    private func state(_ peer: EngineRawPeer, mode: ChatMode = .history, inTopic: Bool = false, _ change: (inout ChatPresentationInterfaceState.Header) -> Void = { _ in }) -> ChatPresentationInterfaceState {
         let topic = ChatReplyThreadMessage(peerId: peer.id, threadId: 7, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil,
                                            maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
         return ChatPresentationInterfaceState(chatLocation: inTopic ? .thread(topic) : .peer(peer.id), chatMode: mode).updatingHeader {
@@ -37,8 +36,8 @@ final class ChatBottomPanelStateTests: XCTestCase {
         }
     }
 
-    private func origin(_ mode: (MessageId) -> ReplyThreadMode) -> ChatMode {
-        .thread(mode: mode(MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1)))
+    private func origin(_ mode: (EngineMessage.Id) -> ReplyThreadMode) -> ChatMode {
+        .thread(mode: mode(EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1)))
     }
 
     private func title(_ state: ChatPresentationInterfaceState) -> String {
@@ -58,9 +57,7 @@ final class ChatBottomPanelStateTests: XCTestCase {
 
     private func sending(_ text: String, _ groups: [Int64?] = [], slow: Bool = true) -> ChatPresentationInterfaceState {
         let messages = groups.enumerated().map { index, group in
-            Message(stableId: UInt32(index), stableVersion: 0, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), globallyUniqueId: nil, groupingKey: group,
-                    groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [],
-                    peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            chatTestMessage(Int32(index + 1), in: groupId, stableId: UInt32(index), group: group)
         }
         return state(channel()) { $0.slowMode = slow ? SlowMode() : nil }.updatedInterfaceState {
             $0.withUpdatedInputState(ChatTextInputState(inputText: text)).withUpdatedForwardMessageIds(messages.map(\.id)).withUpdatedForwardMessages(messages)
@@ -109,8 +106,8 @@ final class ChatBottomPanelStateTests: XCTestCase {
     }
 
     func testPinnedMessagesNameWhatTheButtonDoes() {
-        func pinned(_ peer: Peer, _ count: Int = 5, dialog: Bool = true) -> String {
-            let pin = ChatPinnedMessage(messageId: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1), message: nil, isLatest: true, totalCount: count)
+        func pinned(_ peer: EngineRawPeer, _ count: Int = 5, dialog: Bool = true) -> String {
+            let pin = ChatPinnedMessage(messageId: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1), message: nil, isLatest: true, totalCount: count)
             return title(state(peer, mode: .pinned) { ($0.pinnedMessageId, $0.canPinMessage) = (count > 0 ? pin : nil, dialog) })
         }
         let broadcast = TelegramChannelInfo.broadcast(.init(flags: []))
@@ -195,10 +192,10 @@ final class ChatBottomPanelStateTests: XCTestCase {
         XCTAssertEqual(title(state(channel(flags: .isForum)) { $0.isGeneralTopicClosed = true }), "Chat.Input.ReplyToAnswer")
         XCTAssertEqual(title(state(channel(personal: silent))), "Channel.Persmission.Denied.SendMessages.Forever")
 
-        let left = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 1, role: .member, membership: .Left, flags: [],
+        let left = TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 1, role: .member, membership: .Left, flags: [],
                                  defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         XCTAssertEqual(title(state(left)), "Chat.Input.Return")
-        let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: user(5).id, accessHash: 0, role: .creator, embeddedState: .handshake,
+        let secret = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: user(5).id, accessHash: 0, role: .creator, embeddedState: .handshake,
                                         messageAutoremoveTimeout: nil)
         XCTAssertEqual(title(state(secret) { $0.mainPeer = user(5) }), "Chat.Input.SecretChat.WaitingToUserOnline")
 

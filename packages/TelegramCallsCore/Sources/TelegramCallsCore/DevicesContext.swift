@@ -2,7 +2,6 @@ import CallDeviceRouting
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import InAppSettings
 import MediaPlayerCore
 import TelegramUtils

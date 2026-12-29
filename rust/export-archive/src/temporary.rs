@@ -152,3 +152,25 @@ impl Drop for Temporary {
         active().remove(&self.name);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Pattern;
+
+    #[test]
+    fn a_new_name_is_recognized() {
+        let pattern = Pattern {
+            prefix: "staging-",
+            suffix: ".partial",
+            is_private: true,
+            includes_files: false,
+            hides_lock_errors: true,
+        };
+        let name = pattern.new_name(&mut |id| {
+            id.fill(0xab);
+            Ok(())
+        });
+        assert_eq!(name.as_deref(), Ok("staging-ABABABAB-ABAB-4BAB-ABAB-ABABABABABAB.partial"));
+        assert!(name.is_ok_and(|name| pattern.matches(&name)));
+    }
+}

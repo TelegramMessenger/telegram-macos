@@ -65,6 +65,7 @@ final class BusinessPageTests: XCTestCase {
         func intro(_ title: String, _ text: String) -> CachedTelegramBusinessIntro { .known(.init(title: title, text: text, stickerFile: nil)) }
         XCTAssertEqual(BusinessPage.merged(.init(mine: intro("Hi", "Old"), seen: intro("Hello", "Old"), now: intro("Hello", "New"))), intro("Hi", "New"))
         XCTAssertEqual(BusinessPage.merged(.init(mine: intro("Mine", ""), seen: .unknown, now: intro("Theirs", "Kept"))), intro("Mine", "Kept"))
+        XCTAssertEqual(BusinessPage.merged(.init(mine: .known(nil), seen: intro("Hi", ""), now: intro("Hi", "New"))), .known(nil))
         XCTAssertEqual(BusinessPage.merged(.init(mine: intro("", ""), seen: intro("Hello", "Old"), now: intro("Hello", "Old"))), .known(nil))
     }
 
@@ -86,14 +87,15 @@ final class BusinessPageTests: XCTestCase {
             var local = "old", sent: [String] = [], answer: String?, pending = cancels
             let token = LoomCallToken { answer = (try? $0.get()) == nil ? "refused" : "saved" }
             BusinessPage.save({ _ in value }, over: Signal { $0.putNext(local); $0.putCompletion(); return EmptyDisposable }, refresh: Signal { subscriber in
-                if pending { pending = false } else { local = server; subscriber.putCompletion() }
-                return EmptyDisposable
-            }, LoomCall(token: token) { _, _ in }) { value in
-                Signal { local = value; sent.append(value); $0.putCompletion(); return EmptyDisposable }
-            }
+                if !sent.isEmpty && pending { pending = false; return EmptyDisposable }
+                if !sent.isEmpty { local = server }
+                subscriber.putNext(true); subscriber.putCompletion(); return EmptyDisposable
+            }, LoomCall(token: token) { _, _ in }, exact: value == "") { value in Signal { local = value; sent.append(value); $0.putCompletion(); return EmptyDisposable } }
             if cancels { token.cancel() }
             return (answer, sent, local)
         }
+        XCTAssertEqual(save("", server: "other").answer, "refused")
+        XCTAssertEqual(save("", server: "").answer, "saved")
         XCTAssertEqual(save("new", server: "new").answer, "saved")
         XCTAssertEqual(save("new ", server: "new").answer, "saved")
         XCTAssertEqual(save("new", server: "old").answer, "refused")

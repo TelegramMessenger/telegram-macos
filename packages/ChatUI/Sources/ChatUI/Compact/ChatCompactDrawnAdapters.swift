@@ -1,7 +1,6 @@
 import LoomCore
 import TelegramMedia; import PlatformServices
 import ChatCore
-import Postbox
 import SwiftSignalKit
 import LoomUI; import TelegramTheme; import FoundationUtils
 import TelegramContext
@@ -107,7 +106,7 @@ extension ChatLoomDrawnAudio {
         return true
     }
 
-    internal mutating func addSingleTrack(_ item: ChatHistoryMessageRow, message: Message, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters) {
+    internal mutating func addSingleTrack(_ item: ChatHistoryMessageRow, message: EngineRawMessage, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters) {
         tracks = [(slot: "", kind: kind, message: message, file: file, parameters: parameters)]
         if let live {
             body["l"] = .record(live.initial(kind: kind, parameters: parameters, item: item, message: message, file: file))

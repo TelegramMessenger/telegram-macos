@@ -240,13 +240,15 @@ final class PortableDeliveryTests: XCTestCase {
         XCTAssertEqual(editor.string, "picked")
         host.acceptsPastedImages = false
         XCTAssertNil(pasteCommand())
-        board.clearContents()
-        board.setData(Data([1]), forType: .png)
+        board.write([(.png, Data([1]))])
         XCTAssertNil(pasteCommand())
         host.acceptsPastedImages = true
         XCTAssertNotNil(pasteCommand())
         host.acceptsPastedImages = false
-        board.setString("plain", forType: .string)
+        board.write([(.html, Data("<b>Lunch today</b>".utf8))])
+        XCTAssertFalse(board.hasString)
+        XCTAssertNotNil(pasteCommand())
+        board.copy("plain")
         try XCTUnwrap(pasteCommand()).perform()
         XCTAssertEqual(editor.string, "pickedplain")
         editor.isEditable = false

@@ -324,9 +324,12 @@ final class WalletBackendTests: WalletUITestCase {
     }
 
     func testAGiftIsMovedToTheGiftsOnlyAfterAQuestion() throws {
-        var allowed = true
-        WalletUIHooks.install(.init(walletContext: { _ in nil }, restrictsTrading: { !allowed }, giftReviewHeader: { _, _, _ in fatalError() }, onrampNavigation: { _, _ in nil }, syncPasscodeCredential: { _, _ in }))
-        defer { allowed = false }
+        let previous = WalletUIHooks.shared
+        WalletUIHooks.shared = nil
+        XCTAssertTrue(walletRestrictsTrading)
+        WalletUIHooks.install(.init(walletContext: { _ in nil }, giftReviewHeader: { _, _, _ in fatalError() }, onrampNavigation: { _, _ in nil }, syncPasscodeCredential: { _, _ in }))
+        defer { WalletUIHooks.shared = previous }
+        XCTAssertFalse(walletRestrictsTrading)
         _ = try search("", ["mode": WalletRecipientMode.collectible(.init(address: WalletSamples.otherRaw, name: "Rose", kind: .gift, giftSlug: "rose-1"))])
         try perform(.moveToGifts, [])
         XCTAssertEqual(LoomModals.controllers(in: context.window).compactMap { ($0 as? LoomScreenModal)?.screen.screenId }, ["wallet.giftDepositConfirmation"])

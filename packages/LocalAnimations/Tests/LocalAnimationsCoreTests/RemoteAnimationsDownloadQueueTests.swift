@@ -5,7 +5,7 @@ final class RemoteAnimationsDownloadQueueTests: XCTestCase {
     func testAnAnimationSomebodyWaitsForGoesFirst() {
         var queue = RemoteAnimationsDownloadQueue()
         queue.request(["a", "b", "c"], urgent: false)
-        queue.request(["c"], urgent: true)
+        queue.request(["c", "a", "c"], urgent: true)
         XCTAssertEqual(queue.pending, ["c", "a", "b"])
         queue.request(["d"], urgent: true)
         XCTAssertEqual(queue.pending, ["d", "c", "a", "b"])
@@ -15,7 +15,7 @@ final class RemoteAnimationsDownloadQueueTests: XCTestCase {
     func testARepeatedPrefetchAddsOnlyWhatIsMissing() {
         var queue = RemoteAnimationsDownloadQueue()
         queue.request(["b"], urgent: true)
-        queue.request(["a", "b", "c"], urgent: false)
+        queue.request(["a", "b", "c", "a"], urgent: false)
         queue.request(["a", "b", "c"], urgent: false)
         XCTAssertEqual(queue.pending, ["b", "a", "c"])
     }

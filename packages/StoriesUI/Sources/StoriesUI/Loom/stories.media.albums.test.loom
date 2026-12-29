@@ -1,3 +1,15 @@
+test "an album renamed after the delete question needs a new answer" {
+    handle("deleteReady", args: [1, "first"])
+    expectCall("ui.confirm", count: 1)
+    set(data: [...data, "folders": [["id": 1, "title": "Work"]]])
+    handle("deleteConfirmed")
+    expectCall("stories.mediaDeleteAlbum", count: 0)
+    expectCall("stories.mediaPrepareDelete", args: [1], count: 1)
+    handle("deleteReady", args: [1, "second"])
+    handle("deleteConfirmed")
+    expectCall("stories.mediaDeleteAlbum", args: [1, "second"], count: 1)
+}
+
 test "an idle album chip opens its menu" {
     menu("chip.1")
     expectCall("ui.menu", count: 1)

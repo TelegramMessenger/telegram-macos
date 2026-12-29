@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import LoomUI; import PlatformServices
@@ -17,8 +16,8 @@ public protocol AccountContextProtocol: AnyObject {
     var account: Account { get }
     var hostWindow: PlatformWindow { get }
     var engine: TelegramEngine { get }
-    var peerId: PeerId { get }
-    var myPeer: Peer? { get }
+    var peerId: EnginePeer.Id { get }
+    var myPeer: EngineRawPeer? { get }
 
     var isPremium: Bool { get }
     var isSupport: Bool { get }
@@ -35,7 +34,7 @@ public protocol AccountContextProtocol: AnyObject {
     var layout: SplitViewState { get }
     var timestamp: Int32 { get }
     var contentSettings: ContentSettings { get }
-    var recentlyUserPeerIds: Signal<[PeerId], NoError> { get }
+    var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> { get }
     var cancelGlobalSearch: ValuePromise<Bool> { get }
     var bindings: AccountContextBindings { get }
     var isFrozen: Bool { get }
@@ -50,12 +49,12 @@ public protocol AccountContextProtocol: AnyObject {
     var isInGlobalSearch: Bool { get set }
     var stickerSettings: StickerSettings { get }
     var emojiGameInfo: EmojiGameInfo { get }
-    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput
+    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> EngineChatLocationInput
     var audioTranscriptionTrial: AudioTranscription.TrialState { get }
-    func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError>
+    func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<EngineMessage.Id?, NoError>
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError>
-    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex)
-    func addRecentlyUsedPeer(peerId: PeerId)
+    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index)
+    func addRecentlyUsedPeer(peerId: EnginePeer.Id)
     var giftAuctionsManager: GiftAuctionsManager { get }
     var debug: Bool { get }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { get }
@@ -87,14 +86,14 @@ private final class AccountPeerObservation {
     typealias Trial = AudioTranscription.TrialState
 
     private let trial: () -> Signal<Trial, NoError>
-    private let updatePeer: (Peer?, Bool) -> Void
+    private let updatePeer: (EngineRawPeer?, Bool) -> Void
     private let updateTrial: (Trial) -> Void
     private let trialDisposable = MetaDisposable()
     private let disposed = Atomic(value: false)
     private var premium: Bool?
     private var revision = 0
 
-    init(trial: @escaping () -> Signal<Trial, NoError>, updatePeer: @escaping (Peer?, Bool) -> Void, updateTrial: @escaping (Trial) -> Void) {
+    init(trial: @escaping () -> Signal<Trial, NoError>, updatePeer: @escaping (EngineRawPeer?, Bool) -> Void, updateTrial: @escaping (Trial) -> Void) {
         self.trial = trial
         self.updatePeer = updatePeer
         self.updateTrial = updateTrial
@@ -153,7 +152,7 @@ private final class AccountPeerObservation {
 public func observeAccountPeer(
     _ peers: Signal<EnginePeer?, NoError>,
     trial: @escaping () -> Signal<AudioTranscription.TrialState, NoError>,
-    updatePeer: @escaping (Peer?, Bool) -> Void,
+    updatePeer: @escaping (EngineRawPeer?, Bool) -> Void,
     updateTrial: @escaping (AudioTranscription.TrialState) -> Void
 ) -> Disposable {
     let observer = AccountPeerObservation(trial: trial, updatePeer: updatePeer, updateTrial: updateTrial)
@@ -166,11 +165,11 @@ public func observeAccountPeer(
 
 #if !SHARE
 public extension AccountContextProtocol {
-    func isSensitive(_ message: Message) -> Bool {
+    func isSensitive(_ message: EngineRawMessage) -> Bool {
         !contentConfig.sensitiveContentEnabled && message.isSensitiveContent(platform: "ios", contentSettings: contentSettings)
     }
 
-    func coversMedia(of message: Message) -> Bool {
+    func coversMedia(of message: EngineRawMessage) -> Bool {
         message.attributes.contains { $0 is MediaSpoilerMessageAttribute } || isSensitive(message)
     }
 }

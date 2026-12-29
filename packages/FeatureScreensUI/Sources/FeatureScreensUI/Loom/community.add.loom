@@ -1,6 +1,7 @@
 title "CommunityAdd.Title"
 meta presentation = "modal"
 meta button = "CommunityAdd.Confirm"
+meta returnKey = "primary"
 meta closeButton = true
 meta width = 360
 meta height = 400

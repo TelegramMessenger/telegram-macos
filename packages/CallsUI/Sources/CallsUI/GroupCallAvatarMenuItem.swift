@@ -53,9 +53,7 @@ private final class ParticipantPhotoLayer: LoomSlotLayer {
     }
 
     private func setPhoto(_ photo: TelegramPeerPhoto?, peer: Peer, account: Account, size: CGSize) {
-        let representations = (peer as? TelegramUser)?.profileImageRepresentations
-            ?? (peer as? TelegramChannel)?.profileImageRepresentations
-            ?? (peer as? TelegramGroup)?.profileImageRepresentations ?? []
+        let representations = peer.profileImageRepresentations
         guard let dimensions = representations.last?.dimensions.size else {
             imageLayer.display(generateEmptyRoundAvatar(size, peer: peer))
             return

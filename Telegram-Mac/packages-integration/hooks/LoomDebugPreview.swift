@@ -9,26 +9,11 @@ import LoomUI
 import LoomCore
 import LoomTelegram
 import LoomTools
-import TelegramContext
-import SwiftSignalKit
-import TelegramCore
 import SettingsUI
 import InputDataUI
 
-enum LoomDebugPreview {
-    private static let disposable = MetaDisposable()
-
-    static func open(context: any AccountContextProtocol, file: TelegramMediaFile) -> Bool {
-        guard let name = file.fileName, LoomFile.canOpen(fileName: name) else { return false }
-        disposable.set((context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter { $0.isComplete } |> take(1) |> deliverOnMainQueue).start(next: { data in
-            guard let bytes = data.read(), let source = try? LoomFile.source(bytes, fileName: name) else { return }
-            LoomDebugEditor.open(source: source, fileName: name)
-        }))
-        return true
-    }
-}
-
 enum LoomDebugEditor {
+    private(set) static var installed = false
     private static var monitor: PlatformObservation?
 
     private static let themeExport = DispatchQueue(label: "loom-theme-export", qos: .utility)
@@ -97,8 +82,7 @@ enum LoomDebugEditor {
     }
 
     static func install() {
-        LoomDemoBrowser.extendConfiguration = { $0.demoTools?.agent = { agentTools } }
-        LoomDemoBrowser.checkoutSource = { LoomLiveRegistry.shared?.checkoutSource(for: $0) }
+        installed = true
         LoomEditorView.openAssistantWithContext = openFloatingAssistant
         AIFloatingAssistant.contextTargetAdapter = { _, dropTarget in
             guard let window = dropTarget.window,

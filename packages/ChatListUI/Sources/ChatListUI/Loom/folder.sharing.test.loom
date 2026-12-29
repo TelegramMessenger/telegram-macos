@@ -44,6 +44,13 @@ test "the question before a shared folder is deleted has a delete button" {
     expectCall("ui.confirm", args: ["removeConfirmed", "Delete Folder?", "Are you sure you want to delete this folder? This will also deactivate all the invite links created to share this folder.", "Delete", true])
 }
 
+test "bold marks of a translation are not shown in the title of the notice and the name stays whole" {
+    scenario("vietnamese")
+    set(folder: ["mode": "join", "name": "**Work**", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    handle("joined", args: [["folderId": 10, "name": "**Work**", "joinedCount": 2]])
+    expectCall("ui.toast", args: ["You also joined 2 new chats", "Đã thêm thư mục **Work**"], count: 1)
+}
+
 test "a folder that is already there is asked about its new chats, whatever is selected" {
     set(folder: ["mode": "updates", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false], ["id": "2", "title": "Product News", "joined": false, "isChannel": true, "isForum": false]]])
     set(selected: [])
@@ -76,11 +83,4 @@ test "a chat joined before still counts among the updates of its folder" {
     set(selected: [])
     handle("refreshButtons")
     expect(state("modalTitle") == "Add 2 chats")
-}
-
-test "bold marks of a translation are not shown in the title of the notice and the name stays whole" {
-    scenario("vietnamese")
-    set(folder: ["mode": "join", "name": "**Work**", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
-    handle("joined", args: [["folderId": 10, "name": "**Work**", "joinedCount": 2]])
-    expectCall("ui.toast", args: ["You also joined 2 new chats", "Đã thêm thư mục **Work**"], count: 1)
 }

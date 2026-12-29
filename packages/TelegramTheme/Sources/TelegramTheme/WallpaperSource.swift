@@ -1,11 +1,10 @@
-import Postbox
 import TelegramCore
 import ThemeSettings
 
 public enum WallpaperSource {
     case link(TelegramWallpaper)
-    case chat(Peer, TelegramWallpaper?)
-    case message(MessageId, TelegramWallpaper?)
+    case chat(EnginePeer, TelegramWallpaper?)
+    case message(EngineMessage.Id, TelegramWallpaper?)
     case gallery(TelegramWallpaper)
     case none
     case custom(TelegramWallpaper?)
@@ -35,7 +34,7 @@ public enum WallpaperSource {
         switch self {
         case .none: return .gallery(wallpaper)
         case let .message(messageId, _): return .message(messageId, wallpaper)
-        case let .chat(peerId, _): return .chat(peerId, wallpaper)
+        case let .chat(peer, _): return .chat(peer, wallpaper)
         case .gallery: return .gallery(wallpaper)
         case .link: return .link(wallpaper)
         case .custom: return .custom(wallpaper)

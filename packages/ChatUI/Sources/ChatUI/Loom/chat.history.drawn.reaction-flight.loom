@@ -1,7 +1,8 @@
 import "./chat.history.drawn.reactions.loom"
 
 state chips = []
+state menuMotion = nil
 
 ZStack(alignment: .topLeading) {
-    DrawnReactions(chips: chips, row: 0, selecting: true)
+    DrawnReactions(chips: chips, row: 0, selecting: true, menuMotion: menuMotion)
 }.fillWidth().fillHeight().accessibility(role: "none")

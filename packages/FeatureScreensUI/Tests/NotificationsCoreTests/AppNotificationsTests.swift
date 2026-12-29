@@ -21,10 +21,7 @@ final class AppNotificationsTests: XCTestCase {
     private var isKeyWindow = false, isLocked = false, waiting: [() -> Void] = [], opened: [[String: Any]] = []
     private var windowChecks = 0, attention = 0, rewrites = false, reported: [String] = []
 
-    override class func setUp() {
-        super.setUp()
-        setDefaultTheme()
-    }
+    override class func setUp() { super.setUp(); setDefaultTheme() }
 
     override func setUpWithError() throws {
         let texts = ["LockedPreview": "New message", "MarkAsRead": "Mark as Read", "Reply": "Reply", "Input.Reply": "Write a reply"]
@@ -59,10 +56,8 @@ final class AppNotificationsTests: XCTestCase {
     }
 
     override func tearDown() {
-        follow([])
-        DeliveredNotifications.queue.sync {}
-        change { _ in }
-        Postbox.sharedQueue.sync {}
+        follow([]); DeliveredNotifications.queue.sync {}
+        change { _ in }; Postbox.sharedQueue.sync {}
         HiddenChatsContext.remove(accountId: offline.account.id)
         (listener, notifications, offline) = (nil, nil, nil)
         Platform.install(previous)
@@ -424,6 +419,9 @@ final class AppNotificationsTests: XCTestCase {
             transaction.updatePeerChatListInclusion(club.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
             transaction.resetIncomingReadStates([club.id: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 13, count: 2, markedUnread: false)]])
         }
+        var topics = 0
+        let markers = (DeliveredNotifications.topicMarkers(offline.account.id, offline.account.postbox) |> deliverOnMainQueue).start(next: { topics = $0.count })
+        defer { markers.dispose() }
         for (id, threadId) in [(Int32(12), Int64(7)), (13, 8)] {
             var userInfo: [String: Any] = ["accountId": offline.account.id.int64]
             setNotificationMessageId(store(id, in: club, threadId: threadId), for: "reply", in: &userInfo)
@@ -435,16 +433,17 @@ final class AppNotificationsTests: XCTestCase {
                 transaction.setMessageHistoryThreadInfo(peerId: club.id, threadId: threadId, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: 1, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
             }
         }
-        _ = shown(2)
-        change { _ in }
-        DeliveredNotifications.queue.sync {}
+        _ = shown(2); change { _ in }; DeliveredNotifications.queue.sync {}
+        wait("both topic observers") { topics == 2 }
         server.readTopic(7, in: club.id, upTo: 12)
         wait("the topic is read") {
             var read: Int32 = 0
             change { read = $0.getMessageHistoryThreadInfo(peerId: club.id, threadId: 7)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId ?? 0 }
             return read == 12
         }
-        wait("removed") { center.removed == ["topic 7"] }
+        wait("removed") { center.removed == ["topic 7"] && topics == 1 }
+        server.readTopic(8, in: club.id, upTo: 13)
+        wait("all topic observers released") { center.removed == ["topic 7", "topic 8"] && topics == 0 }
     }
 
     func testOpeningAndAnUnknownAccountStayWithTheApp() {

@@ -2,6 +2,7 @@ title "Telegram.SearchController"
 requires account
 import scroll
 import app
+import account
 import text
 import ui
 import fields from "./chatlist.row-fields.loom"
@@ -21,6 +22,7 @@ meta ready = "received"
 meta readyWithoutTimeout = true
 
 state received = false
+state connection = nil from account.connection()
 state results = []
 state searchWriting = false
 state writingIds = []
@@ -40,9 +42,11 @@ state hovered = ""
 state countdown = ""
 state storyLoading = ""
 state tokens = [:]
+state appLocale = nil from app.locale()
 
 func isAllLoading(list) = count(list) > 0 && all(list, r => r.kind == "loading")
 func hasLocalRows(list) = any(list, r => r.rowSource == "local" || r.rowSource == "saved" || r.kind == "topic")
+    || (any(list, r => r.kind == "loading") && any(list, r => r.kind == "message"))
 func writingIdsOf(list) = map(slice(list, 0, 12), r => r.kind != "loading" && r.kind != "separator" ? r.id : "")
 
 func sizedRow(r) = r.kind == "separator" && tokens.searchSectionHeight != nil ? mergeRecord(r, ["height": tokens.searchSectionHeight])
@@ -541,7 +545,7 @@ component SearchContent(row, active, lit) {
     else if row.kind == "popular" { Popular(row) }
     else if row.kind == "separator" {
         let button = separatorButton(row)
-        ChatListSearchSectionBar(height: row.height, title: sectionTitle(row.section ?? ""), smooth: smoothText) {
+        ChatListSearchSectionBar(height: row.height, title: sectionTitle(row.section ?? ""), smooth: smoothText, language: appLocale.language ?? "") {
             Spacer()
             if button != "" {
                 HStack(spacing: 0) {
@@ -564,7 +568,10 @@ component SearchContent(row, active, lit) {
             }
         }.id(row.id)
     } else if row.kind == "loading" {
-        SearchShimmer()
+        if connection?.state == "waitingForNetwork" || connection?.state == "connecting" {
+            let key = connection.state == "waitingForNetwork" ? "ConnectionStatus.WaitingForNetwork" : connection.proxy ? "ConnectionStatus.ConnectingToProxy" : "ConnectionStatus.Connecting"
+            EmptyState(text: l10n(key)).frame(height: 70).fillWidth().id("loading")
+        } else { SearchShimmer() }
     } else if (row.sticker ?? "") != "" {
         let text = presentEmptyList(row)
         ZStack(alignment: .top) {

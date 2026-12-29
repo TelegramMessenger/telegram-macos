@@ -16,21 +16,21 @@ final class WalletAmountHeroTests: XCTestCase {
         ])
     }
 
-    private func screen(_ result: Value) throws -> LoomRuntime {
+    private func screen(_ result: Value) throws -> LoomRustSession {
         let source = """
         state hero = [:]
         Screen { WalletAmountHero(hero: hero, width: 360) }
         """
         let libraries = LoomTelegramLibraries.registry()
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         runtime.set("hero", result)
         _ = runtime.flush()
         FixedMeasurer().layout(runtime, in: CGSize(width: 360, height: 800))
         return runtime
     }
 
-    private func all(_ runtime: LoomRuntime, _ kind: NodeKind) -> [Element] {
+    private func all(_ runtime: LoomRustSession, _ kind: NodeKind) -> [Element] {
         var found: [Element] = []
         runtime.root.forEachDescendant { if $0.kind == kind { found.append($0) } }
         return found
@@ -97,7 +97,7 @@ final class WalletAmountHeroTests: XCTestCase {
         """
         let libraries = LoomTelegramLibraries.registry()
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         runtime.set("hero", measured(hero: "diamond", pending: false, fiat: "$36.66", status: ""))
         _ = runtime.flush()
         func rolls() -> [String: LoomRecord] {
@@ -134,7 +134,7 @@ final class WalletAmountHeroTests: XCTestCase {
             "showAction": .bool(false), "height": .int(70), "valueMax": .int(180), "placeholderY": .int(11), "spans": .list([.record(["text": .string("AAAA")])]),
         ])
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         runtime.set("table", .record(["column": .int(80), "spoken": .string(""), "rows": .list([row])]))
         _ = runtime.flush()
         func address() -> Element? {

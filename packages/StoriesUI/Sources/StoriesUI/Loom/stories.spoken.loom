@@ -1,2 +1,4 @@
+import counts from "telegram:counts"
+
 func spokenValue(story, duration) = story.seenCount == nil ? (duration ?? "")
-    : (duration == nil ? "" : duration + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
+    : (duration == nil ? "" : duration + ", ") + counts.grouped(l10n("Story.MyInput.Views_other", story.seenCount), story.seenCount)

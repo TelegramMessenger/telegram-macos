@@ -16,7 +16,7 @@ extension ChatController {
         guard !reuse(chat) else { return }
         func show<C: AccountContextProtocol>(_ context: C) { ChatController<C>.navigate(chat, in: context) }
         let owner: any AccountContextProtocol = (AppActions.perform(.featureExternalContext, context, chat.location.peerId) ?? nil) ?? context
-        if owner !== context, LoomModals.holds(owner.window) { return owner.window.makeKeyAndOrderFront(nil) }
+        if owner !== context, LoomModals.holds(owner.window) { chat.onBusy?(); return owner.window.makeKeyAndOrderFront(nil) }
         show(owner)
     }
 

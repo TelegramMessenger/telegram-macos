@@ -14,6 +14,8 @@ meta analytics = "chat.auto_delete"
 import peers
 import chats
 import ui
+import time
+import "telegram:refusals"
 import timer from "telegram:timer"
 import people from "telegram:people"
 
@@ -73,15 +75,15 @@ on primary() {
         } else {
             pendingTimeout = selectedTimeout()
             button = ["loading": true]
-            try {
-                await chats.setAutoremove(peerId, pendingTimeout)
+            var reply = nil
+            try { reply = await race(chats.setAutoremove(peerId, pendingTimeout), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+            let outcome = saveReplyOutcome(reply)
+            if outcome.saved {
                 ui.done()
-            } catch err {
-                if err != "cancelled" {
-                    pendingTimeout = nil
-                    button = ["loading": false]
-                    ui.info(l10n("UnknownError"))
-                }
+            } else if outcome.showError {
+                pendingTimeout = nil
+                button = ["loading": false]
+                ui.info(l10n("UnknownError"))
             }
         }
     }

@@ -1,4 +1,4 @@
-import TelegramCore; import InputDataUI
+import TelegramCore; import TelegramEngineBackend; import InputDataUI
 import TelegramMedia
 import SwiftSignalKit
 import InAppSettings
@@ -242,7 +242,7 @@ extension ChatController {
         let input = value.effectiveInput
         if let (stringRange, types, _) = textInputStateContextQueryRangeAndType(input, includeContext: false), types.contains(.swapEmoji),
            case let range = NSRange(string: input.inputText, range: stringRange), !input.isAnimatedEmoji(at: range) {
-            let signal = InputSwapSuggestionsPanelItems(String(input.inputText[stringRange]), peerId: chatInteraction.peerId, context: chatInteraction.interactionContext) |> deliverOnMainQueue
+            let signal = InputSwapSuggestionsPanelItems(String(input.inputText[stringRange]), peerId: chatInteraction.peerId, context: chatInteraction.interactionContext, installedEmoji: chatInteraction.interactionContext.engine.loomReadInstalledEmoji(exactly:)) |> deliverOnMainQueue
             run(.suggestions, signal.start(next: { [weak self] files in
                 self?.genericView.updateTextInputSuggestions(files, range: range, animated: animated)
             }))

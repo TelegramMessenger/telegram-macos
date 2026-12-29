@@ -72,6 +72,7 @@ public struct ChatHeaderInputs {
             header.mainPeer = isDisguised ? (mainPeer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? mainPeer : mainPeer
             switch mode {
             case .scheduled:
+                header.hasPendingSend = !sending.isEmpty
                 header.canPinMessage = isOwnChat
                 if let channel { header.currentSendAsPeerId = channel.sendAsPeerId }
             case .pinned:
@@ -104,8 +105,7 @@ public struct ChatHeaderInputs {
         case let data as CachedChannelData:
             header.messageSecretTimeout = data.autoremoveTimeout
             header.allowedReactions = data.reactionSettings.knownValue?.allowedReactions
-            guard let channel = peerViewMainPeer(view) as? TelegramChannel, case let .group(info) = channel.info, info.flags.contains(.slowModeEnabled),
-                  channel.adminRights == nil, !channel.flags.contains(.isCreator), !canBypassChatRestrictions(data) else { return header.slowMode = nil }
+            guard (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode == true, !canBypassChatRestrictions(data) else { return header.slowMode = nil }
             let limit = data.slowModeValidUntilTimestamp
             header.slowMode = SlowMode(validUntil: limit, timeout: limit.map { max($0, timestamp) - timestamp }, sendingIds: sending)
         case let group as CachedGroupData:

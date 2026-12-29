@@ -142,11 +142,9 @@ extension LinuxFontsTests {
     }
 
     func testAPageGetsTheFileOfTheFamilyAndStyle() throws {
-        var files = ["system/fonts/plain.ttf": outlined("DejaVu Sans", "Book"), "system/fonts/heavy.ttf": outlined("DejaVu Sans", "Bold")]
-        files["system/fonts/leaning.ttf"] = outlined("DejaVu Sans", "Oblique")
-        files["system/fonts/mono.ttf"] = outlined("DejaVu Sans Mono", "Book")
-        files["system/fonts/other.ttf"] = outlined("Zed", "Regular", "a漢")
-        files["system/fonts/hollow.ttf"] = text("Liberation Sans")
+        let files = ["system/fonts/plain.ttf": outlined("DejaVu Sans", "Book"), "system/fonts/heavy.ttf": outlined("DejaVu Sans", "Bold"),
+                     "system/fonts/leaning.ttf": outlined("DejaVu Sans", "Oblique"), "system/fonts/mono.ttf": outlined("DejaVu Sans Mono", "Book"),
+                     "system/fonts/other.ttf": outlined("Zed", "Regular", "a漢"), "system/fonts/hollow.ttf": text("Liberation Sans")]
         let fonts: any PlatformFonts = try fonts(files)
         func name(_ font: PlatformPDFFont) -> String? { fonts.fontFile(for: font).map { ($0.path as NSString).lastPathComponent } }
         XCTAssertEqual(name(PlatformPDFFont(size: 12)), "plain.ttf")
@@ -159,6 +157,8 @@ extension LinuxFontsTests {
         XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
         XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
         XCTAssertNotNil(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)))
+        let slashed = try self.fonts(["é/fonts/a.ttf": outlined("Zed", "Regular")], dataDirectories: root + String(repeating: "/", count: 14) + "é")
+        XCTAssertEqual(slashed.fontFile(for: PlatformPDFFont(name: "Zed", size: 12)).map { $0.path.pathWithSingleSlashes.lastPathComponent }, "a.ttf")
     }
 }
 #endif

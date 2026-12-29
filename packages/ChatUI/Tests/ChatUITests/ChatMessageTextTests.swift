@@ -1,8 +1,7 @@
 import Foundation
 import ChatHistoryModel
-import InlineStickerLayer
+import InlineText
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -12,7 +11,7 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func textItem(_ message: Message, interaction: ChatInteraction, renderType: ChatItemRenderType = .bubble, width: CGFloat) throws -> ChatCompactTextItem {
+    private func textItem(_ message: EngineRawMessage, interaction: ChatInteraction, renderType: ChatItemRenderType = .bubble, width: CGFloat) throws -> ChatCompactTextItem {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: width, height: 0), entry: entry, interaction: interaction, presentation: theme, channelCommentButton: nil), message.text)
         _ = item.makeSize(width, oldWidth: 0)
@@ -70,7 +69,7 @@ extension ChatHistoryMediaModeTests {
     func testShowMoreShimmerNewsMeasurementAndAppUpdateSelection() throws {
         defer { ChatLoomDrawnRichTextShowMore.loading.removeAll() }
         try cardContext { _, peer, interaction in
-            func richMsg(_ id: Int32, complete: Bool) -> Message {
+            func richMsg(_ id: Int32, complete: Bool) -> EngineRawMessage {
                 cardMessage(id: id, chat: peer, media: []).withUpdatedText("").withUpdatedAttributes([RichTextMessageAttribute(instantPage: InstantPage(blocks: [.paragraph(.plain("The first part of a long document"))], media: [:], isComplete: complete, rtl: false, url: "", views: nil), fullInstantPage: nil)])
             }
             let cut = richMsg(501, complete: false)

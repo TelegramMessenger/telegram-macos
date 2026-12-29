@@ -16,6 +16,7 @@ final class PortableCameraFeed {
     private var hearsSound = false
     private var wantsSound = false
     private var microphone: PlatformMicrophone?
+    private var microphoneAttempt: UInt64 = 0
     private var waiting: (frame: PlatformVideoFrame, time: Int64)?
     private var state = (hasCamera: false, isRunning: false, run: 0)
 
@@ -41,7 +42,7 @@ final class PortableCameraFeed {
 
     func stop() {
         let (open, run): (PlatformMicrophone?, Int?) = lock.withLock {
-            defer { (microphone, waiting, state.isRunning) = (nil, nil, false) }
+            defer { (microphone, waiting, state.isRunning, microphoneAttempt) = (nil, nil, false, microphoneAttempt &+ 1) }
             return (microphone, state.isRunning ? state.run : nil)
         }
         open?.stop()
@@ -75,20 +76,23 @@ final class PortableCameraFeed {
     }
 
     private func openMicrophone() {
-        let queue: DispatchQueue? = lock.withLock { state.isRunning && hearsSound && wantsSound && microphone == nil ? self.queue : nil }
-        guard let queue else { return }
+        guard let (queue, attempt): (DispatchQueue, UInt64) = lock.withLock({
+            guard state.isRunning, hearsSound, wantsSound, microphone == nil, let queue = self.queue else { return nil }
+            microphoneAttempt &+= 1
+            return (queue, microphoneAttempt)
+        }) else { return }
         let opened = try? devices.startMicrophone(uniqueID: nil, on: queue) { [weak self] event in
-            guard let self else { return }
-            switch event {
-            case let .sound(bytes): self.lock.withLock { self.receive }?(.sound(bytes, at: self.now()))
-            case .routeChanged: break
-            case .lost:
-                self.lock.withLock { self.microphone = nil }
-                self.lock.withLock { self.receive }?(.silent)
+            guard let self, event != .routeChanged else { return }
+            let receive: ((Event) -> Void)? = self.lock.withLock {
+                guard self.microphoneAttempt == attempt else { return nil }
+                if event == .lost { (self.microphone, self.microphoneAttempt) = (nil, self.microphoneAttempt &+ 1) }
+                return self.receive
             }
+            guard let receive else { return }
+            if case let .sound(bytes) = event { receive(.sound(bytes, at: self.now())) } else { receive(.silent) }
         }
         let isNeeded: Bool = lock.withLock {
-            guard state.isRunning, microphone == nil else { return false }
+            guard state.isRunning, microphone == nil, microphoneAttempt == attempt else { return false }
             microphone = opened
             return true
         }

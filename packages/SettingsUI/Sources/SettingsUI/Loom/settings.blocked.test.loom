@@ -34,8 +34,29 @@ test "clearing the blocked list leaves edit mode" {
 test "failure restores the row" {
     scenario("failure")
     handle("remove", args: ["42"])
+    advance(1)
     expect(removing == [])
     expectCall("ui.info", count: 1)
+}
+
+test "a missing reply restores the blocked row after 30 seconds" {
+    scenario("slowReply")
+    handle("remove", args: ["42"])
+    advance(29999)
+    expect(removing == ["42"] && element("42").exists)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(removing == [] && element("42").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("remove", args: ["42"])
+    expectCall("blockedPeers.unblock", args: ["42"], count: 2)
+    advance(15000)
+    expect(removing == ["42"] && element("42").exists)
+    expectCall("ui.info", count: 1)
+    advance(1000)
+    expect(removing == [])
+    set(data: [...data, "ids": ["99"], "peers": [["id": "99", "title": "Kai"]]])
+    expect(!element("42").exists && element("99").exists)
 }
 
 test "Block user picks a person who is not blocked yet and asks before blocking" {

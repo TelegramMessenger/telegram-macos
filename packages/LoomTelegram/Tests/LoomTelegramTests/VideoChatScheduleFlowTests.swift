@@ -28,7 +28,7 @@ final class VideoChatScheduleFlowTests: XCTestCase {
         }
     }
 
-    private func screen(_ fixture: Fixture, scheduleDate: Int = 0) throws -> LoomRuntime {
+    private func screen(_ fixture: Fixture, scheduleDate: Int = 0) throws -> LoomRustSession {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("app.dateMoment") { args in fixture.moment(args[0].asDouble ?? 0) }
         libraries.implement("app.now") { _ in .double(Double(fixture.now)) }
@@ -43,7 +43,7 @@ final class VideoChatScheduleFlowTests: XCTestCase {
         libraries.implementAction("ui.done") { args, _ in fixture.results.append(args.first ?? .null) }
         LoomTelegramModules.register()
         let document = try compileFeatureLoom(featureLoomFile("CallsUI/Sources/CallsUI/Loom/calls.displayas.loom"), libraries: libraries)
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), initialState: [
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(), initialState: [
             "canBeScheduled": true, "schedule": true, "selected": "10", "scheduleDate": .int(scheduleDate),
         ], libraries: libraries, trust: .app)
         runtime.activateSources()
@@ -52,12 +52,12 @@ final class VideoChatScheduleFlowTests: XCTestCase {
         return runtime
     }
 
-    private func pickDay(_ date: Int, in runtime: LoomRuntime) {
+    private func pickDay(_ date: Int, in runtime: LoomRustSession) {
         XCTAssertTrue(runtime.handle("scheduleDayPicked", [.int(date)]))
         _ = runtime.flush()
     }
 
-    private func pickTime(_ hour: Int, _ minute: Int, in runtime: LoomRuntime) throws {
+    private func pickTime(_ hour: Int, _ minute: Int, in runtime: LoomRustSession) throws {
         let field = try XCTUnwrap(runtime.fixtureElement("schedule-time"))
         runtime.perform(action: try XCTUnwrap(field.style.onChange), on: field, arguments: [time(hour, minute)])
         _ = runtime.flush()
@@ -67,7 +67,7 @@ final class VideoChatScheduleFlowTests: XCTestCase {
         ["hours": .int(hour), "minutes": .int(minute), "seconds": 0]
     }
 
-    private func expect(_ month: Int, _ day: Int, _ hour: Int, _ minute: Int, _ fixture: Fixture, _ runtime: LoomRuntime, line: UInt = #line) {
+    private func expect(_ month: Int, _ day: Int, _ hour: Int, _ minute: Int, _ fixture: Fixture, _ runtime: LoomRustSession, line: UInt = #line) {
         var texts: [String] = []
         runtime.root.forEachDescendant { texts.append($0.style.text) }
         XCTAssertTrue(texts.contains("Day \(day)"), "\(texts)", line: line)

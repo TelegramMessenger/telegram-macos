@@ -1,18 +1,17 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatHistoryModel
 
 final class HashtagSearchHistoryTests: XCTestCase {
     func testHistorySortsByIndexAndPreservesReverseResultOrderForTies() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(48))
-        func message(_ id: Int32, time: Int32, text: String) -> Message {
-            return Message(stableId: UInt32(id), stableVersion: 0,
-                           id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id),
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(48))
+        func message(_ id: Int32, time: Int32, text: String) -> EngineRawMessage {
+            return EngineRawMessage(stableId: UInt32(id), stableVersion: 0,
+                           id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id),
                            globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: time,
                            flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
-                           author: nil, text: text, attributes: [], media: [], peers: SimpleDictionary(),
-                           associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
+                           author: nil, text: text, attributes: [], media: [], peers: EngineSimpleDictionary(),
+                           associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
                            associatedThreadInfo: nil, associatedStories: [:])
         }
         let messages = [

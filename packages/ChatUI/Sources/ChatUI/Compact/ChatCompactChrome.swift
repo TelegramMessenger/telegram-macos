@@ -10,7 +10,6 @@ import TelegramIconsTheme
 import Colors
 import InputView
 import ChatHistoryModel
-import Postbox
 import InlineStickerLayer
 import InputTextView
 import TelegramContext
@@ -51,11 +50,11 @@ enum ChatCompactChrome {
         mode.customChatContents?.kind.isLocalConversation == true
     }
 
-    static func localMessage(_ message: Message, mode: ChatMode) -> Bool {
+    static func localMessage(_ message: EngineRawMessage, mode: ChatMode) -> Bool {
         localConversation(mode) && message.id.namespace == Namespaces.Message.Local
     }
 
-    static func admitsMediaMessage(_ message: Message, mode: ChatMode, allowsPrivateContent: Bool) -> Bool {
+    static func admitsMediaMessage(_ message: EngineRawMessage, mode: ChatMode, allowsPrivateContent: Bool) -> Bool {
         let namespace = message.id.namespace
         if mode == .scheduled { return Namespaces.Message.allScheduled.contains(namespace) }
         if ChatCompactTextEntry.businessInput(mode) { return Namespaces.Message.allQuickReply.contains(namespace) }
@@ -66,19 +65,19 @@ enum ChatCompactChrome {
             || (namespace == Namespaces.Message.Local && !message.flags.isDisjoint(with: [.Unsent, .Failed]))
     }
 
-    static func showsSticker(_ file: TelegramMediaFile, in message: Message) -> Bool {
+    static func showsSticker(_ file: TelegramMediaFile, in message: EngineRawMessage) -> Bool {
         if file.isAnimatedSticker {
             return !ChatCompactTextEntry.secret(message) || file.stickerReference != nil
         }
         return file.isChatStaticSticker || file.isVideoSticker
     }
 
-    static func isViewOnceVoiceOrRound(_ message: Message) -> Bool {
+    static func isViewOnceVoiceOrRound(_ message: EngineRawMessage) -> Bool {
         guard message.autoclearTimeout != nil, let file = message.media.first as? TelegramMediaFile else { return false }
         return file.isVoice || file.isInstantVideo
     }
 
-    static func hidesSecretMediaTimer(_ message: Message) -> Bool {
+    static func hidesSecretMediaTimer(_ message: EngineRawMessage) -> Bool {
         message.containsSecretMedia && message.autoclearTimeout != nil && !isViewOnceVoiceOrRound(message)
     }
 
@@ -86,12 +85,12 @@ enum ChatCompactChrome {
         !interaction.assistantLayout
     }
 
-    static func hidesTimestamp(_ message: Message, mode: ChatMode, isIncoming: Bool, isList: Bool) -> Bool {
+    static func hidesTimestamp(_ message: EngineRawMessage, mode: ChatMode, isIncoming: Bool, isList: Bool) -> Bool {
         guard isList, isIncoming, let contents = mode.customChatContents, contents.kind.isAIAssistant else { return false }
         return !ChatCompactTextEntry.typingDraft(message) && !contents.isStreaming(message)
     }
 
-    static func historyPeer(_ message: Message, chatPeerId: PeerId, chatPeer: Peer?, mode: ChatMode) -> Peer? {
+    static func historyPeer(_ message: EngineRawMessage, chatPeerId: EnginePeer.Id, chatPeer: EngineRawPeer?, mode: ChatMode) -> EngineRawPeer? {
         guard chatPeerId == message.id.peerId else {
             if let group = message.peers[message.id.peerId] as? TelegramGroup, group.migrationReference?.peerId == chatPeerId {
                 return group
@@ -106,12 +105,12 @@ enum ChatCompactChrome {
     }
 
     struct FilledAvatar {
-        let peer: Peer
-        let message: Message?
+        let peer: EngineRawPeer
+        let message: EngineRawMessage?
         let frame: CGRect
     }
 
-    static func hostsListAvatar(_ peer: Peer, hasStories: Bool) -> Bool {
+    static func hostsListAvatar(_ peer: EngineRawPeer, hasStories: Bool) -> Bool {
         hasStories || (peer.isPremium && peer.hasVideo)
     }
 
@@ -121,7 +120,7 @@ enum ChatCompactChrome {
         return true
     }
 
-    static func addAvatar(_ peer: Peer, message: Message?, frame: CGRect, hosted: Bool, row: (any ChatFloatingAvatarRow)? = nil, to chrome: inout ChatLoomDrawnRowChrome) {
+    static func addAvatar(_ peer: EngineRawPeer, message: EngineRawMessage?, frame: CGRect, hosted: Bool, row: (any ChatFloatingAvatarRow)? = nil, to chrome: inout ChatLoomDrawnRowChrome) {
         let avatar = (peer: peer, message: message, name: ChatLoomDrawnChromeAvatars.name(peer, message: message), frame: frame)
         if hosted { chrome.sender = (avatar, ChatHistoryPhotos.sender(peer, row: row)) }
         else { chrome.avatars.append(avatar) }
@@ -129,7 +128,7 @@ enum ChatCompactChrome {
         chrome.families.insert(.avatars)
     }
 
-    static func supportsHistory(_ message: Message, interaction: ChatInteraction, threadRoot: Bool = false) -> Bool {
+    static func supportsHistory(_ message: EngineRawMessage, interaction: ChatInteraction, threadRoot: Bool = false) -> Bool {
         let location = interaction.chatLocation
         switch interaction.mode {
         case .history:
@@ -150,7 +149,7 @@ enum ChatCompactChrome {
         }
     }
 
-    static func isThreadRoot(_ message: Message, interaction: ChatInteraction) -> Bool {
+    static func isThreadRoot(_ message: EngineRawMessage, interaction: ChatInteraction) -> Bool {
         guard interaction.mode.isThreadMode, let thread = interaction.chatLocation.threadMessage else { return false }
         let top = thread.effectiveTopId
         if top == message.id { return true }
@@ -158,11 +157,11 @@ enum ChatCompactChrome {
         return message.id.peerId == thread.peerId && message.id.namespace == Namespaces.Message.Cloud && Int64(message.id.id) == thread.threadId
     }
 
-    static func threadRootPeer(_ message: Message, interaction: ChatInteraction) -> Peer? {
+    static func threadRootPeer(_ message: EngineRawMessage, interaction: ChatInteraction) -> EngineRawPeer? {
         isThreadRoot(message, interaction: interaction) ? message.peers[message.id.peerId] : nil
     }
 
-    static func neighbors(_ message: Message, interaction: ChatInteraction, itemType: ChatItemType, keyboard: Bool = false) -> MessageBubbleImageNeighbors {
+    static func neighbors(_ message: EngineRawMessage, interaction: ChatInteraction, itemType: ChatItemType, keyboard: Bool = false) -> MessageBubbleImageNeighbors {
         isThreadRoot(message, interaction: interaction) ? .extracted : neighbors(itemType: itemType, keyboard: keyboard)
     }
 
@@ -171,7 +170,7 @@ enum ChatCompactChrome {
         return ChatHistoryMetrics.bubbleNeighbors(mergedAbove: header.style == .short, mergedBelow: !header.full || keyboard, side: keyboard)
     }
 
-    static func hasTopicLink(_ message: Message, renderType: ChatItemRenderType, itemType: ChatItemType, interaction: ChatInteraction) -> Bool {
+    static func hasTopicLink(_ message: EngineRawMessage, renderType: ChatItemRenderType, itemType: ChatItemType, interaction: ChatInteraction) -> Bool {
         guard message.associatedThreadInfo != nil, message.threadId != 1 || message.flags.contains(.Incoming),
               interaction.mode == .history || (interaction.mode == .preview && interaction.chatLocation.threadId == nil),
               let peer = message.peers[message.id.peerId], peerIsChannelForum(peer),
@@ -180,7 +179,7 @@ enum ChatCompactChrome {
         return renderType == .list ? header.full : header.style != .short
     }
 
-    static func chat(_ message: Message, interaction: ChatInteraction, text: Bool = false) -> Chat? {
+    static func chat(_ message: EngineRawMessage, interaction: ChatInteraction, text: Bool = false) -> Chat? {
         guard let peer = historyPeer(message, chatPeerId: interaction.peerId, chatPeer: interaction.peer, mode: interaction.mode) ?? threadRootPeer(message, interaction: interaction) else { return nil }
         switch message.id.peerId.namespace {
         case Namespaces.Peer.CloudUser:
@@ -203,11 +202,11 @@ enum ChatCompactChrome {
         }
     }
 
-    static func authorChat(_ peerId: PeerId, accountPeerId: PeerId) -> Bool {
+    static func authorChat(_ peerId: EnginePeer.Id, accountPeerId: EnginePeer.Id) -> Bool {
         peerId == accountPeerId || peerId == repliesPeerId || peerId == verifyCodePeerId
     }
 
-    static func showsForward(_ message: Message, accountPeerId: PeerId) -> Bool? {
+    static func showsForward(_ message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> Bool? {
         guard let info = message.forwardInfo else { return false }
         let peerId = message.id.peerId
         guard authorChat(peerId, accountPeerId: accountPeerId) else { return true }
@@ -217,13 +216,13 @@ enum ChatCompactChrome {
         return false
     }
 
-    static func isReviewsBot(_ peer: Peer) -> Bool {
+    static func isReviewsBot(_ peer: EngineRawPeer) -> Bool {
         peer.addressName == "reviews_bot" || peer.addressName == "ReviewInsightsBot"
     }
 
-    static func reviewsShare(_ message: Message, peer: Peer?, interaction: ChatInteraction) -> Bool {
+    static func reviewsShare(_ message: EngineRawMessage, peer: EngineRawPeer?, interaction: ChatInteraction) -> Bool {
         guard !interaction.assistantLayout, !message.isCopyProtected(cachedData: interaction.presentation.cachedData) else { return false }
-        let peers: [Peer?] = [peer, message.author, message.forwardInfo?.author, message.forwardInfo?.source]
+        let peers: [EngineRawPeer?] = [peer, message.author, message.forwardInfo?.author, message.forwardInfo?.source]
         for case let peer? in peers {
             if isReviewsBot(peer) { return true }
             if peer is TelegramChannel { return false }
@@ -259,12 +258,12 @@ extension ChatCompactChrome {
         var author: ChatHostSelectableText
         let badge: ChatHostSelectableText?
         let badgeBox: PlatformColor?
-        var verification: Peer? = nil
+        var verification: EngineRawPeer? = nil
         var status: Status? = nil
         var boost: Boost? = nil
 
         struct Status {
-            let peer: Peer
+            let peer: EngineRawPeer
             let size: CGSize
             let image: LoomPixelImage?
             let color: PlatformColor
@@ -305,7 +304,7 @@ extension ChatCompactChrome {
         }
 
         let chat: Chat
-        let peer: Peer?
+        let peer: EngineRawPeer?
         private let storedHeader: Storage<Header>?
         var header: Header? { storedHeader?.value }
         var avatarInset: CGFloat
@@ -324,7 +323,7 @@ extension ChatCompactChrome {
             set { storedComments = newValue.map(Storage.init) }
         }
         var reviewsShare = false
-        var source: MessageId? = nil
+        var source: EngineMessage.Id? = nil
         var botShare = false
         var markupInset = ChatCompactChrome.markupInset
         private var storedMarks: Storage<Stamp>?
@@ -335,7 +334,7 @@ extension ChatCompactChrome {
         var monoforumInset: CGFloat = 0
         var centeredThread = false
 
-        init(chat: Chat, peer: Peer?, header: Header?, avatarInset: CGFloat, channel: Channel? = nil, source: MessageId? = nil) {
+        init(chat: Chat, peer: EngineRawPeer?, header: Header?, avatarInset: CGFloat, channel: Channel? = nil, source: EngineMessage.Id? = nil) {
             self.chat = chat
             self.peer = peer
             self.storedHeader = header.map(Storage.init)
@@ -377,10 +376,10 @@ extension ChatCompactChrome {
         }
     }
 
-    static func mediaShares(_ message: Message, interaction: ChatInteraction, isIncoming: Bool, single: Bool) -> Bool {
+    static func mediaShares(_ message: EngineRawMessage, interaction: ChatInteraction, isIncoming: Bool, single: Bool) -> Bool {
         guard message.adAttribute == nil, !message.isScheduledMessage, !interaction.assistantLayout, !interaction.isLogInteraction,
               !ChatHistoryRowActions.authorIsChannel(message: message, account: interaction.interactionContext.account) else { return false }
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         if let peer = message.chatPeer(interaction.interactionContext.peerId) { peers.append(peer) }
         if let author = message.author { peers.append(author) }
         if let info = message.forwardInfo {
@@ -398,7 +397,7 @@ extension ChatCompactChrome {
         return false
     }
 
-    static func layout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func layout(_ message: EngineRawMessage, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                        isIncoming: Bool, showsAuthor: Bool = true, overlay: Bool = false, interactiveMedia: Bool = false, chatKind: Chat? = nil, text: Bool = false) -> Layout? {
         guard var layout = historyLayout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming, showsAuthor: showsAuthor,
                                          overlay: overlay, interactiveMedia: interactiveMedia, chatKind: chatKind, text: text) else { return nil }
@@ -409,7 +408,7 @@ extension ChatCompactChrome {
         return layout
     }
 
-    private static func historyLayout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    private static func historyLayout(_ message: EngineRawMessage, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                                       isIncoming: Bool, showsAuthor: Bool, overlay: Bool, interactiveMedia: Bool, chatKind: Chat?, text: Bool) -> Layout? {
         guard let chat = chatKind ?? chat(message, interaction: interaction, text: text) else { return nil }
         let context = interaction.interactionContext
@@ -442,14 +441,14 @@ extension ChatCompactChrome {
                                                              status: authorStatus(author, message: message, color: nameColor), boost: boost), avatarInset: avatarInset)
     }
 
-    static func savedPeer(_ message: Message, context: any AccountContextProtocol) -> Peer? {
+    static func savedPeer(_ message: EngineRawMessage, context: any AccountContextProtocol) -> EngineRawPeer? {
         guard let info = message.forwardInfo, info.author == nil, let signature = info.authorSignature else { return message.chatPeer(context.peerId) }
-        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(0)), accessHash: nil, firstName: signature, lastName: nil,
+        return TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0)), accessHash: nil, firstName: signature, lastName: nil,
                             username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
                             nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    static func savedSource(_ message: Message, interaction: ChatInteraction) -> MessageId? {
+    static func savedSource(_ message: EngineRawMessage, interaction: ChatInteraction) -> EngineMessage.Id? {
         let context = interaction.interactionContext
         guard let source = message.attributes.lazy.compactMap({ ($0 as? SourceReferenceMessageAttribute)?.messageId }).first else { return nil }
         if message.id.peerId == repliesPeerId || ChatHistoryRowActions.authorIsChannel(message: message, account: context.account) { return source }
@@ -457,7 +456,7 @@ extension ChatCompactChrome {
         return source
     }
 
-    private static func savedLayout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, showsAuthor: Bool) -> Layout? {
+    private static func savedLayout(_ message: EngineRawMessage, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, showsAuthor: Bool) -> Layout? {
         let context = interaction.interactionContext
         let peer = savedPeer(message, context: context)
         var layout = Layout(chat: .user, peer: peer, header: nil, avatarInset: 0)
@@ -469,10 +468,10 @@ extension ChatCompactChrome {
         return Layout(chat: .user, peer: peer, header: header, avatarInset: avatarInset, source: layout.source)
     }
 
-    static func guestChatHeader(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool) -> Header? {
+    static func guestChatHeader(_ message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool) -> Header? {
         guard let attribute = message.attributes.first(where: { $0 is GuestChatMessageAttribute }) as? GuestChatMessageAttribute,
               let author = message.author, let target = message.peers[attribute.peerId] else { return nil }
-        func color(of peer: Peer) -> PlatformColor {
+        func color(of peer: EngineRawPeer) -> PlatformColor {
             authorColor(peer, interaction: interaction, presentation: presentation, incoming: isIncoming)
         }
         let suffix = L.chat.messageGuestChatForUser(target.compactDisplayTitle)
@@ -488,7 +487,7 @@ extension ChatCompactChrome {
         itemType.compactHeader.style == .normal
     }
 
-    static func authorColor(_ peer: Peer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, incoming: Bool,
+    static func authorColor(_ peer: EngineRawPeer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, incoming: Bool,
                             bubbled: Bool = true, psa: Bool = false) -> PlatformColor {
         let bubble = presentation.chat.bubble(incoming, bubbled)
         if presentation.colors.parent.isMonochrome { return bubble.text }
@@ -501,7 +500,7 @@ extension ChatCompactChrome {
         return interaction.interactionContext.peerNameColors.get(name).main
     }
 
-    static func authorHeader(_ peer: Peer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, itemType: ChatItemType? = nil, via: [ChatTextSpans.Segment]? = nil, opensChat: Bool = true) -> Header? {
+    static func authorHeader(_ peer: EngineRawPeer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, itemType: ChatItemType? = nil, via: [ChatTextSpans.Segment]? = nil, opensChat: Bool = true) -> Header? {
         let nameColor = authorColor(peer, interaction: interaction, presentation: presentation, incoming: isIncoming)
         let link = peer.id.id._internalGetInt64Value() == 0 ? nil
             : inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: opensChat && peer.isChannel, postId: nil, callback: interaction.openInfo)
@@ -523,7 +522,7 @@ extension ChatCompactChrome {
 
     private static let boostIcons = MemoryCache<String, LoomPixelImage>(maximumCount: 16)
 
-    static func boostBadge(_ message: Message, color: PlatformColor) -> Boost?? {
+    static func boostBadge(_ message: EngineRawMessage, color: PlatformColor) -> Boost?? {
         guard let attribute = message.boostAttribute else { return .some(nil) }
         let font: LoomFont = .normal(.short)
         guard let count = line(ChatTextSpans("\(attribute.count)", color: color, font: font), interactions: TextViewInteractions()) else { return nil }
@@ -533,7 +532,7 @@ extension ChatCompactChrome {
         return .some(Boost(count: count, icon: icon, lead: lead))
     }
 
-    static func isBookkeeping(_ attribute: MessageAttribute) -> Bool {
+    static func isBookkeeping(_ attribute: EngineMessage.Attribute) -> Bool {
         attribute is OutgoingMessageInfoAttribute || attribute is NotificationInfoMessageAttribute || attribute is ChannelMessageStateVersionAttribute
             || attribute is PeerGroupMessageStateVersionAttribute || attribute is ConsumablePersonalMentionMessageAttribute || attribute is ConsumableContentMessageAttribute
             || attribute is NonPremiumMessageAttribute || attribute is DerivedDataMessageAttribute || attribute is ReportDeliveryMessageAttribute
@@ -544,7 +543,7 @@ extension ChatCompactChrome {
             || attribute is SummarizationMessageAttribute || attribute is ReplyThreadMessageAttribute
     }
 
-    static func acceptsGroupHeader(_ attribute: MessageAttribute, chat: Chat) -> Bool {
+    static func acceptsGroupHeader(_ attribute: EngineMessage.Attribute, chat: Chat) -> Bool {
         chat == .group && (attribute is ParticipantRankMessageAttribute || attribute is BoostCountMessageAttribute)
     }
 
@@ -558,7 +557,7 @@ extension ChatCompactChrome {
         return true
     }
 
-    static func authorStatus(_ peer: Peer, message: Message, color: PlatformColor) -> Header.Status? {
+    static func authorStatus(_ peer: EngineRawPeer, message: EngineRawMessage, color: PlatformColor) -> Header.Status? {
         guard PremiumStatusControl.hasControl(peer, left: false), let chat = message.peers[message.id.peerId], chat.isGroup || chat.isSupergroup || chat.isGigagroup,
               let size = PremiumStatusControl.controlSize(peer, false, left: false) else { return nil }
         if peer.emojiStatus != nil {
@@ -568,7 +567,7 @@ extension ChatCompactChrome {
         return Header.Status(peer: peer, size: size, image: image, color: color)
     }
 
-    static func viaBot(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool = false) -> [ChatTextSpans.Segment]? {
+    static func viaBot(_ message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool = false) -> [ChatTextSpans.Segment]? {
         guard message.hasInlineAttribute, message.forwardInfo?.psaType == nil, let bot = message.inlinePeer, let address = bot.username else { return nil }
         return [
             .init("\(L.chat.messageVia) ", color: isList ? presentation.colors.grayText : presentation.chat.bubble(isIncoming, true).grayText, font: ChatBubbleFonts.current.nameFont),
@@ -698,7 +697,7 @@ extension ChatCompactChrome {
                         verification: verification, status: status, badge: badge, badgeBackground: badgeBackground, boost: boost)
     }
 
-    static func addHeader(_ original: Header, message: Message?, verificationColor: PlatformColor, topOffset: CGFloat = ChatCompactRowGeometry.topOffset, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addHeader(_ original: Header, message: EngineRawMessage?, verificationColor: PlatformColor, topOffset: CGFloat = ChatCompactRowGeometry.topOffset, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let ink = headerInk(original, frame: chrome.frame, content: chrome.content, topOffset: topOffset) else { return false }
         let header = ink.header
         var row = chrome.rowChrome ?? ChatLoomDrawnRowChrome(stamp: chrome.stamp)
@@ -718,7 +717,7 @@ extension ChatCompactChrome {
         return true
     }
 
-    static func listHeader(_ message: Message, peer: Peer, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func listHeader(_ message: EngineRawMessage, peer: EngineRawPeer, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                            isIncoming: Bool, psa: Bool = false) -> Header? {
         let hidden = peer.id.id._internalGetInt64Value() == 0
         guard showsAuthor(message, title: peer.displayTitle, interaction: interaction) else { return nil }
@@ -759,7 +758,7 @@ extension ChatCompactChrome {
                       status: authorStatus(peer, message: message, color: nameColor), boost: boost)
     }
 
-    static func showsAuthor(_ message: Message, title: String, interaction: ChatInteraction) -> Bool {
+    static func showsAuthor(_ message: EngineRawMessage, title: String, interaction: ChatInteraction) -> Bool {
         ChatHistoryStatus.shows("authorVisible", [
             "title": .string(title), "assistant": .bool(interaction.assistantLayout), "custom": .bool(interaction.mode.customChatContents?.showsAuthor(message) == true)
         ])

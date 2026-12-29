@@ -14,3 +14,19 @@ test "the question before a link is deleted has a delete button" {
     handle("linkAction", args: [["action": "delete", "link": "a"]])
     expectCall("ui.confirm", args: ["removeConfirmed", nil, "Are you sure you want to delete this link?", "Delete", true])
 }
+
+test "clicks are counted with a separator" {
+    set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 1234]]])
+    expect(element("clicks:a").text == formatNumber(1234) + " clicks")
+}
+
+test "closing the name editor without an edit keeps a refreshed link" {
+    set(source: [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    handle("linkAction", args: [["action": "rename", "link": "a"]])
+    set(source: [["link": "a", "name": "Deliveries", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    handle("renamed", args: [nil])
+    expectCall("business.renameLink", count: 0)
+    expect(links.items[0].name == "Deliveries" && renaming == "")
+}

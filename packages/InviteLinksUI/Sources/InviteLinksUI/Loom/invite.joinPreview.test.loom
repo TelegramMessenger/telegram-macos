@@ -112,3 +112,16 @@ test "overflow badge uses peerAvatarBlue fallback and keeps explicit override" {
     expect(overflowColors(["count": 10]) == ["peerAvatarBlueTop", "peerAvatarBlueBottom"])
     expect(overflowColors(["avatarColors": ["#112233", "#445566"]]) == ["#112233", "#445566"])
 }
+
+test "the description of the group is shown under the number of members" {
+    set(about: "Weekly design reviews")
+    expect(element("about").text == "Weekly design reviews")
+    expect(contains(element("group").text, "Weekly design reviews"))
+    expect(element("about").frame.y >= element("status").frame.y + element("status").frame.height)
+}
+
+test "a group without a description has no empty line" {
+    expect(!element("about").exists)
+    set(about: "")
+    expect(!element("about").exists)
+}

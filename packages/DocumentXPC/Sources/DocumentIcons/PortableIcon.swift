@@ -40,7 +40,7 @@ public struct PortableIcon {
         let at = raw.count - 8
         let width = Self.word(raw, at), height = Self.word(raw, at + 4)
         raw.removeLast(8)
-        guard width > 0, height > 0, raw.count == width * height * 4 else { return nil }
+        guard width > 0, height > 0, width <= pixelLimit / height, width <= raw.count / 4 / height, raw.count == width * height * 4 else { return nil }
         return DocumentImagePreview(data: Data(raw), width: width, height: height, size: size ?? CGSize(width: CGFloat(width), height: CGFloat(height)))
     }
 

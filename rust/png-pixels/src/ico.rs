@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-pub use telegram_png_pixels::Pixels;
+pub use crate::Pixels;
 
 pub const PNG_SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 pub const ICO_SIGNATURE: [u8; 4] = [0, 0, 1, 0];
@@ -340,7 +340,7 @@ pub fn decode(
         if frame_index.is_some_and(|index| index != 0) {
             return None;
         }
-        return telegram_png_pixels::decode(bytes, pixel_limit, None, |_| true, inflate_zlib);
+        return crate::decode(bytes, pixel_limit, None, |_| true, inflate_zlib);
     }
     if !bytes.starts_with(&ICO_SIGNATURE) {
         return None;
@@ -365,7 +365,7 @@ pub fn decode(
     }
     let payload = &bytes[entry.start..entry.end];
     if payload.starts_with(&PNG_SIGNATURE) {
-        return telegram_png_pixels::decode(
+        return crate::decode(
             payload,
             pixel_limit,
             Some((entry.width, entry.height)),

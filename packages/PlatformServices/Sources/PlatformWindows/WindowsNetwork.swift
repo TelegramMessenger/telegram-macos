@@ -33,10 +33,6 @@ public struct WindowsNetworkState: Equatable {
         self.connectivity = connectivity
         self.cost = cost
     }
-
-    func path(from address: Data?) -> PlatformNetworkPath {
-        PlatformNetworkPath(isConnected: !connectivity.isDisjoint(with: .routed), isMetered: !cost.isDisjoint(with: .metered), address: address)
-    }
 }
 
 public protocol WindowsNetworkSource: AnyObject {
@@ -51,7 +47,11 @@ public final class WindowsNetwork: PortableNetwork {
     public init(source: WindowsNetworkSource, address: @escaping () -> Data? = { nil }) { (self.source, self.address) = (source, address) }
 
     public override func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
-        PlatformWatch.observeOnQueue(on: queue, read: { [source, address] in source.currentNetworkState()?.path(from: address()) ?? .unknown },
-                                     follow: source.observeNetworkChanges, handler)
+        PlatformWatch.observeOnQueue(on: queue, read: { [source, address] in
+            let state = source.currentNetworkState()
+            let connected = state.map { !$0.connectivity.isDisjoint(with: .routed) } ?? PlatformNetworkPath.unknown.isConnected
+            let metered = state.map { !$0.cost.isDisjoint(with: .metered) } ?? PlatformNetworkPath.unknown.isMetered
+            return PlatformNetworkPath(isConnected: connected, isMetered: metered, address: address())
+        }, follow: source.observeNetworkChanges, handler)
     }
 }

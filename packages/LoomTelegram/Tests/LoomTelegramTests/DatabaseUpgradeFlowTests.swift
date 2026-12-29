@@ -13,11 +13,11 @@ final class DatabaseUpgradeFlowTests: XCTestCase {
 
     private final class Sink: LoomRuntimeDelegate {
         var events: [String] = []
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { events.append(name) }
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { events.append(name) }
+        func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
     }
 
-    private func makeRuntime(reduceMotion: Bool = false) throws -> (LoomRuntime, Sink) {
+    private func makeRuntime(reduceMotion: Bool = false) throws -> (LoomRustSession, Sink) {
         let file = featureLoomFile("InputDataUI/Sources/InputDataUI/Loom/passcode.database-upgrade.loom")
         let libraries = LoomTelegramLibraries.registry()
         let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
@@ -27,7 +27,7 @@ final class DatabaseUpgradeFlowTests: XCTestCase {
             "Opmize.DatabaseView.KeepOpen": "Keep Telegram open.",
         ])
         LoomStandardLibrary.reduceMotionOverride = reduceMotion
-        let runtime = LoomRuntime(document: doc, environment: environment, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, environment: environment, libraries: libraries, trust: .app)
         let sink = Sink()
         runtime.delegate = sink
         runtime.activateSources()

@@ -24,6 +24,8 @@ func replySpans(shortcut, preview) = slice([["text": "/" + shortcut + " ", "colo
 func moreCount(total) = max(0, total - 1)
 func hasShortcut(a, b) = any(replies.items, r => r.id == a || r.id == b)
 func limit() = replies.configured - 2 + (hasShortcut("hello", "_hello") ? 1 : 0) + (hasShortcut("away", "_away") ? 1 : 0)
+func isFull() = replies.ready && count(replies.items) >= limit()
+func capacityFooter() = isFull() ? l10n("Premium.Limit.Reached") + " · \(count(replies.items)) / \(limit())" : nil
 func shortcutId(name) = (first(source ?? [], r => r.shortcut == name) ?? ["id": nil]).id
 func derived() = ["ready": true, "configured": limitConfig ?? 20, "avatar": me == nil ? "" : me.avatar + ":letters:10",
     "items": map(source, r => ["id": r.shortcut, "preview": r.preview, "total": r.total])]
@@ -41,17 +43,22 @@ on change(slot) {
     }
 }
 on askName(shortcut) {
-    naming = ["shortcut": shortcut]
-    ui.modal("business.quickreplyname", ["name": shortcut ?? "", "initial": shortcut ?? "", "names": map(replies.items, "id")], "named")
+    if shortcut == nil && isFull() {
+        ui.toast(l10n("Premium.Limit.Reached"))
+    } else {
+        naming = ["shortcut": shortcut, "id": shortcutId(shortcut)]
+        ui.modal("business.quickreplyname", ["name": shortcut ?? "", "initial": shortcut ?? "", "names": map(replies.items, "id")], "named")
+    }
 }
 on named(name) {
     let current = naming
     naming = nil
     if current != nil && name != nil && name != "" {
         if current.shortcut == nil {
-            navigate.quickReply(name, shortcutId(name))
-        } else if name != current.shortcut && shortcutId(current.shortcut) != nil {
-            business.renameQuickReply(shortcutId(current.shortcut), name)
+            if isFull() { ui.toast(l10n("Premium.Limit.Reached")) }
+            else { navigate.quickReply(name, shortcutId(name)) }
+        } else if name != current.shortcut && current.id != nil && shortcutId(current.shortcut) == current.id {
+            business.renameQuickReply(current.id, name)
         }
     }
 }
@@ -59,15 +66,18 @@ on openReply(shortcut) { navigate.quickReply(shortcut, shortcutId(shortcut)) }
 on done() { setEditing(!editing) }
 on menu(id, isReply) {
     if isReply || id != "add" {
-        ui.menu("rowAction", [["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id], "icon": "menu_edit"]])
+        ui.menu("rowAction", [["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id, shortcutId(id)], "icon": "menu_edit"]])
     }
 }
 on rowAction(pick) {
-    if pick[0] == "editName" && any(replies.items, r => r.id == pick[1]) { emit("askName", pick[1]) }
+    if pick[0] == "editName" && pick[2] != nil && shortcutId(pick[1]) == pick[2] { emit("askName", pick[1]) }
 }
 on remove(id) {
-    let answer = await ui.ask(removals.quickReply())
-    if answer.ok && any(replies.items, r => r.id == id) && shortcutId(id) != nil { business.deleteQuickReplies([shortcutId(id)]) }
+    let target = shortcutId(id)
+    if target != nil {
+        let answer = await ui.ask(removals.quickReply())
+        if answer.ok && shortcutId(id) == target { business.deleteQuickReplies([target]) }
+    }
 }
 on reordered(from, to) {
     let size = count(replies.items)
@@ -99,7 +109,10 @@ component ReplyRow(r, avatar, editing) {
         .onMenu { emit("menu", r.id, true) }.id(r.id == "add" ? "/add" : r.id)
 }
 
-SettingsPage(sections: [["id": "header"], ["id": "replies"]]) {
+SettingsPage(sections: [
+    ["id": "header"],
+    ["id": "replies", "footer": capacityFooter(), "footerId": "capacity"]
+]) {
     slot section(s) {
         if s.id == "header" {
             StickerHeader(source: "lottie:business_quick_reply", text: l10n("Business.QuickReply.Header"))

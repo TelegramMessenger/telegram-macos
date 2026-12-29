@@ -290,6 +290,28 @@ test "the closing date follows the Telegram language" {
     expect(contains(deadlineText(), "15 Okt"))
 }
 
+test "the closing time follows the clock of the person" {
+    set(deadlineDate: 1760529600, appLocale: ["language": "en"])
+    expect(deadlineText() == closingTime(1760529600, "d MMM 'at' HH:mm", clockPattern(), "en", nil))
+    expect(closingTime(1760545800, "d MMM 'at' HH:mm", "h:mm a", "en", "UTC") == "15 Oct at 4:30 PM")
+    expect(closingTime(1760545800, "d MMM 'at' HH:mm", "HH:mm", "en", "UTC") == "15 Oct at 16:30")
+}
+
+test "a poll closes at noon and at midnight on both clocks" {
+    expect(closingTime(1760529600, "d MMM 'at' HH:mm", "h:mm a", "en", "UTC") == "15 Oct at 12:00 PM")
+    expect(closingTime(1760529600, "d MMM 'at' HH:mm", "HH:mm", "en", "UTC") == "15 Oct at 12:00")
+    expect(closingTime(1760572800, "d MMM 'at' HH:mm", "h:mm a", "en", "UTC") == "16 Oct at 12:00 AM")
+    expect(closingTime(1760572800, "d MMM 'at' HH:mm", "HH:mm", "en", "UTC") == "16 Oct at 00:00")
+}
+
+test "a translated closing date keeps its words, its order and its own hours" {
+    expect(closingTime(1760545800, "d MMMM 'в' HH:mm", "h:mm a", "ru", "UTC") == "15 октября в 4:30 PM")
+    expect(closingTime(1760545800, "d. MMMM 'um' HH:mm 'Uhr'", "HH:mm", "de", "UTC") == "15. Oktober um 16:30 Uhr")
+    expect(closingTime(1760545800, "HH:mm, MMM d", "h:mm a", "en", "UTC") == "4:30 PM, Oct 15")
+    expect(closingTime(1760545800, "d MMM H:mm", "h:mm a", "en", "UTC") == "15 Oct 16:30")
+    expect(closingTime(1760545800, "d MMM HH.mm", "h:mm a", "en", "UTC") == "15 Oct 16.30")
+}
+
 test "attachment and duration controls open their menus" {
     scenario("tall")
     tap("attach.opt_1")
@@ -484,6 +506,20 @@ test "adding a single answer with an attachment still works" {
     expectCall("messages.rewritePoll", count: 0)
 }
 
+test "a late rewrite cannot send media added after the poll was submitted" {
+    handle("fieldInput", args: ["question", "Where?", []])
+    handle("fieldInput", args: ["opt_1", "Park", []])
+    handle("fieldInput", args: ["opt_2", "Lake", []])
+    handle("primary")
+    set(attachments: ["opt_1": ["type": "other", "image": "media:opt_1_1", "isLocation": true, "uploading": false]])
+    handle("change", args: ["attachments"])
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 0)
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 1)
+}
+
 test "a late rewrite cannot send a description still being typed" {
     handle("fieldInput", args: ["question", "When?", []])
     handle("fieldInput", args: ["opt_1", "Today", []])
@@ -640,6 +676,21 @@ test "a quiz without a right answer scrolls back to its answers" {
     handle("primary")
     expectCall("ui.reveal", args: ["opt_1", false, false], count: 1)
     expectCall("messages.rewritePoll", count: 0)
+}
+
+test "the submitted option stays fixed until Telegram replies" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "Sunday", []])
+    handle("primary")
+    handle("fieldInput", args: ["opt_3", "Monday", []])
+    expect(options[0].text == "Sunday")
+    handle("openAttach", args: ["opt_3"])
+    expectCall("ui.menu", count: 0)
+    handle("optionRefused")
+    handle("fieldInput", args: ["opt_3", "Monday", []])
+    expect(options[0].text == "Monday")
+    handle("primary")
+    expectCall("messages.addPollOption", count: 2)
 }
 
 test "a new answer is sent once, the window waits, and a refusal gives the answer back" {

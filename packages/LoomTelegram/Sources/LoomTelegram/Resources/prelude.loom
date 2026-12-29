@@ -977,7 +977,7 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
             Text(title).font(.body).fontWeight("medium").lineLimit(1)
             Spacer()
             Text(status).font(size: 12).lineLimit(2)
-        }.padding(leading: 65, top: 9, bottom: 9, trailing: 45).frame(height: 54).fillWidth()
+        }.padding(leading: 65, top: 9, bottom: 9, trailing: 45).frame(minHeight: 54).fillWidth()
         HStack(spacing: 0) {
             Spacer()
             if pending {
@@ -987,7 +987,7 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
                     .id("more:" + id).onTap { emit("linkMenu", url) }
             }
         }.padding(trailing: 15).frame(height: 25).fillWidth().offset(y: 15)
-    }.frame(height: 54).fillWidth().pressScale(1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
+    }.frame(minHeight: 54).fillWidth().pressScale(1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
         .onTap { emit("linkOpen", url, id) }.onMenu { emit("linkMenu", url) }.accessibility(title, value: status).busy(pending)
 }
 component Overlay(hover = "", highlight = "", animated = false, enabled = true) {
@@ -1569,8 +1569,13 @@ component GlassButton(image, size = 40, width = 0, height = 0, tint = nil, tintA
     ImageButton(image: image, width: width > 0 ? width : size, height: height > 0 ? height : size, enabled: enabled, hardImage: true).glass(radius: 999, tint: tint, tintAlpha: tintAlpha, appearance: appearance, interactive: interactive)
 }
 component BarBack(image = "icon.navigationBack", glass = true) { BarImageButton(image: image, glass: glass) }
-component BarImageButton(image, glass = true, enabled = true) {
-    if glass { ImageButton(image: image, width: 40, height: 40, enabled: enabled, hardImage: true).glass(radius: 999, interactive: true) } else { ImageButton(image: image, width: 40, height: 40, enabled: enabled, hardImage: true) }
+component BarImageButton(image, glass = true, enabled = true, tint = nil) {
+    if glass {
+        ImageButton(image: image, width: 40, height: 40, radius: 20, enabled: enabled, hardImage: true)
+            .glass(radius: 20, tint: tint, interactive: true, clip: true, shadow: false)
+    } else {
+        ImageButton(image: image, width: 40, height: 40, enabled: enabled, hardImage: true)
+    }
 }
 component BarTextButton(title, glass = true, enabled = true, loading = false) {
     if loading {
@@ -2490,13 +2495,8 @@ component NavigationBarContent(bar, width, height, leading = 0) {
                         TextButton(title: a.title, size: 14, weight: a.style == "plain" ? "regular" : "medium", color: ink, padH: 20, height: 40, enabled: a.enabled != false, loading: a.loading == true)
                             .frame(minWidth: a.loading == true ? 40 : nil).glass(radius: 999, tint: bar.tint, interactive: true)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? a.title).id("navigation.action." + a.id)
-                    } else if bar.tint != nil {
-                        ImageButton(image: a.image, width: 40, height: 40, enabled: a.enabled != false, hardImage: true).glass(radius: 999, tint: bar.tint, interactive: true)
-                            .opacity(motion.open == true ? 0 : 1)
-                            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
-                            .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
                     } else {
-                        BarImageButton(image: a.image, enabled: a.enabled != false)
+                        BarImageButton(image: a.image, enabled: a.enabled != false, tint: bar.tint)
                             .opacity(motion.open == true ? 0 : 1)
                             .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
@@ -2790,7 +2790,7 @@ component SheetIconButton(image, hardImage = false, tint = nil, appearance = nil
             }
         }.justify(.center).frame(width: 36, height: 36).hoverColor("#FFFFFF12").cornerRadius(18).ripple("#FFFFFF26")
     } else {
-        ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance, interactive: true)
+        ImageButton(image: image, width: 36, height: 36, radius: 18, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance, interactive: true, clip: true, shadow: false)
     }
 }
 component GlassTextButton(title, ink = "text", tint = nil, size = 13, width = 0, height = 34, radius = 999, appearance = nil, enabled = true, loading = false) {
@@ -3493,14 +3493,15 @@ component CheckDisc(fill, mark) {
             .frame(width: 11, height: 7.5)
     }
 }
-component MediaMonthHeader(text, ink, fill, tinted = false, grid = false) {
+func capitals(text, language) = upper(startsWith(language ?? "", "tr") || startsWith(language ?? "", "az") ? replace(text, "i", "İ") : text)
+component MediaMonthHeader(text, ink, fill, tinted = false, grid = false, language = "") {
     if grid {
         DateHeaderBand(tinted: tinted) {
-            DateBand(text: upper(text), ink: ink, fill: fill, tinted: tinted).lineLimit(1)
+            DateBand(text: capitals(text, language), ink: ink, fill: fill, tinted: tinted).lineLimit(1)
             Spacer()
         }.padding(leading: 12).frame(height: 30).fillWidth()
     } else {
-        DateBand(text: upper(text), ink: ink, fill: fill, tinted: tinted).lineLimit(1)
+        DateBand(text: capitals(text, language), ink: ink, fill: fill, tinted: tinted).lineLimit(1)
             .padding(leading: 12, top: 7.5, bottom: 7.5).fillWidth(alignment: .leading)
     }
 }

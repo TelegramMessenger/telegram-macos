@@ -35,10 +35,11 @@ final class SystemRegionTests: XCTestCase {
     #if !os(macOS)
     func testTheFormatsFollowAChangeOfTheSystem() {
         defer { SystemLanguage.refresh() }
-        for (region, hours, uses12h, monthFirst, separator) in [("en-US", "h12", true, true, "/"), ("en-US", "h23", false, true, "/"), ("de-DE", "h23", false, false, ".")] {
+        for (region, hours, uses12h, monthFirst, separator, firstWeekday) in [("en-US", "h12", true, true, "/", 1), ("en-US", "h23", false, true, "/", 1), ("de-DE", "h23", false, false, ".", 2), ("ar-EG", "h12", true, false, "/", 7)] {
             SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: region, hours: hours))
             XCTAssertEqual([DateUtils.uses12hFormat(), DateUtils.shortDate.monthFirst], [uses12h, monthFirst])
             XCTAssertEqual(DateUtils.shortDate.separator, separator)
+            XCTAssertEqual(DateUtils.firstWeekday, firstWeekday, region)
         }
     }
 

@@ -52,7 +52,7 @@ func messageRow(m) {
 }
 
 func peerRows(m) {
-    let commission = str(m.commission / 10) + "%"
+    let commission = m.commission == nil ? "" : amounts.permille(m.commission)
     let affiliate = m.commission != nil && m.messageCount == nil
     let sale = m.resale && signedComponent(m) > 0
     let reason = m.resale ? [plainRow("reason", l10n("Star.Transaction.Reason"), l10n(sale ? "Star.Transaction.GiftSale" : "Star.Transaction.GiftPurchase"))]

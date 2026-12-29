@@ -42,3 +42,18 @@ test "the Stars emitter extends five points around its chip" {
     expect(element("reaction-stars").disabled)
     expectEvent("drawnReaction", count: 0)
 }
+
+test "the reaction menu hides only its own chip until dismissal" {
+    set(chips: [["id": "builtin.like", "x": 0, "y": 0, "w": 54, "h": 28, "ix": 6, "iy": 4, "iw": 20, "bg": "accent", "fallback": "👍"],
+                ["id": "other", "x": 60, "y": 0, "w": 54, "h": 28, "ix": 6, "iy": 4, "iw": 20, "bg": "gray", "fallback": "❤️"]])
+    advance(500)
+    set(menuMotion: ["anchor": "reaction.1.builtin.like", "open": true])
+    expect(element("reaction-builtin.like").visible)
+    set(menuMotion: ["anchor": "reaction.0.builtin.like", "open": true, "alpha": [1, 0], "scale": [1, 0.8], "duration": 0.2, "run": 1])
+    advance(500)
+    expect(!element("reaction-builtin.like").visible)
+    expect(element("reaction-other").visible)
+    set(menuMotion: ["anchor": "reaction.0.builtin.like", "open": false, "alpha": [0, 1], "scale": [0.8, 1], "duration": 0.2, "run": 2])
+    advance(500)
+    expect(element("reaction-builtin.like").visible)
+}

@@ -6,7 +6,6 @@ import LoomUI
 import PlatformServices
 import TelegramCore
 import InAppSettings
-import Postbox
 import ChatHistoryModel
 import ChatModeTypes
 import TelegramTheme
@@ -25,7 +24,7 @@ public enum PeerMediaRowPosition: String {
 }
 
 public enum PeerMediaSharedEntry {
-    case messageEntry(Message, PeerMediaRowPosition)
+    case messageEntry(EngineRawMessage, PeerMediaRowPosition)
     case date(EngineMessage.Index)
 
     public var stableId: AnyHashable {
@@ -35,7 +34,7 @@ public enum PeerMediaSharedEntry {
         }
     }
 
-    public var message: Message? {
+    public var message: EngineRawMessage? {
         if case let .messageEntry(message, _) = self { return message }
         return nil
     }
@@ -51,8 +50,8 @@ struct PeerMediaListBatch {
         let messageId, month: Int32
     }
 
-    let items: [Message]
-    let messages: [String: Message]
+    let items: [EngineRawMessage]
+    let messages: [String: EngineRawMessage]
     let index: Value
 
     init(_ update: PeerMediaUpdate, tags: EngineMessage.Tags, timeDifference: TimeInterval) {
@@ -67,13 +66,13 @@ public enum PeerMediaUpdateState {
 }
 
 struct PeerMediaUpdate {
-    let messages: [Message]
+    let messages: [EngineRawMessage]
     let updateType: PeerMediaUpdateState
     let earlierId: EngineMessage.Index?
     let automaticDownload: AutomaticMediaDownloadSettings
     let searchState: SearchState
 
-    init(messages: [Message] = [], updateType: PeerMediaUpdateState = .loading, earlierId: EngineMessage.Index? = nil, automaticDownload: AutomaticMediaDownloadSettings = .defaultSettings, searchState: SearchState = SearchState(state: .None, request: nil), contentSettings: ContentSettings = ContentSettings.default) {
+    init(messages: [EngineRawMessage] = [], updateType: PeerMediaUpdateState = .loading, earlierId: EngineMessage.Index? = nil, automaticDownload: AutomaticMediaDownloadSettings = .defaultSettings, searchState: SearchState = SearchState(state: .None, request: nil), contentSettings: ContentSettings = ContentSettings.default) {
         self.messages = messages.filter { $0.restrictedText(contentSettings) == nil }
         self.updateType = updateType
         self.earlierId = earlierId

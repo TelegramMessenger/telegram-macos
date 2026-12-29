@@ -1,11 +1,8 @@
-import AppWiring
-import ChatCore
 import ChatHistoryModel
 @testable import ChatInputPanel
 @testable import ChatListUI
 import ChatModeTypes
 @testable import ChatUI
-import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
 import HiddenChats
@@ -23,7 +20,6 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
-import TelegramScreenBackend
 @testable import TelegramStart
 import TelegramTheme
 import ThemeSettings
@@ -566,6 +562,25 @@ final class AccountPagesTests: AccountPageTestCase {
             if isOpen { RunLoop.main.run(until: Date(timeIntervalSinceNow: 1)) }
             XCTAssertTrue(Self.wait { context.openChatLocation?.peerId == (isOpen ? Self.alice : Self.group) })
             LoomModals.closeAll(in: window)
+        }
+    }
+
+    func testAnUnsentReplyOpensItsOriginalChat() throws {
+        let context = try context, pages = context.bindings.rootNavigation(), me = context.account.peerId
+        func current() -> ChatController<StartContext>? { ChatController<StartContext>.binding(pages.controller) }
+        defer { pages.close(animated: false) }
+        XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(me))]))
+        for (from, to, number) in [(me, Self.alice, Int32(1)), (Self.alice, me, 5)] {
+            guard Self.wait(5, until: { LoomHostMotion.advance(to: LoomHostMotion.now() + 1); return !pages.isLocked && current()?.isLoaded() == true && context.openChatLocation?.peerId == from }) else { return XCTFail("Expected chat \(from)") }
+            let chat = try XCTUnwrap(current()).chatInteraction, id = EngineMessage.Id(peerId: to, namespace: Namespaces.Message.Cloud, id: number)
+            var message: EngineRawMessage?
+            finish(context.engine.chatMessages([id]) |> deliverOnMainQueue |> beforeNext { message = $0.first })
+            let quote = to == me ? nil : EngineMessageReplyQuote(text: "everything", offset: 8, entities: [], media: nil)
+            chat.setupReplyMessage(try XCTUnwrap(message), .init(messageId: id, quote: quote, innerSubject: nil))
+            let panel = ChatInputAccessoryResolution(panel: "reply", state: chat.presentation, context: context, chatInteraction: chat)
+            try XCTUnwrap(panel.tap)()
+            XCTAssertTrue(Self.wait(5) { current()?.openingFocusTarget?.messageId == id && context.openChatLocation?.peerId == to })
+            XCTAssertEqual(current()?.openingFocusTarget?.range, quote == nil ? nil : NSRange(location: 8, length: 10))
         }
     }
 

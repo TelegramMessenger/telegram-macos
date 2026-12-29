@@ -129,3 +129,31 @@ test "a refused sensitive content switch says so and stays off" {
     expect(!sensitiveOn())
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "one week and one day keep the capital of a German noun" {
+    set(locale: ["language": "de", "baseLanguage": ""])
+    expect(weekText(1) == l10n("AutoremoveMessages.Week1") && dayText(1) == l10n("AutoremoveMessages.Day1"))
+    set(locale: ["language": "en", "baseLanguage": ""])
+    expect(weekText(1) == lower(l10n("AutoremoveMessages.Week1")) && dayText(1) == lower(l10n("AutoremoveMessages.Day1")))
+}
+
+test "the page waits for local privacy data without waiting for server rules" {
+    set(data: ["loaded": false, "passcode": false], defaultTimer: nil, archiveState: nil, archiveAvailable: nil, premium: nil, locale: nil, theme: nil)
+    handle("change", args: ["data"])
+    expect(ready == nil)
+    set(data: ["loaded": true, "passcode": false, "privacy": nil, "twoStepSet": nil], defaultTimer: ["seconds": 0], archiveState: ["automaticallyArchiveAndMuteNonContacts": false], premium: false, locale: ["dates": [:]])
+    handle("change", args: ["data"])
+    expect(ready == nil)
+    set(theme: ["monochrome": false])
+    handle("change", args: ["theme"])
+    expect(ready == true && contains(element("passcode").text, "Off"))
+}
+
+test "focus reveals after local privacy data is ready" {
+    set(data: nil, defaultTimer: nil, archiveState: nil, premium: nil, locale: nil, theme: nil, focus: "topPeers")
+    handle("appear")
+    expectCall("ui.reveal", count: 0)
+    set(data: ["loaded": true, "passcode": false, "privacy": nil], defaultTimer: ["seconds": 0], archiveState: ["automaticallyArchiveAndMuteNonContacts": false], premium: false, locale: ["dates": [:]], theme: ["monochrome": false])
+    handle("change", args: ["data"])
+    expectCall("ui.reveal", args: ["topPeers"], count: 1)
+}

@@ -201,6 +201,8 @@ test "standard calendar keeps its endpoint deselection" {
 test "history calendar title uses the Telegram language" {
     set(appLocale: ["language": "ru"], month: 1796083200, now: 1797206400, displayYear: 2026, displayMonth: 12)
     expect(contains(element("year").text, "Декабрь 2026"))
+    set(appLocale: ["language": "ja"])
+    expect(contains(element("year").text, "2026年12月"))
 }
 
 test "only the days belong to the month that slides, title and arrows stay" {
@@ -256,4 +258,17 @@ test "a right-to-left interface turns the two keys around only where the arrows 
     expect(keyForward("left", true) && !keyForward("right", true))
     set(showHeader: false)
     expect(!keyForward("left", true) && keyForward("right", true))
+}
+
+test "the history calendar starts its weeks on the day of the region" {
+    set(showHeader: false, appLocale: ["language": "en", "dates": ["firstWeekday": 1]], now: 1777032000)
+    handle("navigateDate", args: [1770897600])
+    expect([historyDays()[0].month, historyDays()[0].day] == [2, 1])
+    expect(gridDay(1, 1) == weekStart())
+    expect(element("day.8").frame.x == element("day.1").frame.x)
+    expect(element("day.1").frame.y == element("day.7").frame.y)
+    set(appLocale: ["language": "en", "dates": ["firstWeekday": 7]])
+    expect([historyDays()[0].month, historyDays()[0].day] == [1, 31])
+    expect(gridDay(1, 1) == weekStart())
+    expect(element("day.7").frame.x < element("day.1").frame.x)
 }

@@ -9,7 +9,6 @@ import InputView
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -60,11 +59,8 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
             ]
         }
 
-        mutating func sets(_ view: ItemCollectionsView, _ featured: [FeaturedStickerPackItem]) -> [Value] {
-            var items: [EngineItemCollectionId: [StickerPackItem]] = [:], result: [Value] = []
-            for entry in view.entries {
-                if let item = entry.item as? StickerPackItem { items[entry.index.collectionId, default: []].append(item) }
-            }
+        mutating func sets(_ items: [EngineItemCollectionId: [StickerPackItem]], _ infos: [StickerPackCollectionInfo], _ featured: [FeaturedStickerPackItem]) -> [Value] {
+            var result: [Value] = []
             var seen = Set<EngineItemCollectionId>()
             func append(_ info: StickerPackCollectionInfo, _ files: [StickerPackItem], installed: Bool) {
                 guard !files.isEmpty, seen.insert(info.id).inserted else { return }
@@ -80,9 +76,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
                 result.append(["id": .string("pack." + key), "title": .string(info.title), "installed": .bool(installed),
                                "hasPremium": .bool(files.contains { $0.file.isPremiumEmoji }), "items": .list(values)])
             }
-            for (_, info, _) in view.collectionInfos {
-                if let info = info as? StickerPackCollectionInfo { append(info, items[info.id] ?? [], installed: true) }
-            }
+            for info in infos { append(info, items[info.id] ?? [], installed: true) }
             for pack in featured { append(pack.info._parse(), pack.topItems, installed: false) }
             return result
         }
@@ -135,10 +129,11 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         }
         let status = selected != nil, context = context, engine = context.engine, selected = selected
         let loading = PanelCatalogLoading().premium(status: status)
-        let pause: Signal<ItemCollectionsView, NoError> = .complete() |> delay(loading.upgradeDelay, queue: prepareQueue)
-        let lists = context.reactions, collections = status ? lists.statusCollections : lists.emojiCollections
-        let small = collections(status ? 2000 : loading.previewLimit ?? 0), full = collections(status ? 8000 : loading.fullLimit)
-        let views = small |> take(1) |> then(pause) |> then(full)
+        func staged<T>(_ small: Signal<T, NoError>, _ full: Signal<T, NoError>) -> Signal<T, NoError> {
+            small |> take(1) |> then(Signal<T, NoError>.complete() |> delay(loading.upgradeDelay, queue: prepareQueue)) |> then(full)
+        }
+        let views = staged(context.reactions.emojiCollections(count: status ? 2000 : loading.previewLimit ?? 0, status: status),
+                           context.reactions.emojiCollections(count: status ? 8000 : loading.fullLimit, status: status))
         let reactions = status ? .single(nil) : context.reactions.stateValue
         let defaults: Signal<[TelegramMediaFile], NoError> = status ? engine.stickers.loadedStickerPack(reference: .iconStatusEmoji, forceActualized: false)
             |> map { result -> [TelegramMediaFile] in
@@ -153,12 +148,11 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         |> map { view, defaults, reactions, featured, categories, me -> (Index, Value) in
             var catalog = Index()
             let premium = me?.isPremium ?? context.isPremium
-            let packs = catalog.sets(view, featured)
-            let ordered = PickerEmojiData.lists(view.orderedItemListsViews)
+            let packs = catalog.sets(view.items(), view.packs, featured)
             var value = catalog.fill(
                 status: status,
                 defaults: defaults,
-                lists: ordered,
+                lists: PickerEmojiData.lists(view.lists),
                 reactions: reactions,
                 clear: { PanelStatusClear.file(icon: "Icon_Premium_StickerPack", tint: nil) },
                 isDefault: { isDefaultStatusesPackId($0.emojiReference) }
@@ -207,7 +201,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         } else if case let .copyEmoji(id, text, animated) = request.fields, selected == nil, let (file, pack, _) = current.file(id) {
             Self.copy(file, pack, text, animated)
         } else if case let .setFocusEmoji(id) = request.fields, let (file, _, clear) = current.file(id), !clear, selected != nil {
-            PickerEmojiData.setFocusIntentStatus(file.fileId.id, postbox: context.account.postbox)
+            PickerEmojiData.setFocusIntentStatus(file.fileId.id, engine: context.engine)
         }
     }
 

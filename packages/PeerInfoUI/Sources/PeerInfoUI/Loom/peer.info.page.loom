@@ -1,5 +1,6 @@
 import "./peer.info.member-rows.loom"
 import ui
+import app
 import peers
 import "./peer.info.media-labels.loom"
 import navigate
@@ -36,6 +37,7 @@ on loadMore(id) { if memberKey != "" { peers.loadMoreMembers(memberKey) } }
 state agentIcons = [:]
 state pressedValue = nil
 state phoneVisible = false
+state appLocale = nil from app.locale()
 state rows = []
 state hoursMounted = false
 state hoursSerial = 1
@@ -926,7 +928,7 @@ func pageHoursCard(card) = card.hoursIndex == nil ? card
     : [...card, "rows": map(card.rows, row => row.kind == "hours" ? pageHoursRow(row) : row)]
 
 component InfoCard(row, colored) {
-    let card = pageHoursCard(row.card)
+    let card = [...pageHoursCard(row.card), "language": appLocale.language]
     let rows = infoRows(card)
     let height = row.card.hoursIndex == nil ? sum(rows, r => r.height) : infoCardHeight(row.card)
     let part = all(row.card.rows, r => r.kind == "footer") ? "footer" : "section"
@@ -972,7 +974,7 @@ ZStack(alignment: .topLeading) {
                 let colored = profileBackdrop != nil || topicBackdrop != nil
                 if header != nil && row.media == header.media {
                     ZStack(alignment: .topLeading) {
-                        ProfileHeader(row: header, menuMotion: menuMotion, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit, avatarLight: avatarLight,
+                        ProfileHeader(row: [...header, "language": appLocale.language], menuMotion: menuMotion, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit, avatarLight: avatarLight,
                                       dropping: headerDropping, photoHovered: photoHovered, release: ["from": headerPullReleaseFrom, "run": headerPullReleaseRun],
                                       morph: ["closing": headerPhotoClosing && headerAvatar.expanded != true, "openAt": headerPhotoOpenAt, "closeAt": headerPhotoCloseAt,
                                               "from": headerPhotoFrom, "to": headerAvatar == nil ? nil : headerPhotoRect(headerAvatar), "last": headerPhotoLast], corners: headerCorners)

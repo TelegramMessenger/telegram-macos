@@ -1,7 +1,6 @@
 import PlatformServices
 import ChatCore
 import CurrencyFormat
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
@@ -12,7 +11,7 @@ import ChatModeTypes
 
 struct ChatCompactInvoiceCard {
     struct Source {
-        let message: Message
+        let message: EngineMessage
         let media: TelegramMediaInvoice
         let text: ChatTextSpans
         let interactions: TextViewInteractions
@@ -32,7 +31,7 @@ struct ChatCompactInvoiceCard {
     let lastLineWidth: CGFloat
     var isList = false
 
-    static func handles(_ message: Message) -> Bool {
+    static func handles(_ message: EngineMessage) -> Bool {
         guard message.media.count == 1, let media = message.media.first as? TelegramMediaInvoice else { return false }
         return media.extendedMedia == nil
     }
@@ -44,7 +43,7 @@ struct ChatCompactInvoiceCard {
         return nil
     }
 
-    static func source(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool = false) -> Source? {
+    static func source(_ message: EngineMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool = false) -> Source? {
         guard handles(message), let media = message.media.first as? TelegramMediaInvoice else { return nil }
         let chat = presentation.chat
         let textColor = chat.bubble(isIncoming, !isList).text
@@ -124,7 +123,7 @@ struct ChatCompactInvoiceCard {
         if let photo = source.media.photo, let arguments {
             let bounds = CGRect(origin: origin, size: arguments.boundingSize)
             guard ChatLoomDrawnChrome.valid(bounds) else { return nil }
-            let name = ChatLoomDrawnInvoiceImages.photo(photo, message: source.message, arguments: arguments)
+            let name = ChatLoomDrawnInvoiceImages.photo(photo, message: source.message._asMessage(), arguments: arguments)
             guard chrome.element(.source("invoicePhoto", name, bounds, mode: "stretch")) else { return nil }
             chrome.anchor("invoice:media", bounds)
             point.y += bounds.height + ChatHistoryMetrics.defaultContentInnerInset

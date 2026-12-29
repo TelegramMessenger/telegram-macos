@@ -1,8 +1,7 @@
 import Foundation
 import TelegramCore
-import Postbox
 
-public extension Media {
+public extension EngineRawMedia {
     var isInteractiveMedia: Bool {
         switch self {
         case is TelegramMediaImage, is TelegramMediaPaidContent: return true
@@ -13,7 +12,7 @@ public extension Media {
     }
 }
 
-public extension [Media] {
+public extension [EngineRawMedia] {
     var albums: [Range<Int>] {
         indices.reduce(into: []) { albums, item in
             guard let album = albums.last, album.count < 10, self[item].isInteractiveMedia == self[item - 1].isInteractiveMedia else { return albums.append(item ..< item + 1) }

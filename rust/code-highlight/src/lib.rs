@@ -32,7 +32,8 @@ extern crate self as code_highlight;
 pub use kind::TokenKind;
 pub use languages::SUPPORTED;
 pub use limits::{
-    MAXIMUM_CODE_BYTES, MAXIMUM_REPLY_BYTES, MAXIMUM_REQUEST_BYTES, MAXIMUM_SPANS, Span, are_valid_ranges, decode, normalized_language,
+    MAXIMUM_CODE_BYTES, MAXIMUM_REPLY_BYTES, MAXIMUM_REQUEST_BYTES, MAXIMUM_SPANS, Span, are_valid_ranges, check_reply, decode,
+    normalized_language,
 };
 pub use recovery::{MAXIMUM_FAILURES, Recovery};
 pub use request::Request;

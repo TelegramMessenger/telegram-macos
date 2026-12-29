@@ -195,8 +195,6 @@ test "Menu prompts distinguish polls from quizzes" {
     handle("format", args: [["kind": "stopPoll", "quiz": false]])
     expect(output.title == "Stop Poll?" && output.ok == "Stop")
     expect(output.text == "If you stop this poll now, nobody will be able to vote in it anymore. This action cannot be undone.")
-    handle("format", args: [["kind": "sendNow"]])
-    expect(count(output.title) > 0 && count(output.text) > 0 && count(output.ok) > 0)
 }
 
 test "Save actions report the completed operation" {

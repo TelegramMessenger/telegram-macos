@@ -7,10 +7,13 @@ meta height = 300
 meta analytics = "peer_info.rating"
 meta returnKey = "primary"
 
+import app
+import format
 import peers
 import text
 import ui
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 import people from "telegram:people"
 
 state peerId = ""
@@ -21,9 +24,11 @@ state rating = ["own": false, "peer": nil, "level": 0, "stars": 0, "nextLevelSta
 
 func negativeRating() = rating.level == -1
 func pendingStars() = rating.pendingStars == nil ? 0 : max(0, rating.pendingStars - rating.stars)
+func pendingText(points, date, now) = counts.grouped(date == nil || date <= now ? l10nPlural("Peer.RatingPreview.Info.Pending", points)
+    : l10nPlural("Peer.RatingPreview.Info.PendingUntil", points, l10nPlural("Peer.RatingPreview.Info.PendingUntil.Days", max(1, floor((date - now + 43200) / 86400)))), points)
 func ratingAccessibilityValue() = rating.formattedStars + (rating.nextLevelStars == nil ? "" : " / " + rating.formattedNextLevelStars)
 
-func ratingCount(value) = value < 1000 ? str(value) : formatCompactNumber(value)
+func ratingCount(value) = value < 1000 ? format.number(value) : formatCompactNumber(value)
 
 func ratingBadge(d) {
     let formattedStars = ratingCount(d.stars)
@@ -47,7 +52,7 @@ func ratingRecord(user, value, scale) {
     let crownSize = imageSize(crown) ?? [24, 24]
     return [
         "own": own, "peer": user, "level": value.level, "stars": value.stars,
-        "nextLevelStars": value.nextLevelStars, "pendingStars": value.pendingStars,
+        "nextLevelStars": value.nextLevelStars, "pendingStars": value.pendingStars, "pendingAt": value.pendingAt,
         "formattedStars": badge.formattedStars, "formattedNextLevelStars": badge.formattedNextLevelStars,
         "badge": [
             "progress": badge.progress,
@@ -206,7 +211,7 @@ Screen {
     let pending = pendingStars()
     LevelBar().id("level")
     if !negativeRating() && pending > 0 {
-        Label(text: l10n("Peer.RatingPreview.Info.Pending_other", pending), tone: .muted).textAlign(.center)
+        Label(text: pendingText(pending, rating.pendingAt, app.now()), tone: .muted).textAlign(.center)
             .padding(h: 30, v: 6).fillWidth().id("pending")
     }
     Spacer().frame(height: 10)

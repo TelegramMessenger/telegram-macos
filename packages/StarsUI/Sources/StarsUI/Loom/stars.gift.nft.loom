@@ -42,6 +42,7 @@ state starFunds = nil from account.stars()
 state unlisting = false
 state resalePending = false
 state loadingNext = false
+state menuMotion = nil
 state menuAction = true
 state data = [
     "ready": false,
@@ -972,10 +973,12 @@ GiftNftLayout(integrated: integratedGift(data)) {
                         if hasGiftActions {
                             ZStack {
                                 SheetIconButton(image: !unlisting || !menuAction ? actionsIcon : "", tint: h.glassTint != "" ? h.glassTint : nil, appearance: metrics.iconAppearance ?? "light")
+                                    .opacity(menuMotion.open == true ? 0 : 1)
+                                    .keyframes(scale: menuMotion.scale ?? [], x: menuMotion.x ?? [], y: menuMotion.y ?? [], opacity: menuMotion.alpha ?? [], duration: menuMotion.duration ?? 0, curve: "linear", restart: menuMotion.run)
                                     .busy(unlisting && menuAction)
                                     .tapOnPress()
                                     .accessibility(l10n("VoiceOver.Common.More"))
-                                    .onTap { if canClose { ui.menu("headerMenu", giftMenuItems(data)) } }
+                                    .onTap { if canClose { ui.menu("headerMenu", giftMenuItems(data), "", ["glassAnchor": "actionsButton"]) } }
                                     .id("actionsButton")
                                 if unlisting && menuAction { RowSpinner().hitThrough() }
                             }.frame(width: 36, height: 36)

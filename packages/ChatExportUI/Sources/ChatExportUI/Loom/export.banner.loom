@@ -12,7 +12,7 @@ func chatStatus(update) {
     if update.phase == "completed" { return "\(title) — 100%" }
     if update.phase != "progress" { return title }
     if update.total > 0 { return "\(title) — \(countPercent(update.processed, update.total, 99))%" }
-    return update.processed > 0 ? "\(title) — \(update.processed)" : title
+    return update.processed > 0 ? "\(title) — \(formatNumber(update.processed))" : title
 }
 
 func accountStatus(update) {

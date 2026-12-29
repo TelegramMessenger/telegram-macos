@@ -149,6 +149,7 @@ final class WebAppSecurityTests: XCTestCase {
     private let source = "WebBot100U111Key_"
     private let target = "WebBot100U222Key_"
     private let entries = ["a": "secret-a", "b": "secret-b", "c": "secret-c"]
+    private let keychain = TestKeychain()
 
     private func populatedKeychain() -> TestKeychain {
         let keychain = TestKeychain()
@@ -348,7 +349,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testBiometricTokensAreIsolatedByAccountBotAndEnvironment() throws {
-        let keychain = TestKeychain()
         let store = WebAppBiometricTokenStore(keychain)
         let testingStore = WebAppBiometricTokenStore(keychain, testingEnvironment: true)
         try store.set(Data("alice".utf8), accountId: 1, botId: 10, accessGranted: true)
@@ -362,7 +362,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testBiometricTokenUpdateActuallyReplacesValue() throws {
-        let keychain = TestKeychain()
         let store = WebAppBiometricTokenStore(keychain)
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         try store.set(Data("new".utf8), accountId: 1, botId: 10, accessGranted: true)
@@ -370,7 +369,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testBiometricPermissionDenialDoesNotTouchKeychain() {
-        let keychain = TestKeychain()
         let store = WebAppBiometricTokenStore(keychain)
         XCTAssertThrowsError(try store.read(accountId: 1, botId: 10, accessGranted: false))
         XCTAssertThrowsError(try store.set(Data("token".utf8), accountId: 1, botId: 10, accessGranted: false))
@@ -381,7 +379,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testLegacyTokenIsNeverReadAutomaticallyOrDeletedDuringExplicitImport() throws {
-        let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
         let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         XCTAssertNil(try store.read(accountId: 1, botId: 10, accessGranted: true))
@@ -410,7 +407,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testLegacyTokensAboveNewInputLimitRemainRecoverable() throws {
-        let keychain = TestKeychain()
         let legacy = String(repeating: "x", count: 2048)
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", legacy)
         let store = WebAppBiometricTokenStore(keychain)
@@ -419,7 +415,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testFailedBiometricUpdateDoesNotDestroyOldToken() throws {
-        let keychain = TestKeychain()
         let store = WebAppBiometricTokenStore(keychain)
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         keychain.failAt = keychain.operations.count + 1
@@ -428,7 +423,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testExplicitTokenRemovalDoesNotOfferLegacyTokenAgain() throws {
-        let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
         let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         _ = try store.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true)
@@ -440,7 +434,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testOversizedTokenIsRejectedBeforeChangingExistingData() throws {
-        let keychain = TestKeychain()
         let store = WebAppBiometricTokenStore(keychain)
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         let operationCount = keychain.operations.count
@@ -674,7 +667,6 @@ final class WebAppSecurityTests: XCTestCase {
     #endif
 
     func testATokenReadShowsItsReason() throws {
-        let keychain = TestKeychain()
         let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         try store.set(Data("token".utf8), accountId: 1, botId: 10, accessGranted: true)
         let start = keychain.operations.count
@@ -686,7 +678,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testLegacyImportAuthenticatesOutsideTheLockWithOneReader() throws {
-        let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)
         var lockFreeDuringLegacyRead = false
         var secureStorageFreeDuringLegacyRead = false
@@ -724,7 +715,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testCancelledTokenWriteDoesNotLandAfterWaitingForTheLock() throws {
-        let keychain = TestKeychain()
         let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         let operation = WebAppBiometricOperation()
@@ -749,7 +739,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testTokenSavedIsPerAccountAndCachedAfterTheFirstLookup() throws {
-        let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)
         let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         XCTAssertTrue(store.tokenSaved(accountId: 1, botId: 10, legacyOwner: true))
@@ -807,7 +796,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testPlantedJournalForAnotherBotIsDroppedWithoutMovingAnything() throws {
-        let keychain = TestKeychain()
         let victim = WebAppSecureStorageKey.prefix(uuid: "111", botId: 999)
         let attacker = WebAppSecureStorageKey.prefix(uuid: "222", botId: 100)
         keychain.put(service, victim + "seed", "victim-seed")
@@ -831,7 +819,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testJournalFromALoggedInAccountIsDroppedWithoutMovingAnything() throws {
-        let keychain = TestKeychain()
         let active = WebAppSecureStorageKey.prefix(uuid: "111", botId: 100)
         let destination = WebAppSecureStorageKey.prefix(uuid: "222", botId: 100)
         keychain.put(service, active + "seed", "active-account-seed")
@@ -851,12 +838,11 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testFailedLegacyLookupIsNotCachedAsNoToken() throws {
-        let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)
         let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         keychain.beforeOperation = { operation in
             if operation.key.service == WebAppBiometricTokenStore.migrationService || operation.key.service == WebAppBiometricTokenStore.legacyService {
-                keychain.failAt = keychain.operations.count
+                self.keychain.failAt = self.keychain.operations.count
             }
         }
         XCTAssertFalse(store.tokenSaved(accountId: 1, botId: 10, legacyOwner: true))
@@ -865,7 +851,7 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertTrue(store.tokenSaved(accountId: 1, botId: 10, legacyOwner: true))
         keychain.beforeOperation = { operation in
             if operation.key.service == WebAppBiometricTokenStore.service {
-                keychain.failAt = keychain.operations.count
+                self.keychain.failAt = self.keychain.operations.count
             }
         }
         XCTAssertFalse(store.tokenSaved(accountId: 2, botId: 10, legacyOwner: false))
@@ -875,7 +861,7 @@ final class WebAppSecurityTests: XCTestCase {
         let other = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         keychain.beforeOperation = { operation in
             if operation.key.service == WebAppBiometricTokenStore.service {
-                keychain.failAt = keychain.operations.count
+                self.keychain.failAt = self.keychain.operations.count
             }
         }
         XCTAssertFalse(other.tokenSaved(accountId: 3, botId: 10, legacyOwner: false))
@@ -885,7 +871,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testScopedTokensUseOnlyTheDataProtectionKeychain() throws {
-        let keychain = TestKeychain()
         let account = WebAppBiometricTokenStore.account(accountId: 1, botId: 10)
         keychain.put(WebAppBiometricTokenStore.service, account, "planted-in-login-keychain")
         let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())

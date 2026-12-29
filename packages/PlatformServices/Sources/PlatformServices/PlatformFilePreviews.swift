@@ -16,7 +16,11 @@ public struct PlatformFilePreview {
         (self.sourceFrame, self.sourceImage, self.closed, self.refused, self.opens) = (sourceFrame, sourceImage, closed, refused, opens)
     }
 
-    public func showInFolder(_ workspace: PlatformWorkspace) { refused?() ?? (opens && (try? FileManager.default.attributesOfItem(atPath: original.path))?[.type] as? FileAttributeType == .typeRegular && workspace.openDocument(original) ? () : workspace.activateFileViewerSelecting([original])) }
+    public func showInFolder(_ workspace: PlatformWorkspace) {
+        if let refused { return refused() }
+        if opens { workspace.openDocumentOrReveal(original) }
+        else { workspace.activateFileViewerSelecting([original]) }
+    }
 }
 
 public protocol PlatformFilePreviews: AnyObject {

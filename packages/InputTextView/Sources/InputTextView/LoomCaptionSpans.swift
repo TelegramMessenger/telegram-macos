@@ -2,12 +2,11 @@ import CaptionText
 import ChatModeTypes
 import InputDataUI
 import LoomCore
-import InlineStickerLayer
+import InlineText
 import InputView
 import PlatformServices; import FoundationUtils
 import LottiePlayer
 import LoomUI
-import Postbox
 import Strings
 import TelegramTheme
 import TelegramCore
@@ -31,7 +30,7 @@ extension LoomCaptionSpans {
     private static let renderer = LoomDocumentEvaluator(id: "input.caption.spans",
         document: try? LoomScreenSource.bundled(id: "input.caption.spans", bundle: .module).bundledDocument(), trust: .app)
 
-    public init(text: String, entities: [MessageTextEntity], fontSize: CGFloat, colors: Colors, associatedMedia: [MediaId: Media] = [:],
+    public init(text: String, entities: [MessageTextEntity], fontSize: CGFloat, colors: Colors, associatedMedia: [EngineMedia.Id: EngineRawMedia] = [:],
                 emojiPlayPolicy: LottiePlayPolicy? = nil, link resolve: (MessageTextEntityType, String) -> Any?) {
         let resolved = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
         let source = resolved.text as NSString
@@ -71,7 +70,7 @@ extension LoomCaptionSpans {
             case let .BlockQuote(collapsable): formats.append((range, .quote(colors.quote(collapsable))))
             case let .CustomEmoji(_, fileId):
                 guard output[index * 3 + 2] & 2 != 0 else { continue }
-                let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+                let file = associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
                 let emoji = original()
                 formats.append((range, .customEmoji(TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: emoji))))
                 formats.append((range, .embedded(InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: emoji)), playPolicy: emojiPlayPolicy))))

@@ -2,7 +2,7 @@ import InputDataUI
 import Foundation
 import ChatModeTypes
 import TelegramCore
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import ChatInputText
 import ChatHistoryModel
@@ -57,22 +57,26 @@ public enum ChatMessageEntities {
     }
 
     public static func originalHashtag(_ shown: String, in message: EngineMessage) -> String {
-        func hashtags(_ text: String, _ entities: [MessageTextEntity]) -> Set<String> {
-            Set(entities.compactMap { entity in
-                guard entity.type == .Hashtag, entity.range.lowerBound >= 0, entity.range.upperBound <= text.utf16.count else { return nil }
-                return (text as NSString).substring(with: NSRange(location: entity.range.lowerBound, length: entity.range.count))
-            })
-        }
-        let original = hashtags(message.text, message.textEntitiesAttribute?.entities ?? [])
-        guard !original.contains(shown) else { return shown }
-        for case let translation as TranslationMessageAttribute in message.attributes {
-            let translated = hashtags(translation.text, translation.entities)
-            let sources = original.subtracting(translated)
-            if translated.contains(shown), sources.count == 1, translated.subtracting(original).count == 1 {
-                return sources.first ?? shown
+        func counts(_ text: String, _ entities: [MessageTextEntity]) -> [String: Int] {
+            let spoilers = entities.filter { $0.type == .Spoiler }
+            return entities.reduce(into: [:]) { counts, tag in
+                guard tag.type == .Hashtag, tag.range.lowerBound >= 0, tag.range.upperBound <= text.utf16.count,
+                      !spoilers.contains(where: { $0.range.overlaps(tag.range) }) else { return }
+                counts[(text as NSString).substring(with: NSRange(tag.range)), default: 0] += 1
             }
         }
-        return shown
+        let original = counts(message.text, message.textEntitiesAttribute?.entities ?? [])
+        guard original[shown] == nil else { return shown }
+        var resolved: String?
+        for case let translation as TranslationMessageAttribute in message.attributes {
+            let translated = counts(translation.text, translation.entities)
+            guard translated[shown] != nil else { continue }
+            let candidates = original.filter { $0.value > translated[$0.key, default: 0] }
+            guard candidates.count == 1, let candidate = candidates.keys.first, resolved == nil || resolved == candidate,
+                  original.values.reduce(0, +) == translated.values.reduce(0, +) else { return shown }
+            resolved = candidate
+        }
+        return resolved ?? shown
     }
 
     public static func linkValue(_ type: MessageTextEntityType, text: String, message: EngineMessage?, context: any AccountContextProtocol,

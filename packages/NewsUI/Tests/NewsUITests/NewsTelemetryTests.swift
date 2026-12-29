@@ -13,7 +13,7 @@ final class NewsTelemetryTests: XCTestCase {
 
     func testTheFeedIsCutAtItsTopCornersOnlyWhereThePageDoesNotFillTheScreen() throws {
         for fillsScreen in [true, false] {
-            let runtime = LoomRuntime(document: try LoomScreenSource.bundled(id: "news.home", bundle: .module).bundledDocument(), initialState: ["width": 330, "height": 700, "modernChrome": true, "fillsScreen": .bool(fillsScreen)], libraries: LoomTelegramLibraries.registry(), trust: .app)
+            let runtime = LoomRustSession(document: try LoomScreenSource.bundled(id: "news.home", bundle: .module).bundledDocument(), initialState: ["width": 330, "height": 700, "modernChrome": true, "fillsScreen": .bool(fillsScreen)], libraries: LoomTelegramLibraries.registry(), trust: .app)
             _ = runtime.flush()
             var corner: CGFloat?
             runtime.root.forEachDescendant { if $0.style.id == "feedPages" { corner = LoomCornerGeometry($0.style.corners, fallback: $0.style.cornerRadius)?.topLeading } }

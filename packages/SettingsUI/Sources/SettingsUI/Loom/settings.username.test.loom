@@ -99,6 +99,7 @@ test "a pending username save keeps the submitted name through late input" {
 test "a refused username save lets the next edit through" {
     scenario("saveFails")
     handle("done")
+    advance(0)
     expect(!element("name").disabled)
     type("name", "_next")
     expect(name == "adanew_next" && query == "adanew_next" && hasDraft())
@@ -107,6 +108,25 @@ test "a refused username save lets the next edit through" {
 test "a saved name leaves without a question" {
     scenario("available")
     handle("done", args: [])
+    advance(0)
     expectCall("ui.done", count: 1)
     expect(!hasDraft())
+}
+
+test "a missing save reply gives Username back after 30 seconds" {
+    scenario("saveTimeout")
+    set(name: "adanew", query: "adanew", check: ["username": "adanew", "kind": "availability", "availability": "available"])
+    handle("done")
+    advance(29999)
+    expect(saving && element("name").disabled)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !element("name").disabled && name == "adanew")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    expectCall("account.setUsername", args: ["adanew"], count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
 }

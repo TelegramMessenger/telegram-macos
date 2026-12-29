@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 package struct EventPeer: Encodable {
@@ -25,9 +24,9 @@ package struct EventPeer: Encodable {
 }
 
 package struct AdminLogItem {
-    let id: Int64, date: Int32, peerId: EnginePeer.Id, action: AdminLogEventAction, peers: [EnginePeer.Id: Peer]
+    let id: Int64, date: Int32, peerId: EnginePeer.Id, action: AdminLogEventAction, peers: [EnginePeer.Id: EngineRawPeer]
 
-    package func message(original: String) -> Message? {
+    package func message(original: String) -> EngineRawMessage? {
         switch action {
         case let .editMessage(previous, current):
             let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: original, title: nil, text: previous.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: previous.media.first as? TelegramMediaImage, file: previous.media.first as? TelegramMediaFile, story: nil, attributes: [], instantPage: nil)))
@@ -44,8 +43,8 @@ extension AdminLogItem {
     }
 }
 
-func channelEventLogMessageWithTimestamp(_ message: Message, _ timestamp: Int32) -> Message {
-    Message(stableId: message.stableId, stableVersion: message.stableVersion, id: message.id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: [], forwardInfo: message.forwardInfo, author: message.author, text: message.text, attributes: message.attributes, media: message.media, peers: message.peers, associatedMessages: message.associatedMessages, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
+func channelEventLogMessageWithTimestamp(_ message: EngineRawMessage, _ timestamp: Int32) -> EngineRawMessage {
+    EngineRawMessage(stableId: message.stableId, stableVersion: message.stableVersion, id: message.id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: [], forwardInfo: message.forwardInfo, author: message.author, text: message.text, attributes: message.attributes, media: message.media, peers: message.peers, associatedMessages: message.associatedMessages, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
 }
 
 package struct AdminLogFact: Encodable {
@@ -57,9 +56,9 @@ package struct AdminLogFact: Encodable {
     var hasMessage: Bool?, media: Bool?, hadMedia: Bool?, equalMedia: Bool?, groupCall: Bool?
     var prevColor: Int32?, color: Int32?, prevIcon: Int64?, icon: Int64?, prevClosed: Bool?, closed: Bool?, prevHidden: Bool?, hidden: Bool?
 
-    package init(_ event: AdminLogItem, media anyMedia: (Message) -> EngineMedia?) {
+    package init(_ event: AdminLogItem, media anyMedia: (EngineRawMessage) -> EngineMedia?) {
         (id, date, actorId) = (String(event.id), event.date, String(event.peerId.toInt64()))
-        func peer(_ p: Peer?) -> EventPeer? { p.map { EventPeer(EnginePeer($0)) } }
+        func peer(_ p: EngineRawPeer?) -> EventPeer? { p.map { EventPeer(EnginePeer($0)) } }
         actor = peer(event.peers[event.peerId])
         switch event.action {
         case let .changeTitle(p, n): kind = "title"; old = p; value = n

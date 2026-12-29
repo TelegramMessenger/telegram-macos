@@ -1,11 +1,10 @@
 import TelegramCore
-import Postbox
 import CurrencyFormat
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
-func incomingGramTransferPreviewText(_ message: Message, accountPeerId: PeerId, includeDiamond: Bool) -> String? {
+func incomingGramTransferPreviewText(_ message: EngineRawMessage, accountPeerId: EnginePeer.Id, includeDiamond: Bool) -> String? {
     guard message.effectivelyIncoming(accountPeerId) else {
         return nil
     }
@@ -26,10 +25,10 @@ func incomingGramTransferPreviewText(_ message: Message, accountPeerId: PeerId, 
 }
 
 struct ServiceTextContext {
-    let message: Message
-    let peer: Peer
-    let accountPeerId: PeerId
-    let authorId: PeerId?
+    let message: EngineRawMessage
+    let peer: EngineRawPeer
+    let accountPeerId: EnginePeer.Id
+    let authorId: EnginePeer.Id?
     let authorName: String
     let isReplied: Bool
     var context: (any AccountContextProtocol)?
@@ -63,11 +62,11 @@ struct ServiceTextContext {
     }
 }
 
-public func serviceMessageText(_ message: Message, context: any AccountContextProtocol) -> (String, [MessageTextEntity], [MediaId : Media]) {
+public func serviceMessageText(_ message: EngineRawMessage, context: any AccountContextProtocol) -> (String, [MessageTextEntity], [EngineMedia.Id : EngineRawMedia]) {
     serviceMessageText(message, accountPeerId: context.account.peerId, context: context)
 }
 
-func serviceMessageText(_ message: Message, accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
+func serviceMessageText(_ message: EngineRawMessage, accountPeerId: EnginePeer.Id, context: (any AccountContextProtocol)? = nil, isReplied: Bool = false) -> (String, [MessageTextEntity], [EngineMedia.Id : EngineRawMedia]) {
     if let text = message.vanishingMediaText { return (text, [], [:]) }
     guard let action = message.extendedMedia as? TelegramMediaAction, let peer = coreMessageMainPeer(message) else {
         return ("", [], [:])

@@ -20,7 +20,7 @@ final class PeersFlowTests: XCTestCase {
     }
     """
 
-    private func find(_ runtime: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
+    private func find(_ runtime: LoomRustSession, _ match: (Element) -> Bool) -> [Element] {
         var found: [Element] = []
         func visit(_ e: Element) { if match(e) { found.append(e) }; e.children.forEach(visit) }
         visit(runtime.root)
@@ -37,7 +37,7 @@ final class PeersFlowTests: XCTestCase {
             return {}
         }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, initialState: ["ids": .list([.string("101"), .int(202)])], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, initialState: ["ids": .list([.string("101"), .int(202)])], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         XCTAssertEqual(args, [.list([.string("101"), .int(202)])])

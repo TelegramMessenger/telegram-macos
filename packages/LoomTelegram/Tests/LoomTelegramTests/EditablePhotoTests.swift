@@ -7,11 +7,11 @@ import LoomTelegram
 final class EditablePhotoTests: XCTestCase {
     private final class Sink: LoomRuntimeDelegate {
         var emitted: [(String, [Value])] = []
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { emitted.append((name, args)) }
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { emitted.append((name, args)) }
+        func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
     }
 
-    private func layout(progress: Value = .null, upload: String = "", radius: Int = -1) throws -> LoomRuntime {
+    private func layout(progress: Value = .null, upload: String = "", radius: Int = -1) throws -> LoomRustSession {
         let source = """
         state progress = nil
         state upload = ""
@@ -21,19 +21,19 @@ final class EditablePhotoTests: XCTestCase {
         }
         """
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let rt = LoomRuntime(document: doc, initialState: ["progress": progress, "upload": .string(upload), "radius": .int(radius)])
+        let rt = LoomRustSession(document: doc, initialState: ["progress": progress, "upload": .string(upload), "radius": .int(radius)])
         _ = rt.flush()
         FixedMeasurer().layout(rt, in: CGSize(width: 300, height: 300))
         return rt
     }
 
-    private func all(_ rt: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
+    private func all(_ rt: LoomRustSession, _ match: (Element) -> Bool) -> [Element] {
         var out: [Element] = []
         rt.root.forEachDescendant { if match($0) { out.append($0) } }
         return out
     }
 
-    private func overlay(_ rt: LoomRuntime) throws -> Element {
+    private func overlay(_ rt: LoomRustSession) throws -> Element {
         let o = try XCTUnwrap(all(rt) { $0.style.onTap != nil }.first)
         XCTAssertEqual(o.style.id, "photo")
         return o

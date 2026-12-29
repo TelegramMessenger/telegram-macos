@@ -1,6 +1,7 @@
 title "EncryptedExport.ExportReady"
 meta presentation = "modal"
 meta button = "EncryptedExport.Done"
+meta returnKey = "primary"
 meta closeButton = true
 meta closable = false
 meta ready = "secret"

@@ -1,3 +1,13 @@
+test "a newly revoked link needs a fresh delete all answer" {
+    tap("delete_all")
+    set(data: [...data, "revoked": data.revoked + [["url": "https://t.me/+Later", "revoked": true, "date": 1765800000, "joined": 0]]])
+    handle("deleteAllConfirmed")
+    expectCall("peers.deleteRevokedInviteLinks", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("deleteAllConfirmed")
+    expectCall("peers.deleteRevokedInviteLinks", count: 1)
+}
+
 test "create row asks for a new link and the copy lands on the clipboard" {
     tap("add_link")
     expectCall("ui.modal", args: ["invite.edit", ["peerId": ""], "created", ["source": "add_link"]], count: 1)
@@ -158,4 +168,11 @@ test "link start, paid flag, and load more are derived from raw fields" {
     expect(canLoadMore())
     handle("scrollEnd")
     expectCall("peers.moreInviteLinks", count: 1)
+}
+
+test "a link with a long status has room for both lines, and the card for all links" {
+    set(data: [...data, "creators": [], "revoked": [], "active": [["url": "https://t.me/+Short", "revoked": false, "permanent": false, "joined": 0], ["url": "https://t.me/+Long", "revoked": false, "permanent": false, "joined": 0, "approval": true, "expires": floor(now) + 90000]]])
+    expect(element("active:https://t.me/+Short").frame.height == 54)
+    expect(element("active:https://t.me/+Long").frame.height > 54)
+    expect(element("active:https://t.me/+Long").frame.y == element("active:https://t.me/+Short").frame.y + 54)
 }

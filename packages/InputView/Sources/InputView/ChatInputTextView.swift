@@ -113,13 +113,12 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     }
     private var loomMeasurement: LayoutMeasurement?
     private var storageVersion: UInt64 = 0
-    private var measurementStorageVersion: UInt64?
+    private(set) var measurementStorageVersion: UInt64?
 
     private var quoteDecoration: EditableQuoteDecoration?
     private var blockQuoteActions: [(TextInputTextQuoteAttribute, NSRange)] = []
     private var spoilerPresentation: EditableSpoilerPresentation?
     private var tokenViews: [Int: EditableInputToken] = [:]
-
 
     public var defaultTextContainerInset: NSEdgeInsets = NSEdgeInsets() {
         didSet {
@@ -607,8 +606,7 @@ extension ChatInputTextView {
     public func editorDidProcessEditing(_ range: NSRange) {
         storageVersion &+= 1
         checkedLength = min(checkedLength, range.location)
-        loomMeasurement = nil
-        spoilerLayoutOrigin = nil
+        editorLayoutInvalidated()
         if insertedText != nil { needsOverlayLayout = true }
     }
 
@@ -622,18 +620,16 @@ extension ChatInputTextView {
         self.updateTextElements(duringInsertion: insertedText != nil)
     }
 
-    public func updateTextContainerInset() {
-        self.updateTextContainerInset(after: {})
-    }
+    public func updateTextContainerInset() { updateTextContainerInset(after: nil) }
 
-    fileprivate func updateTextContainerInset(after edit: () -> Void) {
-        let wasDeferred = self.defersOverlayLayout
-        self.defersOverlayLayout = true
-        edit()
-        self.layout.complete()
-        self.defersOverlayLayout = wasDeferred
-        self.textView.redraw()
-        self.updateTextElements()
+    private func updateTextContainerInset(after edit: (() -> Void)?) {
+        let wasDeferred = defersOverlayLayout
+        defersOverlayLayout = true
+        edit?()
+        layout.complete()
+        defersOverlayLayout = wasDeferred
+        textView.redraw(afterEdit: edit != nil)
+        updateTextElements()
     }
 
     var insets: NSEdgeInsets {
@@ -672,13 +668,10 @@ extension ChatInputTextView {
         if canReuse, let cached = loomMeasurement, cached.width == width, !countLines || cached.lineCount != nil {
             result = cached
         } else {
-            var source = layout
-            if canReuse, customTextStorage.length > 0, !self.textView.hasMarkedText(), layout.size == CGSize(width: width, height: 1000000) {
-                if !layout.isComplete { layout.complete() }
-                if !layout.isComplete || layout.endsWithEmptyLine { source = measurement }
-            } else {
-                source = measurement
-            }
+            let matches = canReuse && customTextStorage.length > 0 && !textView.hasMarkedText()
+                && layout.size == CGSize(width: width, height: 1000000)
+            if matches && !layout.isComplete { layout.complete() }
+            let source = matches && layout.canMeasureInPlace ? layout : measurement
             if source === measurement { prepareMeasurement(for: width) }
             result = LayoutMeasurement(width: width, textHeight: source.usedRect.height + (customTextStorage.length == 0 ? 2 : 0),
                                        lineCount: countLines ? source.lineCount : nil)
@@ -898,7 +891,7 @@ extension ChatInputTextView {
             .list(items.map { item in
                 .record(["action": item.action.map(Value.string) ?? .null, "title": .string(item.title),
                          "children": .list(item.children.map { $0.action.map(Value.string) ?? .null })])
-            }), .int(selection), .bool(selection > 0 && delegate?.inputTextCanTransform() == true),
+            }), .int(selection), .bool(textView.isEditable && textView.textStorage.length > 0 && delegate?.inputTextCanTransform() == true),
             .bool(delegate?.inputTextSimpleTransform() == true), .bool(selection > 0 && delegate?.inputTextCanTranslate() == true),
             .string(translateTitle), .list([
                 .bool(isAutomaticBulletListEnabled), .bool(isAutomaticNumberedListEnabled),
@@ -956,7 +949,7 @@ extension ChatInputTextView {
         case "toggleAutomaticNumberedList:": isAutomaticNumberedListEnabled.toggle()
         case "toggleAutomaticDashConversion:": isAutomaticDashConversionEnabled.toggle()
         case "toggleAutomaticDateDetection:": isAutomaticDateDetectionEnabled.toggle()
-        default: break
+        default: if let command = PlatformSelectionCommand(rawValue: action) { textView.performSelectionCommand(command) }
         }
     }
 
@@ -1088,11 +1081,10 @@ extension ChatInputTextView {
 
     private func routeClipboard(_ pasteboard: PlatformPasteboard, pasteCommand: Bool) -> Bool? {
         guard let routing = Self.clipboardRouting else { return false }
-        let hasRichType = pasteboard.availableType(from: [.rtf, .rtfd, .html]) != nil
         let offerImport: (() -> Bool)? = delegate.map { delegate in
             { delegate.inputViewProcessPastepoard(pasteboard) }
         }
-        return routing.handle(pasteCommand: pasteCommand, hasRichType: hasRichType, offerImport: offerImport, checkImage: {
+        return routing.handle(pasteCommand: pasteCommand, hasRichType: pasteboard.hasRichText, offerImport: offerImport, checkImage: {
             self.canPasteAttachment(from: pasteboard)
         }, insertPlain: {
             if let text = pasteboard.string(forType: .string) {
@@ -1127,11 +1119,9 @@ extension ChatInputTextView {
 
     public func cutSelection(native: () -> Void) {
         let ranges = self.tokens?.ranges(in: self.textView.string) ?? []
-        InputTextTokenRanges.cut(self.textView.selectedRange(), tokens: ranges, copy: {
-            self.textView.copySelection()
-        }, delete: {
-            self.textView.deleteSelection()
-        }, native: native)
+        InputTextTokenRanges.cut(textView.selectedRange(), tokens: ranges,
+                                 copy: { self.textView.performSelectionCommand(.copy) },
+                                 delete: { self.textView.performSelectionCommand(.delete) }, native: native)
     }
 
     public var acceptsPastedImages: Bool { delegate?.acceptsPastedImages == true }

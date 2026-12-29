@@ -15,6 +15,7 @@ meta host = "PreviewSenderUI.AttachmentComposer"
 requires account
 
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 import messages
 import app
 import account
@@ -121,6 +122,10 @@ func sessionSendsSeparateComment() = !sessionCanHaveCaption() && !session.isColl
 func sessionMessageCount() = session.mediaCount + (sessionSendsSeparateComment() ? (session.paidCommentParts ?? 1) : 0)
 func sessionPaidMessageStars() = paidStarsTotal(session.paidMessageStarsPerItem, sessionMessageCount())
 func sessionCaptionLimit() = limits != nil ? limits.current.captionLength : 1024
+func captionTooLongText() {
+    let extra = session.captionLength - sessionCaptionLimit()
+    return counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra)
+}
 func paymentConfirmationText(messages, stars) {
     let amount = amounts.starsLabel(stars)
     return l10n("Chat.PayStars.Confirm.Text", session.peerTitle, amount, amount, l10n("Chat.PayStars.Confirm.Medias_other", messages))
@@ -393,9 +398,9 @@ on sendReady() {
         } else if !sessionSendsSeparateComment() && session.captionLength > sessionCaptionLimit() {
             app.trackMediaStep("blocked:captionLimit")
             if limits != nil && limits.premium {
-                ui.info(l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - sessionCaptionLimit()))
+                ui.info(captionTooLongText())
             } else {
-                ui.choose("captionLimitChoice", l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - sessionCaptionLimit()), l10n("Premium.GetPremium.Double"))
+                ui.choose("captionLimitChoice", captionTooLongText(), l10n("Premium.GetPremium.Double"))
             }
         } else if session.sendMode == "disabled" {
             pendingSend = nil

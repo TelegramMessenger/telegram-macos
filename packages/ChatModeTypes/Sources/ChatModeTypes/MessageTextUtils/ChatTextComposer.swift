@@ -3,7 +3,6 @@ import InlineText
 import LoomCore
 import PlatformServices
 import LoomUI
-import Postbox
 import TelegramCore
 
 public final class ChatTextComposer {
@@ -124,13 +123,13 @@ public final class ChatTextComposer {
         replaceCharacters(in: range, with: .sticker(item))
     }
 
-    public func embedCustomEmoji(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media]) {
+    public func embedCustomEmoji(_ entities: [MessageTextEntity], associatedMedia: [EngineMedia.Id: EngineRawMedia]) {
         for entity in entities.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
             guard case let .CustomEmoji(_, fileId) = entity.type,
                   let range = self.range.intersection(NSRange(location: entity.range.lowerBound, length: entity.range.upperBound - entity.range.lowerBound)),
                   range.length > 0 else { continue }
             let cell = cells[range.location]
-            let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+            let file = associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
             let item = InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: storage.substring(with: range))))
             let replacement = ChatTextComposer.sticker(item, color: cell.color, font: cell.font)
             if let link = cell.link { replacement.add(link: linkValues[link], for: replacement.range, color: nil) }

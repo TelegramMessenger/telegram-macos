@@ -2,7 +2,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -29,7 +28,7 @@ extension LoomPeerAvatars {
 
 extension AccountContextProtocol {
     @discardableResult
-    public func openPrivacyLimited(_ peerId: PeerId, _ failures: [(PeerId, AddChannelMemberError)]) -> PeerId? {
+    public func openPrivacyLimited(_ peerId: EnginePeer.Id, _ failures: [(EnginePeer.Id, AddChannelMemberError)]) -> EnginePeer.Id? {
         let limited = failures.filter { switch $0.1 { case .bot, .botDoesntSupportGroups, .tooMuchBots: false default: true } }
         guard !limited.isEmpty else { return failures.compactMap { if case let .bot(id) = $0.1 { id } else { nil } }.first }
         let ids = limited.map { Value.int(Int($0.0.toInt64())) }, forbidden = limited.compactMap { if case let .restricted(peer) = $0.1 { peer } else { nil } }
@@ -39,8 +38,8 @@ extension AccountContextProtocol {
 }
 
 extension LoomAppDataAccountHooks {
-    public mutating func setPages(present: @escaping ([Peer], LoomCall) -> Void, openPeer: @escaping (PeerId, LoomCall) -> Void, openMessage: @escaping (MessageId, LoomCall) -> Void,
-                                  openURL: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
+    public mutating func setPages(present: @escaping ([EngineRawPeer], LoomCall) -> Void, openPeer: @escaping (EnginePeer.Id, LoomCall) -> Void, openMessage: @escaping (EngineMessage.Id, LoomCall) -> Void,
+                                  openURL: @escaping (String, LoomCall) -> Void, block: @escaping (EnginePeer.Id, Bool, LoomCall) -> Void) {
         (self.present, self.openPeer, self.openMessage, self.openURL, self.block) = (present, openPeer, openMessage, openURL, block)
     }
 

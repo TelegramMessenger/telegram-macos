@@ -8,7 +8,6 @@ import InAppSettings
 import InputDataUI
 import LoomUI
 import PlatformServices
-import Postbox
 import PrivateCallScreen
 import SwiftSignalKit
 import TelegramCallsCore
@@ -52,16 +51,16 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         super.switchToAccount(id: id, action: action)
     }
 
-    /// Runs `action` in the main window of the account of `context`, switching to it first when another account is shown.
     @discardableResult public func inMainWindow(of context: any AccountContextProtocol, _ action: @escaping (any AccountContextProtocol) -> Void) -> Disposable {
         let id = context.account.id, wait = MetaDisposable()
         waitingForMainWindow.set(wait)
-        if let mainContext, mainContext.account.id == id {
-            action(mainContext)
-        } else {
-            wait.set((mainWindowOpened.signal() |> filter { $0.account.id == id } |> take(1)).start(next: { action($0) }))
-            switchToAccount(id: id, action: nil)
+        if let mainContext, mainContext.account.id == id { action(mainContext); return wait }
+        let open = { [weak self, weak wait] in
+            guard let self, let wait else { return }
+            wait.set((self.mainWindowOpened.signal() |> filter { $0.account.id == id } |> take(1)).start(next: { action($0) }))
+            self.switchToAccount(id: id, action: nil)
         }
+        if !asksBeforeLeaving(then: open) { open() }
         return wait
     }
 

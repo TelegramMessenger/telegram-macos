@@ -3,7 +3,7 @@ import ChatCore
 import TelegramMedia
 import ColorPalette
 import FoundationUtils
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import Foundation; import InputTextView
 import LoomCore
@@ -217,7 +217,7 @@ extension ChatLoomDrawnPoll {
                              y: chrome.content.minY)
         let viewWidth = card.isBubbled ? bubble.width - additionInset : chrome.content.width
         let spacing = ChatHistoryMetrics.defaultContentInnerInset
-        let token = ChatLoomDrawnWebpage.messageToken(message)
+        let token = ChatLoomDrawnWebpage.messageToken(message.id)
         guard viewWidth > 0 else { return nil }
 
         var y: CGFloat = 0
@@ -337,15 +337,9 @@ extension ChatLoomDrawnPoll {
             guard chrome.element(element) else { return nil }
             if let item = chrome.rowItem {
                 let difference = card.timeDifference
-                var wasLive = reading.live
-                var armed = false
-                ChatLoomDrawnCountdown.watch(item, id: resultsInID) { [weak item] in
-                    let reading = resultsIn(until: deadlineEnd, now: currentTimestamp(difference), hidden: hidden)
-                    if armed, wasLive, !reading.live, let item { ChatLoomDrawnRichTextRefresh.invalidate(item) }
-                    wasLive = reading.live
-                    return reading
+                ChatLoomDrawnCountdown.watch(item, id: resultsInID, initial: reading) {
+                    resultsIn(until: deadlineEnd, now: currentTimestamp(difference), hidden: hidden)
                 }
-                armed = true
             }
         }
 
@@ -375,19 +369,7 @@ extension ChatLoomDrawnPoll {
         Int32(Date().timeIntervalSince1970 + timeDifference)
     }
 
-    private static let footerDocument = try? LoomScreenSource.bundled(id: "chat.history.poll.footer-presentation", bundle: .module).bundledDocument()
-
-    private final class FooterLanguage: LoomEnvironment {
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ args: [Value]) -> String? {
-            if key == "ChatPoll.ViewVotes_other", let count = args.first?.asInt { return L.chatPoll.viewVotes(count) }
-            return args.first?.asString.map { translate(key: key, [$0]) }
-        }
-    }
-
-    private static let footerEvaluator = LoomDocumentEvaluator(id: "chat.history.poll.footer-presentation",
-        document: footerDocument, environment: { FooterLanguage() }, trust: .app)
+    private static let footerEvaluator = ChatPresentationDocument("chat.history.poll.footer-presentation", bundle: .module)
 
     private static func footerOutput(_ handler: String, _ arguments: [Value]) -> LoomRecord? {
         guard case let .record(output)? = footerEvaluator.value(handler, arguments, slot: "output") else { return nil }

@@ -3,18 +3,19 @@ import Foundation
 import XCTest
 
 final class FailureLedgerTests: XCTestCase {
+    private let manager = FileManager.default
     private func key(_ value: Int) -> Data { Data(repeating: 0, count: 28) + Data([24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }) }
 
     private func makeFile(prefix: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("\(prefix)-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let directory = manager.temporaryDirectory.appendingPathComponent("\(prefix)-\(UUID().uuidString)")
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? self.manager.removeItem(at: directory) }
         return directory.appendingPathComponent("poison.bin")
     }
 
     private func reopened(_ file: URL, build: String) throws -> FailureLedger {
         let copy = try makeFile(prefix: "poison-copy")
-        try FileManager.default.copyItem(at: file, to: copy)
+        try manager.copyItem(at: file, to: copy)
         return FailureLedger(at: copy, build: build)
     }
 
@@ -23,9 +24,7 @@ final class FailureLedgerTests: XCTestCase {
         let store = FailureLedger(at: file, build: "1"), other = FailureLedger(at: file, build: "1")
         XCTAssertTrue(store.isEmpty)
         XCTAssertFalse(store.record(Data([1])))
-        XCTAssertTrue(store.record(key(1)))
-        XCTAssertTrue(store.record(key(2)))
-        XCTAssertTrue(store.record(key(1)))
+        for value in [1, 2, 1] { XCTAssertTrue(store.record(key(value))) }
         XCTAssertEqual(try Data(contentsOf: file).count, 3 * 32)
         XCTAssertTrue(other.contains(key(2)))
         XCTAssertEqual(try reopened(file, build: "1").savedKeys, [key(1), key(2)])
@@ -52,7 +51,7 @@ final class FailureLedgerTests: XCTestCase {
         XCTAssertTrue(FailureLedger(at: file, build: "1").record(key(0)))
         let list = try Data(contentsOf: file) + (1 ..< limit).flatMap(key), full = try makeFile(prefix: "poison-limit")
         try list.write(to: full)
-        XCTAssertTrue(FailureLedger(at: full, build: "1").record(key(limit)))
+        XCTAssertTrue(FailureLedger(at: full, build: "1").record([key(limit), key(limit)]))
         let kept = try reopened(full, build: "1")
         XCTAssertEqual(kept.savedKeys?.count, limit)
         XCTAssertEqual([0, 1, limit].map { kept.contains(key($0)) }, [false, true, true])
@@ -65,7 +64,7 @@ final class FailureLedgerTests: XCTestCase {
         let store = FailureLedger(at: file, build: "1")
         XCTAssertTrue(store.record(key(1)))
         try (Data(contentsOf: file) + key(2)).write(to: file)
-        XCTAssertTrue(store.record(key(3)))
+        XCTAssertTrue(store.record([key(2), key(3), key(3)]))
         XCTAssertEqual(try reopened(file, build: "1").savedKeys, [key(1), key(2), key(3)])
         XCTAssertEqual((1 ... 4).map { store.contains(key($0)) }, [true, true, true, false])
         XCTAssertTrue(FailureLedger(at: file, build: "2").isEmpty)
@@ -89,7 +88,7 @@ final class FailureLedgerTests: XCTestCase {
         let file = try makeFile(prefix: "poison-cut")
         let store = FailureLedger(at: file, build: "1")
         XCTAssertTrue(store.record(key(0)))
-        let damages: [() throws -> Void] = [{ try Data(contentsOf: file).dropLast(5).write(to: file) }, { try Data().write(to: file) }, { try FileManager.default.removeItem(at: file) }]
+        let damages: [() throws -> Void] = [{ try Data(contentsOf: file).dropLast(5).write(to: file) }, { try Data().write(to: file) }, { try self.manager.removeItem(at: file) }]
         for (index, damage) in damages.enumerated() {
             try damage()
             XCTAssertTrue(store.record(key(index + 1)))
@@ -104,7 +103,7 @@ final class FailureLedgerTests: XCTestCase {
     }
 
     func testAListThatCannotBeReadIsLeftAlone() throws {
-        let file = try makeFile(prefix: "poison-unreadable"), manager = FileManager.default
+        let file = try makeFile(prefix: "poison-unreadable")
         XCTAssertTrue(FailureLedger(at: file, build: "1").record(key(1)))
         let list = try makeFile(prefix: "poison-unreadable")
         try manager.copyItem(at: file, to: list)
@@ -138,20 +137,20 @@ final class FailureLedgerTests: XCTestCase {
             XCTAssertFalse(ledger.contains(Data(count: size)))
         }
         XCTAssertTrue(ledger.isEmpty)
-        for value in 0 ... 4 { XCTAssertTrue(ledger.record(key(value))) }
+        for value in 0 ... 4 { XCTAssertTrue(ledger.record([key(value), key(value)])) }
         XCTAssertEqual((0 ... 4).map { ledger.contains(key($0)) }, [false, true, true, true, true])
         XCTAssertFalse(ledger.isEmpty)
     }
 
     func testKeysThatCouldNotBeWrittenStayKnownAndAreWrittenTogetherLater() throws {
         let file = try makeFile(prefix: "poison-pending")
-        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        try manager.createDirectory(at: file, withIntermediateDirectories: false)
         let ledger = FailureLedger(at: file, build: "1")
         XCTAssertFalse(ledger.isEmpty)
         XCTAssertFalse(ledger.contains(key(0)))
         for value in 0 ... 9 { XCTAssertFalse(ledger.record(key(value))) }
         XCTAssertTrue(ledger.contains(key(0)))
-        try FileManager.default.removeItem(at: file)
+        try manager.removeItem(at: file)
         XCTAssertTrue(ledger.record(key(10)))
         XCTAssertEqual(try reopened(file, build: "1").savedKeys, (0 ... 10).map(key))
     }
@@ -161,7 +160,7 @@ final class FailureLedgerTests: XCTestCase {
         for data in [Data(), Data("media-decode-thread-crash-v2\n".utf8), Data(repeating: 255, count: 1 << 20)] {
             try data.write(to: old)
             let ledger = FailureLedger(at: file, build: "1", replacing: ["poison-v1.txt"]), other = FailureLedger(at: file, build: "1")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+            XCTAssertFalse(manager.fileExists(atPath: old.path))
             XCTAssertTrue(ledger.record([key(data.count), key(1)]))
             XCTAssertTrue(other.record(key(2)))
             XCTAssertTrue(ledger.contains(key(2)))

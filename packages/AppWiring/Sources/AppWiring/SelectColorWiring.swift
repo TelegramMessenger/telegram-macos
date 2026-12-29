@@ -1,6 +1,5 @@
 import ChatUI
 import Foundation
-import Postbox
 import SettingsUI
 import StarsUI
 import TelegramCore

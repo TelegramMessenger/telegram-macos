@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import CallRules
@@ -59,9 +58,9 @@ final class GroupCallSessionStateMachineTests: XCTestCase {
     }
 
     func testSpeakingParticipantsThrottle() {
-        let alice = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2))
-        let bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(3))
-        var timestamps: [PeerId: Double] = [:]
+        let alice = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(2))
+        let bob = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(3))
+        var timestamps: [EnginePeer.Id: Double] = [:]
 
         XCTAssertEqual(collectSpeakingParticipantsToReport(speakingParticipants: [alice: 10], previousTimestamps: &timestamps, now: 5.0), [alice: 10])
         XCTAssertEqual(collectSpeakingParticipantsToReport(speakingParticipants: [alice: 10, bob: 20], previousTimestamps: &timestamps, now: 5.5), [bob: 20])

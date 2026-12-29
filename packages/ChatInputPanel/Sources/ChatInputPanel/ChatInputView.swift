@@ -5,9 +5,9 @@ import MediaRecorder
 import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import InputView
 import RichTextEditorCore
-import Postbox
 import TelegramMedia
 import TelegramContext
 import InlineStickerLayer
@@ -21,16 +21,6 @@ import AppAnalytics
 import ChatModeTypes
 import LoomCore
 import LoomUI
-
-private extension TelegramEngine {
-    func canStopTypingDraft(_ id: PeerAndThreadId) -> Signal<Bool, NoError> {
-        let key = PostboxViewKey.typingDrafts(id)
-        return account.postbox.combinedView(keys: [key]) |> map { views in
-            let draft = (views.views[key] as? TypingDraftsView)?.typingDraft
-            return draft?.attributes.contains { ($0 as? TypingDraftMessageAttribute)?.canStop == true } == true
-        }
-    }
-}
 
 public protocol ChatInputDelegate: AnyObject {
     func inputChanged(height: CGFloat, animated: Bool)
@@ -129,14 +119,14 @@ public final class ChatInputView {
     private var pasteCoordinator: ChatDocumentPasteCoordinator?
     private let accessoryDisposable = MetaDisposable()
     private var pluginAccessory: ChatPluginHooks.InputAccessory? { container.pluginAccessory }
-    private var pluginAccessoryPeer: PeerId?
+    private var pluginAccessoryPeer: EnginePeer.Id?
     private var pluginAccessoryPrefix = ""
     private let richDraftDisposable = MetaDisposable(), inlineRichDraftStoreDisposable = MetaDisposable()
     private var hasPendingInlineRichDraftStore = false
     private let incomingTypingDraftDisposable = MetaDisposable(), newsFeedAccessDisposable = MetaDisposable()
     private var newsFeedAccessObserved = false
     private var newsFeedAccess: Bool?
-    private var incomingTypingDraftKey: PeerAndThreadId?
+    private var incomingTypingDraftKey: (peerId: EnginePeer.Id, threadId: Int64?)?
     private var canStopIncomingStreamingMessage = false
     private var replyMarkupLoom: ChatInputPartScreen?
     private let textInteractions: TextView_Interactions
@@ -332,16 +322,16 @@ public final class ChatInputView {
     }
 
     private func bindIncomingTypingDraft(for chatLocation: ChatLocation, animated: Bool) {
-        let key = PeerAndThreadId(peerId: chatLocation.peerId, threadId: chatLocation.threadId)
-        guard incomingTypingDraftKey != key else { return }
+        let key = (peerId: chatLocation.peerId, threadId: chatLocation.threadId)
+        guard incomingTypingDraftKey.map({ $0 == key }) != true else { return }
         incomingTypingDraftKey = key
         updateCanStopIncomingStreamingMessage(false, animated: animated)
 
         let signal: Signal<Bool, NoError> = chatInteraction.mode.customChatContents.map { contents in
             .single(contents.isAnswering) |> then(contents.kindUpdated |> deliverOnMainQueue |> map { contents.isAnswering })
-        } ?? chatInteraction.interactionContext.engine.canStopTypingDraft(key)
+        } ?? chatInteraction.interactionContext.engine.loomReadCanStopTypingDraft(peerId: key.peerId, threadId: key.threadId)
         incomingTypingDraftDisposable.set((signal |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] canStop in
-            guard let self, self.incomingTypingDraftKey == key else { return }
+            guard let self, self.incomingTypingDraftKey.map({ $0 == key }) == true else { return }
             self.updateCanStopIncomingStreamingMessage(canStop, animated: true)
         }))
     }
@@ -1109,7 +1099,7 @@ public final class ChatInputView {
             if let refData = pasteboard.data(forType: PlatformPasteboardType("TelegramRichTextMessageRefPboardType")), let ref = String(data: refData, encoding: .utf8) {
                 let parts = ref.split(separator: ":").compactMap { Int64($0) }
                 if parts.count == 3 {
-                    ChatInputPanelHooks.showRichTextEditor(interaction, .refetching(MessageId(peerId: PeerId(parts[0]), namespace: Int32(clamping: parts[1]), id: Int32(clamping: parts[2]))), nil)
+                    ChatInputPanelHooks.showRichTextEditor(interaction, .refetching(EngineMessage.Id(peerId: EnginePeer.Id(parts[0]), namespace: Int32(clamping: parts[1]), id: Int32(clamping: parts[2]))), nil)
                     return true
                 }
             }
@@ -1140,7 +1130,7 @@ public final class ChatInputView {
             textFieldContainer.shake(beep: true)
             return true
         }
-        if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) {
+        if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? EngineAdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) {
             interaction.appendText(decoded.unique(isPremium: interaction.interactionContext.isPremium).textInputState())
             return true
         }

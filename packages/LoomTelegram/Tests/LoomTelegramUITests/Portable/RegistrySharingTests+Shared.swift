@@ -329,8 +329,8 @@ final class RegistrySharingTests: XCTestCase {
             }
             Text(probe.value())
             """, libraries: firstMerge)
-        let firstRuntime = LoomRuntime(document: document, libraries: firstMerge)
-        let secondRuntime = LoomRuntime(document: document, libraries: secondMerge)
+        let firstRuntime = LoomRustSession(document: document, libraries: firstMerge)
+        let secondRuntime = LoomRustSession(document: document, libraries: secondMerge)
         firstRuntime.activateSources()
         secondRuntime.activateSources()
         XCTAssertEqual(firstRuntime.root.style.text, "first")

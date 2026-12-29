@@ -5,18 +5,14 @@ import TelegramMediaImages
 
 final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
     let preview = VideoRecorderLoomPreview()
-    private let state: ChatRecordingVideoState, sendMedia: ([MediaSenderContainer]) -> Void
-    private let sendRecordedMedia: (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?
+    private let state: ChatRecordingVideoState, submit: VideoRecorderModal.Submit
     private var status: VideoCameraRecordingStatus = .idle, isCapturing = false
     static func mediaFactory(preview: VideoRecorderLoomPreview) -> LoomNativeControlFactory {
         { [preview] element, _ in element.style.image == "videoRecorder:preview" ? preview : nil }
     }
-    init(state: ChatRecordingVideoState, sendMedia: @escaping ([MediaSenderContainer]) -> Void, sendRecordedMedia: (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?) {
-        (self.state, self.sendMedia, self.sendRecordedMedia) = (state, sendMedia, sendRecordedMedia)
-    }
-    convenience init?(_ arguments: LoomScreenArguments) {
-        guard let state: ChatRecordingVideoState = arguments.native("recording"), let send: ([MediaSenderContainer]) -> Void = arguments.native("send") else { return nil }
-        self.init(state: state, sendMedia: send, sendRecordedMedia: arguments.native("sendRecorded"))
+    init?(_ arguments: LoomScreenArguments) {
+        guard let state: ChatRecordingVideoState = arguments.native("recording"), let submit: VideoRecorderModal.Submit = arguments.native("submit") else { return nil }
+        (self.state, self.submit) = (state, submit)
     }
     deinit { stopCapture() }
 
@@ -103,9 +99,7 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
         _ = (pipeline.statePromise.get() |> filter {
             switch $0 { case .finishRecording, .stopped, .failed: true; default: false }
         } |> take(1) |> deliverOnMainQueue).start(next: { if case .failed = $0 { journey?.fail(.preparation) } })
-        _ = data.start(next: { [sendMedia, sendRecordedMedia] media in
-            if let sendRecordedMedia { sendRecordedMedia(media, request) } else { request?.end(); sendMedia(media) }
-        }, completed: { withExtendedLifetime(pipeline) {} })
+        submit(data |> afterCompleted { withExtendedLifetime(pipeline) {} }, request)
         return true
     }
     static func parseTrimRange(_ value: Value) -> Range<Double>? {

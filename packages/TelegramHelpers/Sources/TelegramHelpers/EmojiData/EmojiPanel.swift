@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct EmojiPanel: Codable, Equatable {
     public let categories: [[String]]
@@ -8,33 +9,33 @@ public struct EmojiPanel: Codable, Equatable {
     }
 
     public static func build(ordering: EmojiOrdering, inventory: EmojiFontInventory) -> EmojiPanel {
-        var categories = [[String]](repeating: [], count: ordering.categories.count)
-        let orderedCount = ordering.categories.reduce(0) { $0 + $1.count }
-        var known = Set<String>(minimumCapacity: orderedCount + ordering.excluded.count)
-        var firstScalarCategory = [UInt32: Int](minimumCapacity: orderedCount)
-        for (index, values) in ordering.categories.enumerated() {
-            categories[index].reserveCapacity(values.count)
-            for value in values {
-                let key = EmojiOrdering.key(value)
-                known.insert(key)
-                if inventory.sequences[key] != nil {
-                    categories[index].append(value)
-                }
-                if let first = value.unicodeScalars.first, firstScalarCategory[first.value] == nil {
-                    firstScalarCategory[first.value] = index
-                }
+        let empty = EmojiPanel(categories: [])
+        guard ordering.categories.count == EmojiCategory.allCases.count else { return empty }
+        var input = [UInt8]()
+        input.reserveCapacity(12 * ordering.categories.reduce(ordering.excluded.count) { $0 + $1.count } + 24 * inventory.sequences.count)
+        for row in ordering.categories + [ordering.excluded] {
+            input.append(littleEndian: UInt32(clamping: row.count))
+            for value in row { EmojiFontInventory.appendText(value, to: &input) }
+        }
+        input.append(littleEndian: UInt32(clamping: inventory.sequences.count))
+        for (key, value) in inventory.sequences {
+            EmojiFontInventory.appendText(key, to: &input)
+            EmojiFontInventory.appendText(value, to: &input)
+        }
+        guard let bytes = telegram_emoji_panel(0, input, input.count).bytes else { return empty }
+        var reply = EmojiReply(bytes: bytes)
+        var categories = [[String]]()
+        for _ in EmojiCategory.allCases {
+            guard let count = reply.word(), count <= reply.remaining / 4 else { return empty }
+            var row = [String]()
+            row.reserveCapacity(count)
+            for _ in 0 ..< count {
+                guard let value = reply.text() else { return empty }
+                row.append(value)
             }
+            categories.append(row)
         }
-        for value in ordering.excluded {
-            known.insert(EmojiOrdering.key(value))
-        }
-        let unknown = inventory.sequences
-            .compactMap { key, value in !known.contains(key) && isPanelCandidate(value) ? value : nil }
-            .sorted { lhs, rhs in lhs.unicodeScalars.lexicographicallyPrecedes(rhs.unicodeScalars) }
-        for value in unknown {
-            categories[inferCategory(value, firstScalarCategory: firstScalarCategory).rawValue].append(value)
-        }
-        return EmojiPanel(categories: categories)
+        return reply.remaining == 0 ? EmojiPanel(categories: categories) : empty
     }
 
     static func isPanelCandidate(_ value: String) -> Bool {
@@ -44,35 +45,6 @@ public struct EmojiPanel: Codable, Equatable {
             }
         }
         return true
-    }
-
-    public static func inferCategory(_ value: String, firstScalarCategory: [UInt32: Int]) -> EmojiCategory {
-        let scalars = value.unicodeScalars
-        guard let first = scalars.first?.value else {
-            return .symbols
-        }
-        if scalars.allSatisfy({ (0x1F1E6 ... 0x1F1FF).contains($0.value) }) || first == 0x1F3F3 || first == 0x1F3F4 {
-            return .flags
-        }
-        if let index = firstScalarCategory[first], let category = EmojiCategory(rawValue: index) {
-            return category
-        }
-        switch first {
-        case 0x1F600 ... 0x1F64F, 0x1F910 ... 0x1F92F, 0x1F970 ... 0x1F97F, 0x1F9D0 ... 0x1F9DF, 0x1FAC0 ... 0x1FACF, 0x1FAE0 ... 0x1FAFF:
-            return .people
-        case 0x1F400 ... 0x1F43F, 0x1F980 ... 0x1F9AF, 0x1FAB0 ... 0x1FABF:
-            return .animals
-        case 0x1F330 ... 0x1F37F, 0x1F950 ... 0x1F96F, 0x1FAD0 ... 0x1FADF:
-            return .food
-        case 0x1F380 ... 0x1F3CF, 0x1F93A ... 0x1F94F, 0x1FA80 ... 0x1FA8F:
-            return .activity
-        case 0x1F680 ... 0x1F6FF, 0x1F3D0 ... 0x1F3F0:
-            return .travel
-        case 0x1F4A0 ... 0x1F4FF, 0x1F500 ... 0x1F5FF, 0x1FA70 ... 0x1FA7F, 0x1FA90 ... 0x1FAAF:
-            return .objects
-        default:
-            return .symbols
-        }
     }
 }
 
@@ -187,6 +159,7 @@ public final class EmojiPanelStore {
             return cached
         }
         let panel = EmojiPanel.build(ordering: ordering, inventory: self.enumerate(ordering))
+        guard !panel.categories.isEmpty else { return panel }
         if let data = try? JSONEncoder().encode(panel) {
             try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
             if let stale = try? FileManager.default.contentsOfDirectory(at: self.directory, includingPropertiesForKeys: nil) {

@@ -44,7 +44,7 @@ final class LoomDeveloperKindsTests: XCTestCase {
 
     private func liveTitle(_ id: String) throws -> String? {
         let (document, _) = resolver.resolve(id: id, bundled: try resolver.compile(bundledSource))
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), libraries: .standard, trust: .user)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(), libraries: .standard, trust: .user)
         _ = runtime.flush()
         var title: String?
         runtime.root.forEachDescendant { if $0.style.id == "title" { title = $0.style.text } }

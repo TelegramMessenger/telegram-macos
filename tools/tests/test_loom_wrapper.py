@@ -142,6 +142,41 @@ fi
                     result = self.run_wrapper(root, path, **environment)
                     self.assertEqual((result.returncode, result.stdout), (0, "ran docs\n"), result.stderr)
 
+    def test_rust_comparison_scripts_do_not_invalidate_the_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            script = root / "rust/widget-wire/compare_request.py"
+            inputs = (root / "rust/input-context/tests/classes.txt", root / "rust/app/Cargo.toml",
+                      script.with_name("compare.rs"), script.with_name("build.py"), script.parent / "src/compare.py")
+            for source in (script, *inputs):
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text("first\n", encoding="utf-8")
+            subprocess.run(["git", "add", "--", script, *inputs], cwd=root, check=True)
+            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+
+            def check_cached():
+                result = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
+                self.assertEqual((result.returncode, result.stdout), (0, "ran docs\n"), result.stderr)
+
+            script.write_text("second\n", encoding="utf-8")
+            check_cached()
+            subprocess.run(["git", "add", "--", script], cwd=root, check=True)
+            check_cached()
+            script.unlink()
+            check_cached()
+            subprocess.run(["git", "add", "--", script], cwd=root, check=True)
+            check_cached()
+            script.with_name("compare.py").write_text("new\n", encoding="utf-8")
+            check_cached()
+
+            for source in inputs:
+                with self.subTest(source=source):
+                    source.write_text("changed\n", encoding="utf-8")
+                    result = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
+                    source.write_text("first\n", encoding="utf-8")
+                    self.assertEqual(result.returncode, 3, result.stderr)
+                    check_cached()
+
     def test_invalidates_cache_after_edits_and_deletions(self):
         names = ("Words.swift", "Space File.swift", "Слово.swift",
                  "Line\nBreak.swift", "Текст с пробелами.swift")

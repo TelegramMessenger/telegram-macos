@@ -393,6 +393,12 @@ test "the live message toggle preserves its accessible label and unread value" {
     expect(state("bar").live.toggle.value == "Unread")
 }
 
+test "views and reactions of the own story have the separator of the region" {
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 12345, "reactedCount": 1234, "seen": [], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    expect(element("mine.viewsText").text == formatNumber(12345) + " views")
+    expect(storyInputCount("Story.MyInput.Likes_other", 1234) == formatNumber(1234))
+}
+
 test "the own story view count opens the viewers for none or more than three views, and the menu otherwise" {
     handle("update", args: ["mine", ["hasStory": true, "seenCount": nil, "reactedCount": nil, "seen": [], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
     tap("mine.views")

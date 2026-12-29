@@ -36,14 +36,9 @@ enum NewPollMedia: Equatable {
 
     var media: Media {
         switch self {
-        case let .file(_, media):
-            return media
-        case let .sticker(file):
-            return file
-        case let .cloud(media):
-            return media
-        case let .location(map, _):
-            return map
+        case let .file(_, media), let .cloud(media): return media
+        case let .sticker(file): return file
+        case let .location(map, _): return map
         }
     }
 }

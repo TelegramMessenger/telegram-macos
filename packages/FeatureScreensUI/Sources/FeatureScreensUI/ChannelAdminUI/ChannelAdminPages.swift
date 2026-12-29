@@ -4,14 +4,13 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
 
-private func groupAdmins(_ view: PeerView, accountPeerId: EnginePeer.Id) -> [RenderedChannelParticipant]? {
+private func groupAdmins(_ view: EngineRawPeerView, accountPeerId: EnginePeer.Id) -> [RenderedChannelParticipant]? {
     guard let participants = (view.cachedData as? CachedGroupData)?.participants?.participants,
           let creator = participants.reversed().lazy.compactMap({ p -> EnginePeer? in if case .creator = p { return view.peers[p.peerId].map(EnginePeer.init) }; return nil }).first else { return nil }
     return participants.compactMap { participant in
@@ -67,7 +66,7 @@ final class ChannelAdminsPage: LoomAppDataHost, LoomBoundLibrary {
         }).dispose
     }
 
-    private func record(_ view: PeerView, _ list: [RenderedChannelParticipant], antispamSize: Int) -> Value {
+    private func record(_ view: EngineRawPeerView, _ list: [RenderedChannelParticipant], antispamSize: Int) -> Value {
         let channel = view.peers[view.peerId] as? TelegramChannel, group = view.peers[view.peerId] as? TelegramGroup, cached = view.cachedData as? CachedChannelData
         let broadcast: TelegramChannelBroadcastInfo? = if case let .broadcast(info)? = channel?.info { info } else { nil }
         let isGroupCreator: Bool = if case .creator? = group?.role { true } else { false }

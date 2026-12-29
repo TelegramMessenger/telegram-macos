@@ -140,6 +140,34 @@
     }
   },
   "scenarios": {
+    "collectible": {
+      "state": {
+        "collectible": {
+          "subject": "durov",
+          "purchaseDate": 1668945600,
+          "cryptoAmount": 1000000190000,
+          "cryptoCurrency": "TON",
+          "amount": 200000,
+          "currency": "USD",
+          "url": "https://fragment.com/username/durov"
+        }
+      },
+      "libraries": {
+        "app.now": {
+          "value": 1800000000
+        },
+        "format.currency": {
+          "byArgument": {
+            "1000000190000": {
+              "value": "1,000.000190000"
+            },
+            "200000": {
+              "value": "$2,000.00"
+            }
+          }
+        }
+      }
+    },
     "assistants": {
       "state": {
         "items": {

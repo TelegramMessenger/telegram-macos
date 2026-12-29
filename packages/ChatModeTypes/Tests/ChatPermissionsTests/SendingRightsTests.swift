@@ -1,5 +1,4 @@
 import ChatPermissions
-import Postbox
 import TelegramCore
 import XCTest
 
@@ -7,12 +6,12 @@ final class SendingRightsTests: XCTestCase {
     private let everyRight: [TelegramChatBannedRightsFlags] = [
         .banSendText, .banSendPhotos, .banSendVideos, .banSendGifs, .banSendMusic, .banSendFiles, .banSendVoice, .banSendInstantVideos, .banSendStickers, .banSendPolls, .banSendGames, .banSendInline
     ]
-    private let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    private let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     private let checklist = TelegramMediaTodo(flags: [], text: "List", textEntities: [], items: [])
-    private let link = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Pending(0, nil))
-    private let poll = TelegramMediaPoll(pollId: MediaId(namespace: 0, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Poll", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+    private let link = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 1), content: .Pending(0, nil))
+    private let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: 0, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Poll", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
 
-    private var kinds: [(name: String, media: Media?, needs: [TelegramChatBannedRightsFlags])] {
+    private var kinds: [(name: String, media: EngineRawMedia?, needs: [TelegramChatBannedRightsFlags])] {
         let video = TelegramMediaFileAttribute.Video(duration: 1, size: PixelDimensions(width: 64, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)
         let round = TelegramMediaFileAttribute.Video(duration: 1, size: PixelDimensions(width: 64, height: 64), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)
         let sticker = TelegramMediaFileAttribute.Sticker(displayText: "", packReference: nil, maskData: nil)
@@ -35,7 +34,7 @@ final class SendingRightsTests: XCTestCase {
             ("dice", TelegramMediaDice(emoji: "🎲", value: 1), [.banSendStickers]),
             ("poll", poll, [.banSendPolls]),
             ("checklist", checklist, [.banSendPolls]),
-            ("story", TelegramMediaStory(storyId: StoryId(peerId: friend.id, id: 1), isMention: false), [.banSendPhotos, .banSendVideos]),
+            ("story", TelegramMediaStory(storyId: EngineStoryId(peerId: friend.id, id: 1), isMention: false), [.banSendPhotos, .banSendVideos]),
             ("paid photo", TelegramMediaPaidContent(amount: 1, extendedMedia: [.full(media: photo)]), [.banSendPhotos, .banSendVideos]),
             ("game", TelegramMediaGame(gameId: 1, accessHash: 1, name: "game", title: "Game", description: "", image: nil, file: nil), [.banSendGames]),
         ]
@@ -48,13 +47,13 @@ final class SendingRightsTests: XCTestCase {
 
     private func basicGroup(_ banned: TelegramChatBannedRightsFlags) -> TelegramGroup { testGroup(banned: banned) }
 
-    private func message(_ media: Media?, attributes: [MessageAttribute] = []) -> Message { testMessage(in: friend, attributes: attributes, media: media.map { [$0] } ?? []) }
+    private func message(_ media: EngineRawMedia?, attributes: [EngineMessage.Attribute] = []) -> EngineRawMessage { testMessage(in: friend, attributes: attributes, media: media.map { [$0] } ?? []) }
 
     func testEveryKindIsStoppedByItsOwnRightsAndByNoOthers() {
         for kind in kinds {
             for right in everyRight {
                 let isFree = !kind.needs.contains(right), about = "\(kind.name), without right \(right.rawValue)"
-                for chat in [supergroup(right), basicGroup(right)] as [Peer] {
+                for chat in [supergroup(right), basicGroup(right)] as [EngineRawPeer] {
                     XCTAssertEqual(chat.accepts(message(kind.media)), isFree, about)
                     XCTAssertEqual(chat.canSendMessage(media: kind.media), isFree, about)
                     XCTAssertEqual(checkForwardPermission(message(kind.media), for: chat) == nil, isFree, about)
@@ -67,7 +66,7 @@ final class SendingRightsTests: XCTestCase {
 
     func testAMessageMadeWithABotAlsoNeedsTheRightToUseBots() {
         let viaBot = InlineBotMessageAttribute(peerId: friend.id, title: nil)
-        for media in [nil, photo] as [Media?] {
+        for media in [nil, photo] as [EngineRawMedia?] {
             XCTAssertTrue(supergroup(.banSendInline).accepts(message(media)))
             XCTAssertFalse(supergroup(.banSendInline).accepts(message(media, attributes: [viaBot])))
             XCTAssertEqual(checkForwardPermission(message(media, attributes: [viaBot]), for: supergroup(.banSendInline)), permissionText(from: supergroup(.banSendInline), for: .banSendInline))
@@ -77,7 +76,7 @@ final class SendingRightsTests: XCTestCase {
 
     func testChecklistsStayOutOfChannelsAndPollsOutOfTheirDirectMessages() {
         let channel = testChannel(.canPostMessages), direct = supergroup([], isMonoforum: true)
-        for (media, inChannel, inDirect) in [(photo, true, true), (poll, true, false), (checklist, false, false)] as [(Media, Bool, Bool)] {
+        for (media, inChannel, inDirect) in [(photo, true, true), (poll, true, false), (checklist, false, false)] as [(EngineRawMedia, Bool, Bool)] {
             XCTAssertEqual(channel.accepts(message(media)), inChannel)
             XCTAssertEqual(direct.accepts(message(media)), inDirect)
             XCTAssertTrue(supergroup([]).accepts(message(media)))

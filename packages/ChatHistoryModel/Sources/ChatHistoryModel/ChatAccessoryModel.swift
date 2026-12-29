@@ -3,12 +3,12 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
-import Postbox
+import TelegramCore
 import ChatModeTypes
 import ColorPalette
 import TelegramTheme
 import TelegramContext
-import InlineStickerLayer
+import InlineText
 
 public protocol InteractionContentClipping: AnyObject {
     func contentInteractionClip(for stableId: AnyHashable) -> InteractionContentAnchor.Region?
@@ -121,7 +121,7 @@ open class ChatAccessoryModel {
 
     open var modelType: ModelType { .modern }
     open var quoteIcon: LoomPixelImage? { nil }
-    open var updatedMedia: Media? { nil }
+    open var updatedMedia: EngineRawMedia? { nil }
     open var cutout: TextSystem.AttributedParagraphOptions.Cutouts? { updatedMedia != nil ? plate.cutout : .init() }
     open var leftInset: CGFloat { plate.leading }
     open var mediaInset: CGFloat { 0 }

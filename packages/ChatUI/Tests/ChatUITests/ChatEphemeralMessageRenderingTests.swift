@@ -1,20 +1,19 @@
 import Foundation; import ChatHistoryModel; import Localization; import SwiftSignalKit; import TelegramTheme
-import InlineStickerLayer
-import Postbox
+import InlineText
 import TelegramCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
 final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
-    private let ownId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11))
-    private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(12))
+    private let ownId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11))
+    private let botId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(12))
 
-    private func message(namespace: MessageId.Namespace, incoming: Bool = false, text: String = "Private message", attributes: [MessageAttribute] = [], associated: Message? = nil) -> Message {
+    private func message(namespace: EngineMessage.Id.Namespace, incoming: Bool = false, text: String = "Private message", attributes: [EngineMessage.Attribute] = [], associated: EngineRawMessage? = nil) -> EngineRawMessage {
         let bot = makeChatTestUser(id: botId, firstName: "Helper", username: "helper_bot", botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil))
-        var associatedMessages = SimpleDictionary<MessageId, Message>()
+        var associatedMessages = EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>()
         if let associated { associatedMessages[associated.id] = associated }
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: botId, namespace: namespace, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? bot : nil, text: text, attributes: attributes, media: [], peers: SimpleDictionary([botId: bot]), associatedMessages: associatedMessages, associatedMessageIds: associated.map { [$0.id] } ?? [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: botId, namespace: namespace, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? bot : nil, text: text, attributes: attributes, media: [], peers: EngineSimpleDictionary([botId: bot]), associatedMessages: associatedMessages, associatedMessageIds: associated.map { [$0.id] } ?? [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testEphemeralAdmissionVisibilityBadgesDeliveryAndGeometry() throws {
@@ -27,16 +26,16 @@ final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
         for item in [incoming, pending, delivered, welcome] {
             XCTAssertTrue(ChatCompactTextEntry.admitsMessageId(item, mode: .history) && !ChatCompactTextEntry.admitsMessageId(item, mode: .scheduled))
         }
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(incoming, incoming: true), L.welcomeMessage.onlyVisibleToYou)
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(pending, incoming: false), L.welcomeMessage.onlyVisibleTo("@helper_bot"))
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(delivered, incoming: false), L.welcomeMessage.onlyVisibleTo("bot"))
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(welcome, incoming: true), L.welcomeMessage.onlyVisibleToYou)
-        XCTAssertNil(ChatCompactVisibilityBadge.title(message(namespace: Namespaces.Message.Cloud), incoming: false))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(incoming), incoming: true), L.welcomeMessage.onlyVisibleToYou)
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(pending), incoming: false), L.welcomeMessage.onlyVisibleTo("@helper_bot"))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(delivered), incoming: false), L.welcomeMessage.onlyVisibleTo("bot"))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(welcome), incoming: true), L.welcomeMessage.onlyVisibleToYou)
+        XCTAssertNil(ChatCompactVisibilityBadge.title(EngineMessage(message(namespace: Namespaces.Message.Cloud)), incoming: false))
 
         let active = message(namespace: Namespaces.Message.Cloud, attributes: [EphemeralReplacementMessageAttribute(state: .active, replacementMessageId: anchored.id, receiverId: 0)], associated: anchored)
         let reverted = message(namespace: Namespaces.Message.Cloud, attributes: [EphemeralReplacementMessageAttribute(state: .reverted, replacementMessageId: anchored.id, receiverId: 0)], associated: anchored)
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(active, incoming: false), L.welcomeMessage.onlyVisibleToYou)
-        XCTAssertNil(ChatCompactVisibilityBadge.title(reverted, incoming: false))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(active), incoming: false), L.welcomeMessage.onlyVisibleToYou)
+        XCTAssertNil(ChatCompactVisibilityBadge.title(EngineMessage(reverted), incoming: false))
         XCTAssertTrue(ChatMessageEligibility.allowsPrivateReply(EngineMessage(incoming), accountPeerId: ownId))
         for blocked in [active, anchored, pending] { XCTAssertFalse(ChatMessageEligibility.allowsPrivateReply(EngineMessage(blocked), accountPeerId: ownId)) }
         XCTAssertTrue(ChatCompactChrome.Delivery.state([pending], updating: false).sending)
@@ -96,21 +95,21 @@ extension ChatHistoryMediaModeTests {
         let chat = try resizeConversation(id: 4176, title: "Private replies"), bot = chat.friend.id
         let voice = localTestFile(1, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
         let sticker = localTestFile(2, mime: "image/webp", attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])
-        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Q", textEntities: [], options: ["Red", "Green"].map { TelegramMediaPollOption(text: $0, entities: [], opaqueIdentifier: Data($0.utf8), date: nil, addedBy: nil) }, correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
-        func message(_ namespace: MessageId.Namespace, incoming: Bool, _ media: Media? = nil, _ attributes: [MessageAttribute] = [], associated: [MessageId: Message] = [:]) -> Message {
-            makeChatTestMessage(stableId: 1, id: MessageId(peerId: chat.groupId, namespace: namespace, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming, .CopyProtected] : [.CopyProtected], author: incoming ? chat.friend : chat.me, text: media == nil ? "Message" : "", attributes: attributes, media: media.map { [$0] } ?? [], peers: chat.peers, associatedMessages: SimpleDictionary(associated))
+        let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Q", textEntities: [], options: ["Red", "Green"].map { TelegramMediaPollOption(text: $0, entities: [], opaqueIdentifier: Data($0.utf8), date: nil, addedBy: nil) }, correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        func message(_ namespace: EngineMessage.Id.Namespace, incoming: Bool, _ media: EngineRawMedia? = nil, _ attributes: [EngineMessage.Attribute] = [], associated: [EngineMessage.Id: EngineRawMessage] = [:]) -> EngineRawMessage {
+            makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chat.groupId, namespace: namespace, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming, .CopyProtected] : [.CopyProtected], author: incoming ? chat.friend : chat.me, text: media == nil ? "Message" : "", attributes: attributes, media: media.map { [$0] } ?? [], peers: chat.peers, associatedMessages: EngineSimpleDictionary(associated))
         }
         let cloud = Namespaces.Message.Cloud, local = Namespaces.Message.EphemeralLocal
         let anchored = message(Namespaces.Message.EphemeralAnchored, incoming: true), outgoing = EphemeralOutgoingMessageAttribute(botPeerId: bot, randomId: 1, state: .sending)
-        func replaced(_ state: EphemeralReplacementMessageAttribute.State, _ media: Media?) -> Message {
+        func replaced(_ state: EphemeralReplacementMessageAttribute.State, _ media: EngineRawMedia?) -> EngineRawMessage {
             message(cloud, incoming: true, media, [EphemeralReplacementMessageAttribute(state: state, replacementMessageId: anchored.id, receiverId: 0)], associated: [anchored.id: anchored])
         }
-        var cases: [(Message, Bool)] = [(anchored, false)]
-        for media: Media? in [nil, sticker, localTestPhoto(3)] {
+        var cases: [(EngineRawMessage, Bool)] = [(anchored, false)]
+        for media: EngineRawMedia? in [nil, sticker, localTestPhoto(3)] {
             cases += [(message(local, incoming: true, media), true), (message(local, incoming: false, media, [outgoing]), false), (replaced(.active, media), false), (replaced(.reverted, media), true)]
         }
-        for media: Media? in [nil, voice, sticker, poll] { cases += [true, false].map { (message(cloud, incoming: $0, media), true) } }
-        var replies: [MessageId] = []
+        for media: EngineRawMedia? in [nil, voice, sticker, poll] { cases += [true, false].map { (message(cloud, incoming: $0, media), true) } }
+        var replies: [EngineMessage.Id] = []
         chat.interaction.setupReplyMessage = { message, _ in if let message { replies.append(message.id) } }
         for (index, (message, allowed)) in cases.enumerated() {
             let entry = bubbleTestEntry(message, isRead: false), label = "case \(index)"

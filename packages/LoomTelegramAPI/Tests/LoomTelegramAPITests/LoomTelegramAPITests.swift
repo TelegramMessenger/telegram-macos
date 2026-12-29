@@ -51,10 +51,10 @@ final class LoomTelegramAPITests: XCTestCase {
 
     private func runtime(_ source: String, backend: Backend, trust: LoomTrust = .app,
                          grants: Set<TelegramReadPermission> = [], limits: TelegramReadLimits = TelegramReadLimits(),
-                         now: @escaping () -> TimeInterval = { 0 }) throws -> LoomRuntime {
+                         now: @escaping () -> TimeInterval = { 0 }) throws -> LoomRustSession {
         let libraries = TelegramReadLibrary.make(backend: backend, grants: grants, limits: limits, now: now)
         let document = try LoomCompiler.compile(source, libraries: libraries, trust: .app)
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: trust)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: trust)
         runtime.activateSources()
         return runtime
     }
@@ -62,7 +62,7 @@ final class LoomTelegramAPITests: XCTestCase {
     func testNonTelegramDocumentHasZeroTelegramOverhead() throws {
         let plainSource = try loomFixture("NonTelegramDocumentHasZeroTelegramOverhead")
         let doc = try LoomCompiler.compile(plainSource, libraries: nil, trust: .user)
-        let rt = LoomRuntime(document: doc, libraries: nil, trust: .user)
+        let rt = LoomRustSession(document: doc, libraries: nil, trust: .user)
         rt.activateSources()
         XCTAssertEqual(rt.activeSubscriptions, 0)
         rt.set("count", 42)
@@ -641,8 +641,8 @@ final class LoomTelegramAPITests: XCTestCase {
 
     func testStreamDisposesOnRestartAndRuntimeDeinit() throws {
         let backend = Backend()
-        var view: LoomRuntime? = try runtime(loomFixture("StreamDisposesOnRestartAndRuntimeDeinit"), backend: backend)
-        weak var weakRuntime: LoomRuntime?
+        var view: LoomRustSession? = try runtime(loomFixture("StreamDisposesOnRestartAndRuntimeDeinit"), backend: backend)
+        weak var weakRuntime: LoomRustSession?
         weakRuntime = view
         view?.set("selected", "peer:2:43")
         _ = view?.flush()
@@ -816,10 +816,10 @@ final class LoomTelegramAPITests: XCTestCase {
         let hub = TelegramSharedSubscriptionHub()
         let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 4096, maxRetainedBytes: 8192)
         let limits = TelegramReadLimits(updateBurst: 2, updatesPerSecond: 0.01)
-        func start(_ memory: TelegramPluginMemoryTracker?) throws -> LoomRuntime {
+        func start(_ memory: TelegramPluginMemoryTracker?) throws -> LoomRustSession {
             let libraries = TelegramReadLibrary.make(backend: backend, sharedHub: hub, memoryTracker: memory, limits: limits, now: { 0 })
             let document = try LoomCompiler.compile(loomFixture("QueuedPublishIsDiscardedAfterSourceStops"), libraries: libraries, trust: .app)
-            let view = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            let view = LoomRustSession(document: document, libraries: libraries, trust: .app)
             view.activateSources()
             return view
         }
@@ -853,7 +853,7 @@ final class LoomTelegramAPITests: XCTestCase {
             let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 64, maxRetainedBytes: 96)
             let libraries = TelegramReadLibrary.make(backend: backend, memoryTracker: tracker)
             let document = try LoomCompiler.compile(loomFixture("ReplacingLivePayloadReleasesOnlyItsOwnMemoryCharge"), libraries: libraries, trust: .app)
-            let view = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            let view = LoomRustSession(document: document, libraries: libraries, trust: .app)
             view.activateSources()
             let contacts = try XCTUnwrap(backend.requests.first { $0.source == .contactsList })
             let chats = try XCTUnwrap(backend.requests.first { $0.source == .chatsList })
@@ -883,7 +883,7 @@ final class LoomTelegramAPITests: XCTestCase {
         let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 32, maxRetainedBytes: 64)
         let libraries = TelegramReadLibrary.make(backend: backend, memoryTracker: tracker)
         let document = try LoomCompiler.compile(loomFixture("AsyncSearchReleasesItsBudgetWithoutReleasingLiveReads"), libraries: libraries, trust: .app)
-        let view = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let view = LoomRustSession(document: document, libraries: libraries, trust: .app)
         view.activateSources()
         XCTAssertEqual(tracker.stats.retainedBytes, 32)
         for _ in 0..<4 {

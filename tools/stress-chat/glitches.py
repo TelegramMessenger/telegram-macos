@@ -171,7 +171,8 @@ class Detector:
                 for n, dy in shifts.items():
                     if abs(dy - middle) > 6:
                         flag("row jump", b.rows[n])
-            if evidence_only or a.gesture != b.gesture or b.gesture != c.gesture:
+            intentional_turn = not evidence_only and b.gesture != c.gesture
+            if a.gesture != b.gesture or intentional_turn:
                 self.direction = 0
             elif abs(middle) > 2:
                 if self.direction * middle < -4:
@@ -211,8 +212,6 @@ class Detector:
                     what = "picture" if row.kind in self.pictures else "row"
                     flag(("black " if max(now) < 16 else "blank ") + what, row)
                     self.empty.add(n)
-                continue
-            if evidence_only:
                 continue
             self.empty.discard(n)
             change = difference(old, now)

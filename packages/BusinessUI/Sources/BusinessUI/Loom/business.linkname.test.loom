@@ -15,3 +15,28 @@ test "Done returns the typed link name once" {
     handle("primary")
     expectCall("ui.done", args: ["Orders"], count: 1)
 }
+
+test "Done leaves an untouched link name alone" {
+    scenario("named")
+    handle("appear")
+    handle("primary")
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "Return leaves a restored link name alone" {
+    scenario("named")
+    handle("appear")
+    type("name", " 2")
+    expect(hasDraft())
+    set(name: "Orders")
+    handle("submit", args: ["name"])
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "clearing a named link still sends the empty name" {
+    scenario("named")
+    handle("appear")
+    set(name: "")
+    handle("primary")
+    expectCall("ui.done", args: [""], count: 1)
+}

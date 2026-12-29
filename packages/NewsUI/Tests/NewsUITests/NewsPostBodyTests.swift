@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 @testable import NewsUI
@@ -31,7 +30,7 @@ final class NewsPostBodyTests: XCTestCase {
         return found.location ..< found.location + found.length
     }
 
-    private func sharePost(extra: [MessageAttribute] = []) -> Message {
+    private func sharePost(extra: [EngineMessage.Attribute] = []) -> EngineRawMessage {
         let channel = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
         let entities = [
             MessageTextEntity(range: range("🆕"), type: .CustomEmoji(stickerPack: nil, fileId: 5_368_324_170_671_202_286)),
@@ -42,7 +41,7 @@ final class NewsPostBodyTests: XCTestCase {
             MessageTextEntity(range: range("Share"), type: .Custom(type: 1)),
         ]
         let reactions = ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [.init(value: .builtin("🔥"), count: 31, chosenOrder: nil)], recentPeers: [], topPeers: [])
-        let attributes: [MessageAttribute] = [
+        let attributes: [EngineMessage.Attribute] = [
             TextEntitiesMessageAttribute(entities: entities),
             EditedMessageAttribute(date: 1_800_000_100, isHidden: false),
             ViewCountMessageAttribute(count: 9_200),
@@ -50,10 +49,10 @@ final class NewsPostBodyTests: XCTestCase {
             reactions,
         ] + extra
         let document = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/pdf", size: nil, attributes: [.FileName(fileName: "interview.pdf")], alternativeRepresentations: [])
-        return Message(stableId: 1, stableVersion: 3, id: EngineMessage.Id(peerId: channel, namespace: Namespaces.Message.Cloud, id: 4_120), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: attributes, media: [document], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: 1, stableVersion: 3, id: EngineMessage.Id(peerId: channel, namespace: Namespaces.Message.Cloud, id: 4_120), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: attributes, media: [document], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func newsTextViewDraws(_ message: Message) -> Bool {
+    private func newsTextViewDraws(_ message: EngineRawMessage) -> Bool {
         guard !message.text.isEmpty, message.media.isEmpty else { return false }
         return message.attributes.allSatisfy { attribute in
             if let entities = attribute as? TextEntitiesMessageAttribute {

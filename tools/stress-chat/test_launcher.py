@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import launcher
 
@@ -148,10 +148,80 @@ class LauncherTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "Live sampling needs"):
                             launcher.launch(args, 10)
 
+    def test_failed_state_publication_stops_the_new_child(self):
+        for failure in ("write", "replace"):
+            for managed in (False, True):
+                with self.subTest(failure=failure, managed=managed), tempfile.TemporaryDirectory() as folder:
+                    cache = Path(folder)
+                    state = cache / "running.json"
+                    children = []
+                    popen, write, replace = subprocess.Popen, Path.write_text, Path.replace
+                    args = SimpleNamespace(app=sys.executable, action="open", count=2, only=["text"],
+                                           without=[], hard=False, night=False, channel=False)
+
+                    def spawn(command, *args, **kwargs):
+                        child = popen([sys.executable, "-c", "import time; time.sleep(120)", *command[1:]],
+                                      *args, **kwargs)
+                        children.append(child)
+                        return child
+
+                    def write_state(path, *args, **kwargs):
+                        if failure == "write" and path.name == "running.json":
+                            raise OSError("injected state write failure")
+                        return write(path, *args, **kwargs)
+
+                    def replace_state(path, destination):
+                        if failure == "replace" and Path(destination) == state:
+                            raise OSError("injected state replace failure")
+                        return replace(path, destination)
+
+                    with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                         patch.object(launcher.fixtures, "prepare"), patch.object(subprocess, "Popen", side_effect=spawn), \
+                         patch.object(Path, "write_text", write_state), patch.object(Path, "replace", replace_state):
+                        try:
+                            with self.assertRaisesRegex(OSError, f"injected state {failure} failure"):
+                                if managed:
+                                    with launcher.session(args, 0):
+                                        self.fail("failed session was yielded")
+                                else:
+                                    launcher.launch(args, 0)
+                            self.assertEqual(len(children), 1)
+                            self.assertIsNotNone(children[0].poll(), "unpublished child was left running")
+                            self.assertFalse(state.exists())
+                        finally:
+                            for child in children:
+                                if child.poll() is None:
+                                    child.kill()
+                                child.wait(timeout=10)
+
+    def test_unpublished_child_uses_its_handle_if_termination_times_out(self):
+        for kill_fails in (False, True):
+            with self.subTest(kill_fails=kill_fails), tempfile.TemporaryDirectory() as folder:
+                cache = Path(folder)
+                state = cache / "running.json"
+                args = SimpleNamespace(app=sys.executable, action="open", count=2, only=["text"],
+                                       without=[], hard=False, night=False, channel=False)
+                child = Mock(pid=123)
+                child.poll.return_value = None
+                child.wait.side_effect = [subprocess.TimeoutExpired("child", 6), -9]
+                if kill_fails:
+                    child.kill.side_effect = OSError("cleanup denied")
+                with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                     patch.object(launcher.fixtures, "prepare"), patch.object(subprocess, "Popen", return_value=child), \
+                     patch.object(Path, "replace", side_effect=OSError("state replace failure")), \
+                     patch.object(launcher.os, "kill") as raw_kill:
+                    expected = "state replace failure.*cleanup denied" if kill_fails else "state replace failure"
+                    with self.assertRaisesRegex(OSError, expected):
+                        launcher.launch(args, 0)
+                child.terminate.assert_called_once_with()
+                child.kill.assert_called_once_with()
+                self.assertEqual(child.wait.call_count, 1 if kill_fails else 2)
+                raw_kill.assert_not_called()
+                self.assertFalse(state.exists())
+
     def test_process_query_distinguishes_absence_from_failure(self):
         for system in ("nt", "posix"):
             with self.subTest(system=system), patch.object(launcher.os, "name", system):
-                # Empty success on CIM, status 1 from ps when the process has exited.
                 absent = subprocess.CompletedProcess([], 0 if system == "nt" else 1, "", "")
                 with patch.object(launcher.subprocess, "run", return_value=absent):
                     self.assertEqual(launcher.process_command(123), "")
@@ -182,8 +252,6 @@ class LauncherTests(unittest.TestCase):
                     self.assertEqual(kill.call_count, int(after_signal))
                     self.assertEqual(state.read_text(), current)
                     self.assertEqual(evidence.read_text(), "test data")
-                # A subsequent successful lookup says the process is gone; only
-                # now can stop clean up the files.
                 with patch.multiple(launcher, FARM=None, CACHE=cache, STATE=state), \
                      patch.object(launcher, "process_command", return_value=""), \
                      patch.object(os, "kill") as kill:
@@ -222,6 +290,28 @@ class LauncherTests(unittest.TestCase):
                 forced = getattr(signal, "SIGKILL", signal.SIGTERM)
                 self.assertEqual(sent, [signal.SIGTERM, forced] if exits_after == 2 else [signal.SIGTERM])
                 self.assertFalse(state.exists())
+
+    def test_failed_readiness_check_stops_the_published_app(self):
+        for failure, expected in ((KeyboardInterrupt(), KeyboardInterrupt), (OSError("cannot read stress-peer"), SystemExit)):
+            with self.subTest(failure=type(failure).__name__), tempfile.TemporaryDirectory() as folder:
+                cache = Path(folder)
+                state = cache / "running.json"
+                started = {}
+
+                def fail(root, peer):
+                    started.update(json.loads(state.read_text()))
+                    self.assertIn(started["marker"], launcher.process_command(started["pid"]))
+                    raise failure
+
+                with patch.multiple(launcher, FARM=None, CACHE=cache, STATE=state, SEED=cache / "seed", opened=fail):
+                    try:
+                        with self.assertRaises(expected):
+                            run_cli(["open", "--app", sys.executable, "--count", "12", "--rate", "0"])
+                        self.assertNotIn(started["marker"], launcher.process_command(started["pid"]))
+                        self.assertFalse(state.exists())
+                        self.assertFalse((cache / "sessions" / started["session"]).exists())
+                    finally:
+                        launcher.stop()
 
     def test_pending_open_cannot_stop_its_replacement(self):
         ctx = multiprocessing.get_context("spawn")
@@ -274,6 +364,93 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(json.loads(state.read_text()), replacement)
                 with self.assertRaisesRegex(ValueError, "Mac Xcode Debug"):
                     launcher.dev("fling")
+
+    def test_mac_check_cannot_drive_or_stop_a_replacement(self):
+        import live
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            replacement = dict(session="stress-1234567890", pid=43, native=True, marker="stress-1234567890",
+                               inspector=str(cache / "replacement.json"))
+            home = cache / "sessions" / replacement["session"]
+            home.mkdir(parents=True)
+
+            def opened(args, rate, profile, rows=None):
+                state.write_text(json.dumps(dict(session=profile, pid=42, native=True, marker=profile,
+                                                 inspector=str(cache / "old.json"))))
+                return 42
+
+            with patch.multiple(launcher, CACHE=cache, STATE=state, FARM=None, _launch=opened), \
+                 patch.object(launcher.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "{}", "")) as inspect, \
+                 patch.object(launcher.os, "kill") as kill:
+                d = live.Mac(None, cache)
+                d.start(0, [])
+                old = json.loads(state.read_text())
+                self.assertEqual(d.home, cache / "sessions" / old["session"])
+                d.tree()
+                self.assertEqual(inspect.call_args.kwargs["env"]["TGDEV_INFO"], str(cache / "old.json"))
+                inspect.reset_mock()
+                state.write_text(json.dumps(replacement))
+                try:
+                    with self.assertRaisesRegex(ValueError, "stopped or replaced"):
+                        d.tree()
+                    inspect.assert_not_called()
+                finally:
+                    d.stop()
+                self.assertEqual(json.loads(state.read_text()), replacement)
+                self.assertTrue(home.is_dir())
+                kill.assert_not_called()
+                self.assertIsNone(launcher._owner.get())
+
+    def test_mac_check_uses_its_owner_for_commands_and_cleanup(self):
+        import live
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            def opened(args, rate, profile, rows=None):
+                state.write_text(json.dumps(dict(session=profile, pid=42, native=True, marker=profile,
+                                                 inspector=str(cache / "old.json"))))
+                (cache / "sessions" / profile).mkdir(parents=True)
+                return 42
+
+            with patch.multiple(launcher, CACHE=cache, STATE=state, FARM=None, _launch=opened), \
+                 patch.object(launcher.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "{}", "")) as inspect, \
+                 patch.object(launcher, "process_command", return_value=""):
+                d = live.Mac(None, cache)
+                d.start(0, [])
+                try:
+                    d.tree()
+                    self.assertEqual(inspect.call_args.kwargs["env"]["TGDEV_EXPECT_PID"], "42")
+                    home = d.home
+                    self.assertTrue(home.is_dir())
+                finally:
+                    d.stop()
+                self.assertFalse(state.exists())
+                self.assertFalse(home.exists())
+                self.assertIsNone(launcher._owner.get())
+
+    def test_mac_check_replaced_while_opening_keeps_its_own_home(self):
+        import live
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            replacement = dict(session="stress-1234567890", pid=43, native=True, marker="stress-1234567890",
+                               inspector=str(cache / "replacement.json"))
+            def opened(args, rate, profile, rows=None):
+                state.write_text(json.dumps(replacement))
+                return 42
+
+            with patch.multiple(launcher, CACHE=cache, STATE=state, FARM=None, _launch=opened), \
+                 patch.object(launcher.os, "kill") as kill:
+                d = live.Mac(None, cache)
+                try:
+                    with self.assertRaisesRegex(ValueError, "stopped or replaced"):
+                        d.start(0, [])
+                finally:
+                    d.stop()
+                self.assertEqual(json.loads(state.read_text()), replacement)
+                kill.assert_not_called()
+                self.assertIsNone(launcher._owner.get())
 
     def test_inspector_replaced_after_reading_the_session(self):
         with tempfile.TemporaryDirectory() as folder:
