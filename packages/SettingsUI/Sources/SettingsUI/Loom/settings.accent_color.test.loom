@@ -9,6 +9,12 @@ test "gradient edits keep the neighbours and at least one colour" {
     expect(removedColor(["a", "b", "c"], 2) == ["a", "b"] && removedColor(["a"], 0) == ["a"])
 }
 
+test "Clicking the current accent keeps a partial hex edit" {
+    set(colors: [[0, 0, 1]], index: 0, hexText: "#12AB")
+    handle("select", args: ["colors", 0])
+    expect(hexText == "#12AB")
+}
+
 test "the messages segment edits up to four colours and the accent one" {
     set(colors: [])
     set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0], [0, 1, 0]]])

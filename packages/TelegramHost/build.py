@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext
 from functools import cache
 from pathlib import Path
 
@@ -32,11 +32,12 @@ CALLS = ROOT / "core-xprojects/calls/calls.py"
 CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 RUST = [ROOT / "submodules/telegram-ios/third-party" / name for name in ("mtproto-engine/rust-toolchain.toml", "tinyasr/patches")]
-sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
+sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects"), str(ROOT / "tools/engine")]
 import stamp
 from linked import LinkedSources
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, load, swift_target, windows_resource
 import requirements
+from swift_environment import swift_environment
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
@@ -60,17 +61,8 @@ def run(*command, cwd=PACKAGE, output=None, **environment):
     env = os.environ | environment
     if SYSTEM == "Windows" and command[0] == "swift" and not env.get("PYTHON") and sys.executable:
         env["PYTHON"] = sys.executable
-    with ExitStack() as stack:
-        if SYSTEM == "Linux" and Path(command[0]).name in ("swift", "swiftc") and env.get("TMPDIR") and not env["TMPDIR"].isascii():
-            for parent in ("/tmp", "/var/tmp"):
-                try:
-                    env["TMPDIR"] = stack.enter_context(tempfile.TemporaryDirectory(prefix="telegram-swift-", dir=parent))
-                    break
-                except OSError:
-                    continue
-            else:
-                sys.exit("Swift needs an ASCII temporary directory, but neither /tmp nor /var/tmp is available")
-        return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
+    with swift_environment(command[0], env, linux=SYSTEM == "Linux") as effective_environment:
+        return subprocess.run([str(part) for part in command], cwd=cwd, env=effective_environment, check=True, stdout=output, encoding="utf-8").stdout
 
 
 def architecture():
@@ -639,28 +631,58 @@ def place_windows_bundles(output, ready):
         previous = json.loads(record.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         previous = {}
+    previous = {Path(name): saved for name, saved in previous.items()} if isinstance(previous, dict) else {}
+    bundles = ready / "bundles"
 
     def signature(file):
         info = file.stat()
         return [info.st_ino, info.st_size, info.st_mtime_ns]
 
+    def unchanged(file):
+        saved = previous.get(file.relative_to(output))
+        return saved is not None and file.is_file() and file.resolve() == file.absolute() and signature(file) == saved
+
+    def prepare_directory(source, names):
+        path = Path(source).relative_to(bundles)
+        if len(path.parts) > 1 and unchanged(output / path):
+            (output / path).unlink()
+        return ()
+
+    def obsolete_tree(folder):
+        if folder.resolve() != folder.absolute():
+            raise IsADirectoryError(folder)
+        children = list(folder.iterdir())
+        if not children:
+            raise IsADirectoryError(folder)
+        for child in children:
+            if child.is_dir():
+                yield from obsolete_tree(child)
+            elif unchanged(child):
+                yield child
+            else:
+                raise IsADirectoryError(f"Cannot replace {folder}: {child} is not an unchanged helper resource")
+        yield folder
+
     current = {}
 
     def copy(source, destination):
         file = Path(destination)
+        if file.is_dir():
+            for entry in list(obsolete_tree(file)):
+                if entry.is_dir():
+                    entry.rmdir()
+                else:
+                    entry.unlink()
         place_helper_file(Path(source), file)
         current[file.relative_to(output)] = signature(file)
 
-    for bundle in resource_bundles(ready / "bundles"):
-        shutil.copytree(bundle, output / bundle.name, dirs_exist_ok=True, copy_function=copy)
-    for name, saved in previous.items() if isinstance(previous, dict) else ():
-        path = Path(name)
+    for bundle in resource_bundles(bundles):
+        shutil.copytree(bundle, output / bundle.name, dirs_exist_ok=True, copy_function=copy, ignore=prepare_directory)
+    for path in previous:
         if path in current or path.anchor or ".." in path.parts or len(path.parts) < 2:
             continue
         file = output / path
-        if Path(path.parts[0]).suffix not in (".bundle", ".resources") or not file.is_file():
-            continue
-        if file.resolve() != file.absolute() or signature(file) != saved:
+        if Path(path.parts[0]).suffix not in (".bundle", ".resources") or not unchanged(file):
             continue
         file.unlink()
         folder = file.parent
@@ -1114,6 +1136,7 @@ def build_client(options, engine, scratch):
     place_resources(library, native_library, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
+    if SYSTEM in ("Linux", "Windows"):
         copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))

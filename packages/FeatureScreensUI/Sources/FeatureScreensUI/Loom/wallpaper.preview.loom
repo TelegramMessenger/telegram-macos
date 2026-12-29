@@ -169,7 +169,7 @@ on rotate() {
 }
 
 on select(id, i) {
-    if i >= 0 && i < count(data.argb) {
+    if i >= 0 && i < count(data.argb) && i != selectedIndex(data) {
         selectedColor = i
         syncHex(i, true)
     }

@@ -104,7 +104,7 @@ final class StartApp {
         openings.isClosed = { [chats] in $0.isExternal && !chats.isOpen($0) }
         installLinks(openings)
         chats.register()
-        StartChat.install(chats)
+        Self.installChat()
         StartMapPictures.install()
         installCalls()
         HiddenChatsCoordinator.shared.install(rootPath: folder.url.path, accountManager: shared.accountManager, isPasscodeLocked: shared.isPasscodeLocked, context: { [weak self] in self?.context },
@@ -125,6 +125,14 @@ final class StartApp {
         subscriptions.add(ActionDisposable { termination.cancel(); AppQuit.asking = { $0() } })
         shared.observeSettings(); shared.followSkin()
         subscriptions.add(language.follow(shared.accountManager))
+    }
+
+    static func installChat() {
+        installEntertainment()
+        AppHooks.installMediaRecorder()
+        AppHooks.installChat()
+        AppHooks.installProfile()
+        ChatLoomScreens.register()
     }
 
     func open(_ arrival: StartArrival, receivedWhileLocked: Bool) {

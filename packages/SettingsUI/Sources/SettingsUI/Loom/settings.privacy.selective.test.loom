@@ -78,3 +78,29 @@ test "the number of people in an exception has its thousands separator" {
     expect(exceptionValue(1234, false, false) == formatNumber(1234) + " users")
     expect(groupedExceptionValue(1234, false, false) == formatNumber(1234) + " users")
 }
+
+test "a rule that is chosen but not saved is a draft until it is put back" {
+    set(data: ["kind": "voiceCalls", "premium": true, "initial": ["setting": "contacts", "p2p": "everybody"],
+        "exceptionUsers": ["disable": [1], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    expect(!hasDraft())
+    handle("open", args: ["nobody"])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [groupedExceptions])
+    handle("open", args: ["contacts"])
+    expect(!hasDraft())
+    handle("open", args: ["p2p.nobody"])
+    expect(hasDraft())
+}
+
+test "people added to an exception are a draft until the rule is saved" {
+    set(data: ["kind": "presence", "premium": true, "initial": ["setting": "nobody", "hideReadTime": false],
+        "exceptionUsers": ["disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    set(data: [...data, "exceptionUsers": [...data.exceptionUsers, "enable": [1, 1]]])
+    handle("change", args: ["data"])
+    expect(hasDraft())
+    handle("finishRule")
+    expectCall("account.savePrivacyRule", count: 1)
+    expect(!hasDraft())
+}

@@ -5,12 +5,13 @@ import "./chat.header.part.common.loom"
 
 let pinnedPreviewLeftInset = 8
 let pinnedPreviewRightInset = 6
+let pinnedPreviewLeast = 120
 
 func pinnedButtonTitle(p) = p.telegramCall == true ? l10n("Chat.JoinGroupCall") : (p.markupTitle ?? "")
 func pinnedButtonLayout(f) {
     let hasButton = f.telegramCall == true || f.markupTitle != nil
     let size = hasButton ? text.measure(pinnedButtonTitle(f), ["size": 13, "weight": "medium"]) : [0, 0]
-    let buttonWidth = hasButton ? size[0] + (f.telegramCall == true ? 14 : 6) : 0
+    let buttonWidth = hasButton ? min(size[0] + (f.telegramCall == true ? 14 : 6), max(40, f.width - 40 - pinnedPreviewLeast)) : 0
     return [
         "title": hasButton ? pinnedButtonTitle(f) : nil,
         "buttonWidth": buttonWidth, "buttonHeight": hasButton ? size[1] + 8 : 0,

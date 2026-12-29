@@ -8,7 +8,7 @@ public struct LoomTelegramReadVisibility {
         self.isPeerVisible = isVisible
     }
     public func isVisible(_ peerId: EnginePeer.Id) -> Bool { isPeerVisible(peerId) }
-    func allowsActivity(from peerId: EnginePeer.Id) -> Bool { !hiddenPeerIds.contains(peerId) || (isPrivate && isPeerVisible(peerId)) }
+    public func allowsActivity(from peerId: EnginePeer.Id) -> Bool { !hiddenPeerIds.contains(peerId) || (isPrivate && isPeerVisible(peerId)) }
     public func isVisible(_ message: EngineRawMessage) -> Bool { isVisible(message.id.peerId) }
     func isVisible(_ message: EngineMessage) -> Bool { isVisible(message.id.peerId) }
 }

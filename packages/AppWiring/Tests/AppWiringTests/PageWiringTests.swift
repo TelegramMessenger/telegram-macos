@@ -98,8 +98,7 @@ final class PageWiringTests: WiringTestCase {
         let context = try channelAccount(id, server: server)
         var refused = false
         context.loomAppData.setStatisticsAdsRestricted(true, for: id) { refused = true }
-        waitUntil("The ads request reached the server") { server.requestCount == 1 }
-        server.refuse("CHAT_ADMIN_REQUIRED")
+        refuse(server, "CHAT_ADMIN_REQUIRED", after: "The ads request reached the server")
         waitUntil("The refusal is reported") { refused }
     }
 
@@ -303,8 +302,7 @@ final class PageWiringTests: WiringTestCase {
             var failure: Value?
             let request = try XCTUnwrap(LoomWriteRequest(write, args)), call = LoomCall(trust: .app, token: .init { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }
             if page?.write(request, call, context.loomAppData) != true { context.loomAppData.write(request, call) }
-            waitUntil("\(name) asks the server") { server.requestCount == 1 }
-            server.refuse("CHAT_ADMIN_REQUIRED")
+            refuse(server, "CHAT_ADMIN_REQUIRED", after: "\(name) asks the server")
             waitUntil("\(name) is reported as not saved") { failure == reason }
         }
     }
@@ -348,8 +346,7 @@ final class PageWiringTests: WiringTestCase {
             let token = LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }
             XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args), name), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
             if !refusal.isEmpty {
-                waitUntil("\(name) asks the server") { server.requestCount == 1 }
-                server.refuse(refusal)
+                refuse(server, refusal, after: "\(name) asks the server")
             }
             waitUntil("\(name) says \(reason.text)") { failure == reason }
         }
@@ -383,8 +380,7 @@ final class PageWiringTests: WiringTestCase {
         try create(.forum)
         try server.reply { made(.peerChannel(.init(channelId: 2))).serialize($0, true) }
         for refusal in ["USER_NOT_PARTICIPANT", "USER_PRIVACY_RESTRICTED"] {
-            waitUntil("The supergroup adds its member") { server.requestCount == 1 }
-            server.refuse(refusal)
+            refuse(server, refusal, after: "The supergroup adds its member")
         }
         waitUntil("The supergroup names the person") { OpenedScreen.opened.count == 2 }
         XCTAssertEqual(openedBeforeTheChat, [0, 0, 1])
@@ -409,8 +405,7 @@ final class PageWiringTests: WiringTestCase {
             XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args)), LoomCall(trust: .app) { _, _ in }, context.loomAppData), name)
             waitUntil("\(name) asks the server") { server.requestCount == 1 }
             try server.reply { made.serialize($0, true) }
-            waitUntil("\(name) asks for the link") { server.requestCount == 1 }
-            server.refuse("USERNAME_OCCUPIED")
+            refuse(server, "USERNAME_OCCUPIED", after: "\(name) asks for the link")
             waitUntil("\(name) shows where the link is chosen") { OpenedScreen.opened.count == 1 }
             XCTAssertEqual(said, isChannel ? 1 : 2, name)
             XCTAssertEqual(OpenedScreen.opened.first?.state["isChannel"], .bool(isChannel), name)

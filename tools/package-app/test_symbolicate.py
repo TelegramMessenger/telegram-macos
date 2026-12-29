@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import struct
@@ -328,6 +329,20 @@ class StrangersReportTests(Folder):
     def test_a_missing_symbolizer_is_named(self):
         with patch("shutil.which", return_value=None), self.assertRaisesRegex(SystemExit, "llvm-symbolizer is not on PATH"):
             symbolicate.symbolizer()
+
+    @unittest.skipUnless(sys.platform == "linux", "needs Linux PATH lookup")
+    def test_linux_finds_later_versioned_symbolizers_without_the_unversioned_name(self):
+        older = self.root / "llvm-symbolizer-9"
+        selected = self.root / "llvm-symbolizer-23"
+        blocked = self.root / "llvm-symbolizer-24"
+        extra = self.root / "llvm-symbolizer-99-wrapper"
+        for path in (older, selected, extra):
+            path.symlink_to(sys.executable)
+        blocked.write_text("")
+        blocked.chmod(0o644)
+
+        with patch.dict(os.environ, {"PATH": os.pathsep.join(map(str, (self.root / "missing", self.root)))}):
+            self.assertEqual(symbolicate.find_symbolizer(), str(selected))
 
 
 if __name__ == "__main__":

@@ -102,6 +102,19 @@
     "WebAppUI"
   ],
   "partial": {
+    "CallsMediaIsolation": {
+      "targets": [
+        "CCallMedia",
+        "CallMediaServer",
+        "CallAudioService",
+        "CallVideoService",
+        "CCallParts",
+        "CallPartsServer",
+        "CallPartsService",
+        "CallPartsProcessTests"
+      ],
+      "skips": "a full build needs CLIENT_CALLS_LIBRARY for the audio and video services and FFmpeg for the call parts service"
+    },
     "ChatModeTypes": {
       "targets": [
         "ChatModeTypes",
@@ -113,6 +126,17 @@
       ],
       "skips": "the chat types, message types, permissions and their tests need TELEGRAM_ENGINE"
     },
+    "ImageDecodeXPC": {
+      "targets": [
+        "LoomMediaNative",
+        "ImageDecodeService",
+        "ImageDecodeProcessTests",
+        "ImageDecodeHEIFNative",
+        "ImageDecodeHEIFTiles",
+        "ImageDecodeHEIFTilesTests"
+      ],
+      "skips": "a full build needs loom-media for the image service and FFmpeg for HEIF tile decoding"
+    },
     "InstantPageUI": {
       "targets": [
         "InstantPageDocument",
@@ -121,6 +145,16 @@
         "InstantPageUITests"
       ],
       "skips": "the article document, its screen and their tests need TELEGRAM_ENGINE"
+    },
+    "LiveCaptions": {
+      "targets": [
+        "TinyASR",
+        "LiveCaptionsCore",
+        "LiveCaptionsServer",
+        "LiveCaptionsServiceRunner",
+        "LiveCaptionsCoreTests"
+      ],
+      "skips": "the live captions service and its tests need TinyASR and are omitted with LOOM_PORTABLE=1"
     },
     "MediaDecodeXPC": {
       "targets": [

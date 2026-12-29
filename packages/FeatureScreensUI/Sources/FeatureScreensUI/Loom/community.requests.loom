@@ -181,6 +181,8 @@ FormPage(sections: [
             Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
         } else if !currentPage() {
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
+        } else if !loaded() && (reviewingAll || pending > 0) {
+            Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }.id("empty")
         } else if !loaded() {
             Label(l10n("CommunityRequests.Empty"), role: "footnote").padding(h: 34, top: 16, bottom: 14).id("empty")
         } else {

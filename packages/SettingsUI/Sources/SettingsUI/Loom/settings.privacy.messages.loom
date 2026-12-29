@@ -26,8 +26,10 @@ state exceptionCount = 0
 state exceptionsChanged = false
 state saved = false
 state measureFooter = accountInfoLayout == 1
+state unsaved = false from ui.unsaved(groupedCharges && hasDraft())
 
 let groupedCharges = accountInfoLayout == 1
+func hasDraft() = selection != nil && !saved && (selection != initial.selection || exceptionsChanged)
 func contactsAvailable() = premium || (freeContacts ?? false)
 func maximumPrice() {
     let cap = priceCap
@@ -140,7 +142,7 @@ on secondary() {
 on finishPrivacy(close) {
     if close && selection.mode != "everyone" && !contactsAvailable() { navigate.back(); return }
     if close && selection.mode == "paid" && paidAvailable != true { return }
-    if !saved && selection != nil && (selection != initial.selection || exceptionsChanged) {
+    if hasDraft() {
         saved = true
         account.setMessagePrivacy(selection == initial.selection ? nil : selection)
     }

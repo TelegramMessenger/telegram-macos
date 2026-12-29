@@ -57,6 +57,8 @@ on recipientPicked(id) {
             let joined = await peers.connectAffiliate(id, botId)
             connecting = false
             if joined != nil && joined.url != "" {
+                commission = joined.commission ?? commission
+                months = joined.months ?? months
                 selected = peer
                 link = ["url": joined.url, "participants": joined.participants]
             } else {

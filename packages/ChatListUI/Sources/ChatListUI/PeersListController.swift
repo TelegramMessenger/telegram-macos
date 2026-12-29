@@ -374,7 +374,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
             |> mapToSignal { shared, access in context.account.network.connectionStatus |> map { (shared.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, $0, access.data != .none) } }
         let peer = context.engine.chatListAccountPeer(context.peerId)
         let inputActivities: Signal<PeerListState.InputActivities, NoError> = isContacts ? .single(.init(activities: [:])) : context.engine.chatListActivities()
-        let isFull: Bool = if case let .forum(_, value, _) = mode { value } else { true }
         let storyState: Signal<EngineStorySubscriptions?, NoError> = self.storyList.map { $0 |> map(Optional.init) } ?? .single(nil)
         let hasDownloads = Self.hasDownloadsSignal(context: context)
         let hasOpenMiniApps = AppActions.perform(.featureHasOpenMiniApps, context) ?? .single(false)
@@ -384,7 +383,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 var current = value
                 (current.proxySettings, current.connectionStatus, current.hasPasscode) = pref
                 current.splitState = layout
-                current.controllerAppear = isFull ? .normal : .short
+                current.controllerAppear = mode.isForum && !mode.isFullForum ? .short : .normal
                 current.peer = peer
                 current.forumPeer = forumPeer
                 current.mode = mode
@@ -496,9 +495,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
             var plugins = ChatListRowMenuPlugins([])
             if kind == "forum", let peer = state?.forumPeer {
                 let rootController = context.bindings.rootNavigation().controller
-                let chatController = (rootController as? LoomScreenController)?.pageSession as? any ChatPane
+                let screen = rootController as? LoomScreenController
                 let infoController = chatListProfile(rootController)
-                let topicController = rootController as? LoomScreenController
                 if self?.pane.shell.panels["topicBar"] == true {
                     let group = peer.peer, access = group.groupAccess
                     record["topicCount"] = .int((self as? ChatListSession<Context>)?.loomRows?.entries.keys.filter { $0.hasPrefix("ct") }.count ?? 0)
@@ -512,9 +510,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
                 record["infoShown"] = .bool(infoController != nil && infoController?.peerId == peer.peer.id && infoController?.threadInfo == nil)
                 record["sidebar"] = .bool(peer.peer.flags.contains(.displayForumAsSidebar))
-                record["chatShown"] = .bool(chatController != nil && chatController?.chatLocation == .peer(peer.peer.id))
+                record["chatShown"] = .bool((screen?.pageSession as? any ChatPane)?.chatLocation == .peer(peer.peer.id))
                 record["createsTopics"] = .bool(peer.peer.hasPermission(.manageTopics) || peer.peer.hasPermission(.createTopics))
-                record["topicShown"] = .bool(topicController?.screenId == "forum.topic")
+                record["topicShown"] = .bool(screen?.screenId == "forum.topic")
             } else if kind == "chats" {
                 plugins = ChatListRowMenuPlugins(ChatListPluginHooks.headerMenu?(context) ?? [])
                 record["privateHidden"] = .bool(HiddenChatsContext.context(for: context.account).isPrivate)
@@ -797,24 +795,26 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false, cancelled: @escaping () -> Void = {}) {
         let navigation = context.bindings.rootNavigation()
-        let selectionStyle: ViewControllerStyle? = (instantSelection || context.layout != .single) ? ViewControllerStyle.none : nil
-
+        let previous = navigationController?.controller
         let tags = currentSearchTags
-        let addition = addition || (tags?.peerTag != nil && tags?.messageTags != nil)
-        let close = close && tags?.isEmpty != false
-
+        let selection = ChatListSlots(commands.decide("openSelection", .bool(context.layout == .single), .bool(instantSelection), .bool(forceAnimated), .bool(addition), .bool(tags?.peerTag != nil && tags?.messageTags != nil), .bool(previous !== page && Self.binding(previous)?.retainsForumRail == true)))
+        let selectionStyle: ViewControllerStyle? = selection["inPlace"] ? ViewControllerStyle.none : nil
         switch entryId {
         case let .chatId(.chatList(peerId), _, _):
-            let wasCurrentPage = navigationController?.controller === page
             if openAsTopics {
                 ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics, navigationStyle: selectionStyle)
             } else if mode.isSavedMessages {
                 _ = (ForumUI.openSavedMessages(peerId.toInt64(), context: context, messageId: messageId, initialAction: initialAction, navigationStyle: selectionStyle) |> take(1)).start()
             } else if messageId.flatMap({ AppActions.perform(.chatFocusMessage, context, (peerId, .init(messageId: $0, string: nil), true, false)) }) != true {
-                let animated = context.layout == .single || (forceAnimated && !instantSelection)
-                context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: addition, animated: animated, style: animated ? .push : ViewControllerStyle.none, instant: instantSelection, cancelled: cancelled)
+                context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: selection["additional"], animated: selection["animated"], style: selection["animated"] ? .push : ViewControllerStyle.none, instant: instantSelection, present: selection["deferRail"] ? { [weak self, weak previous] navigation, controller in
+                    navigation.replacing {
+                        navigation.push(controller, selection["animated"], style: selection["animated"] ? .push : ViewControllerStyle.none)
+                        if let previous, self?.navigationController?.controller === previous { self?.navigationController?.back(animated: !instantSelection) }
+                    }
+                } : nil, cancelled: cancelled)
+                if selection["deferRail"] { break }
             }
-            if !wasCurrentPage { navigationController?.back(animated: !instantSelection) }
+            if previous !== page { navigationController?.back(animated: !instantSelection) }
         case let .chatId(.forum(threadId), peerId, _):
             _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId, analyticsContext: nil, navigationStyle: selectionStyle, cancelled: cancelled) |> take(1)).start()
         case let .groupId(groupId):
@@ -850,7 +850,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         case .systemDeprecated, .sharedFolderUpdated, .empty, .loading, .space, .suspicious, .custom, .auction, .birthdays, .grace:
             break
         }
-        if close { pane.searchView.cancel(!instantSelection) }
+        if close && tags?.isEmpty != false { pane.searchView.cancel(!instantSelection) }
     }
 
     private var activeLoomSearch: ChatListSearchSession<Context>? {

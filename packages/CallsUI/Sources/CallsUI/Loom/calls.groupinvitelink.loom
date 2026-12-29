@@ -78,7 +78,7 @@ FillScreen(bottom: 0) {
                     Label(text: l10n("GroupCall.InviteLink.Title"), role: .heading).textAlign(.center).padding(h: infoInset).fillWidth()
                     Label(text: l10n(shareMode ? "GroupCall.InviteLink.Share" : "GroupCall.InviteLink.Basic")).markdown("medium").textAlign(.center).padding(h: infoInset, top: 10, bottom: 20).fillWidth()
                 }.fillWidth().pixelCenter("round")
-                ModalChromeButton(image: "icon.joinGroupCallClose")
+                SheetIconButton(image: "icon.glassClose", hardImage: true, appearance: "chrome")
                     .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
                     .onTap { ui.done() }.id("close").margin(top: 10, leading: 10)
             }.fillWidth()
@@ -97,10 +97,8 @@ FillScreen(bottom: 0) {
             }.fillWidth().clip().margin(h: infoInset)
             SectionGap()
             Grid(columns: 2) {
-                TextButton(title: l10n("GroupCall.InviteLinks.CopyLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
-                    .onTap { emit("copyLink") }.disabled(pending == "revoke").id("copy")
-                TextButton(title: l10n("GroupCall.InviteLinks.ShareLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
-                    .onTap { ui.publish(link) }.disabled(pending == "revoke").id("share")
+                InviteLinkButton(title: l10n("GroupCall.InviteLinks.CopyLink"), id: "copy").onTap { emit("copyLink") }.disabled(pending == "revoke")
+                InviteLinkButton(title: l10n("GroupCall.InviteLinks.ShareLink"), id: "share").onTap { ui.publish(link) }.disabled(pending == "revoke")
             }.opacity(pending == "revoke" ? 0.5 : 1).spacing(10).padding(h: infoInset).fillWidth()
             if !shareMode {
                 VStack(spacing: 0) {

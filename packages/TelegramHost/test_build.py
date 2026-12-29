@@ -1322,6 +1322,25 @@ class BuildTests(unittest.TestCase):
         for name in names:
             self.assertEqual((self.output / "zoneinfo" / name).read_text(), name)
 
+    def test_windows_release_stages_time_zone_data_beside_the_app(self):
+        self.shared_windows_build()
+        source = self.root / "packages/Loom/Devkit/desktop/zoneinfo"
+        for file in source.iterdir():
+            file.write_text(file.name)
+        self.build_program("--configuration", "release")
+        for file in source.iterdir():
+            self.assertEqual((self.output / "zoneinfo" / file.name).read_text(), file.name)
+        (self.output / "zoneinfo/windowsZones.res").unlink()
+        self.build_program("--configuration", "release", "--only-app")
+        self.assertEqual((self.output / "zoneinfo/windowsZones.res").read_text(), "windowsZones.res")
+
+    def test_windows_release_rejects_incomplete_time_zone_data(self):
+        self.shared_windows_build()
+        (self.root / "packages/Loom/Devkit/desktop/zoneinfo/metaZones.res").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "metaZones.res"):
+            self.build_program("--configuration", "release")
+        self.assertFalse((self.output / "zoneinfo").exists())
+
     def test_linux_preserves_cached_bundles_while_warned_helper_rebuilds(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
         self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
@@ -1515,6 +1534,52 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / bundle / "new.txt").read_text(), "one")
         self.assertEqual(extra.read_text(), "app")
         self.assertEqual((self.output / "Films_FilmService.bundle/asset.txt").read_text(), "film")
+
+    def test_windows_replaces_a_helper_file_with_a_directory(self):
+        self.shared_windows_build()
+        asset = Path("Photos_PhotoCore.resources/asset.txt")
+        for file in (self.root / "packages/Photos/Sources/PhotoCore/asset.txt", self.root / "shared/bin" / asset):
+            file.unlink()
+            self.write(file / "data", "nested")
+        self.assertEqual(self.helpers(), ["PhotoService"])
+        self.assertEqual((self.output / asset / "data").read_text(), "nested")
+        self.assertEqual(self.helpers(), [])
+
+    def test_windows_replaces_a_helper_directory_only_when_its_files_are_still_ours(self):
+        self.shared_windows_build()
+        asset = Path("Films_FilmService.bundle/art")
+        source, target = self.ready / "bundles" / asset, self.output / asset
+        self.write(source / "images/cover", "one")
+        build.place_helpers(self.output, self.ready)
+        (source / "images/cover").unlink()
+        (source / "images").rmdir()
+        source.rmdir()
+        source.write_text("two")
+        self.write(target / "app.txt", "local")
+        with self.assertRaises(OSError):
+            build.place_helpers(self.output, self.ready)
+        self.assertEqual((target / "app.txt").read_text(), "local")
+        self.assertEqual((target / "images/cover").read_text(), "one")
+        self.assertFalse((target / "art").exists())
+        (target / "app.txt").unlink()
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(target.read_text(), "two")
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(target.read_text(), "two")
+
+    def test_windows_keeps_edited_resources_when_a_directory_becomes_a_file(self):
+        self.shared_windows_build()
+        asset = Path("Photos_PhotoCore.resources/art")
+        source, target = self.ready / "bundles" / asset, self.output / asset
+        self.write(source / "cover", "one")
+        build.place_helpers(self.output, self.ready)
+        (source / "cover").unlink()
+        source.rmdir()
+        source.write_text("two")
+        (target / "cover").write_text("edited")
+        with self.assertRaises(OSError):
+            build.place_helpers(self.output, self.ready)
+        self.assertEqual((target / "cover").read_text(), "edited")
 
     def test_windows_tracks_helper_copies_per_output_and_keeps_replaced_files(self):
         self.shared_windows_build()
