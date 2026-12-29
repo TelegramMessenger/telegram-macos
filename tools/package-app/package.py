@@ -276,6 +276,9 @@ case $#${1-} in
     *) echo 'Usage: uninstall [--remove-data]' >&2; exit 2 ;;
 esac
 [ -r "$here/@FILES@" ] || { echo "$here/@FILES@ is missing, so the files of Telegram are not known" >&2; exit 1; }
+for helper in add-to-menu uninstall @FILES@; do
+    [ -f "$here/$helper" ] && [ ! -L "$here/$helper" ] || { echo "$here/$helper is not a regular uninstall file" >&2; exit 1; }
+done
 for program in /proc/[0-9]*/exe; do
     case $(readlink "$program" 2>/dev/null) in
         "$here"/*) echo 'Telegram is running, quit it and try again' >&2; exit 1 ;;
@@ -289,7 +292,9 @@ grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' @FILES@ | tr 
     echo 'Some Telegram files could not be removed; fix permissions and run uninstall again' >&2
     exit 1
 }
-rm -f -- add-to-menu uninstall @FILES@ || exit 1
+for helper in add-to-menu uninstall @FILES@; do
+    rm -f -- "$helper" || exit 1
+done
 printf '%s\n' "$folders" | tr '\n' '\0' | xargs -0 rmdir -- 2>/dev/null
 cd / && rmdir "$here" 2>/dev/null
 if [ -e "$here" ]; then echo "Removed Telegram. $here holds other files and stays"; else echo 'Removed Telegram'; fi

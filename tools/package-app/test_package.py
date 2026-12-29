@@ -1994,6 +1994,49 @@ int main(int argc, char **argv) {
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertFalse(self.output.exists() or entry.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux uninstall script")
+    def test_uninstall_keeps_its_retry_files_when_helper_cleanup_fails(self):
+        self.installed()
+        helper = self.output / "add-to-menu"
+        original = helper.read_bytes()
+        helper.write_text("#!/bin/sh\nrm -f -- \"$0\"\nmkdir -- \"$0\"\n")
+        helper.chmod(0o755)
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.output / "uninstall").is_file())
+        self.assertTrue((self.output / package.FILES).is_file())
+
+        helper.rmdir()
+        helper.write_bytes(original)
+        helper.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux uninstall script")
+    def test_uninstall_rejects_a_partial_helper_before_removing_files(self):
+        entry = self.installed()
+        helper = self.output / "add-to-menu"
+        original = helper.read_bytes()
+        helper.unlink()
+        helper.mkdir()
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(entry.exists())
+        self.assertTrue((self.output / "en.lproj/Localizable.strings").exists())
+        self.assertTrue((self.output / package.FILES).is_file())
+
+        helper.rmdir()
+        helper.write_bytes(original)
+        helper.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists())
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_nothing_is_removed_after_a_mistake_or_when_the_accounts_stay(self):
         entry = self.installed()
