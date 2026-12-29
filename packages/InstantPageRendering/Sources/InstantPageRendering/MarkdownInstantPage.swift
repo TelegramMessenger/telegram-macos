@@ -1,7 +1,6 @@
 import Foundation
 import SwiftSignalKit
 import DocumentXPC
-import Postbox
 import TelegramCore
 import TelegramContext
 
@@ -11,7 +10,7 @@ public func markdownWebpage(context: any AccountContextProtocol, file: FileMedia
     }
     return Signal { subscriber in
         guard let path = context.engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(file.media.resource.id)),
-              let data = MediaBoxContent.read(path: path) else {
+              let data = EngineMediaResource.ResourceData(path: path, availableSize: file.media.size ?? 0, isComplete: true).read() else {
             subscriber.putNext(nil)
             subscriber.putCompletion()
             return EmptyDisposable

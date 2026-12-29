@@ -124,7 +124,7 @@ final class InstantPageMediaWatcher {
             watch.fetch.set(item.startFetch(context: context))
         }
         if item.observesStatus, let resource = item.statusResource {
-            watch.observe.set((context.engine.resources.status(resource: EngineMediaResource(resource)) |> deliverOnMainQueue).start(next: { [weak self, weak watch] status in
+            watch.observe.set((context.engine.resources.status(resource: resource) |> deliverOnMainQueue).start(next: { [weak self, weak watch] status in
                 guard let self, let watch else { return }
                 self.apply(status, to: watch, key: key)
             }))

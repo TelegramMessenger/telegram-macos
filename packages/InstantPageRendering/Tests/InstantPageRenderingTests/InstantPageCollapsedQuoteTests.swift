@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import InAppSettings
 @testable import InstantPageRendering
@@ -11,12 +10,12 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
             .paragraph(.plain("Status and links")),
             .divider
         ]
-        let encoder = PostboxEncoder()
+        let encoder = EnginePostboxEncoder()
         encoder.encodeString("footer", forKey: "id")
         encoder.encodeBool(true, forKey: "na")
         encoder.encodeInt64(1, forKey: "s")
         encoder.encodeInt64(3, forKey: "e")
-        let group = TypingDraftBlockGroup(decoder: PostboxDecoder(buffer: MemoryBuffer(data: encoder.makeData())))
+        let group = TypingDraftBlockGroup(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: encoder.makeData())))
         let layout = instantPageTestLayout(blocks, draftGroups: [group])
         let map = layout.computeRevealCostMap()
         let body = try XCTUnwrap(map.draftSegments.first)
