@@ -132,6 +132,36 @@ class CallsPreparationTests(unittest.TestCase):
         (headers / "opus.h").write_bytes(b"two")
         self.assertFalse(state.matches())
 
+    def test_resume_requires_the_original_output_directories(self):
+        state = self.preparation()
+        product = self.output / "lib" / sorted(state.products)[0]
+        product.write_bytes(b"product")
+        probe = self.output / "build/calls/probe.exe"
+        probe.write_bytes(b"probe")
+        state.remember()
+        self.assertTrue(state.matches())
+        for name in ("lib", "build/calls/CMakeFiles", "build/calls", "build", "."):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as other:
+                folder = self.output / name
+                saved = Path(other).resolve() / "original"
+                folder.rename(saved)
+                try:
+                    if os.name == "nt":
+                        subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(folder), str(saved)], check=True)
+                    else:
+                        folder.symlink_to(saved, target_is_directory=True)
+                    self.assertFalse(state.matches())
+                    self.assertFalse(state.resume(self.fail))
+                    self.assertEqual(product.read_bytes(), b"product")
+                    self.assertEqual(probe.read_bytes(), b"probe")
+                finally:
+                    if os.name == "nt" and folder.exists():
+                        folder.rmdir()
+                    elif folder.is_symlink():
+                        folder.unlink()
+                    saved.rename(folder)
+        self.assertTrue(state.matches())
+
     def test_toolchain_and_extra_input(self):
         tool = self.output / "compiler"
         tool.write_bytes(b"compiler")

@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from calls import CallsPreparation, DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, add_jobs_argument, copy, digests, finish, libraries_present, own_files, pinned, run, unpack
+from calls import CallsPreparation, DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, add_jobs_argument, copy, digests, direct_output, finish, libraries_present, own_files, pinned, run, unpack
 import stamp
 
 WINDOWS = HERE / "windows"
@@ -337,6 +337,8 @@ def main():
             sys.exit("ARM64 requires Windows on ARM64 to run the native probes")
         check_arm64_image(Path(sys.executable))
     output = options.output.resolve() / arch
+    if not direct_output(output):
+        sys.exit(f"choose a regular build folder for {output}")
     if " " in str(output):
         sys.exit("choose a folder without spaces, configure and the compiler flags can't hold them")
     built = digests(tuple(RECIPES), own_files(LINUX_ONLY), arch)

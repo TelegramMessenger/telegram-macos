@@ -353,8 +353,28 @@ def ffmpeg_licences_present(output: Path) -> bool:
     return True
 
 
+def direct_output(output):
+    try:
+        for name in (".", "lib", "build", "build/calls", "build/calls/CMakeFiles", "build/temporary", "include", "sources",
+                     stamp.NAME, stamp.UNFINISHED, "SHA256SUMS"):
+            path = output / name
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                return False
+            if name in (stamp.NAME, stamp.UNFINISHED, "SHA256SUMS"):
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    return False
+            elif not stat.S_ISDIR(info.st_mode):
+                return False
+        return output.resolve() == output
+    except (OSError, RuntimeError):
+        return False
+
+
 class CallsPreparation:
-    """Prepared inputs of the final CMake build, never a ready library stamp."""
 
     def __init__(self, output, built, known, environment, libraries, tools, extra=()):
         self.output = output
@@ -439,7 +459,7 @@ class CallsPreparation:
         return digest.hexdigest()
 
     def matches(self):
-        if not self.built or not all(self.built) or (self.output / stamp.NAME).exists():
+        if not self.built or not all(self.built) or not direct_output(self.output) or (self.output / stamp.NAME).exists():
             return False
         try:
             expected = self.record.read_text(encoding="ascii")
@@ -448,7 +468,7 @@ class CallsPreparation:
             return False
 
     def resume(self, builder, *args):
-        if not self.matches():
+        if not self.matches() or not direct_output(self.output):
             return False
         try:
             for name in self.products:
@@ -457,12 +477,13 @@ class CallsPreparation:
                 (self.output / "build/calls/probe.exe").unlink(missing_ok=True)
             builder(*args)
         except (OSError, subprocess.CalledProcessError, SystemExit):
-            self.record.write_bytes(b"")
+            if direct_output(self.output):
+                self.record.write_bytes(b"")
             raise
         return True
 
     def remember(self):
-        if not self.built or not all(self.built):
+        if not self.built or not all(self.built) or not direct_output(self.output):
             return
         try:
             value = "calls-prepared:" + self.fingerprint()
@@ -528,6 +549,8 @@ def main():
         sys.exit("run this on Linux")
     names = FFMPEG if options.ffmpeg else tuple(RECIPES)
     output = options.output.resolve() / options.arch
+    if not direct_output(output):
+        sys.exit(f"choose a regular build folder for {output}")
     if not options.ffmpeg and " " in str(output):
         sys.exit("choose a folder without spaces, the compiler flags of the call libraries can't hold them")
     known = values(options.arch, options.jobs, output)
