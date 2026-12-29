@@ -23,6 +23,7 @@ TELEGRAM_RUST_FILL(telegram_news_reader_plan);
 uint32_t telegram_news_reader_evict(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_h264_configuration);
 TELEGRAM_RUST_ANSWER(telegram_h264_sample);
+TELEGRAM_RUST_FILL(telegram_file_suggested_name);
 TELEGRAM_RUST_ANSWER(telegram_mime_load);
 TELEGRAM_RUST_ANSWER(telegram_link_parts);
 TELEGRAM_RUST_ANSWER(telegram_link_query);

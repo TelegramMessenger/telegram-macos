@@ -19,6 +19,7 @@ loom-runtime = { path = "../../packages/Loom/rust/runtime" }
 loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
+telegram-file-rules = { path = "../file-rules" }
 telegram-linux-mime = { path = "../linux-mime" }
 xkb-rules = { path = "../xkb-rules" }
 telegram-call-parts = { path = "../call-parts" }

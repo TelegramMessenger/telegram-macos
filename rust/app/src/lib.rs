@@ -98,6 +98,7 @@ mod clipboard_latin;
 mod clipboard_links;
 mod mention_order;
 mod agent_markup;
+mod file_rules;
 mod linux_mime;
 mod xkb_rules;
 mod widget_transport;

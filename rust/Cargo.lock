@@ -1111,6 +1111,7 @@ dependencies = [
  "telegram-encodings",
  "telegram-export-archive",
  "telegram-export-text",
+ "telegram-file-rules",
  "telegram-folder-badges",
  "telegram-formula-raster",
  "telegram-formulas",
