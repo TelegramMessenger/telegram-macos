@@ -213,22 +213,17 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             func start(preview: PlatformVideoSurface?, receive: @escaping (PlatformCameraEvent) -> Void) { starts += 1; inner.start(preview: preview, receive: receive) }
             func stop() { stops += 1; inner.stop() }
         }
-        final class FailingDevices: StoryCameraBench.Devices {
-            var onOpen: ((@escaping (PlatformMicrophoneEvent) -> Void) -> Void)?
-            override func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
-                guard let onOpen else { return try super.startMicrophone(uniqueID: uniqueID, on: queue, handler) }
-                onOpen(handler)
-                throw PlatformMicrophoneError.unavailable
-            }
-        }
         for stopsDuringStart in [false, true] {
             var spies: [SpySession] = []
-            let devices = FailingDevices([.init("front")]), bench = Bench(devices: devices, wrapSession: { let spy = SpySession($0); spies.append(spy); return spy })
-            devices.onOpen = { stopsDuringStart ? bench.capture?.stop() : $0(.lost) }
+            let devices = StoryCameraBench.Devices([.init("front")]), bench = Bench(devices: devices, wrapSession: { let spy = SpySession($0); spies.append(spy); return spy })
+            devices.openMicrophone = { _, handler in
+                if stopsDuringStart { bench.capture?.stop() } else { handler(.lost) }
+                throw PlatformMicrophoneError.unavailable
+            }
             bench.call { $0.start() }
             XCTAssertEqual(bench.take(), stopsDuringStart ? [] : ["failed unavailable"])
             XCTAssertEqual(spies.map { [$0.starts, $0.stops] }, [[0, 1]])
-            devices.onOpen = nil
+            devices.openMicrophone = nil
             if !stopsDuringStart {
                 XCTAssertEqual(bench.getReady().take(), ["ready"])
                 XCTAssertEqual(spies.map(\.starts), [0, 1])
