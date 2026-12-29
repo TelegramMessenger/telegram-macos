@@ -556,12 +556,12 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func menu(_ rows: Rows, _ ids: [Int32], ticked: Bool = true) -> [ContextMenuItem] {
+    private func menu(_ rows: Rows, _ ids: [Int32], ticked: Bool = true, source: ChatMenuItemSource = .general) -> [ContextMenuItem] {
         if ticked { rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(ids.map(rows.id)) } }
         var items: [ContextMenuItem] = []
         let opened = expectation(description: "opened")
         let disposable = (rows.interaction.getMessages([rows.id(ids[0])], false) |> take(1) |> mapToSignal {
-            $0.first.map { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: rows.interaction) } ?? .single([])
+            $0.first.map { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: rows.interaction, source: source) } ?? .single([])
         }).start(next: { items = $0; opened.fulfill() })
         wait(for: [opened], timeout: 5)
         disposable.dispose()
@@ -608,37 +608,44 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func plan(_ tasks: [String]) -> TelegramMediaTodo {
-        TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: tasks.enumerated().map { .init(text: $1, entities: [], id: Int32($0 + 1)) }, completions: [])
-    }
-
-    private func menu(ofTheFirstTaskIn todo: TelegramMediaTodo, _ rows: Rows) -> ContextMenuItem? {
-        let opened = expectation(description: "opened"); var task: ContextMenuItem?
-        let menu = chatMenuItems(for: makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, flags: [], text: "", media: [todo]), entry: nil, textLayout: nil, chatInteraction: rows.interaction, source: .todo(taskId: 1)).start(next: { task = $0.first { $0.title == todo.items[0].text }; opened.fulfill() })
-        wait(for: [opened], timeout: 5); menu.dispose()
-        return task
+    private func plan(_ tasks: [String], title: String = "Plan", flags: TelegramMediaTodo.Flags = [.othersCanComplete]) -> TelegramMediaTodo {
+        TelegramMediaTodo(flags: flags, text: title, textEntities: [], items: tasks.enumerated().map { .init(text: $1, entities: [], id: Int32($0 + 1)) }, completions: [])
     }
 
     func testTaskMenuOpensOnAClickAndAsksForPremiumLikeTheCircle() throws {
         try withRows(5216, [Line(text: "", media: [plan(["Book"])])]) { rows in
-            let present = LoomToast.presentProvider; var toasts = 0
+            let present = LoomToast.presentProvider
+            var toasts = 0
             defer { LoomToast.presentProvider = present }; LoomToast.presentProvider = { _, _ in toasts += 1; return nil }
-            let task = menu(ofTheFirstTaskIn: plan(["Book"]), rows)
+            let task = menu(rows, [1], ticked: false, source: .todo(taskId: 1)).first { $0.title == "Book" }
             task?.childMenu?.items.first { $0.title == "Check" }?.handler?()
             XCTAssertTrue(task != nil && task?.handler == nil && toasts == 1)
         }
     }
 
     func testDeletingATaskKeepsWhatWasAddedMeanwhile() throws {
-        let present = LoomAsk.presentProvider; defer { LoomAsk.presentProvider = present }
+        let present = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = present }
         for (index, (opened, whileAsked)) in [(["Book", "Pack"], false), (["Book", "Pack"], true), (["Book"], false)].enumerated() {
-            try withRows(5217 + Int64(index), [Line(text: "", mine: true, media: [plan(opened)])]) { rows in
-                let account = rows.interaction.context.account, edited = expectation(description: "edited"); var sent: [String]?
-                let add = { self.run(account.postbox) { transaction in
-                    transaction.updateMessage(rows.id(1)) { .update(StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: $0.timestamp, flags: StoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id, text: "", attributes: [], media: [self.plan(opened + ["Pay"])])) }
-                } }
-                LoomAsk.presentProvider = { if whileAsked { add() }; $7(["button": "ok"]) }
-                let delete = try XCTUnwrap(menu(ofTheFirstTaskIn: plan(opened), rows)?.childMenu?.items.first { $0.title == "Delete Item" })
+            try withRows(5361 + Int64(index), [Line(text: "", mine: true, media: [plan(opened)])]) { rows in
+                let account = rows.interaction.context.account
+                let edited = expectation(description: "edited")
+                var sent: [String]?
+                func add() {
+                    self.run(account.postbox) { transaction in
+                        transaction.updateMessage(rows.id(1)) {
+                            .update(StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: $0.timestamp,
+                                                 flags: StoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id,
+                                                 text: "", attributes: [], media: [self.plan(opened + ["Pay"])]))
+                        }
+                    }
+                }
+                LoomAsk.presentProvider = {
+                    if whileAsked { add() }
+                    $7(["button": "ok"])
+                }
+                let task = menu(rows, [1], ticked: false, source: .todo(taskId: 1)).first { $0.title == opened[0] }
+                let delete = try XCTUnwrap(task?.childMenu?.items.first { $0.title == "Delete Item" })
                 if !whileAsked { add() }
                 delete.handler?()
                 let watch = (account.pendingUpdateMessageManager.updatingMessageMedia |> deliverOnMainQueue).start(next: { updating in
@@ -646,7 +653,8 @@ extension ChatHistoryMediaModeTests {
                     sent = (media.media as? TelegramMediaTodo)?.items.map(\.text)
                     edited.fulfill()
                 })
-                wait(for: [edited], timeout: 5); watch.dispose()
+                wait(for: [edited], timeout: 5)
+                watch.dispose()
                 XCTAssertEqual(sent, opened.dropFirst() + ["Pay"])
             }
         }
@@ -681,12 +689,9 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testMenuOffersCopyForTickedPollsAndChecklists() throws {
-        func todo(_ title: String) -> TelegramMediaTodo {
-            TelegramMediaTodo(flags: [], text: title, textEntities: [], items: [.init(text: "Step", entities: [], id: 1)], completions: [])
-        }
         let lines = [Line(text: "", media: [makePoll(731, "First question?")]), Line(text: "", mine: true, media: [makePoll(732, "Second question?")]),
-                     Line(text: "", media: [todo("Checklist title")]), Line(text: "", flags: .CopyProtected, media: [makePoll(733, "Locked question?")]),
-                     Line(text: "", media: [makePoll(734, "")]), Line(text: "", media: [todo("")]), Line(text: "", media: [localTestPhoto(735)])]
+                     Line(text: "", media: [plan(["Step"], title: "Checklist title", flags: [])]), Line(text: "", flags: .CopyProtected, media: [makePoll(733, "Locked question?")]),
+                     Line(text: "", media: [makePoll(734, "")]), Line(text: "", media: [plan(["Step"], title: "", flags: [])]), Line(text: "", media: [localTestPhoto(735)])]
         try withRows(5245, lines) { rows in
             let polls = try sameCopy(menu(rows, [1, 2]), "polls")
             XCTAssertTrue(polls.contains("]:\n📊 First question?\n\n> Me, [") && polls.hasSuffix("]:\n📊 Second question?"), polls)

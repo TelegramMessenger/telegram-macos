@@ -660,12 +660,16 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
         actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(EngineMessage(message), taskId: taskId)) }
         func deleteTask(confirmed: Bool) {
-            context.withChecklist(message.id) { message, todo in
+            context.withChecklist(messageId) { message, todo in
                 let items = todo.items.filter { $0.id != taskId }
                 guard items.count < todo.items.count else { return }
-                if items.isEmpty { return data.chatInteraction.deleteMessages([message.id], nil) }
+                if items.isEmpty {
+                    return data.chatInteraction.deleteMessages([message.id], nil)
+                }
                 guard confirmed else {
-                    return LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { if $0.ok { deleteTask(confirmed: true) } }
+                    return LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
+                        if answer.ok { deleteTask(confirmed: true) }
+                    }
                 }
                 context.editChecklist(message, to: TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId }))
             }

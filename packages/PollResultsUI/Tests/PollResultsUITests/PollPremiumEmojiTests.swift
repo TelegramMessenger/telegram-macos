@@ -168,18 +168,22 @@ final class PollPremiumEmojiTests: XCTestCase {
         XCTAssertEqual(option.date, 100)
     }
 
+    private func assertOutgoingEmoji(_ expected: [Int64], draft: NewPollState, prepared: NewPollState, isPremium: Bool) throws {
+        let poll = prepared.media(accountPeerId: accountPeerId)
+        XCTAssertEqual(customIds(poll.textEntities), expected)
+        XCTAssertEqual(poll.options.map { customIds($0.entities) }, [expected, expected])
+        XCTAssertEqual(customIds(try XCTUnwrap(poll.results.solution).entities), expected)
+        XCTAssertEqual(customIds(prepared.descriptionState.textInputState().messageTextEntities()), expected)
+        let added = try XCTUnwrap(draft.addedOption(existingOptionCount: 2, accountPeerId: accountPeerId, timestamp: 100, isPremium: isPremium))
+        XCTAssertEqual(customIds(added.entities), expected)
+    }
+
     func testAllowedEmojiIsPreservedInAllOutgoingFields() throws {
         for paid in [false, true] {
             let draft = state(input(file: file(premium: paid)))
             let prepared = draft.forSending(isPremium: paid)
             if paid { XCTAssertEqual(prepared, draft) }
-            let poll = prepared.media(accountPeerId: accountPeerId)
-            XCTAssertEqual(customIds(poll.textEntities), [10])
-            XCTAssertEqual(poll.options.map { customIds($0.entities) }, [[10], [10]])
-            XCTAssertEqual(customIds(try XCTUnwrap(poll.results.solution).entities), [10])
-            XCTAssertEqual(customIds(prepared.descriptionState.textInputState().messageTextEntities()), [10])
-            let added = try XCTUnwrap(draft.addedOption(existingOptionCount: 2, accountPeerId: accountPeerId, timestamp: 100, isPremium: paid))
-            XCTAssertEqual(customIds(added.entities), [10])
+            try assertOutgoingEmoji([10], draft: draft, prepared: prepared, isPremium: paid)
         }
     }
 
@@ -187,26 +191,13 @@ final class PollPremiumEmojiTests: XCTestCase {
         let draft = state(input(file: file()))
         let previouslyPremium = draft.forSending(isPremium: true)
         let outgoing = previouslyPremium.forSending(isPremium: false)
-        let poll = outgoing.media(accountPeerId: accountPeerId)
-        XCTAssertTrue(customIds(poll.textEntities).isEmpty)
-        XCTAssertTrue(poll.options.allSatisfy { customIds($0.entities).isEmpty })
-        XCTAssertTrue(customIds(try XCTUnwrap(poll.results.solution).entities).isEmpty)
-        XCTAssertTrue(customIds(outgoing.descriptionState.textInputState().messageTextEntities()).isEmpty)
-        let added = try XCTUnwrap(draft.addedOption(existingOptionCount: 2, accountPeerId: accountPeerId, timestamp: 100, isPremium: false))
-        XCTAssertTrue(customIds(added.entities).isEmpty)
+        try assertOutgoingEmoji([], draft: draft, prepared: outgoing, isPremium: false)
         XCTAssertEqual(customIds(draft.textState.textInputState().messageTextEntities()), [10])
     }
 
     func testUnresolvedEmojiCannotLeakThroughAnyOutgoingField() throws {
         let draft = state(input(file: nil))
-        let prepared = draft.forSending(isPremium: false)
-        let poll = prepared.media(accountPeerId: accountPeerId)
-        XCTAssertTrue(customIds(poll.textEntities).isEmpty)
-        XCTAssertTrue(poll.options.allSatisfy { customIds($0.entities).isEmpty })
-        XCTAssertTrue(customIds(try XCTUnwrap(poll.results.solution).entities).isEmpty)
-        XCTAssertTrue(customIds(prepared.descriptionState.textInputState().messageTextEntities()).isEmpty)
-        let added = try XCTUnwrap(draft.addedOption(existingOptionCount: 2, accountPeerId: accountPeerId, timestamp: 100, isPremium: false))
-        XCTAssertTrue(customIds(added.entities).isEmpty)
+        try assertOutgoingEmoji([], draft: draft, prepared: draft.forSending(isPremium: false), isPremium: false)
     }
 
     func testSanitizationPreservesOtherSettingsMediaAndDraft() {
