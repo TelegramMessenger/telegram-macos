@@ -25,11 +25,13 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             drain()
         }
 
-        func getReady() -> Bench {
+        func getReady(recording seconds: Double? = nil, prepare: @escaping (Writer) -> Void = { _ in }) -> Bench {
             call { $0.start() }
             hear(seconds: 0.1)
             frame()
             hear(seconds: 0.01)
+            prepareWriter = prepare
+            if let seconds { record(seconds: seconds) }
             return self
         }
 
@@ -40,6 +42,8 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
                 hear(seconds: 0.04)
             }
         }
+
+        func endEvents() -> [String] { call { $0.end() }; return take() }
 
         func take() -> [String] {
             defer { events = [] }
@@ -73,8 +77,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         XCTAssertEqual(bench.writer.format, PlatformMovieFormat(width: 32, height: 32, look: .init(), soundRate: 48_000, videoKilobits: 1000, audioKilobits: 64))
         XCTAssertEqual(bench.writer.times, (0 ..< 25).map { Double($0) * 0.04 })
         XCTAssertEqual(bench.writer.sound.count, 96_000)
-        bench.call { $0.end() }
-        XCTAssertEqual(bench.take(), ["ended 1.0"])
+        XCTAssertEqual(bench.endEvents(), ["ended 1.0"])
         XCTAssertEqual(try XCTUnwrap(bench.writer.end), 1, accuracy: 1e-9)
         XCTAssertTrue(bench.exists)
         bench.frame()
@@ -84,8 +87,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testTheLevelAndTheTimeFollowTheSound() throws {
-        let bench = Bench().getReady()
-        bench.record(seconds: 0.2)
+        let bench = Bench().getReady(recording: 0.2)
         let levels = bench.events.compactMap { event -> (Float, Double)? in if case let .level(level, seconds) = event { (level, seconds) } else { nil } }
         XCTAssertEqual(levels.count, 20)
         XCTAssertEqual(try XCTUnwrap(levels.last).1, 0.2, accuracy: 1e-9)
@@ -94,8 +96,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testAfterAPauseTheNextPartStartsFromZero() {
-        let bench = Bench().getReady()
-        bench.record(seconds: 0.4)
+        let bench = Bench().getReady(recording: 0.4)
         bench.call { $0.end() }
         _ = bench.take()
         bench.hear(seconds: 0.5)
@@ -104,14 +105,11 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         XCTAssertEqual(bench.writers.count, 2)
         XCTAssertEqual(bench.writer.times, (0 ..< 5).map { Double($0) * 0.04 })
         XCTAssertEqual(bench.writer.sound.count, 19_200)
-        bench.call { $0.end() }
-        XCTAssertEqual(bench.take(), ["ended 0.2"])
+        XCTAssertEqual(bench.endEvents(), ["ended 0.2"])
     }
 
     func testTheTakeIsBusyUntilItsFileIsWritten() {
-        let bench = Bench().getReady()
-        bench.prepareWriter = { $0.completes = false }
-        bench.record(seconds: 0.2)
+        let bench = Bench().getReady(recording: 0.2) { $0.completes = false }
         _ = bench.take()
         bench.call { $0.end() }
         bench.call { $0.end() }
@@ -128,20 +126,16 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         let bench = Bench()
         bench.call { $0.begin(bench.path) }
         XCTAssertTrue(bench.writers.isEmpty)
-        _ = bench.getReady()
-        _ = bench.take()
+        _ = bench.getReady().take()
         bench.call { $0.begin(bench.path) }
         XCTAssertTrue(bench.exists)
-        bench.call { $0.end() }
-        XCTAssertEqual(bench.take(), ["prepared", "ended 0.0"])
+        XCTAssertEqual(bench.endEvents(), ["prepared", "ended 0.0"])
         XCTAssertTrue(bench.writer.isCancelled)
         XCTAssertFalse(bench.exists)
     }
 
     func testOnlyWrittenFramesSetTheStartAndLengthOfTheTake() {
-        let bench = Bench().getReady()
-        bench.prepareWriter = { $0.frameAnswers = [.skipped, .written, .skipped, .written] }
-        bench.record(seconds: 0.16)
+        let bench = Bench().getReady(recording: 0.16) { $0.frameAnswers = [.skipped, .written, .skipped, .written] }
         XCTAssertEqual(bench.writer.times, [0, 0.08])
         XCTAssertEqual(bench.writer.sound.count, 120 * 48 * 2)
         bench.frame(after: 460)
@@ -152,39 +146,33 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testTheEndIsTheEndOfTheSoundWhenTheCameraStalls() throws {
-        let bench = Bench().getReady()
-        bench.record(seconds: 0.2)
+        let bench = Bench().getReady(recording: 0.2)
         bench.hear(seconds: 0.5)
         _ = bench.take()
-        bench.call { $0.end() }
-        XCTAssertEqual(bench.take(), ["ended 0.7"])
+        XCTAssertEqual(bench.endEvents(), ["ended 0.7"])
         XCTAssertEqual(try XCTUnwrap(bench.writer.end), 0.7, accuracy: 1e-9)
         XCTAssertEqual(bench.writer.sound.count, 67_200)
     }
 
     func testALostMicrophoneIsReportedAndThePictureGoesOn() {
-        let bench = Bench().getReady()
-        bench.record(seconds: 0.2)
+        let bench = Bench().getReady(recording: 0.2)
         _ = bench.take()
         bench.queue.sync { bench.devices.sound.unplug("microphone") }
         bench.drain()
         XCTAssertEqual(bench.take(), ["failed deviceRemoved"])
         for _ in 0 ..< 25 { bench.frame(after: 40) }
-        bench.call { $0.end() }
-        XCTAssertEqual(bench.take().last, "ended 1.24")
+        XCTAssertEqual(bench.endEvents().last, "ended 1.24")
         XCTAssertEqual(bench.writer.sound.count, 119_040)
     }
 
     func testALostOrChangedCameraKeepsWhatWasRecorded() {
         for lose in [{ $0.removeDevice() }, { $0.removeDevice(.unavailable) }, { $0.look.matrix = .bt601 }] as [(HeadlessCameraSession) -> Void] {
-            let bench = Bench().getReady()
-            bench.record(seconds: 0.2)
+            let bench = Bench().getReady(recording: 0.2)
             bench.sessions.last.map { lose($0.session) }
             (0 ..< 2).forEach { _ in bench.frame() }
             XCTAssertEqual(bench.take(), ["ready", "prepared", "thumbnail 32x32", "level", "failed deviceRemoved"])
             XCTAssertEqual(bench.microphone?.isStopped, true)
-            bench.call { $0.end() }
-            XCTAssertEqual(bench.take(), ["ended 0.2"])
+            XCTAssertEqual(bench.endEvents(), ["ended 0.2"])
             XCTAssertTrue(bench.exists)
         }
     }
@@ -213,22 +201,17 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             func start(preview: PlatformVideoSurface?, receive: @escaping (PlatformCameraEvent) -> Void) { starts += 1; inner.start(preview: preview, receive: receive) }
             func stop() { stops += 1; inner.stop() }
         }
-        final class FailingDevices: StoryCameraBench.Devices {
-            var onOpen: ((@escaping (PlatformMicrophoneEvent) -> Void) -> Void)?
-            override func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
-                guard let onOpen else { return try super.startMicrophone(uniqueID: uniqueID, on: queue, handler) }
-                onOpen(handler)
-                throw PlatformMicrophoneError.unavailable
-            }
-        }
         for stopsDuringStart in [false, true] {
             var spies: [SpySession] = []
-            let devices = FailingDevices([.init("front")]), bench = Bench(devices: devices, wrapSession: { let spy = SpySession($0); spies.append(spy); return spy })
-            devices.onOpen = { stopsDuringStart ? bench.capture?.stop() : $0(.lost) }
+            let devices = StoryCameraBench.Devices([.init("front")]), bench = Bench(devices: devices, wrapSession: { let spy = SpySession($0); spies.append(spy); return spy })
+            devices.openMicrophone = { handler in
+                if stopsDuringStart { bench.capture?.stop() } else { handler(.lost) }
+                throw PlatformMicrophoneError.unavailable
+            }
             bench.call { $0.start() }
             XCTAssertEqual(bench.take(), stopsDuringStart ? [] : ["failed unavailable"])
             XCTAssertEqual(spies.map { [$0.starts, $0.stops] }, [[0, 1]])
-            devices.onOpen = nil
+            devices.openMicrophone = nil
             if !stopsDuringStart {
                 XCTAssertEqual(bench.getReady().take(), ["ready"])
                 XCTAssertEqual(spies.map(\.starts), [0, 1])
@@ -265,15 +248,13 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             XCTAssertFalse(bench.exists)
             bench.prepareWriter = { _ in }
             bench.record(seconds: 0.2)
-            bench.call { $0.end() }
-            XCTAssertEqual(bench.take().last, "ended 0.2")
+            XCTAssertEqual(bench.endEvents().last, "ended 0.2")
         }
     }
 
     func testStoppingOrForgettingTheCaptureClosesEverything() {
         for forgets in [false, true] {
-            let bench = Bench().getReady()
-            bench.record(seconds: 0.2)
+            let bench = Bench().getReady(recording: 0.2)
             _ = bench.take()
             if forgets { bench.queue.sync { bench.capture = nil } } else { (0 ..< 2).forEach { _ in bench.call { $0.stop() } } }
             bench.drain()
@@ -292,9 +273,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testAFinishedPartOutlivesTheCapture() {
-        let bench = Bench().getReady()
-        bench.prepareWriter = { $0.completes = false }
-        bench.record(seconds: 0.2)
+        let bench = Bench().getReady(recording: 0.2) { $0.completes = false }
         bench.call { $0.end() }
         bench.call { $0.stop() }
         XCTAssertFalse(bench.writer.isCancelled)

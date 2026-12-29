@@ -214,61 +214,6 @@ on escape(isBackButton) {
     }
 }
 
-on openMenu() {
-    var items = []
-    if view.canShowMenuActions {
-        items = items + [[
-            "title": view.isFullscreen ? l10n("WebApp.ExitFullscreen") : l10n("WebApp.Fullscreen"),
-            "id": "fullscreen",
-            "icon": view.isFullscreen ? "menu_collapse" : "menu_expand"
-        ]]
-        items = items + [[
-            "title": l10n("WebApp.Reload"),
-            "id": "reload",
-            "icon": "menu_reload"
-        ]]
-        if view.hasSettings {
-            items = items + [[
-                "title": l10n("WebApp.Settings"),
-                "id": "settings",
-                "icon": "menu_gear"
-            ]]
-        }
-        if view.canInviteToBot {
-            items = items + [[
-                "title": l10n("Webpage.ModalController.InviteToBot"),
-                "id": "invite",
-                "icon": "menu_plus"
-            ]]
-        }
-        if view.attachMenuState == "remove" {
-            items = items + [["separator": true]]
-            items = items + [[
-                "title": l10n("WebApp.RemoveBot"),
-                "id": "removeBot",
-                "destructive": true,
-                "icon": "menu_delete"
-            ]]
-        } else if view.attachMenuState == "install" {
-            items = items + [[
-                "title": l10n("WebApp.InstallBot"),
-                "id": "installBot",
-                "icon": "menu_plus"
-            ]]
-        }
-    }
-    if view.isBackButton && view.standalone {
-        items = items + [[
-            "title": l10n("WebApp.Close"),
-            "id": "close",
-            "icon": "menu_clear_history"
-        ]]
-    }
-    if count(items) > 0 {
-        ui.menu("menuPicked", items)
-    }
-}
-
 state menu = []
 
 func pageMenuItems() = (view.canShowMenuActions
@@ -276,6 +221,8 @@ func pageMenuItems() = (view.canShowMenuActions
            ["title": l10n("WebApp.Reload"), "id": "reload", "icon": "menu_reload"]]
             + (view.hasSettings ? [["title": l10n("WebApp.Settings"), "id": "settings", "icon": "menu_gear"]] : [])
             + (view.canInviteToBot ? [["title": l10n("Webpage.ModalController.InviteToBot"), "id": "invite", "icon": "menu_plus"]] : [])
+            + (view.attachMenuState == "remove" ? [["separator": true], ["title": l10n("WebApp.RemoveBot"), "id": "removeBot", "destructive": true, "icon": "menu_delete"]] : [])
+            + (view.attachMenuState == "install" ? [["title": l10n("WebApp.InstallBot"), "id": "installBot", "icon": "menu_plus"]] : [])
         : [])
     + (view.isBackButton && view.standalone ? [["title": l10n("WebApp.Close"), "id": "close", "icon": "menu_clear_history"]] : [])
 

@@ -1,6 +1,7 @@
 import AppAnalytics
 import AuthUI
 import ChatCore
+import ChatUI
 import ChatModeTypes
 import HiddenChats
 import Foundation
@@ -8,6 +9,7 @@ import InputDataUI
 import LockdownDialogs
 import LockdownMode
 import LoomUI
+import PeerInfoUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -42,6 +44,12 @@ public struct AppLinks {
     public fileprivate(set) static var shared: AppLinks! = nil
 
     var current: (any AppAccountContext)? { accounts().first }
+
+    public static func walletOnrampNavigation(_ context: any AppAccountContext, _ url: String) -> (() -> Void)? {
+        let link = context.chatLink(url)
+        guard case .followResolvedName = link else { return nil }
+        return { execute(inapp: link, window: context.window) }
+    }
 
     func trusts(_ host: String) -> Bool {
         (current?.appConfiguration.data?["whitelisted_domains"] as? [String] ?? []).contains(host)
@@ -188,6 +196,10 @@ public func applyExternalProxy(_ server: ProxyServerSettings, accountManager: Ac
 }
 
 public extension AppAccountContext {
+    func chatLink(_ url: String) -> inAppLink {
+        inApp(for: url.nsstring, context: self, openInfo: { self.pushChat($0, focus: .init(messageId: $2), action: $3) })
+    }
+
     func openLink(_ url: String, window: PlatformWindow? = nil, closesWindow: Bool = false, confirm: Bool = false, focuses: Bool = false, openInfo: LinkPeerOpener? = nil, completed: @escaping (Bool) -> Void = { _ in }, analyticsContext: AnalyticsContext? = nil) {
         execute(inapp: inApp(for: url.nsstring, context: self, openInfo: openInfo ?? { peerId, toChat, messageId, action in
             openLinkedPeer(self, peerId, toChat: toChat || messageId != nil || action != nil, messageId: messageId, action: action) { self.pushChat(peerId, focus: $0, action: $1) }
@@ -195,6 +207,56 @@ public extension AppAccountContext {
         }, confirm: confirm), window: window, closesWindow: closesWindow, afterComplete: completed, analyticsContext: analyticsContext)
     }
 }
+
+#if DEBUG
+public enum InspectorRouteError: Error { case badArgument(String), notFound(String), noChat, unknown }
+
+private let inspectorProfile = MetaDisposable()
+
+public extension AppAccountContext {
+    func openInspectorRoute(_ route: String, stressSeed: String?) throws {
+        let visibility = HiddenChatsContext.context(for: account).current
+        func peer(_ text: String) throws -> EnginePeer.Id {
+            let namespaces = ["user": Namespaces.Peer.CloudUser, "group": Namespaces.Peer.CloudGroup, "channel": Namespaces.Peer.CloudChannel]
+            let parts = text.split(separator: ":")
+            let id: EnginePeer.Id
+            if parts.count == 2, let value = Int64(parts[1]), let namespace = namespaces[String(parts[0])] {
+                id = EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(value))
+            } else if let value = Int64(text) { id = EnginePeer.Id(value) }
+            else { throw InspectorRouteError.badArgument("peer") }
+            guard visibility.isVisible(id) else { throw InspectorRouteError.notFound("Peer \(text)") }
+            return id
+        }
+        func link(_ url: String) {
+            openLink(url, openInfo: { peerId, _, _, _ in
+                if visibility.isVisible(peerId) { self.pushChat(peerId) }
+            })
+        }
+        let lower = route.lowercased()
+        if lower.hasPrefix("tg://") || lower.hasPrefix("http://") || lower.hasPrefix("https://") { link(route) }
+        else if route.hasPrefix("@") { link("https://t.me/" + route.dropFirst()) }
+        else if lower == "settings" || lower.hasPrefix("settings/") { link("tg://" + route) }
+        else if lower.hasPrefix("chat:") {
+            openChat(.peer(try peer(String(route.dropFirst(5)))))
+        } else if lower.hasPrefix("message:") {
+            let rest = route.dropFirst(8)
+            guard let split = rest.lastIndex(of: ":"), let id = Int32(rest[rest.index(after: split)...]) else { throw InspectorRouteError.badArgument("route") }
+            let peerId = try peer(String(rest[..<split]))
+            openChat(.peer(peerId), focus: ChatFocusTarget(messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)))
+        } else if lower == "stress-photo", let stressSeed, let chat = ChatController<Self>.binding(bindings.rootNavigation().controller) {
+            chat.chatInteraction.showPreviewSender([URL(fileURLWithPath: stressSeed).appendingPathComponent("photo.jpg")], true, nil)
+        } else if lower == "select" {
+            guard let chat = ChatController<Self>.binding(bindings.rootNavigation().controller) else { throw InspectorRouteError.noChat }
+            chat.toggleSelection()
+        } else if lower.hasPrefix("profile:") {
+            inspectorProfile.set((engine.data.storedPeer(try peer(String(route.dropFirst(8)))) |> deliverOnMainQueue).start(next: { peer in
+                guard let peer else { return }
+                self.bindings.rootNavigation().push(PeerInfoSession(context: self, peer: peer._asPeer()).makePage())
+            }))
+        } else { throw InspectorRouteError.unknown }
+    }
+}
+#endif
 
 public extension AppLinks {
     static func accepts(_ link: String) -> Bool {

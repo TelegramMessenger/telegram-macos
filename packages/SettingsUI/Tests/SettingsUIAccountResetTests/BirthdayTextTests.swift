@@ -26,7 +26,7 @@ final class BirthdayTextTests: XCTestCase {
                 update(["language": "en", "region": .string(SystemLanguage.formats.regionCode ?? "")])
                 return {}
             }
-            let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
             guard case let .record(fields)? = runtime.value(of: "data") else { return XCTFail("no profile") }

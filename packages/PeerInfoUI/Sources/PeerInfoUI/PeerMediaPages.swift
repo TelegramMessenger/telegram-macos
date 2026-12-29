@@ -11,7 +11,6 @@ import LoomTelegramAPI
 import LoomUI
 import PeerInfoRules
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import Foundation; import FoundationUtils
 import TelegramContext
@@ -37,7 +36,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     private let context: Context
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let threadInfo: ThreadInfo?
     private let isProfileIntended: Bool
     private let isBot: Bool
@@ -55,7 +54,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         "bot": .bool(false), "channel": .bool(false), "profile": .bool(false),
         "mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false),
         "storySelecting": .bool(false), "hasMessageSelection": .bool(false), "selected": .null,
-        "reporting": .bool(false), "canDelete": .bool(false), "canForward": .bool(false),
+        "canDelete": .bool(false), "canForward": .bool(false),
         "counts": .list([]),
     ]
     private var started = false
@@ -68,7 +67,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     var accountDirectory = false
     private let peerDisposable = MetaDisposable(), deleteDisposable = MetaDisposable()
     private let selectionMessagesDisposable = MetaDisposable()
-    private var peer: Peer?
+    private var peer: EngineRawPeer?
     private var mode: PeerMediaCollectionMode?
     private var tabIds: [PeerMediaCollectionMode] = [] {
         didSet {
@@ -82,11 +81,11 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private var tabRequest: PeerMediaTabRequest<PeerMediaCollectionMode>
     private var appliedProfileTabIds: [String]?
     private var controllers: [PeerMediaCollectionMode: LoomScreenHost] = [:]
-    private let gridTags: MessageTags
+    private let gridTags: EngineMessage.Tags
     private let savedMessagesSearch = PeerMediaSavedSearch()
     private let savedSearch = PeerMediaSavedSearch()
     private let editing = ValuePromise<Bool>(false, ignoreRepeated: true)
-    private var selectedIds: Set<MessageId>?
+    private var selectedIds: Set<EngineMessage.Id>?
     private var selecting = false
     private var isCaptureProtected = false
     private var captureToken: CaptureExclusionManager.Token?
@@ -128,7 +127,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         }
     }
 
-    init(context: Context, peerId: PeerId, threadInfo: ThreadInfo?, isBot: Bool, mode: PeerMediaCollectionMode?, analyticsContext: AnalyticsContext?, isProfileIntended: Bool, starGiftsProfile: ProfileGiftsContext?, myStoriesOnly: Bool, directory: (id: Int32, profile: PeerMediaPages<Context>?)?) {
+    init(context: Context, peerId: EnginePeer.Id, threadInfo: ThreadInfo?, isBot: Bool, mode: PeerMediaCollectionMode?, analyticsContext: AnalyticsContext?, isProfileIntended: Bool, starGiftsProfile: ProfileGiftsContext?, myStoriesOnly: Bool, directory: (id: Int32, profile: PeerMediaPages<Context>?)?) {
         self.context = context
         self.peerId = peerId
         self.threadInfo = threadInfo
@@ -356,16 +355,14 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     private struct Selection: Equatable {
-        let ids: Set<MessageId>?
+        let ids: Set<EngineMessage.Id>?
         let isSelecting: Bool
-        let isReporting: Bool
         let canDelete: Bool
         let canForward: Bool
 
         init(_ presentation: ChatPresentationInterfaceState) {
             ids = presentation.selectionState?.selectedIds
             isSelecting = presentation.isSelecting
-            isReporting = presentation.reportMode != nil
             (canDelete, canForward) = presentation.canInvokeBasicActions
         }
     }
@@ -382,23 +379,25 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         set([
             "hasMessageSelection": .bool(selection.ids != nil),
             "selected": selection.ids.map { .int($0.count) } ?? .null,
-            "reporting": .bool(selection.isReporting),
             "canDelete": .bool(selection.canDelete),
             "canForward": .bool(selection.canForward),
         ])
     }
 
-    private func updateBasicActions(_ ids: Set<MessageId>?) {
+    private func updateBasicActions(_ ids: Set<EngineMessage.Id>?) {
         guard let ids, !ids.isEmpty else {
             selectionMessagesDisposable.set(nil)
             interactions.update { $0.withUpdatedBasicActions((false, false)) }
             return
         }
         let context = self.context
-        selectionMessagesDisposable.set((context.engine.profileMessages(Array(ids)) |> deliverOnMainQueue).start(next: { [weak self] messages in
-            guard let self else { return }
-            let interactions = self.interactions
-            let actions = peerMediaBasicActions(messages, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { canForwardMessage($0, chatInteraction: interactions) })
+        var seen = Set<EngineMessage.Id>()
+        selectionMessagesDisposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: ids)) |> deliverOnMainQueue).start(next: { [weak self] found in
+            guard let interactions = self?.interactions else { return }
+            let gone = seen.subtracting(found.keys)
+            seen.formUnion(found.keys)
+            if !gone.isEmpty { return interactions.update { $0.withUpdatedSelectedMessages(($0.selectionState?.selectedIds ?? []).subtracting(gone)) } }
+            let actions = peerMediaBasicActions(found.values.map { $0._asMessage() }, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { canForwardMessage($0, chatInteraction: interactions) })
             interactions.update { $0.withUpdatedBasicActions((actions.delete && !ids.contains(where: isExpandedSharedMediaMessageId), actions.forward)) }
         }))
     }
@@ -729,7 +728,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         }
     }
 
-    private func updateProfilePeerStatus(_ peerView: PeerView) {
+    private func updateProfilePeerStatus(_ peerView: EngineRawPeerView) {
         let context = self.context
         let online: Signal<(total: Int32?, recent: Int32), NoError>
         if let cached = peerView.cachedData as? CachedChannelData, let peer, peer.isGroup || peer.isSupergroup || peer.isGigagroup {
@@ -1082,7 +1081,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         let context = self.context
         let peerId = self.peerId
         let threadInfo = self.threadInfo
-        let openChat: (PeerId, ChatFocusTarget?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] id, focusTarget, action, analyticsContext in
+        let openChat: (EnginePeer.Id, ChatFocusTarget?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] id, focusTarget, action, analyticsContext in
             let location: ChatLocation, mode: ChatMode
             if let threadInfo = threadInfo, peerId == id {
                 location = .thread(threadInfo.message)
@@ -1098,7 +1097,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
             PeerInfoAppActions.navigateToChatObserved(navigation, context, location, mode, focusTarget, threadInfo?.contextHolder, action: action, analyticsContext: analyticsContext)
         }
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
+        let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
             if toChat {
                 openChat(peerId, .init(messageId: postId), action, analyticsContext)
             } else {
@@ -1125,7 +1124,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 }
 
-func inheritPeerMediaAnalyticsContext(engine: TelegramEngine, peerId: PeerId, current: AnalyticsContext?, inherited: AnalyticsContext, interactions: ChatInteraction, children: some Sequence<LoomScreenHost>, applyOrigin: (AnalyticsContext) -> Void) {
+func inheritPeerMediaAnalyticsContext(engine: TelegramEngine, peerId: EnginePeer.Id, current: AnalyticsContext?, inherited: AnalyticsContext, interactions: ChatInteraction, children: some Sequence<LoomScreenHost>, applyOrigin: (AnalyticsContext) -> Void) {
     let source: AnalyticsContext
     if let current, current.isExcluded || !inherited.isExcluded {
         source = current

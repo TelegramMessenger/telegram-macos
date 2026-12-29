@@ -3,7 +3,6 @@ import ChatHistoryModel
 import ChatModeTypes
 import Colors; import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramTheme
@@ -39,7 +38,7 @@ extension ChatExportContext {
             context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: nil, timestamp: timestamp)
         }, history: { peerId, anchor, count in
             let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-            return chatHistoryViewForLocation(.Navigation(index: anchor, anchorIndex: anchor, count: count, side: .lower), context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: nil, orderStatistics: [.combinedLocation], chatLocationContextHolder: holder, chatLocationInput: context.chatLocationInput(for: .peer(peerId), contextHolder: holder))
+            return chatHistoryViewForLocation(.Navigation(index: anchor, anchorIndex: anchor, count: count, side: .lower), context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: nil, includeCombinedLocation: true, chatLocationContextHolder: holder, chatLocationInput: context.chatLocationInput(for: .peer(peerId), contextHolder: holder))
             |> mapToSignal { update -> Signal<EngineRawMessageHistoryView, NoError> in
                 guard case let .HistoryView(view, _, _, _) = update, !view.isLoading else { return .never() }
                 return .single(view)
@@ -568,8 +567,8 @@ private final class FullExportRun {
 
     private func gatherOtherData() -> (gifs: [OtherMediaItem], stickers: [OtherMediaItem]) {
         func gather(_ collection: Int32, _ kind: String, as contentType: MediaResourceUserContentType, _ defaultExtension: String,
-                    _ parse: @escaping (OrderedItemListEntry) -> (TelegramMediaFile, [String])?) -> [OtherMediaItem] {
-            let found = blockingFirst(context.engine.data.get(TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: collection)), timeout: 30.0)?.compactMap(parse) ?? []
+                    _ parse: @escaping (EngineCodableEntry) -> (TelegramMediaFile, [String])?) -> [OtherMediaItem] {
+            let found = blockingFirst(context.engine.data.get(TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: collection)), timeout: 30.0)?.compactMap { parse($0.contents) } ?? []
             var items: [OtherMediaItem] = []
             for (index, (file, emojis)) in found.enumerated() where !isCancelled {
                 let folder = "other_data/\(kind)s"
@@ -581,10 +580,10 @@ private final class FullExportRun {
             return items
         }
         let gifs = gather(Namespaces.OrderedItemList.CloudRecentGifs, "gif", as: .file, "mp4") { entry in
-            entry.contents.get(RecentMediaItem.self).map { ($0.media._parse(), []) }
+            entry.get(RecentMediaItem.self).map { ($0.media._parse(), []) }
         }
         return (gifs, gather(Namespaces.OrderedItemList.CloudSavedStickers, "sticker", as: .sticker, "webp") { entry in
-            entry.contents.get(SavedStickerItem.self).map { ($0.file._parse(), $0.stringRepresentations) }
+            entry.get(SavedStickerItem.self).map { ($0.file._parse(), $0.stringRepresentations) }
         })
     }
 

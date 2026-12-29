@@ -17,6 +17,7 @@ import ui
 import scroll
 import folderEditor
 import navigate
+import time
 
 state data = [
     "ready": false,
@@ -58,6 +59,7 @@ state showAllInclude = false
 state showAllExclude = false
 state hoveredAvatar = ""
 state deletingLink = ""
+state linkDeletionPending = false
 
 func selectedCategories(peers) = filter(peers, "id")
 
@@ -171,16 +173,18 @@ on done() {
             submitted = ["title": title, "entities": titleEntities]
             saving = true
             doneBar = folderBar()
+            var reply = nil
             try {
-                await folderEditor.save()
+                if data.isNew { await folderEditor.save() }
+                else { reply = await race(folderEditor.save(), time.sleep(30000)) }
+            } catch err { reply = err }
+            if reply == nil {
                 saved = true
                 ui.done()
-            } catch e {
-                if e != "cancelled" {
-                    saving = false
-                    doneBar = folderBar()
-                    ui.info(l10n("UnknownError"))
-                }
+            } else if reply != "cancelled" {
+                saving = false
+                doneBar = folderBar()
+                ui.info(l10n("UnknownError"))
             }
         }
     }
@@ -274,7 +278,7 @@ on linkMenu(pick) {
     if hasInviteLink(url) {
         if pick[0] == "copy" {
             ui.copy(url, l10n("Share.Link.Copied"))
-        } else {
+        } else if !linkDeletionPending {
             deletingLink = url
             ui.confirm("deleteLinkConfirmed", nil, l10n("ChatList.Filter.InviteLink.Delete.Confirm"), l10n("ChatList.Filter.InviteLink.Delete"))
         }
@@ -284,12 +288,14 @@ on linkMenu(pick) {
 on deleteLinkConfirmed() {
     let target = deletingLink
     deletingLink = ""
-    if target != "" && hasInviteLink(target) {
+    if !linkDeletionPending && target != "" && hasInviteLink(target) {
+        linkDeletionPending = true
         folderEditor.deleteLink("deleteLinkResult", target)
     }
 }
 
 on deleteLinkResult(ok) {
+    linkDeletionPending = false
     if !ok { ui.info(l10n("UnknownError")) }
 }
 
@@ -505,7 +511,7 @@ SettingsPage(ready: data.ready, sections: [
                                     ui.menu("linkMenu", [
                                         featureMenuEntry(l10n("Context.Copy"), ["copy", link.url], "menu_copy"),
                                         featureMenuSep(),
-                                        featureMenuDanger(l10n("ChatList.Filter.InviteLink.Delete"), ["delete", link.url], "menu_delete")
+                                        [...featureMenuDanger(l10n("ChatList.Filter.InviteLink.Delete"), ["delete", link.url], "menu_delete"), "enabled": !linkDeletionPending]
                                     ])
                                 }
                             if i < count(data.inviteLinks) - 1 { RowSeparator(inset: 52) }

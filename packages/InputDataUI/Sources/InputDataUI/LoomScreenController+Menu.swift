@@ -502,14 +502,14 @@ extension LoomMenuPresenter {
         }
         returningMenu?.hide()
         menu.open()
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         let filters = view.layer?.filters
         #endif
         play(source) { [weak self] in
             guard self?.isClosed == false else { return }
             panel.removeKeyframes()
             shadow?.isHidden = false
-            #if os(macOS)
+            #if os(macOS) && !LOOM_PORTABLE
             view.layer?.filters = filters
             #endif
         }

@@ -42,13 +42,14 @@ test "revoke list sorts newest first and hides when under limit or collectible" 
 test "permanent link strips https prefix and removing the username saves nothing without a yes" {
     set(data: [
         "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
-        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": ["7"], "canOpenLink": true,
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 1234], "joined": ["7"], "canOpenLink": true,
         "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     tap("private")
     expect(contains(element("link").text, "t.me/+secret"))
     expect(!contains(element("link").text, "https://"))
+    expect(contains(element("linkJoined").text, formatNumber(1234)))
     handle("done")
     advance(1)
     expectCall("peers.setVisibility", count: 0)
@@ -116,12 +117,35 @@ test "the title names a channel or a group from the host's flag" {
     expect(state("titleKey") == (typeOptions() ? "PeerInfo.GroupType" : "Telegram.ChannelVisibilityController.Group"))
 }
 
+test "a private channel with a discussion group offers approval of new subscribers and nothing about its members" {
+    set(data: [...data, "kind": "broadcast", "addressName": nil, "discussion": true])
+    expect(!element("members").exists && !element("everyone").exists)
+    expect(element("approve").exists == typeOptions())
+    expect(approvalInfo() == "EditInvitation.RequestApproval.Channel.Off")
+    set(data: [...data, "requestToJoin": true])
+    expect(approvalInfo() == "EditInvitation.RequestApproval.Channel.On")
+    set(data: [...data, "kind": "supergroup"])
+    expect(element("members").exists && !element("approve").exists)
+}
+
 test "a refused username activation puts the link back" {
     scenario("toggleFails")
     tap("username_old_loom")
     handle("toggleUsernameConfirmed", args: [])
     expectCall("peers.setUsernameActive", count: 1)
     expect(count(where(items, "active", true)) == 2)
+}
+
+test "the question before a username is hidden or shown is asked in words, for a channel and for a group" {
+    handle("toggleUsername", args: ["loom", true, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Deactivate Username", "Do you want to hide this link from the channel info page?", "Hide"], count: 1)
+    handle("toggleUsername", args: ["old_loom", false, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Activate Username", "Do you want to show this link on channel info page?", "Show"], count: 1)
+    set(data: [...data, "kind": "supergroup"])
+    handle("toggleUsername", args: ["loom", true, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Deactivate Username", "Do you want to hide this link from the group info page?", "Hide"], count: 1)
+    handle("toggleUsername", args: ["old_loom", false, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Activate Username", "Do you want to show this link on the group info page?", "Show"], count: 1)
 }
 
 test "two refused switches in a row go back to the saved links, not to the first switch" {

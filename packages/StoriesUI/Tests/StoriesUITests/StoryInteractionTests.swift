@@ -5,6 +5,7 @@ import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 import XCTest
 @testable import StoriesUI
 @testable import StoryContent
@@ -17,11 +18,19 @@ func testStory(id: Int32, owner: EnginePeer.Id) -> StoryContentItem {
 }
 
 final class StoryInteractionTests: XCTestCase {
+    func testRepliesLastOnlyForTheSignedInSession() {
+        var drafts: AccountDrafts? = AccountDrafts()
+        weak var session = drafts
+        let viewer = StoryInteraction(drafts: drafts), owner = EnginePeer.Id(1)
+        viewer.update { $0.inputs[owner] = .init(inputText: "pending", selectionRange: 0..<0, attributes: []); $0.closed = true }
+        XCTAssertEqual(StoryInteraction(drafts: drafts).presentation.inputs[owner]?.inputText, "pending")
+        drafts = nil
+        XCTAssertNil(session)
+        XCTAssertTrue(StoryInteraction(drafts: AccountDrafts()).presentation.inputs.isEmpty)
+    }
     func testTheViewerPausesThePlayerOnceAndLetsItGoOnOnce() {
         let interaction = StoryInteraction()
-        var pauses = 0
-        var resumes = 0
-        var playing = false
+        var pauses = 0, resumes = 0, playing = false
         func film() {
             interaction.quietAudio {
                 guard playing else { return nil }
@@ -91,8 +100,7 @@ final class StoryInteractionTests: XCTestCase {
             let data = StoryContentContextState.AdditionalPeerData(areVoiceMessagesAvailable: false, canViewStats: false, premiumRequired: false, preferHighQualityStories: false, slowModeTimeout: nil, slowModeValidUntilTimestamp: nil, canAvoidRestrictions: false, paidMessage: nil)
             return .init(peer: group, additionalPeerData: data, item: item, totalCount: 2, previousItemId: nil, nextItemId: 7, allItems: [item], forwardInfoStories: [:])
         }
-        let profile = slice(nil)
-        let search = slice(other)
+        let profile = slice(nil), search = slice(other)
         XCTAssertEqual(profile.mediaId, EngineStoryId(peerId: group.id, id: 7))
         XCTAssertEqual(search.mediaId, EngineStoryId(peerId: other.id, id: 7))
         XCTAssertEqual(search.mediaPeer, other)
@@ -112,8 +120,9 @@ final class StoryInteractionTests: XCTestCase {
     }
 
     func testAnUnsentReplyIsThereWhenTheViewerIsOpenedAgain() {
+        let drafts = AccountDrafts()
         func open() -> StoryInteraction {
-            let viewer = StoryInteraction()
+            let viewer = StoryInteraction(drafts: drafts)
             viewer.update { $0.entryId = author(102).id }
             return viewer
         }

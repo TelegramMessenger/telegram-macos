@@ -3,15 +3,16 @@ import InputDataUI
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
+import TelegramEngineBackend
 import XCTest
 #if canImport(AppKit)
 import LoomAppKit
 #endif
 import TelegramCore
 import TelegramTheme
-import Postbox
 import InputTextView
 import RichTextEditorCore
 @testable import RichTextEditorViews
@@ -63,7 +64,7 @@ final class ChatRichTextMarkerTests: XCTestCase {
         XCTAssertEqual(alignments.map(buttonRowAlignment(from:)), [.justify, .left, .center, .right])
         XCTAssertEqual(alignments.map { instantPageRowAlignment(from: buttonRowAlignment(from: $0)) }, alignments)
 
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5_000_000_000))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5_000_000_000))
         XCTAssertTrue(plainEntities(blocks("tg://user?id=5000000000")).contains { $0.type == .TextMention(peerId: peerId) })
         XCTAssertTrue(plainEntities(blocks("tg://timestamp?t=1800000000")).contains { if case let .FormattedDate(_, value) = $0.type { return value == 1_800_000_000 }; return false })
 
@@ -205,8 +206,8 @@ extension ChatHistoryMediaModeTests {
             .pullQuote(text: text, caption: text), .blockQuote(blocks: [.paragraph(text)], caption: text, collapsed: true),
             .list(items: [.text(text, nil, nil), .text(text, nil, true)], ordered: true),
             .table(title: .empty, rows: [.init(cells: [cell, cell]), .init(cells: [cell, cell])], bordered: true, striped: false, compact: false), .paragraph(.empty)
-        ], media: [:], isComplete: true, rtl: false, url: "", views: nil)), photos = richTextOutgoing(from: editableMediaPage()), message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1)
-        for (editing, draft) in [(message, (photos.blocks + sent.blocks, photos.media)), (message, nil), (nil, nil)] as [(Message?, (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?)] {
+        ], media: [:], isComplete: true, rtl: false, url: "", views: nil)), photos = richTextOutgoing(from: editableMediaPage()), message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1)
+        for (editing, draft) in [(message, (photos.blocks + sent.blocks, photos.media)), (message, nil), (nil, nil)] as [(EngineRawMessage?, (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?)] {
             let session = EditorSession(context: context, initialDocument: nil, initialDraft: draft, editing: editing.map(EngineMessage.init)), canvas = session.editor.canvas
             let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", environment: LoomUIEnvironment { ui }, account: context, state: ["isEditing": .bool(session.isEditing)], native: ["session": session]))
             _ = modal.screen.view
@@ -221,11 +222,23 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(calls, ["discard", "confirmDiscard", "discard", "discard", "confirmDiscard", "discard", "cancel", "cancel", "cancel"])
     }
 
+    @available(macOS 12, *)
+    func testTheArticleEditorAnswersWhenItsPageAsksToSend() throws {
+        UITestBootstrap.install()
+        let context = try sharedCardAccount(), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil)
+        var answer: (String, [Value])?
+        let call = LoomCall(trust: .app) { answer = ($0, $1) }, backend = LoomAppDataAccountBackend(engine: context.engine, hooks: .init(visibility: .never()))
+        XCTAssertTrue(session.perform(try XCTUnwrap(LoomActionRequest(.prepareDraft, ["sendReady"])), call, backend))
+        XCTAssertEqual(answer?.0, "sendReady")
+        XCTAssertEqual(answer?.1, [0, "empty"])
+        XCTAssertFalse(session.perform(try XCTUnwrap(LoomActionRequest(.stopMedia, [])), call, backend))
+    }
+
     private func editableMediaPage() -> InstantPage {
         let caption = InstantPageCaption(text: .empty, credit: .empty)
         let photos = (1...3).map { index in
             let id = Int64(9_640_000 + index)
-            return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 400, height: 200), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 400, height: 200), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
         let blocks = photos.map { InstantPageBlock.image(id: $0.imageId, caption: caption, url: nil, webpageId: nil, spoiler: false) }
         return InstantPage(blocks: [blocks[0], .collage(items: Array(blocks.dropFirst()), caption: caption)], media: Dictionary(uniqueKeysWithValues: photos.map { ($0.imageId, EngineMedia($0)) }), isComplete: true, rtl: false, url: "", views: nil)

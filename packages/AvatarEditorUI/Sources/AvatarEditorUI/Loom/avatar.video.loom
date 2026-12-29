@@ -104,6 +104,10 @@ on startPlayback() {
     else { emit("play", rangeStart) }
 }
 
+on playbackEnded() {
+    if !closed && !paused { emit("play", rangeStart) }
+}
+
 on play(position) {
     paused = false
     seeking = false
@@ -359,10 +363,12 @@ component Cover(c, marker, y) {
 }
 
 ZStack(alignment: .topLeading) {
-    Player(videoWidth(), videoHeight(), selection()).offset(x: round((editorWidth() - videoWidth()) / 2), y: playerTop())
-    Timeline(stripWidth(), timeline(rangeStart), timeline(currentRangeEnd()), timeline(bound(playhead, rangeStart, currentRangeEnd())))
-        .offset(x: round((editorWidth() - stripWidth()) / 2), y: stripTop())
-    Cover(selection(), round((editorWidth() - stripWidth()) / 2) + timeline(still ?? 0), stripTop())
+    ZStack(alignment: .topLeading) {
+        Player(videoWidth(), videoHeight(), selection()).offset(x: round((editorWidth() - videoWidth()) / 2), y: playerTop())
+        Timeline(stripWidth(), timeline(rangeStart), timeline(currentRangeEnd()), timeline(bound(playhead, rangeStart, currentRangeEnd())))
+            .offset(x: round((editorWidth() - stripWidth()) / 2), y: stripTop())
+        Cover(selection(), round((editorWidth() - stripWidth()) / 2) + timeline(still ?? 0), stripTop())
+    }.frame(width: editorWidth(), height: editorHeight()).layoutDirection(.leftToRight)
     Label(text: caption, tone: .onColor).lineLimit(1).frame(width: editorWidth()).textAlign(.center).offset(y: stripTop() + 59)
     HStack(spacing: 14) {
         ActionButton(title: l10n("VideoAvatar.Button.Cancel"), variant: .video).id("cancel").onTap { emit("cancel") }

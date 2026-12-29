@@ -120,11 +120,8 @@ final class OpenChat {
         settle()
     }
 
-    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryLoader.OpeningView? = nil) {
-        let location = topic.map { id in
-            ChatLocation.thread(ChatReplyThreadMessage(peerId: peer.id, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil,
-                                                       maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
-        } ?? .peer(peer.id)
+    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil) {
+        let location = topic.map { makeChatTestTopic(peer.id, $0) } ?? .peer(peer.id)
         let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: ["location": location, "mode": mode]) as! LoomScreenController
         self.page = page
         chat.commentsOpeningView = opening
@@ -976,7 +973,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.isWaiting(for: .buttonCallback))
         chat.close()
         XCTAssertEqual(chat.savedText(in: anna), "typed")
-        XCTAssertNotNil(ChatUnfinishedEdits.state(in: .init(account: chat.context.peerId, peer: anna.id, thread: nil), of: chat.context.account.postbox))
+        XCTAssertNotNil(ChatUnfinishedEdits.state(in: .init(account: chat.context.peerId, peer: anna.id, thread: nil), of: chat.context.engine))
         for (mode, ids) in [(ChatMode.pinned, (1 ... 20).map { Int32($0) * 15 }), (.scheduled, Array(1 ... 5))] {
             chat.close()
             chat.open(anna, mode: mode)
@@ -1165,6 +1162,24 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, kept.isEmpty ? 0 : 1)
             XCTAssertEqual(chat.text, "")
         }
+    }
+
+    func testTheLocationButtonOfABotSendsThePlaceToItsTopicAndThenClosesAOneTimeKeyboard() throws {
+        LoomScreenIndex.added["location.picker"] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: "location.picker"))
+        addTeardownBlock { (LoomScreenIndex.added["location.picker"], OpenedGiftPage.opened) = (nil, []) }
+        let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all), id = MessageId(peerId: forum.id, namespace: cloud, id: 1)
+        let button = ReplyMarkupButton(title: "Send location", titleWhenForwarded: nil, action: .requestMap, style: nil)
+        chat.seed([forum, boris], [message(1, in: forum, from: boris, thread: 7, attributes: [ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.once], placeholder: nil)])])
+        chat.setTopic(7, "Places", in: forum)
+        chat.open(forum, topic: 7)
+        var closed: MessageId? { chat.state.interfaceState.messageActionsState.closedButtonKeyboardMessageId }
+        chat.chat.chatInteraction.processBotKeyboard(with: try XCTUnwrap(chat.write { $0.getMessage(id) })).proccess(button, { _ in })
+        XCTAssertNil(closed, "The keyboard stays until a place is sent")
+        try XCTUnwrap(OpenedGiftPage.opened.last?.native("select", as: ((TelegramMediaMap) -> Void).self))(TelegramMediaMap(latitude: 25.2, longitude: 55.3, heading: nil, accuracyRadius: nil, venue: nil))
+        XCTAssertEqual(closed, id)
+        var sent: [Message] { chat.everyMessage(in: forum, Namespaces.Message.Local) }
+        XCTAssertTrue(chat.reach { sent.map(\.threadId) == [7] })
+        XCTAssertEqual(sent.compactMap { $0.media.first as? TelegramMediaMap }.map(\.latitude), [25.2])
     }
 
     func testScheduledMessagesKeepTheRepeatAndThePreviewThatWereChosen() throws {

@@ -1,3 +1,17 @@
+test "restoring an all day schedule does not rewrite its last minute" {
+    set(hours: ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil])
+    set(loaded: ["enabled": true, "timezone": "UTC", "intervals": [[0, 1439]]])
+    handle("change", args: ["loaded"])
+    handle("daySwitch", args: [0])
+    expect(changed)
+    handle("daySwitch", args: [0])
+    handle("done")
+    expectCall("business.setHours", count: 0)
+    expect(!changed)
+    handle("daySwitch", args: [1])
+    expect(changed)
+}
+
 test "schedule disabled and empty timezone save nil" {
     set(changed: true)
     set(hours: ["ready": true, "enabled": false, "timezone": "Asia/Tashkent", "days": [["open": true, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": ["timezone": "Asia/Tashkent", "intervals": [[0, 1440]]]])
@@ -293,4 +307,17 @@ test "hours switched on are saved in the zone of the device, and a saved zone st
     expectCall("business.setHours", args: [["intervals": [], "timezone": "Asia/Tashkent"]], count: 1)
     set(hours: editable(["timezone": "UTC", "intervals": []]))
     expect(zoneId() == "UTC")
+}
+
+test "new opening hours count as unsaved while waiting for time zones" {
+    set(hours: editable(nil), zones: [], ownZone: nil)
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("toggle", args: ["enabled"])
+    handle("dayChanged", args: [0, ["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]]])
+    expect(schedule() == nil && !changed)
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("done")
+    expectCall("business.setHours", count: 0)
+    handle("toggle", args: ["enabled"])
+    expectCall("ui.unsaved", args: [false], count: 2)
 }

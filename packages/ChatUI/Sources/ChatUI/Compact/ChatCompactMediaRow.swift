@@ -8,7 +8,6 @@ import InputView
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -49,7 +48,7 @@ class ChatHistoryMessageItem: HostedRowItem {
     override var accessibilityLabel: String? { spokenRow?.spoken.label }
     override var accessibilityValue: String? { spokenRow?.spoken.value }
 
-    func spokenMessage(_ message: Message, incoming: Bool? = nil, author: Peer?? = nil, announceAuthor: Bool = false, captioned: Message? = nil,
+    func spokenMessage(_ message: EngineRawMessage, incoming: Bool? = nil, author: EngineRawPeer?? = nil, announceAuthor: Bool = false, captioned: EngineRawMessage? = nil,
                        forwarded: Bool = true, untilOnline: Bool = false, delivery: (failed: Bool, sending: Bool, read: Bool),
                        consumable: (ChatMessageAccessibility.Kind) -> Bool = { _ in false }, fullDate: ChatMessageFullDate? = nil) -> ChatMessageAccessibility {
         let incoming = incoming ?? isIncoming, revealed = (self as? ChatHistoryMessageRow)?.hiddenSpoiler == nil
@@ -123,7 +122,7 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
         return (look.icon("stateIcon"), read ? look.icon("readIcon") : nil)
     }
 
-    static func makeListChrome(_ message: Message, entry: ChatHistoryEntry, first: ChatHistoryEntry? = nil, group: [Message] = [],
+    static func makeListChrome(_ message: EngineRawMessage, entry: ChatHistoryEntry, first: ChatHistoryEntry? = nil, group: [EngineRawMessage] = [],
                                itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                                incoming: Bool, read: Bool, delivery: (sending: Bool, failed: Bool), showsForward: Bool = true) -> ChatCompactChrome.List? {
         guard var list = ChatCompactChrome.List(message, itemType: itemType, interaction: interaction, presentation: presentation,
@@ -136,7 +135,7 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
         ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
     }
 
-    static func makeStampText(_ message: Message, group: [Message] = [], text: String? = nil, interaction: ChatInteraction,
+    static func makeStampText(_ message: EngineRawMessage, group: [EngineRawMessage] = [], text: String? = nil, interaction: ChatInteraction,
                               look: ChatHistoryStatus.Look, width: CGFloat = .greatestFiniteMagnitude,
                               alwaysStaticItems: Bool = true) -> ChatHostSelectableText? {
         let time = Date(timeIntervalSince1970: TimeInterval(message.timestamp) - interaction.interactionContext.timeDifference)
@@ -145,7 +144,7 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
         return ChatHostSelectableText(spans, width: width, alignment: .leading, mode: .singleLine, alwaysStaticItems: alwaysStaticItems)
     }
 
-    static func cancelMediaFetch(_ media: Media, messageId: MessageId, context: any AccountContextProtocol) {
+    static func cancelMediaFetch(_ media: EngineRawMedia, messageId: EngineMessage.Id, context: any AccountContextProtocol) {
         if let file = media as? TelegramMediaFile {
             messageMediaFileCancelInteractiveFetch(context: context, messageId: messageId, file: file)
         } else if let image = media as? TelegramMediaImage {
@@ -178,13 +177,26 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
         }
     }
 
-    func connectCaption(_ caption: ChatCompactCaption.State?, message: Message) {
+    func connectCaption(_ caption: ChatCompactCaption.State?, message: EngineRawMessage) {
         caption?.interactions.connect(self, menu: { [weak caption] row, type in
             caption.map { ChatUI.chatMenuItems(for: message, entry: row.entry, textLayout: ($0.menuText, type), chatInteraction: row.chatInteraction) } ?? .single([])
         }, open: { $0.chatInteraction.processMessageLink($1, messageId: message.id) })
     }
 
-    func openMessageGallery(_ message: Message, parameters: ChatMediaLayoutParameters?) {
+    func performChrome(_ region: ChatLoomTextBubble.Region, message: EngineRawMessage?, isSharable: Bool, chrome: ChatCompactChrome.Layout) -> Bool {
+        switch region {
+        case .share:
+            guard isSharable, let message else { return false }
+            ChatHistoryRowActions.share(message, interaction: chatInteraction)
+            return true
+        case .comments:
+            return ChatCompactChrome.openComments(chrome.comments, interaction: chatInteraction)
+        default:
+            return false
+        }
+    }
+
+    func openMessageGallery(_ message: EngineRawMessage, parameters: ChatMediaLayoutParameters?) {
         chatInteraction.openGallery(message, type: message.containsSecretMedia ? .secret : .history, from: chatHistory, interactions: parameters)
     }
 
@@ -202,7 +214,7 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
 }
 
 class ChatCompactMediaHostedItem: ChatCompactBubbleItem, ChatReactionsRow {
-    let parent: Message
+    let parent: EngineRawMessage
     let date: ChatHostSelectableText
     let listChrome: ChatCompactChrome.List?
     var listHeader: ChatCompactChrome.List.Header?
@@ -219,7 +231,7 @@ class ChatCompactMediaHostedItem: ChatCompactBubbleItem, ChatReactionsRow {
     var leading: Bool { geometry.leading ?? isIncoming }
 
     init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-         parent: Message, incoming: Bool, itemType: ChatItemType, look: ChatHistoryStatus.Look, delivery: (sending: Bool, failed: Bool),
+         parent: EngineRawMessage, incoming: Bool, itemType: ChatItemType, look: ChatHistoryStatus.Look, delivery: (sending: Bool, failed: Bool),
          reply: ChatCompactReply?, date: ChatHostSelectableText, listChrome: ChatCompactChrome.List?, mediaChrome: ChatCompactChrome.Layout?,
          stateIcon: LoomPixelImage?, readIcon: LoomPixelImage?, reactionsLayout: ChatReactionsLayout?,
          comments: ChatCompactChrome.Comments?, geometry: ChatCompactMediaGeometry, layoutWidth: CGFloat) {
@@ -280,7 +292,7 @@ extension ChatCompactMediaHostedRow where Self: ChatCompactBubbleItem {
 }
 
 extension ChatDrawnMediaGroup where Self: ChatCompactBubbleItem {
-    var lastMessage: Message? { messages.last }
+    var lastMessage: EngineRawMessage? { messages.last }
 
     func toggleSelect() {
         select(at: nil, selected: nil)

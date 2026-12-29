@@ -28,7 +28,7 @@ final class GiveawayPageTests: OfflinePageTestCase {
 
     func testAClosedGiveawayStopsItsLaunchAndIsReleased() throws {
         let server = Server(), channel = testChannel(7, accessHash: .genericPublic(1))
-        try open(server) { $0.updatePeersInternal([channel]) { $1 } }
+        try open(server, peers: [channel])
         let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .never()))
         let prepaid = PrepaidGiveaway(id: 5, prize: .stars(stars: 500, boosts: 3), quantity: 10, date: 1)
         var page = GiveawayPage(LoomScreenArguments(account: context, native: ["peerId": channel.id, "prepaid": prepaid]))

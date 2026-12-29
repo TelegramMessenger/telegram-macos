@@ -98,7 +98,6 @@ telegram-selection-copy = { path = "../selection-copy" }
 telegram-video-trim = { path = "../video-trim" }
 telegram-duck-wire = { path = "../duck-wire" }
 telegram-png-pixels = { path = "../png-pixels" }
-telegram-ico-pixels = { path = "../ico-pixels" }
 telegram-png-writer = { path = "../png-writer" }
 telegram-subject-cutout = { path = "../subject-cutout" }
 telegram-news-avatars = { path = "../news-avatars" }

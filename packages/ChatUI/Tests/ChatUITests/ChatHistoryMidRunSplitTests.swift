@@ -6,7 +6,6 @@ import HostedRows
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramScreenBackend
 import TelegramTheme
@@ -17,8 +16,8 @@ import FoundationUtils; import Colors
 extension ChatHistoryMediaModeTests {
     func testMidRunSplitKeepsThePhotoWithTheNewestPartAndMovesItWithItsRows() throws {
         UITestBootstrap.install()
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7001))
-        let alice = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(501)), firstName: "Alice")
+        let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7001))
+        let alice = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(501)), firstName: "Alice")
         let group = makeChatTestChannel(id: groupId, title: "Group", info: .group(.init(flags: [])))
         let context = try sharedCardAccount()
         let frame = CGRect(x: 0, y: 0, width: 460, height: 500)
@@ -34,7 +33,7 @@ extension ChatHistoryMediaModeTests {
 
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
         func makeRow(_ id: Int32, itemType: ChatItemType) throws -> ChatCompactTextItem {
-            let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_700_000_000 + id * 5, flags: [.Incoming], author: alice, text: "Message \(id)", peers: SimpleDictionary([group.id: group, alice.id: alice]))
+            let msg = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: group.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_700_000_000 + id * 5, flags: [.Incoming], author: alice, text: "Message \(id)", peers: EngineSimpleDictionary([group.id: group, alice.id: alice]))
             let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: .MessageEntry(msg, msg.index, true, .bubble, itemType, nil, .init(nil, .init(chatTheme: theme))), interaction: interaction, presentation: theme, channelCommentButton: false))
             _ = item.makeSize(frame.width)
             return item

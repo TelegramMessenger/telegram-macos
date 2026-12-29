@@ -185,8 +185,7 @@ final class SelectManager {
         } else if let chatInteraction, let selectionState = chatInteraction.presentation.selectionState {
             let cachedData = chatInteraction.presentation.cachedData
             let window = chatInteraction.interactionContext.window
-            let ids = selectionState.selectedIds.sorted(by: <)
-            let requests = ids.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:))
+            let requests = selectionState.selectedIds.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:))
             _ = (chatInteraction.interactionContext.engine.data.get(EngineDataList(requests)) |> deliverOnMainQueue).start(next: { found in
                 let messages = found.compactMap { $0 }
                 let allowed = Self.messagesAllowedForCopy(messages, cachedData: cachedData) { blocked in
@@ -204,7 +203,7 @@ final class SelectManager {
         if let blocked = messages.first(where: { $0._asMessage().isCopyProtected(cachedData: cachedData) }) {
             onBlocked(blocked)
         }
-        return messages.filter { !$0._asMessage().isCopyProtected(cachedData: cachedData) }
+        return messages.filter { !$0._asMessage().isCopyProtected(cachedData: cachedData) }.sorted { $0.index < $1.index }
     }
 
     func extendCharacterSelection(forward: Bool) -> Bool {
@@ -397,7 +396,7 @@ final class ChatSelectText {
             self?.pressedOnHistory = false
 
             Queue.mainQueue().justDispatch { [weak chatInteraction] in
-                guard pressedOnHistory, self?.table.selectionCoordinates != nil, let chatInteraction, chatInteraction.presentation.reportMode == nil,
+                guard pressedOnHistory, self?.table.selectionCoordinates != nil, let chatInteraction,
                       chatInteraction.presentation.selectionState?.selectedIds.isEmpty == true else { return }
                 chatInteraction.update { $0.withoutSelectionState() }
             }

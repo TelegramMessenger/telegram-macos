@@ -1,11 +1,10 @@
-import Postbox
 import TelegramCore
 import ThemeSettings
 
 public enum WallpaperSource {
     case link(TelegramWallpaper)
-    case chat(Peer, TelegramWallpaper?)
-    case message(MessageId, TelegramWallpaper?)
+    case chat(EnginePeer)
+    case message(EngineMessage.Id)
     case gallery(TelegramWallpaper)
     case none
     case custom(TelegramWallpaper?)
@@ -24,21 +23,7 @@ public enum WallpaperSource {
         default: return nil
         }
         guard case let .file(slug, _, settings, _, _) = wallpaper, !slug.isEmpty else { return nil }
-        if case var .file(file) = original, file.slug == slug {
-            file.settings = settings
-            return .file(file)
-        }
+        if case let .file(file) = original, file.slug == slug { return original.withUpdatedSettings(settings) }
         return wallpaper.cloudWallpaper
-    }
-
-    public func withWallpaper(_ wallpaper: TelegramWallpaper) -> WallpaperSource {
-        switch self {
-        case .none: return .gallery(wallpaper)
-        case let .message(messageId, _): return .message(messageId, wallpaper)
-        case let .chat(peerId, _): return .chat(peerId, wallpaper)
-        case .gallery: return .gallery(wallpaper)
-        case .link: return .link(wallpaper)
-        case .custom: return .custom(wallpaper)
-        }
     }
 }

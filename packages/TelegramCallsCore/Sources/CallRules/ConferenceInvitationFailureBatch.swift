@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 public struct ConferenceInvitationFailureBatch {
@@ -20,12 +19,12 @@ public struct ConferenceInvitationFailureBatch {
     }
 }
 
-public func conferenceInvitationPeerIds(_ peerIds: [PeerId]) -> [PeerId] {
-    var seen = Set<PeerId>()
+public func conferenceInvitationPeerIds(_ peerIds: [EnginePeer.Id]) -> [EnginePeer.Id] {
+    var seen = Set<EnginePeer.Id>()
     return peerIds.filter { seen.insert($0).inserted }
 }
 
-public func conferenceInvitationCapacity(limit: Int, participantCount: Int, participantPeerIds: [PeerId], invitedPeerIds: [PeerId]) -> Int {
+public func conferenceInvitationCapacity(limit: Int, participantCount: Int, participantPeerIds: [EnginePeer.Id], invitedPeerIds: [EnginePeer.Id]) -> Int {
     let pending = Set(invitedPeerIds).subtracting(Set(participantPeerIds)).count
     return max(0, limit - max(1, participantCount) - pending)
 }

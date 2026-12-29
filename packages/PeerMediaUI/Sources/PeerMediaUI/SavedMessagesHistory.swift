@@ -1,12 +1,10 @@
 import FeatureNavigation
-import AppAnalytics
 import ChatHistoryModel
 import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
 import PeerMediaPaging
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -15,7 +13,7 @@ import TelegramTheme
 import TelegramUtils
 
 final class SavedMessagesHistory {
-    static func voteRestriction(poll: TelegramMediaPoll, chatPeer: Peer?) -> Value {
+    static func voteRestriction(poll: TelegramMediaPoll, chatPeer: EngineRawPeer?) -> Value {
         return .record([
             "countries": .list(poll.countries.map { .string($0) }),
             "restrictToSubscribers": .bool(poll.restrictToSubscribers),
@@ -23,94 +21,53 @@ final class SavedMessagesHistory {
         ])
     }
 
-    let driver: PeerMediaChatRowsDriver
     private let searchRequest = MetaDisposable()
     private let searchMore = ValuePipe<Void>()
     private var peerWallpaper: TelegramWallpaper?
     private var appliedWallpaper: TableBackgroundMode?
-    private var query = ""
-    private var searchResult: SearchMessagesResultState?
+    private(set) var query = ""
+    private(set) var searchResult: SearchMessagesResultState?
     private var searchedPolls: [EngineMessage.Id: TelegramMediaPoll] = [:]
 
-    init<Context: AccountContextProtocol>(
-        context: Context,
-        peerId: EnginePeer.Id,
-        isEmbeddedInProfile: Bool,
-        profileTheme: Signal<ProfileColors?, NoError>,
-        analyticsContext: AnalyticsContext?
-    ) {
-        self.driver = PeerMediaChatRowsDriver(
-            context: context,
-            peerId: peerId,
-            isEmbeddedInProfile: isEmbeddedInProfile,
-            profileTheme: profileTheme,
-            analyticsContext: analyticsContext,
-            config: .init(
-                chatLocation: ChatLocation.makeSaved(context.peerId, peerId: peerId),
-                mode: .thread(mode: .saved(origin: .init(peerId: peerId, namespace: 0, id: 0))),
-                isSavedMessages: true,
-                tag: nil,
-                voteEvent: "savedVote",
-                closeEvent: "savedClosePoll",
-                revealEvent: "savedRevealMedia",
-                voteFailedEvent: "savedVoteFailed"
-            )
-        )
-        driver.pageSearch = { [weak self] in
-            guard let self, !self.query.isEmpty else { return false }
-            self.searchMore.putNext(())
-            return true
+    func subscribe(_ driver: PeerMediaChatRowsDriver, disposables: DisposableSet) {
+        let context = driver.context, peerId = driver.peerId
+        disposables.add(context.engine.stickers.refreshSavedMessageTags(subPeerId: peerId).startStrict())
+        let wallpaper = context.engine.data.subscribe(EngineItem.Peer.Wallpaper(id: peerId)) |> distinctUntilChanged
+        let presentation = combineLatest(appearanceSignal, wallpaper, accountChatThemes(for: context), driver.profileTheme) |> deliverOnMainQueue
+        disposables.add(presentation.start(next: { [weak self, weak driver] appearance, wallpaper, chatThemes, profile in
+            guard let self, let driver else { return }
+            var theme = appearance.presentation.withUpdatedEmoticonThemes(chatThemes)
+            if let wallpaper { theme = theme.withUpdatedWallpaper(.init(wallpaper: .init(wallpaper), associated: nil)) }
+            self.peerWallpaper = wallpaper
+            driver.appearance = sharedMediaAppearance(.init(language: appearance.language, presentation: theme), isEmbeddedInProfile: driver.isEmbeddedInProfile, profileTheme: profile)
+            self.updateWallpaper(driver)
+            driver.publish()
+        }))
+    }
+
+    var matches: [EngineRawMessageHistoryEntry]? {
+        guard !query.isEmpty else { return nil }
+        return (searchResult?.messages ?? []).map { message in
+            let updated = searchedPolls[message.id].map { message.withUpdatedMedia([$0]) } ?? message
+            return EngineRawMessageHistoryEntry(message: updated, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
         }
-        driver.onVoted = { [weak self] id, poll in
-            guard self?.searchResult?.messages.contains(where: { $0.id == id }) == true else { return }
-            self?.searchedPolls[id] = poll
-        }
-        driver.subscribeExtra = { [weak self] disposables in
-            guard let self else { return }
-            disposables.add(context.engine.stickers.refreshSavedMessageTags(subPeerId: peerId).startStrict())
-            let wallpaper = context.engine.data.subscribe(EngineItem.Peer.Wallpaper(id: peerId)) |> distinctUntilChanged
-            let presentation = combineLatest(appearanceSignal, wallpaper, accountChatThemes(for: context), profileTheme) |> deliverOnMainQueue
-            disposables.add(presentation.start(next: { [weak self] appearance, wallpaper, chatThemes, profile in
-                guard let self else { return }
-                var theme = appearance.presentation.withUpdatedEmoticonThemes(chatThemes)
-                if let wallpaper { theme = theme.withUpdatedWallpaper(.init(wallpaper: .init(wallpaper), associated: nil)) }
-                self.peerWallpaper = wallpaper
-                self.driver.appearance = sharedMediaAppearance(.init(language: appearance.language, presentation: theme), isEmbeddedInProfile: isEmbeddedInProfile, profileTheme: profile)
-                self.updateWallpaper()
-                self.driver.publish()
-            }))
-        }
-        driver.buildPayload = { [weak self] presentation in
-            guard let self else { return ([], { _ in .null }) }
-            let found = (self.searchResult?.messages ?? []).map { message in
-                let updated = self.searchedPolls[message.id].map { message.withUpdatedMedia([$0]) } ?? message
-                return MessageHistoryEntry(message: updated, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
-            }
-            let messages = self.query.isEmpty ? self.driver.page?.history.entries ?? [] : found
-            let chatEntries: [ChatHistoryEntry] = messageEntries(
-                messages,
-                renderType: presentation.bubbled ? .bubble : .list,
-                pollAnswersLoading: self.driver.answers,
-                groupingPhotos: true,
-                searchState: self.searchResult,
-                chatTheme: presentation,
-                mediaRevealed: self.driver.revealed,
-                automaticDownload: self.driver.page?.initialData.autodownloadSettings ?? .defaultSettings,
-                accountPeerId: context.peerId,
-                contentConfig: context.contentConfig
-            ).reversed()
-            return (chatEntries, { [query = self.query, hasHistory = self.driver.page != nil, searched = self.searchResult != nil] ids in
-                .record(["ready": true, "query": .string(query), "hasHistory": .bool(hasHistory), "hasSearchResult": .bool(searched),
-                         "isEmbeddedInProfile": .bool(isEmbeddedInProfile), "bubbled": .bool(presentation.bubbled), "rows": .list(ids)])
-            })
-        }
+    }
+
+    func voted(_ id: EngineMessage.Id, _ poll: TelegramMediaPoll) {
+        if searchResult?.messages.contains(where: { $0.id == id }) == true { searchedPolls[id] = poll }
+    }
+
+    func loadMore() -> Bool {
+        guard !query.isEmpty else { return false }
+        searchMore.putNext(())
+        return true
     }
 
     deinit {
         searchRequest.dispose()
     }
 
-    private func updateWallpaper() {
+    private func updateWallpaper(_ driver: PeerMediaChatRowsDriver) {
         guard !driver.isEmbeddedInProfile, let view = driver.historyView else { return }
         guard peerWallpaper != nil else {
             if appliedWallpaper != nil, let screen = LoomScreenController.owner(of: view) {
@@ -132,7 +89,7 @@ final class SavedMessagesHistory {
         view.theme = theme
     }
 
-    func search(_ query: String) {
+    func search(_ query: String, in driver: PeerMediaChatRowsDriver) {
         guard query != self.query else { return }
         searchRequest.set(nil)
         self.query = query
@@ -146,10 +103,10 @@ final class SavedMessagesHistory {
         let results = peerMediaSearchMessages(loadMore: searchMore.signal()) {
             messages.searchMessages(location: location, query: query, state: $0) |> delay(0.2, queue: .concurrentBackgroundQueue())
         }
-        searchRequest.set((results |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self, let result, self.query == query else { return }
+        searchRequest.set((results |> deliverOnMainQueue).start(next: { [weak self, weak driver] result in
+            guard let self, let driver, let result, self.query == query else { return }
             self.searchResult = .init(query, result)
-            self.driver.publish()
+            driver.publish()
         }))
     }
 }

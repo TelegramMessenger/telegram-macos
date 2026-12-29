@@ -20,7 +20,9 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
     }
 
     public override func runLoop() {
+        #if os(Linux)
         LinuxEndSignals.follow { [weak self] in self?.terminate() }
+        #endif
         badgeDidChange()
         host.run(self)
     }
@@ -47,10 +49,9 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
 
     public override func relaunchAfterExit() throws {
         guard restart?.isWaiting() != true else { return }
-        let files = FileManager.default
-        guard !files.fileExists(atPath: flatpakInfo) else { throw CocoaError(.featureUnsupported) }
+        guard !FileManager.default.fileExists(atPath: flatpakInfo) else { throw CocoaError(.featureUnsupported) }
         var ends: [Int32] = [-1, -1]
-        guard let program, files.isExecutableFile(atPath: program),
+        guard let program, LinuxPrograms.isExecutableFile(program),
               socketpair(AF_UNIX, streamSocket, 0, &ends) == 0 else { throw CocoaError(.executableNotLoadable) }
         let process = Process(), exit = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
         process.executableURL = URL(fileURLWithPath: "/bin/sh")

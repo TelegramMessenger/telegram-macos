@@ -1,14 +1,22 @@
 import AppAnalytics
 import ChatCore
+import ChatModeTypes
 import EntertainmentUI
 import FeatureNavigation
 import Foundation
 import InputDataUI
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 
 public func installEntertainment() {
+    ReactionHooks.collections = { $0.loomReadReactionCollections($1, count: $2) }
+    EntertainmentHooks.packItems = { $0.loomReadStickerPackItems($1) }
+    EntertainmentHooks.emojiPackContents = { $0.loomReadEmojiPackContents($1, minimum: $2) }
+    EntertainmentHooks.installedEmoji = { $0.loomReadInstalledEmoji(matching: $1) }
+    EntertainmentHooks.emojiPacks = { $0.loomReadEmojiPacks(listIds: $1) }
+    EntertainmentHooks.stickerPage = { $0.loomReadStickerPage(collectionIndex: $1, collectionId: $2, around: $3, ids: $4, count: $5) }
     AppActions.register(.entertainmentMakeStickerImage) { context, input in
         presentStickerImageEditor(context: context, window: input.0 as? HandlerWindow ?? context.window, analyticsContext: input.1, journey: input.2, doneMenu: input.3, completion: input.4)
     }

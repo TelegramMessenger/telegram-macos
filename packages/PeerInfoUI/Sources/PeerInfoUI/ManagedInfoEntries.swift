@@ -1,12 +1,11 @@
 import HostedRows
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, view: PeerView, peer: Peer?, arguments: PeerInfoManagedArguments<Context>, media: PeerMediaTabsData, availableReactions: AvailableReactions?,
+func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, view: EngineRawPeerView, peer: EngineRawPeer?, arguments: PeerInfoManagedArguments<Context>, media: PeerMediaTabsData, availableReactions: AvailableReactions?,
                                                          stories: PeerExpiringStoryListContext.State? = nil, ton: String? = nil, stars: String?, mutedByDefault: Bool) -> [PeerInfoEntry] {
     let state = arguments.state as! PeerInfoManagedState
     let channel = peer as? TelegramChannel

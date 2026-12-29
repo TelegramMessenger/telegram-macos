@@ -67,7 +67,7 @@ final class GalleryLoomScreensTests: XCTestCase {
     func testUnchangedThumbnailStripStillPublishesEachRevision() throws {
         let thumbs = GalleryThumbnails()
         let document = try LoomScreenSource.bundled(id: "gallery.controls", bundle: .module).bundledDocument()
-        let runtime = LoomRuntime(document: document, trust: .app)
+        let runtime = LoomRustSession(document: document, trust: .app)
         thumbs.onUpdate = { value in XCTAssertTrue(runtime.handle("stripChanged", [value])) }
         for revision in 1...3 {
             let animated = revision == 2

@@ -362,6 +362,7 @@ final class DesktopPasteboardTests: XCTestCase {
         pasteboard.copy("text")
         settle()
         let before = pasteboard.changeCount
+        let publish = pasteboard.prepareWrite(fileURLs: [], images: [try image()])
         png = nil
         XCTAssertFalse(pasteboard.copyImage(try image()))
         XCTAssertFalse(pasteboard.write(fileURLs: [], images: [try image()]))
@@ -371,6 +372,9 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "text")
         XCTAssertEqual(clipboard.text("text/plain"), "text")
         XCTAssertEqual([clipboard.offers.count, clipboard.releases], [1, 0])
+        XCTAssertTrue(publish())
+        settle()
+        XCTAssertEqual(clipboard.text("image/png"), "png")
     }
 
     func testImageFormatsFromOtherApps() {

@@ -23,36 +23,34 @@ class AvatarVideo(unittest.TestCase):
         self.assertNotIn("video-ring", still)
 
     def test_static_header_avatar_opens_profile(self):
-        launcher.launch(SimpleNamespace(app=None, action="open", count=2, only=["text"], without=[], hard=False, night=False, channel=False), 0)
-        self.addCleanup(launcher.stop)
-        launcher.dev("open", "chat:7771007")
-        for _ in range(15):
-            pages = launcher.dev("tree", "--tokens", 60000)["loom"]
-            if any(e.get("id") == "title|title" and e.get("text") == "Station 8" for p in pages for e in p["elements"]):
-                break
-            time.sleep(0.2)
-        else:
-            self.fail("Station 8 chat did not open")
-        launcher.dev("click", "--id", "title|avatar")
-        for _ in range(15):
-            screens = [p.get("screen") for p in launcher.dev("screens")["loom"]]
-            if "peer.info.page" in screens or "gallery.controls" in screens:
-                break
-            time.sleep(0.2)
-        self.assertIn("peer.info.page", screens)
-
-    def test_cached_portrait_reaches_chat_and_profile_offline(self):
-        launcher.launch(SimpleNamespace(app=None, action="open", count=2, only=["text"], without=[], hard=False, night=False, channel=False), 0)
-        self.addCleanup(launcher.stop)
-        for route, name in [("chat:7771000", "avatar.video"), ("profile:7771000", "peerHeader:avatar:video")]:
-            launcher.dev("open", route)
+        with launcher.session(SimpleNamespace(app=None, action="open", count=2, only=["text"], without=[], hard=False, night=False, channel=False), 0):
+            launcher.dev("open", "chat:7771007")
             for _ in range(15):
                 pages = launcher.dev("tree", "--tokens", 60000)["loom"]
-                if any(e.get("id") == name and not e.get("offscreen") for p in pages for e in p["elements"]):
+                if any(e.get("id") == "title|title" and e.get("text") == "Station 8" for p in pages for e in p["elements"]):
                     break
                 time.sleep(0.2)
             else:
-                self.fail(f"No cached video on {route}")
+                self.fail("Station 8 chat did not open")
+            launcher.dev("click", "--id", "title|avatar")
+            for _ in range(15):
+                screens = [p.get("screen") for p in launcher.dev("screens")["loom"]]
+                if "peer.info.page" in screens or "gallery.controls" in screens:
+                    break
+                time.sleep(0.2)
+            self.assertIn("peer.info.page", screens)
+
+    def test_cached_portrait_reaches_chat_and_profile_offline(self):
+        with launcher.session(SimpleNamespace(app=None, action="open", count=2, only=["text"], without=[], hard=False, night=False, channel=False), 0):
+            for route, name in [("chat:7771000", "avatar.video"), ("profile:7771000", "peerHeader:avatar:video")]:
+                launcher.dev("open", route)
+                for _ in range(15):
+                    pages = launcher.dev("tree", "--tokens", 60000)["loom"]
+                    if any(e.get("id") == name and not e.get("offscreen") for p in pages for e in p["elements"]):
+                        break
+                    time.sleep(0.2)
+                else:
+                    self.fail(f"No cached video on {route}")
 
 
 if __name__ == "__main__":

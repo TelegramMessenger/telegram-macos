@@ -36,12 +36,12 @@ func action(s, ended) {
 
 func subscriptionButton(s, ended) {
     let renewable = !ended || (s.inviteHash ?? "") != ""
-    return ["title": action(s, ended), "enabled": renewable, "hidden": !renewable, "collapsed": !renewable]
+    return ["title": action(s, ended), "loading": false, "enabled": renewable, "hidden": !renewable, "collapsed": !renewable]
 }
 
 on change(name) {
-    if name == "subscription" && subscription != nil {
-        button = subscriptionButton(subscription, hasEnded(subscription))
+    if name == "subscription" && !finished {
+        button = subscription == nil ? ["enabled": false] : subscriptionButton(subscription, hasEnded(subscription))
     }
 }
 
@@ -72,18 +72,19 @@ on primary() {
             ui.done()
         } else {
             finished = true
+            let peerId = subscription.peer.id
             if subscription.refulfil {
                 button = [...button, "enabled": false, "loading": true]
                 try { await stars.fulfilSubscription(subscription.id) } catch err {
                     finished = false
-                    button = [...button, "enabled": true, "loading": false]
+                    emit("change", "subscription")
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }
                     return
                 }
             } else if subscription.status == "cancelled" {
                 stars.setSubscriptionCancelled(subscription.id, false)
             }
-            navigate.chat(subscription.peer.id)
+            navigate.chat(peerId)
             ui.closeModals(true)
         }
     }

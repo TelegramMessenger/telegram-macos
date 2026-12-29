@@ -12,6 +12,7 @@ import navigate
 import peers
 import text
 import ui
+import counts from "telegram:counts"
 import "./affiliate.shared.loom"
 
 state bot = ""
@@ -41,7 +42,7 @@ func subtitleTemplate() = months == affiliateLifetime() ? l10n("AffiliateProgram
     l10n("AffiliateProgram.LinkSubtitleYears_any", floor(months / 12)))))
 func openedText(n) = n == 0 ? l10n("AffiliateProgram.UserCountFooter_ZeroValueHolder", bot) :
     (n == 1 ? linkText(l10n("AffiliateProgram.UserCountFooter_1"), "") :
-    l10n("AffiliateProgram.UserCountFooter_other", n, bot))
+    counts.grouped(l10n("AffiliateProgram.UserCountFooter_other", n, bot), n))
 
 on openRecipientMenu() {
     if !connecting && canPickRecipient() {

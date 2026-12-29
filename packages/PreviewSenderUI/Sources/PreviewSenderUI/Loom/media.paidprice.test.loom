@@ -11,3 +11,14 @@ test "explicit close cancels only once" {
     handle("close")
     expectCall("ui.done", args: [], count: 1)
 }
+
+test "a price with a fraction is refused and not taken for ten times as much" {
+    handle("input", args: ["amount", "125,5"])
+    expect(state("amount") == "125,5")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", args: ["Enter a whole number from 1 to 2,500."], count: 1)
+    handle("input", args: ["amount", "1 250"])
+    handle("primary")
+    expectCall("ui.done", args: [1250], count: 1)
+}

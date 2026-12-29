@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -7,23 +6,17 @@ public enum RenderedTotalUnreadCountType {
     case filtered
 }
 
-public func renderedTotalUnreadCount(accountManager: AccountManager<TelegramAccountManagerTypes>, postbox: Postbox) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {
-    let unreadCountsKey = PostboxViewKey.unreadCounts(items: [.total(nil)])
-    return combineLatest(accountManager.sharedData(keys: [ApplicationSharedPreferencesKeys.inAppNotificationSettings]), postbox.combinedView(keys: [unreadCountsKey]))
-        |> map { sharedData, view -> (Int32, RenderedTotalUnreadCountType) in
-            let totalUnreadState: ChatListTotalUnreadState
-            if let value = view.views[unreadCountsKey] as? UnreadMessageCountsView, let (_, total) = value.total() {
+public func renderedTotalUnreadCount(accountManager: AccountManager<TelegramAccountManagerTypes>, engine: TelegramEngine) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {
+    let unreadCountsKey = EngineRawPostboxViewKey.unreadCounts(items: [.total(nil)])
+    return combineLatest(appNotificationSettings(accountManager: accountManager), engine.account.postbox.combinedView(keys: [unreadCountsKey]))
+        |> map { inAppSettings, view -> (Int32, RenderedTotalUnreadCountType) in
+            let totalUnreadState: EngineChatListTotalUnreadState
+            if let value = view.views[unreadCountsKey] as? EngineRawUnreadMessageCountsView, let (_, total) = value.total() {
                 totalUnreadState = total
             } else {
-                totalUnreadState = ChatListTotalUnreadState(absoluteCounters: [:], filteredCounters: [:])
+                totalUnreadState = EngineChatListTotalUnreadState(absoluteCounters: [:], filteredCounters: [:])
             }
             
-            let inAppSettings: InAppNotificationSettings
-            if let value = sharedData.entries[ApplicationSharedPreferencesKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) {
-                inAppSettings = value
-            } else {
-                inAppSettings = .defaultSettings
-            }
             let type: RenderedTotalUnreadCountType
             switch inAppSettings.totalUnreadCountDisplayStyle {
             case .raw:

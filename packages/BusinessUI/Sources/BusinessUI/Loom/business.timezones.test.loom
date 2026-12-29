@@ -50,6 +50,11 @@ test "return confirms selected zone even when filtered empty" {
     expectCall("ui.done", args: [["id": "Europe/London", "offset": 0, "title": "London", "utc": "UTC+0"]], count: 1)
 }
 
+test "a padded clock search finds a half hour offset" {
+    set(data: ["ready": true, "timezones": [["id": "Asia/Kolkata", "title": "Kolkata", "utcOffset": 19800], ["id": "Europe/London", "title": "London", "utcOffset": 0]], "selected": nil], query: "UTC+05:30")
+    expect(count(found()) == 1 && first(found()).id == "Asia/Kolkata")
+}
+
 test "return takes the zone that the search found, not the old one" {
     set(data: ["ready": true, "timezones": [
         ["id": "Europe/London", "title": "London", "utcOffset": 0],
@@ -87,4 +92,21 @@ test "the arrows mark a zone and return takes it" {
     key("down")
     key("return")
     expectCall("ui.done", args: [["id": "Asia/Kathmandu", "offset": 20700, "title": "Kathmandu", "utc": "UTC+5.75"]], count: 1)
+}
+
+test "return starts at the first result after clearing and retyping the search" {
+    scenario("keyboardSearch")
+    type("search", "al")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "Asia/Almaty")
+    set(query: "")
+    expect(query == "" && mark == nil)
+    type("search", "al")
+    expect(query == "al" && mark == nil)
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [result(found()[0])], count: 1)
+    type("search", "Atlantis")
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [["id": "Europe/London", "title": "London", "offset": 0, "utc": "UTC+0"]], count: 1)
 }

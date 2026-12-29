@@ -97,7 +97,7 @@ func perkIcon(id) = perkAssets[id] == nil ? "" : "theme:" + perkAssets[id]
 func simplePerkInfo(id) = l10n(simplePerkInfos[id])
 
 func perkInfo(id, limits) =
-    id == "double_limits" ? l10n("Premium.Boarding.Double.Info", str(limits.channels), str(limits.folders), str(limits.pins), str(limits.publicLinks)) :
+    id == "double_limits" ? l10n("Premium.Boarding.Double.Info", format.number(limits.channels), format.number(limits.folders), format.number(limits.pins), format.number(limits.publicLinks)) :
     id == "more_upload" ? l10n("Premium.Boarding.FileSize.Info", sizes.whole(limits.uploadBytes)) : simplePerkInfo(id)
 
 func fullAmount(p) = p.fullAmount ?? format.currency(p.amount, p.currency)

@@ -58,7 +58,7 @@ public extension AppHooks {
                         LoomScreens.present("wallet.collectible", context: context, state: data.screenState)
                     } else {
                         let link = ShareLinkObject(context, link: "https://t.me/\(value)")
-                        LoomScreens.present("share.modal", context: link.context, state: ["collectible": data?.usernameDetails ?? .null], native: ["share": link], window: context.window)
+                        LoomScreens.present("share.modal", context: link.context, state: ["collectible": data.map { .record($0.purchase) } ?? .null], native: ["share": link], window: context.window)
                     }
                 case let .phoneNumber(value):
                     if let data {

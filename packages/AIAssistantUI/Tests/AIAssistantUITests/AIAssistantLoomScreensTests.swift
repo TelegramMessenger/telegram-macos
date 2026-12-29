@@ -26,7 +26,7 @@ final class AIAssistantLoomScreensTests: XCTestCase {
     func testFloatingBubbleClipsTheHostedAvatarToACircle() throws {
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("ai.floating.bubble"))
         let document = try entry.source.document()
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [:], trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [:], trust: .app)
         _ = runtime.flush()
         var avatar: Element?
         runtime.root.forEachDescendant {
@@ -49,7 +49,7 @@ final class AIAssistantLoomScreensTests: XCTestCase {
             "AIAssistant.Conversations.General": "Current catalog title",
             "AIConversation.ProfileController.AIChat": "AI chat",
         ])
-        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["chat": record], trust: .app)
+        let runtime = LoomRustSession(document: document, environment: environment, initialState: ["chat": record], trust: .app)
         _ = runtime.flush()
         var texts: [String] = []
         var labels: [String] = []

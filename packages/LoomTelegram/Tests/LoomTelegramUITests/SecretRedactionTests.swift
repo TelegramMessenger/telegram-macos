@@ -16,8 +16,8 @@ extension SecretRedactionTests {
         let dump = "\(tree)"
         XCTAssertFalse(dump.contains("hunter22"), dump)
         XCTAssertTrue(dump.contains("Ann"))
-        XCTAssertTrue(tree.contains { $0["secure"] as? Bool == true && $0["text"] as? String == LoomRuntime.redacted })
-        XCTAssertTrue(tree.contains { $0["id"] as? String == "echo" && $0["text"] as? String == LoomRuntime.redacted })
+        XCTAssertTrue(tree.contains { $0["secure"] as? Bool == true && $0["text"] as? String == LoomRustSession.redacted })
+        XCTAssertTrue(tree.contains { $0["id"] as? String == "echo" && $0["text"] as? String == LoomRustSession.redacted })
         XCTAssertNil(view.findTappable("hunter"), "a secure field's text is no tap target, so taps can't probe it")
     }
 
@@ -35,11 +35,11 @@ extension SecretRedactionTests {
         let tools = LoomAgentTools(host: host)
         let result = tools.call("loom_render", ["source": source, "width": 300, "height": 400, "state": ["show": true, "name": "Ann"], "actions": [["set": ["pwd": "hunter22"]], ["tap": "Go"]]])
         let state = try XCTUnwrap(result["state"] as? [String: Any])
-        XCTAssertEqual(state["pwd"] as? String, LoomRuntime.redacted)
-        XCTAssertEqual(state["copy"] as? String, LoomRuntime.redacted)
+        XCTAssertEqual(state["pwd"] as? String, LoomRustSession.redacted)
+        XCTAssertEqual(state["copy"] as? String, LoomRustSession.redacted)
         XCTAssertEqual(state["name"] as? String, "Ann")
         let events = try XCTUnwrap(result["events"] as? [[String: Any]])
-        XCTAssertEqual(events.first?["args"] as? [String], [LoomRuntime.redacted, "Ann"])
+        XCTAssertEqual(events.first?["args"] as? [String], [LoomRustSession.redacted, "Ann"])
         let json = String(data: try JSONSerialization.data(withJSONObject: result.filter { $0.key != "png" }), encoding: .utf8) ?? ""
         XCTAssertFalse(json.contains("hunter22"), json)
     }

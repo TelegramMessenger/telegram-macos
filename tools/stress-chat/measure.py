@@ -50,6 +50,7 @@ def summarize(groups):
     redraws = {}
     ids = set()
     window_size = None
+    headless = None
     for group in groups:
         samples = group["samples"]
         if not samples or len(samples[0]) < 9 or not samples[0][8].get("loom"):
@@ -63,6 +64,10 @@ def summarize(groups):
             redraws[name] = redraws.get(name, 0) + value - samples[0][8]["loom"][name]
         for sample in samples:
             meta = sample[8]
+            source = bool(meta.get("headless"))
+            if headless is not None and source != headless:
+                raise ValueError("Sampler source changed during measurement. Use only one frame sampler for the whole run")
+            headless = source
             ids.update(visible_ids(meta))
             size = meta.get("bounds", [])[4:6]
             if window_size is not None and size != window_size:
@@ -72,7 +77,7 @@ def summarize(groups):
         raise ValueError("No fresh presentation samples. Keep the chat visible during the run")
     intervals.sort()
     numbers = {f"p{p}_ms": round(intervals[math.ceil(len(intervals) * p / 100) - 1], 2) for p in (50, 95, 99)}
-    numbers.update(source="headless sampler" if samples[0][8].get("headless") else "presentation sampler",
+    numbers.update(source="headless sampler" if headless else "presentation sampler",
                    dropped_120hz=sum(max(0, round(delta * 0.12) - 1) for delta in intervals), intervals=len(intervals),
                    sampler_p95_ms=round(sorted(ticks)[math.ceil(len(ticks) * 0.95) - 1], 2),
                    min_id=min(ids, default=None), max_id=max(ids, default=None), loom=redraws)
@@ -104,7 +109,8 @@ def rust_draws(lines):
             continue
         signature, reason, _, elapsed = columns
         result["all"] += 1
-        if ".rows,chromeHover," in signature:
+        _, dot, states = signature.rpartition(".")
+        if dot and ",rows,chromeHover," in f",{states},":
             result["history"] += 1
             result["history_ms"] += float(elapsed)
             result["reasons"][reason] = 1 + result["reasons"].get(reason, 0)
@@ -169,7 +175,7 @@ def comparison(previous, current):
     return deltas
 
 
-def compare_phase(previous, current, action):
+def compare_phase(previous, current, action, *, arrival_after=None):
     if previous.get("source") != current.get("source"):
         raise ValueError("The reports used different frame samplers")
     if not previous.get("window_size") or not current.get("window_size"):
@@ -177,6 +183,8 @@ def compare_phase(previous, current, action):
     if previous["window_size"] != current["window_size"]:
         raise ValueError("The reports used different window sizes")
     if action != "rest" and not all(item.get("full_history", item.get("endpoint_seen")) for item in (previous, current)):
+        return "incomplete"
+    if action == "down" and arrival_after is not None and any((item.get("max_id") or 0) <= arrival_after for item in (previous, current)):
         return "incomplete"
     if current["p95_ms"] == previous["p95_ms"]:
         return "unchanged"
@@ -202,7 +210,7 @@ def measure(args):
         raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
     output = report_path(args.output, args.compare)
     output.parent.mkdir(parents=True, exist_ok=True)
-    rates = [100] if args.hard else [args.rate] if args.rate is not None else [0, 10, 100]
+    rates = launcher.rates(args, [0, 10, 100])
     actions = ("rest", "up", "down")
     if args.compare:
         for rate in rates:
@@ -225,7 +233,7 @@ def measure(args):
                 print(f"{rate} {action}  {json.dumps(numbers)}", flush=True)
                 if args.compare:
                     previous = old["runs"][str(rate)][action]
-                    direction = numbers["comparison"] = compare_phase(previous, numbers, action)
+                    direction = numbers["comparison"] = compare_phase(previous, numbers, action, arrival_after=args.count if rate else None)
                     if direction == "incomplete":
                         print("Incomplete traversal. Speed comparison skipped.")
                     else:

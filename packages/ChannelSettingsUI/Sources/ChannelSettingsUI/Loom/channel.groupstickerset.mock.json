@@ -5,6 +5,11 @@
       "stickers.packs": {"value": [{"id": "2", "title": "Dogs", "shortName": "dogs", "count": 24, "stored": 1, "thumbnail": ""}]},
       "stickers.setGroupPack": {"value": true, "delayMs": 500}
     }},
+    "saveTimeout": {"state": {"peerId": "42", "ready": true}, "libraries": {
+      "account.config": {"value": "https://t.me/"},
+      "stickers.packs": {"value": [{"id": "2", "title": "Dogs", "shortName": "dogs", "count": 24, "stored": 1, "thumbnail": ""}]},
+      "stickers.setGroupPack": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}
+    }},
     "saveFails": {
       "state": {"peerId": "42", "ready": true},
       "libraries": {

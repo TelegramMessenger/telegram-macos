@@ -51,6 +51,11 @@ public final class AppLock {
 
     public func start(_ host: Host) {
         self.host = host
+        LoomToast.waitingScope = { [weak self] window in
+            guard let context = self?.host?.windows().first(where: { $0.window === window }) else { return nil }
+            let hidden = HiddenChatsContext.context(for: context.account)
+            return hidden.isPrivate ? hidden : nil
+        }
         if #available(macOS 10.15, *) { PasscodeSession.setApplicationAvailable(true) }
         let workspace = Platform.current.workspace, accountManager = shared.accountManager
         observations = [

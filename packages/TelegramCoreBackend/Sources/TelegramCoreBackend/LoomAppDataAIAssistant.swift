@@ -1,10 +1,12 @@
 import DocumentXPC
 import Foundation
+import InAppSettings
 import LocalAgent
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 public enum LoomAppDataAIAssistant {
@@ -56,6 +58,23 @@ public enum LoomAppDataAIAssistant {
         return markdownValue(markdown.text, spans: spans.count <= LoomSpans.maxSpans ? .list(spans) : .null)
     }
 
+    public static var settingsStatus: Signal<Value?, NoError> {
+        guard DictatorInstaller.runsOnThisMac else { return .single(nil) }
+        let service = AIAssistantService.shared
+        return combineLatest(queue: .mainQueue(), DictatorInstaller.shared.state, service.enabled |> distinctUntilChanged, service.connection) |> map { state, enabled, connection -> Value? in
+            var fields = connection.status.map(connectionFields) ?? [:]
+            fields["kind"] = .string(connectionKind(connection))
+            var value: [String: Value] = ["installed": .bool(state.app != nil), "enabled": .bool(enabled), "connection": .record(fields)]
+            switch state.task {
+            case .checking: value["task"] = "checking"
+            case let .downloading(percent): value["task"] = "downloading"; value["percent"] = .int(percent)
+            case .installing: value["task"] = "installing"
+            default: break
+            }
+            return .record(value)
+        } |> distinctUntilChanged
+    }
+
     static func connectionKind(_ c: AIAssistantConnection) -> String { switch c { case .notRunning: return "notRunning"; case .unreachable: return "unreachable"; case .connected: return "connected" } }
     static func connectionFields(_ s: LocalAgentStatus) -> [String: Value] { ["phase": .string(s.phase.rawValue), "ready": .bool(s.ready), "paired": .bool(s.paired), "hasKey": .bool(s.hasKey), "signInEnded": .bool(s.signInEnded)] }
     static func avatarFrom(_ v: Value) -> LocalAgentAvatar? { guard case let .record(f) = v, let e = f["emoji"]?.asString, !e.isEmpty else { return nil }; return LocalAgentAvatar(emoji: e, palette: f["palette"]?.asInt ?? 0, shape: f["shape"]?.asInt ?? 0) }
@@ -82,6 +101,173 @@ public enum LoomAppDataAIAssistant {
         if kind == "hook" { return .hook(LocalAgentHook(id: id, event: f["event"]?.asString ?? "", title: f["title"]?.asString ?? "", instructions: f["instructions"]?.asString ?? "", chats: chatIds(f["chats"] ?? .null), paused: f["paused"]?.isTruthy ?? false, runs: f["runs"]?.asInt ?? 0, agent: agent, lastRun: date("lastRun"))) }
         if let k = LocalAgentAutomation.Kind(rawValue: kind) { return .automation(LocalAgentAutomation(id: id, kind: k, title: f["title"]?.asString ?? "", instructions: f["instructions"]?.asString ?? "", everyMinutes: f["everyMinutes"]?.asInt ?? 0, paused: f["paused"]?.isTruthy ?? false, nextRun: date("nextRun"), lastResult: f["lastResult"]?.asString, chatKey: f["chatKey"]?.asString ?? "", agent: agent)) }
         return nil
+    }
+
+    public static func installSettings(in hooks: inout LocalAgentHooks, devices: @escaping (_ camera: Bool) -> [(id: String, name: String)]) {
+        AppActions.register(.localAgentAppIconsWrite) { context, file in updateDockSettings(accountManager: context.sharedContext.accountManager) { $0.with(\.iconSelected, file) } }
+        AppActions.register(.localAgentDoNotTranslateRead) { context, _ in (baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> map(\.doNotTranslate) }
+        AppActions.register(.localAgentDoNotTranslateWrite) { context, languages in updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.doNotTranslate, languages) } }
+        AppActions.register(.localAgentAutoDownload) { context, _ in
+            context.engine.mediaDownloadSettings() |> take(1) |> map { settings -> [String: Any] in
+                func rule(_ peers: AutomaticMediaDownloadCategoryPeers, sized: Bool) -> [String: Any] {
+                    var object: [String: Any] = ["private": peers.privateChats, "groups": peers.groupChats, "channels": peers.channels]
+                    if sized, let size = peers.fileSize { object["max_mb"] = Int(size) / (1024 * 1024) }
+                    return object
+                }
+                return ["enabled": settings.automaticDownload, "photos": rule(settings.categories.photo, sized: false), "videos": rule(settings.categories.video, sized: true), "files": rule(settings.categories.files, sized: true)]
+            }
+        }
+        AppActions.register(.localAgentSetAutoDownload) { context, input in
+            updateMediaDownloadSettingsInteractively(engine: context.engine) { settings in
+                var settings = settings
+                for rule in input.1 {
+                    let path: WritableKeyPath<AutomaticMediaDownloadCategories, AutomaticMediaDownloadCategoryPeers>
+                    switch rule.media {
+                    case "photos": path = \.photo
+                    case "videos": path = \.video
+                    default: path = \.files
+                    }
+                    if let value = rule.privateChats { settings.categories[keyPath: path].privateChats = value }
+                    if let value = rule.groups { settings.categories[keyPath: path].groupChats = value }
+                    if let value = rule.channels { settings.categories[keyPath: path].channels = value }
+                    if let value = rule.maxMegabytes { settings.categories[keyPath: path].fileSize = Int32(value) * 1024 * 1024 }
+                }
+                if let enabled = input.0 { settings.automaticDownload = enabled }
+                return settings
+            }
+        }
+
+        func base(_ key: String, _ group: String, _ title: String, options: (() -> [String])? = nil, get: @escaping (BaseApplicationSettings) -> Any, set: @escaping (BaseApplicationSettings, Any) -> BaseApplicationSettings) -> LocalAgentAppSetting {
+            LocalAgentAppSetting(key: key, group: group, title: title, options: options, read: {
+                baseAppSettings(accountManager: $0.sharedContext.accountManager) |> take(1) |> map(get)
+            }, write: { context, value in
+                updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { set($0, value) }
+            })
+        }
+        func baseBool(_ key: String, _ group: String, _ title: String, _ path: WritableKeyPath<BaseApplicationSettings, Bool>) -> LocalAgentAppSetting {
+            base(key, group, title, get: { $0[keyPath: path] }, set: { $0.with(path, $1 as? Bool ?? false) })
+        }
+        func lite(_ key: LiteModeKey, _ title: String) -> LocalAgentAppSetting {
+            base("power.\(key.rawValue)", "Power saving", title, get: { $0.liteMode.isEnabled(key: key) }, set: { settings, on in
+                settings.updateLiteMode { var mode = $0; mode.keys.removeAll { $0 == key }; if on as? Bool == true { mode.keys.append(key) }; return mode }
+            })
+        }
+        func autoplay(_ key: String, _ title: String, _ path: WritableKeyPath<AutoplayMediaPreferences, Bool>) -> LocalAgentAppSetting {
+            LocalAgentAppSetting(key: key, group: key.hasPrefix("stickers") ? "Stickers and emoji" : "Media", title: title, read: {
+                autoplayMediaSettings(engine: $0.engine) |> take(1) |> map { $0[keyPath: path] as Any }
+            }, write: { context, value in
+                updateAutoplayMediaSettingsInteractively(engine: context.engine) { $0.with(path, value as? Bool ?? false) }
+            })
+        }
+        func archive(_ key: String, _ title: String, _ path: WritableKeyPath<GlobalPrivacySettings, Bool>) -> LocalAgentAppSetting {
+            LocalAgentAppSetting(key: key, group: "Archive", title: title, read: {
+                $0.engine.privacy.requestAccountPrivacySettings() |> take(1) |> map { $0.globalSettings[keyPath: path] as Any }
+            }, write: { context, value in
+                context.engine.privacy.requestAccountPrivacySettings() |> take(1) |> mapToSignal { privacy -> Signal<Void, NoError> in
+                    var settings = privacy.globalSettings
+                    settings[keyPath: path] = value as? Bool ?? false
+                    return Signal<Void, NoError> { subscriber in
+                        context.engine.privacy.updateGlobalPrivacySettings(settings: settings).start(completed: { subscriber.putNext(()); subscriber.putCompletion() })
+                    }
+                }
+            })
+        }
+        func device(_ key: String, _ title: String, camera: Bool, path: WritableKeyPath<VoiceCallSettings, String?>) -> LocalAgentAppSetting {
+            LocalAgentAppSetting(key: key, group: "Calls", title: title, options: { ["default"] + devices(camera).map(\.name) }, read: {
+                voiceCallSettings($0.sharedContext.accountManager) |> take(1) |> map { settings -> Any in
+                    guard let id = settings[keyPath: path] else { return "default" }
+                    return devices(camera).first { $0.id == id }?.name ?? "default"
+                }
+            }, write: { context, value in
+                let id = devices(camera).first { $0.name == value as? String }?.id
+                return updateVoiceCallSettingsSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(path, id) }
+            })
+        }
+        func mainSetting(_ key: String, _ group: String, _ title: String, options: (() -> [String])? = nil, get: @escaping () -> Any, set: @escaping (Any) -> Void) -> LocalAgentAppSetting {
+            let main = Signal<Void, NoError>.single(()) |> deliverOnMainQueue
+            return LocalAgentAppSetting(key: key, group: group, title: title, options: options,
+                read: { _ in main |> map { get() } }, write: { _, value in main |> map { set(value) } })
+        }
+        func fast(_ key: String, _ group: String, _ title: String, get: @escaping () -> Bool, set: @escaping (Bool) -> Void) -> LocalAgentAppSetting {
+            mainSetting(key, group, title, get: get, set: { set($0 as? Bool ?? false) })
+        }
+        func fastEnum<T: Equatable>(_ key: String, _ group: String, _ title: String, _ table: [(String, T)], get: @escaping () -> T, set: @escaping (T) -> Void) -> LocalAgentAppSetting {
+            mainSetting(key, group, title, options: { table.map(\.0) }, get: {
+                table.first { $0.1 == get() }?.0 ?? table[0].0
+            }, set: { value in
+                set(table.first { $0.0 == "\(value)" }?.1 ?? table[0].1)
+            })
+        }
+        func spelling(_ key: String, _ defaultsKey: String, _ title: String) -> LocalAgentAppSetting {
+            let name = defaultsKey + "TGGrowingTextView"
+            return fast(key, "Spelling and grammar", title, get: { UserDefaults.settings.bool(forKey: name) }, set: { UserDefaults.settings.set($0, forKey: name) })
+        }
+        let sendKeys: [(String, SendingType)] = [("enter", .enter), ("cmd_enter", .cmdEnter)]
+        let forceTouch: [(String, ForceTouchAction)] = [("react", .react), ("reply", .reply), ("edit", .edit), ("forward", .forward), ("preview_media", .previewMedia)]
+        let suggestions = LoomAppDataAccountBackend.suggestionModes
+        let batteryLevels = stride(from: 10, through: 100, by: 10).map(String.init)
+        hooks.appSettings = [
+            baseBool("power.saving", "Power saving", "Power saving mode (stops most animations)", \.liteMode.enabled),
+            base("power.low_battery", "Power saving", "Turn power saving on below this battery percent (100 = always on battery)", options: { batteryLevels }, get: { String($0.liteMode.lowBatteryPercent) }, set: { settings, value in
+                settings.with(\.liteMode.lowBatteryPercent, Int32("\(value)") ?? 100)
+            }),
+            lite(.video, "Autoplay videos"),
+            lite(.gif, "Autoplay GIFs"),
+            lite(.stickers, "Animated stickers"),
+            lite(.emoji, "Animated emoji"),
+            lite(.emoji_effects, "Emoji effects"),
+            lite(.animations, "Interface animations"),
+            lite(.menu_animations, "Menu animations"),
+            lite(.blur, "Blur effects"),
+            baseBool("power.liquid_glass", "Power saving", "Liquid glass", \.liteMode.liquidGlassEnabled),
+            LocalAgentAppSetting(key: "stickers.suggest_by_emoji", group: "Stickers and emoji", title: "Suggest stickers by emoji", options: { suggestions.map(\.0) }, read: {
+                $0.engine.stickerPreferences() |> take(1) |> map { settings -> Any in suggestions.first { $0.1 == settings.emojiStickerSuggestionMode }?.0 ?? "all" }
+            }, write: { context, value in
+                context.engine.updateStickerPreferences { $0.with(\.emojiStickerSuggestionMode, suggestions.first { $0.0 == "\(value)" }?.1 ?? .all) }
+            }),
+            LocalAgentAppSetting(key: "stickers.dynamic_order", group: "Stickers and emoji", title: "Sort sticker sets by last use", read: {
+                $0.engine.stickerPreferences() |> take(1) |> map { $0.dynamicPackOrder as Any }
+            }, write: { context, value in
+                context.engine.updateStickerPreferences { $0.with(\.dynamicPackOrder, value as? Bool ?? false) }
+            }),
+            autoplay("stickers.loop_animated", "Loop animated stickers", \.loopAnimatedStickers),
+            baseBool("emoji.suggest", "Stickers and emoji", "Suggest emoji while typing", \.predictEmoji),
+            baseBool("emoji.large", "Stickers and emoji", "Large emoji in messages", \.bigEmoji),
+            autoplay("media.autoplay_gifs", "Autoplay GIFs", \.gifs),
+            autoplay("media.autoplay_videos", "Autoplay videos", \.videos),
+            autoplay("media.sound_on_hover", "Play video sound on hover", \.soundOnHover),
+            autoplay("media.preload_videos", "Preload videos", \.preloadVideos),
+            baseBool("media.high_quality_stories", "Media", "High-quality stories", \.highQualityStories),
+            device("calls.microphone", "Microphone", camera: false, path: \.audioInputDeviceId),
+            device("calls.camera", "Camera", camera: true, path: \.cameraInputDeviceId),
+            LocalAgentAppSetting(key: "calls.noise_suppression", group: "Calls", title: "Noise suppression", read: {
+                voiceCallSettings($0.sharedContext.accountManager) |> take(1) |> map { $0.noiseSuppression as Any }
+            }, write: { context, value in
+                updateVoiceCallSettingsSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.noiseSuppression, value as? Bool ?? true) }
+            }),
+            baseBool("app.calls_tab", "App", "Show the Calls tab", \.showCallsTab),
+            baseBool("app.menu_bar_icon", "App", "Show the icon in the menu bar", \.statusBar),
+            baseBool("app.sidebar", "App", "Show the sidebar with stickers, GIFs and emoji", \.sidebar),
+            baseBool("app.translate_bar", "App", "Offer to translate chats in other languages", \.translateChats),
+            archive("archive.new_chats", "Archive and mute new chats from people not in contacts", \.automaticallyArchiveAndMuteNonContacts),
+            archive("archive.keep_unmuted", "Keep unmuted archived chats in the archive", \.keepArchivedUnmuted),
+            archive("archive.keep_folders", "Keep archived chats from folders in the archive", \.keepArchivedFolders),
+            fastEnum("input.send_with", "Input", "Send messages with Enter or with Cmd+Enter (the other one starts a new line)", sendKeys, get: { FastSettings.sendingType }, set: FastSettings.changeSendingType),
+            spelling("input.spell_check", "ContinuousSpellCheckingEnabled", "Check spelling while typing"),
+            spelling("input.grammar_check", "GrammarCheckingEnabled", "Check grammar with spelling"),
+            spelling("input.auto_correct", "AutomaticSpellingCorrectionEnabled", "Correct spelling automatically"),
+            fast("emoji.replace", "Stickers and emoji", "Replace text smileys like :) with emoji when sending", get: { FastSettings.isPossibleReplaceEmojies }, set: FastSettings.toggleAutomaticReplaceEmojies),
+            fast("app.in_app_sounds", "App", "In-app sounds (sent message, polls, dictation)", get: { FastSettings.inAppSounds }, set: FastSettings.toggleInAppSouds),
+            fast("app.copy_formatting", "App", "Copy text formatting along with the text", get: { FastSettings.enableRTF }, set: { FastSettings.enableRTF = $0 }),
+            fast("app.show_ids", "App", "Show user, group and channel IDs in profiles", get: { FastSettings.canViewPeerId }, set: { FastSettings.canViewPeerId = $0 }),
+            fastEnum("app.force_touch", "App", "What a Force Touch click on a message does", forceTouch, get: { FastSettings.forceTouchAction }, set: FastSettings.toggleForceTouchAction),
+            LocalAgentAppSetting(key: "app.preview_chats", group: "App", title: "Click a chat's unread badge to preview it without marking it as read", read: {
+                additionalSettings(accountManager: $0.sharedContext.accountManager) |> take(1) |> map { $0.previewChats as Any }
+            }, write: { context, value in
+                updateAdditionalSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.previewChats, value as? Bool ?? false) }
+            }),
+            fast("media.send_large_photos", "Media", "Send photos in high quality", get: { FastSettings.sendLargePhotos }, set: FastSettings.sendLargePhotos),
+        ]
     }
 }
 
@@ -288,17 +474,9 @@ extension LoomAppDataAccountBackend {
         case .aiSaveAgent(let inputEvent, let id, let inputName, let inputInstructions, let inputAvatar):
             let ev = inputEvent, name = inputName, instr = inputInstructions, av = LoomAppDataAIAssistant.avatarFrom(inputAvatar)
             _ = (AIAssistantService.shared.perform { $0.saveAgent(id: id, name: name, instructions: instr, avatar: av, speed: nil) } |> deliverOnMainQueue).start(next: { call.send(ev, [.string(""), LoomAppDataAIAssistant.agentValue($0)]) }, error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), .null]) })
-        case .aiOpenAgentCreator(let inputEvent): hooks.aiUI?.openAgentCreator(call, (inputEvent ?? ""))
-        case .aiCreateGroup(let inputEvent, let inputName, let inputMembers): hooks.aiUI?.createGroup(call, (inputEvent ?? ""), (inputName ?? ""), (inputMembers ?? []).compactMap(\.asInt))
-        case .aiPickChat(let inputEvent):
-            let ev = inputEvent, engine = self.engine
-            hooks.aiUI?.pickChat(call) { pid in
-                _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: pid)) |> deliverOnMainQueue).start(next: { p in call.send(ev, [.record(["id": .int(Int(pid.toInt64())), "title": .string(p.map { LoomTelegramReadHooks.peerDisplayTitle($0._asPeer()) } ?? "")])]) })
-            }
         case .aiSaveRoutine(let inputEvent, let inputRoutine, let inputTitle, let inputInstructions, let inputEveryMinutes, let inputNextRun, let inputChats):
             guard let r = LoomAppDataAIAssistant.routineFrom(inputRoutine) else { return true }; let ev = inputEvent
             _ = (Self.aiSaveRoutine(r, title: inputTitle, instructions: inputInstructions, everyMinutes: inputEveryMinutes, nextRun: inputNextRun, chats: inputChats) |> deliverOnMainQueue).start(next: { call.send(ev, [.string(""), LoomAppDataAIAssistant.routineValue($0)]) }, error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), .null]) })
-        case .aiOpenHarness(let inputConnect): hooks.aiUI?.openHarness(inputConnect)
         case .aiDeclinePairing: (hooks.hostObject("ai.connect", call) as? LoomAIConnectSession)?.end()
         case .aiSetAutomationPaused(let inputEvent, let inputId, let inputPaused):
             let id = inputId; let ev = inputEvent, paused = Value.bool(inputPaused), acc = engine.account.peerId.toInt64()
@@ -313,18 +491,8 @@ extension LoomAppDataAccountBackend {
                 let p = AIShortcutScript.check(g.script, tools: LocalAgentCatalog.tools).map { Value.record(["line": .int($0.line), "message": .string($0.message)]) } ?? .string("")
                 call.send(ev, [.string(""), .record(["title": .string(g.title), "icon": .string(g.icon), "script": .string(g.script), "problem": p])])
             }, error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), .null]) }))
-        case .aiPickEmoji(let inputEvent, let inputId): let ev = inputEvent; hooks.aiUI?.pickEmoji(call, inputId) { call.send(ev, [.string($0), $1.map { .int(Int($0)) } ?? .null]) }
-        case .dictatorInstall(let inputEvent):
-            let ev = inputEvent, open = hooks.aiUI?.openDictatorRelease
-            DictatorInstaller.shared.install(account: engine.account, openRelease: { l in call.send(ev, []); DispatchQueue.main.async { open?(l) } })
         case .dictatorOpen: DictatorInstaller.shared.open()
         case .dictatorCheck: DictatorInstaller.shared.checkForUpdates(account: engine.account)
-        case .dictatorUpdate(let inputEvent, let inputBuild):
-            let inst = DictatorInstaller.shared
-            if case let .available(r) = inst.value.notice, r.build == inputBuild {
-                let ev = inputEvent, open = hooks.aiUI?.openDictatorRelease
-                inst.update(to: r, account: engine.account, openRelease: { l in call.send(ev, []); DispatchQueue.main.async { open?(l) } })
-            }
         case .dictatorShowInFinder(let inputShowData):
             if let url = inputShowData ? LocalAgentPermissions.defaultURL.deletingLastPathComponent() : DictatorInstaller.shared.value.app?.url, FileManager.default.fileExists(atPath: url.path) { Platform.current.workspace.activateFileViewerSelecting([url]) }
         case .dictatorUninstall: DictatorInstaller.shared.uninstall()
@@ -335,9 +503,7 @@ extension LoomAppDataAccountBackend {
         case .aiSet(let inputKey, let inputOn, let inputEvent): aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.set(inputKey, inputOn, event: (inputEvent ?? ""), call: call)
         case .aiCheckKey(let inputEvent): call.send(inputEvent, [.bool(hooks.secretText("ai.settings.key", call).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)])
         case .aiSaveCredentials(let inputEvent, let inputProvider): aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.saveCredentials(provider: inputProvider, key: hooks.secretText("ai.settings.key", call).trimmingCharacters(in: .whitespacesAndNewlines), event: inputEvent, call: call)
-        case .aiClearHistory: hooks.aiUI?.clearHistory()
         case .aiDisconnect: aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.disconnect()
-        case .aiAgentEditorSave(let inputName, let inputInstructions, let inputCallNotes): hooks.aiUI?.saveAgentEditor(call, inputName, inputInstructions, inputCallNotes) { call.send("saved", [$0.map(LoomAppDataAIAssistant.errorValue) ?? .null]) }
         default: return false
         }
         return true

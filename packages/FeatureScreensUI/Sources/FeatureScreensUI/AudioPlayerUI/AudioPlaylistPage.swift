@@ -5,7 +5,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -18,7 +17,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
     private let chat: EngineMessage.Index?, profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?, movablePeer: PeerReference?
     private let location = ValuePromise<EngineMessage.Index>(ignoreRepeated: true)
     private var earlier: EngineMessage.Index?, later: EngineMessage.Index?
-    private var messages: [String: (message: Message, original: EngineMessage.Index)] = [:], files: [String: TelegramMediaFile] = [:]
+    private var messages: [String: (message: EngineRawMessage, original: EngineMessage.Index)] = [:], files: [String: TelegramMediaFile] = [:]
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let player: APController = arguments.native("player") else { return nil }
@@ -93,7 +92,8 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         return PeerReference(profile.peer._asPeer()).map { .savedMusic(peer: $0, media: file) } ?? .standalone(media: file)
     }
 
-    func observe(_: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+    func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        if case .audioPlaylistSavedIds = request.fields { return (context.engine.peers.savedMusicIds() |> deliverOnMainQueue).start(next: { update(.list(($0 ?? []).map { .string(String($0)) })) }).dispose }
         if let chat, let player = player as? APChatMusicController {
             let anchor = LoomMediaImages.key(chat.id)
             if !player.messages.isEmpty {
@@ -121,7 +121,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         }).dispose
     }
 
-    private func queue(_ items: [Message], anchor: String) -> Value {
+    private func queue(_ items: [EngineRawMessage], anchor: String) -> Value {
         messages.removeAll(keepingCapacity: true)
         var rows: [Value] = []
         for original in items {
@@ -136,7 +136,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         return queue(rows, mode: "chat", title: "", anchor: anchor)
     }
 
-    private func track(_ file: TelegramMediaFile, id: String, message: Message? = nil) -> Value {
+    private func track(_ file: TelegramMediaFile, id: String, message: EngineRawMessage? = nil) -> Value {
         let (title, artist) = file.musicText
         func int<T: BinaryInteger>(_ value: T?) -> Value { value.map { .int(Int($0)) } ?? .null }
         return ["id": .string(id), "saveId": .string(String(file.fileId.id)), "music": .bool(file.isMusic), "title": .string(title), "artist": .string(artist),

@@ -1,5 +1,4 @@
 import PlatformServices
-import Postbox
 import TelegramCore
 
 enum NotificationKey {
@@ -55,21 +54,19 @@ public func notificationIsRead(_ userInfo: [AnyHashable: Any], in peerId: Engine
     return id.peerId == peerId && id <= maxId
 }
 
-public func readNotifications(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, transaction: Transaction) -> [PlatformDeliveredNotification] {
+public func readNotifications(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, isRead: (EngineMessage.Id, Bool) -> Bool) -> [PlatformDeliveredNotification] {
     notifications.filter { notification in
         guard notification.userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: notification.userInfo, for: "reply") else { return false }
-        return isReadOrDeleted(id, isUnseenReaction: notification.userInfo["reaction"] != nil, transaction: transaction)
+        return isRead(id, notification.userInfo["reaction"] != nil)
     }
 }
 
-public func isReadOrDeleted(_ id: EngineMessage.Id, isUnseenReaction: Bool, transaction: Transaction) -> Bool {
-    guard let message = transaction.getMessage(id) else { return true }
+public func isReadOrDeleted(_ message: EngineRawMessage?, isUnseenReaction: Bool, topic: (Int64) -> Int32?, chat: (EngineMessage.Index) -> Bool) -> Bool {
+    guard let message else { return true }
     if isUnseenReaction { return message.reactionsAttribute?.hasUnseen != true }
     guard message.flags.contains(.Incoming) else { return false }
-    if let threadId = message.threadId, let thread = transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
-        return id.namespace == Namespaces.Message.Cloud && id.id <= thread.maxIncomingReadId
-    }
-    return transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead(message.index) ?? false
+    if let maxId = message.threadId.flatMap(topic) { return message.id.namespace == Namespaces.Message.Cloud && message.id.id <= maxId }
+    return chat(message.index)
 }
 
 public func notificationReplyDestination(for target: EngineMessage.Id, peer: EnginePeer?, threadId: Int64?) -> (threadId: Int64?, replyTo: EngineMessageReplySubject?) {

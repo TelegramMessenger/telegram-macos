@@ -22,6 +22,7 @@ state defaultPrice = nil from account.config("stars_paid_messages_channel_amount
 state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state prefix = nil from account.config("me_url_prefix")
 state editedEnabled = nil
+state restoredSwitch = false
 state editedStars = nil
 state customPrice = nil
 state bar = ["loading": false]
@@ -48,9 +49,20 @@ func sliderIndex(amount, extra) {
     return extra > 0 && position >= extra ? ceil(position) + 1 : ceil(position)
 }
 func sliderPrice(index, extra) = index == extra && extra > 0 ? savedPrice() : min(maximumStars(), chargeStep(extra > 0 && index > extra ? index - 1 : index))
-on change(name) { if loaded() { ready = true } }
+on change(name) {
+    if name == "data" && restoredSwitch && data != nil {
+        editedEnabled = nil
+        restoredSwitch = false
+    }
+    if loaded() { ready = true }
+}
+func setCharge(amount) {
+    let restored = data?.directMessages == true && amount == (monoforum?.paidMessageStars ?? 0)
+    editedStars = restored ? nil : amount
+    if restored { customPrice = nil }
+}
 on sliderChange(id, index) {
-    if groupedCharges && enabled() && id == "price" { editedStars = sliderPrice(round(index), extraIndex()) }
+    if groupedCharges && enabled() && id == "price" { setCharge(sliderPrice(round(index), extraIndex())) }
 }
 on editPrice() {
     if groupedCharges && enabled() { ui.modal("settings.privacy.messages.price", ["maximum": maximumStars(), "commission": commissionRate ?? 850], "priceSelected") }
@@ -58,7 +70,7 @@ on editPrice() {
 on priceSelected(amount) {
     if amount != nil && amount > 0 && amount <= maximumStars() {
         customPrice = amount
-        editedStars = amount
+        setCharge(amount)
     }
 }
 on linkMenu() {
@@ -78,12 +90,12 @@ func info() {
     let share = "\(commission)%"
     let cents = shareCents(commission)
     return groupedCharges ? (stars() == 0 ? nil : l10n("ChannelMessages.ChannelShare", share, amounts.dollars(cents / 100)))
-        : stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, amounts.dollars(stars() * 0.013 * (commission / 100))) : l10n("ChannelMessages.Paid.Info.Zero", share)
+        : stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, amounts.starsInDollars(stars() * (commission / 100), withdrawRate)) : l10n("ChannelMessages.Paid.Info.Zero", share)
 }
 
 on update(id, value) {
     if id == "price" {
-        editedStars = floor(value * maximumStars())
+        setCharge(floor(value * maximumStars()))
     }
 }
 
@@ -102,7 +114,10 @@ on done() {
     }
 }
 
-on toggle(id) { editedEnabled = !enabled() }
+on toggle(id) {
+    editedEnabled = !enabled()
+    restoredSwitch = editedEnabled == (data?.directMessages == true)
+}
 
 component ChannelChargeSlider() {
     let extra = extraIndex()

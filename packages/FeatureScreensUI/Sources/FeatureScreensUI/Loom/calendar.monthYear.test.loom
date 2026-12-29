@@ -37,6 +37,6 @@ test "the arrow keys choose a month, Page Up and Page Down a year, both within t
     key("pageUp")
     expect(year == 2013 && month == 8)
     expectCall("ui.pass", count: 0)
-    key("tab")
+    handle("key", args: ["tab"])
     expectCall("ui.pass", count: 1)
 }

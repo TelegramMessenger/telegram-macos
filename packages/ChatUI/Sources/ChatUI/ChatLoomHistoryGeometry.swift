@@ -12,11 +12,6 @@ struct ChatLoomHistoryRows {
 
     var count: Int { offsets.count }
 
-    var total: CGFloat {
-        guard let offset = offsets.last, let height = heights.last else { return 0 }
-        return offset + height
-    }
-
     func loomRow(newest index: Int) -> Int { count - 1 - index }
 
     func newestIndex(loomRow row: Int) -> Int { count - 1 - row }
@@ -35,10 +30,6 @@ struct ChatLoomHistoryRows {
 
     func height(newest index: Int) -> CGFloat {
         heights[loomRow(newest: index)]
-    }
-
-    var bottom: CGFloat {
-        listTop + total - scrollOffset
     }
 
     func newestRange(intersecting band: ClosedRange<CGFloat>) -> NSRange {
@@ -64,12 +55,11 @@ struct ChatLoomHistoryRows {
 
 extension ChatLoomHistoryList {
     var historyRows: ChatLoomHistoryRows? {
-        guard let loomView, let scroll = scrollElement, let rows = loomView.pageLists.first, rows.offsetsLaidOut else { return nil }
+        guard let loomView, let scroll = scrollElement, let rows = loomView.listLayout(in: scroll) else { return nil }
         let offsets = rows.rowOffsets
         let heights = rows.rowHeightList
-        guard offsets.count == order.count, heights.count == order.count,
-              let (owner, top) = rows.verticalListPlace, owner === scroll else { return nil }
-        return ChatLoomHistoryRows(offsets: offsets, heights: heights, listTop: top, scrollOffset: scroll.scrollOffset.y,
+        guard offsets.count == order.count, heights.count == order.count else { return nil }
+        return ChatLoomHistoryRows(offsets: offsets, heights: heights, listTop: rows.originY, scrollOffset: scroll.scrollOffset.y,
                                    viewportHeight: scroll.frame.height, maxScrollOffset: scroll.maxScrollOffset)
     }
 }

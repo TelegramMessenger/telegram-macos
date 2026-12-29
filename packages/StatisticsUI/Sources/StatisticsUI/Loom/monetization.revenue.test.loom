@@ -131,48 +131,14 @@ test "ad proceeds dates use the Telegram language" {
     expect(contains(element("tx-proceeds").text, formatDate(1795262400, "medium", "ru") + " – " + formatDate(1795694400, "medium", "ru")))
 }
 
-test "a field that reports plain text keeps the withdrawal amount" {
-    set(amountEntry: true, withdrawalMinimum: 1, withdrawalMaximum: 500)
-    type("amount", "123")
-    expect(state("amount") == "123")
-    expect(element("withdraw-confirm").exists)
-}
-
 test "a Stars withdrawal that fails for an unknown reason says so" {
     set(withdrawal: 1000, checking: true)
     handle("withdrawalChecked", args: ["unknown"])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
-test "only an edited withdrawal asks before closing the revenue sheet" {
-    expectCall("ui.unsaved", args: [true], count: 0)
-    set(amountEntry: true, withdrawalMinimum: 1000, withdrawalMaximum: 50000, amount: "50000")
-    handle("appear")
-    expectCall("ui.unsaved", args: [true], count: 0)
-    handle("input", args: ["25000"])
-    expectCall("ui.unsaved", args: [true])
-    handle("appear")
-    tap("dismiss")
-    expectCall("ui.confirm", count: 1)
-    expectCall("ui.done", count: 0)
-    handle("primary")
-    expectCall("ui.done", args: [25000])
-    expect(!hasDraft())
-}
-
-test "restoring the channel withdrawal amount closes without asking" {
-    set(amountEntry: true, withdrawalMaximum: 50000, amount: "50000")
-    handle("appear")
-    handle("input", args: [""])
-    expect(hasDraft())
-    handle("input", args: ["50000"])
-    tap("dismiss")
-    expectCall("ui.confirm", count: 0)
-    expectCall("ui.done", count: 1)
-}
-
-test "the withdrawal of Stars writes the balance, the button and the minimum with a thousands separator" {
-    set(revenue: [
+test "Stars are withdrawn in the same window as on the page of a balance" {
+    set(revenuePeerId: "-1001000000", revenue: [
         "loaded": true, "isChannel": true, "isCreator": true, "isBot": false,
         "graphs": [], "skeletonCharts": [], "ton": nil, "totalTon": nil,
         "stars": ["amount": 12345, "nanos": 0, "text": "12,345", "usd": "$160"],
@@ -182,9 +148,6 @@ test "the withdrawal of Stars writes the balance, the button and the minimum wit
         "tonRows": [], "starRows": [], "tonLoading": false, "starsLoading": false, "moreTon": false, "moreStars": false
     ])
     tap("withdraw-stars")
-    expectCall("ui.open", args: ["monetization.revenue", ["amountEntry": true, "withdrawalBalance": formatNumber(12345), "withdrawalMaximum": 12345, "withdrawalMinimum": 1000, "amount": "12345"], "modal", "withdrawalChosen"], count: 1)
-    set(amountEntry: true, withdrawalMinimum: 1000, withdrawalMaximum: 12345, amount: "12345")
-    expect(contains(element("withdraw-confirm").text, formatNumber(12345)))
-    set(amount: "500")
-    expect(element("withdraw-minimum").text == "You cannot withdraw less than 1,000 Stars.")
+    expectCall("ui.open", args: ["monetization.withdraw", ["peerId": "-1001000000", "openingBalance": 12345], "modal", "withdrawalChosen"], count: 1)
+    expect(minimumText(1000) == "You cannot withdraw less than 1,000 Stars.")
 }

@@ -129,7 +129,7 @@ final class LoomAppDataTests: XCTestCase {
     private var writeSource: String { get throws { try loomFixture("Writes") } }
     private let backend = FakeBackend()
 
-    private func drainMainQueue(flushing runtime: LoomRuntime? = nil, passes: Int = 3) {
+    private func drainMainQueue(flushing runtime: LoomRustSession? = nil, passes: Int = 3) {
         for _ in 0..<passes {
             let drained = expectation(description: "main queue drained")
             DispatchQueue.main.async { drained.fulfill() }
@@ -147,16 +147,16 @@ final class LoomAppDataTests: XCTestCase {
         return libraries
     }
 
-    private func runtime(_ backend: FakeBackend, libraries: LoomLibraries? = nil, source: String? = nil) throws -> LoomRuntime {
+    private func runtime(_ backend: FakeBackend, libraries: LoomLibraries? = nil, source: String? = nil) throws -> LoomRustSession {
         let libraries = libraries ?? self.libraries(backend)
         let document = try LoomCompiler.compile(source ?? loomFixture("Account"), libraries: libraries, trust: .app)
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func dataRuntime(_ values: [LoomAppDataRead: Value] = [:], source: String) throws -> LoomRuntime {
+    private func dataRuntime(_ values: [LoomAppDataRead: Value] = [:], source: String) throws -> LoomRustSession {
         backend.values = values
         return try runtime(backend, source: source)
     }
@@ -594,7 +594,7 @@ final class LoomAppDataTests: XCTestCase {
 
         let document = try LoomCompiler.compile(source, libraries: libraries, trust: .app)
         XCTAssertNotNil(libraries.violation(document, trust: .user))
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .user)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .user)
         runtime.activateSources()
         _ = runtime.handle("act")
         _ = runtime.handle("fire", [.string("rtf"), .bool(true)])
@@ -823,8 +823,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(LoomAppDataAction.locationStoryVenue.normalized(["storyResolved", coord, .null]), ["storyResolved", coord, .null])
         XCTAssertEqual(LoomAppDataRead.shareFolders.normalized([]), [])
         XCTAssertEqual(LoomAppDataRead.shareDefaults.normalized([]), [])
-        XCTAssertEqual(LoomAppDataRead.shareItems.normalized(["q", true, 0, "forum", "-100", false, true]), ["q", true, 0, "forum", "-100", false, true])
-        XCTAssertNil(LoomAppDataRead.shareItems.normalized(["q", "bad", 0, "", "", false, true]))
+        XCTAssertEqual(LoomAppDataRead.shareItems.normalized(["q", true, 0, "forum", "-100", false, true, 50]), ["q", true, 0, "forum", "-100", false, true, 50])
+        XCTAssertNil(LoomAppDataRead.shareItems.normalized(["q", "bad", 0, "", "", false, true, 50]))
         XCTAssertEqual(LoomAppDataAction.shareCopyLink.normalized(["linkCopied"]), ["linkCopied"])
         XCTAssertEqual(LoomAppDataAction.shareNavigated.normalized(["back"]), ["back"])
         XCTAssertEqual(LoomAppDataAction.shareTooltip.normalized(["commentSeparator", "wait"]), ["commentSeparator", "wait"])
@@ -935,10 +935,10 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(backend.cancelled.count, backend.started.count)
 
         let document = try LoomCompiler.compile(loomFixture("MediaHistorySubscriptionsAreSeparateForEachScreen"), libraries: LoomTelegramLibraries.registry(), trust: .app)
-        func make(_ backend: FakeBackend) -> LoomRuntime {
+        func make(_ backend: FakeBackend) -> LoomRustSession {
             let libraries = LoomTelegramLibraries.registry()
             LoomAppData.install(libraries, backend: { _, scope in scope == .account ? backend : nil })
-            let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
             return runtime
@@ -1068,7 +1068,7 @@ final class LoomAppDataTests: XCTestCase {
         backend.values[.groupCredentials] = ["url": "url", "key": "first"]
         let libraries = libraries(backend)
         let groupRuntime = try runtime(backend, libraries: libraries, source: loomFixture("GroupCallSettingsAndCredentialRotation"))
-        func reference(_ rt: LoomRuntime, _ slot: String) throws -> Value {
+        func reference(_ rt: LoomRustSession, _ slot: String) throws -> Value {
             _ = rt.flush()
             guard case let .record(fields)? = rt.value(of: slot) else { return .null }
             XCTAssertNil(fields["key"])
@@ -1090,8 +1090,8 @@ final class LoomAppDataTests: XCTestCase {
         streamBackend.values[.streamCredentials] = ["url": "rtmps://example.org", "key": "test-key"]
         let streamLibs = self.libraries(streamBackend)
         let document = try LoomCompiler.compile(loomFixture("CallRatingAndStreamCredentialLifetime"), libraries: streamLibs, trust: .app)
-        func openScreen() throws -> (LoomRuntime, Value) {
-            let rt = LoomRuntime(document: document, libraries: streamLibs, trust: .app)
+        func openScreen() throws -> (LoomRustSession, Value) {
+            let rt = LoomRustSession(document: document, libraries: streamLibs, trust: .app)
             rt.activateSources()
             _ = rt.flush()
             guard case let .record(data)? = rt.value(of: "data") else {
@@ -1143,7 +1143,7 @@ final class LoomAppDataTests: XCTestCase {
         widgetBackend.values[.loginWidgetEmoji] = ["12": "sticker:1:inline"]
         let widgetLibs = libraries(widgetBackend)
         let widgetDoc = try Document(data: LoomCompiler.compile(try loomFixture("LoginWidgetFlows"), prelude: LoomPrelude.telegram, libraries: widgetLibs, trust: .app).encoded())
-        let widgetRuntime = LoomRuntime(document: widgetDoc, libraries: widgetLibs, trust: .app)
+        let widgetRuntime = LoomRustSession(document: widgetDoc, libraries: widgetLibs, trust: .app)
         widgetRuntime.activateSources()
         drainMainQueue(flushing: widgetRuntime)
         XCTAssertEqual(widgetRuntime.value(of: "accounts"), widgetBackend.values[.loginWidgetAccounts])
@@ -1160,7 +1160,7 @@ final class LoomAppDataTests: XCTestCase {
         authBackend.values[.authStep] = ["ready": true, "locked": false]
         let authLibs = libraries(authBackend)
         let authDoc = try Document(data: LoomCompiler.compile(try loomFixture("AuthFlows"), prelude: LoomPrelude.telegram, libraries: authLibs, trust: .app).encoded())
-        let authRuntime = LoomRuntime(document: authDoc, libraries: authLibs, trust: .app)
+        let authRuntime = LoomRustSession(document: authDoc, libraries: authLibs, trust: .app)
         authRuntime.activateSources()
         drainMainQueue(flushing: authRuntime)
         for slot in ["phone", "code", "password", "qr", "signup"] {

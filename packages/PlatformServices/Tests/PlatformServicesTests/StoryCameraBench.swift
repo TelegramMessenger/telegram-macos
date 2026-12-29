@@ -15,11 +15,11 @@ class StoryCameraBench {
         }
     }
 
-    class Devices: PlatformCaptureDevices {
+    final class Devices: PlatformCaptureDevices {
         let sound = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "microphone")])
         let inputs: [Input]
         var chosen: String?
-        var willOpenMicrophone: () -> Void = {}
+        var openMicrophone: ((@escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone?)?
 
         init(_ inputs: [Input]) { self.inputs = inputs }
 
@@ -31,8 +31,7 @@ class StoryCameraBench {
         func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
         func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
         func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
-            willOpenMicrophone()
-            return try sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)
+            return try openMicrophone?(handler) ?? sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)
         }
     }
 
@@ -42,8 +41,7 @@ class StoryCameraBench {
         var times: [Double] = [], sound: [UInt8] = []
         var end: Double?
         var isCancelled = false, completes = true
-        var frameAnswers: [PlatformMovieAnswer] = []
-        var soundAnswer = PlatformMovieAnswer.written
+        var frameAnswers: [PlatformMovieAnswer] = [], soundAnswer = PlatformMovieAnswer.written
         var completed: ((Bool) -> Void)?
 
         init(_ url: URL, _ format: PlatformMovieFormat) {
@@ -106,8 +104,8 @@ class StoryCameraBench {
     func makeWriter(_ url: URL, _ format: PlatformMovieFormat) -> PlatformMovieWriter? {
         guard !refusesFormats else { return nil }
         writers.append(Writer(url, format))
-        prepareWriter(writers[writers.count - 1])
-        return writers[writers.count - 1]
+        prepareWriter(writer)
+        return writer
     }
 
     deinit { writers.forEach { try? FileManager.default.removeItem(at: $0.url) } }
@@ -115,17 +113,22 @@ class StoryCameraBench {
     var writer: Writer { writers[writers.count - 1] }
     var microphone: HeadlessMicrophone? { devices.sound.opened.last }
 
-    func configure(preferred: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
+    @discardableResult func configure(preferred: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false, started: Bool = true, audio: Bool = false, recording: Double? = nil) -> StoryCameraBench {
         queue.sync {
             camera.configure(preferredDeviceID: preferred, allowsAudio: allowsAudio, recordsVideoNote: recordsVideoNote) {
                 recorder.install(in: camera.captureSession, allowsAudio: allowsAudio)
             }
         }
+        if started { start() }
+        if audio { addAudio() }
+        if let recording { recordFirstFrame(recording) }
+        return self
     }
 
     @discardableResult func start() -> Bool { queue.sync { camera.startRunning() } }
     func addAudio() { queue.sync { camera.ensureAudioInput(allowsAudio: true) } }
     func record(_ seconds: Double = 60) { queue.sync { recorder.record(maximumDuration: seconds) } }
+    func recordFirstFrame(_ seconds: Double = 60, after milliseconds: Int64 = 1) { record(seconds); frame(after: milliseconds) }
     func stop() { queue.sync { recorder.stop() } }
     func drain() { (0 ..< 3).forEach { _ in queue.sync {} } }
 

@@ -1,7 +1,7 @@
 import XCTest
 @testable import LoomCore
 
-func find(_ runtime: LoomRuntime, _ id: String) -> Element? {
+func find(_ runtime: LoomRustSession, _ id: String) -> Element? {
     var found: Element?
     func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }
     visit(runtime.root)
@@ -15,14 +15,14 @@ extension Value {
     }
 }
 
-func texts(_ runtime: LoomRuntime) -> [String] {
+func texts(_ runtime: LoomRustSession) -> [String] {
     var out: [String] = []
     func visit(_ e: Element) { if !e.style.text.isEmpty { out.append(e.style.text) }; e.children.forEach(visit) }
     visit(runtime.root)
     return out
 }
 
-func tap(_ runtime: LoomRuntime, _ id: String) throws {
+func tap(_ runtime: LoomRustSession, _ id: String) throws {
     let element = try XCTUnwrap(find(runtime, id), id)
     runtime.perform(action: try XCTUnwrap(element.style.onTap), on: element)
     _ = runtime.flush()

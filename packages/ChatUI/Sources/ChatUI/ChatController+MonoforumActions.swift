@@ -19,8 +19,7 @@ extension ChatController {
         cancelMessageFocus()
         guard chatLocation.threadId != threadId else { return scrollup() }
         let context = self.context, peerId = chatInteraction.peerId, isMonoforum = chatInteraction.isMonoforum
-        let composer: Signal<ChatInterfaceState?, NoError> = carriesComposer ? .single(nil) : context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
-            |> map { ChatInterfaceState.parse($0, in: .init(account: context.peerId, peer: peerId, thread: threadId), of: context.account.postbox) }
+        let composer: Signal<OpaqueChatInterfaceState?, NoError> = carriesComposer ? .single(nil) : context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
         let location: Signal<ChatLocation, FetchChannelReplyThreadMessageError>
         if let threadId, !isMonoforum, threadId != EngineMessage.newTopicThreadId {
             let id = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))
@@ -31,6 +30,7 @@ extension ChatController {
         run(.topic, (combineLatest(location, composer |> castError(FetchChannelReplyThreadMessageError.self)) |> deliverOnMainQueue).start(next: { [weak self] location, stored in
             guard let self, carriesComposer || self.page?.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.openTopic(threadId) }) != true else { return }
             if !carriesComposer { self.chatInteraction.saveState(true, detached: true) }
+            let stored = ChatInterfaceState.parse(stored, in: self.chatInteraction.storesDraft ? .init(account: context.peerId, location: location, mode: self.mode) : nil, of: context.engine)
             self.readMark = .init()
             _ = self.chatLocationContextHolder.swap(nil)
             self.chatInteraction.update { present in

@@ -4,6 +4,13 @@ test "withdraw closes the sheet with the amount for the monetization screen" {
     expectCall("ui.done", args: [25000], count: 1)
 }
 
+test "the amount typed into the field is the one to withdraw" {
+    type("amount", "1230")
+    expect(state("amountText") == "1230")
+    tap("withdraw")
+    expectCall("ui.done", args: [1230], count: 1)
+}
+
 test "an amount above the balance shakes and stays open" {
     handle("input", args: ["90000"])
     expect(state("amountText") == "50000")

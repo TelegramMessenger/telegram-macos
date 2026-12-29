@@ -6,7 +6,8 @@ func language(m, lang) {
 }
 
 func languages(m) {
-    let ordered = sortBy(m.languages, lang => (contains(lang.codes, m.to) ? "0" : "1") + lang.name)
+    let named = map(m.languages, lang => ["name": l10n(lang.localizationKey), "codes": lang.codes])
+    let ordered = sortBy(named, lang => (contains(lang.codes, m.to) ? "0" : "1") + lang.name)
     let local = filter(ordered, lang => contains(lang.codes, m.local))
     let rest = filter(ordered, lang => !contains(lang.codes, m.local))
     return map(local + rest, lang => language(m, lang))

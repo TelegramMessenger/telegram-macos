@@ -10,7 +10,6 @@ import LoomTelegramAPI
 import LoomUI
 import NetworkPrimitives
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -26,8 +25,7 @@ final class SettingsRootDataTests: XCTestCase {
     private let password = TwoStepVeriticationAccessConfiguration.set(hint: "", hasRecoveryEmail: false, hasSecureValues: true, pendingResetTimestamp: nil)
 
     override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(atPath: root) }
+        OfflineAccount.removeAccountDirectory(URL(fileURLWithPath: root))
         super.tearDown()
     }
 
@@ -123,10 +121,36 @@ final class SettingsRootDataTests: XCTestCase {
         let card = try XCTUnwrap(AppearanceAssets(LoomScreenArguments(account: openContext())))
         card.thumbnails.thumbSource = .widget
         var shown: [Value] = []
-        let stop = card.subscribe(.single((.defaultTheme, .defaultSettings, .init(decoder: PostboxDecoder(buffer: MemoryBuffer())), .defaultSettings))) { if case let .record(fields) = $0 { shown.append(fields["previewPalette"] ?? .null) } }
+        let stop = card.subscribe(.single((.defaultTheme, .defaultSettings, .init(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer())), .defaultSettings))) { if case let .record(fields) = $0 { shown.append(fields["previewPalette"] ?? .null) } }
         wait { !shown.isEmpty }
         stop()
         XCTAssertEqual(shown.first, themeThumbnailPalette(theme.colors))
+    }
+
+    func testAutoNightAnswersItsPageAndTheCardOfTheEmptyChat() throws {
+        let context = try openContext(), previous = Platform.current, call = LoomCall(trust: .app) { _, _ in }
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
+        Platform.install(Platform.headless())
+        defer { Platform.install(previous) }
+        let page = try XCTUnwrap(AutoNightThemesPage(LoomScreenArguments(account: context)))
+        let card = try XCTUnwrap(AppearanceAssets(LoomScreenArguments(account: context)))
+        var shown: LoomRecord = [:]
+        let read = try XCTUnwrap(LoomReadRequest(.nightSchedule, []))
+        XCTAssertEqual(read.operation.route, .scoped)
+        let stop = try XCTUnwrap(page.observe(read, call, backend) { if case let .record(fields) = $0.value { shown = fields } })
+        defer { stop() }
+        XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(.setNightHours, [22, 9])), call, backend))
+        wait { shown["schedule"] == ["kind": "hours", "from": 22, "to": 9] }
+        XCTAssertTrue(card.perform(try XCTUnwrap(LoomActionRequest(.setNightMode, ["system"])), call, backend))
+        wait { shown["system"] == true && shown["schedule"] == .null }
+        XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(.setNightMode, ["sunrise"])), call, backend))
+        wait {
+            guard case let .record(sun)? = shown["sun"], let rise = sun["sunrise"]?.asInt, let set = sun["sunset"]?.asInt else { return false }
+            return (43_200 ... 44_100).contains(set - rise)
+        }
+        var located: Result<Value, LoomCallError>?
+        XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.locateNight, [])), LoomCall(token: LoomCallToken { located = $0 }) { _, _ in }, backend))
+        wait { if case .failure = located { true } else { false } }
     }
 
     func testDoneSendsOnlyTheTitleAndLinkChangedInTheThemeEditor() throws {
@@ -147,14 +171,6 @@ final class SettingsRootDataTests: XCTestCase {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
         XCTAssertEqual(updates.map { $0[4] }, [1], "one update, with the link alone")
         XCTAssertNil(updates.first?.range(of: Data("Night Sea".utf8)))
-    }
-
-    private func wait(line: UInt = #line, _ condition: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: 10)
-        while !condition() {
-            guard Date() < deadline else { return XCTFail("Nothing came in 10 seconds", line: line) }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        }
     }
 
     func testANotificationToneFarOverTheLimitIsNotReadWholeInTheWindow() throws {
@@ -244,16 +260,16 @@ private final class SilentServer: OfflineServer {
 }
 
 private final class OfflineContext: AccountContextProtocol, SharedAccountContextProtocol {
-    let account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, cancelGlobalSearch = ValuePromise<Bool>(false)
+    let account: Account, accountManager: OfflineAccount.Manager, cancelGlobalSearch = ValuePromise<Bool>(false)
     lazy var engine = TelegramEngine(account: account)
     lazy var starsContext = engine.payments.peerStarsContext()
     lazy var tonContext = engine.payments.peerTonContext()
     lazy var activeSessionsContext = engine.privacy.activeSessions()
     lazy var webSessions = engine.privacy.webSessions()
     var contentConfig = ContentSettingsConfiguration.default, isInGlobalSearch = false, callStatusBarMenuItems: (() -> [ContextMenuItem])?
-    init(_ account: Account, _ manager: AccountManager<TelegramAccountManagerTypes>) { (self.account, accountManager) = (account, manager) }
+    init(_ account: Account, _ manager: OfflineAccount.Manager) { (self.account, accountManager) = (account, manager) }
 
-    var sharedContext: OfflineContext { self }; var peerId: EnginePeer.Id { account.peerId }; var myPeer: Peer? { nil }; let hostWindow: PlatformWindow = settingsTestWindow(); var bindings: AccountContextBindings { fatalError() }
+    var sharedContext: OfflineContext { self }; var peerId: EnginePeer.Id { account.peerId }; var myPeer: EngineRawPeer? { nil }; let hostWindow: PlatformWindow = settingsTestWindow(); var bindings: AccountContextBindings { fatalError() }
     var isPremium: Bool { false }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }; var premiumIsBlocked: Bool { false }; var hasActiveCall: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "" }; var meUrlDisplayPrefix: String { "" }; var meUrlHost: String { "" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }; var isKeyWindow: Signal<Bool, NoError> { .single(true) }
@@ -265,11 +281,21 @@ private final class OfflineContext: AccountContextProtocol, SharedAccountContext
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .single((nil, [], nil)) }
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .single((nil, [])) }
     var baseSettings: BaseApplicationSettings { .defaultSettings }; var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { .single(.defaultSettings) }
-    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { fatalError() }
+    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> EngineChatLocationInput { fatalError() }
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<EngineMessage.Id?, NoError> { .single(nil) }
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {}
     func addRecentlyUsedPeer(peerId: EnginePeer.Id) {}; func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }; func isLite(_ key: LiteModeKey) -> Bool { false }
     func beginNewAuth(testingEnvironment: Bool) {}; func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}; func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
     func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }; func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }
+}
+
+extension XCTestCase {
+    func wait(file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !condition() {
+            guard Date() < deadline else { return XCTFail("Nothing came in 10 seconds", file: file, line: line) }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+    }
 }

@@ -31,7 +31,8 @@ public final class WindowsNotificationCenter: DesktopNotifications {
         let notification: PlatformDeliveredNotification
         let canReply: Bool
         let canDismiss: Bool
-        let picture: URL?
+        var picture: URL?
+        var expires: TimeInterval? = nil
 
         var tag: String { "\(number)" }
     }
@@ -41,6 +42,7 @@ public final class WindowsNotificationCenter: DesktopNotifications {
     private let session = UUID().uuidString
     private var records: [Key: Record] = [:]
     private var lastNumber: UInt64 = 0
+    var uptime = { ProcessInfo.processInfo.systemUptime }
 
     public init(bus: WindowsToastBus, pictures: URL? = nil, isolate: ((@escaping () -> Void) -> Void)? = nil,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
@@ -70,10 +72,17 @@ public final class WindowsNotificationCenter: DesktopNotifications {
     }
 
     public override func deliveredItems() -> [PlatformDeliveredNotification] {
-        if let shown = try? bus.shownTags(in: session) {
-            for (key, record) in records where !shown.contains(record.tag) { forget(key, record) }
+        let shown = try? bus.shownTags(in: session), now = uptime()
+        for (key, record) in records {
+            if shown?.contains(record.tag) == true { records[key]?.expires = nil }
+            else if record.expires.map({ $0 <= now }) == true { records[key] = nil }
+            else if record.expires == nil, shown != nil {
+                pictures.remove(record.picture)
+                records[key]?.picture = nil
+                records[key]?.expires = now + 5
+            }
         }
-        return records.values.sorted { $0.number < $1.number }.map(\.notification)
+        return records.values.filter { $0.expires == nil }.sorted { $0.number < $1.number }.map(\.notification)
     }
 
     public override func removeDelivered(identifiers: [String]) {
@@ -101,11 +110,10 @@ public final class WindowsNotificationCenter: DesktopNotifications {
     private func show(_ request: PlatformNotificationRequest) throws -> PlatformDeliveredNotification {
         limitToThisRun()
         let key = Key(request)
-        let notification = PlatformDeliveredNotification(request)
         let playsTone = request.soundFile != nil && bus.isUnrestricted
         lastNumber += 1
         let reply = replyAction(for: request.categoryIdentifier)
-        let record = Record(number: records[key]?.number ?? lastNumber, notification: notification,
+        let record = Record(number: records[key]?.number ?? lastNumber, notification: PlatformDeliveredNotification(request),
                             canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil,
                             picture: request.image.flatMap { pictures.save($0, name: "\(session)-\(lastNumber)") })
         do {
@@ -117,26 +125,23 @@ public final class WindowsNotificationCenter: DesktopNotifications {
         pictures.remove(records[key]?.picture)
         records[key] = record
         if playsTone { playSound(of: request) }
-        return notification
+        return record.notification
     }
 
     private func respond(_ arguments: String, _ input: String?) {
-        guard let arguments = WindowsToastArguments(arguments), arguments.group == session,
-              let (key, record) = records.first(where: { $0.value.tag == arguments.tag }),
-              arguments.action != .reply || record.canReply,
-              arguments.action != .dismiss || record.canDismiss else { return }
+        let parts = arguments.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0] == session, let action = WindowsToastAction(rawValue: String(parts[2])),
+              let (key, record) = records.first(where: { $0.value.tag == parts[1] }),
+              record.expires.map({ $0 > uptime() }) ?? true,
+              action != .reply || record.canReply, action != .dismiss || record.canDismiss else { return }
         remove(key, record)
-        guard let response = arguments.action.response(input) else { return }
+        guard let response = action.response(input) else { return }
         deliverResponse(record.notification, response)
     }
 
     private func remove(_ key: Key, _ record: Record) {
-        forget(key, record)
-        bus.remove(tag: record.tag, group: session)
-    }
-
-    private func forget(_ key: Key, _ record: Record) {
         records[key] = nil
         pictures.remove(record.picture)
+        bus.remove(tag: record.tag, group: session)
     }
 }

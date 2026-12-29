@@ -22,24 +22,24 @@ final class ShareExtensionFlowTests: XCTestCase {
         try String(contentsOf: featureLoomFile("../TelegramShare/Loom/share.extension.loom"), encoding: .utf8)
     }
 
-    private func realizeLists(_ runtime: LoomRuntime) {
+    private func realizeLists(_ runtime: LoomRustSession) {
         _ = runtime.flush()
         runtime.realizeFixtureRows()
         _ = runtime.flush()
     }
 
-    private func find(_ runtime: LoomRuntime, _ id: String) -> Element? {
+    private func find(_ runtime: LoomRustSession, _ id: String) -> Element? {
         realizeLists(runtime)
         return runtime.fixtureElement(id)
     }
 
-    private func tap(_ runtime: LoomRuntime, _ id: String) throws {
+    private func tap(_ runtime: LoomRustSession, _ id: String) throws {
         let el = try XCTUnwrap(find(runtime, id), id)
         runtime.perform(action: try XCTUnwrap(el.style.onTap, id), on: el)
         realizeLists(runtime)
     }
 
-    private func topicContent(_ runtime: LoomRuntime, _ id: String) throws -> [String] {
+    private func topicContent(_ runtime: LoomRustSession, _ id: String) throws -> [String] {
         var out: [String] = []
         func visit(_ e: Element) {
             if e.kind == .image || e.kind == .media { out.append(e.style.image) }
@@ -50,7 +50,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         return out
     }
 
-    private func badgeColors(_ runtime: LoomRuntime, _ id: String) throws -> [[String]] {
+    private func badgeColors(_ runtime: LoomRustSession, _ id: String) throws -> [[String]] {
         var out: [[String]] = []
         try XCTUnwrap(find(runtime, id), id).forEachDescendant {
             if case let .record(gradient) = $0.style.gradient { out.append((gradient["colors"]?.asList ?? []).map { $0.text }) }
@@ -60,7 +60,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     private func divided(_ e: Element) -> Bool { e.kind == .divider || e.children.contains(where: divided) }
 
-    private func layout(_ runtime: LoomRuntime, describe: ((Element) -> String)? = nil) -> [String] {
+    private func layout(_ runtime: LoomRustSession, describe: ((Element) -> String)? = nil) -> [String] {
         realizeLists(runtime)
         var list: Element?
         runtime.root.forEachDescendant { if list == nil && $0.lazyRows != nil { list = $0 } }
@@ -74,11 +74,11 @@ final class ShareExtensionFlowTests: XCTestCase {
         }
     }
 
-    private func selectedPeerIds(_ runtime: LoomRuntime) -> [String] {
+    private func selectedPeerIds(_ runtime: LoomRustSession) -> [String] {
         (runtime.value(of: "selectedPeerIds")?.asList ?? []).map(\.text)
     }
 
-    private func threadId(_ runtime: LoomRuntime, for peerId: String) -> String {
+    private func threadId(_ runtime: LoomRustSession, for peerId: String) -> String {
         guard case let .record(fields) = runtime.value(of: "threadIds") else { return "" }
         return fields[peerId]?.text ?? ""
     }
@@ -123,7 +123,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         .list(ids.map { id in id.map { .record(["id": .int($0), "title": .string("Folder \($0)")]) } ?? .record([:]) })
     }
 
-    private func strip(_ runtime: LoomRuntime) -> [String] {
+    private func strip(_ runtime: LoomRustSession) -> [String] {
         (0..<4).compactMap { find(runtime, "tab.folders.\($0)")?.style }.map { $0.accessibilityLabel + ($0.accessibilityValue.text == "1" ? " *" : "") }
     }
 
@@ -141,7 +141,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         var requests: [String] = []
     }
 
-    private func makeScreen(_ stub: StubState, itemsSource: ((String, Int64, String, LoomEmit) -> () -> Void)? = nil) throws -> LoomRuntime {
+    private func makeScreen(_ stub: StubState, itemsSource: ((String, Int64, String, LoomEmit) -> () -> Void)? = nil) throws -> LoomRustSession {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
         #if LOOM_PORTABLE
         libraries.implement("text.ink") { args in
@@ -184,7 +184,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         let compiled = try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         let doc = try Document(data: compiled.encoded())
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         realizeLists(runtime)
         return runtime

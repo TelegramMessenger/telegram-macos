@@ -382,6 +382,7 @@ on canvasSize(width, height) {
 on rememberItems() {
     undoStack = undoStack + [selection()]
     redoStack = []
+    emit("statusChanged", ["reframed": true])
 }
 
 on itemOrder(order, selected) {
@@ -532,3 +533,4 @@ ZStack(alignment: .topLeading) {
     }
 }
     .frame(width: cw, height: ch)
+    .layoutDirection(.leftToRight)

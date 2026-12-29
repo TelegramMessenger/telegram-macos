@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import TelegramEngineBackend
 
@@ -50,8 +49,8 @@ final class BotAdminPickerTests: XCTestCase {
     func testTheRecentChatsOfAPickerAreOnlyTheOnesItShows() {
         let hidden = channel(rights: [.canInviteUsers], group: true), person = PickerPeers.user(2, "Ada"), group = PickerPeers.group(3, "G")
         let secret = TelegramSecretChat(id: PickerPeers.id(4, Namespaces.Peer.SecretChat), creationDate: 0, regularPeerId: person.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
-        func shown(_ settings: PeerPickerSettings) -> [PeerId] {
-            let filter = settings.chatFilter(exclude: [hidden.id]), peers: [Peer] = [hidden, person, group, secret]
+        func shown(_ settings: PeerPickerSettings) -> [EnginePeer.Id] {
+            let filter = settings.chatFilter(exclude: [hidden.id]), peers: [EngineRawPeer] = [hidden, person, group, secret]
             return peers.filter { filter.includes(peer: $0, groupId: .root, isRemovedFromTotalUnreadCount: false, isUnread: false, isContact: true, messageCounterResult: nil) }.map(\.id)
         }
         XCTAssertEqual(shown([.groups, .checkInvite]), [group.id])

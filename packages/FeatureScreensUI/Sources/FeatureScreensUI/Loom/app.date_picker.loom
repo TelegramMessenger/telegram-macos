@@ -15,6 +15,7 @@ import navigate
 import account
 import app
 import peers
+import text
 import dates from "telegram:dates"
 
 state mode = "schedule"
@@ -29,6 +30,7 @@ state online = nil
 state premium = false from account.isPremium()
 state started = false
 state suggestedDay = nil
+state pickedDay = 0
 state day = ["start": 0, "title": ""]
 state time = ["hours": 0, "minutes": 0, "seconds": nil]
 state moment = 0
@@ -44,11 +46,14 @@ func momentOf(start, t) {
     let moment = guess + interval(t) - interval(m) - (m.start > start ? 86400 : 0)
     return interval(app.dateMoment(moment)) == interval(t) ? moment : guess
 }
+func civilNoon(ts) = floor((ts + dateParts(ts).tzOffset) / 86400) * 86400 + 43200
+func localStart(noon) = app.dateMoment(noon - dateParts(noon).tzOffset, false).start
 func editedDay(t) {
     let today = app.dateMoment(app.now()).start
-    return suggestedDay == nil ? day.start : (momentOf(today, t) > app.now() ? today : suggestedDay)
+    return suggestedDay == nil ? localStart(pickedDay) : (momentOf(today, t) > app.now() ? today : localStart(suggestedDay))
 }
 func pickerWidth() = mode == "date" ? 135 : 120
+func dayWidth() = max(pickerWidth(), text.measure(day.title, ["size": 13], 1000, 1)[0] + 12)
 func periods() = [nil, 86400, 604800, 1209600, 2592000, 7862400, 15724800, 31536000]
 func periodTitles() = [
     l10n("DateSelector.Schedule.Repeat.Never"),
@@ -64,13 +69,15 @@ func periodTitle(p) = findIndex(periods(), x => x == p) >= 0 ? periodTitles()[fi
 func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
 
 on change(name) {
+    if name == "peer" {
+        online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence?.status == "present"
+    }
     if name == "peer" && !started {
         started = true
         reminder = mode == "schedule" && peer != nil && peer.isSelf == true
         title = reminder ? "Chat.Send.SetReminder" : ""
-        online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence != nil && peer.presence.status == "present"
         let suggested = app.now() + 3600
-        suggestedDay = start == nil ? app.dateMoment(suggested).start : nil
+        suggestedDay = start == nil ? civilNoon(suggested) : nil
         emit("applyDay", start ?? suggested)
     }
 }
@@ -83,6 +90,7 @@ on applyDay(ts) {
 on applyTime(ts) {
     let m = app.dateMoment(ts)
     moment = floor(ts) - (mode == "schedule" ? m.seconds : 0)
+    pickedDay = civilNoon(ts)
     day = ["start": m.start, "title": m.title]
     time = ["hours": m.hours, "minutes": m.minutes, "seconds": mode == "schedule" ? nil : m.seconds]
     sendTitle = m.today ? l10n(reminder ? "Schedule.RemindToday" : "Schedule.SendToday", m.time) : l10n(reminder ? "Schedule.RemindDate" : "Schedule.SendDate", m.title, m.time)
@@ -102,7 +110,7 @@ on dayPicked(ts) {
 }
 
 on primary() {
-    if app.dateMoment(day.start).today && app.now() > moment {
+    if (mode == "schedule" || app.dateMoment(day.start).today) && app.now() > moment {
         ui.shakeWhole("time")
     } else {
         ui.done(["date": moment, "period": period])
@@ -133,7 +141,7 @@ FillScreen(bottom: 0) {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: 15) {
-                    DatePicker(title: day.title, width: pickerWidth(), label: l10n("VoiceOver.Common.Date")).id("day")
+                    DatePicker(title: day.title, width: dayWidth(), label: l10n("VoiceOver.Common.Date")).id("day")
                         .onTap { ui.pickDay("dayPicked", "day", day.start) }
                     if mode != "date" { Label(text: l10n("ScheduleController.at"), role: .row).lineLimit(1).offset(y: 0.5).opacity(mode == "schedule" ? 1 : 0) }
                     ZStack {

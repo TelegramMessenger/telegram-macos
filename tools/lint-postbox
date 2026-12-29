@@ -20,9 +20,9 @@ from swift_masking import mask_source
 from checkout_links import checkout_links
 
 ROOT = Path(__file__).resolve().parents[1]
-IMPORT = re.compile(r"(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\)[ \t]*|[ \t]+)|(?:public|package|internal|private|fileprivate)[ \t]+)*"
+IMPORT = re.compile(r"(?:^|;)[ \t\v\f\u00a0]*(?:@\w+(?:\([^)]*\)[ \t\v\f\u00a0]*|[ \t\v\f\u00a0]+)|(?:public|package|internal|private|fileprivate)[ \t\v\f\u00a0]+)*"
                     r"import\b\s*(?:(?:typealias|struct|class|enum|protocol|let|var|func)\b\s*)?"
-                    r"(?:Postbox|`Postbox`)(?=[ \t]*(?:[.;]|$))", re.M)
+                    r"(?:Postbox|`Postbox`)(?=[ \t\v\f\u00a0]*(?:[.;]|$))", re.M)
 
 
 def imports_postbox(text):
@@ -41,7 +41,6 @@ def unit(path):
 
 
 def materialized_swift(text):
-    # Differing indexed link contents may be an edited Swift copy, rather than a path stub.
     text = text.removeprefix("\ufeff")
     code = mask_source(text)
     if code.strip():
@@ -70,7 +69,6 @@ def importing(root, unresolved=None, missing_submodules=None, sparse_units=None)
             if sparse_units is not None:
                 sparse_units.add(unit(path))
             continue
-        # Read a source link's target but keep the original path and the unit that uses it.
         native = path.startswith("packages/") and file.is_symlink()
         if native or str(file) in links:
             source = os.path.realpath(file) if native else links[str(file)]

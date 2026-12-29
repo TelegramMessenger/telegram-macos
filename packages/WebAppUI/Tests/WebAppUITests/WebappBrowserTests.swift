@@ -50,6 +50,7 @@ final class WebappBrowserTests: WebPageTestCase {
             }
         }
         libraries.implementSource("webApps.page") { [unowned self] _, _, update in connect(update) }
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in browser.window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
         state = BrowserStateContext(context: context)
     }
 
@@ -268,6 +269,7 @@ final class WebappBrowserTests: WebPageTestCase {
     func testAnAppClosedBeforeTheAnswerSaysOnlyThatTelegramRefusedIt() throws {
         let page = try autoreleasepool { try openApp() }
         browser.closeTab()
+        questions.last?.answer(true)
         wait { page.isClosed && shown == "one.ton*" }
         answer?.putError(.generic)
         wait { toasts.count == 1 }
@@ -277,11 +279,12 @@ final class WebappBrowserTests: WebPageTestCase {
     func testAnAcceptedAnswerOfAClosedAppClosesNothingElse() throws {
         let page = try autoreleasepool { try openApp() }
         browser.closeTab()
+        questions.last?.answer(true)
         wait { page.isClosed && shown == "one.ton*" }
         answer?.putCompletion()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         XCTAssertEqual(shown, "one.ton*")
-        XCTAssertEqual([toasts.count, questions.count], [0, 0])
+        XCTAssertEqual([toasts.count, questions.count], [0, 1])
     }
 
     func testAMiniAppTabWaitsForItsRequest() throws {
@@ -319,6 +322,18 @@ final class WebappBrowserTests: WebPageTestCase {
         view.serve()
         view.send(.window(browser.window))
         return (view, try XCTUnwrap(browser.window as? TestWindow))
+    }
+
+    func testTheCloseTabKeyAsksWhenTheMiniAppWantsIt() throws {
+        let (page, _) = try showMiniApp()
+        page.send(message("web_app_setup_closing_behavior", "{\"need_confirmation\":true}", from: "https://shop.example"))
+        browser.closeTab()
+        XCTAssertEqual(questions.count, 1)
+        XCTAssertEqual(tabs.count, 2)
+        browser.closeTab()
+        XCTAssertEqual(tabs.count, 2)
+        questions.last?.answer(true)
+        wait { tabs.count == 1 }
     }
 
     func testTheQuestionsOfAMiniAppWaitUntilTelegramIsUnlocked() throws {

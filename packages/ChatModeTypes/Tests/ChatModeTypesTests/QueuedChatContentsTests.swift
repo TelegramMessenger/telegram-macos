@@ -4,6 +4,14 @@ import XCTest
 @testable import ChatModeTypes
 
 final class QueuedChatContentsTests: XCTestCase {
+    func testOnlyConfirmedBotInstallsComplete() {
+        for (request, success) in [(Signal<Bool, AddBotToAttachMenuError>.complete(), false), (.single(false), false), (.fail(.generic), false), (.single(true), true)] {
+            var accepted: Bool?
+            _ = confirmedBotInstall(request).start(error: { _ in accepted = false }, completed: { accepted = true })
+            XCTAssertEqual(accepted, success)
+        }
+    }
+
     private final class Editor: QueuedChatEditor {
         let history = QueuedChatHistory()
         var deleted: [EngineMessage.Id] = []

@@ -5,6 +5,7 @@ requires account
 import premiumPages
 import account
 import app
+import format
 import premium
 import perks from "telegram:perks"
 import ui
@@ -14,14 +15,12 @@ state viewportWidth = 380
 state viewportHeight = 530
 state feature = nil
 state offerButton = nil
-state textInk = "#000000"
-state iconInk = "#999999"
-state data = ["width": 380, "height": 530, "initial": "stories", "text": "#000000", "dots": "#999999cc"]
+state data = ["width": 380, "height": 530, "initial": "stories", "text": "text", "dots": color("grayIcon", opacity: 0.8)]
 
 on appear() {
     if feature != nil {
         data = ["width": viewportWidth, "height": viewportHeight, "initial": feature, "accept": offerButton,
-            "text": textInk, "dots": color(iconInk, opacity: 0.8)]
+            "text": "text", "dots": color("grayIcon", opacity: 0.8)]
     }
 }
 
@@ -112,22 +111,22 @@ let defaultLimitColors = [
 func limitColor(key) = data.limitColors[key] ?? defaultLimitColors[key]
 
 func limitRow(title, info, free, premium, color) = [
-    "title": title, "info": info, "free": str(free), "premium": str(premium), "color": color
+    "title": title, "info": info, "free": format.number(free), "premium": format.number(premium), "color": color
 ]
 
 func limitRows() {
     let lim = resolvedLimits()
     let free = resolvedFree()
     return lim == nil || free == nil ? [] : [
-        limitRow(l10n("Premium.Boarding.Double.GroupsAndChannels"), l10n("Premium.Boarding.Double.GroupsAndChannels.Info", str(lim.channels)), free.channels, lim.channels, limitColor("channels")),
-        limitRow(l10n("Premium.Boarding.Double.PinnedChats"), l10n("Premium.Boarding.Double.PinnedChats.Info", str(lim.pins)), free.pins, lim.pins, limitColor("pinnedChats")),
-        limitRow(l10n("Premium.Boarding.Double.PublicLinks"), l10n("Premium.Boarding.Double.PublicLinks.Info", str(lim.publicLinks)), free.publicLinks, lim.publicLinks, limitColor("publicLinks")),
-        limitRow(l10n("Premium.Boarding.Double.SavedGifs"), l10n("Premium.Boarding.Double.SavedGifs.Info", str(lim.savedGifs)), free.savedGifs, lim.savedGifs, limitColor("savedGifs")),
-        limitRow(l10n("Premium.Boarding.Double.FavedStickers"), l10n("Premium.Boarding.Double.FavedStickers.Info", str(lim.favoriteStickers)), free.favoriteStickers, lim.favoriteStickers, limitColor("favoriteStickers")),
+        limitRow(l10n("Premium.Boarding.Double.GroupsAndChannels"), l10n("Premium.Boarding.Double.GroupsAndChannels.Info", format.number(lim.channels)), free.channels, lim.channels, limitColor("channels")),
+        limitRow(l10n("Premium.Boarding.Double.PinnedChats"), l10n("Premium.Boarding.Double.PinnedChats.Info", format.number(lim.pins)), free.pins, lim.pins, limitColor("pinnedChats")),
+        limitRow(l10n("Premium.Boarding.Double.PublicLinks"), l10n("Premium.Boarding.Double.PublicLinks.Info", format.number(lim.publicLinks)), free.publicLinks, lim.publicLinks, limitColor("publicLinks")),
+        limitRow(l10n("Premium.Boarding.Double.SavedGifs"), l10n("Premium.Boarding.Double.SavedGifs.Info", format.number(lim.savedGifs)), free.savedGifs, lim.savedGifs, limitColor("savedGifs")),
+        limitRow(l10n("Premium.Boarding.Double.FavedStickers"), l10n("Premium.Boarding.Double.FavedStickers.Info", format.number(lim.favoriteStickers)), free.favoriteStickers, lim.favoriteStickers, limitColor("favoriteStickers")),
         limitRow(l10n("Premium.Boarding.Double.Bio"), l10n("Premium.Boarding.Double.Bio.Info"), free.bio, lim.bio, limitColor("bio")),
         limitRow(l10n("Premium.Boarding.Double.Captions"), l10n("Premium.Boarding.Double.Captions.Info"), free.captions, lim.captions, limitColor("captions")),
-        limitRow(l10n("Premium.Boarding.Double.Folders"), l10n("Premium.Boarding.Double.Folders.Info", str(lim.folders)), free.folders, lim.folders, limitColor("folders")),
-        limitRow(l10n("Premium.Boarding.Double.ChatsPerFolder"), l10n("Premium.Boarding.Double.ChatsPerFolder.Info", str(lim.chatsInFolder)), free.chatsInFolder, lim.chatsInFolder, limitColor("chatsInFolder")),
+        limitRow(l10n("Premium.Boarding.Double.Folders"), l10n("Premium.Boarding.Double.Folders.Info", format.number(lim.folders)), free.folders, lim.folders, limitColor("folders")),
+        limitRow(l10n("Premium.Boarding.Double.ChatsPerFolder"), l10n("Premium.Boarding.Double.ChatsPerFolder.Info", format.number(lim.chatsInFolder)), free.chatsInFolder, lim.chatsInFolder, limitColor("chatsInFolder")),
         limitRow(l10n("Premium.Boarding.Double.Accounts"), l10n("Premium.Boarding.Double.Accounts.Info", "4"), free.accounts, free.accounts + 1, limitColor("accounts"))
     ]
 }

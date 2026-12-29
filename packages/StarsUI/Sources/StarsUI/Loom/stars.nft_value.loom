@@ -60,7 +60,7 @@ func priceIncrease() = integrated() && data.initialSalePrice > 0 ? changeBadge()
 func prices() = (data.initialSaleDate > 0 ? [
     ["id": "initial_sale", "label": l10n("StarGift.Value.InitialSale"), "value": saleDate(data.initialSaleDate)]
 ] : []) + [
-    ["id": "initial_price", "label": l10n("StarGift.Value.InitialPrice"), "value": "\(grouped(data.initialSaleStars)) (~\(money(data.initialSalePrice)))", "stars": true]
+    ["id": "initial_price", "label": l10n("StarGift.Value.InitialPrice"), "value": "\(integrated() ? grouped(data.initialSaleStars) : formatNumber(data.initialSaleStars)) (~\(money(data.initialSalePrice)))", "stars": true]
 ] + (data.lastSaleDate > 0 ? [
     ["id": "last_sale", "label": l10n("Star.Transaction.LastSale"), "value": saleDate(data.lastSaleDate)]
 ] : []) + (data.lastSalePrice > 0 && (integrated() || !data.valueIsAverage) ? [

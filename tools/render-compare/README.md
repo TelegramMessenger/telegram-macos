@@ -62,7 +62,7 @@ tools/render-compare/render-compare
 
 Builds the same two apps, or takes them from `--ca <app> --gpui <app>`, and plays the same input in both: five runs a side in the order A B B A, after one run that isn't counted. A scene takes about a minute. `--scenes` picks some of them, `--help` names them. The tables are printed and saved with pictures of each scene in `--out`.
 
-The display must be unlocked and awake, and both windows must stay uncovered. Close what else draws: the share of WindowServer is its use during a run less its use with both windows hidden, so another busy app makes it noise.
+The display must be unlocked and awake, and both windows must stay uncovered. Quit other instances running from either app bundle first: the tool cannot tell their helpers apart. Close what else draws: the share of WindowServer is its use during a run less its use with both windows hidden, so another busy app makes it noise.
 
 What the numbers mean:
 
@@ -82,4 +82,6 @@ The gpui window doesn't do these things yet, so it has less work there or shows 
 |---|---|
 | drawing a picture of a film without copying it first | `chat-media` costs more |
 
-A scene where the first input changes nothing within 0.7 seconds is marked in bold, because the numbers then aren't for the same work.
+A scene where the first input changes nothing within 0.7 seconds on every watch is marked in bold, because the numbers then aren't for the same work. The table keeps the measurements but leaves the ratios blank for such scenes, or if either app has a watch with no change or fewer than two pictures. A failed capture is not a measurement of zero changes. `idle` compares costs without watching for changes.
+
+The report lists the window settings before the first scene and again when they change. If the windows differ in size, scale or refresh rate, the ratios stay blank for every scene using that pair, including `idle`.

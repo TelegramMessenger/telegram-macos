@@ -17,11 +17,6 @@ extension ChatController {
                 journey?.discard()
                 return
             }
-            if let report = strongSelf.chatInteraction.presentation.reportMode {
-                journey?.discard()
-                strongSelf.chatInteraction.reportMessages(report, messages.map { $0.id })
-                return
-            }
             if let customChatContents = strongSelf.chatInteraction.mode.customChatContents, customChatContents.canForwardMessages {
                 journey?.discard()
                 if let object = customChatContents.forwardObject(messages.map { $0.id }) {

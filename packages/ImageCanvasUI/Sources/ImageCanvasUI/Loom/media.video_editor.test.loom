@@ -49,3 +49,9 @@ test "Muting shows the muted tooltip at the mute button and unmuting doesn't" {
     expectCall("ui.publish", args: ["mute"], count: 2)
     expectCall("ui.tooltip", count: 1)
 }
+
+test "The trim strip runs from left to right in a right-to-left interface" {
+    scenario("rtl")
+    expect(element("scrubber.playhead").frame.x == 193)
+    expect(element("scrubber.curtainRight").frame.x == 693)
+}

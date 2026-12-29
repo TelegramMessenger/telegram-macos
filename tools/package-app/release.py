@@ -100,6 +100,8 @@ def beginnings(path, wanted):
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
+        if problem is None and (system := package_system(found)) and system.startswith("linux-"):
+            problem = "is a ZIP archive for Linux; the updater needs a tar archive"
         return found, problem
     entries = {}
     with tarfile.open(path) as archive:
@@ -166,7 +168,11 @@ def check(packages):
 
 
 def signer(*arguments):
-    result = subprocess.run(["swift", str(SIGNER), *map(str, arguments)], capture_output=True, encoding="utf-8")
+    command = ["swift", str(SIGNER), *map(str, arguments)]
+    try:
+        result = subprocess.run(command, capture_output=True, encoding="utf-8")
+    except OSError as error:
+        sys.exit(f"cannot run {command[0]}: {error}")
     if result.returncode:
         sys.exit(result.stderr.strip() or f"{SIGNER.name} failed")
     return result.stdout.strip()

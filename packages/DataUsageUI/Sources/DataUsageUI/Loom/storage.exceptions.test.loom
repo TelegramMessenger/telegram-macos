@@ -1,3 +1,17 @@
+test "remove all keeps new exceptions and timers edited during confirmation" {
+    tap("removeAll")
+    set(data: [...data, "items": [
+        ["id": "7", "kind": "user", "timeout": 86400],
+        ["id": "8", "kind": "user", "timeout": 604800],
+        ["id": "10", "kind": "user", "timeout": 86400],
+        ["id": "20", "kind": "group", "timeout": 2678400]
+    ]])
+    handle("removeAllConfirmed")
+    expectCall("storage.removeExceptions", args: [["7"]], count: 1)
+    handle("removeAllConfirmed")
+    expectCall("storage.removeExceptions", count: 1)
+}
+
 test "exceptions are filtered by the screen's category" {
     expect(inCategory(["kind": "user"]))
     expect(!inCategory(["kind": "group"]))
@@ -41,7 +55,23 @@ test "the timer menu and remove write only listed exceptions of the category" {
     handle("remove", args: ["7"])
     expectCall("storage.removeExceptions", args: [["7"]])
     tap("add")
-    expectCall("ui.pickStorageExceptions", args: ["privateChats", ["7", "20"]])
+    expectCall("ui.pickChats", args: [["kinds": ["users", "bots"], "exclude": ["7", "20"], "excludeSelf": false, "single": true]], count: 1)
+}
+
+test "the picker excludes every listed exception and offers Saved Messages only for people" {
+    set(category: "groups", data: ["ready": true, "items": [["id": "7", "kind": "user"], ["id": "20", "kind": "group"], ["id": "31", "kind": "channel"]]])
+    tap("add")
+    expectCall("ui.pickChats", args: [["kinds": ["groups"], "exclude": ["7", "20", "31"], "excludeSelf": true, "single": true]], count: 1)
+    set(category: "channels")
+    tap("add")
+    expectCall("ui.pickChats", args: [["kinds": ["channels"], "exclude": ["7", "20", "31"], "excludeSelf": true, "single": true]], count: 1)
+    set(category: "stories")
+    tap("add")
+    expectCall("ui.pickChats", args: [["kinds": ["users", "bots"], "exclude": ["7", "20", "31"], "excludeSelf": false, "single": true]], count: 1)
+    set(category: "unknown")
+    tap("add")
+    expectCall("ui.pickChats", count: 3)
+    expectCall("storage.addExceptions", count: 0)
 }
 
 test "the kept forever choice reads the same in the menu and in the chat row" {

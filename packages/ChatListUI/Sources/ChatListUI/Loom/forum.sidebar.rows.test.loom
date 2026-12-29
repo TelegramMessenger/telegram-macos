@@ -3,6 +3,12 @@ test "the media of Saved Messages are counted without the bold marks of a transl
     expect(mediaLabel(10, 5) == "5 صورة" && mediaLabel(11, 5) == "5 مقطع مرئي")
 }
 
+test "the media of Saved Messages is counted with a separator from a thousand on" {
+    expect(mediaLabel(1, 1234) == "\(formatNumber(1234)) files")
+    expect(mediaLabel(2, 5678) == "\(formatNumber(5678)) shared links")
+    expect(count(formatNumber(1234)) > 4 && mediaLabel(1, 5) == "5 files")
+}
+
 test "the menu of a person in the direct messages of a channel reads that person only" {
     handle("update", args: [[["id": "root", "title": "All Messages", "avatar": "", "badge": "", "typing": "", "text": [], "inset": 70],
         ["id": "t.5", "title": "Anna", "avatar": "", "badge": "5", "typing": "", "text": [], "inset": 70]], "root", false, false, 320])

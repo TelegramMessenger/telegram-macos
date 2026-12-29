@@ -81,7 +81,7 @@ func lastAllowed() = dates.dayParts(min(now, latest ?? now)).date
 func keyForward(name, rightToLeft) = dates.keyStepsForward(name, rightToLeft && showHeader)
 func allowed(timestamp) = timestamp != nil && timestamp >= firstAllowed() && timestamp <= lastAllowed()
 func shifted(day, delta) = dates.dayParts(day + dates.noon + 86400 * delta)
-func weekOf(day) = shifted(day, -((time.dateParts(day).weekday + 5) % 7)).date
+func weekOf(day) = shifted(day, -dates.weekColumn(time.dateParts(day).weekday, dates.firstWeekday(appLocale))).date
 func firstWeekStart() = weekOf(dates.dayParts(firstAllowed()).monthStart)
 func lastWeekStart() {
     let last = dates.dayParts(lastAllowed())
@@ -104,13 +104,13 @@ func historyDays() {
 
 component HistoryCalendar() {
     let active = dates.dayParts(month)
-    let title = dates.monthLabel(month, "LLLL yyyy", appLocale.language)
+    let title = dates.monthYearLabel(month, appLocale.language)
     let first = firstAllowed()
     let last = lastAllowed()
     let firstMonth = dates.dayParts(first).monthStart
     let lastMonth = dates.dayParts(last).monthStart
     VStack(spacing: 0) {
-        CalendarMonthBar(title: selecting ? (start == nil ? l10n("MessageCalendar.SelectDays") : l10n("StarsSubscriptionsActions.Days_other", daysSelected())) : title, weekdays: dates.mondayFirst(dates.weekdaySymbols(appLocale.language)), previous: month > firstMonth, next: month < lastMonth, selecting: selecting)
+        CalendarMonthBar(title: selecting ? (start == nil ? l10n("MessageCalendar.SelectDays") : l10n("StarsSubscriptionsActions.Days_other", daysSelected())) : title, weekdays: dates.weekOrder(dates.weekdaySymbols(appLocale.language), dates.firstWeekday(appLocale)), previous: month > firstMonth, next: month < lastMonth, selecting: selecting)
         VStack(spacing: 0) {
             for week, i in slice(chunk(historyDays(), 7), 0, 6) key i {
                 let index = findIndex(week, day => inRange(day))
@@ -185,7 +185,7 @@ if !showHeader && month != nil {
 Surface(role: "page") {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
-            dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, options: modalOptions, gridWidth: 356, backingScale: backingScale, transitionDirection: transitionDirection, bottomPadding: 10) {
+            dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, firstWeekday: dates.firstWeekday(appLocale), options: modalOptions, gridWidth: 356, backingScale: backingScale, transitionDirection: transitionDirection, bottomPadding: 10) {
                 slot header(grid, title) {
                     TextButton(title: title, size: 15, weight: "medium", color: "text", scale: 1.03, image: "theme:Icon_GeneralNext:accent", imageRight: true, mirrorImage: true)
                         .id("year").onTap { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }.onMenu { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }

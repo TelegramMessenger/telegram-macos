@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatUI
@@ -15,14 +14,14 @@ final class ChatSendFailureTests: ChatEnglishUITestCase {
     }
 
     func testChatPhotoSaveActionFiltersDeduplicatesSortsAndPicksLargestRepresentation() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let smallRep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 100, height: 100), resource: EmptyMediaResource(), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
         let largeRep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 800, height: 600), resource: EmptyMediaResource(), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [smallRep, largeRep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [smallRep, largeRep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 
-        func msg(id: Int32, timestamp: Int32, media: [Media] = [image], attrs: [MessageAttribute] = []) -> Message {
+        func msg(id: Int32, timestamp: Int32, media: [EngineRawMedia] = [image], attrs: [EngineMessage.Attribute] = []) -> EngineRawMessage {
             makeChatTestMessage(
-                stableId: UInt32(id), id: MessageId(peerId: peerId, namespace: 0, id: id), timestamp: timestamp,
+                stableId: UInt32(id), id: EngineMessage.Id(peerId: peerId, namespace: 0, id: id), timestamp: timestamp,
                 attributes: attrs, media: media
             )
         }
@@ -40,25 +39,25 @@ final class ChatSendFailureTests: ChatEnglishUITestCase {
     }
 
     func testChatMessageTimecodeMediaDuration() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 10), partialReference: nil, resource: EmptyMediaResource(),
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 10), partialReference: nil, resource: EmptyMediaResource(),
                                       previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                       mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 125, size: PixelDimensions(width: 640, height: 480), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)],
                                       alternativeRepresentations: [])
-        let gif = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 11), partialReference: nil, resource: EmptyMediaResource(),
+        let gif = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 11), partialReference: nil, resource: EmptyMediaResource(),
                                     previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                     mimeType: "video/mp4", size: 1024, attributes: [.Animated, .Video(duration: 10, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)],
                                     alternativeRepresentations: [])
 
-        func msg(id: Int32, media: [Media], replyTo: Message? = nil) -> Message {
-            var attrs: [MessageAttribute] = []
-            var associated = SimpleDictionary<MessageId, Message>()
+        func msg(id: Int32, media: [EngineRawMedia], replyTo: EngineRawMessage? = nil) -> EngineRawMessage {
+            var attrs: [EngineMessage.Attribute] = []
+            var associated = EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>()
             if let replyTo {
                 attrs.append(ReplyMessageAttribute(messageId: replyTo.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
                 associated[replyTo.id] = replyTo
             }
             return makeChatTestMessage(
-                stableId: UInt32(id), id: MessageId(peerId: peerId, namespace: 0, id: id), timestamp: 100, attributes: attrs,
+                stableId: UInt32(id), id: EngineMessage.Id(peerId: peerId, namespace: 0, id: id), timestamp: 100, attributes: attrs,
                 media: media, associatedMessages: associated
             )
         }

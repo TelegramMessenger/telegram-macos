@@ -12,6 +12,7 @@ import app
 import navigate
 import peers
 import ui
+import removals from "telegram:removals"
 
 state peerId = ""
 state data = nil from peers.joinRequests(peerId, "")
@@ -70,16 +71,17 @@ on pickAction(action) {
     } else if action == "inviteLinks" {
         ui.publish("inviteLinks")
     } else if hasRequests() && (action == "approveAll" || action == "dismissAll") {
-        peers.reviewAllJoinRequests(peerId, action == "approveAll")
+        let question = removals.question(l10n("RequestJoin.List.Dismiss.All"), l10n("Chat.Confirm.ActionUndonable"), l10n("RequestJoin.List.Approve.Dismiss"))
+        if action == "approveAll" || (await ui.ask(question)).ok { peers.reviewAllJoinRequests(peerId, action == "approveAll") }
     }
 }
 
 on toggleSearch() {
     searching = !searching
-    query = ""
+    emit("search", "")
 }
 
-on search(text) { query = text }
+on search(text) { if query != text { query = text; mark = nil } }
 
 on key(name, modifiers, repeated) {
     if name == "search" && (hasRequests() || searching) {
@@ -122,23 +124,29 @@ on review(id, approve) {
 }
 
 component RequestRow(request) {
+    let about = trim(request.about ?? "")
     ZStack(alignment: .topLeading) {
         VStack(spacing: 0, alignment: .leading) {
-            Label(text: peerTitle(request), role: .headline).lineLimit(1).fillWidth().id("name-" + request.id)
-            Label(text: app.listDate(request.date), role: .secondary).lineLimit(1).padding(top: 4).fillWidth().id("date-" + request.id)
-        }.padding(leading: 74, top: 9, trailing: 16).fillWidth()
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0, alignment: .leading) {
+                    Label(text: peerTitle(request), role: .headline).lineLimit(1).fillWidth().id("name-" + request.id)
+                    Label(text: app.listDate(request.date), role: .secondary).lineLimit(1).padding(top: 4).fillWidth().id("date-" + request.id)
+                    if about != "" { Label(text: about, role: .primary).lineLimit(5).padding(top: 4, bottom: 9).fillWidth().id("about-" + request.id) }
+                }.padding(leading: 74, top: 9, trailing: 16).fillWidth()
+            }.fillWidth().frame(minHeight: 56)
+            HStack(spacing: 9) {
+                let approveLabel = approveTitle()
+                let dismissLabel = l10n("RequestJoin.List.Approve.Dismiss")
+                ButtonSurface(variant: .approve, title: approveLabel) {
+                    Label(text: approveLabel, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center).padding(h: 11).frame(height: 18)
+                }.id("approve-" + request.id).onTap { emit("review", request.id, true) }
+                TextButtonFrame(title: dismissLabel) {
+                    Label(text: dismissLabel, role: .headline, tone: .accent).lineLimit(1).textAlign(.center)
+                }.padding(h: 16).frame(height: 28).id("dismiss-" + request.id).onTap { emit("review", request.id, false) }
+            }.padding(leading: 71, trailing: 8, bottom: 5)
+        }.fillWidth()
         Avatar(image: request.avatar, size: 42).margin(leading: 16, top: 7).id("avatar-" + request.id).onTap { emit("open", request.id) }.focusable(false)
-        HStack(spacing: 9) {
-            let approveLabel = approveTitle()
-            let dismissLabel = l10n("RequestJoin.List.Approve.Dismiss")
-            ButtonSurface(variant: .approve, title: approveLabel) {
-                Label(text: approveLabel, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center).padding(h: 11).frame(height: 18)
-            }.id("approve-" + request.id).onTap { emit("review", request.id, true) }
-            TextButtonFrame(title: dismissLabel) {
-                Label(text: dismissLabel, role: .headline, tone: .accent).lineLimit(1).textAlign(.center)
-            }.padding(h: 16).frame(height: 28).id("dismiss-" + request.id).onTap { emit("review", request.id, false) }
-        }.padding(leading: 71, top: 56, trailing: 8)
-    }.frame(height: 89).fillWidth().id(request.id).onTap { emit("open", request.id) }
+    }.fillWidth().id(request.id).onTap { emit("open", request.id) }
 }
 
 FillScreen(bottom: 0) {

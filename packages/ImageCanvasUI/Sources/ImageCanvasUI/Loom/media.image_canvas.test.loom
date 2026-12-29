@@ -30,6 +30,25 @@ test "Escape closes the picker before it can deselect the entity" {
     expectCall("ui.publish", args: [["prepareCancel", "cancelReady"]], count: 0)
 }
 
+test "Return closes the color panel, not the drawing, and Delete keeps what is selected behind it" {
+    set(data: ["colorPickerOpen": true, "selectedKind": "text", "hasSelectedEntity": true])
+    handle("returnKey")
+    expectCall("ui.publish", args: [["commitDone", "doneFinished"]], count: 0)
+    expectCall("ui.publish", args: [["hideColorPicker"]], count: 1)
+    handle("windowShortcut", args: ["delete"])
+    handle("windowShortcut", args: ["E"])
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 0)
+    expectCall("ui.pass", args: [], count: 2)
+    set(data: ["eyedropperOpen": true, "selectedKind": "text", "hasSelectedEntity": true])
+    handle("returnKey")
+    expectCall("ui.publish", args: [["hideEyedropper"]], count: 1)
+    set(data: ["selectedKind": "text", "hasSelectedEntity": true])
+    handle("returnKey")
+    expectCall("ui.publish", args: [["commitDone", "doneFinished"]], count: 1)
+    handle("windowShortcut", args: ["delete"])
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 1)
+}
+
 test "The default brush uses the spectrum and opens shapes" {
     set(data: ["selectedKind": "none", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FF453A", "currentColorAlpha": 1])
     expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
@@ -686,6 +705,14 @@ test "The color picker is a Loom panel laid out like the native one" {
     expect(element("picker-spectrum").exists && !element("picker-grid").exists)
     set(data: ["colorPickerOpen": true, "pickerSegment": 0, "currentColor": "#5C0701", "currentColorAlpha": 1, "currentRGBA": nil, "viewportWidth": 720, "viewportHeight": 600])
     expect(element("picker-cell-selection").exists)
+    expect(element("picker-cell-selection").frame.x == 210 + 5 * 25 && element("picker-cell-selection").frame.y == 140 + 25)
+}
+
+test "Right to left, every color of the picker is where a press looks for it" {
+    scenario("rtl")
+    expect(element("picker-close").frame.x == 476 && element("picker-spectrum").frame.x == 210)
+    set(data: ["colorPickerOpen": true, "pickerSegment": 0, "currentColor": "#5C0701", "currentColorAlpha": 1, "currentRGBA": nil, "viewportWidth": 720, "viewportHeight": 600])
+    expect(element("picker-cell-0").frame.x == 210 && element("picker-cell-11").frame.x == 210 + 11 * 25)
     expect(element("picker-cell-selection").frame.x == 210 + 5 * 25 && element("picker-cell-selection").frame.y == 140 + 25)
 }
 

@@ -24,7 +24,8 @@ state me = nil from account.me()
 state barTitle = ""
 state menuId = ""
 state menuHidesContent = false
-state untilId = ""
+state menuMute = nil
+state untilMute = nil
 state pendingRemoval = nil
 
 func soundTitle() = tones.categoryTitle(settings.tone, settings.toneLegacy, settings, appSounds.cloud)
@@ -79,6 +80,7 @@ on menu(id) {
     let e = find(rows(), r => r.id == id)
     if e != nil {
         menuId = id
+        menuMute = [id, e.mute, e.muteUntil]
         menuHidesContent = stories ? showName(e) : showPreview(e)
         ui.menu("exceptionMenu", exceptionMenu(e))
     }
@@ -94,7 +96,7 @@ on exceptionMenu(value) {
     if value == "mute3d" { notifications.muteException(menuId, 259200) }
     if value == "muteForever" { notifications.muteException(menuId, 2147483647) }
     if value == "muteUntil" {
-        untilId = menuId
+        untilMute = menuMute
         ui.pickDate("muteUntil", 0, l10n("ChatList.Mute.Until.Title"), l10n("ChatList.Mute.Until.OK"))
     }
     if value == "previews" { notifications.setExceptionPreviews(menuId, !menuHidesContent) }
@@ -113,7 +115,13 @@ func showException(id, chat, isNew) {
 
 on exceptionPicked(id, chat) { showException(id, chat, true) }
 
-on muteUntil(seconds) { notifications.muteExceptionUntil(untilId, seconds) }
+on muteUntil(seconds) {
+    let target = untilMute
+    untilMute = nil
+    if target != nil && any(explicitExceptions(), e => [e.id, e.mute, e.muteUntil] == target) {
+        notifications.muteExceptionUntil(target[0], seconds)
+    }
+}
 
 on deleteAll() {
     let removal = pendingRemoval

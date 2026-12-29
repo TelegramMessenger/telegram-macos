@@ -153,6 +153,90 @@
           "56": "loginWidgetEmoji:3"
         }
       }
+    },
+    "wrongNumber": {
+      "state": {
+        "prompt": {
+          "avatar": "",
+          "bot": "Example Bot",
+          "domain": "example.com",
+          "codes": [
+            "12",
+            "34",
+            "56"
+          ],
+          "codeFirst": true,
+          "phone": false,
+          "write": true,
+          "client": {
+            "isApp": false,
+            "appName": null,
+            "platform": "macOS",
+            "browser": "Safari 18",
+            "ip": "192.0.2.1",
+            "region": "Dubai, UAE"
+          }
+        },
+        "accounts": {
+          "items": [
+            {
+              "id": "1",
+              "avatar": "",
+              "name": "Ann"
+            }
+          ]
+        },
+        "accountId": "1",
+        "emoji": {},
+        "urlAuth": true
+      },
+      "libraries": {
+        "loginWidget.verify": {
+          "value": false
+        }
+      }
+    },
+    "noAnswer": {
+      "state": {
+        "prompt": {
+          "avatar": "",
+          "bot": "Example Bot",
+          "domain": "example.com",
+          "codes": [
+            "12",
+            "34",
+            "56"
+          ],
+          "codeFirst": true,
+          "phone": false,
+          "write": true,
+          "client": {
+            "isApp": false,
+            "appName": null,
+            "platform": "macOS",
+            "browser": "Safari 18",
+            "ip": "192.0.2.1",
+            "region": "Dubai, UAE"
+          }
+        },
+        "accounts": {
+          "items": [
+            {
+              "id": "1",
+              "avatar": "",
+              "name": "Ann"
+            }
+          ]
+        },
+        "accountId": "1",
+        "emoji": {},
+        "urlAuth": true
+      },
+      "libraries": {
+        "loginWidget.verify": {
+          "error": "failed"
+        }
+      }
     }
   }
 }

@@ -26,8 +26,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     private let cards: GiftCardsLoom
     private let images: MarketplaceAttributeImages
     var owned: [String: OwnedGift] = [:]
-    var unlisted: [String: StarGift.UniqueGift] = [:]
-    var listings: [String: StarGift.UniqueGift] = [:]
+    var unlisted: [String: StarGift.UniqueGift] = [:], listings: [String: StarGift.UniqueGift] = [:]
     var attributes: [String: StarGift.UniqueGift.Attribute] = [:]
     var collectionIds: Set<Int64> = [], selectedCollections: [Int64] = []
     var resale: ResaleGiftsContext?
@@ -53,8 +52,9 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(["craft": .bool(craftGiftsContext != nil), "backingScale": .double(Double(System.backingScale))]) { $1 }
-        (screen.layers, screen.images) = (cards.layers, images.source(fallback: cards.images))
+        (screen.layers, screen.images) = (cards.gridLayers, images.source(fallback: cards.images))
     }
+    public func attach(_ screen: LoomScreenController) { screen.hostModal?.onAppear = GiftCardsLoom.prepareGrid }
 
     public func finish(_ result: Value) {
         guard let accepted, accepted.id == result.asString else { return }

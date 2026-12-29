@@ -298,17 +298,18 @@ func messageTextRange(of range: NSRange, in shown: ChatTextValue, message: Messa
     return NSMakeRange(lower, location - lower)
 }
 
+func canOpenChatMenu(for message: EngineRawMessage, interaction: ChatInteraction) -> Bool {
+    !interaction.interactionContext.isFrozen && (message.id.namespace != Namespaces.Message.Local || !ChatCompactTextEntry.typingDraft(message))
+}
+
 public func chatMenuItems(for message: Message, entry: ChatHistoryEntry?, textLayout: (ChatDrawnSelectableText?, LinkType?)?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool = true, fromAdPromo: Bool = false, source: ChatMenuItemSource = .general) -> Signal<[ContextMenuItem], NoError> {
-    if chatInteraction.interactionContext.isFrozen { return .complete() }
-    if message.id.namespace == Namespaces.Message.Local, message.attributes.contains(where: { $0 is TypingDraftMessageAttribute }) {
-        return .complete()
-    }
+    guard canOpenChatMenu(for: message, interaction: chatInteraction) else { return .complete() }
 
     let translationOrigin = messageTranslationAnalyticsContext(message, chatInteraction: chatInteraction)
     let selectedIds = chatInteraction.presentation.selectionState?.selectedIds
     let selectedMessages: Signal<[Message], NoError>
     if let selectedIds {
-        guard selectedIds.contains(message.id), chatInteraction.presentation.reportMode == nil else { return .single([]) }
+        guard selectedIds.contains(message.id) else { return .single([]) }
         selectedMessages = selectedIds.count == 1
             ? .single([message])
             : chatInteraction.getMessages(Array(selectedIds), false) |> take(1)
@@ -575,7 +576,7 @@ func buildChatMenuItems(
     let items = LoomMenuHost.items("chat.message.menu", bundle: .module, data: .record(LoomRecord(facts)), custom: { fields in
         customRows[fields["custom"]?.text ?? ""]?(fields) ?? []
     }, pick: { id in
-        if selectionIds != nil && (chatInteraction.presentation.selectionState?.selectedIds != selectionIds || chatInteraction.presentation.reportMode != nil) { return }
+        if selectionIds != nil && chatInteraction.presentation.selectionState?.selectedIds != selectionIds { return }
         actions[chatMenuKey(id)]?()
     })
     if facts["ad"] == nil {
@@ -593,7 +594,7 @@ private func rescheduleMessages(_ targets: [Message], selection: Set<MessageId>?
         let prepare = interaction.context.engine.messages.prepareScheduledRichText(targets)
         _ = (prepare |> deliverOnMainQueue |> mapToSignal { interaction.selectionMessages(ids) } |> take(1) |> deliverOnMainQueue).start(next: { [weak interaction] messages, allowed in
             guard allowed, let interaction, interaction.presentation.selectionState?.selectedIds == selection,
-                  interaction.presentation.reportMode == nil, selection == nil || interaction.presentation.canSendSelectionNow,
+                  selection == nil || interaction.presentation.canSendSelectionNow,
                   messages.allSatisfy({ $0.pendingProcessingAttribute == nil }) else { return }
             var groups = Set<Int64>()
             let ordered = messages.sorted { $0.index < $1.index }.filter { message in
@@ -729,10 +730,10 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
     }
 
-    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, AppActions.perform(.featureHasWallet, context) == true, let recipient = chatWalletTransferRecipient(chatPeer: (message.peers[message.id.peerId] as? TelegramUser).map(EnginePeer.user), accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
+    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, let wallet = ChatHistoryUIHooks.walletHooks.walletContext(context), let recipient = chatWalletTransferRecipient(chatPeer: (message.peers[message.id.peerId] as? TelegramUser).map(EnginePeer.user), accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: wallet.normalizeTransferAddress) {
         facts["sendMoney"] = .bool(true)
         actions["sendMoney"] = {
-            AppActions.perform(.chatInputPresentWalletSend, context, (data.chatInteraction, recipient, false, nil))
+            wallet.presentSend(context: context, chat: data.chatInteraction, recipient: recipient, flyIntoChat: false, region: nil)
         }
     }
 

@@ -888,7 +888,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
             arguments = TransformImageArguments(corners: bleed, imageSize: arguments.imageSize, boundingSize: arguments.boundingSize)
         }
         let account = host.context.account
-        let token = "\(ChatLoomDrawnWebpage.messageToken(message))_rtmap\(media.index)_\(resource.latitude)_\(resource.longitude)_\(resource.width)x\(resource.height)_\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
+        let token = "\(ChatLoomDrawnWebpage.messageToken(message.id))_rtmap\(media.index)_\(resource.latitude)_\(resource.longitude)_\(resource.width)x\(resource.height)_\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
         return ChatLoomDrawnWebpage.store(ChatLoomDrawnWebpage.imagePrefix + token, .transform(signal: { _ in
             chatMapSnapshotImage(account: account, resource: resource)
         }, arguments: arguments))
@@ -904,7 +904,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         let parent = photo.message.withUpdatedMedia([file])
         let account = photo.account
         let secret = hidden || photo.message.containsSecretMedia
-        let token = "\(ChatLoomDrawnWebpage.messageToken(photo.message))_rtv\(media.index)_\(file.fileId.id)_\(secret)_\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
+        let token = "\(ChatLoomDrawnWebpage.messageToken(photo.message.id))_rtv\(media.index)_\(file.fileId.id)_\(secret)_\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
         let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
         return ChatLoomDrawnWebpage.store(ChatLoomDrawnWebpage.imagePrefix + token, .transform(signal: { scale in
             secret ? chatSecretMessageVideo(account: account, fileReference: reference, scale: scale)
@@ -917,7 +917,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         let text = String.durationTransformed(elapsed: duration)
         let layout = LoomCoreTextBackend.LabelLayout(.init(text, font: .normal(.text), color: .white), width: frame.width, alignment: .center)
         guard let badge = Self.durationBadgeFrame(layout.size, in: frame) else { return nil }
-        let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)dur:\(ChatLoomDrawnWebpage.messageToken(photo.message)):\(badge.width)x\(badge.height):\(text)", .duration(layout))
+        let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)dur:\(ChatLoomDrawnWebpage.messageToken(photo.message.id)):\(badge.width)x\(badge.height):\(text)", .duration(layout))
         return (name, badge)
     }
 
@@ -939,7 +939,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         let hidden = spoiler || message.containsSecretMedia
         let automatic = (item as? ChatCompactTextItem)?.richDocumentDownload.isDownloable(parent) == true
             && (!LockdownContentPolicy.restrictsAutomaticMedia || LockdownContentPolicy.trusts(parent))
-        let token = "\(ChatLoomDrawnWebpage.messageToken(message))_rt\(media.index)_\(image.imageId.id)_\(hidden)_\(automatic)_\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
+        let token = "\(ChatLoomDrawnWebpage.messageToken(message.id))_rt\(media.index)_\(image.imageId.id)_\(hidden)_\(automatic)_\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
         return ChatLoomDrawnWebpage.store(ChatLoomDrawnWebpage.imagePrefix + token, .transform(signal: { scale in
             let reference = ImageMediaReference.message(message: MessageReference(parent), media: image)
             return hidden ? chatSecretPhoto(account: account, imageReference: reference, scale: scale)

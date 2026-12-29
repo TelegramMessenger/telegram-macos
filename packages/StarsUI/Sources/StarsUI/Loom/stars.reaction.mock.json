@@ -11,6 +11,7 @@
     }
   },
   "scenarios": {
+    "rtl": {"direction": "rtl"},
     "live": {
       "state": {
         "live": true,

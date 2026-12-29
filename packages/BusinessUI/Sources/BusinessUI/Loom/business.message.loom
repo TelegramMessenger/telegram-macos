@@ -32,7 +32,6 @@ state deletedShortcut = nil
 state changed = false
 state saving = nil
 state unsaved = false from ui.unsaved(changed)
-state picking = nil
 
 func away() = kind == "away"
 func dateLabel(timestamp) = timestamp == nil ? "" : dates.mediumDate(timestamp, floor(app.now()), locale == nil ? nil : locale.dates)
@@ -128,9 +127,12 @@ on open(id) {
     } else if id == "recipient_selected" {
         draft["recipientMode"] = "selected"
     } else if id == "include_chats" || id == "exclude_chats" {
-        let options = pickOptions(draft.recipientMode)
-        picking = ["mode": draft.recipientMode, "selected": options.selected]
-        ui.pickPeers("peersPicked", options)
+        let mode = draft.recipientMode
+        let options = pickOptions(mode)
+        let ids = await ui.pickChats(options)
+        if ids != nil {
+            emit("recipientsPicked", mode, mergePickedRecipients((mode == "all" ? draft.exclude : draft.include) ?? [], ids, options.selected, pickOptions(mode).selected))
+        }
     } else {
         let peer = first(recipients, p => p.id == id)
         if peer != nil {
@@ -164,14 +166,6 @@ on recipientRemoved(pick) {
     changed = needsSave()
 }
 
-on peersPicked(ids) {
-    if picking != nil {
-        let mode = picking.mode
-        let prev = picking.selected
-        picking = nil
-        emit("recipientsPicked", mode, mergePickedRecipients((mode == "all" ? draft.exclude : draft.include) ?? [], ids, prev, pickOptions(mode).selected))
-    }
-}
 on recipientsPicked(mode, ids) {
     draft[mode == "all" ? "exclude" : "include"] = ids
     changed = needsSave()
@@ -179,14 +173,14 @@ on recipientsPicked(mode, ids) {
 
 on startPicked(timestamp) {
     draft["start"] = timestamp
-    if timestamp > draft.end { draft["end"] = timestamp + 86400 }
+    if timestamp >= draft.end { draft["end"] = timestamp + 86400 }
     changed = needsSave()
 }
 
 on endPicked(timestamp) {
     draft["end"] = timestamp
-    if draft.start > timestamp {
-        draft["start"] = min(timestamp, max(floor(app.now()), timestamp - 86400))
+    if draft.start >= timestamp {
+        draft["start"] = min(timestamp - 1, max(floor(app.now()), timestamp - 86400))
     }
     changed = needsSave()
 }

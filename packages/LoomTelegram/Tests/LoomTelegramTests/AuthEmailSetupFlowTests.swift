@@ -14,7 +14,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "errorRevision": .int(error.isEmpty ? 0 : errorRevision)])
     }
 
-    private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
+    private func makeRuntime(_ initial: Value) throws -> LoomRustSession {
         let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.emailsetup.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { [unowned self] args, _, update in
@@ -27,13 +27,13 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["analytics"], .string("auth.email_setup"))
         XCTAssertEqual(doc.meta["ready"], .string("data"))
         XCTAssertEqual(doc.meta["acceptsFocus"], .bool(false))
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func type(_ runtime: LoomRuntime, _ text: String) throws {
+    private func type(_ runtime: LoomRustSession, _ text: String) throws {
         let field = try XCTUnwrap(find(runtime, "email"))
         runtime.writeBinding(field, .string(text))
         _ = runtime.flush()

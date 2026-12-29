@@ -1,27 +1,21 @@
 #if DEBUG
 import ChatCore; import AppWiring
 import Cocoa
-import LoomAppKit; import Colors; import TelegramTheme
+import LoomAppKit
 import ApiCredentials
-import ChatUI
 import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTools
 import LoomUI
-import TelegramEngineBackend
 import SettingsUI
-import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
-import TelegramMedia
 
 enum DevInspector {
     private static let enabledKey = "DevInspectorEnabled"
     fileprivate static let stressEnabled = ApiEnvironment.isolatedTestProfile != nil && ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil
     private static let inputKey = "DevInspectorAllowInput"
     private static var server: DevInspectorServer?
-    private static let peerDisposable = MetaDisposable()
 
     static var infoURL: URL {
         let name = ApiEnvironment.isolatedTestProfile.map { "inspector-\($0).json" } ?? "inspector.json"
@@ -94,7 +88,17 @@ enum DevInspector {
         case .shot:
             response = try shot(request)
         case .open:
-            try open(request)
+            guard let route = request.string("route") else { throw DevInspectorError.badArgument("route") }
+            guard let context else { throw DevInspectorError.notFound("A logged-in account") }
+            do { try context.openInspectorRoute(route, stressSeed: stressEnabled ? ProcessInfo.processInfo.environment["TG_OFFLINE_SEED"] : nil) }
+            catch let error as InspectorRouteError {
+                switch error {
+                case let .badArgument(name): throw DevInspectorError.badArgument(name)
+                case let .notFound(name): throw DevInspectorError.notFound(name)
+                case .noChat: throw DevInspectorError("no_chat", "Open a chat before toggling message selection.")
+                case .unknown: throw DevInspectorError("unknown_route", "Use a tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer>, select (toggles message selection in the open chat) or settings[/section].")
+                }
+            }
         case .back:
             let window = try target(request)
             if let window = window as? Window, let modal = LoomModals.controllers(in: window).last { modal.close() } else if let context {
@@ -259,65 +263,6 @@ enum DevInspector {
             throw DevInspectorError("encode_failed", "PNG encoding failed.")
         }
         return ["png": png.base64EncodedString(), "width": image.width, "height": image.height, "scale": scale]
-    }
-
-    private static let peerNamespaces = ["user": Namespaces.Peer.CloudUser, "group": Namespaces.Peer.CloudGroup, "channel": Namespaces.Peer.CloudChannel]
-
-    private static func parsePeer(_ text: String) -> EnginePeer.Id? {
-        let parts = text.split(separator: ":")
-        if parts.count == 2, let value = Int64(parts[1]), let namespace = peerNamespaces[String(parts[0])] {
-            return EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(value))
-        }
-        return Int64(text).map { EnginePeer.Id($0) }
-    }
-
-    private static func open(_ request: DevInspectorRequest) throws {
-        guard let route = request.string("route") else { throw DevInspectorError.badArgument("route") }
-        guard let context else { throw DevInspectorError.notFound("A logged-in account") }
-        let visibility = HiddenChatsContext.context(for: context.account).current
-        func peer(_ text: String) throws -> EnginePeer.Id {
-            guard let peerId = parsePeer(text) else { throw DevInspectorError.badArgument("peer") }
-            guard visibility.isVisible(peerId) else { throw DevInspectorError.notFound("Peer \(text)") }
-            return peerId
-        }
-        let lower = route.lowercased()
-        if lower.hasPrefix("tg://") || lower.hasPrefix("http://") || lower.hasPrefix("https://") {
-            openLink(route, context: context)
-        } else if route.hasPrefix("@") {
-            openLink("https://t.me/" + route.dropFirst(), context: context)
-        } else if lower == "settings" || lower.hasPrefix("settings/") {
-            openLink("tg://" + route, context: context)
-        } else if lower.hasPrefix("chat:") {
-            context.openChat(.peer(try peer(String(route.dropFirst(5)))))
-        } else if lower.hasPrefix("message:") {
-            let rest = String(route.dropFirst(8))
-            guard let split = rest.lastIndex(of: ":"), let id = Int32(rest[rest.index(after: split)...]) else { throw DevInspectorError.badArgument("route") }
-            let peerId = try peer(String(rest[..<split]))
-            let messageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
-            context.openChat(.peer(peerId), focus: ChatFocusTarget(messageId: messageId))
-        } else if lower == "stress-photo", stressEnabled, let seed = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED"],
-                  let chat = ChatController.binding(context.bindings.rootNavigation().controller) {
-            chat.chatInteraction.showPreviewSender([URL(fileURLWithPath: seed).appendingPathComponent("photo.jpg")], true, nil)
-        } else if lower == "select" {
-            guard let chat = ChatController.binding(context.bindings.rootNavigation().controller) else { throw DevInspectorError("no_chat", "Open a chat before toggling message selection.") }
-            chat.toggleSelection()
-        } else if lower.hasPrefix("profile:") {
-            let peerId = try peer(String(route.dropFirst(8)))
-            peerDisposable.set((context.engine.data.storedPeer(peerId) |> deliverOnMainQueue).start(next: { peer in
-                guard let peer else { return }
-                context.bindings.rootNavigation().push(PeerInfoSession(context: context, peer: peer._asPeer()).makePage())
-            }))
-        } else {
-            throw DevInspectorError("unknown_route", "Use a tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer>, select (toggles message selection in the open chat) or settings[/section].")
-        }
-    }
-
-    private static func openLink(_ link: String, context: AccountContext) {
-        let visibility = HiddenChatsContext.context(for: context.account).current
-        execute(inapp: inApp(for: link as NSString, context: context, openInfo: { peerId, _, _, _ in
-            guard visibility.isVisible(peerId) else { return }
-            context.pushChat(peerId)
-        }))
     }
 
     private static func wait(_ request: DevInspectorRequest, _ reply: @escaping (Data) -> Void) throws {

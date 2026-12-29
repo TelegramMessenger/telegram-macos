@@ -14,7 +14,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import LocalAnimations
 import Foundation; import FoundationUtils; import Colors
@@ -54,7 +54,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     private var selectableText: ChatHostSelectableText?
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = {
         guard let message else { return nil }
-        return ChatCompactReactions.layout(message, entry: entry, interaction: chatInteraction, presentation: presentation,
+        return ChatCompactReactions.layout(EngineMessage(message), entry: entry, interaction: chatInteraction, presentation: presentation,
                                            isIncoming: message.isIncoming(context.account, renderType == .bubble), isList: renderType == .list) { [weak self] in
             guard let self else { return false }
             return ChatHistoryRowActions.reactionIsEligible(for: message, entry: self.entry, isPeerSavedMessages: self.chatInteraction.isPeerSavedMessages)
@@ -185,13 +185,13 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
             ChatServiceContent.applyBoldMarkup(to: text)
         } else if storyMention != nil, let story = message.media.first as? TelegramMediaStory {
             let loading = message.associatedStories[story.storyId] == nil && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
-            let line = ChatCompactServiceTexts.storyMention(message, isIncoming: message.isIncoming(context.account, renderType == .bubble), isLoading: loading)
+            let line = ChatCompactServiceTexts.storyMention(EngineMessage(message), isIncoming: message.isIncoming(context.account, renderType == .bubble), isLoading: loading)
             _ = text.append(string: line, color: presentation.chatServiceItemTextColor, font: .normal(presentation.fontSize))
             if message.isExpiredStory && !loading {
                 insertExpiredStoryIcon(into: text, color: presentation.chatServiceItemTextColor, font: .normal(presentation.fontSize))
             }
         } else {
-            guard let line = ChatCompactServiceTexts.lifetime(message, accountPeerId: context.peerId) else { return nil }
+            guard let line = ChatCompactServiceTexts.lifetime(EngineMessage(message), accountPeerId: context.peerId) else { return nil }
             _ = text.append(string: line, color: presentation.chatServiceItemTextColor, font: .normal(presentation.fontSize))
         }
         if LockdownContentPolicy.restricts(message) {

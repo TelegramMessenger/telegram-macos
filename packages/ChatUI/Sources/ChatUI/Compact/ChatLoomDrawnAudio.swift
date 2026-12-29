@@ -4,12 +4,11 @@ import ChatCore
 import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
+import InlineText
 import Colors; import FoundationUtils
 import InputView
 
@@ -96,7 +95,7 @@ struct ChatLoomDrawnAudio {
     var boxes: [ChatLoomTextBubble.Box] = []
     var regions: [(region: ChatLoomTextBubble.Region, frame: CGRect)] = []
     var mediaRegions: [(region: MediaRegion, frame: CGRect)] = []
-    var thumbs: [(message: MessageId, frame: CGRect)] = []
+    var thumbs: [(message: EngineMessage.Id, frame: CGRect)] = []
     var families: ChatLoomBubbleFamilies = []
     var body: [String: Field] = [:]
     var stamp: ChatLoomVisualBubble.Pill?
@@ -106,7 +105,7 @@ struct ChatLoomDrawnAudio {
     var textRuns: [ChatLoomDrawnTextRun] = []
     var inlineKeyboard: (buttons: [ChatLoomDrawnElement], textSuffixes: [String], anchors: [(id: String, frame: CGRect)])?
 
-    typealias Track = (slot: String, kind: Kind, message: Message, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters)
+    typealias Track = (slot: String, kind: Kind, message: EngineRawMessage, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters)
     var chrome: ChatLoomDrawnRowChrome?
 
     static var leftInset: CGFloat { ChatHistoryMetrics.current.fileTextInset }
@@ -233,7 +232,7 @@ struct ChatLoomDrawnAudio {
         return true
     }
 
-    mutating func addVoice(_ item: ChatHistoryMessageRow, parameters source: ChatMediaLayoutParameters?, size: NSSize, message: Message) -> Bool {
+    mutating func addVoice(_ item: ChatHistoryMessageRow, parameters source: ChatMediaLayoutParameters?, size: NSSize, message: EngineRawMessage) -> Bool {
         guard let parameters = source as? ChatMediaVoiceLayoutParameters else { return false }
         let duration = parameters.durationLabel(width: max(1, size.width - Self.leftInset))
         return addVoice(scale: item.presentation.scaleFactor, presentation: parameters.presentation, waveform: parameters.waveform,
@@ -243,7 +242,7 @@ struct ChatLoomDrawnAudio {
 
     mutating func addVoice(scale: CGFloat, presentation: ChatMediaPresentation, waveform: AudioWaveform?, waveformWidth: CGFloat,
                            duration: ChatDrawnSelectableText, transcription: ChatMediaVoiceLayoutParameters.TranscribeData?,
-                           size: NSSize, message: Message) -> Bool {
+                           size: NSSize, message: EngineRawMessage) -> Bool {
         let center = floorToScreenPixels(scale, Self.progressSize / 2.0)
         let wave = CGRect(x: Self.leftInset, y: center - Self.waveformHeight + 2, width: waveformWidth, height: Self.waveformHeight)
         guard ChatLoomDrawnRecord.validRect(wave), size.width > 0, size.height > 0 else { return false }
@@ -276,7 +275,7 @@ struct ChatLoomDrawnAudio {
         return addTranscription(transcription, presentation: presentation, control: control, stableId: message.stableId, isRound: false)
     }
 
-    mutating func addMusic(_ item: ChatHistoryMessageRow, parameters source: ChatMediaLayoutParameters?, size: NSSize, file: TelegramMediaFile, message: Message) -> Bool {
+    mutating func addMusic(_ item: ChatHistoryMessageRow, parameters source: ChatMediaLayoutParameters?, size: NSSize, file: TelegramMediaFile, message: EngineRawMessage) -> Bool {
         guard let parameters = source as? ChatMediaMusicLayoutParameters else { return false }
         let bars = (0 ..< 4).map { Field.number(Self.barDuration(stableId: message.stableId, index: $0)) }
         body["bd"] = .list(bars)
@@ -302,7 +301,7 @@ struct ChatLoomDrawnAudio {
 
     mutating func addFile(_ item: ChatHistoryMessageRow, presentation: ChatMediaPresentation, name: LoomHostTextLayout,
                           download: ChatDrawnSelectableText, finder: ChatDrawnSelectableText, hasThumb: Bool, hasModel: Bool = false,
-                          size: NSSize, file: TelegramMediaFile, message: Message) -> Bool {
+                          size: NSSize, file: TelegramMediaFile, message: EngineRawMessage) -> Bool {
         let left = hasThumb ? Self.thumbLeftInset : Self.leftInset, side = hasThumb ? Self.thumbSize : Self.progressSize
         let top = hasModel ? size.height - side : 0
         let center = top + floorToScreenPixels(item.presentation.scaleFactor, (size.height - top) / 2)
@@ -343,7 +342,7 @@ struct ChatLoomDrawnAudio {
 
     static let muteSide: CGFloat = 30
 
-    static func roundPlayerSource(_ message: Message, source: () -> String?) -> String {
+    static func roundPlayerSource(_ message: EngineRawMessage, source: () -> String?) -> String {
         ChatLoomDrawnAudioLive.hasRoundVideoSpoiler(message) ? "" : source() ?? ""
     }
 
@@ -366,7 +365,7 @@ struct ChatLoomDrawnAudio {
         return .record(["aspect": .double(Double(layout.aspect)), "events": .list(events), "opening": .int(layout.events.prefix { $0.pts == 0 }.count)])
     }
 
-    mutating func addRound(_ item: ChatHistoryMessageRow, parameters source: ChatMediaLayoutParameters?, size: NSSize, file: TelegramMediaFile, message: Message) -> Bool {
+    mutating func addRound(_ item: ChatHistoryMessageRow, parameters source: ChatMediaLayoutParameters?, size: NSSize, file: TelegramMediaFile, message: EngineRawMessage) -> Bool {
         guard let parameters = source as? ChatMediaVideoMessageLayoutParameters else { return false }
         let presentation = parameters.presentation
         guard size.width > 0, size.height > 0 else { return false }
@@ -413,10 +412,7 @@ struct ChatLoomDrawnAudio {
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost) { admitted in
             var pictures: [LoomPixelImage] = []
-            if let backdrop {
-                guard let pair = backdrop.images else { return .unsupported }
-                pictures += [pair.fill, pair.mask]
-            }
+            guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
             let markStart = pictures.count
             pictures += marks.map(\.image)
             guard let spanList = admitted.makeSpans() else { return .generationRejected }

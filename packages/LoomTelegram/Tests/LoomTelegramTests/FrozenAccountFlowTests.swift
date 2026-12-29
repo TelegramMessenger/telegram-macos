@@ -16,7 +16,7 @@ final class FrozenAccountFlowTests: XCTestCase {
         var configKeys: [String] = []
     }
 
-    private func screen(deadline: Int, appealURL: Value = .null, formatted: String = "", calls: Calls) throws -> LoomRuntime {
+    private func screen(deadline: Int, appealURL: Value = .null, formatted: String = "", calls: Calls) throws -> LoomRustSession {
         let file = featureLoomFile("SettingsUI/Sources/SettingsUI/Loom/passkeys.frozenaccount.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("account.config") { args, _, update in
@@ -48,13 +48,13 @@ final class FrozenAccountFlowTests: XCTestCase {
             "FreezeAccount.Option3.Text": "Appeal via [@SpamBot](appeal) before %@.",
             "FreezeAccount.Option3.NoDeadline": "Appeal via [@SpamBot](appeal) to prevent deletion.",
         ]
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: strings), libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func element(_ id: String, in runtime: LoomRuntime) throws -> Element {
+    private func element(_ id: String, in runtime: LoomRustSession) throws -> Element {
         var match: Element?
         runtime.root.forEachDescendant { element in
             if element.style.id == id { match = element }

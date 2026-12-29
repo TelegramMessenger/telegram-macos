@@ -615,6 +615,33 @@ test "auction notice respects start time ranking and the last three gifts" {
     expect(decision.auctionStatusValue == "You've been outbid in 3 of them")
 }
 
+test "the place in an auction has the right English ending" {
+    handle("auctionNotice", args: [[["perRound": 200, "place": 1]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (1st place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 2]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (2nd place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 3]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (3rd place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 4]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (4th place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 10]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (10th place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 11]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (11th place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 12]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (12th place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 13]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (13th place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 21]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (21st place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 22]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (22nd place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 103]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (103rd place).")
+    handle("auctionNotice", args: [[["perRound": 200, "place": 112]], 100, 360])
+    expect(decision.auctionStatusValue == "You're winning (112th place).")
+}
+
 
 test "only the narrow forum keeps a leading pane" {
     handle("navigationOptions", args: ["forum", false, false])

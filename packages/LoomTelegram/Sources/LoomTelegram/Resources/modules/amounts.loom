@@ -12,6 +12,8 @@ func integer(value, separator) {
 
 func trimFraction(digits) = endsWith(digits, "0") ? trimFraction(substring(digits, 0, count(digits) - 1)) : digits
 
+func fourPlaces(amount) = regexExtract(amount, "^[^.]*(\\..{0,3}[^0.])?") ?? amount
+
 func gramAmount(nanotons, decimalSeparator, groupingSeparator, precision) {
     let amount = str(nanotons)
     let negative = startsWith(amount, "-")
@@ -45,6 +47,8 @@ func stars(value, nanos) {
 }
 
 func dollars(value) = abs(value) < 0.01 ? "0" : formatUnits(replace(fixed(value, 9), ".", ""), 9, 2)
+
+func starsInDollars(value, rate) = dollars(value * (rate ?? 1300) / 100000)
 
 func groupStars(text, value) = replace(text, str(value), stars(value, 0))
 

@@ -30,14 +30,9 @@ public extension LoomAppDataAccountHooks {
 
     mutating func connect(_ context: any AppAccountContext) {
         let account = context.account
-        connectSettingsPages(context)
         setPages(present: { [weak context] peers, call in context.flatMap { LoomPeerRecords.avatars(call, $0) }?.update(peers) }, openPeer: { [weak context] peerId, call in
             if let context { pushProfile(context, peerId, from: call.ownerScreen, origin: call.ownerScreen?.analyticsContext) }
         }, openMessage: { [weak context] id, _ in context?.openChat(.peer(id.peerId), focus: .init(messageId: id)) }, openURL: { [weak context] in context?.openLink($0, window: AppCall.originWindow($1)) }, block: { [weak context] peerId, blocks, _ in if let context { setBlocked(peerId, blocks, context) } })
-        discovery = (recent: { [weak context] in context?.visibleRecentlyPeerUsed ?? [] }, avatars: { [weak context] accounts, call in
-            guard let context, let avatars = LoomPeerRecords.avatars(call, context) else { return }
-            for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
-        }, icon: { TopicIcon.file(title: $0, iconColor: $1, isGeneral: $2) })
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }
             ChatListUI.createSupergroup(with: context, defaultText: title) { [weak screen, weak nav = context.bindings.rootNavigation()] id in if let screen, nav?.previousController === screen { created(id) } }

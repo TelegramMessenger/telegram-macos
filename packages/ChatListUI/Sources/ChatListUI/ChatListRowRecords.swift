@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import ColorPalette
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -101,7 +100,7 @@ enum ChatListLoomRows {
     static func synthesized(_ entry: UIChatListEntry, messages: [EngineMessage]? = nil) -> (entry: UIChatListEntry, synthetic: Synthetic)? {
         func chat(_ peer: EnginePeer, _ preview: @autoclosure () -> [EngineMessage], readState: EnginePeerReadCounters?, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
             let shown = messages ?? preview()
-            let index = ChatListIndex(pinningIndex: nil, messageIndex: shown.first?.index ?? MessageIndex.absoluteLowerBound())
+            let index = EngineChatListIndex(pinningIndex: nil, messageIndex: shown.first?.index ?? EngineMessage.Index.absoluteLowerBound())
             let item = EngineChatList.Item(id: .chatList(peer.id), index: .chatList(index), messages: shown, readCounters: readState, isMuted: false, draft: nil, threadData: nil, renderedPeer: EngineRenderedPeer(peer: peer), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
             return .chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
         }
@@ -164,12 +163,12 @@ enum ChatListLoomRows {
         return id
     }
 
-    private static func topicEmojiID(_ topic: EngineChatList.ForumTopicData, message: Message, avatarDecrease: Int, cache: TopicPreviewCache?) -> String? {
+    private static func topicEmojiID(_ topic: EngineChatList.ForumTopicData, message: EngineRawMessage, avatarDecrease: Int, cache: TopicPreviewCache?) -> String? {
         if let threadPeer = topic.threadPeer {
             return avatarEmojiPrefix + "\(avatarDecrease).\(threadPeer.id.toInt64())"
         }
         if let fileId = topic.iconFileId {
-            let file = message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+            let file = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
             if (file?.resource as? LocalBundleResource)?.name == XTR_ICON { return nil }
             if let file, file.mimeType.hasPrefix("bundle/") { return bundledTopicEmojiID(file) }
             return String(fileId)
@@ -185,7 +184,7 @@ enum ChatListLoomRows {
         topic.isUnread && topic.threadPeer == nil && displaysAsTabs == false
     }
 
-    static func fastTrackTopic(in entry: UIChatListEntry, context: any AccountContextProtocol) -> (peerId: PeerId, threadId: Int64)? {
+    static func fastTrackTopic(in entry: UIChatListEntry, context: any AccountContextProtocol) -> (peerId: EnginePeer.Id, threadId: Int64)? {
         guard case let .chat(item, _, _, _, _, _, _, hideContent, folders, _, _, _) = entry,
               !hideContent, context.layout != .minimisize,
               let topic = item.topForumTopicItems.first, let message = item.messages.first?._asMessage(),
@@ -223,10 +222,6 @@ enum ChatListLoomRows {
 
     struct TopicTitleLayout {
         private var metrics = LoomPreviewMetrics()
-
-        static func measure(_ title: String, _ font: FontSpec) -> CGFloat {
-            LoomTextMetrics.containerSize(title, font: font).width
-        }
 
         mutating func frame(_ title: String, font: FontSpec, width: CGFloat) -> CGRect {
             metrics.frame(title, font: font, revision: LoomTextMetrics.fontsRevision, width: width) {
@@ -289,14 +284,15 @@ enum ChatListLoomRows {
         }
     }
 
-    private static func topicPreview(message: Message, first: EngineChatList.ForumTopicData, remaining: ArraySlice<EngineChatList.ForumTopicData>, draft: EngineChatList.Draft?, width: CGFloat, context: any AccountContextProtocol, cache: TopicPreviewCache?) -> TopicPreview {
+    private static func topicPreview(message: EngineRawMessage, first: EngineChatList.ForumTopicData, remaining: ArraySlice<EngineChatList.ForumTopicData>, draft: EngineChatList.Draft?, width: CGFloat, context: any AccountContextProtocol, cache: TopicPreviewCache?) -> TopicPreview {
         let colors = theme.colors
         let font = previewFont
         let displaysAsTabs = message.peers[message.id.peerId]?.displayForumAsTabs
         let fastTrack = isFastTrack(first, displaysAsTabs: displaysAsTabs)
         let primary = ColorRef.rgba(rgba(colors.text))
-        let title = clown + " " + first.effectiveTitle
-        let titleWidth = cache?.titles.width(title, font: font) ?? TopicTitleLayout.measure(title, font)
+        let topicIconGap = String(repeating: " ", count: LoomSkinHost.tokens["chatRowTopicIconSpaces"] ?? 1)
+        let title = clown + topicIconGap + first.effectiveTitle
+        let titleWidth = cache?.titles.width(title, font: font) ?? LoomTextMetrics.containerSize(title, font: font).width
         let limit = max(0, Int((width - 10) / (titleWidth / CGFloat(title.utf16.count)) - 3))
         let shortened = title.prefixWithDots(limit)
         let hasIcon = shortened.hasPrefix(clown)
@@ -351,7 +347,7 @@ enum ChatListLoomRows {
             more.append(chipMark)
             for topic in remaining {
                 let icon: Void? = topicEmojiID(topic, message: message, avatarDecrease: 5, cache: cache).map { more.append(clown, emoji: $0) }
-                more.append((icon == nil ? "" : " ") + topic.effectiveTitle, color: topic.isUnread ? primary : nil)
+                more.append((icon == nil ? "" : topicIconGap) + topic.effectiveTitle, color: topic.isUnread ? primary : nil)
                 more.append(chipMark + " ", color: .rgba(0x000000ff))
             }
             result.more = (more.value(), more.value(selected: true), Double(width - 15 - firstLine.width),
@@ -363,11 +359,11 @@ enum ChatListLoomRows {
     static let avatarEmojiPrefix = "avatar."
     static let signatureAvatarPrefix = "signature."
 
-    static func senderAvatar(_ author: Peer, importedSignature: String? = nil) -> String {
+    static func senderAvatar(_ author: EngineRawPeer, importedSignature: String? = nil) -> String {
         avatarEmojiPrefix + (importedSignature.map { signatureAvatarPrefix + $0 } ?? String(author.id.toInt64()))
     }
 
-    static func chatType(_ peer: Peer) -> String {
+    static func chatType(_ peer: EngineRawPeer) -> String {
         if peer is TelegramUser { return "private" }
         return peer.isChannel ? "broadcast" : "group"
     }
@@ -381,14 +377,14 @@ enum ChatListLoomRows {
         return max(lineHeight + floor(lineHeight * 0.12) + 7, ceil(LoomTextMetrics.width(text, font: badgeFont, trailingWhitespace: false)) + 8)
     }
 
-    static func statusReserve(_ peer: Peer, accountPeerId: PeerId) -> CGFloat {
+    static func statusReserve(_ peer: EngineRawPeer, accountPeerId: EnginePeer.Id) -> CGFloat {
         guard peer.id != accountPeerId else { return 0 }
         return [false, true].reduce(0) { reserved, left in
             reserved + (PremiumStatusControl.controlSize(peer, false, left: left).map { $0.width + 4 } ?? 0)
         }
     }
 
-    static func appendRowPeers(_ item: EngineChatList.Item, to peers: inout [Peer], includeAuthors: Bool = true) {
+    static func appendRowPeers(_ item: EngineChatList.Item, to peers: inout [EngineRawPeer], includeAuthors: Bool = true) {
         if let peer = item.renderedPeer.chatMainPeer?._asPeer() {
             if peers.last !== peer { peers.append(peer) }
             if peer.isMonoForum, let main = item.renderedPeer.chatOrMonoforumMainPeer?._asPeer(), main.id != peer.id {
@@ -458,7 +454,7 @@ enum ChatListLoomRows {
 
     private static func folderTagInk(_ index: Int) -> String { "chatListFolderTagInk.\(index)" }
 
-    private static func matchingFolderTags(_ entry: UIChatListEntry, peer: Peer, context: any AccountContextProtocol) -> [ChatListFilter] {
+    private static func matchingFolderTags(_ entry: UIChatListEntry, peer: EngineRawPeer, context: any AccountContextProtocol) -> [ChatListFilter] {
         guard case let .chat(item, _, _, filter, _, _, _, _, folders, communityCategories, _, _) = entry,
               let folders, folders.showTags else { return [] }
         return folders.tabs.filter { tab in
@@ -497,7 +493,7 @@ enum ChatListLoomRows {
     static let previewMediaSize = CGSize(width: 16, height: 16)
     static let previewMediaLimit = 3
 
-    static func previewMediaName(row: String, index: Int, message: Message, media: Media, context: any AccountContextProtocol) -> String {
+    static func previewMediaName(row: String, index: Int, message: EngineRawMessage, media: EngineRawMedia, context: any AccountContextProtocol) -> String {
         let id = message.id
         let mediaKey = media.id.map { "\($0.namespace).\($0.id)" } ?? ""
         let concealment = context.coversMedia(of: message) ? "concealed" : "visible"
@@ -516,7 +512,7 @@ enum ChatListLoomRows {
         return PreviewMediaTarget(row: String(fields[0]), index: index)
     }
 
-    static func matchingPreviewMedia(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> (message: Message, media: Media)? {
+    static func matchingPreviewMedia(for name: String, context: any AccountContextProtocol, messages: (String) -> [EngineRawMessage]?) -> (message: EngineRawMessage, media: EngineRawMedia)? {
         guard let target = parsePreviewMediaName(name), let rowMessages = messages(target.row) else { return nil }
         let previews = chatListPreviewMedia(rowMessages, context: context, size: previewMediaSize, limit: target.index + 1)
         guard previews.indices.contains(target.index) else { return nil }
@@ -525,14 +521,14 @@ enum ChatListLoomRows {
         return (preview.message, preview.media)
     }
 
-    typealias PreviewItem = (MessageId, LoomMediaImages.Item)
+    typealias PreviewItem = (EngineMessage.Id, LoomMediaImages.Item)
 
-    static func previewMediaItem(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> PreviewItem? {
+    static func previewMediaItem(for name: String, context: any AccountContextProtocol, messages: (String) -> [EngineRawMessage]?) -> PreviewItem? {
         guard let match = matchingPreviewMedia(for: name, context: context, messages: messages) else { return nil }
         return chatListMediaPreviewItem(context: context, message: match.message, media: match.media).map { (match.message.id, $0) }
     }
 
-    static func peerKind(_ peer: Peer, topic: Bool, forum: Bool) -> String {
+    static func peerKind(_ peer: EngineRawPeer, topic: Bool, forum: Bool) -> String {
         if topic { return "topic" }
         if peer.isMonoForum { return "monoforum" }
         if forum { return "forum" }
@@ -583,7 +579,7 @@ enum ChatListLoomRows {
         return .none
     }
 
-    static func directPreview(_ message: Message) -> Value? {
+    static func directPreview(_ message: EngineRawMessage) -> Value? {
         guard message.media.isEmpty, message.attributes.count <= 1, !message.text.isEmpty,
               message.id.peerId != servicePeerId, message.id.peerId != verifyCodePeerId else { return nil }
         let attribute = message.attributes.first as? TextEntitiesMessageAttribute
@@ -600,7 +596,7 @@ enum ChatListLoomRows {
         guard !LockdownContentPolicy.restricts(message) else { return nil }
         return LoomInlinePreview.line(text, entities: attribute.entities) { entity in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
-            let file = message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+            let file = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
             return file?.resource is LocalBundleResource ? nil : (entity.range, fileId)
         }
     }
@@ -1091,19 +1087,19 @@ enum ChatListLoomRows {
         }
     }
 
-    static func activityRecord(_ activities: [PeerListState.InputActivities.Activity], peerId: PeerId,
+    static func activityRecord(_ activities: [PeerListState.InputActivities.Activity], peerId: EnginePeer.Id,
                                cache: @autoclosure () -> ActivityCache? = nil) -> (record: Value, key: String) {
         guard !activities.isEmpty,
               let display = ChatActivityPresentation.resolve((peerId, activities.map { ($0.peer._asPeer(), $0.activity) })) else { return (.null, "") }
         return (cache() ?? ActivityCache()).record(display)
     }
 
-    private static func outgoingRead(_ message: Message?, readState: EnginePeerReadCounters?, context: any AccountContextProtocol) -> Value {
+    private static func outgoingRead(_ message: EngineRawMessage?, readState: EnginePeerReadCounters?, context: any AccountContextProtocol) -> Value {
         guard let message, !message.flags.contains(.Incoming), message.id.peerId != context.peerId else { return .null }
         return .bool(isRead(peer: nil, message: message, readState: readState, context: context))
     }
 
-    private static func peerStatusRecord(_ peer: Peer, accountPeerId: PeerId) -> Value {
+    private static func peerStatusRecord(_ peer: EngineRawPeer, accountPeerId: EnginePeer.Id) -> Value {
         guard peer.id != accountPeerId, PremiumStatusControl.hasControl(peer, left: false) else { return .null }
         return .record([
             "emoji": .bool(peer.emojiStatus != nil), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
@@ -1111,13 +1107,13 @@ enum ChatListLoomRows {
         ])
     }
 
-    private static func isRead(peer: Peer?, message: Message, readState: EnginePeerReadCounters?, context: any AccountContextProtocol) -> Bool {
+    private static func isRead(peer: EngineRawPeer?, message: EngineRawMessage, readState: EnginePeerReadCounters?, context: any AccountContextProtocol) -> Bool {
         if let user = peer as? TelegramUser {
             if user.botInfo != nil { return !user.flags.contains(.isSupport) }
             if user.id == context.peerId { return true }
         }
         if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return true }
-        return readState?.isOutgoingMessageIndexRead(MessageIndex(message)) ?? false
+        return readState?.isOutgoingMessageIndexRead(EngineMessage.Index(message)) ?? false
     }
 
     static func hex(_ color: PlatformColor) -> String {

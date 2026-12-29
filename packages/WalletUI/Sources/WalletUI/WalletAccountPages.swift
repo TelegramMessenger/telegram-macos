@@ -10,7 +10,7 @@ import TelegramCore
 import TelegramUtils
 
 @available(macOS 10.15, *)
-var walletRestrictsTrading: Bool { WalletUIHooks.shared?.restrictsTrading() ?? true }
+var walletRestrictsTrading: Bool { WalletUIHooks.shared == nil || StarGift.UniqueGift.resaleOnlyForStars }
 
 @available(macOS 10.15, *)
 func walletOnrampNavigation(_ context: any AccountContextProtocol, _ url: String) -> (() -> Void)? {
@@ -42,6 +42,6 @@ func openWalletGiftValue(_ gift: StarGift.UniqueGift, context: any AccountContex
 }
 
 func walletOwnerAvatar(_ context: any AccountContextProtocol, _ peer: TelegramUser) -> Signal<LoomPixelImage?, NoError> {
-    peerAvatarImage(account: context.account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil),
+    peerAvatarImage(account: context.account, photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil),
                     displayDimensions: CGSize(width: 88, height: 88), font: .medium(40), genCap: true, synchronousLoad: false) |> map { $0.0 }
 }

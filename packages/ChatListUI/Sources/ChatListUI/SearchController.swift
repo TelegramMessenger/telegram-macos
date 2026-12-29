@@ -1,7 +1,6 @@
 import PlatformServices; import Foundation
 import FoundationUtils
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
@@ -83,8 +82,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     private let context: Context
     private let target: Target
     private let options: AppSearchOptions
-    private let communityId: PeerId?
-    typealias Open = (UIChatListEntryId?, MessageId?, Bool, @escaping () -> Void) -> Void
+    private let communityId: EnginePeer.Id?
+    typealias Open = (UIChatListEntryId?, EngineMessage.Id?, Bool, @escaping () -> Void) -> Void
     private let open: Open
     let loomSearch: ChatListSearchLoomResults
     private let loomInput = ValuePromise<ChatListSearchInput>(ignoreRepeated: true)
@@ -131,7 +130,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         screen.analyticsScreen = searchTags?.text != nil ? AnalyticsScreen.searchHashtag : AnalyticsScreen.search
     }
 
-    init(context: Context, open: @escaping Open, options: AppSearchOptions, target: Target, communityId: PeerId? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) {
+    init(context: Context, open: @escaping Open, options: AppSearchOptions, target: Target, communityId: EnginePeer.Id? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) {
         self.context = context
         self.open = open
         self.options = options
@@ -377,7 +376,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         payload.messagesByKey[key].flatMap { makeSearchMessageRow($0, context: context, target: target, initialSize: size ?? screen?.atomicSize.with { $0 } ?? .zero) }
     }
 
-    private func searchPeerRowMenu(peer: Peer, chatPeerId: PeerId? = nil, isRecent: Bool, adPeer: AdPeer? = nil) -> Signal<ChatListRowMenu?, NoError> {
+    private func searchPeerRowMenu(peer: EngineRawPeer, chatPeerId: EnginePeer.Id? = nil, isRecent: Bool, adPeer: AdPeer? = nil) -> Signal<ChatListRowMenu?, NoError> {
         let context = self.context
         let remove = isRecent ? SearchPeerMenuRemoval(kind: "recent", perform: {
             _ = context.engine.peers.removeRecentlySearchedPeer(peerId: peer.id).start()
@@ -386,7 +385,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         return searchPeerMenu(peer: EnginePeer(peer), context: context, target: target, canPin: true, remove: remove, adPeer: adPeer, openInWindow: openInWindow)
     }
 
-    private func openPeerInWindow(_ peer: Peer, chatPeerId: PeerId?, adPeer: AdPeer?) -> () -> Void {
+    private func openPeerInWindow(_ peer: EngineRawPeer, chatPeerId: EnginePeer.Id?, adPeer: AdPeer?) -> () -> Void {
         let context = self.context
         return {
             let openPeerId = chatPeerId ?? peer.id
@@ -444,8 +443,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             if changed { reviseLoomInput() }
         case "control":
             if isRecent, let rawId = row.peerId {
-                _ = context.engine.peers.removeRecentlySearchedPeer(peerId: PeerId(rawId)).start()
-            } else if let rawId = row.peerId, let peer = payload.renderedPeersById[rawId]?.peer ?? payload.peersById[rawId] {
+                _ = context.engine.peers.removeRecentlySearchedPeer(peerId: EnginePeer.Id(rawId)).start()
+            } else if let rawId = row.peerId, let peer = payload.renderedPeersById[rawId]?.peer?._asPeer() ?? payload.peersById[rawId] {
                 setPeerAsTag?(EnginePeer(peer))
             }
         case "miniApp":
@@ -472,7 +471,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                 } else if key.hasPrefix("global.") {
                     menu = searchPeerRowMenu(peer: peer, isRecent: false, adPeer: loomSearch.adForKey(key))
                 } else {
-                    menu = searchPeerRowMenu(peer: peer, chatPeerId: row.peerId.map(PeerId.init), isRecent: isRecent)
+                    menu = searchPeerRowMenu(peer: peer, chatPeerId: row.peerId.map(EnginePeer.Id.init), isRecent: isRecent)
                 }
             }
             if let menu { showLoomSearchRowMenu(menu, event: event, valid: valid) }
@@ -569,10 +568,10 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
 
     private func activateSearchRow(_ row: ChatListSearchLoomResults.Placement, payload: ChatListSearchPayload, forceClose: Bool, restore: @escaping () -> Void) {
         let context = self.context
-        var peer: Peer?
-        var peerId: PeerId?
-        var messageId: MessageId?
-        var message: Message?
+        var peer: EngineRawPeer?
+        var peerId: EnginePeer.Id?
+        var messageId: EngineMessage.Id?
+        var message: EngineRawMessage?
         var isGlobal = false
         var id: UIChatListEntryId?
         var resultKind: AnalyticsEvents.SearchResultSelectResultKind?
@@ -600,7 +599,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             adPeer = loomSearch.adForKey(row.key)
             isRecentApp = row.peerId.map(payload.recentAppIds.contains) ?? false
             if let peer {
-                peerId = row.key == "saved" ? context.peerId : row.peerId.map { PeerId($0) }
+                peerId = row.key == "saved" ? context.peerId : row.peerId.map { EnginePeer.Id($0) }
                 if let peerId {
                     isGlobal = row.key.hasPrefix("global.")
                     let recent = row.key.hasPrefix("recent.") || (row.key.hasPrefix("secret.") && payload.page == .recent)
@@ -626,7 +625,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         if let peer { _ = context.engine.storeSearchPeer(peer).start() }
         if let peerId, row.kind != "message" { _ = context.engine.peers.addRecentlySearchedPeer(peerId: peerId).start() }
         if let query, let peerId, messageId == nil, let postId = context.username(inLink: query, peerId: peerId)?.postId {
-            messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: postId)
+            messageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: postId)
         }
 
         highlightEnabled = false

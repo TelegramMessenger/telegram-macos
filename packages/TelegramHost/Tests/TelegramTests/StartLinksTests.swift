@@ -5,43 +5,38 @@ import TelegramLinks
 import XCTest
 
 final class StartLinksTests: XCTestCase {
-    private typealias Held = (lock: PlatformFileLock, listener: AnyObject?)
-
     private var folder: URL!
-    private var opened: [[String]] = [], shown = 0, arrives: XCTestExpectation?
 
     override func setUpWithError() throws { folder = try newFolder() }
 
-    private func start(_ links: [String] = []) throws -> Held {
-        try StartLinks.hold(folder, links: links, openLinks: { [unowned self] in opened.append($0); arrives?.fulfill() }, shown: { [unowned self] in shown += 1 }, warn: { XCTFail($0) })
-    }
-
-    private func startAgain(_ links: [String], while work: () -> Void = {}, isOver: @escaping (Result<Held, Error>) -> Bool) {
+    private func startAgain(_ links: [String], files: [String] = [], expecting expected: Error.Type? = nil, while work: () -> Void = {}) {
         let ends = expectation(description: "the second start ends as it should"), begins = DispatchSemaphore(value: 0)
         DispatchQueue.global().async { [folder = folder!] in
             begins.signal()
-            if isOver(Result { try StartLinks.hold(folder, links: links, openLinks: { _ in XCTFail("wrong copy") }, warn: { XCTFail($0) }) }) { ends.fulfill() }
+            defer { ends.fulfill() }
+            do {
+                let held = try StartLinks.hold(folder, links: links, files: files, openLinks: { _ in XCTFail("wrong copy") }, warn: { XCTFail($0) })
+                XCTAssertNil(expected)
+                XCTAssertNotNil(held.listener)
+            } catch { XCTAssertTrue(type(of: error) == expected, "\(error)") }
         }
         begins.wait()
         work()
         wait(for: [ends], timeout: 10)
     }
 
-    private func fails(_ asExpected: @escaping (Error) -> Bool) -> (Result<Held, Error>) -> Bool {
-        { if case let .failure(error) = $0 { asExpected(error) } else { false } }
-    }
-
-    private func take(_ arguments: [String], _ parse: (inout [String]) -> [String]) -> [[String]] {
+    private func take(_ arguments: [String], _ parse: (inout [String]) -> [String] = TelegramStart.takeLinks) -> [[String]] {
         var rest = arguments
         return [parse(&rest), rest]
     }
 
     func testASecondStartAsksTheFirstToShowItsWindowWithOrWithoutALink() throws {
-        let first = try start(["tg://own"])
+        var opened: [[String]] = [], shown = 0, arrives: XCTestExpectation?
+        let first = try StartLinks.hold(folder, links: ["tg://own"], openLinks: { opened.append($0); arrives?.fulfill() }, shown: { shown += 1 }, warn: { XCTFail($0) })
         for links in [[], ["tg://resolve?domain=a"]] {
             let arrived = expectation(description: "the hand-over arrives")
             arrives = arrived
-            startAgain(links, while: { Thread.sleep(forTimeInterval: links.isEmpty ? 3 : 0) }, isOver: fails { $0 is TelegramStart.LinksHandedOver })
+            startAgain(links, expecting: TelegramStart.LinksHandedOver.self) { if links.isEmpty { Thread.sleep(forTimeInterval: 3) } }
             wait(for: [arrived], timeout: 10)
         }
         XCTAssertEqual(opened, [[], ["tg://resolve?domain=a"]])
@@ -62,30 +57,34 @@ final class StartLinksTests: XCTestCase {
 
     func testWithoutAnAnswerTheSecondStartStopsAndLeavesTheFolderAlone() throws {
         let lock = try PlatformFileLock.hold(folder.appendingPathComponent("lock").path)
-        startAgain(["tg://a"], isOver: fails { $0 is StartAccounts.AlreadyRunning })
+        startAgain(["tg://a"], expecting: StartAccounts.AlreadyRunning.self)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["lock"])
         withExtendedLifetime(lock) {}
     }
 
     func testTheSecondStartTakesOverWhenTheFirstQuits() throws {
-        var lock = try PlatformFileLock.hold(folder.appendingPathComponent("lock").path)
-        XCTAssertNotNil(lock)
-        startAgain(["tg://a"], while: {
-            Thread.sleep(forTimeInterval: 0.3)
-            lock = nil
-        }, isOver: { (try? $0.get())?.listener != nil })
+        var requests = [(links: ["tg://a"], files: [String]())]
+        #if os(Windows)
+        requests.append((links: [], files: [folder.path]))
+        #endif
+        let path = folder.appendingPathComponent("lock").path
+        for (links, files) in requests {
+            var lock = try PlatformFileLock.hold(path)
+            XCTAssertNotNil(lock)
+            startAgain(links, files: files) {
+                Thread.sleep(forTimeInterval: 0.3)
+                lock = nil
+            }
+        }
     }
 
     func testAStartMakesTheProgramOpenTelegramLinksButNotWithTheSampleAccount() throws {
         let entry = folder.appendingPathComponent("applications/org.telegram.LinkHandler.tg.desktop"), list = folder.appendingPathComponent("mimeapps.list")
         func run(_ options: String...) throws {
-            let program = Process()
-            program.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
-            program.arguments = ["--root", folder.appendingPathComponent("root\(options.count)").path, "--wait", "1", "--shot", folder.appendingPathComponent("shot.png").path] + options
-            program.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path, "XDG_DATA_DIRS": folder.path]) { $1 }
-            try program.run()
-            program.waitUntilExit()
-            XCTAssertEqual(program.terminationStatus, 0)
+            let arguments = ["--root", folder.appendingPathComponent("root\(options.count)").path, "--wait", "1", "--shot", folder.appendingPathComponent("shot.png").path]
+            let program = telegram(arguments + options, home: folder, ["XDG_DATA_DIRS": folder.path])
+            let log = try finish(program)
+            XCTAssertEqual(program.terminationStatus, 0, log)
         }
         try run("--sample", folder.path)
         XCTAssertEqual([entry.path, list.path].filter(FileManager.default.fileExists), [])
@@ -104,15 +103,14 @@ final class StartLinksTests: XCTestCase {
     }
 
     func testOnlyALinkToTelegramIsTaken() {
-        func take(_ arguments: String...) -> [[String]] { self.take(arguments, TelegramStart.takeLinks) }
-        XCTAssertEqual(take("tg://resolve?domain=a"), [["tg://resolve?domain=a"], []])
-        XCTAssertEqual(take("TG:resolve", "--wait", "1"), [["TG:resolve"], ["--wait", "1"]])
-        XCTAssertEqual(take("--type", "tg://a"), [[], ["--type", "tg://a"]])
-        XCTAssertEqual(take("https://t.me/a", "--day"), [["https://t.me/a"], ["--day"]])
-        XCTAssertEqual(["http://T.me/a", "https://telegram.me/a", "https://telegram.dog/a?b=c", "https://name.t.me"].map { take($0)[1] }, [[], [], [], []])
-        XCTAssertEqual(["https://t.me.example.org/a", "https://example.org/t.me", "t.me/a", "file://t.me/a"].map { take($0)[0] }, [[], [], [], []])
-        XCTAssertEqual(take("tg"), [[], ["tg"]])
-        XCTAssertEqual(take(), [[], []])
+        XCTAssertEqual(take(["tg://resolve?domain=a"]), [["tg://resolve?domain=a"], []])
+        XCTAssertEqual(take(["TG:resolve", "--wait", "1"]), [["TG:resolve"], ["--wait", "1"]])
+        XCTAssertEqual(take(["--type", "tg://a"]), [[], ["--type", "tg://a"]])
+        for address in ["https://t.me/a", "http://T.me/a", "https://telegram.me/a", "https://telegram.dog/a?b=c", "https://name.t.me"] {
+            XCTAssertEqual(take([address, "--day"]), [[address], ["--day"]])
+        }
+        XCTAssertEqual(["https://t.me.example.org/a", "https://example.org/t.me", "t.me/a", "file://t.me/a"].map { take([$0])[0] }, [[], [], [], []])
+        for arguments in [["tg"], []] { XCTAssertEqual(take(arguments), [[], arguments]) }
     }
 
     func testAnUpdateNeverTurnsTheTextAfterTheMarkIntoOptions() {

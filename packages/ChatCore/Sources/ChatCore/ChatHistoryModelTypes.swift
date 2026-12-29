@@ -79,7 +79,7 @@ public final class ChatWrappedEntry : Comparable {
         self.appearance = appearance
         self.tag = tag
         self.channelCommentButton = commentDiscussionGroupId.map {
-            ChatMessageEligibility.hasChannelCommentButton(for: ChatMessageEligibility.effectiveCommentMessage(appearance.entry), discussionGroupId: $0)
+            ChatMessageEligibility.hasChannelCommentButton(for: appearance.entry.firstMessage.map(EngineMessage.init), discussionGroupId: $0)
         }
     }
     private init(appearance: AppearanceWrapperEntry<ChatHistoryEntry>, tag: EngineHistoryViewInputTag?, channelCommentButton: Bool?) {

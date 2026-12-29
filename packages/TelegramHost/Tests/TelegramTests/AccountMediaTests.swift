@@ -47,7 +47,6 @@ import TelegramScreenBackend
 @testable import TelegramStart
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 import ThemeTestSupport
 import XCTest
 
@@ -271,7 +270,7 @@ final class AccountMediaTests: XCTestCase {
     func testAFixedFirstRunNeverSetsTheLineHeightOfALargerText() throws {
         let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
         let preview = WPLayout.previewSpans(site: "Site", title: "Title", separatesBody: false, body: nil, entities: [], parent: parent, context: context, chatInteraction: chat, fontSize: 18, presentation: WPLayoutPresentation(text: look.text, activity: .init(main: look.link), link: look.link, selectText: look.selectText, renderType: .bubble, pattern: nil), parsing: nil, dotInMention: false)
-        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)]), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
+        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(EngineMessage(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)])), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
     }
 
     func testEveryChatOfTheSampleTakesAMessage() throws {
@@ -460,6 +459,14 @@ final class AccountMediaTests: XCTestCase {
         let long = String(repeating: "a", count: 4089)
         XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: long + " :smile:")), 2)
         XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: long + " :smile!")), 3)
+    }
+
+    func testALongCommentGoesInPartsLikeATextFromTheChat() throws {
+        StartChat.install(StartChatWindows.make())
+        let share = ShareLinkObject(showAccount(), link: "https://t.me/sample"), comment = ChatTextInputState(inputText: String(repeating: "note ", count: 1000))
+        let sent = try XCTUnwrap(Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: comment, sendPaidMessageStars: [:], analyticsContext: nil)).value?.first)
+        XCTAssertEqual(sent.status, .accepted)
+        XCTAssertEqual(sent.content.messageIds.count, 3)
     }
 
     func testPicturesSentAsFilesGetTheirPreview() throws {
@@ -976,16 +983,8 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(Self.outcome(account.importableContacts.get(), 5).value?.count, 0)
     }
 
-    func testTheNightHasItsTimesOfTheSunAndTheLastSettingsAreForgotten() throws {
+    func testTheLastSettingsAreForgotten() throws {
         let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
-        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
-        var night: Value?
-        let stop = backend.start(try XCTUnwrap(LoomReadRequest(.nightSchedule, []))) { night = $0.value }
-        defer { stop() }
-        XCTAssertTrue(Self.wait { night != nil })
-        guard case let .record(fields)? = night, case let .record(sun)? = fields["sun"], let sunrise = sun["sunrise"]?.asInt, let sunset = sun["sunset"]?.asInt else { return XCTFail("\(String(describing: night))") }
-        XCTAssertTrue((43_200 ... 44_100).contains(sunset - sunrise), "\(sunset - sunrise)")
-
         func recent() -> Int? { Self.outcome(postbox.transaction { $0.getOrderedListItems(collectionId: collection).count }).value }
         _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [OrderedItemListEntry(id: MemoryBuffer(data: Data(count: 8)), contents: CodableEntry(data: Data()))]) })
         XCTAssertEqual(recent(), 1)

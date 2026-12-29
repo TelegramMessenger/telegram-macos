@@ -57,3 +57,9 @@ test "Done with no country chosen shakes the country row" {
 test "the picture of the card stands in the middle of the field with its number" {
     expect(abs(element("cardImage").frame.y * 2 + element("cardImage").frame.height - element("number").frame.y * 2 - element("number").frame.height) <= 1)
 }
+
+test "the countries follow the alphabet of the language" {
+    set(form: ["countries": [["id": "ZW", "title": "Simbabwe"], ["id": "AT", "title": "Österreich"]], "month": 5, "year": 2026], hasCountry: true, country: "AT")
+    tap("country")
+    expectCall("ui.pickValue", args: ["countryPicked", "Country", "AT", [["id": "AT", "title": "Österreich"], ["id": "ZW", "title": "Simbabwe"]]], count: 1)
+}

@@ -75,6 +75,21 @@ test "the music caption limit follows the account" {
     expect(captionLimit() == 4096)
 }
 
+test "an overlong music caption is kept until shortened" {
+    set(picks: ["one"], limits: ["current": ["captionLength": 4]], comment: "😀abcd")
+    handle("submitMusic", args: [false])
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove 2 characters."], count: 1)
+    expect(comment == "😀abcd" && hasDraft())
+    set(comment: "😀abc")
+    handle("submitMusic", args: [true])
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove 1 character."], count: 1)
+    expectCall("ui.publish", count: 0)
+    expect(comment == "😀abc" && hasDraft())
+    set(comment: "😀ab")
+    handle("submitMusic", args: [true])
+    expectCall("ui.publish", args: [["tracks": ["one"], "caption": "😀ab", "silent": true]], count: 1)
+}
+
 test "audio browse and search distinguish empty lists from pending results" {
     set(query: "", browse: ["saved": [], "shared": [], "savedLoading": false])
     expect(empty())
@@ -196,4 +211,18 @@ test "confirmed discard returns the new files, an empty picker closes directly" 
     handle("dismiss", args: [nil])
     expectCall("ui.confirm", count: 1)
     expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(showSearch: true, query: "velvet")
+    set(results: ["query": "velvet", "tracks": [["id": "one", "resource": "r1", "title": "Velvet"], ["id": "two", "resource": "r2", "title": "Velvet Sky"]]])
+    focus("search")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "two")
+    set(query: "")
+    set(query: "velvet")
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: [["tracks": ["one"]]], count: headed ? 1 : 0)
+    expect(headed || picks == ["one"])
 }

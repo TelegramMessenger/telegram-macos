@@ -17,11 +17,11 @@ import app
 import format
 import navigate
 import peers
-import text
 import time
 import ui
 import amounts from "telegram:amounts"
 import timer from "telegram:timer"
+import "telegram:refusals"
 
 state peerId = ""
 state invite = nil
@@ -49,8 +49,11 @@ state button = ["title": "EditInvitation.OK.Create"]
 state canSave = false
 state chat = nil from peers.peer(peerId)
 state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
+state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
+
+let titleLimit = 32
 
 func isFixedExpiry() = pickedDate ? expires == "custom" : expires == tempDate
 func choices() = [name, approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
@@ -71,7 +74,8 @@ func edits(appr, cnt) = [
 func hasEdits(spec) = spec.title != nil || spec.expireDate != nil || spec.usageLimit != nil || spec.requestNeeded != nil
 func creation(appr, cnt) = ["title": name == "" ? nil : name, "expireDate": expiresAt(), "usageLimit": cnt == never() ? nil : cnt,
     "requestNeeded": appr, "stars": feeOn ? feeAmount() : nil]
-func feeAmount() = text.digits(fee) == "" ? 0 : text.digits(fee) - 0
+func feeAmount() = amounts.wholeStars(fee) ?? 0
+func wholeFeeNote() = amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", maxFee()), maxFee())
 func periodSteps() {
     let presets = [3600, 86400, week()]
     return pickedDate ? filter(presets, v => v <= tempDate) + ["custom"] + filter(presets, v => v > tempDate) + [never()] : timer.offered(timer.offered(presets + [never()], tempDate), expires)
@@ -80,7 +84,7 @@ func countSteps() = sort(unique([1, 10, 50, 100, never(), tempCount ?? uses, use
 func periodTitle(v) = v == never() ? "∞" : v == "custom" ? l10n("NewPoll.Custom") : timer.periodTitle(v)
 func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
 func countText(v) = v == never() ? l10n("EditInvitation.Unlimited") : format.number(v)
-func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.dollars(amount * 0.013))
+func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.starsInDollars(amount, withdrawRate))
 func expiryText() = formatDate(expiresAt(), "dateTime", appLocale.language) ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
 
@@ -90,7 +94,7 @@ component FeeRow(value, enabled, amount, usd) {
     HStack(spacing: 0) {
         Media("lottie:star_currency_new:still").frame(width: 24, height: 24).opacity(enabled ? 1 : 0.8).accessibility(role: "none")
         Spacer().frame(width: 5)
-        ValidatedAmountInput(text: value, placeholder: l10n("InviteLink.Sub.Amount.Placeholder"), options: ["transforms": false, "digits": true, "selectOnShake": false], invalid: amount > maxFee()).disabled(!enabled).opacity(enabled ? 1 : 0.8)
+        ValidatedAmountInput(text: value, placeholder: l10n("InviteLink.Sub.Amount.Placeholder"), options: ["transforms": false, "selectOnShake": false], invalid: amount > maxFee() || amounts.isFraction(value)).disabled(!enabled).opacity(enabled ? 1 : 0.8)
             .id("fee").fillWidth().padding(top: 2, trailing: 10)
             .onChange { emit("input", "fee", value) }.onTap { emit("submit", "fee") }
         Label(text: usd, role: .secondary).opacity(enabled ? 1 : 0.8).accessibility(l10n("Stars.Subscription.Period.Monthly"))
@@ -143,12 +147,12 @@ on input(id, raw) {
         return
     }
     if id == "fee" && feeOn && !isEditing {
-        let digits = text.digits(raw)
-        if digits != "" && digits - 0 > maxFee() {
+        let typed = amounts.typedStars(raw)
+        if amounts.wholeStars(typed) > maxFee() {
             fee = str(maxFee())
             ui.shake("fee")
         } else {
-            fee = digits
+            fee = typed
         }
     }
 }
@@ -195,10 +199,22 @@ on link(url) { navigate.link(url) }
 
 on submit(id) { emit("primary") }
 
+on editSaveDeadline() {
+    if !saving { return }
+    try { await time.sleep(saveReplyTimeout) } catch _ { return }
+    time.cancelAwaits()
+    saving = false
+    button = buttonState()
+    if visible { ui.info(l10n("UnknownError")) }
+}
+
 on primary() {
     if visible && chat != nil && !saved && !saving {
-        if feeOn && !isEditing && feeAmount() <= 0 {
+        if utf16(name) > titleLimit && (!isEditing || name != (initial.title ?? "")) {
+            ui.shake("title")
+        } else if feeOn && !isEditing && feeAmount() <= 0 {
             ui.shake("fee")
+            if amounts.isFraction(fee) { ui.info(wholeFeeNote()) }
         } else {
             submitted = ["name": name, "fee": fee]
             saving = true
@@ -210,12 +226,16 @@ on primary() {
                 let spec = isEditing ? edits(appr, cnt) : creation(appr, cnt)
                 var result = nil
                 if !isEditing { result = await peers.createInviteLink(peerId, spec) }
-                else if hasEdits(spec) { result = await peers.editInviteLink(peerId, invite.url, spec) }
+                else if hasEdits(spec) {
+                    emit("editSaveDeadline")
+                    result = await peers.editInviteLink(peerId, invite.url, spec)
+                }
                 saved = true
                 if visible { ui.done(result) }
             } catch err {
                 if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
+            if isEditing { time.cancelAwaits() }
             saving = false
             button = buttonState()
         }
@@ -224,7 +244,7 @@ on primary() {
 
 FormPage(sections: [
     ["footer": l10n("EditInvitation.TitleDesc"), "rows": [
-        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": 32]]],
+        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": titleLimit, "counter": true]]],
     ["hidden": chat.kind != "channel", "footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
         ["kind": "switch", "id": "subscription", "title": l10n("InviteLink.Sub.Text"), "on": feeOn, "enabled": !isEditing],
         ["kind": "fee", "id": "fee", "hidden": !feeOn]]],

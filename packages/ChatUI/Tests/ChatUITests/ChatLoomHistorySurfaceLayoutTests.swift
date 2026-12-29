@@ -2,7 +2,6 @@ import Foundation; import PlatformServices
 import ChatHistoryModel
 import InputDataUI
 @_spi(LoomTools) import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import ThemeSettings
@@ -45,7 +44,7 @@ extension ChatHistoryMediaModeTests {
             switch i % 4 {
             case 1: return bubbleTestEntry(group.message(id, incoming: true, media: [localTestPhoto(Int64(id))]))
             case 2: return bubbleTestEntry(group.message(id, incoming: false, media: [sticker]))
-            case 3: return bubbleTestEntry(group.message(id, incoming: true, text: "See you", attributes: [ReplyMessageAttribute(messageId: quote.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], associatedMessages: SimpleDictionary([quote.id: quote])))
+            case 3: return bubbleTestEntry(group.message(id, incoming: true, text: "See you", attributes: [ReplyMessageAttribute(messageId: quote.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], associatedMessages: EngineSimpleDictionary([quote.id: quote])))
             default: return bubbleTestEntry(group.message(id, incoming: true, text: String(repeating: "History ", count: i)))
             }
         }, interaction: group.interaction)
@@ -161,6 +160,11 @@ extension ChatHistoryMediaModeTests {
         let passes = view.renderPasses
         host.surfaceLayout(frame: view.frame, insets: model.contentInsets)
         XCTAssertEqual(view.renderPasses, passes)
+        let emptyWin = UITestBootstrap.window(size: CGSize(width: 460, height: 300), deferred: false)
+        defer { emptyWin.close() }
+        let emptyHost = try historyHost(in: emptyWin, interaction: try resizeConversation(id: 773, title: "Empty").interaction)
+        emptyHost.surfaceLayout(frame: NSRect(x: 0, y: 0, width: 520, height: 300), insets: emptyHost.model.contentInsets)
+        XCTAssertFalse(emptyHost.hasPendingDrawnResizeRefresh)
     }
 
     func testMessagesThatFollowEachOtherQuicklyKeepTheHistoryAtItsEnd() throws {
@@ -192,7 +196,7 @@ extension ChatHistoryMediaModeTests {
     func testServiceItemResizeStaysInSyncWithoutStalling() throws {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))
         let peer = makeChatTestChannel(id: peerId, title: "Service Layout", info: .group(.init(flags: [])))
         let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)
 
@@ -204,8 +208,8 @@ extension ChatHistoryMediaModeTests {
         func makeServiceOffMain(_ text: String, id: Int32, width: CGFloat, renderType: ChatItemRenderType) -> ChatLoomHistoryServiceItem? {
             var item: ChatLoomHistoryServiceItem?
             let action = TelegramMediaAction(action: .customText(text: text, entities: [], additionalAttributes: nil))
-            let message = Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [action], peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-            let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), nil, isFakeMessage: true))
+            let message = EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [action], peers: EngineSimpleDictionary([peerId: peer]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let entry: ChatHistoryEntry = .MessageEntry(message, EngineMessage.Index(message), true, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), nil, isFakeMessage: true))
             runOffMain { item = ChatLoomHistoryServiceItem.make(NSSize(width: width, height: 30), entry: entry, interaction: interaction, presentation: theme.withUpdatedChatMode(true).withUpdatedWallpaper(ThemeWallpaper())) }
             return item
         }

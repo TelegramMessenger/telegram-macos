@@ -29,7 +29,7 @@ final class MediaLibraryFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         let file = featureLoomFile("PeerMediaUI/Sources/PeerMediaUI/Loom/peermedia.list.loom")
         let doc = try compileFeatureLoom(file, libraries: libraries)
-        let runtime = LoomRuntime(document: doc, environment: Italian(), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, environment: Italian(), libraries: libraries, trust: .app)
         runtime.set("data", ["timeDifference": 1, "decimalSeparator": ",", "selecting": false, "rows": [
             ["id": "doc", "kind": "file", "title": "Plan", "postedAt": 1704067200, "bytes": 1536, "status": "", "thumb": ""],
             ["id": "local", "kind": "file", "title": "Notes", "postedAt": 1704153600, "bytes": 2048, "status": "local", "complete": true, "fileProtected": false, "thumb": ""],
@@ -64,7 +64,7 @@ final class MediaLibraryFlowTests: XCTestCase {
         }
         XCTAssertThrowsError(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user), "media needs app trust")
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
 

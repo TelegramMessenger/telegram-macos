@@ -9,11 +9,13 @@ import account
 import navigate
 import blockedPeers
 import peers
+import time
 import ui
 import "./settings.peer-title.shared.loom"
 
 let grouped = accountInfoLayout == 1
 state data = ["ids": []] from blockedPeers.state()
+state listTimedOut = false from ui.after(listLoadDelay())
 state list = [] from peers.get(data.ids)
 state me = nil from account.me()
 state removing = []
@@ -21,6 +23,9 @@ state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
 func ready() = data.loading != nil
+func waitingForList() = data.loading != false && data.total == nil && count(data.ids) == 0
+func listLoadDelay() = waitingForList() ? 20 : 0
+func listUnavailable() = listTimedOut && waitingForList()
 // The account itself and the Telegram, Replies and Verification Codes chats, as in Telegram Desktop.
 func unblockable() = [me?.id ?? "", "777000", "1271266957", "489000"]
 func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": count(data.ids) == 0]]
@@ -44,12 +49,17 @@ on barButton(id) {
 on open(id) { navigate.peer(id) }
 on block() { ui.pickPeer("picked", l10n("PrivacySettings.Desktop.BlockTitle"), ["contacts", "bots", "remote"], data.ids + filter(unblockable(), id => id != "")) }
 on picked(id) { if !contains(data.ids + unblockable(), id) { peers.block(id, true) } }
+func finishUnblocking(id, showError) {
+    removing = filter(removing, item => item != id)
+    if showError { ui.info(l10n("UnknownError")) }
+}
 func unblock(id) {
     if contains(removing, id) || !contains(data.ids, id) { return }
     removing = removing + [id]
-    try { await blockedPeers.unblock(id) }
-    catch error { if error != "cancelled" { ui.info(l10n("UnknownError")) } }
-    removing = filter(removing, item => item != id)
+    try {
+        let reply = await race(blockedPeers.unblock(id), time.sleep(30000))
+        finishUnblocking(id, reply == true)
+    } catch err { finishUnblocking(id, err != "cancelled") }
 }
 on remove(id) { unblock(id) }
 on menu(id) {
@@ -72,19 +82,27 @@ component BlockUser() {
     Footer(text: l10n("BlockedPeers.EmptyDescrpition"))
 }
 
-if grouped && ready() && count(data.ids) == 0 {
+component BlockedEmptyState(header, text) {
+    if listUnavailable() {
+        EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info")).id("blocked-list-error")
+    } else {
+        EmptyState(header: header, text: text, loading: data.loading)
+    }
+}
+
+if grouped && (ready() || listUnavailable()) && count(data.ids) == 0 {
     SettingsScreen {
         BlockUser()
         Spacer().frame(height: sectionGap)
         Card {
             VStack(spacing: 0) {
-                EmptyState(header: l10n("PrivacySettings.Desktop.BlockedEmpty"), text: l10n("PrivacySettings.Desktop.BlockedEmptyText"), loading: data.loading)
+                BlockedEmptyState(header: l10n("PrivacySettings.Desktop.BlockedEmpty"), text: l10n("PrivacySettings.Desktop.BlockedEmptyText"))
             }.frame(height: 200).fillWidth()
         }
     }
-} else if ready() && count(data.ids) == 0 {
+} else if (ready() || listUnavailable()) && count(data.ids) == 0 {
     FillScreen(bottom: 0) {
-        EmptyState(text: l10n("BlockedPeers.EmptyDescrpition"), loading: data.loading)
+        BlockedEmptyState(header: nil, text: l10n("BlockedPeers.EmptyDescrpition"))
     }
 } else {
     SettingsScreen {

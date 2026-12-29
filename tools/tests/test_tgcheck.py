@@ -270,6 +270,40 @@ class SourceTests(unittest.TestCase):
 
 
 class ChangedFilesTests(unittest.TestCase):
+    def test_removed_swift_files_only_select_their_remaining_owners(self):
+        main = tgcheck["main"]
+        check = Mock(return_value=(0, []))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "packages/Demo"
+            for folder in ("Sources/Live", "Sources/Other", "Tests/DemoTests"):
+                (package / folder).mkdir(parents=True)
+                (package / folder / "Keep.swift").touch()
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: [.target(name: "Live"), '
+                '.target(name: "Other"), .testTarget(name: "DemoTests")])')
+            removed = "packages/Demo/Sources/Gone/View.swift"
+            changes = [removed, "packages/Demo/Tests/DemoTests/Old.swift", "packages/Demo/Sources/Live/Old/View.swift"]
+            with patch.dict(main.__globals__, ROOT=directory, typecheck=check, changed_files=lambda base: changes), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"")), \
+                    patch("sys.stdout", new_callable=StringIO):
+                self.assertEqual(main(["--changed"]), 0)
+                self.assertEqual([call.args[0]["name"] for call in check.call_args_list], ["Live"])
+                check.reset_mock()
+                self.assertEqual(main(["packages/Demo/Sources"]), 0)
+                self.assertCountEqual([call.args[0]["name"] for call in check.call_args_list], ["Live", "Other"])
+                self.assertEqual(main([removed]), 2)
+                self.assertEqual(main(["--1013", removed]), 2)
+
+    def test_missing_source_outside_a_package_does_not_search_all_manifests(self):
+        resolve = tgcheck["resolve"]
+        search = Mock(return_value=[])
+        with tempfile.TemporaryDirectory() as directory, patch.dict(resolve.__globals__, ROOT=directory, package_manifests=search):
+            targets, problem = resolve("packages/Removed/Sources/Old.swift")
+            self.assertIsNone(targets)
+            self.assertTrue(problem)
+            search.assert_not_called()
+
     def test_upstream_only_changes_do_not_trigger_layout_or_swift_checks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -338,6 +372,35 @@ class ChangedFilesTests(unittest.TestCase):
                     self.assertEqual(main(["--changed"]), 0)
                     targets.assert_called_once_with(str(package))
                     self.assertCountEqual([c.args[0]["name"] for c in check.call_args_list], ["Demo", "Share"])
+
+    def test_upstream_only_changes_do_not_trigger_layout_or_swift_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-q")
+            screen = root / "packages/Demo/Loom/demo.loom"
+            screen.parent.mkdir(parents=True)
+            screen.write_text('Text("Demo")\n')
+            budget = screen.with_suffix(".budget.json")
+            budget.write_text('{"firstFrameMs": 50}\n')
+            git(root, "add", "packages")
+            git(root, "commit", "-qm", "Base")
+            budget.write_text('{"firstFrameMs": 40}\n')
+            (root / "Upstream.swift").touch()
+            git(root, "add", ".")
+            git(root, "commit", "-qm", "Upstream")
+            upstream = git(root, "rev-parse", "HEAD")
+            git(root, "checkout", "-q", "--detach", "HEAD~")
+            copy_tgcheck(root)
+            git(root, "add", "tools")
+            git(root, "commit", "-qm", "Topic")
+            command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
+            result = subprocess.run(command + [upstream], cwd=root, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(b"no changed Swift files", result.stdout)
+            invalid = subprocess.run(command + ["missing-revision"], cwd=root, capture_output=True)
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertIn(b"missing-revision", invalid.stderr)
+            self.assertNotIn(b"no changed Swift files", invalid.stdout)
 
     def test_moves_keep_the_source_target_even_when_the_destination_is_not_swift(self):
         with tempfile.TemporaryDirectory() as directory:

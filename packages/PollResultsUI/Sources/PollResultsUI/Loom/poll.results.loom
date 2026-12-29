@@ -26,8 +26,10 @@ state title = ""
 state subtitle = ""
 state expanded = [:]
 state voterRequests = [:]
+state firstPageTimedOut = false from ui.after(firstPageTimeout)
 
 let collapsedVoterCount = 10
+let firstPageTimeout = 20
 
 func voteCount(n) = numbers.grouped(l10n(quiz ? "Chat.Quiz.TotalVotes_other" : "Chat.Poll.TotalVotes1_other", n), n)
 func validEmojiEntities(entities, total) = sortBy(
@@ -99,6 +101,7 @@ func placeholderCount(o) = min(o.votes, collapsedVoterCount)
 func showsPlaceholders(page) = count(page.voters) == 0 && (!page.loaded || page.loading)
 func remaining(o, page, visibleCount, placeholders) = placeholders ? o.votes - placeholderCount(o) :
     max(0, (page.canLoadMore ? (page.count ?? o.votes) : count(page.voters)) - visibleCount)
+func shareText(percent, rtl) = rtl ? "\(percent)% —" : " — \(percent)%"
 func rows(o, first, percent) = [
     ["id": "gap-" + o.id, "kind": "gap", "first": first],
     ["id": "option-" + o.id, "kind": "header", "option": o, "percent": percent],
@@ -119,7 +122,7 @@ component OptionHeader(option, id, percent, open) {
     let page = data.pages[option.id]
     HStack(spacing: 0) {
         PollText(spans: pollSpans(option.text, option.entities, false), size: 11.5, lines: 1, id: "answer-" + option.id)
-        Label(text: " — \(percent)%", role: "footnote").lineLimit(1).priority(1)
+        Label(text: shareText(percent, env.rtl), role: "footnote").lineLimit(1).priority(1).padding(leading: env.rtl ? 3 : 0)
         Spacer().frame(width: 14)
         Spacer()
         if open && (page.canLoadMore || count(page.voters) > collapsedVoterCount) {
@@ -141,7 +144,10 @@ component Voters(option, open) {
     let visibleCount = count(voters)
     let placeholders = showsPlaceholders(page)
     let more = remaining(option, page, visibleCount, placeholders)
-    if placeholders {
+    if placeholders && !page.loaded && firstPageTimedOut {
+        EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info"))
+            .padding(h: pageInset, top: 8, bottom: 8).id("connection-" + option.id)
+    } else if placeholders {
         Card(trailing: 0) {
             List(spacing: 0) {
                 for index in range(placeholderCount(option)) key index {

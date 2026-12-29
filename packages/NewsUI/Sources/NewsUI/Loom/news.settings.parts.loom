@@ -15,6 +15,7 @@ func newsSettingsExceptionsValue(s, languages) {
 }
 
 func newsSettingsToggle(list, id) = contains(list, id) ? filter(list, item => item != id) : list + [id]
+let newsSettingsInterestRequestTimeout = 7500
 func newsSettingsRetryDelay(attempt) = attempt < 3 ? (attempt + 1) * 1.5 : nil
 
 func newsSettingsSelectedInterests(interests, picked) = picked != nil ? picked : (interests == nil ? [] : (interests.selectedIds ?? map(filter(interests.categories, c => c.selected), c => c.id)))

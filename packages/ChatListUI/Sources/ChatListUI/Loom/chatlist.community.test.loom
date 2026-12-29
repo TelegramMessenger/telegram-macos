@@ -302,6 +302,12 @@ test "Search results keep their order, titles and navigation arguments" {
     expect(!state("searching") && state("query") == "")
 }
 
+test "Show as One Chat turns on when unchecked" {
+    set(data: ["ready": true, "collapsed": false, "items": []])
+    handle("communityMenu", args: ["one"])
+    expectCall("chats.collapseCommunity", args: [true], count: 1)
+}
+
 test "Search filters keep the query and reset pagination" {
     set(searching: true, query: "news", page: 2, messageSource: "groups")
     tap("filter-photos")
@@ -478,4 +484,41 @@ test "the arrows walk from the found chats to the messages and return opens the 
     key("down")
     key("return")
     expectCall("navigate.communityChat", args: ["107", 11, 0, nil], count: 1)
+}
+
+test "pending requests in the list of a community have a thousands separator" {
+    set(data: ["title": "Community", "ready": true, "selected": nil, "frozen": false, "compact": false, "isCreator": true, "hasAdminRights": false, "bansLinkManagement": true,
+        "linkedCount": 0, "linkedLimit": 100, "pending": 1234, "collapsed": true, "folders": ["hasFilters": false, "sidebar": false], "items": []])
+    handle("change", args: ["data"])
+    expect(contains(element("pending").text, formatNumber(1234)) && count(formatNumber(1234)) > 4)
+}
+
+test "choosing a source without messages keeps the way back to all chats" {
+    set(data: ["ready": true, "items": []])
+    set(searching: true, query: "ship")
+    set(matches: ["loading": false, "completed": true, "peers": [], "messages": [
+        ["id": "102", "avatar": "peer:102", "title": "Studio", "message": 13, "namespace": 0, "threadId": nil, "isForum": false, "text": "ship it", "date": "4.01.30", "pinned": false, "muted": false]]])
+    tap("message-source")
+    handle("searchSource", args: ["channels"])
+    set(matches: ["loading": false, "completed": true, "peers": [], "messages": []])
+    expect(element("search-empty").exists)
+    expect(element("message-source").exists && element("message-source").text == "MESSAGES From Channels")
+    tap("message-source")
+    handle("searchSource", args: ["all"])
+    expect(messageSource == "all" && !element("message-source").exists && element("search-empty").exists)
+}
+
+test "a source without messages keeps its header under the chats that were found" {
+    set(data: ["ready": true, "items": []])
+    set(searching: true, query: "ship", messageSource: "private")
+    set(matches: ["loading": false, "completed": true, "peers": [["avatar": "peer:101", "id": "101", "title": "Shipyard"]], "messages": []])
+    expect(element("peer-101").visible && element("message-source").visible)
+}
+
+test "a source keeps its header while its messages are still loading" {
+    set(data: ["ready": true, "items": []])
+    set(searching: true, query: "ship", messageSource: "channels")
+    set(matches: ["loading": true, "completed": false, "peers": [], "messages": []])
+    expect(element("message-source").visible && element("message-source").text == "MESSAGES From Channels")
+    expect(!element("search-empty").exists)
 }

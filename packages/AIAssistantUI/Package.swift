@@ -32,13 +32,17 @@ package = Package(
 )
 } else {
 let deps: [(String, String)] = [
+    ("ChatCore", "../ChatCore"),
     ("DocumentXPC", "../DocumentXPC"),
     ("MediaDecodeXPC", "../MediaDecodeXPC"),
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
+    ("TelegramMedia", "../TelegramMedia"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("HTMLBubbles", "../HTMLBubbles"),
+    ("InstantPageRendering", "../InstantPageRendering"),
     ("InputDataUI", "../InputDataUI"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("LocalAgent", "../../tools/agent-harness/Packages/LocalAgent"),
@@ -61,6 +65,7 @@ package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
+        .package(name: "ChatHistoryModel", path: "../ChatHistoryModel"),
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: sharedTargets + [
@@ -68,6 +73,8 @@ package = Package(
             name: "AIAssistantUI",
             dependencies: [
                 "AssistantMotion", "AssistantRules",
+                .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
+                .product(name: "ChatTranslation", package: "ChatHistoryModel"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

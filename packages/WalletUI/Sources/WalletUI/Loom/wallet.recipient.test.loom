@@ -171,3 +171,16 @@ test "a chat with a username shows how many people it has" {
     expect(usernameChoices(["chats": [["title": "Lab", "group": true, "count": 12345]], "bots": []])[2].subtitle == "12,345 members")
     expect(usernameChoices(["chats": [["title": "News", "group": false, "count": 12345]], "bots": []])[2].subtitle == "12,345 subscribers")
 }
+
+test "a username whose peers never load says so and closes instead of waiting forever" {
+    scenario("targetsTimeout")
+    set(usernameMode: true, itemData: ["ready": true, "kind": "username", "address": "item", "name": "sample"])
+    handle("chooseUsername")
+    expect(state("assigning"))
+    expectCall("ui.toast", count: 0)
+    advance(200)
+    expectCall("payments.usernameTargets", args: ["sample"], count: 1)
+    expect(!state("assigning") && state("assignment") == nil)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 1)
+}

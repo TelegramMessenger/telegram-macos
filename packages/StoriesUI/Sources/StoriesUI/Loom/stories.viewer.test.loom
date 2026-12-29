@@ -722,6 +722,7 @@ test "tooltips derive their text, animation, tint and button from the raw event"
     expect(timeLeft(1499) == "00:24:59" && timeLeft(0) == "00:00:00" && timeLeft(86400) == "24:00:00")
     expect(contains(tooltipText(["kind": "slowMode", "seconds": 65]), "01:05."))
     expect(contains(tooltipText(["kind": "stealthModeActive", "seconds": 300]), " 00:05:00 "))
+    expect(tooltipText(["kind": "stealthModeActivate"]) == "The creators of stories you viewed in the past 5 minutes or will view in the next 25 minutes won't see you in the list of viewers.")
     expect(tooltipText(["kind": "restricted", "argument": "No stickers"]) == "No stickers")
 }
 
@@ -778,6 +779,25 @@ test "Playback and arrows step through items before changing peers" {
     advance(300)
     expectCall("ui.publish", args: [["openPage", "storyViewer:page:2", true]], count: 1)
     expectCall("ui.publish", args: [["openPage", "storyViewer:page:3", false]], count: 1)
+}
+
+test "the empty side margin on the left closes the story at mid-height" {
+    scenario("firstStory")
+    expect(element("prevBackdrop").exists && !element("nextBackdrop").exists)
+    expect(abs(element("prevBackdrop").frame.y - navY()) < 1)
+    expect(abs(element("prevBackdrop").frame.height - halfHeight()) < 1)
+    tap("prevBackdrop")
+    expect(closing)
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
+}
+
+test "the empty side margin on the right also closes the story" {
+    scenario("lastStory")
+    expect(element("nextBackdrop").exists && !element("prevBackdrop").exists)
+    expect(abs(element("nextBackdrop").frame.x - (vw() - halfSize())) < 1)
+    tap("nextBackdrop")
+    expect(closing)
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
 }
 
 test "Back at the beginning restarts and advancing beyond the last story closes" {

@@ -148,7 +148,7 @@ final class KeepPositionTests: XCTestCase {
         rows.insert(duplicate, at: 151)
         let after = engine.apply(PositionTransaction(ops: [.replaceWindow(rows)]), snapshot: .testSnapshot(offset: before.offsetPx))
         XCTAssertEqual(engine.rowCount, rows.count - 1)
-        XCTAssertEqual(engine.geometry.heightPx(of: target.key), target.heightPx)
+        XCTAssertEqual(engine.rows.first { $0.key == target.key }?.heightPx, target.heightPx)
         XCTAssertEqual(after.mode.anchor, before.mode.anchor)
         XCTAssertEqual(after.offsetPx, before.offsetPx)
         rows.remove(at: 151); rows[150].key = rows[100].key

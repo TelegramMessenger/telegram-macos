@@ -36,6 +36,48 @@ test "small group hides hideMembers below threshold, creator removes adminByOthe
     expectCall("navigate.peer", count: 0)
 }
 
+test "hideMembers waits for the size limit and reads it as a number or a text, one member without it" {
+    expectCall("account.config", args: ["hidden_members_group_size_min"])
+    set(minimumToHide: 120)
+    expect(showHideMembers())
+    set(minimumToHide: 121)
+    expect(!showHideMembers())
+    set(minimumToHide: "120")
+    expect(showHideMembers())
+    set(minimumToHide: "121")
+    expect(!showHideMembers())
+    set(minimumToHide: "many")
+    expect(showHideMembers())
+    set(minimumToHide: nil)
+    expect(showHideMembers())
+    set(minimumToHide: false)
+    expect(!showHideMembers())
+}
+
+test "hideMembers needs the invite permission, a group and a known state" {
+    set(data: [...data, "canAddMembers": false])
+    expect(!showHideMembers())
+    set(data: [...data, "canAddMembers": true, "isChannel": true])
+    expect(!showHideMembers())
+    set(data: [...data, "isChannel": false, "membersHidden": nil])
+    expect(!showHideMembers())
+    set(data: [...data, "membersHidden": true])
+    expect(showHideMembers())
+}
+
+test "a found member gets the rows its rights allow" {
+    handle("foundMenu", args: [["member": nil, "members": ["isChannel": false, "canManageRanks": false, "canEditOwnRank": true, "accountId": "10"]]])
+    expect(state("items") == [["title": "Open Profile", "id": "openInfo", "icon": "menu_open_profile"]])
+    handle("foundMenu", args: [["member": ["id": "32", "removable": true], "members": ["isChannel": false, "canManageRanks": false, "canEditOwnRank": true, "accountId": "10"]]])
+    expect(state("items") == [["title": "Open Profile", "id": "openInfo", "icon": "menu_open_profile"], ["separator": true], ["title": "Delete", "id": "remove", "destructive": true, "icon": "menu_delete"]])
+    handle("foundMenu", args: [["member": ["id": "10", "removable": false], "members": ["isChannel": false, "canManageRanks": false, "canEditOwnRank": true, "accountId": "10"]]])
+    expect(state("items") == [["title": "Edit Tag", "id": "editTag", "icon": "menu_tag_rename"], ["title": "Open Profile", "id": "openInfo", "icon": "menu_open_profile"]])
+    handle("foundMenu", args: [["member": ["id": "32", "removable": true], "members": ["isChannel": false, "canManageRanks": true, "canEditOwnRank": true, "accountId": "10"]]])
+    expect(state("items") == [["title": "Edit Tag", "id": "editTag", "icon": "menu_tag_rename"], ["title": "Open Profile", "id": "openInfo", "icon": "menu_open_profile"], ["separator": true], ["title": "Delete", "id": "remove", "destructive": true, "icon": "menu_delete"]])
+    handle("foundMenu", args: [["member": ["id": "10", "removable": false], "members": ["isChannel": true, "canManageRanks": true, "canEditOwnRank": true, "accountId": "10"]]])
+    expect(state("items") == [["title": "Open Profile", "id": "openInfo", "icon": "menu_open_profile"]])
+}
+
 test "channel hides hideMembers, add without invite permission and disables editTag" {
     scenario("channel")
     expect(!element("hideMembers").exists)
@@ -269,4 +311,18 @@ test "Desktop and grouped rows show roles and custom ranks" {
     expect(contains(element("30").text, " admin"))
     expect(contains(element("31").text, "Mod") && !contains(element("31").text, " admin"))
     expect(contains(element("32").text, "Guide"))
+}
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(data: ["ready": true, "isChannel": false, "canAdd": false, "contacts": [], "recent": [
+        ["id": "10", "title": "Alice", "invitedAt": 1], ["id": "11", "title": "Alison", "invitedAt": 2]
+    ]], query: "al")
+    handle("change", args: ["data"])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark?.id == (measuresDirectory ? "11" : nil))
+    set(query: "")
+    set(query: "al")
+    handle("key", args: ["return"])
+    expectCall("navigate.peer", args: ["10"], count: measuresDirectory ? 1 : 0)
 }

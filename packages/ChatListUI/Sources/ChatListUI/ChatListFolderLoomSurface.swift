@@ -16,10 +16,19 @@ final class ChatListFolderLoomSurface {
         self.view = view
         self.id = id
         if view.showsRustRows {
-            guard let key = view.displayedPart(id: id)?.identity, !view.attachmentLayers(id: id).isEmpty else { return nil }
-            backing = nil
-            location = { [weak view] in
-                guard let part = view?.displayedPart(id: id), part.identity == key else { return nil }
+            guard let key = view.displayedPart(id: id)?.identity else { return nil }
+            if view.attachmentLayers(id: id).isEmpty {
+                #if os(macOS)
+                return nil
+                #else
+                let visible = view.element(id: id)
+                if visible == nil { view.surface.wakeForReading() }
+                guard let item = visible ?? view.element(id: id) else { return nil }
+                backing = LoomElementBacking(item, in: view)
+                #endif
+            } else { backing = nil }
+            location = { [weak view, backing] in
+                guard let part = view?.displayedPart(id: id), part.identity == key, backing?.isAttached != false else { return nil }
                 return (part.frame, part.visible)
             }
         } else {
@@ -66,7 +75,7 @@ final class ChatListFolderLoomSurface {
 
     func snapshot(scale: CGFloat? = nil) -> LoomPixelImage? {
         guard isCurrent else { return nil }
-        if let backing { return backing.picture(scale: scale) }
+        if let backing, view?.showsRustRows != true { return backing.picture(scale: scale) }
         return view?.snapshot(id: id, scale: scale)
     }
 
@@ -215,11 +224,8 @@ final class ChatListFolderLoomTargets {
                 continue
             }
             guard let row = ChatListFolderLoomSurface(view: view, id: id), row.refresh() else { continue }
-            let contents: [ChatListFolderLoomSurface] = visibleIds.compactMap { id in
-                guard let surface = ChatListFolderLoomSurface(view: view, id: id), surface.refresh() else { return nil }
-                return surface
-            }
-            guard contents.count == visibleIds.count else { continue }
+            let contents: [ChatListFolderLoomSurface] = visibleIds.compactMap { ChatListFolderLoomSurface(view: view, id: $0) }
+            guard contents.count == visibleIds.count, contents.allSatisfy({ $0.refresh() }) else { continue }
             updated[id] = Entry(row: row, contents: contents, contentIds: ids)
         }
         entries = updated

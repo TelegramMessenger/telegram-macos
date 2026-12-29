@@ -9,6 +9,14 @@ import "./chat.history.drawn.bubble.loom"
 import "./chat.history.drawn.reply.loom"
 import "./chat.history.drawn.reactions.loom"
 
+func peerMediaHistoryPhase(page) {
+    let searching = (page.query ?? "") != ""
+    let received = searching ? page.hasSearchResult : (page.hasHistory ?? (page.rows != nil))
+    return !received ? "loading" : count(page.rows) > 0 ? "content" : searching ? "noResults" : "empty"
+}
+
+func peerMediaWallpaper(page) = page.bubbled && !(page.isEmbeddedInProfile ?? page.embeddedInProfile)
+
 component PeerMediaDrawnRows(rows, ix, live, hover, retracting) {
     List(spacing: 0) {
         for row in rows key (row.k ?? row % 4294967296) {

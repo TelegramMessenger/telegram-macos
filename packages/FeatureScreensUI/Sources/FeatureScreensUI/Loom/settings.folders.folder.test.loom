@@ -125,6 +125,20 @@ test "Create keeps the folder until the server answers" {
     expectCall("ui.done", count: 1)
 }
 
+test "two folder link deletions cannot overlap while rollback is possible" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    expectCall("ui.confirm", count: 1)
+    expectCall("folderEditor.deleteLink", count: 1)
+    handle("deleteLinkResult", args: [false])
+    expectCall("ui.info", count: 1)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    handle("deleteLinkConfirmed")
+    expectCall("folderEditor.deleteLink", count: 2)
+}
+
 test "a refused edit keeps the folder name and chats" {
     scenario("refused")
     set(data: [...data, "changed": true], title: "Weekend")
@@ -285,5 +299,28 @@ test "the page closes when its folder is deleted, but not while it is being save
     expectCall("ui.done", count: 0)
     set(saving: false)
     handle("change", args: ["data"])
+    expectCall("ui.done", count: 1)
+}
+
+test "a missing reply unlocks an existing folder after 30 seconds" {
+    scenario("slowReply")
+    handle("input", args: ["name", "Team", []])
+    set(title: "Team", data: [...data, "title": "Team", "changed": true])
+    handle("done")
+    advance(29999)
+    expect(saving && doneBar.loading && element("name").text == "Team")
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !doneBar.loading && doneBar.enabled && hasDraft())
+    expect(element("name").text == "Team")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    expectCall("folderEditor.save", count: 2)
+    advance(15000)
+    expect(saving && doneBar.loading && element("name").text == "Team")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
+    advance(1000)
     expectCall("ui.done", count: 1)
 }

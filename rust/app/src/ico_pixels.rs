@@ -1,5 +1,5 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_ico_pixels::{decode, frame_count};
+use telegram_png_pixels::ico::{decode, frame_count};
 
 const FLAG_FRAME_INDEX: u64 = 1 << 63;
 const FLAG_TARGET_SIZE: u64 = 1 << 62;

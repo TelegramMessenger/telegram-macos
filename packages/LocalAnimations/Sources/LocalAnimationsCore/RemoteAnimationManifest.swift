@@ -53,7 +53,7 @@ public struct RemoteAnimationManifest: Codable, Equatable {
             for scalar in value.unicodeScalars {
                 if scalar == "\"" { result += "\\\"" }
                 else if scalar == "\\" { result += "\\\\" }
-                else if scalar.value < 0x20 || scalar.value > 0x7e { result += String(format: "\\u%04x", scalar.value) }
+                else if scalar.value < 0x20 || scalar.value > 0x7e { result += scalar.utf16.map { String(format: "\\u%04x", $0) }.joined() }
                 else { result.unicodeScalars.append(scalar) }
             }
             return result + "\""

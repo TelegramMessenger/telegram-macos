@@ -19,65 +19,16 @@ final class FixedMeasurer: TextMeasurer {
     }
     func imageSize(_ element: Element) -> CGSize { CGSize(width: 20, height: 20) }
     var rightToLeft = false
-    #if LOOM_PORTABLE
-    private lazy var engine = LoomHostLayout(measurer: FixedMeasurer())
+    private let text: TextMeasurer?
+    init(text: TextMeasurer? = nil) { self.text = text }
+    private lazy var engine = LoomHostLayout(measurer: text ?? FixedMeasurer())
     var measureCount: Int { engine.measureCount }
-    func layout(_ runtime: LoomRuntime, in size: CGSize) {
+    func layout(_ runtime: LoomRustSession, in size: CGSize) {
         engine.rightToLeft = rightToLeft
         engine.placePage(runtime, in: size, realizedRowsOnly: true)
     }
     func offsets(_ list: Element) throws -> [CGFloat] { list.rowOffsets }
-    #else
-    private let text: TextSystem?
-    private var session: LoomRustSession?, places: [LoomRustPlace] = []
-    private(set) var measureCount = 0
-    init(text: TextSystem? = nil) { self.text = text }
-
-    func layout(_ runtime: LoomRuntime, in size: CGSize) {
-        var surface: [Value] = [.double(size.width), .double(size.height.isFinite ? size.height : 0), .int(0), .int(1), .int(2), .int(rightToLeft ? 2 : 0), .null, .int(0)]
-        if let page = session?.handle {
-            let events = runtime.slots.enumerated().map { Value.list([.int(0), .int($0.offset), $0.element]) }
-            XCTAssertTrue(page.advance(surface, events, places.compactMap { $0.request(deferred: false) }))
-        } else { session = LoomRustSession(runtime, text: text ?? self, settings: .list(surface)) }
-        guard let page = session?.handle else { return }
-        if !size.height.isFinite {
-            guard var measured = page.observe([.string("measure"), .double(size.width), .int(-1)]), let fit = measured.size() else { return }
-            surface[1] = .double(fit.height)
-            XCTAssertTrue(page.advance(surface, []))
-        }
-        guard var frames = page.observe([.string("openingFrames")]) else { return }
-        if runtime.lazyForEaches.isEmpty { _ = LoomRustPage.adoptFrame(runtime.root, &frames) }
-        places = (page.motion?.scrolls ?? []).compactMap { scroll in
-            var node: Element?
-            runtime.root.forEachDescendant { if $0.node == scroll.node { node = $0 } }
-            guard let element = runtime.root.node == scroll.node ? runtime.root : node else { return nil }
-            _ = element.adoptRustScroll(content: scroll.content, size: scroll.size, offset: scroll.offset)
-            if element.kind == .hscroll, var slide = page.observe([.string("slidePosition"), .int(scroll.instance)]) { element.revealAnimationFrom = slide.double() ?? .nan }
-            return LoomRustPlace(element, scroll, lists: runtime.lazyForEaches)
-        }
-    }
-
-    func offsets(_ list: Element) throws -> [CGFloat] {
-        let scroll = try XCTUnwrap(places.first { $0.rows === list })
-        var rows = try XCTUnwrap(session?.handle?.observe([.string("pinRows"), .int(scroll.instance)]))
-        _ = try XCTUnwrap(rows.double())
-        XCTAssertEqual(rows.count(), list.rowCount)
-        return try (0..<list.rowCount).map { _ in try XCTUnwrap(rows.size()).width }
-    }
-    #endif
 }
-
-#if !LOOM_PORTABLE
-extension FixedMeasurer: LoomRustMeasurer {
-    func measurement(_ kind: UInt32, _ request: LoomRustReader, keeping kept: LoomRustSpans?) -> [UInt8]? {
-        var reader = request
-        if kind == 1 { return reader.hostedLeaf().map { LoomRustPacket.size(imageSize($0)) } }
-        guard kind == 0, let width = reader.double(), reader.integer(8) != nil, let leaf = reader.hostedLeaf() else { return nil }
-        measureCount += 1
-        return LoomRustPacket.size(measureText(leaf, maxWidth: width))
-    }
-}
-#endif
 
 class TelegramLoomTestCase: XCTestCase {
     override func invokeTest() {
@@ -132,7 +83,7 @@ final class LoomTests: TelegramLoomTestCase {
     }
 
     func testReactiveUpdatesTouchOnlyDependents() throws {
-        let rt = LoomRuntime(document: try compile())
+        let rt = LoomRustSession(document: try compile())
         _ = rt.flush()
         rt.root.dirty = []
         rt.root.forEachDescendant { $0.dirty = [] }
@@ -150,7 +101,7 @@ final class LoomTests: TelegramLoomTestCase {
     }
 
     func testActionsAndKeyedReconcile() throws {
-        let rt = LoomRuntime(document: try compile())
+        let rt = LoomRustSession(document: try compile())
         _ = rt.flush()
         XCTAssertEqual(texts(rt.root), ["Hello World! 0", "Add", "Few", "One", "#0", "Two", "#1"])
         var rows: [Element] = []
@@ -173,7 +124,7 @@ final class LoomTests: TelegramLoomTestCase {
     }
 
     func testLayout() throws {
-        let rt = LoomRuntime(document: try compile())
+        let rt = LoomRustSession(document: try compile())
         _ = rt.flush()
         let engine = FixedMeasurer()
         engine.layout(rt, in: CGSize(width: 300, height: 600))
@@ -192,7 +143,7 @@ final class LoomTests: TelegramLoomTestCase {
 
     func testSpacerPushesTrailing() throws {
         let doc = try LoomCompiler.compile("HStack { Text(\"ab\"); Spacer(); Text(\"cd\") }")
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         let engine = FixedMeasurer()
         engine.layout(rt, in: CGSize(width: 200, height: 40))
         let t = rt.root.layoutChildren
@@ -213,7 +164,7 @@ final class LoomTests: TelegramLoomTestCase {
         state list = [3, 1, 2]
         Text("\\(n * 2 + 1) \\(n > 3 ? "big" : "small") \\(plural(n, "# file", "# files")) \\(sort(list)) \\(fixed(1 / 3.0, 2)) \\(list.count) \\(nil ?? "d") \\(compact(12345))")
         """)
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         XCTAssertEqual(rt.root.style.text, "11 big 5 files [1, 2, 3] 0.33 3 d 12.3K")
     }
 
@@ -221,7 +172,7 @@ final class LoomTests: TelegramLoomTestCase {
         let doc = try LoomCompiler.compile("""
         Text(l10n("%2$@ — last used %1$@", "today", "1 TON"))
         """)
-        XCTAssertEqual(LoomRuntime(document: doc).root.style.text, "1 TON — last used today")
+        XCTAssertEqual(LoomRustSession(document: doc).root.style.text, "1 TON — last used today")
         XCTAssertEqual(VM.fill("%1$@ and %2$d of %1$@", ["a", "3"]), "a and 3 of a")
         XCTAssertEqual(VM.fill("%d of %@", ["3", "all"]), "3 of all")
         XCTAssertEqual(VM.fill("{1}, {0} and %@", ["x", "y"]), "y, x and x")
@@ -240,7 +191,7 @@ final class LoomTests: TelegramLoomTestCase {
             for _ in 0..<flips { bytes[Int(rng.next() % UInt64(bytes.count))] = UInt8(truncatingIfNeeded: rng.next()) }
             if i % 3 == 0 { bytes = Array(bytes.prefix(Int(rng.next() % UInt64(bytes.count)))) }
             if let doc = try? Document(data: Data(bytes)) {
-                let rt = LoomRuntime(document: doc)
+                let rt = LoomRustSession(document: doc)
                 for (s, _) in doc.state.enumerated() { rt.set(slot: s, .int(Int(rng.next() % 5))) }
                 _ = rt.flush()
                 FixedMeasurer().layout(rt, in: CGSize(width: 320, height: 480))
@@ -261,7 +212,7 @@ final class LoomTests: TelegramLoomTestCase {
         state selected = -1
         ScrollView { List { for i in range(rows) { HStack { Text("Row \\(i)"); if selected == i { Text("✓") } }.padding(8) } } }
         """)
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         var fe: Element!
         rt.root.forEachDescendant { if $0.isLazy { fe = $0 } }
         XCTAssertEqual(fe.rowCount, 10000)
@@ -290,7 +241,7 @@ final class LoomTests: TelegramLoomTestCase {
 final class PriorityTests: TelegramLoomTestCase {
     func testHigherPriorityKeepsItsWidth() throws {
         let doc = try LoomCompiler.compile("HStack(spacing: 0) { Text(\"aaaaaaaaaaaaaaaaaaaa\"); Text(\"bbbbbbbbbbbbbbbbbbbb\").priority(1) }")
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         FixedMeasurer().layout(rt, in: CGSize(width: 200, height: 100))
         let c = rt.root.layoutChildren
         XCTAssertEqual(c[1].frame.width, 140)
@@ -461,7 +412,7 @@ final class EditorSupportTests: TelegramLoomTestCase {
 
         let awaitUI = "import ui\nButton(\"Go\") { let ok = await ui."
         let uiAsyncItems = LoomCompletion.complete(awaitUI, cursor: (awaitUI as NSString).length, data: d).items
-        XCTAssertEqual(Set(uiAsyncItems.map(\.label)), ["confirm", "choose", "ask", "menu", "confirmDestructive", "confirmOption", "checkSecret", "request", "pickStorageExceptions"])
+        XCTAssertEqual(Set(uiAsyncItems.map(\.label)), ["confirm", "choose", "ask", "menu", "confirmDestructive", "confirmOption", "checkSecret", "request", "pickChats"])
         XCTAssertTrue(uiAsyncItems.allSatisfy { $0.kind == .async })
 
         let awaitTimeoutUI = "import ui\nButton(\"Go\") { let ok = await(timeout: max(2, 5)) ui.con"
@@ -559,12 +510,12 @@ final class InputRowTests: TelegramLoomTestCase {
         var events: [[Value]] = []
         final class Sink: LoomRuntimeDelegate {
             var on: (String, [Value]) -> Void = { _, _ in }
-            func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { on(name, args) }
-            func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+            func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { on(name, args) }
+            func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
         }
         let sink = Sink()
         sink.on = { name, args in if name == "input" { events.append(args) } }
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         rt.delegate = sink
         _ = rt.flush()
         var fields: [Element] = []
@@ -649,7 +600,7 @@ final class LibraryTests: TelegramLoomTestCase {
         XCTAssertNil(l.violation(doc, trust: .app))
         XCTAssertEqual(l.violation(doc, trust: .user), "account.logout needs app access; this screen is user")
 
-        let trusted = LoomRuntime(document: doc, libraries: l, trust: .app)
+        let trusted = LoomRustSession(document: doc, libraries: l, trust: .app)
         let text = trusted.root.children.first { $0.kind == .text }
         XCTAssertEqual(text?.style.text, "Ann · 1.5 KB")
         let button = try XCTUnwrap(trusted.root.children.first { $0.kind == .button })
@@ -658,7 +609,7 @@ final class LibraryTests: TelegramLoomTestCase {
         XCTAssertTrue(box.loggedOut)
 
         box.loggedOut = false
-        let untrusted = LoomRuntime(document: doc, libraries: l, trust: .untrusted)
+        let untrusted = LoomRustSession(document: doc, libraries: l, trust: .untrusted)
         XCTAssertEqual(untrusted.root.children.first { $0.kind == .text }?.style.text, " · 1.5 KB")
         let b = try XCTUnwrap(untrusted.root.children.first { $0.kind == .button })
         untrusted.perform(action: try XCTUnwrap(b.style.onTap), on: b)
@@ -722,7 +673,7 @@ final class HandlerTests: TelegramLoomTestCase {
         """
         let doc = try Document(data: LoomCompiler.compile(source, libraries: l, trust: .user).encoded())
         XCTAssertEqual(doc.handlers.map { $0.name }, ["confirmed", "reset"])
-        let runtime = LoomRuntime(document: doc, libraries: l, trust: .user)
+        let runtime = LoomRustSession(document: doc, libraries: l, trust: .user)
         XCTAssertTrue(runtime.handle("confirmed", [.string("a")]))
         XCTAssertEqual(runtime.value(of: "log"), .string("a"))
         XCTAssertFalse(runtime.handle("unknown"))
@@ -756,7 +707,7 @@ final class LongLiteralTests: TelegramLoomTestCase {
         Text("\\(count(a)) \\(count([\(dynamic)])) \\(a[999]) \\([\(dynamic)][299])")
         """
         let doc = try LoomCompiler.compile(source)
-        XCTAssertEqual(LoomRuntime(document: doc).root.style.text, "1000 300 999 7")
+        XCTAssertEqual(LoomRustSession(document: doc).root.style.text, "1000 300 999 7")
     }
 
     func testOversizedRecordLiteralIsACompileError() {

@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramRust
@@ -53,14 +52,13 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
             let associatedPeerIds = (view.views[associatedPeerIdsKey] as? EngineRawAssociatedPeerIdsView)?.associatedPeerIds ?? [:]
             return associatedPeerIds == associations
         }
-        |> mapToSignal { view -> Signal<(CombinedView, [EnginePeer.Id: Bool]), NoError> in
+        |> mapToSignal { view in
             let seed = postbox.seedConfiguration
             let threaded = additionalPeerIds.filter { id in
                 guard let peer = (view.views[.basicPeer(id)] as? EngineRawBasicPeerView)?.peer else { return false }
                 return seed.peerSummaryIsThreadBased(peer, nil).value
             }
-            guard !threaded.isEmpty else { return .single((view, [:])) }
-            return postbox.transaction { transaction in
+            let badges: Signal<[EnginePeer.Id: Bool], NoError> = threaded.isEmpty ? .single([:]) : postbox.transaction { transaction in
                 var badges: [EnginePeer.Id: Bool] = [:]
                 for id in threaded {
                     if transaction.getPeerCachedData(peerId: id).map(seed.decodeDisplayPeerAsRegularChat) == true {
@@ -73,8 +71,9 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
                         }
                     }
                 }
-                return (view, badges)
+                return badges
             }
+            return badges |> map { (view, $0) }
         }
         |> mapToSignal { view, badges -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
             guard let unreadCounts = view.views[unreadKey] as? EngineRawUnreadMessageCountsView else {

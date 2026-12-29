@@ -1,19 +1,18 @@
 import XCTest
-import Postbox
 import TelegramCore
 import ChatHistoryModel
 @testable import ChatHeaderPanels
 @testable import ChatUI
 
 final class ChatPinnedTranslationPresentationTests: XCTestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
 
-    private func message(_ text: String = "Pinned text", incoming: Bool = false, version: UInt32 = 0, attributes: [MessageAttribute] = []) -> Message {
-        makeChatTestMessage(stableId: 1, stableVersion: version, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, flags: incoming ? [.Incoming] : [], text: text, attributes: attributes)
+    private func message(_ text: String = "Pinned text", incoming: Bool = false, version: UInt32 = 0, attributes: [EngineMessage.Attribute] = []) -> EngineRawMessage {
+        makeChatTestMessage(stableId: 1, stableVersion: version, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, flags: incoming ? [.Incoming] : [], text: text, attributes: attributes)
     }
 
-    private func state(for message: Message) -> ChatLiveTranslateContext.State {
+    private func state(for message: EngineRawMessage) -> ChatLiveTranslateContext.State {
         var s = ChatLiveTranslateContext.State.default
         s.canTranslate = true; s.translate = true; s.to = "en"
         s.result[.init(id: message.id, toLang: "en")] = .loading(toLang: "en")
@@ -50,7 +49,7 @@ final class ChatPinnedTranslationPresentationTests: XCTestCase {
         source.translationEligibility[.init(id: entityEdited.id, toLang: "en")] = ChatTranslationSource(entityEdited)
         XCTAssertEqual(ChatPresentationInterfaceState.TranslateState(source).pinnedTranslationResult(for: entityEdited, accountPeerId: accountId), .loading(toLang: "en"))
 
-        func rich(_ text: String, views: Int32) -> Message {
+        func rich(_ text: String, views: Int32) -> EngineRawMessage {
             message("", version: UInt32(views), attributes: [RichTextMessageAttribute(instantPage: InstantPage(blocks: [.paragraph(.plain(text))], media: [:], isComplete: true, rtl: false, url: "", views: views), fullInstantPage: nil)])
         }
         let richPin = rich("Original rich text", views: 1)

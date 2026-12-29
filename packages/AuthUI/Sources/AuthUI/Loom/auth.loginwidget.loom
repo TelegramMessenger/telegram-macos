@@ -105,15 +105,13 @@ on codePicked(value) {
                         verified = true
                         app.analyticsScreen("auth.website_login")
                     } else {
-                        closing = true
-                        ui.done(["status": "failed"])
+                        emit("failed")
                     }
                 }
             } catch err {
                 if request != nil && request.id == current {
                     request = nil
-                    closing = true
-                    ui.done(["status": "failed"])
+                    emit("failed")
                 }
             }
         } else {
@@ -166,21 +164,21 @@ on accept(sharePhone) {
                     }
                 }
             } else if result.status == "failed" {
-                closing = true
-                ui.done(["status": "failed"])
-                if !reportsResult { ui.alert(l10n("LoginWidget.TryAgain", name())) }
+                emit("failed")
             }
         }
     } catch err {
         if request != nil && request.id == current {
             request = nil
-            if err != "cancelled" {
-                closing = true
-                ui.done(["status": "failed"])
-                if !reportsResult { ui.alert(l10n("LoginWidget.TryAgain", name())) }
-            }
+            if err != "cancelled" { emit("failed") }
         }
     }
+}
+
+on failed() {
+    closing = true
+    ui.done(["status": "failed"])
+    if !reportsResult { ui.alert(l10n("LoginWidget.TryAgain", name())) }
 }
 
 on cancel() {

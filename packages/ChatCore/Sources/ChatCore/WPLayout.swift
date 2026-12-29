@@ -10,7 +10,7 @@ import TelegramContext
 import TelegramLinks
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
+import InlineText
 
 
 public struct WPLayoutPresentation {
@@ -256,10 +256,6 @@ open class WPLayout: Equatable {
     
     public var isTheme: Bool {
         return content.type == "telegram_theme" && (content.file != nil || content.isCrossplatformTheme)
-    }
-    
-    public var isAuction: Bool {
-        return content.type == "telegram_auction"
     }
     
     public var auctionAttribute: TelegramMediaWebpageGiftAuctionAttribute? {

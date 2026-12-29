@@ -79,13 +79,11 @@ public final class AnalyticsForwardPickerJourney: AnalyticsRetryFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard stage == .picker || stage == .submitting else { return }
+        step(when: { stage == .picker || stage == .submitting }, .blocked) {
             stage = .picker
             submission = nil
             retryPending = true
             flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
         }
     }
 

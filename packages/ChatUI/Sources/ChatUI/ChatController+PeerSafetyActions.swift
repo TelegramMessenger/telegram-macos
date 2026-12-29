@@ -15,7 +15,7 @@ extension ChatController {
         let peerId: EnginePeer.Id = self.chatInteraction.peerId
         let safety = ChatPeerSafety(context.engine) { context.setBlocked($0) }
         let leave = { [weak self] in
-            guard let navigation = self?.navigationController, navigation.openChatLocation?.peerId == peerId else { return }
+            guard let navigation = self?.navigationController, context.openChatLocation?.peerId == peerId else { return }
             navigation.back()
         }
         chatInteraction.addContact = { [weak self] in

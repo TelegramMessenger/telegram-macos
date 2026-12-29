@@ -50,15 +50,6 @@ public struct LinkResolver {
     }
 }
 
-public extension TelegramEngine.Messages {
-    func loadChatMessage(_ id: MessageId) -> Signal<Message?, GetMessagesError> {
-        getMessagesLoadIfNecessary([id]) |> mapToSignal { result -> Signal<Message?, GetMessagesError> in
-            guard case let .result(messages) = result else { return .complete() }
-            return .single(messages.first)
-        } |> take(1)
-    }
-}
-
 private extension LinkResolver {
     func contact(_ lookup: Signal<EnginePeer?, NoError>, freeToken: String?, callback: @escaping LinkPeerOpener) {
         _ = pending(lookup).start(next: { peer in
@@ -391,11 +382,7 @@ private extension LinkResolver {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
         let lookup: Signal<Peer?, NoError>
         if isPrivate {
-            guard let channel = privateChannel(username, context: context) else {
-                LoomAppUI.toast(L.alert.privateChannelAccessError, for: window)
-                return
-            }
-            lookup = channel
+            lookup = privateChannel(username, context: context) ?? .single(nil)
         } else {
             lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> mapToSignal { peer -> Signal<Peer?, NoError> in
                 guard peer == nil, referrer != nil else { return .single(peer?._asPeer()) }
@@ -404,8 +391,7 @@ private extension LinkResolver {
         }
         _ = origin.preserving(pending(lookup |> take(1))).start(next: { peer in
             if isPrivate, peer == nil || (peer as? TelegramChannel)?.participationStatus == .kicked {
-                LoomAppUI.toast(L.alert.privateChannelAccessError, for: window)
-                return
+                return showResolvedLinkPeerError(.privateAccess, window: window)
             }
             guard let peer else { LoomAppUI.info(L.alert.userDoesntExists, for: window); return }
             let message = postId.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) }
@@ -457,7 +443,7 @@ private extension LinkResolver {
                     _ = origin.preserving(ready |> take(1)).start(next: { opened in
                         if !opened { ForumUI.open(peer.id, addition: true, context: context, analyticsContext: origin.context) }
                     })
-                })
+                }, error: { _ in showResolvedLinkPeerError(.privateAccess, window: window) })
             } }
         }
     }
@@ -754,7 +740,8 @@ private extension LinkResolver {
                 guard result == "join" else { return }
                 if auctionContext.gift.generic?.upgradeVariantsCount != nil {
                     _ = pending(context.engine.payments.getStarGiftUpgradeAttributes(giftId: auctionContext.gift.giftId)).startStandalone(next: { attributes in
-                        if let attributes, let modal = giftSelfAuction(auctionContext.gift, attributes, context: context) { LoomScreens.present(modal, for: window) }
+                        guard let attributes else { return LoomAppUI.info(L.unscoped.unknownError, for: window) }
+                        if let modal = giftSelfAuction(auctionContext.gift, attributes, context: context) { LoomScreens.present(modal, for: window) }
                     })
                 } else if let gift = auctionContext.gift.generic, let peer = context.myPeer {
                     LoomScreens.present("stars.gift.preview", context: context, native: ["gift": gift, "peer": EnginePeer(peer)], window: window)

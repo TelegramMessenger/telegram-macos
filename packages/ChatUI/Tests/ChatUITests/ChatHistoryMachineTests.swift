@@ -1,7 +1,6 @@
 import ChatHistoryModel
 import ChatModeTypes
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import XCTest
@@ -17,7 +16,7 @@ private struct SeededGenerator: RandomNumberGenerator {
 }
 
 private struct StoredHistory {
-    let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
+    let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
     var threads: [Int32: Int64] = [:]
     var holes: [ClosedRange<Int32>] = []
     var readIds: [Int64: Int32] = [:]
@@ -26,22 +25,17 @@ private struct StoredHistory {
         for id in ids { threads[id] = 0 }
     }
 
-    func index(_ id: Int32) -> MessageIndex {
-        MessageIndex(id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), timestamp: id)
+    func index(_ id: Int32) -> EngineMessage.Index {
+        EngineMessage.Index(id: EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), timestamp: id)
     }
 
-    func entry(_ id: Int32) -> MessageHistoryEntry {
+    func entry(_ id: Int32) -> EngineRawMessageHistoryEntry {
         let message = makeChatTestMessage(stableId: UInt32(id), id: index(id).id, timestamp: id, flags: [.Incoming], author: nil, text: "\(id)")
-        return MessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+        return EngineRawMessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
     }
 
     func stored(_ location: ChatLocation) -> [Int32] {
         threads.filter { location.threadId == nil || $0.value == location.threadId }.keys.sorted()
-    }
-
-    func topic(_ id: Int64) -> ChatLocation {
-        .thread(ChatReplyThreadMessage(peerId: peer, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil,
-                                       maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
     }
 
     func window(_ input: ChatHistoryLocationInput) -> ChatHistoryWindow {
@@ -87,7 +81,7 @@ private final class HistoryDriver {
     private var request: Subscription?
     private var preload: Subscription?
     private var answers: [ChatHistoryAnswer] = []
-    private var edge: (above: MessageIndex, request: Int32)?
+    private var edge: (above: EngineMessage.Index, request: Int32)?
     private var inFlight: ChatHistoryFrame?
 
     init(_ stored: StoredHistory, rules: ChatHistoryMachine.Rules = .init(readsLiveEdge: true)) {
@@ -106,7 +100,7 @@ private final class HistoryDriver {
     }
     var hasWork: Bool { !answers.isEmpty || edge != nil || inFlight != nil || machine.isWaitingForFrame }
 
-    func open(_ content: ChatHistoryLocation = .Initial(count: 50, scrollPosition: nil), at location: ChatLocation? = nil, tag: HistoryViewInputTag? = nil) {
+    func open(_ content: ChatHistoryLocation = .Initial(count: 50, scrollPosition: nil), at location: ChatLocation? = nil, tag: EngineHistoryViewInputTag? = nil) {
         send(.show(content, location ?? .peer(stored.peer), tag: tag))
     }
 
@@ -162,7 +156,7 @@ private final class HistoryDriver {
         return subscription
     }
 
-    private func publish(_ subscription: inout Subscription, type: ViewUpdateType?) {
+    private func publish(_ subscription: inout Subscription, type: EngineViewUpdateType?) {
         let window = stored.window(subscription.input)
         let isFirst = subscription.shown == nil || subscription.shown?.isLoading == true && !window.isLoading
         subscription.serial += 1
@@ -185,7 +179,7 @@ private final class HistoryDriver {
         answers.append(answer)
     }
 
-    func change(_ type: ViewUpdateType = .Generic, _ body: (inout StoredHistory) -> Void) {
+    func change(_ type: EngineViewUpdateType = .Generic, _ body: (inout StoredHistory) -> Void) {
         body(&stored)
         if var current = request { publish(&current, type: type); request = current }
         if var current = preload { publish(&current, type: type); preload = current }
@@ -367,12 +361,12 @@ final class ChatHistoryMachineTests: ChatUITestCase {
         for id in stored.threads.keys { stored.threads[id] = Int64(id % 2 + 1) }
         stored.readIds = [1: 280, 2: 291]
         let driver = HistoryDriver(stored)
-        driver.open(at: stored.topic(1))
+        driver.open(at: makeChatTestTopic(stored.peer, 1))
         driver.settle()
         XCTAssertEqual(driver.frames.last?.readIndex, stored.index(280))
         driver.jump(.message(stored.index(20).id))
         driver.change { $0.threads[301] = 2 }
-        driver.open(at: stored.topic(2))
+        driver.open(at: makeChatTestTopic(stored.peer, 2))
         XCTAssertEqual(driver.effects.suffix(4).dropLast(), [.cancelPreload, .leaveMessage, .leaveTopic])
         XCTAssertEqual(driver.machine.unread, .awaiting)
         driver.machine.set(\.threadRead, stored.index(250).id)
@@ -549,7 +543,7 @@ final class ChatHistoryMachineTests: ChatUITestCase {
                 case 5: driver.change { $0.threads[Int32.random(in: 1 ... 600, using: &random)] = nil }
                 case 6: driver.change(.FillHole) { $0.holes = [] }
                 case 7 where Int.random(in: 0 ..< 4, using: &random) == 0:
-                    driver.open(at: Bool.random(using: &random) ? stored.topic(Int64.random(in: 1 ... 3, using: &random)) : nil)
+                    driver.open(at: Bool.random(using: &random) ? makeChatTestTopic(stored.peer, Int64.random(in: 1 ... 3, using: &random)) : nil)
                 case 8, 9, 10: driver.deliver()
                 default: driver.present()
                 }

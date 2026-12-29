@@ -7,11 +7,11 @@ final class WalletCollectibleHeroTests: XCTestCase {
     private final class Sink: LoomRuntimeDelegate {
         var events: [String] = []
         var replays = 0
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { events.append(name) }
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { events.append(name) }
+        func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
     }
 
-    private func screen(gift: Bool, styled: Bool = true) throws -> (LoomRuntime, Sink, [String]) {
+    private func screen(gift: Bool, styled: Bool = true) throws -> (LoomRustSession, Sink, [String]) {
         let source = """
         import app
         state hero = nil
@@ -26,7 +26,7 @@ final class WalletCollectibleHeroTests: XCTestCase {
         }
         libraries.implementAction("app.replayMedia") { _, _ in sink.replays += 1 }
         let document = try Document(data: LoomCompiler.compile(source + "\non replay() { app.replayMedia(\"collectible\") }\n", prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         runtime.set("hero", .record([
             "gift": .bool(gift), "pill": .bool(false), "glass": .bool(false), "multiline": .bool(false),
             "side": .int(gift ? 136 : 164), "mediaY": .int(gift ? 20 : 56), "centerY": .int(88),
@@ -45,7 +45,7 @@ final class WalletCollectibleHeroTests: XCTestCase {
         return (runtime, sink, images)
     }
 
-    private func element(_ runtime: LoomRuntime, _ id: String) -> Element? {
+    private func element(_ runtime: LoomRustSession, _ id: String) -> Element? {
         var found: Element?
         runtime.root.forEachDescendant { if $0.style.id == id { found = $0 } }
         return found

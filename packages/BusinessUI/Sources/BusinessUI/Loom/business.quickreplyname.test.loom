@@ -28,3 +28,14 @@ test "a typed shortcut counts as unsaved until it is put back" {
     set(name: "hello")
     expect(!hasDraft())
 }
+
+test "an oversized shortcut stays in the field and can be shortened" {
+    type("name", " @abcdefghijklmnopqrstuvwxyz01234𐐀! ")
+    handle("submit", args: ["name"])
+    expect(name == "abcdefghijklmnopqrstuvwxyz01234𐐀" && hasDraft() && !submitted)
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["name", "abcdefghijklmnopqrstuvwxyz012345"])
+    handle("primary")
+    expectCall("ui.done", args: ["abcdefghijklmnopqrstuvwxyz012345"], count: 1)
+}

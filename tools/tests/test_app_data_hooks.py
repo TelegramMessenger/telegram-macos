@@ -8,7 +8,6 @@ BACKEND = SOURCES / "TelegramEngineBackend/LoomAppDataAccountBackend.swift"
 SCREENS = SOURCES / "TelegramScreenBackend/LoomAccountScreens.swift"
 HOST = SOURCES / "TelegramCoreBackend/LoomAppDataAccountHost.swift"
 WIRING = REPO / "packages/AppWiring/Sources/AppWiring/AccountDataWiring.swift"
-SETTINGS = WIRING.with_name("SettingsWiring.swift")
 APP = REPO / "Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift"
 PORTABLE_HOST = REPO / "packages/TelegramHost/Sources/TelegramStart/StartContext.swift"
 WALLET = {"features", "walletBalance", "walletProtection"}
@@ -53,11 +52,9 @@ def portable(app):
 
 
 def installed(screens, wiring, host):
-    settings = SETTINGS.read_text()
     assigned = (
         section(screens, "public init(context:", "package func screenHostObject")
         + section(screens, "public mutating func setPages(", "\n    }\n")
-        + section(settings, "mutating func connectSettingsPages(", "\n    }\n}")
         + section(wiring, "mutating func connect(", "\n    }\n}")
         + host
     )
@@ -92,9 +89,14 @@ class AppDataHookTests(unittest.TestCase):
         app = APP.read_text()
         self.assertIn("hooks.connect(self)", app)
         wiring = WIRING.read_text()
-        self.assertIn("openMiniApp = ", wiring)
-        broken = wiring.replace("openMiniApp = ", "let unused = ")
-        self.assertIn("openMiniApp", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), broken, mac(app)))
+        hooks = declared(BACKEND.read_text())
+        self.assertNotIn("confirmClearHistory", hooks)
+        self.assertNotIn("openMiniApp", hooks)
+        for name in ("textEntities", "createSupergroup"):
+            with self.subTest(hook=name):
+                self.assertIn(name + " = ", wiring)
+                broken = wiring.replace(name + " = ", "let unused = ")
+                self.assertEqual(hooks - installed(SCREENS.read_text(), broken, mac(app)), {name})
         screens = SCREENS.read_text()
         self.assertIn("chatLocation = context.openChatLocations", screens)
         broken = screens.replace("chatLocation = ", "let unused = ")

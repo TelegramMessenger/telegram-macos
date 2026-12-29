@@ -1,6 +1,5 @@
 import Foundation
 import HTMLBubblePolicy
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
@@ -14,7 +13,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
     private static var instances: [String: WeakContents] = [:]
 
-    public static func reusing(chat: HTMLDemoChat, accountPeerId: PeerId, accountName: String) -> HTMLDemoChatContents {
+    public static func reusing(chat: HTMLDemoChat, accountPeerId: EnginePeer.Id, accountName: String) -> HTMLDemoChatContents {
         assert(Thread.isMainThread)
         let key = "\(accountPeerId.toInt64())|\(chat.id)"
         if let current = instances[key]?.value { return current }
@@ -33,20 +32,21 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     public var openDemoRival: (() -> Void)?
 
     private let chat: HTMLDemoChat
-    private let accountPeer: Peer
-    private var messages: [Message] = []
-    private let pipe = ValuePipe<(MessageHistoryView, ViewUpdateType)>()
+    private let accountPeer: TelegramUser
+    private var messages: [EngineRawMessage] = []
+    private let pipe = ValuePipe<(EngineRawMessageHistoryView, EngineViewUpdateType)>()
     private let disposables = DisposableSet()
     private var nextId: Int32 = 1
     private var lastTimestamp: Int32
-    private var typingIds: [MessageId] = []
+    private var typingIds: [EngineMessage.Id] = []
     private var nextFallback = 0
     private var multiplayerClient: HTMLMultiplayerDemoSession?
     private weak var multiplayerState: HTMLBubbleState?
 
     private static var nextStableId: UInt32 = 3_000_000
+    private static let gameHost = "voxel-clash-production.up.railway.app"
 
-    public init(chat: HTMLDemoChat, accountPeerId: PeerId, accountName: String = "You") {
+    public init(chat: HTMLDemoChat, accountPeerId: EnginePeer.Id, accountName: String = "You") {
         assert(Thread.isMainThread)
         self.chat = chat
         self.kind = .htmlDemo(title: chat.title, status: chat.status)
@@ -69,11 +69,11 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         disposables.dispose()
     }
 
-    public var botPeer: Peer {
+    public var botPeer: TelegramUser {
         return chat.peer
     }
 
-    public var menuCommands: (bot: Peer, commands: [BotCommand])? { (botPeer, botCommands) }
+    public var menuCommands: (bot: EngineRawPeer, commands: [BotCommand])? { (botPeer, botCommands) }
 
     public var botCommands: [BotCommand] {
         if multiplayerClient != nil {
@@ -93,7 +93,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         return HTMLDemoCatalog.botCommands
     }
 
-    public var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> {
+    public var historyView: Signal<(EngineRawMessageHistoryView, EngineViewUpdateType), NoError> {
         return Signal { [weak self] subscriber in
             guard let self = self else {
                 subscriber.putCompletion()
@@ -106,9 +106,9 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         } |> runOn(Queue.mainQueue())
     }
 
-    public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+    public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> {
         return Signal { [weak self] subscriber in
-            var ids: [MessageId?] = []
+            var ids: [EngineMessage.Id?] = []
             for message in messages {
                 switch message {
                 case let .message(text, _, _, _, _, _, _, _, _, _):
@@ -131,7 +131,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         }
     }
 
-    public func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
+    public func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> {
         return Signal { [weak self] subscriber in
             let set = Set(ids)
             subscriber.putNext(self?.messages.filter { set.contains($0.id) } ?? [])
@@ -143,11 +143,11 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     public func loadMore() {
     }
 
-    private func makeView() -> MessageHistoryView {
+    private func makeView() -> EngineRawMessageHistoryView {
         let entries = messages.map {
-            MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
+            EngineRawMessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
         }
-        return MessageHistoryView(tag: nil, namespaces: .just(Set([Namespaces.Message.Local])), entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
+        return EngineRawMessageHistoryView(tag: nil, namespaces: .just(Set([Namespaces.Message.Local])), entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
     }
 
     private func publish() {
@@ -155,7 +155,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
 
     @discardableResult
-    private func appendHTML(_ html: String, outgoing: Bool, keys: [String], conversationId: String?) -> MessageId {
+    private func appendHTML(_ html: String, outgoing: Bool, keys: [String], conversationId: String?) -> EngineMessage.Id {
         return appendState(makeState(html, outgoing: outgoing, keys: keys, conversationId: conversationId, selfContained: false))
     }
 
@@ -173,7 +173,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
 
     @discardableResult
-    private func appendState(_ state: HTMLBubbleState) -> MessageId {
+    private func appendState(_ state: HTMLBubbleState) -> EngineMessage.Id {
         return appendMessage(text: state.plainText, attributes: [HTMLMessageAttribute(state: state)], outgoing: state.outgoing)
     }
 
@@ -193,29 +193,29 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
 
     @discardableResult
-    private func appendMessage(text: String, attributes: [MessageAttribute], outgoing: Bool) -> MessageId {
+    private func appendMessage(text: String, attributes: [EngineMessage.Attribute], outgoing: Bool) -> EngineMessage.Id {
         let author = outgoing ? accountPeer : chat.peer
-        let id = MessageId(peerId: chat.peer.id, namespace: Namespaces.Message.Local, id: nextId)
+        let id = EngineMessage.Id(peerId: chat.peer.id, namespace: Namespaces.Message.Local, id: nextId)
         nextId += 1
         lastTimestamp = max(lastTimestamp + 1, Int32(Date().timeIntervalSince1970))
         HTMLDemoChatContents.nextStableId += 1
-        var peers = SimpleDictionary<PeerId, Peer>()
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[chat.peer.id] = chat.peer
         peers[author.id] = author
         peers[accountPeer.id] = accountPeer
-        let message = Message(stableId: HTMLDemoChatContents.nextStableId, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: lastTimestamp, flags: outgoing ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: text, attributes: attributes, media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let message = EngineRawMessage(stableId: HTMLDemoChatContents.nextStableId, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: lastTimestamp, flags: outgoing ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: text, attributes: attributes, media: [], peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         messages.append(message)
         return id
     }
 
     public func handleGameCommand(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard multiplayerClient != nil, trimmed.hasPrefix("/") || trimmedGameLink(trimmed) != nil else { return false }
+        guard multiplayerClient != nil, trimmed.hasPrefix("/") || HTMLMultiplayerLink(trimmed, host: Self.gameHost, forceWatch: false) != nil else { return false }
         respond(to: trimmed)
         return true
     }
 
-    private func sendText(_ text: String, fromCard: Bool = false) -> MessageId? {
+    private func sendText(_ text: String, fromCard: Bool = false) -> EngineMessage.Id? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return nil
@@ -223,7 +223,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         if handleGameCommand(trimmed) {
             return messages.last?.id
         }
-        let id: MessageId
+        let id: EngineMessage.Id
         if HTMLBubbleState.looksLikeHTML(trimmed) {
             id = appendHTML(trimmed, outgoing: true, keys: [], conversationId: nil)
         } else {
@@ -245,8 +245,8 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
                 return
             }
             var action: [String: Any]?
-            if trimmedGameLink(text) != nil {
-                client.openLink(text.trimmingCharacters(in: .whitespacesAndNewlines), forceWatch: false)
+            if HTMLMultiplayerLink(text, host: Self.gameHost, forceWatch: false) != nil {
+                client.openLink(text, forceWatch: false)
                 return
             }
             if parts.first == "/create" { action = ["type": "create"] }
@@ -301,11 +301,6 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
             return nil
         }
         return (row - 1) * 14 + Int(column - 97)
-    }
-
-    private func trimmedGameLink(_ text: String) -> URL? {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.host == "voxel-clash-production.up.railway.app" else { return nil }
-        return url
     }
 
     private func nextFallbackCommand() -> HTMLDemoCommand? {

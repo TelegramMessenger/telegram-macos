@@ -140,7 +140,7 @@ on input(id, value) {
 
 on open(id) {
     if id == "country" && hasCountry && !finished {
-        ui.pickValue("countryPicked", l10n("CheckoutInfo.ShippingInfoCountryPlaceholder"), country, sortBy(form.countries, "title"))
+        ui.pickValue("countryPicked", l10n("CheckoutInfo.ShippingInfoCountryPlaceholder"), country, orderedCountries(form.countries))
     }
 }
 

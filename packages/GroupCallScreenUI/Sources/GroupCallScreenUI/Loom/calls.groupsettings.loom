@@ -39,7 +39,7 @@ state didFocus = false
 state inputLevel = 0 from calls.inputLevel(visible && call.ready && !call.isStream ? (microphone().id ?? "") : "")
 state title = ""
 state titleLoaded = false
-state titleEdited = false
+state titleBase = nil
 state recordName = ""
 state recordVideo = true
 state portrait = false
@@ -59,6 +59,9 @@ func outputValue() {
     return find(devices.output, d => d.id == selected).title ?? l10n("CallSettings.Device.Default")
 }
 func peerStatus(p) = p.subscribers != nil ? (p.kind == "channel" ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers) : (p.kind == "group" ? counts.grouped(l10n("VoiceChat.JoinAs.Group_other", p.subscribers), p.subscribers) : "")) : ""
+func ofChannel() = call.callPeer.isChannel == true
+func shortcutNote() = l10n(ofChannel() ? "VoiceChat.Settings.PushToTalk.Desc.Channel" : "VoiceChat.Settings.PushToTalk.Desc")
+func endTitle() = l10n(ofChannel() ? "VoiceChat.Settings.End.Channel" : "VoiceChat.Settings.End")
 func canRecord() = call.canManage && call.scheduledAt == nil && call.peer != nil && call.callPeer != nil
 func recordTitle() = (call.callPeer.isChannel || call.callPeer.isGigagroup) ? l10n("VoiecChat.Settings.Record.Live.Title") : (call.hasActiveVideo ? l10n("VoiecChat.Settings.Record.Video.Title") : l10n("VoiecChat.Settings.Record.Title"))
 func longRecordingDuration(seconds) {
@@ -74,13 +77,15 @@ func showComments() = call.messagesEnabled.canChange == true
 func showMute() = call.canManage && call.mutedByDefault != nil && !call.isStream && call.peer != nil
 func gapAfter(shown) = shown ? sectionGap : 10
 func isCreator() = call.peer != nil && call.canManage && call.peer.isCreator
+func usableInputs() = filter(devices.input, d => d.isConnected != false && d.isSuspended != true)
 func deviceMenu(list) = [["title": l10n("CallSettings.Device.Default"), "id": ""]] + map(list, d => ["title": d.title, "id": d.id])
 
 on change(name) {
     if name == "call" {
-        if !titleLoaded && call.ready && call.title != nil {
+        if call.ready && (!titleLoaded || titleBase == nil || title == (call.title ?? "")) {
             titleLoaded = true
-            title = call.title
+            titleBase = nil
+            title = call.title ?? ""
         }
         if editingShortcut && (call.isStream || call.mode == "none") { emit("stopShortcut") }
         if presented && visible && !didFocus { emit("focusEmptyField") }
@@ -108,8 +113,9 @@ on focusEmptyField() {
 on input(id, text) {
     if id == "title" {
         titleLoaded = true
-        titleEdited = true
-        title = text
+        if titleBase == nil { titleBase = call.title ?? "" }
+        if text == titleBase || text == (call.title ?? "") { titleBase = nil }
+        title = titleBase == nil ? (call.title ?? "") : text
     }
 }
 
@@ -117,7 +123,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleEdited { calls.setGroupTitle(title, true) }
+    if titleBase != nil && call.canManage && title != (call.title ?? "") { calls.setGroupTitle(title, true) }
 }
 
 on primary() { ui.done() }
@@ -125,7 +131,9 @@ on key(name) {
     if name == "return" { emit("submit", focused) } else { ui.pass() }
 }
 on submit(id) {
-    if id == "recordName" && recordName != "" { emit("open", "recording") } else { emit("primary") }
+    if id == "recordName" && recordName != "" {
+        if canRecord() && call.recordingStart == nil { emit("open", "recording") }
+    } else { emit("primary") }
 }
 
 on toggle(id) {
@@ -150,7 +158,7 @@ on open(id) {
         }
     }
     if pending == "" && id == "revokeKey" { if (await ui.ask(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
-    if pending == "" && id == "end" { if (await ui.ask(["title": l10n("VoiceChat.Settings.End.Confirm.Title"), "text": l10n("VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }
+    if pending == "" && id == "end" { if (await ui.ask(["title": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Title.Channel" : "VoiceChat.Settings.End.Confirm.Title"), "text": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Channel" : "VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }
     if id == "recording" {
         if call.recordingStart == nil {
             if (await ui.ask(["title": l10n("VoiceChat.Recording.Start.Title"), "text": l10n("VoiceChat.Recording.Start.Text1"), "ok": l10n("VoiceChat.Recording.Start.OK"), "palette": "call"])).ok { emit("startRecording") }
@@ -160,14 +168,14 @@ on open(id) {
     }
 }
 
-on select(id) { ui.menu(id + "Picked", deviceMenu(id == "input" ? devices.input : devices.output)) }
+on select(id) { ui.menu(id + "Picked", deviceMenu(id == "input" ? usableInputs() : devices.output)) }
 on menu(id) {
-    if id == "input" || id == "output" { ui.menu(id + "Picked", deviceMenu(id == "input" ? devices.input : devices.output)) }
+    if id == "input" || id == "output" { ui.menu(id + "Picked", deviceMenu(id == "input" ? usableInputs() : devices.output)) }
     if credentials != nil && (id == "server-url" || id == "stream-key") {
         ui.menu("copyCredential", [["id": id, "title": l10n("Text.Copy"), "icon": "menu_copy"]])
     }
 }
-on inputPicked(id) { calls.setDevice("input", id) }
+on inputPicked(id) { if id == "" || any(usableInputs(), d => d.id == id) { calls.setDevice("input", id) } }
 on outputPicked(id) { calls.setDevice("output", id) }
 
 on joinAs(id) { calls.joinGroupAs(id) }
@@ -316,13 +324,13 @@ FormPage(ready: call.ready, sections: [
         ["kind": "switch", "id": "noise", "title": l10n("VoiceChat.Settings.NoiseSuppression"), "on": call.noise]]],
     ["hidden": !isCreator() || call.isStream, "rows": [
         ["kind": "action", "id": "resetLink", "pending": pending == "resetLink", "title": l10n("VoiceChat.Settings.ResetLink")],
-        ["kind": "action", "id": "end", "pending": pending == "end", "title": l10n("VoiceChat.Settings.End"), "color": "red"]]],
+        ["kind": "action", "id": "end", "pending": pending == "end", "title": endTitle(), "color": "red"]]],
     ["hidden": !isCreator() || !call.isStream || credentials == nil, "header": l10n("VoiceChat.Settings.RTMP"), "footer": l10n("VoiceChat.RTMP.Info"), "rows": [
         ["kind": "credential", "id": "server-url", "title": l10n("VoiceChat.RTMP.ServerURL")],
         ["kind": "credential", "id": "stream-key", "title": l10n("VoiceChat.RTMP.StreamKey")],
         ["kind": "action", "id": "revokeKey", "pending": pending == "revokeKey", "title": l10n("VoiceChat.RTMP.Revoke"), "color": "red"]]],
     ["hidden": !isCreator() || !call.isStream, "rows": [
-        ["kind": "action", "id": "end", "pending": pending == "end", "title": l10n("VoiceChat.Settings.End"), "color": "red"]]],
+        ["kind": "action", "id": "end", "pending": pending == "end", "title": endTitle(), "color": "red"]]],
     ["hidden": !captions.available, "rows": [
         ["kind": "switch", "id": "captions", "title": l10n("GroupCall.TitleView.LiveCaptions"), "on": captions.enabled]]]
 ]) {
@@ -371,7 +379,7 @@ FormPage(ready: call.ready, sections: [
             if call.permission == false {
                 Label(l10n("VoiceChat.Settings.PushToTalk.Access"), role: "caption", tone: "destructive").accessibility(role: "").markdown().onLink { emit("link", url) }.padding(leading: 36, top: 4, bottom: 7, trailing: 20)
             } else if call.permission == true {
-                Desc(text: l10n("VoiceChat.Settings.PushToTalk.Desc"))
+                Desc(text: shortcutNote())
             }
         }
     }

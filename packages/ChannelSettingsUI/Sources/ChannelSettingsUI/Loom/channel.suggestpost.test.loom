@@ -1,3 +1,24 @@
+test "a restored direct message price follows the next administrator update" {
+    set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"])
+    set(monoforum: ["paidMessageStars": 500])
+    handle("update", args: ["price", 0.25])
+    handle("update", args: ["price", 0.05])
+    expect(!hasDraft())
+    set(monoforum: ["paidMessageStars": 700])
+    expect(stars() == 700 && !hasDraft())
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "choosing the stored custom charge releases its slider stop" {
+    set(data: ["directMessages": true, "monoforumId": "43"])
+    set(monoforum: ["paidMessageStars": 123])
+    handle("priceSelected", args: [123])
+    set(monoforum: ["paidMessageStars": 456])
+    expect(savedPrice() == 456 && stars() == 456)
+}
+
 test "the switch toggles twice and done saves the price" {
     set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"])
     set(monoforum: ["paidMessageStars": 500])
@@ -53,6 +74,18 @@ test "done waits for the direct messages chat" {
     set(monoforum: nil)
     handle("done")
     expectCall("chats.setDirectMessages", count: 0)
+}
+
+test "a restored switch cannot undo a later disable" {
+    set(data: ["directMessages": true, "monoforumId": "43"], monoforum: ["paidMessageStars": 500])
+    handle("toggle", args: ["toggle"])
+    handle("toggle", args: ["toggle"])
+    expect(!hasDraft())
+    set(data: ["directMessages": false])
+    handle("change", args: ["data"])
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 0)
+    expect(!enabled())
 }
 
 test "turning messages off saves them off" {
@@ -133,4 +166,10 @@ test "a price set while direct messages stay off isn't unsaved" {
     expect(hasDraft())
     tap("toggle")
     expect(!hasDraft())
+}
+
+test "the footer counts the dollars by the rate of the server" {
+    set(data: ["directMessages": true, "monoforumId": "43"], withdrawRate: 1000)
+    set(monoforum: ["paidMessageStars": 1000])
+    expect(contains(info(), "(~" + formatNumber(8.5) + "$)"))
 }

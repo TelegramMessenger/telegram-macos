@@ -4,6 +4,8 @@ import XCTest
 final class PluginCatalogLinkTests: XCTestCase {
     func testShortNamesOpenOfficialPlugins() {
         XCTAssertEqual(LoomPluginInterface.catalogID(fromLink: "tg://plugins?name=terminal"), "org.telegram.loom.terminal")
+        XCTAssertEqual(LoomPluginInterface.catalogID(fromLink: "TG://plugins?name=terminal"), "org.telegram.loom.terminal")
+        XCTAssertEqual(LoomPluginInterface.catalogID(fromLink: "tg://PLUGINS?name=terminal"), "org.telegram.loom.terminal")
         XCTAssertEqual(LoomPluginInterface.catalogID(fromLink: "tg://plugins?terminal"), "org.telegram.loom.terminal")
         XCTAssertEqual(LoomPluginInterface.catalogID(fromLink: "tg://plugins?=terminal"), "org.telegram.loom.terminal")
         XCTAssertEqual(LoomPluginInterface.catalogID(fromLink: "tg://plugins?id=com.example.notes"), "com.example.notes")

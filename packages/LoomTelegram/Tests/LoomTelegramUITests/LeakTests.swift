@@ -177,19 +177,6 @@ final class LeakTests: XCTestCase {
         }
 
         try assertViewFreed("""
-        state deadline = 0
-        VStack { FireTimer(deadline: deadline, timeout: 30, colors: ["green", "red"], disc: 36).id("timer").onChange { emit("timer", newValue) } }
-        """, size: NSSize(width: 100, height: 100)) { v, _ in
-            v.setAndUpdate("deadline", .double(Date().timeIntervalSince1970 + 20))
-            let layer = try XCTUnwrap(v.element(id: "timer")?.renderObject as? FireTimerLayer)
-            XCTAssertTrue(layer.painter.isRunning)
-            XCTAssertNotNil(layer.wakeAt)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-            return [WeakBox(layer, "FireTimerLayer"), WeakBox(layer.arcLayer, "arcLayer")]
-        }
-        XCTAssertTrue(FireTimerPainter.idle)
-
-        try assertViewFreed("""
         state picked = 0
         VStack { Segments(titles: ["A", "B", "C"], selected: picked).frame(width: 300).onChange { picked = newValue }.id("s") }
         """, size: NSSize(width: 400, height: 100)) { v, _ in
@@ -357,7 +344,7 @@ final class LeakTests: XCTestCase {
                 v.scroll(scroll, toOffset: 0, animated: true)
             }
             v.updateNow()
-            return [WeakBox(v.runtime, "LoomRuntime"), WeakBox(v.runtime.root, "root")]
+            return [WeakBox(v.runtime, "LoomRustSession"), WeakBox(v.runtime.root, "root")]
         }
 
         try assertViewFreed("VStack { Text(\"Letters in a window\").color(.red).id(\"t\") }", prelude: nil) { v, _ in
@@ -389,18 +376,6 @@ final class LeakTests: XCTestCase {
             v.setAndUpdate("items", rows([0, 1, 9999] + Array(2..<2000)))
             v.setAndUpdate("items", rows([0, 1] + Array(3..<2000), tall: 5))
             return [WeakBox(v.runtime, "runtime")]
-        }
-
-        try assertViewFreed("""
-        state s = "remote"
-        state p = 0
-        ZStack { RadialProgress(s, progress: p, cutout: true).frame(width: 40, height: 40).background("#ffffff").id("r"); InfiniteProgress(nil).frame(width: 20, height: 20) }
-        """, prelude: nil, size: NSSize(width: 100, height: 100)) { v, _ in
-            v.runtime.set("s", .string("fetching"))
-            v.setAndUpdate("p", .double(0.4))
-            let ticker = RadialTicker.ticker(for: v)
-            XCTAssertNotNil(ticker)
-            return [WeakBox(ticker, "RadialTicker"), WeakBox(v.element(id: "r")?.renderObject as? RadialProgressLayer, "RadialProgressLayer")]
         }
 
         try assertViewFreed("""

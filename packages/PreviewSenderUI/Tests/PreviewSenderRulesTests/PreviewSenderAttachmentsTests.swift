@@ -116,16 +116,16 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
         }
     }
 
-    func testOnlyTheLastRequestIsCurrent() throws {
+    func testOnlyTheLastRequestIsCurrentEvenWhenTheOriginalOrderIsRestored() throws {
         var list = list(2)
         let first = try XCTUnwrap(list.request())
         XCTAssertNil(list.request())
         XCTAssertTrue(list.isCurrent(first))
         XCTAssertTrue(list.set([files[1], files[0]]))
-        XCTAssertFalse(list.isCurrent(first))
+        XCTAssertEqual([list.isCurrent(first), list.hasChanges], [false, true])
         let second = try XCTUnwrap(list.request())
         XCTAssertTrue(list.set([files[0], files[1]]))
-        XCTAssertFalse(list.isCurrent(first))
+        XCTAssertEqual([list.isCurrent(first), list.hasChanges], [false, false])
         let third = try XCTUnwrap(list.request())
         XCTAssertEqual(third.urls, first.urls)
         XCTAssertNotEqual(third, first)

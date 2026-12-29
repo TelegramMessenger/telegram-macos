@@ -391,7 +391,7 @@ enum ChatLoomDrawnWebpageMedia {
             guard chrome.element(.media(id + ".player", kind: "wp", argument: player, rect)) else { return false }
         }
         let resourceKey = file.resource.id.stringRepresentation
-        let snapshot = ChatLoomDrawnRichStatus.snapshot("video:\(ChatLoomDrawnWebpage.messageToken(parent)):\(slot):\(resourceKey)",
+        let snapshot = ChatLoomDrawnRichStatus.snapshot("video:\(ChatLoomDrawnWebpage.messageToken(parent.id)):\(slot):\(resourceKey)",
                                                       item: item, updatesVideoProgress: true) {
             Signal { subscriber in
                 let disposables = DisposableSet()
@@ -614,7 +614,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
         surface.setVideoLayerGravity(.resizeAspectFill)
         surface.layer.opacity = 0
         surface.bounds = CGRect(origin: .zero, size: size)
-        let player = MediaPlayer(postbox: context.account.postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(file.resource), streamable: file.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
+        let player = MediaPlayer(engine: context.engine, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(file.resource), streamable: file.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
         player.actionAtEnd = kind == "video" || kind == "gvideo" || kind == "rvideo" || kind == "round" ? .loop(nil) : .stop
         layer.addSublayer(surface.layer)
         player.attachPlayerSurface(surface)

@@ -212,6 +212,7 @@ test "a refused switch goes back alone and says so" {
     set(modifiedFlags: [["bit": 131072, "banned": true]])
     tap("perm.33554432")
     expectCall("peers.setDefaultRights", count: 1)
+    advance(1)
     expect(effectiveFlags() == 131072)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
@@ -260,6 +261,7 @@ test "a refused Save keeps the page and the draft" {
     set(deferChanges: true)
     tap("perm.33554432")
     handle("primary")
+    advance(1)
     expect(!slowBusy && effectiveFlags() == 33554560)
     expect(hasDraft())
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
@@ -288,6 +290,7 @@ test "cancelling a draft discards rights and slow mode changes" {
 }
 
 test "saving a draft applies the chosen price, boost count and slow mode" {
+    scenario("saveMultiple")
     set(deferChanges: true)
     tap("chargeStars")
     tap("restrictBoosters")
@@ -297,6 +300,9 @@ test "saving a draft applies the chosen price, boost count and slow mode" {
     expectCall("peers.setBoostsToUnrestrict", count: 0)
     expectCall("peers.setSlowMode", count: 0)
     handle("primary")
+    advance(1)
+    advance(1)
+    advance(1)
     expectCall("peers.setSlowMode", args: ["42", 300], count: 1)
     expectCall("peers.setPaidMessagePrice", args: ["42", 10], count: 1)
     expectCall("peers.setBoostsToUnrestrict", args: ["42", 3], count: 1)
@@ -458,8 +464,10 @@ test "a price or a boost threshold the server refuses goes back and says so" {
     scenario("refused")
     set(deferChanges: false, data: ["ready": true, "kind": "channel", "defaultFlags": 0, "slowMode": 30, "maxStars": 10000, "paidMessagesAvailable": true])
     tap("chargeStars")
+    advance(1)
     expect(price == nil)
     tap("restrictBoosters")
+    advance(1)
     expect(boosters == nil)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
 }
@@ -467,4 +475,31 @@ test "a price or a boost threshold the server refuses goes back and says so" {
 test "removed users are counted with a separator" {
     set(data: [...data, "kickedCount": 1234])
     expect(kickedText() == formatNumber(1234))
+}
+
+test "the income from a paid message follows the rate of the server" {
+    expect(paidMessageUsd(1000) == formatNumber(11.05) && paidMessageUsd(nil) == "0")
+    set(withdrawRate: 1000)
+    expect(paidMessageUsd(1000) == formatNumber(8.5))
+}
+
+
+test "saving group permissions and slow mode recovers at the save deadline" {
+    scenario("saveDeadline")
+    handle("select", args: ["slowMode", 3])
+    handle("primary")
+    advance(29999)
+    expect(slowBusy)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!slowBusy && hasDraft() && slowSeconds() == 30)
+    expectCall("ui.info", count: 1)
+    expectCall("navigate.back", count: 0)
+    handle("primary")
+    advance(0)
+    expectCall("peers.setSlowMode", args: ["42", 30], count: 2)
+    expectCall("navigate.back", count: 1)
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expectCall("navigate.back", count: 1)
 }

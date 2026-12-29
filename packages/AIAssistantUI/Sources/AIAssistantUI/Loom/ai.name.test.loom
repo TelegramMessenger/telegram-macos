@@ -15,3 +15,12 @@ test "a typed name counts as unsaved until it is put back" {
     set(text: "Research notes")
     expect(!hasDraft())
 }
+
+test "return in the name saves it as Save does" {
+    set(text: "")
+    type("name", "Trip")
+    focus("name")
+    key("return")
+    key("return")
+    expectCall("ui.done", args: ["Trip"], count: 1)
+}

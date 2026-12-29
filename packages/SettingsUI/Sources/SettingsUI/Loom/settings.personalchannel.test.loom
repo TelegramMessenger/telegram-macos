@@ -18,11 +18,21 @@ test "picking a deferred channel sets it" {
 test "a channel that the server refused is not shown as saved" {
     scenario("refused")
     tap("25")
+    advance(0)
     tap("1")
+    advance(0)
     expectCall("account.setPersonalChannel", count: 2)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
     expectCall("ui.toast", count: 0)
     expectCall("ui.done", count: 0)
+}
+
+test "the checked channel closes without republishing it" {
+    scenario("few")
+    handle("pick", args: ["2"])
+    expectCall("account.setPersonalChannel", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 1)
 }
 
 test "the hide row clears the channel" {
@@ -41,4 +51,26 @@ test "shows a loading state until channels arrive" {
     handle("create")
     expectCall("navigate.createChannel")
     expectCall("ui.done")
+}
+
+test "a missing save reply gives Personal Channel back after 30 seconds" {
+    scenario("saveTimeout")
+    set(data: [...data, "selected": "2"])
+    tap("hide")
+    advance(29999)
+    expect(saving == "" && data.selected == "2")
+    tap("1")
+    expectCall("account.setPersonalChannel", count: 1)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(saving == nil && data.selected == "2")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    tap("1")
+    expectCall("account.setPersonalChannel", args: ["1"], count: 1)
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
 }

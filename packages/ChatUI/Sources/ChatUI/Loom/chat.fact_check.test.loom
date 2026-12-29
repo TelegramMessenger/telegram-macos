@@ -1,3 +1,13 @@
+test "untouched fact checks follow revisions and edited ones keep the draft" {
+    scenario("filled")
+    set(message: [...message, "factCheck": ["text": "Revised", "entities": []]])
+    handle("change", args: ["message"])
+    expect(text == "Revised" && unchanged())
+    set(text: "Local edit", message: [...message, "factCheck": nil])
+    handle("change", args: ["message"])
+    expect(text == "Local edit" && hasDraft())
+}
+
 test "absent check keeps the empty editor and disabled button" {
     set(configuredLimit: nil, urlPrefix: nil)
     expect(element("factCheck").text == "")

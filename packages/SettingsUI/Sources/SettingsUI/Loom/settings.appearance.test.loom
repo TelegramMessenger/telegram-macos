@@ -293,6 +293,17 @@ test "user skin actions work on the clicked card and deletion requires confirmat
     expectCall("app.manageSkin", args: ["delete", "paper", ""], count: 0)
 }
 
+test "reset asks again for a replacement theme" {
+    scenario("single")
+    handle("moreMenu", args: ["reset"])
+    set(data: [...data, "activeCloud": "other", "activeSlug": "Other"])
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 1)
+}
+
 test "confirming deletes only the selected menu target" {
     scenario("skinImported")
     handle("menu", args: ["skin.paper"])
@@ -520,4 +531,24 @@ test "font controls follow the platform families and the skin's chat font size" 
     expect(fontChoices() == ["serif", "system"] && shownFontFamily() == "system" && !fixedFontSize())
     set(data: [...data, "fontFamily": "serif", "skinFontSize": 15])
     expect(shownFontFamily() == "serif" && fixedFontSize())
+}
+
+test "the page waits for local appearance data and becomes ready without cloud themes" {
+    set(data: nil, me: nil, chosenScale: nil, skinCatalog: nil)
+    expect(ready == nil)
+    set(data: ["ready": true, "bubbled": true, "dark": false, "parent": "dayClassic", "activeParent": "dayClassic", "localThemes": ["dayClassic": ["id": "dayClassic", "parent": "dayClassic"]], "cloudThemes": [], "paletteAccents": [], "dock": []], chosenScale: "100", skinCatalog: ["selected": "builtin", "items": [], "busy": false, "refused": nil, "skipped": 0])
+    handle("change", args: ["data"])
+    expect(ready == nil)
+    set(me: ["id": "1", "avatar": ""])
+    handle("change", args: ["me"])
+    expect(ready == true && element("theme.dayClassic").exists)
+}
+
+test "focus reveals after local appearance data is ready" {
+    set(data: nil, me: nil, chosenScale: nil, skinCatalog: nil, focus: "theme_text_size")
+    handle("appeared")
+    expectCall("ui.reveal", count: 0)
+    set(data: ["ready": true, "bubbled": true, "dark": false, "parent": "dayClassic", "activeParent": "dayClassic", "localThemes": ["dayClassic": ["id": "dayClassic", "parent": "dayClassic"]], "cloudThemes": [], "paletteAccents": [], "dock": []], me: ["id": "1", "avatar": ""], chosenScale: "100", skinCatalog: ["selected": "builtin", "items": [], "busy": false, "refused": nil, "skipped": 0])
+    handle("change", args: ["data"])
+    expectCall("ui.reveal", args: ["theme_text_size"], count: 1)
 }

@@ -1,3 +1,23 @@
+test "replace leaves a shortcut reassigned during the question alone" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": []])
+    tap("quick_search")
+    set(pressed: ["key": "cmd+E"])
+    handle("change", args: ["pressed"])
+    expectCall("ui.confirm", count: 1)
+    set(stored: [...stored, "overrides": [["id": "global_search", "key": "cmd+J"]]])
+    handle("replaceConfirmed")
+    expectCall("app.setShortcuts", count: 0)
+}
+
+test "swap cannot give away a newer shortcut" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+K"], ["id": "quick_search", "key": "shift+cmd+F"]], "custom": [], "commands": []])
+    tap("reset:quick_search")
+    expectCall("ui.choose", count: 1)
+    set(stored: [...stored, "overrides": [["id": "global_search", "key": "cmd+K"], ["id": "quick_search", "key": "cmd+J"]]])
+    handle("conflictChosen", args: [1])
+    expectCall("app.setShortcuts", count: 0)
+}
+
 test "replacing a shared key clears both the call and main shortcuts" {
     set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": []])
     tap("quick_search")
@@ -8,6 +28,20 @@ test "replacing a shared key clears both the call and main shortcuts" {
     expectCall("app.setShortcuts", count: 0)
     handle("replaceConfirmed")
     expectCall("app.setShortcuts", args: [[["id": "toggle_camera", "key": ""], ["id": "global_search", "key": ""], ["id": "quick_search", "key": "cmd+E"]], []], count: 1)
+}
+
+test "Reset All asks again for a command added during confirmation" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": stored.commands])
+    handle("open", args: ["reset_all"])
+    expectCall("ui.confirm", count: 1)
+    set(stored: [...stored, "custom": [["command": "show_settings", "key": "ctrl+G"]]])
+    handle("resetAllConfirmed")
+    expectCall("app.setShortcuts", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("resetAllConfirmed")
+    expectCall("app.setShortcuts", args: [[], []], count: 1)
+    handle("resetAllConfirmed")
+    expectCall("app.setShortcuts", count: 1)
 }
 
 test "an app-wide custom command replaces every overlapping shortcut and keeps unrelated keys" {
@@ -66,6 +100,17 @@ test "recording keeps the shortcut row height and restores its key" {
     expect(element("value:edit_media").text == "Press a shortcut…")
     tap("edit_media")
     expect(element("value:edit_media").text == keyLabel("⌘R"))
+}
+
+test "Remove leaves a command reassigned under its menu alone" {
+    set(stored: [...stored, "custom": [["command": "show_settings", "key": "ctrl+G"]]])
+    handle("menu", args: ["custom:show_settings"])
+    set(stored: [...stored, "custom": [["command": "show_settings", "key": "ctrl+H"]]])
+    handle("rowMenu", args: ["custom:show_settings"])
+    expectCall("app.setShortcuts", count: 0)
+    handle("menu", args: ["custom:show_settings"])
+    handle("rowMenu", args: ["custom:show_settings"])
+    expectCall("app.setShortcuts", count: 1)
 }
 
 test "plain paste cannot replace Quick Search" {

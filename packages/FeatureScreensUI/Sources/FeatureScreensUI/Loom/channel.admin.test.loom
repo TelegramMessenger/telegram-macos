@@ -79,7 +79,7 @@ test "a refused switch of the join requests goes back to what Telegram has" {
     expectCall("channelAdmin.joinRequests", args: ["100", "77", "approvalOn", true], count: 1)
     handle("approvalOn", args: ["failed"])
     expect(!joinRequestsOn())
-    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     handle("approveMembers")
     handle("approvalOn", args: [""])
     expect(joinRequestsOn())
@@ -91,7 +91,7 @@ test "a refused switch of the join requests goes back to what Telegram has" {
     handle("approvalOff", args: ["failed"])
     expect(busy == "")
     expect(joinRequestsOn())
-    expectCall("ui.info", args: [l10n("UnknownError")], count: 2)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
 }
 
 test "a refused dismissal or bot says so and lets the window go on" {
@@ -99,7 +99,7 @@ test "a refused dismissal or bot says so and lets the window go on" {
     handle("dismissed", args: ["failed"])
     handle("saved", args: ["failed"])
     expect(!updating && busy == "")
-    expectCall("ui.info", args: [l10n("UnknownError")], count: 2)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
 }
 
 test "dismissing an admin waits for the answer" {
@@ -154,4 +154,14 @@ test "the tag of an admin whose rights can't be edited begins at the left, as th
     expect(!element("rank").exists)
     expect(element("rank-shown").frame.x <= element("changeInfo").frame.x)
     expect(element("rank-shown").frame.width >= element("changeInfo").frame.width)
+}
+
+test "return in the title of an admin saves as Save does" {
+    set(info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false, "rights": nil, "editable": false], loaded: true)
+    type("rank", "Editor")
+    focus("rank")
+    key("return")
+    key("return")
+    expect(updating)
+    expectCall("channelAdmin.upgrade", count: 1)
 }

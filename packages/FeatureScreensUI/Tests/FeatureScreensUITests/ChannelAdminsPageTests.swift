@@ -11,11 +11,13 @@ import XCTest
 private func title(_ text: String) -> Data { Data([3]) + Data(text.utf8) }
 
 final class ChannelAdminsPageTests: OfflinePageTestCase {
-    private final class JoinServer: OfflineServer {
+    final class RequestServer: OfflineServer {
         let sent = Atomic<[(flags: Int32, request: Data)]>(value: [])
+        let method: Int32
+        init(_ method: Int32) { self.method = method }
 
         override func add(_ request: NetworkEngineRequest) -> Disposable {
-            if let found = request.payload.range(of: words(248260120)) {
+            if let found = request.payload.range(of: words(method)) {
                 let flags = request.payload[found.upperBound...].prefix(4).reversed().reduce(Int32(0)) { $0 << 8 | Int32($1) }
                 _ = sent.modify { $0 + [(flags, request.payload[found.upperBound...])] }
             }
@@ -41,7 +43,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
 
     func testSavingAnAdminChangesOnlyWhatWasSwitched() throws {
         let server = Server(), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), member = testUser(2, accessHash: .personal(1))
-        try open(server) { $0.updatePeersInternal([chat, member]) { $1 } }
+        try open(server, peers: [chat, member])
         let info = ChannelParticipantAdminInfo(rights: .init(rights: [.canChangeInfo, .canDeleteMessages, .canBanUsers]), promotedBy: context.peerId, canBeEditedByAccountPeer: true)
         let seen = ChannelParticipant.member(id: member.id, invitedAt: 1, adminInfo: info, banInfo: nil, rank: "old", subscriptionUntilDate: nil), all: [Value] = ["changeInfo", "deleteMessages", "banUsers"]
         func admin(_ rights: Int32) -> Data { words(885242707, 5, 2, 0, 1, 0, 1, 1605510357, rights) + title("now") }
@@ -68,8 +70,8 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
     }
 
     func testTurningJoinRequestsOffTakesThemFromTheBot() throws {
-        let server = JoinServer(), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
-        try open(server) { $0.updatePeersInternal([chat, bot]) { $1 } }
+        let server = RequestServer(248260120), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
+        try open(server, peers: [chat, bot])
         let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": bot.id])))
         for on in [true, false] {
             page.perform(try XCTUnwrap(LoomActionRequest(.channelAdminJoinRequests, [.string(String(chat.id.toInt64())), .string(String(bot.id.toInt64())), "", .bool(on)])), call: LoomCall { _, _ in })

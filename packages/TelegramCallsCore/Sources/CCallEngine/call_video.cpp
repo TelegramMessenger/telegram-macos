@@ -244,10 +244,14 @@ size_t call_engine_copy_plane(CallEngineID video, int32_t plane, uint8_t *bytes,
 
 #ifdef __APPLE__
 
+#ifdef __APPLE__
+#include <climits>
+#endif
+
 CFDataRef call_engine_plane(CallEngineID video, int32_t plane) {
     auto found = registry<Video>().find(video);
     auto source = found ? new Video::Plane(found->plane(plane)) : nullptr;
-    if (!source || source->count == 0) {
+    if (!source || !source->bytes || source->count == 0 || source->count > static_cast<size_t>(LONG_MAX)) {
         delete source;
         return nullptr;
     }
@@ -265,8 +269,15 @@ CFDataRef call_engine_plane(CallEngineID video, int32_t plane) {
     context.allocate = [](CFIndex, CFOptionFlags, void *) -> void * { return nullptr; };
     context.deallocate = [](void *, void *owner) { delete static_cast<Video::Plane *>(owner); };
     CFAllocatorRef release = CFAllocatorCreate(kCFAllocatorDefault, &context);
+    if (!release) {
+        delete source;
+        return nullptr;
+    }
     CFDataRef data = CFDataCreateWithBytesNoCopy(kCFAllocatorDefault, source->bytes, static_cast<CFIndex>(source->count), release);
     CFRelease(release);
+    if (!data) {
+        delete source;
+    }
     return data;
 }
 

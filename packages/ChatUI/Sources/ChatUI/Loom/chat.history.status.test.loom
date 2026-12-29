@@ -249,6 +249,49 @@ test "The last caption line reserves a second line for the stamp and comments fo
     expect(state("plan").reactions == ["x": 390, "y": 371, "w": 70, "h": 28])
 }
 
+test "Wide reactions leave the time its own line with the caption above or below the photo" {
+    handle("mediaRow", args: [["width": 620, "size": [320, 150], "incoming": true, "bubble": true, "last": 170,
+        "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [150, 12], "caption": [170, 18],
+        "reactions": [300, 28], "inside": true,
+        "m": ["bubblePadding": 11, "historyInset": 13, "rowTopOffset": 10, "statusGap": 2,
+            "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4,
+            "timestampBottomInset": 6, "timestampOverlayMinimumX": 20, "timestampOverlayTrailingOffset": 5, "timestampOverlayBottomOffset": 2]]])
+    expect(state("plan").reactions.y == 182 && state("plan").stamp.y == 212)
+    expect(state("plan").height == 236)
+    handle("mediaRow", args: [["width": 620, "size": [320, 150], "incoming": true, "bubble": true, "last": 170,
+        "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [150, 12], "caption": [170, 18],
+        "reactions": [300, 28], "inside": true, "invert": true,
+        "m": ["bubblePadding": 11, "historyInset": 13, "rowTopOffset": 10, "statusGap": 2,
+            "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4,
+            "timestampBottomInset": 6, "timestampOverlayMinimumX": 20, "timestampOverlayTrailingOffset": 5, "timestampOverlayBottomOffset": 2]]])
+    expect(state("plan").reactions.y == 189 && state("plan").stamp.y == 219)
+    expect(state("plan").height == 245 && state("plan").bubble.h == 241)
+    handle("mediaRow", args: [["width": 620, "size": [320, 150], "incoming": true, "bubble": true, "last": 170,
+        "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [150, 12], "caption": [170, 18],
+        "reactions": [300, 60], "inside": true, "invert": true,
+        "m": ["bubblePadding": 11, "historyInset": 13, "rowTopOffset": 10, "statusGap": 2,
+            "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4,
+            "timestampBottomInset": 6, "timestampOverlayMinimumX": 20, "timestampOverlayTrailingOffset": 5, "timestampOverlayBottomOffset": 2]]])
+    expect(state("plan").reactions.y == 189 && state("plan").stamp.y == 251)
+    expect(state("plan").height == 277)
+    handle("mediaRow", args: [["width": 620, "size": [320, 150], "incoming": true, "bubble": true, "last": 170,
+        "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [150, 12], "caption": [170, 18],
+        "reactions": [300, 28], "inside": true, "invert": true, "comments": [140, 40],
+        "m": ["bubblePadding": 11, "historyInset": 13, "rowTopOffset": 10, "statusGap": 2,
+            "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4,
+            "timestampBottomInset": 6, "timestampOverlayMinimumX": 20, "timestampOverlayTrailingOffset": 5, "timestampOverlayBottomOffset": 2]]])
+    expect(state("plan").reactions.y == 189 && state("plan").stamp.y == 219)
+    expect(state("plan").height == 285)
+    handle("mediaRow", args: [["width": 620, "size": [320, 150], "incoming": true, "bubble": true, "last": 170,
+        "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [150, 12], "caption": [170, 18],
+        "reactions": [90, 28], "inside": true, "invert": true,
+        "m": ["bubblePadding": 11, "historyInset": 13, "rowTopOffset": 10, "statusGap": 2,
+            "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4,
+            "timestampBottomInset": 6, "timestampOverlayMinimumX": 20, "timestampOverlayTrailingOffset": 5, "timestampOverlayBottomOffset": 2]]])
+    expect(state("plan").reactions.y == 189 && state("plan").stamp.y == 194)
+    expect(state("plan").height == 220)
+}
+
 test "Wide outgoing video keeps delivery marks, a top caption and a mirrored time pill inside the media" {
     handle("mediaRow", args: [["width": 960, "size": [240, 160], "incoming": false, "bubble": true, "left": true,
         "header": 0, "bottom": 0, "avatar": 0, "wideAvatar": 40, "leading": 0, "height": 16, "date": [34, 12],

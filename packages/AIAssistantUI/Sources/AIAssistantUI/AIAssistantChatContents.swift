@@ -1,6 +1,7 @@
 import LoomCore
 import Localization
 import ImageDecodeXPC
+import InstantPageRendering
 import DocumentXPC
 import MediaDecodeXPC
 import PlatformServices
@@ -1445,15 +1446,18 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public func editStagedFile(_ id: Int) {
-        guard let file = staged.first(where: { $0.id == id }), file.isImage, let context = chats?.context, let edit = AIAssistantChats.editImage else { return }
-        edit(context, file.url) { [weak self] url in
-            guard let self, let index = self.staged.firstIndex(where: { $0.id == id }) else { return }
-            let edited = ChatCustomStagedFile(id: id, url: url, isImage: true, size: AIAssistantChatContents.fileSize(url))
-            guard let source = self.snapshot(edited) else { return }
-            let previous = self.stagedSources.updateValue(source, forKey: id)
-            self.staged[index] = edited
-            self.saveStagedFiles()
-            self.discardComposerFile(previous)
+        guard let file = staged.first(where: { $0.id == id }), file.isImage, let context = chats?.context else { return }
+        isolatedEditorImage(contentsOf: file.url) { [weak self] image in
+            guard let image else { return }
+            LoomScreens.open("avatar.editimage", context: context, native: ["url": file.url, "image": image], style: .alert) { [weak self] result in
+                guard let url = result.fileURL, let self, let index = self.staged.firstIndex(where: { $0.id == id }) else { return }
+                let edited = ChatCustomStagedFile(id: id, url: url, isImage: true, size: AIAssistantChatContents.fileSize(url))
+                guard let source = self.snapshot(edited) else { return }
+                let previous = self.stagedSources.updateValue(source, forKey: id)
+                self.staged[index] = edited
+                self.saveStagedFiles()
+                self.discardComposerFile(previous)
+            }
         }
     }
 
@@ -3911,10 +3915,15 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             return cached.page
         }
         removeMarkdownPage(key)
-        guard let context = chats?.context, let render = AIAssistantChats.markdownPage else { return nil }
-        guard history.isStorageAvailable, markdownPageRequests.count < 64 else { return nil }
+        guard chats != nil, history.isStorageAvailable, markdownPageRequests.count < 64 else { return nil }
         markdownPages[key] = (source, url, nil)
-        markdownPageRequests.append((key, UUID(), render(context, source, url)))
+        let page: Signal<InstantPage?, NoError>
+        if #available(macOS 12.0, *) {
+            page = markdownInstantPage(text: source, documentURL: url, link: AIAssistantMarkdown.pageLink)
+        } else {
+            page = .single(nil)
+        }
+        markdownPageRequests.append((key, UUID(), page))
         pumpMarkdownPages()
         return nil
     }

@@ -2,7 +2,6 @@ import ChatHistoryModel
 import PlatformServices; import FoundationUtils
 import TelegramCore
 import TelegramContext
-import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
@@ -33,7 +32,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
     }
 
     private let context: Context
-    private let onSelect: (Int64?, MessageId?) -> Void
+    private let onSelect: (Int64?, EngineMessage.Id?) -> Void
     private var kind: ChatSidebarKind = .forum
     private var bottomInset: CGFloat = 88
     private var screen: LoomEmbeddedScreen?
@@ -47,7 +46,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
     private var searchContainer: LoomEmbeddedScreen?
     private var searchController: LoomScreenController?
     private var searchSession: ChatListSearchSession<Context>? { ChatListSearchSession<Context>.binding(searchController) }
-    private var searchPeerId: PeerId?
+    private var searchPeerId: EnginePeer.Id?
     private let topicIcons = MetaDisposable()
     private let inputActivities = MetaDisposable()
     private var activities: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [:]
@@ -59,7 +58,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
     private let totals = MetaDisposable()
     private let appearance = MetaDisposable()
 
-    public init(context: Context, onSelect: @escaping (Int64?, MessageId?) -> Void, savedMedia: @escaping () -> SavedMedia? = { nil }) {
+    public init(context: Context, onSelect: @escaping (Int64?, EngineMessage.Id?) -> Void, savedMedia: @escaping () -> SavedMedia? = { nil }) {
         self.savedMedia = savedMedia
         self.context = context
         self.onSelect = onSelect
@@ -164,7 +163,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
 
     public func selectSearchResult() { searchSession?.openKeyboardSelection() }
 
-    public func search(query: String?, peerId: PeerId) {
+    public func search(query: String?, peerId: EnginePeer.Id) {
         if query == nil || searchPeerId != peerId {
             if let controller = searchController {
                 controller.viewWillDisappear(false)
@@ -236,15 +235,15 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         built.reserveCapacity(items.count + 1)
         var nextRowsById: [String: RowEntry] = [:]
         nextRowsById.reserveCapacity(items.count)
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         var selectedId = selectedThreadId == nil ? Self.rootKey : ""
 
         let latest = Array(items.flatMap(\.messages).sorted { $0.index > $1.index }.prefix(1))
         rootMessages = latest
-        let rootMessageIndex = latest.first.map { MessageIndex($0._asMessage()) } ?? MessageIndex.absoluteLowerBound()
+        let rootMessageIndex = latest.first.map { EngineMessage.Index($0._asMessage()) } ?? EngineMessage.Index.absoluteLowerBound()
         let rootItem = EngineChatList.Item(
             id: .chatList(parentPeer.peerId),
-            index: .chatList(ChatListIndex(pinningIndex: nil, messageIndex: rootMessageIndex)),
+            index: .chatList(.init(pinningIndex: nil, messageIndex: rootMessageIndex)),
             messages: latest,
             readCounters: nil, isMuted: false, draft: nil, threadData: nil, renderedPeer: parentPeer, presence: nil,
             hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil,

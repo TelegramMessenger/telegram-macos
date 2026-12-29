@@ -61,10 +61,10 @@ on input(id, text) {
 
 on rightButton() {
     searching = !searching
-    query = ""
+    emit("search", "")
 }
 
-on search(text) { query = text }
+on search(text) { if query != text { query = text; mark = nil } }
 
 on key(name, modifiers, repeated) {
     if name == "search" {
@@ -108,7 +108,7 @@ on previewApplied(pack, remove) {
     input = remove ? "" : pack.shortName
     shortName = ""
     searching = false
-    query = ""
+    emit("search", "")
     published = ["id": remove ? "" : pack.id]
     ui.publish(remove ? "" : pack.shortName)
 }

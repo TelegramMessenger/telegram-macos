@@ -2,6 +2,7 @@
 import Foundation
 import Glibc
 import PlatformServices
+@_silgen_name("pipe2") func pipe2(_ pipes: inout (Int32, Int32), _ flags: Int32) -> Int32
 
 final class LinuxPressureTrigger: PlatformObservation {
     private let stop: Int32
@@ -10,14 +11,13 @@ final class LinuxPressureTrigger: PlatformObservation {
 
     init?(path: String, stall: String = "some 500000 10000000", fire: @escaping () -> Void) {
         let watched = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC), bytes = Array(stall.utf8) + [0]
-        var pipes: [Int32] = [0, 0]
-        guard watched >= 0, write(watched, bytes, bytes.count) == bytes.count, pipe(&pipes) == 0 else {
+        var pipes: (Int32, Int32) = (0, 0)
+        guard watched >= 0, write(watched, bytes, bytes.count) == bytes.count, pipe2(&pipes, O_CLOEXEC) == 0 else {
             if watched >= 0 { close(watched) }
             return nil
         }
-        pipes.forEach { _ = fcntl($0, F_SETFD, FD_CLOEXEC) }
-        stop = pipes[1]
-        let wake = pipes[0]
+        stop = pipes.1
+        let wake = pipes.0
         let thread = Thread {
             var fields = [pollfd(fd: watched, events: Int16(POLLPRI), revents: 0), pollfd(fd: wake, events: Int16(POLLIN), revents: 0)]
             while poll(&fields, 2, -1) >= 0 || errno == EINTR {

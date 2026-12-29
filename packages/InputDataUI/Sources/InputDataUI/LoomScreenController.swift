@@ -461,8 +461,8 @@ public enum LoomScreenCatalog {
     )
 
     static func bundles(in root: URL) -> [URL] {
-        let files = try? FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
-        return (files ?? []).filter { ["bundle", "resources"].contains($0.pathExtension) }
+        let root = root.resolvingSymlinksInPath()
+        return ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { $0.hasSuffix(".bundle") || $0.hasSuffix(".resources") }.map(root.appendingPathComponent)
     }
 
     public static func bundledScreens(in root: URL? = Bundle.main.resourceURL) -> [(id: String, url: URL)] {
@@ -725,7 +725,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public var unsavedInput: () -> Bool = { false }
-    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; restoreOnRefusal = nil; LoomAlertsBackend.closeAsk(owner: discardOwner) } } }
+    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; restoreOnRefusal = nil; LoomAlertsBackend.question(of: discardOwner)?.closeDirectly() } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private final class DiscardOwner {}; private lazy var discardOwner = DiscardOwner()

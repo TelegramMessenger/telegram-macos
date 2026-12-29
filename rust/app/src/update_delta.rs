@@ -1,29 +1,18 @@
 use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
+use std::io::{self, Write};
 use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::thread;
 use update_delta::{
-    BinaryPatch, Bzip2Decoder, Bzip2Error, DeltaArchive, DeltaLimits, Encoding, Kind, Style, expand_bzip2_exact,
-    is_valid_table,
+    BinaryPatch, DeltaArchive, DeltaLimits, Encoding, Kind, Style, expand_bzip2_exact,
 };
 
 border! {
-    answer telegram_update_delta_check_table = check_table;
     answer telegram_update_delta_open = open_table;
     answer telegram_update_delta_expand_bzip2 = expand_bzip2;
-    answer telegram_update_delta_bzip2_open = bzip2_open;
-    answer telegram_update_delta_bzip2_step = bzip2_step;
-    answer telegram_update_delta_patch = run_patch;
-}
-
-fn read_u8(rest: &mut &[u8]) -> Option<u8> {
-    let (&byte, tail) = rest.split_first()?;
-    *rest = tail;
-    Some(byte)
-}
-
-fn read_u32(rest: &mut &[u8]) -> Option<u32> {
-    let (head, tail) = rest.split_first_chunk::<4>()?;
-    *rest = tail;
-    Some(u32::from_le_bytes(*head))
+    answer telegram_update_delta_patch_open = open_patch;
+    answer telegram_update_delta_patch_start = start_patch;
+    answer telegram_update_delta_patch_part = next_part;
 }
 
 fn read_u64(rest: &mut &[u8]) -> Option<u64> {
@@ -44,10 +33,6 @@ fn push_style(style: Style) -> u8 {
         Style::Sha256 => 2,
         Style::Sha512 => 3,
     }
-}
-
-pub fn check_table(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| Some(vec![u8::from(is_valid_table(input))]))
 }
 
 pub fn open_table(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
@@ -143,87 +128,76 @@ pub fn expand_bzip2(size: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn bzip2_open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || Some(Mutex::new(Some(Bzip2Decoder::new_owned(input.to_vec()).ok()?))))
+struct Patch {
+    bytes: Vec<u8>,
+    size: usize,
 }
 
-fn error_code(err: Bzip2Error) -> u8 {
-    match err {
-        Bzip2Error::Damaged => 1,
-        Bzip2Error::Truncated => 2,
+type Parts = Mutex<Receiver<Vec<u8>>>;
+
+struct Queue(SyncSender<Vec<u8>>);
+
+impl Write for Queue {
+    fn write(&mut self, part: &[u8]) -> io::Result<usize> {
+        self.0
+            .send(part.to_vec())
+            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+        Ok(part.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
-pub fn bzip2_step(handle: u64, mut input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let cell = find::<Mutex<Option<Bzip2Decoder<'static>>>>(handle)?;
-        let mut guard = cell.lock().ok()?;
-        match read_u8(&mut input)? {
-            0 => {
-                let count = usize::try_from(read_u32(&mut input)?).ok()?;
-                if !input.is_empty() || count > (1 << 30) {
-                    return None;
-                }
-                let decoder = guard.as_mut()?;
-                let mut out = vec![0u8; 1 + count];
-                match decoder.read_exact(&mut out[1..]) {
-                    Ok(()) => Some(out),
-                    Err(err) => Some(vec![error_code(err)]),
-                }
-            }
-            1 => {
-                if !input.is_empty() {
-                    return None;
-                }
-                let decoder = guard.take()?;
-                match decoder.finish() {
-                    Ok(()) => Some(vec![0]),
-                    Err(err) => Some(vec![error_code(err)]),
-                }
-            }
-            _ => None,
-        }
-    })
+pub fn open_patch(maximum: u64, input: &[u8]) -> LoomBridgeAnswer {
+    keep(
+        |patch: &Patch| patch.size,
+        || {
+            let maximum = usize::try_from(maximum).ok()?;
+            Some(Patch {
+                size: BinaryPatch::new(input, maximum).ok()?.new_size(),
+                bytes: input.to_vec(),
+            })
+        },
+    )
 }
 
-pub fn run_patch(op: u64, mut input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| match op {
-        0 => {
-            let max_size = usize::try_from(read_u64(&mut input)?).ok()?;
-            let patch = BinaryPatch::new(input, max_size).ok()?;
-            Some((patch.new_size() as u64).to_le_bytes().to_vec())
-        }
-        1 => {
-            let max_size = usize::try_from(read_u64(&mut input)?).ok()?;
-            let patch_len = usize::try_from(read_u32(&mut input)?).ok()?;
-            let (patch_bytes, old_bytes) = input.split_at_checked(patch_len)?;
-            let patch = BinaryPatch::new(patch_bytes, max_size).ok()?;
-            let mut out = Vec::with_capacity(patch.new_size());
-            patch.apply(old_bytes, &mut out).ok()?;
-            Some(out)
-        }
-        _ => None,
-    })
+pub fn start_patch(id: u64, old: &[u8]) -> LoomBridgeAnswer {
+    keep(
+        |_: &Parts| 0,
+        || {
+            let patch = find::<Patch>(id)?;
+            let old = old.to_vec();
+            let (queue, parts) = sync_channel(1);
+            thread::Builder::new()
+                .spawn(move || {
+                    BinaryPatch::new(&patch.bytes, patch.size)?.apply(&old, Queue(queue))
+                })
+                .ok()?;
+            Some(Mutex::new(parts))
+        },
+    )
+}
+
+pub fn next_part(id: u64, _: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| find::<Parts>(id)?.lock().ok()?.recv().ok())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn id_of(answer: LoomBridgeAnswer) -> Option<u64> {
+        (answer.state == 0).then_some(answer.id)
+    }
+
     fn bytes_of(answer: LoomBridgeAnswer) -> Option<Vec<u8>> {
-        let text = format!("{answer:?}");
-        if answer.state != 0 {
-            return None;
-        }
-        let id: u64 = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
-        let kept = loom_bridge::find::<Vec<u8>>(id)?;
-        Some((*kept).clone())
+        find::<Vec<u8>>(id_of(answer)?).map(|kept| kept.to_vec())
     }
 
     #[test]
-    fn validates_tables_and_bzip2_border() {
-        assert_eq!(bytes_of(check_table(0, b"<xar/>")), Some(vec![1]));
-        assert_eq!(bytes_of(check_table(0, b"<xar>")), Some(vec![0]));
+    fn expands_bzip2_to_the_exact_size() {
         let hello: Vec<u8> = "425a6839314159265359c1c080e2000001410000100244a00030cd00c3462997177245385090c1c080e2"
             .as_bytes()
             .chunks_exact(2)
@@ -231,5 +205,29 @@ mod tests {
             .collect();
         assert_eq!(bytes_of(expand_bzip2(6, &hello)), Some(b"hello\n".to_vec()));
         assert!(bytes_of(expand_bzip2(7, &hello)).is_none());
+    }
+
+    #[test]
+    fn a_patched_file_comes_in_parts() {
+        const SIZE: usize = (2 << 20) + 5;
+        let old: Vec<u8> = (0..SIZE).map(|i| (i % 251) as u8).collect();
+        let patch = |difference: usize| {
+            let numbers = [24, difference, SIZE, SIZE, 0, 0].map(|n| (n as u64).to_le_bytes());
+            [b"BSDIFN40", numbers.as_flattened(), &vec![1; difference]].concat()
+        };
+        let parts = |difference| {
+            let patch = id_of(open_patch(SIZE as u64, &patch(difference))).unwrap();
+            let parts = id_of(start_patch(patch, &old)).unwrap();
+            std::iter::from_fn(move || bytes_of(next_part(parts, &[]))).collect::<Vec<_>>()
+        };
+        let whole = parts(SIZE);
+        let new: Vec<u8> = old.iter().map(|byte| byte + 1).collect();
+        let sizes: Vec<usize> = whole.iter().map(Vec::len).collect();
+        assert_eq!(sizes, [1 << 20, 1 << 20, 5]);
+        assert_eq!(whole.concat(), new);
+        assert_eq!(parts(SIZE - 1).concat(), new[..2 << 20]);
+        assert!(id_of(open_patch(SIZE as u64 - 1, &patch(SIZE))).is_none());
+        assert!(id_of(start_patch(u64::MAX, &old)).is_none());
+        assert!(bytes_of(next_part(u64::MAX, &[])).is_none());
     }
 }

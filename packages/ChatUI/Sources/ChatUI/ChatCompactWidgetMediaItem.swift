@@ -115,7 +115,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
               !widget.payload.isEmpty, LockdownMode.effectiveRule(for: .miniApps, scope: .baseline) == .allow,
               ChatCompactRowHelpers.mediaEligible(message, data: data, interaction: interaction) else { return nil }
         let context = interaction.interactionContext
-        let widgetContext = document != nil ? nil : HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: message, widget: widget,
+        let widgetContext = document != nil ? nil : HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: EngineMessage(message), widget: widget,
                                               locale: appCurrentLanguage.languageCode, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium,
                                               walletAvailable: ChatNavigationHooks.widgetWalletAvailable(context))
         let state = HTMLWidgetStore.shared.state(mediaBox: context.account.postbox.mediaBox, message: message, widget: widget, context: widgetContext, document: document)

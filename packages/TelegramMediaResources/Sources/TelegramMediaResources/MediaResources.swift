@@ -92,7 +92,6 @@ public final class LocalFileArchiveMediaResource: LocalPathMediaResource {
     public override var headerSize: Int32 { 32 * 1024 }
     private let stagingStamp: Atomic<String?>?
     public var isStagingDirectory: Bool { stagingStamp != nil }
-
     public init(randomId: Int64, path: String, isStagingDirectory: Bool = false) {
         stagingStamp = isStagingDirectory ? Atomic(value: nil) : nil
         super.init(randomId: randomId, path: path)
@@ -108,10 +107,11 @@ public final class LocalFileArchiveMediaResource: LocalPathMediaResource {
         if let stagingStamp { encoder.encodeString(stagingStamp.with { $0 } ?? "", forKey: "s") }
     }
 
-    public func matchesStagingDirectory(bind: Bool = false) -> Bool {
+    public func matchesStagingDirectory(bind: Bool = false, consume: Bool = false) -> Bool {
+        let previous = consume ? stagingStamp?.swap("") : nil
         guard let stagingStamp, PlatformFiles.kind(URL(fileURLWithPath: path)) == .directory,
               let stamp = Platform.current.regularFiles.version(ofFile: path)?.stamp else { return false }
-        return stagingStamp.modify { $0 ?? (bind ? stamp : nil) } == stamp
+        return consume ? previous == stamp : stagingStamp.modify { $0 ?? (bind ? stamp : nil) } == stamp
     }
 }
 

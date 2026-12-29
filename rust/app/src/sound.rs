@@ -255,17 +255,6 @@ fn levels_waveform(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-fn make_waveform(buckets: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let buckets = usize::try_from(buckets).ok()?;
-        let (pairs, []) = input.as_chunks::<2>() else {
-            return None;
-        };
-        let peaks: Vec<i16> = pairs.iter().map(|&bytes| i16::from_le_bytes(bytes)).collect();
-        pack_waveform(&peaks, buckets)
-    })
-}
-
 fn captions_open(rate: u64, input: &[u8]) -> LoomBridgeAnswer {
     let make = || Captions::new(i64::try_from(rate).ok().filter(|_| input.is_empty())?);
     keep(|_| 0, || make().map(Mutex::new))
@@ -299,7 +288,6 @@ loom_bridge::border! {
     answer telegram_sound_levels_open = levels_open;
     answer telegram_sound_levels_peaks = levels_peaks;
     answer telegram_sound_levels_waveform = levels_waveform;
-    answer telegram_sound_waveform = make_waveform;
     answer telegram_sound_captions_open = captions_open;
 }
 
@@ -389,7 +377,6 @@ mod tests {
         assert_eq!(u64::from_le_bytes(out[12..20].try_into().unwrap()), 1);
         assert!(id(levels_waveform(meter, &10u64.to_le_bytes())).is_some());
         assert!(id(levels_waveform(meter, &0u64.to_le_bytes())).is_none());
-        assert!(id(make_waveform(10, &[1, 2, 3])).is_none());
         let mut peak_count = [0u8; 8];
         assert!(!levels_trim(meter, &[0; 15], &mut peak_count));
         assert!(levels_trim(meter, &[0.0f64.to_le_bytes(), 0.5f64.to_le_bytes()].concat(), &mut peak_count));

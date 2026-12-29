@@ -2,7 +2,7 @@ import LoomCompiler
 import Foundation
 import LoomCore
 import LoomTelegram
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import TelegramTheme
 import XCTest
 @testable import InputDataUI
@@ -38,9 +38,13 @@ final class LoomAppMenuInputTests: XCTestCase {
                           placement: .record(["glassAnchor": .string("more")])) { picks.append($0.reply) }
         }
         let view = try XCTUnwrap(menu), row = try XCTUnwrap(view.pageRect(id: "menu.0"))
+        #if os(macOS)
         let point = view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
         view.mouseDown(with: try XCTUnwrap(UITestBootstrap.event(.mouseDown, in: view.hostWindow, at: point).loomEvent as? LoomPlatformEvent))
         view.mouseUp(with: try XCTUnwrap(UITestBootstrap.event(.mouseUp, in: view.hostWindow, at: point).loomEvent as? LoomPlatformEvent))
+        #else
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.interactiveElement(at: CGPoint(x: row.midX, y: row.midY)))))
+        #endif
         XCTAssertEqual(picks, [.string("info")])
     }
     func testMenusUseLegacyKeyboardPrioritiesUntilTheyClose() throws {
@@ -56,8 +60,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         let openingEvent = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
         for mode in [LoomMenuPresenter.AppearMode.click, .hover] {
             var pickCount = 0
-            let menu = LoomMenuHost()
-            menu.items.append(ContextMenuItem("Reply", handler: { pickCount += 1 }, keyEquivalent: .cmdr))
+            let menu = LoomMenuHost.menu([ContextMenuItem("Reply", handler: { pickCount += 1 }, keyEquivalent: .cmdr)])
             LoomAppMenu(menu: menu, appearMode: mode).show(event: openingEvent, view: anchor)
             XCTAssertTrue(menu.isShown)
             UITestBootstrap.press(.Delete, "\u{7f}", in: window)
@@ -90,11 +93,9 @@ final class LoomAppMenuInputTests: XCTestCase {
             received.removeAll()
         }
         window.copyhandler = { received.append("parent-copy") }
-        let oldest = LoomMenuHost()
-        oldest.items.append(ContextMenuItem("Copy Older", handler: { received.append("older-copy") }, keyEquivalent: .cmdc))
-        let newest = LoomMenuHost()
+        let oldest = LoomMenuHost.menu([ContextMenuItem("Copy Older", handler: { received.append("older-copy") }, keyEquivalent: .cmdc)])
         let copied = expectation(description: "The newest menu receives Edit → Copy")
-        newest.items.append(ContextMenuItem("Copy Newest", handler: { received.append("newest-copy"); copied.fulfill() }, keyEquivalent: .cmdc))
+        let newest = LoomMenuHost.menu([ContextMenuItem("Copy Newest", handler: { received.append("newest-copy"); copied.fulfill() }, keyEquivalent: .cmdc)])
         LoomAppMenu(menu: oldest).show(event: openingEvent, view: anchor)
         LoomAppMenu(menu: newest).show(event: openingEvent, view: anchor)
         XCTAssertTrue(oldest.isShown)
@@ -207,8 +208,7 @@ final class LoomAppMenuInputTests: XCTestCase {
             lazy var accessory = LoomMenuLayerAccessory(size: CGSize(width: 16, height: 16)) { [artwork] in artwork }
             override var rowFields: [String: Any] { ["accessory": ["layer": accessory, "gap": 6]] }
         }
-        let item = Item("Reaction", handler: {}), menu = LoomMenuHost()
-        menu.items.append(item)
+        let item = Item("Reaction", handler: {}), menu = LoomMenuHost.menu([item])
         LoomAppMenu(menu: menu).show(event: UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180)), view: anchor)
         XCTAssertTrue(menu.isShown)
         XCTAssertTrue(item.artwork.host is LoomView)

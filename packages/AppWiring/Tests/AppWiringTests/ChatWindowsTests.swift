@@ -1,6 +1,5 @@
 import AccountTestSupport
 @testable import AppWiring
-import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 @testable import ChatUI
@@ -13,7 +12,6 @@ import LoomTelegram
 import LoomUI
 import PlatformServices
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
 import TelegramUtils
@@ -31,18 +29,14 @@ final class ChatWindowsTests: WiringTestCase {
     private final class Window: PortableWindow {
         var fronts = 0, ended: XCTestExpectation?
         deinit { if Thread.isMainThread { ended?.fulfill() } }
-        override func makeKeyAndOrderFront(_ sender: Any?) {
-            fronts += 1
-            super.makeKeyAndOrderFront(sender)
-        }
+        override func makeKeyAndOrderFront(_ sender: Any?) { fronts += 1; super.makeKeyAndOrderFront(sender) }
     }
 
     private let friend = ChatWindowsTests.person(13), other = ChatWindowsTests.person(14)
     private var parents: [WiredAccount] = [], made: [Window] = []
     private lazy var windows = ChatWindows<WiredShared, WiredAccount>(open: { [unowned self] parent, size, minimum in
         let window = Window(size: size)
-        window.orderOut(nil)
-        window.minSize = minimum
+        window.orderOut(nil); window.minSize = minimum
         made.append(window)
         return WiredAccount(parent.account, shared: parent.sharedContext, window: window, environment: environment, isExternal: true)
     }, show: { $0.context.hostWindow.contentHost?.attachSlot($0.split.view, below: nil) }, account: { [unowned self] id in parents.first { $0.account.id == id } })
@@ -65,16 +59,13 @@ final class ChatWindowsTests: WiringTestCase {
 
     override func tearDown() {
         parents.forEach { windows.close(peerIds: [friend, other, $0.peerId], accountId: $0.account.id) }
-        parents = []
-        super.tearDown()
+        parents = []; super.tearDown()
     }
 
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
     private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
-        let previous = Platform.current
-        addTeardownBlock { Platform.install(previous) }
-        Platform.install(Platform.headless(filePanels: DesktopFilePanels(observeParentClose: { _, _ in nil }, mimeType: { $0 }, filenameExtension: { $0 }, startOpen: { _, _, panel in started(panel) }, startSave: { _, _, _ in })))
+        Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, panel in started(panel) })))
     }
 
     private func addSheet(_ id: String) {
@@ -152,6 +143,9 @@ final class ChatWindowsTests: WiringTestCase {
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
             XCTAssertFalse(own.isVisible)
+            #if os(Windows)
+            XCTAssertFalse(LoomModals.has(in: own), "A removed chat does not keep its sheet attached")
+            #endif
         }
     }
 
@@ -178,8 +172,10 @@ final class ChatWindowsTests: WiringTestCase {
         request(friend)
         XCTAssertEqual(asked, [friend], "An open sheet keeps the chat under it")
         LoomModals.closeAll(in: made[0])
-        installDialogs { _ in }
-        Platform.current.filePanels.open(PlatformOpenPanelRequest(), host: .sheet(window: made[0])) { _ in }
+        var cancelled = 0
+        installDialogs { $0.setCancelHandler { cancelled += 1 } }
+        let panels = Platform.current.filePanels
+        for window in [made[0], made[2]] { panels.open(PlatformOpenPanelRequest(), host: .sheet(window: window)) { _ in } }
         request(friend)
         XCTAssertEqual(asked, [friend], "An open file dialog keeps the chat under it")
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
@@ -193,6 +189,11 @@ final class ChatWindowsTests: WiringTestCase {
         waitUntil("The window showing it closes") { self.windows.context(peerId: self.other, accountId: self.parents[0].account.id) == nil }
         XCTAssertEqual(Set(windows.contexts.map { ObjectIdentifier($0.hostWindow) }), Set([made[0], made[2]].map { ObjectIdentifier($0) }))
         windows.close(peerIds: [friend], accountId: parents[1].account.id)
+        #if os(Linux)
+        XCTAssertEqual(cancelled, 1)
+        XCTAssertFalse(panels.isOpen(over: made[2]))
+        XCTAssertTrue(panels.isOpen(over: made[0]))
+        #endif
         XCTAssertEqual(windows.contexts.map { ObjectIdentifier($0.hostWindow) }, [ObjectIdentifier(made[0])])
     }
 
@@ -217,10 +218,7 @@ final class ChatWindowsTests: WiringTestCase {
         waitUntil("The title names the saved messages") { made[1].title == _NSLocalizedString("Peer.SavedMessages") + account }
         XCTAssertEqual(chatWindowTitle(chat: EnginePeer(people[1]), account: EnginePeer(people[0]), isSavedMessages: false, isLocked: true), appName + account)
         let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
-        defer {
-            hidden.leavePrivate()
-            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
-        }
+        defer { hidden.leavePrivate(); HiddenChatsEntry.shared.setSlot(slot.index, occupied: false) }
         hidden.enterPrivate(slot: slot)
         waitUntil("A private space keeps the name out of the title") { made[0].title == appName + account }
     }
@@ -232,10 +230,7 @@ final class ChatWindowsTests: WiringTestCase {
         _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
         var titles: [String] = []
         let title = mainWindowTitle(context).start(next: { titles.append($0) })
-        defer {
-            title.dispose()
-            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
-        }
+        defer { title.dispose(); HiddenChatsEntry.shared.setSlot(slot.index, occupied: false) }
         func follows(_ name: String, _ change: () -> Void) {
             change()
             waitUntil("The title is \(name)") { titles.last == name }
@@ -283,10 +278,11 @@ final class ChatWindowsTests: WiringTestCase {
         libraries.callAction("navigate.chat", [friend.loomValue], try call(from: parents[0]))
         XCTAssertEqual(sent.filter { $0.event == "restoreChatSelection" }.map(\.values), [[friend.loomValue]])
         XCTAssertEqual(parents[0].openChatLocation, .peer(other))
-        var opened: [PeerId] = [], dialogs: [DesktopFilePanel<[URL]>] = []
+        var dialogs: [DesktopFilePanel<[URL]>] = []
         func choose(_ expected: [PeerId]) {
-            opened = []
-            for peer in [friend, other] { parents[0].openChat(.peer(peer), opened: { _ in opened.append(peer) }) }
+            var busy: [PeerId] = [], opened: [PeerId] = []
+            for peer in [friend, other] { parents[0].openChat(.peer(peer), onBusy: { busy.append(peer) }, opened: { _ in opened.append(peer) }) }
+            XCTAssertEqual(busy, expected.contains(friend) ? [] : [friend])
             waitUntil("The main window opens the next choice") { opened.contains(self.other) }
             XCTAssertEqual(opened, expected)
         }
@@ -323,8 +319,7 @@ final class ChatWindowsTests: WiringTestCase {
         chat.bindings.globalSearch("#switched", friend, nil)
         XCTAssertEqual(parent.sharedContext.switched, [parent.account.id, parent.account.id])
         parent.sharedContext.mainWindowOpened.putNext(parents[0])
-        parent.sharedContext.mainWindowOpened.putNext(parent)
-        parent.sharedContext.mainWindowOpened.putNext(parent)
+        for _ in 0 ..< 2 { parent.sharedContext.mainWindowOpened.putNext(parent) }
         chat.bindings.globalSearch("#closing", friend, nil)
         made[0].close()
         parents.append(parent)
@@ -334,16 +329,32 @@ final class ChatWindowsTests: WiringTestCase {
     }
 
     func testWhatOutlivesAnAccountSwitchOpensInTheMainWindowOfItsAccount() throws {
-        try open(accounts: 2)
-        let own = parents[1], shared = own.sharedContext
+        try open(accounts: 2); let own = parents[1], shared = own.sharedContext
         var shown: [ObjectIdentifier] = []
+        let page = try LoomScreenController(.source("Rect()"), environment: environment)
+        shared.mainContext = parents[0]
+        page.leavingQuestion = { _ in { $0(false) } }
+        navigation.push(page, false)
+        shared.inMainWindow(of: own) { _ in XCTFail("cancelled switch") }
+        shared.mainWindowOpened.putNext(own)
+        page.leavingQuestion = nil
         own.whereShown { shown.append(ObjectIdentifier($0)) }
         XCTAssertEqual(shared.switched, [own.account.id])
         shared.mainWindowOpened.putNext(parents[0])
         XCTAssertEqual(shown, [])
-        shared.mainWindowOpened.putNext(own)
-        shared.mainWindowOpened.putNext(own)
+        for _ in 0 ..< 2 { shared.mainWindowOpened.putNext(own) }
         XCTAssertEqual(shown, [ObjectIdentifier(own)])
+    }
+
+    func testAccountShortcutsSkipMissingLogins() throws {
+        try open(accounts: 1)
+        let main = parents[0], panes = MainPanes(main, frame: window.root.bounds, shell: AppShell(main), pages: navigation, cursor: { _ in nil })
+        panes.installKeys(in: window)
+        window.makeKeyAndOrderFront(nil)
+        pressNumber(.Three, in: window, account: true)
+        pressNumber(.One, in: window, account: true)
+        withExtendedLifetime(panes) { settle() }
+        XCTAssertEqual(main.sharedContext.switched, [main.account.id])
     }
 
     func testQuickSearchOpensTheSelectionInTheMainWindow() throws {
@@ -383,19 +394,21 @@ final class ChatWindowsTests: WiringTestCase {
         parents[0].sharedContext.lock.start(.init(windows: { [unowned self] in windows.contexts }, hideContent: { _ in }, erase: { false }))
         let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
         hidden.enterPrivate(slot: slot)
-        defer {
-            hidden.leavePrivate()
-            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
-        }
+        defer { hidden.leavePrivate(); HiddenChatsEntry.shared.setSlot(slot.index, occupied: false) }
         _ = hidden.hide([friend]).start()
         request(friend)
         XCTAssertEqual(hidden.current.privatePeerIds, [friend])
+        var discarded = 0
+        LoomToast.isLocked = true
+        XCTAssertNotNil(LoomToast.present(ToastRequest(text: "Private", closed: { discarded += 1 }), for: made[0]))
         XCTAssertEqual(made[0].perform(shortcut: "lock_passcode"), .invoked)
-        for _ in 1 ... 2 {
-            LoomToast.isLocked = true
-            XCTAssertNotNil(LoomToast.present(ToastRequest(text: "Copied"), for: window))
-            LoomToast.isLocked = false
-        }
+        XCTAssertEqual(discarded, 1)
+        LoomToast.isLocked = false
+        hidden.enterPrivate(slot: slot)
+        HiddenChatsCoordinator.shared.leaveAll()
+        LoomToast.isLocked = true
+        XCTAssertNotNil(LoomToast.present(ToastRequest(text: "Copied"), for: window))
+        LoomToast.isLocked = false
         XCTAssertEqual(toasts, ["Copied"])
         XCTAssertFalse(hidden.isPrivate)
     }

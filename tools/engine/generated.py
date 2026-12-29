@@ -136,6 +136,7 @@ def modules(build, target):
 class SyncCore:
     def __init__(self, sources, cache, work, *, jobs=None):
         self.jobs = jobs
+        self.cache = cache
         self.package = sources / "submodules/TelegramCore/SyncCore"
         self.exports = sources / RUNTIME_EXPORTS
         self.driver = sources / "build-system/lean/lean_build.py"
@@ -145,15 +146,15 @@ class SyncCore:
         for folder in ("olean", "c", "gen", "stdlib"):
             (work / folder).mkdir()
 
-    def run(self, *command, **options):
-        environment = os.environ | {"LEAN_PATH": str(self.work / "olean"), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    def run(self, *command, lean_path=None, **options):
+        environment = os.environ | {"LEAN_PATH": str(lean_path or self.work / "olean"), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         result = subprocess.run([str(part) for part in command], env=environment, capture_output=True, encoding="utf-8", errors="replace", **options)
         if result.returncode:
             sys.exit(f"{result.stdout}{result.stderr}\nthe Lean sync core could not be generated: {' '.join(map(str, command))}")
         return result.stdout
 
-    def drive(self, command, *arguments):
-        return self.run(sys.executable, self.driver, command, *arguments)
+    def drive(self, command, *arguments, **options):
+        return self.run(sys.executable, self.driver, command, *arguments, **options)
 
     def compile(self, root, path, emits=False):
         olean = self.work / "olean" / path
@@ -171,8 +172,58 @@ class SyncCore:
 
     def standard(self, module):
         output = self.work / "stdlib" / f"{module}.c"
-        self.drive("stdlib-module", "--lean", self.lean, "--sysroot", self.sysroot, "--module", module, "--c", output)
+        self.drive("stdlib-module", "--lean", self.lean, "--sysroot", self.sysroot, "--module", module, "--c", output, lean_path=output.parent)
         output.write_bytes(unix_newlines(output.read_bytes()))
+
+    def standard_inputs(self, library):
+        root = extended(self.sysroot)
+        modules = [Path(*name.split(".")) for name in library]
+        files = [self.lean, root / "bin" / f"lean{EXE}"]
+        files.extend((root / "src/lean" / module).with_suffix(".lean") for module in modules)
+        for module in modules:
+            base = root / "lib/lean" / module
+            files.append(base.with_suffix(".olean"))
+            for suffix in (".olean.server", ".olean.private", ".ir"):
+                path = base.with_suffix(suffix)
+                if path.is_file():
+                    files.append(path)
+        for folder in (root / "bin", root / "lib/lean"):
+            files.extend(path for path in folder.iterdir() if path.suffix in (".so", ".dll", ".dylib"))
+        digest = hashlib.sha256(Path(__file__).read_bytes())
+        digest.update(source_stamp(LEAN, self.driver.parent).encode())
+        digest.update(os.fsencode(self.sysroot) + b"\0" + " ".join(library).encode())
+        for path in sorted(files):
+            content = hashlib.sha256()
+            with path.open("rb") as source:
+                while block := source.read(1024 * 1024):
+                    content.update(block)
+            digest.update(os.fsencode(path) + b"\0" + content.digest())
+        return digest.hexdigest()
+
+    def restore_standard(self, library, inputs):
+        stamp = self.cache / "stdlib.stamp"
+        previous = extended(self.cache) / "generated/SyncCore/src"
+        folder = self.work / "stdlib"
+        if not stamp.is_file() or any(path.is_symlink() for path in (previous.parent, previous, stamp)):
+            return False
+        for module in library:
+            source = previous / f"{module}.c"
+            if source.is_symlink() or not source.is_file():
+                return False
+            shutil.copyfile(source, folder / source.name)
+        return stamp.read_bytes() == source_stamp(inputs, folder).encode()
+
+    def build_standard(self, library):
+        inputs = None
+        with suppress(OSError):
+            inputs = self.standard_inputs(library)
+            if self.restore_standard(library, inputs):
+                return
+        (self.cache / "stdlib.stamp").unlink(missing_ok=True)
+        with ThreadPoolExecutor(self.jobs if self.jobs is not None else os.cpu_count()) as pool:
+            list(pool.map(self.standard, library))
+        if inputs:
+            write(self.work / "stdlib.stamp", source_stamp(inputs, self.work / "stdlib"))
 
     def generate(self, output):
         build = read(self.package / "BUILD")
@@ -186,8 +237,7 @@ class SyncCore:
         self.bind("SyncCore")
         self.compile(self.package / "Bindings", "IndexSpec")
         self.bind("SyncIndex", "--spec-module", "IndexSpec", "--spec", "Bindings.indexSpec")
-        with ThreadPoolExecutor(self.jobs if self.jobs is not None else os.cpu_count()) as pool:
-            list(pool.map(self.standard, library))
+        self.build_standard(library)
         made = self.work / "gen"
         self.run(self.lean, "--run", self.package / "Tools/Shaker.lean", "--sysroot", self.sysroot, "--modules", ",".join([*(path.replace("/", ".") for path in core), "SyncCoreExport", "SyncIndexExport"]),
                  "--runtime-exports", self.exports, "--stdlib-c", self.work / "stdlib", "--out-c", made / "lean_sync_core_stdlib_init.c", "--out-list", made / "globals.txt")
@@ -310,5 +360,7 @@ def generated_sources(sources, cache, *, jobs=None, flat_only=False):
             SyncCore(sources, cache, work, jobs=jobs).generate(made)
             lean_stamp = source_stamp(lean_inputs, made, exclude="FlatSerialization/").encode()
             mirror(made, output)
+            if (work / "stdlib.stamp").is_file():
+                (work / "stdlib.stamp").replace(cache / "stdlib.stamp")
     stamp.write_bytes(flat_stamp + b"\n" + lean_stamp)
     return output

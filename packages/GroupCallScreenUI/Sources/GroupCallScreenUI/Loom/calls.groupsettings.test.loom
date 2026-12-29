@@ -21,6 +21,24 @@ test "rows change the call settings" {
     expectCall("calls.joinGroupAs", args: ["1"], count: 1)
 }
 
+test "the note under the shortcut names a live stream in a channel and a video chat in a group" {
+    scenario("pushToTalk")
+    set(call: mergeRecord(state("call"), ["permission": true, "callPeer": ["isChannel": false, "isGigagroup": false]]))
+    expect(shortcutNote() == "When the Video Chat window is in focus, you can also use ⎵ regardless of this setting.")
+    set(call: mergeRecord(state("call"), ["callPeer": ["isChannel": true, "isGigagroup": false]]))
+    expect(shortcutNote() == "When the Live Stream window is in focus, you can also use ⎵ regardless of this setting.")
+}
+
+test "the last row ends a live stream in a channel and a video chat in a group" {
+    expect(element("end").text == "End Video Chat")
+    tap("end")
+    expectCall("ui.ask", args: [["title": "End video chat", "text": "Are you sure you want to end this video chat?", "ok": "End", "palette": "call"]], count: 1)
+    set(call: mergeRecord(state("call"), ["callPeer": ["isChannel": true, "isGigagroup": false]]))
+    expect(element("end").text == "End Live Stream")
+    tap("end")
+    expectCall("ui.ask", args: [["title": "End live stream", "text": "Are you sure you want to end this live stream?", "ok": "End", "palette": "call"]], count: 1)
+}
+
 test "the speaker link is revoked after a yes" {
     scenario("confirmed")
     tap("resetLink")
@@ -36,6 +54,14 @@ test "push to talk shows the modes and the shortcut" {
     tap("shortcutButton")
     expectCall("ui.publish", args: [["recordShortcut"]], count: 1)
     expect(!element("comments").exists)
+}
+
+test "suspended microphones cannot be selected in a group call" {
+    set(devices: [...devices, "input": [["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true]]])
+    handle("inputPicked", args: ["lid"])
+    expectCall("calls.setDevice", count: 0)
+    handle("inputPicked", args: [""])
+    expectCall("calls.setDevice", args: ["input", ""], count: 1)
 }
 
 test "a stream shows the credentials and one end row" {
@@ -89,6 +115,16 @@ test "the empty title takes the keyboard when the opening animation ends, unless
     expect(didFocus)
 }
 
+test "a reverted call title follows the next rename without writing" {
+    handle("input", args: ["title", "Friday"])
+    handle("input", args: ["title", "Weekly sync"])
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+    expect(title == "Tuesday")
+}
+
 test "a field that already has the keyboard keeps it" {
     set(title: "", didFocus: false, presented: false, focused: "recordName")
     set(opening: ["pending": false, "remaining": 0])
@@ -140,6 +176,13 @@ test "a typed title is sent once, when the settings close" {
     expectCall("calls.setGroupTitle", count: 0)
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "a stale recording name cannot request a stop" {
+    set(recordName: "Friday", call: [...call, "recordingStart": 100])
+    handle("submit", args: ["recordName"])
+    expectCall("ui.ask", count: 0)
+    expectCall("calls.recordGroup", count: 0)
 }
 
 test "a refused speaker link reset can be retried" {

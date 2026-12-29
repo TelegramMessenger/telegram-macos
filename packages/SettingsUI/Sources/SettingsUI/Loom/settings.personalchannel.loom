@@ -9,8 +9,10 @@ import account
 import format
 import navigate
 import peers
+import time
 import ui
 import counts from "telegram:counts"
+import "telegram:refusals"
 
 state data = ["ready": true, "channels": [], "selected": ""] from account.personalChannels()
 state resolvedPeers = [] from peers.get(map(filter(data.channels, c => needsPeer(c)), "id"))
@@ -27,15 +29,21 @@ on change(name) {
 }
 
 on pick(id) {
-    if saving == nil {
+    if saving == nil && id != "" && id == data.selected {
+        ui.done()
+    } else if saving == nil {
         saving = id
+        var reply = nil
         try {
-            await account.setPersonalChannel(id)
+            reply = await race(account.setPersonalChannel(id), time.sleep(saveReplyTimeout))
+        } catch err { reply = err }
+        let outcome = saveReplyOutcome(reply)
+        if outcome.saved {
             ui.toast(l10n("PersonalChannel.Tooltip.Updated"))
             ui.done()
-        } catch err {
+        } else {
             saving = nil
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            if outcome.showError { ui.info(l10n("UnknownError")) }
         }
     }
 }

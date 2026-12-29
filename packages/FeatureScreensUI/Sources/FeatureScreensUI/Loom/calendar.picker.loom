@@ -55,7 +55,7 @@ func resolveYearChange(year, targetMonth, dayNumber, targetDays, today, opts, li
 func monthGrid(year, monthNumber) = dates.grid(year, monthNumber, now, appLocale.language)
 func keyForward(name, rightToLeft) = dates.keyStepsForward(name, rightToLeft && chatDateCalendar != 1)
 func pickerMonthTitle(grid, year) = dates.monthTitle(grid, year)
-func pickerWeekdays(symbols) = dates.weekdays(symbols)
+func pickerWeekdays(symbols) = dates.weekdays(symbols, dates.firstWeekday(appLocale))
 func pickerYears(today, opts) = dates.years(today, opts)
 
 component DayCell(day, side) {
@@ -66,7 +66,7 @@ component DayCell(day, side) {
         .onTap { if day.enabled && !finished { emit("pickDay", day.date, day.number) } }
 }
 
-dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, options: options(), limit: limit, gridWidth: 276, backingScale: backingScale, transitionDirection: transitionDirection) {
+dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, firstWeekday: dates.firstWeekday(appLocale), options: options(), limit: limit, gridWidth: 276, backingScale: backingScale, transitionDirection: transitionDirection) {
     slot header(grid, title) {
         if grid != nil && !onlyFuture {
             CalendarPickerTitle(title: title).id("year")

@@ -1,13 +1,12 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 package struct GroupCallSsrcMapping: Equatable {
-    package var peerId: PeerId
+    package var peerId: EnginePeer.Id
     package var isPresentation: Bool
 
-    package init(peerId: PeerId, isPresentation: Bool) {
+    package init(peerId: EnginePeer.Id, isPresentation: Bool) {
         self.peerId = peerId
         self.isPresentation = isPresentation
     }
@@ -37,15 +36,15 @@ package func groupCallUsers(of ssrcs: Set<UInt32>, in participants: [GroupCallPa
 }
 
 package final class SpeakingParticipantsContext {
-    private var participants: [PeerId: (ssrc: UInt32, timestamp: Int32)] = [:]
-    private let speakingParticipants = ValuePromise<[PeerId: UInt32]>(ignoreRepeated: true)
-    private let audioLevels = Promise<[(PeerId, UInt32, Float, Bool)]>()
+    private var participants: [EnginePeer.Id: (ssrc: UInt32, timestamp: Int32)] = [:]
+    private let speakingParticipants = ValuePromise<[EnginePeer.Id: UInt32]>(ignoreRepeated: true)
+    private let audioLevels = Promise<[(EnginePeer.Id, UInt32, Float, Bool)]>()
 
     package init() {}
 
-    package func update(levels: [(PeerId, UInt32, Float, Bool)], at timestamp: Int32 = Int32(Date.timeIntervalSinceReferenceDate)) {
+    package func update(levels: [(EnginePeer.Id, UInt32, Float, Bool)], at timestamp: Int32 = Int32(Date.timeIntervalSinceReferenceDate)) {
         let heard = Set(levels.map(\.0))
-        var speakers: [PeerId: (ssrc: UInt32, timestamp: Int32)] = [:]
+        var speakers: [EnginePeer.Id: (ssrc: UInt32, timestamp: Int32)] = [:]
         for (peerId, ssrc, level, hasVoice) in levels where level > 0.1 && hasVoice {
             speakers[peerId] = (ssrc, timestamp)
         }
@@ -57,21 +56,21 @@ package final class SpeakingParticipantsContext {
         self.audioLevels.set(.single(levels.filter { $0.2 > 0.001 }))
     }
 
-    package func get() -> Signal<[PeerId: UInt32], NoError> {
+    package func get() -> Signal<[EnginePeer.Id: UInt32], NoError> {
         return self.speakingParticipants.get()
     }
 
-    package func getAudioLevels() -> Signal<[(PeerId, UInt32, Float, Bool)], NoError> {
+    package func getAudioLevels() -> Signal<[(EnginePeer.Id, UInt32, Float, Bool)], NoError> {
         return self.audioLevels.get() |> distinctUntilChanged(isEqual: { $0.elementsEqual($1, by: ==) })
     }
 }
 
 package func collectSpeakingParticipantsToReport(
-    speakingParticipants: [PeerId: UInt32],
-    previousTimestamps: inout [PeerId: Double],
+    speakingParticipants: [EnginePeer.Id: UInt32],
+    previousTimestamps: inout [EnginePeer.Id: Double],
     now: Double
-) -> [PeerId: UInt32] {
-    var report: [PeerId: UInt32] = [:]
+) -> [EnginePeer.Id: UInt32] {
+    var report: [EnginePeer.Id: UInt32] = [:]
     for (peerId, ssrc) in speakingParticipants {
         if let previous = previousTimestamps[peerId], previous + 1.0 >= now {
             continue

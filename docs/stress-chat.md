@@ -13,7 +13,7 @@ tools/stress-chat/stress-chat open --app PATH --hard
 tools/stress-chat/stress-chat stop
 ```
 
-Scroll in the message pane with the wheel or trackpad. Each start resets the profile. Stress Lab and Stress Channel each start with 300 messages. The ticker requests ten batches per second and skips ticks while a write is pending. Rate 0 freezes updates. Hard mode requests rate 100 and combines video albums with captions, spoilers, replies, keyboards and paid reactions. Use `--help` for the filter names. Add or remove one kind per run to isolate a problem.
+Scroll in the message pane with the wheel or trackpad. Each start resets the profile. Stress Lab and Stress Channel each start with 300 messages. The ticker requests ten batches per second and skips ticks while a write is pending. Rate 0 freezes updates. Hard mode combines video albums with captions, spoilers, replies, keyboards and paid reactions, and defaults to rate 100 unless you set `--rate` explicitly. For example, `--hard --rate 0` keeps the hard history but freezes updates. Use `--help` for the filter names. Add or remove one kind per run to isolate a problem.
 
 Paid items start locked. Use `open --only purchased` or `open --only selfdestruct` to exercise capture protection separately. The renderer can refuse to draw these items in a captured window.
 
@@ -60,7 +60,7 @@ tools/stress-chat/stress-chat measure --app PATH --output new.json --compare old
 
 On a Mac without a display, prefix the command with `LOOM_HEADLESS=1`. This measures host timer intervals and model positions. Capture advances the input in 100 ms steps. Headless times include composition overhead. Late-frame detection needs a window and is disabled for stepped captures. Recipes and gestures are fixed. To repeat an analysis exactly, replay the recorded run.
 
-Measurement samples at rest, then toward the oldest and newest messages at rates 0, 10 and 100. Use `--rate` for one run. Times are milliseconds between fresh samples. Drops estimate missed 120 Hz slots. CPU is process CPU time divided by elapsed time. Main-thread time comes from the first thread in macOS ps. RSS is peak sampled resident memory. `rust_batches` counts Loom redraws flushed during each phase, with about one second of delay. A direction stops after reaching its end or about 24 seconds. Comparison skips incomplete traversals. Confirm performance claims in Release.
+Measurement samples at rest, then toward the oldest and newest messages at rates 0, 10 and 100. Use `--rate` for one run. Times are milliseconds between fresh samples. Drops estimate missed 120 Hz slots. CPU is process CPU time divided by elapsed time. Main-thread time comes from the first thread in macOS ps. RSS is peak sampled resident memory. `rust_batches` counts Loom redraws flushed during each phase, with about one second of delay. A direction stops after reaching its end or about 24 seconds. Comparison skips incomplete traversals. At nonzero rates, both runs must show a message beyond the initial count on the way back to compare that direction. Confirm performance claims in Release.
 
 Run `python3 -B tools/stress-chat/check_history.py` to test pagination separately from speed. Each 300-message run allows up to 20 flings per direction and must reach message 1, return to the newest edge and show an arrival at rates 10 and 100. Pass one or more measurement JSON files to check the same endpoints under the measurement time limit. Together the files must cover both rates. If a rate appears in several files, every run at that rate must pass.
 

@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum CodeHighlightTokenKind: UInt32, CaseIterable {
     case comment = 1, blockComment, prolog, doctype, cdata, punctuation, property, tag, boolean, number, constant, symbol, deleted, selector, attributeName, string, char, builtin, inserted, `operator`, entity, url, atrule, attributeValue, keyword, functionDefinition, className, function, regex, important, variable
@@ -56,16 +57,11 @@ public enum CodeHighlightLimits {
     public static let maximumReplyBytes = maximumSpans * 12
     public static let watchdog: TimeInterval = 0.75
 
-    private static let grammarIDsByLabel = ["c++": "cpp", "c#": "csharp", "f#": "fsharp"]
-
     public static func normalizedLanguage(_ language: String) -> String? {
         guard !language.isEmpty, language.utf8.prefix(65).count <= 64 else { return nil }
-        let normalized = language.lowercased()
-        let isDiff = normalized.hasPrefix("diff-")
-        let label = isDiff ? String(normalized.dropFirst(5)) : normalized
-        let grammar = grammarIDsByLabel[label] ?? label
-        guard CodeHighlightLanguages.supported.contains(grammar) else { return nil }
-        return isDiff ? "diff-" + grammar : grammar
+        var result = [UInt8](repeating: 0, count: 65)
+        guard telegram_code_highlight_language(0, Array(language.utf8), language.utf8.count, &result, 65) == TELEGRAM_RUST_DONE else { return nil }
+        return String(decoding: result.prefix(while: { $0 != 0 }), as: UTF8.self)
     }
 
     public static func validInput(code: String, language: String) -> Bool {

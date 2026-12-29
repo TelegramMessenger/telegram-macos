@@ -357,6 +357,18 @@ test "the row of a section stays selected on the pages inside it" {
     expect(selectedSection() == "")
 }
 
+test "Power Saving keeps General selected unless it has its own row" {
+    set(data: ["ready": true], destination: ["screen": "settings.litemode"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == (element("power").exists ? "power" : "general"))
+}
+
+test "Keyboard Shortcuts keeps General selected unless it has its own button" {
+    set(data: ["ready": true], destination: ["screen": "settings.shortcuts"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == (element("shortcuts").exists ? "shortcuts" : "general"))
+}
+
 test "opens account editing from the header" {
     expect(element("account-edit").exists)
     handle("headerAction", args: ["headerEdit"])
@@ -1010,4 +1022,31 @@ test "search waits for features before requesting either catalog" {
     expect(searchCatalogMode() == "recent")
     set(searching: false)
     expect(searchCatalogMode() == "off")
+}
+
+test "help that gets no answer from Telegram says so and can be asked for again" {
+    scenario("help-unanswered")
+    tap("faq")
+    expectCall("settingsRoot.openHelp", args: ["faq", false], count: 1)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+    expect(opening == "")
+    tap("ask")
+    expectCall("settingsRoot.openHelp", args: ["support", false], count: 1)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 2)
+    expect(opening == "")
+}
+
+test "a found setting that gets no answer from Telegram says so" {
+    scenario("help-unanswered")
+    handle("searchOpen", args: ["7"])
+    expectCall("account.openSetting", count: 1)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+    expect(opening == "")
+}
+
+test "help that was cancelled says nothing" {
+    scenario("help-cancelled")
+    tap("faq")
+    expectCall("settingsRoot.openHelp", args: ["faq", false], count: 1)
+    expectCall("ui.info", count: 0)
 }

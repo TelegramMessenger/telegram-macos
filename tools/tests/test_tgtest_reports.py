@@ -67,6 +67,8 @@ for backend, records in reports.items():
         if state != "ok":
             ET.SubElement(case, state)
     ET.ElementTree(suite).write(path, encoding="utf-8")
+if not retry and data["status"] < 0:
+    os.kill(os.getpid(), -data["status"])
 sys.exit(data.get("status", 0) if not retry else 0)
 '''
 
@@ -168,6 +170,21 @@ class ParallelReportTests(unittest.TestCase):
 
     def test_missing_requested_suite_is_not_success(self):
         self.assert_rejected({"main": [self.panel]}, "no reported tests for OtherTests")
+
+    def test_a_partial_report_cannot_cover_all_selected_xctest_methods(self):
+        listing = [*self.listing, "ExampleTests.PanelTests/testClose"]
+        result, calls = self.run_tool({"main": [self.panel, self.other]}, listing=listing)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no reported XCTest results for ExampleTests.PanelTests/testClose", result.stdout)
+        self.assertNotIn("All tests passed", result.stdout)
+        self.assertEqual(len(calls), 2)
+
+    def test_xctest_completeness_accepts_explicit_skips_and_ignores_unselected_methods(self):
+        listing = [*self.listing, "ExampleTests.PanelTests/testClose", "ExampleTests.UnrelatedTests/testMissing"]
+        result, _ = self.run_tool({"main": [self.panel, self.other, ("ExampleTests.PanelTests", "testClose", "skipped")]},
+                                  listing=listing)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("3 tests (2 executed, 1 skipped)", result.stdout)
 
     def test_custom_target_uses_the_listed_module_in_an_explicit_package(self):
         listing = ["LayoutTests.SizingTests/testWidth", "OtherTests.LayoutTests/testHeight"]
@@ -346,6 +363,20 @@ class ParallelReportTests(unittest.TestCase):
         self.assertIn("serial", result.stdout)
         self.assertEqual(len(commands), 2)
         self.assertNotIn("--xunit-output", commands[-1])
+
+    def test_a_passing_retry_cannot_clear_a_crash_after_a_reported_failure(self):
+        failed = ("ExampleTests.PanelTests", "testOpen", "failure")
+        cases = [(1, ["error: Exited with unexpected signal code 4"], 4)]
+        if os.name == "posix":
+            cases.append((-15, [], 15))
+        for status, lines, signal in cases:
+            with self.subTest(status=status):
+                result, commands = self.run_tool({"main": [failed]}, names=(), status=status,
+                                                 lines=lines, retry={"main": [self.panel]})
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"signal {signal}", result.stdout)
+                self.assertNotIn("timing-sensitive", result.stdout)
+                self.assertEqual(len(commands), 2)
 
     def test_whole_package_preserves_timing_sensitive_retry(self):
         result, commands = self.run_tool({"main": [("ExampleTests.PanelTests", "testOpen", "failure")]},

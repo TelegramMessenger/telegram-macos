@@ -59,9 +59,7 @@ public struct LoomAppDataAccountHooks {
     public var textEntities: (String, Value) -> [MessageTextEntity] = { _, _ in [] }
     public var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
     func dialogs(_ call: LoomCall) -> LoomDialogWindow? { hostObject("dialogs", call) as? LoomDialogWindow }
-    public var walletBalance: () -> Signal<Int64?, NoError> = { .single(nil) }
-    public typealias Discovery = (recent: () -> [PeerId], avatars: ([(Account, Peer, Bool)], LoomCall) -> Void, icon: (String, Int32, Bool) -> TelegramMediaFile)
-    public var discovery: Discovery?
+    public var walletBalance: Signal<Int64?, NoError> = .single(nil)
     public var createSupergroup: (String, LoomCall, @escaping (PeerId) -> Void) -> Void = { _, call, _ in Self.unset("createSupergroup", call) }
     public var restrictGiftResaleToStars: () -> Bool = { false }
     public enum MemberList: Equatable { case admins, banned(String), restricted }
@@ -74,11 +72,8 @@ public struct LoomAppDataAccountHooks {
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
-    public var nightModeChanged: (Bool) -> Void = { _ in }
     package var chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
-    package var savedAvatarName: (PeerId) -> String = \.avatarName
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
-    package var forumTopics: (Account, PeerId) -> Signal<EngineChatList, NoError> = { _, _ in .never() }
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
     public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
@@ -88,7 +83,6 @@ public struct LoomAppDataAccountHooks {
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
     var recentlyOpened: Signal<[PeerId], NoError> { context?.recentlyUserPeerIds ?? .single([]) }
     var accountManager: AccountManager<TelegramAccountManagerTypes>? { context?.sharedContext.accountManager }
-    var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> { context.map { $0.sharedContext.activeAccountsWithInfo |> map { primary, accounts in accounts.map { ($0.account, $0.peer, $0.account.id == primary) } } } ?? .single([]) }
 }
 
 public final class LoomAppDataAccountBackend: LoomAppDataBackend {
@@ -102,7 +96,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public let hub = LoomAppDataHub()
     public let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
     public let privacyChanges: LoomPrivacyChanges
-    private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let archivedRefresh = ValuePromise(true)
     private let stickerPackInfos = Atomic<[Int64: (info: StickerPackCollectionInfo, value: Value)]>(value: [:])
     public func emojiPackInfo(_ id: Int64) -> (info: StickerPackCollectionInfo, value: Value)? { stickerPackInfos.with { $0[id] }.flatMap { $0.info.kind == "emoji" ? $0 : nil } }
@@ -118,7 +111,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
     var storyEditors: [String: StoryEditor] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:]
-    private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
+    private var shownBoosts: [MyBoostStatus.Boost] = []
     public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks, privacyChanges) = (engine, hooks, .shared(engine)) }
     public var visibility: Signal<LoomTelegramReadVisibility, NoError> { hooks.visibility }
     func register<T>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, [String: T]>, _ value: T) -> (key: String, close: () -> Void) {
@@ -141,7 +134,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         default: break
         }
     }
-    public var walletBalance: Signal<Int64?, NoError> { hooks.walletBalance() }
+    public var walletBalance: Signal<Int64?, NoError> { hooks.walletBalance }
     public static let filters: [String: ProfileGiftsContext.Filters] = ["unlimited": .unlimited, "limitedNonUpgradable": .limitedNonUpgradable,
         "limitedUpgradable": .limitedUpgradable, "unique": .unique, "displayed": .displayed, "hidden": .hidden]
     public func startScoped(_ requestRead: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
@@ -177,7 +170,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if let peers = native as? [Peer], !peers.isEmpty { hooks.present(peers, call) }
         if let files = native as? [TelegramMediaFile], !files.isEmpty { hooks.presentStickers(files, call) }
         if let images = native as? LoomAppDataImages, !images.isEmpty { hooks.presentImages(images, call) }
-        if let accounts = native as? [(Account, Peer, Bool)], !accounts.isEmpty { hooks.discovery?.avatars(accounts, call) }
         if let natives = native as? LoomAppDataNatives { natives.items.forEach { present($0, for: call) } }
     }
     public func workspace(_ call: LoomCall) -> (any LoomWorkspaceEditing)? { hooks.hostObject("developer.workspace", call) as? any LoomWorkspaceEditing }
@@ -186,28 +178,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if case let .transferStatus(session, keys) = requestRead.fields {
             guard let source = transfers[session] else { emit(.record([:])); return {} }
             return source.observe(engine, keys, emit)
-        }
-        if read == .mediaInfo {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(.null); return {} }
-            let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-            let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback
-            let account = engine.account.peerId
-            let group: Bool
-            if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .group = channel.info { group = true } else { group = false }
-            let flags = file?.attributes.compactMap { attribute -> Value? in
-                if case let .Audio(voice, _, _, _, _) = attribute { return .bool(voice) }
-                return nil
-            } ?? []
-            emit(["audioVoiceFlags": .list(flags), "incoming": .bool(message.effectivelyIncoming(account)),
-                  "supergroup": .bool(group), "own": .bool(message.author?.id == account),
-                  "authorized": .bool(file != nil && player?.allowsConsumption == true)])
-            return {}
-        }
-        if read == .mediaExists {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(false); return {} }
-            let stream = engine.data.subscribe(EngineItem.Messages.Message(id: message.id)) |> deliverOnMainQueue
-            let subscription = stream.startStrict(next: { emit(.bool($0 != nil)) })
-            return { subscription.dispose() }
         }
         if read == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
         if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
@@ -223,10 +193,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     private static func billingCountries() -> Value {
         guard let url = Bundle.main.url(forResource: "countries", withExtension: nil), let data = try? String(contentsOf: url, encoding: .utf8) else { return .list([]) }
-        let countries = data.split(whereSeparator: \.isNewline).compactMap { line -> Value? in
+        let locale = Locale(identifier: appCurrentLanguage.languageCode), countries = data.split(whereSeparator: \.isNewline).compactMap { line -> Value? in
             let fields = line.split(separator: ";", omittingEmptySubsequences: false)
             guard fields.count >= 3 else { return nil }
-            return .record(["id": .string(String(fields[1])), "title": .string(String(fields[2]))])
+            return .record(["id": .string(String(fields[1])), "title": .string(locale.localizedString(forRegionCode: String(fields[1])) ?? String(fields[2]))])
         }
         return .list(countries)
     }
@@ -273,7 +243,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 case .waitingForNetwork: return LoomAppDataUpdate(["state": "waitingForNetwork"])
                 }
             }
-        case .audioPlaylistSavedIds: return engine.peers.savedMusicIds() |> deliverOnMainQueue |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .string(String($0)) })) }
         case .resaleFloor(let title):
             return engine.payments.cachedStarGifts() |> map { gifts -> LoomAppDataUpdate in
                 for case let .generic(gift) in gifts ?? [] where gift.title == title {
@@ -322,16 +291,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 revision &+= 1
                 return LoomAppDataUpdate(["revision": .int(revision), "thread": .bool(thread != nil), "peer": id.map { .peerKey($0) } ?? .null])
             }
-        case .names(let inputIds):
-            let ids = [accountPeerId] + (inputIds).compactMap(peerId), requests = EngineDataList(ids.map(EngineItem.Peer.Peer.init(id:)))
-            return combineLatest(engine.data.get(requests), hooks.visibility) |> take(1) |> map { peers, visibility in
-                guard peers.first.flatMap({ $0 })?.id == accountPeerId else { return LoomAppDataUpdate([]) }
-                let names = peers.compactMap { peer -> Value? in
-                    guard let peer, peer.id == accountPeerId || visibility.isVisible(peer.id) else { return nil }
-                    return records.namedPeer(peer, id: peer.id.toInt64())
-                }
-                return LoomAppDataUpdate(.list(names))
-            }
         case .birthdays: return combineLatest(engine.account.stateManager.contactBirthdays, hooks.visibility) |> map { values, visibility in
                 let date = Calendar(identifier: .gregorian).dateComponents([.day, .month], from: Date())
                 let items = values.compactMap { id, birthday -> Value? in
@@ -340,7 +299,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
                 return LoomAppDataUpdate(["day": .int(date.day ?? 0), "month": .int(date.month ?? 0), "items": .list(items)])
             }
-        case .walletBalance: return hooks.walletBalance() |> map { balance in LoomAppDataUpdate(.optionalInt(balance)) }
+        case .walletBalance: return hooks.walletBalance |> map { balance in LoomAppDataUpdate(.optionalInt(balance)) }
         case .paymentCountries: return .single(LoomAppDataUpdate(Self.billingCountries()))
         case .billing: return Signal { subscriber in
                 let countries = Self.billingCountries()
@@ -354,91 +313,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
                 publish()
                 return ActionDisposable { observers.forEach { center.removeObserver($0) } }
-            }
-        case .discovery(let query, let inputAccounts):
-            guard let data = hooks.discovery else { return nil }
-            let account = engine.account, engine = engine, saved = hooks.savedAvatarName(account.peerId)
-            func item(_ peer: Peer, target: PeerId? = nil, owner: Account? = nil, primary: Bool = false) -> Value {
-                let owner = owner ?? account, isSelf = owner.peerId == peer.id
-                return ["id": .string(String((target ?? peer.id).toInt64())), "peerId": .peerKey(peer.id),
-                        "account": .string(String(owner.id.int64)), "primary": .bool(primary), "secret": .bool(target != nil),
-                        "title": .string(peer.displayTitle), "forum": .bool((peer as? TelegramChannel)?.flags.contains(.isForum) == true), "isSelf": .bool(isSelf),
-                        "avatar": .string(peer.id.avatarName), "savedAvatar": .string(isSelf ? saved : ""),
-                        "premium": .bool(EnginePeer(peer).isPremium), "isVerified": .bool(EnginePeer(peer).isVerified),
-                        "isScam": .bool(EnginePeer(peer).isScam), "isFake": .bool(EnginePeer(peer).isFake),
-                        "hasEmojiStatus": .bool(peer.emojiStatus != nil), "hasVerificationIcon": .bool(peer.verificationIconFileId != nil)]
-            }
-            func result(_ peers: [Value], _ native: Any, recent: [Value] = [], me: Value = .null, blocked: Bool = false, complete: Bool = true) -> LoomAppDataUpdate {
-                LoomAppDataUpdate(["ready": true, "query": .string(query), "complete": .bool(complete), "accountsLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(blocked),
-                                   "recent": .list(recent), "peers": .list(peers), "me": me], native: native)
-            }
-            if Value.bool(inputAccounts) == true {
-                let blocked = hooks.context?.premiumIsBlocked ?? true
-                return hooks.activeAccounts |> take(1) |> map { accounts in result(accounts.map { item($0.1, owner: $0.0, primary: $0.2) }, accounts, blocked: blocked) }
-            }
-            if query.isEmpty {
-                let ids = Array(data.recent().prefix(3))
-                func lookup(_ ids: [PeerId]) -> Signal<[PeerId: EnginePeer], NoError> {
-                    if ids.isEmpty { return .single([:]) }
-                    return engine.data.get(EngineDataMap(ids.map { EngineItem.Peer.Peer(id: $0) })) |> map { $0.compactMapValues { $0 } }
-                }
-                return combineLatest(hooks.visibility, engine.peers.recentPeers() |> take(1), lookup(ids)) |> mapToSignal { visibility, recent, chats -> AppDataSignal in
-                    let allowed = ids.filter { visibility.allowsActivity(from: $0) }
-                    let partners = allowed.compactMap { (chats[$0]?._asPeer() as? TelegramSecretChat)?.associatedPeerId }
-                    return lookup(partners) |> map { users in
-                        var peers: [Peer] = []
-                        if case let .peers(list) = recent { peers = list.filter { visibility.allowsActivity(from: $0.id) } }
-                        let popular = peers.map { item($0) }
-                        let rows = allowed.compactMap { id -> Value? in
-                            guard let peer = chats[id]?._asPeer() else { return nil }
-                            if let secret = peer as? TelegramSecretChat, !partners.isEmpty {
-                                guard let userId = secret.associatedPeerId, let user = users[userId]?._asPeer() else { return nil }
-                                peers.append(user)
-                                return item(user, target: id)
-                            }
-                            peers.append(peer)
-                            return item(peer)
-                        }
-                        return result(popular, peers, recent: rows)
-                    }
-                }
-            }
-            let local = engine.contacts.searchTypedPeers(query)
-            let remote = Signal<([EnginePeer], Bool), NoError>.single(([], false)) |> then(engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { (($0 + $1).map(\.peer), true) })
-            let me = engine.data.storedPeer(accountPeerId)
-            var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if username.hasPrefix("@") { username.removeFirst() }
-            return combineLatest(local, remote, me, hooks.visibility) |> map { matches, remote, me, visibility in
-                let local = matches.compactMap { $0.chatMainPeer?._asPeer() }.filter { !($0 is TelegramSecretChat) }
-                let global = remote.0.map { $0._asPeer() }, shown = (local + global).filter { visibility.allowsActivity(from: $0.id) }
-                let strangers = global.filter { !visibility.isPrivate && visibility.hiddenPeerIds.contains($0.id) && username.count >= 4 && EnginePeer($0).addressName?.lowercased().hasPrefix(username) == true }
-                let peers = shown + strangers
-                return result(peers.map { item($0) }, peers + [me?._asPeer()].compactMap { $0 }, me: me.map { item($0._asPeer()) } ?? .null, complete: remote.1)
-            }
-        case .topics(let spec):
-            guard let data = hooks.discovery, let peer = spec["peer"], let generation = spec["generation"] else { return nil }
-            guard let id = peerId(peer) else { return .single(LoomAppDataUpdate(["peer": "", "generation": generation, "ready": false, "items": []])) }
-            return combineLatest(hooks.forumTopics(engine.account, id) |> filter { !$0.isLoading } |> take(1), hooks.visibility) |> map { list, visibility in
-                var files: [TelegramMediaFile] = [], peers: [Peer] = []
-                let items = list.items.compactMap { row -> Value? in
-                    guard visibility.allowsActivity(from: id) else { return nil }
-                    let thread = Self.topicId(row)
-                    var icon = "", image = "", title = ""
-                    if let info = row.threadData?.info {
-                        title = info.title
-                        if let fileId = info.icon { icon = "emoji:\(fileId)" } else {
-                            let file = data.icon(title, info.iconColor, thread == 1)
-                            files.append(file)
-                            icon = file.stickerName + ":inline"
-                        }
-                    } else if let peer = row.renderedPeer.chatOrMonoforumMainPeer?._asPeer() {
-                        guard visibility.allowsActivity(from: peer.id) else { return nil }
-                        peers.append(peer)
-                        (image, title) = (peer.id.avatarName, peer.displayTitle)
-                    }
-                    return ["id": .string(String(thread)), "title": .string(title), "icon": .string(icon), "avatar": .string(image)]
-                }
-                return LoomAppDataUpdate(["peer": peer, "generation": generation, "ready": true, "items": .list(items)], native: LoomAppDataNatives(items: [peers, files]))
             }
         case .frequent:
             let users = engine.peers.recentPeers() |> mapToSignal { [engine] recent -> Signal<([EnginePeer], [PeerId: EnginePeer.Presence?]), NoError> in
@@ -465,15 +339,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(["query": .string(query), "complete": .bool(remote.1), "peers": .list(results)], native: peers.map { $0._asPeer() })
             }
         case .reactionSenders: return peerList(engine.peers.channelsForPublicReaction(useLocalCache: false), limit: Int.max, records)
-        case .publicChannels(let inputRequired):
-            let required = inputRequired, slots: Signal<[EnginePeer], NoError> = required ? .single([]) |> then(publicChannelsAtLimit()) : .single([])
-            return slots |> map { peers in
-                let channels = peers.map { peer in records.peer(peer, presence: nil) { row in
-                    if case let .channel(channel) = peer { row["created"] = .integer(channel.creationDate) }
-                    row["username"] = .optionalString(peer.addressName)
-                } }
-                return LoomAppDataUpdate(["ready": true, "requiresUsername": .bool(required), "channels": .list(channels)], native: peers.map { $0._asPeer() })
-            }
         case .recommendedApps: return engine.peers.recommendedAppPeerIds() |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .peerKey($0) })) }
         case .starsSubscription(let inputId): return starsSubscription(inputId, records)
         case .me: return peer(accountPeerId, records)
@@ -499,13 +364,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .channelAdminInfo(let inputPeerId, let inputAdminId):
             guard let id = peerId(inputPeerId), let adminId = peerId(inputAdminId) else { return nil }
             return visible(id, channelAdminInfo(id, adminId: adminId))
-        case .memberCount(let inputId):
-            guard let id = peerId(inputId) else { return nil }
-            return visible(id, Signal { [engine] subscriber in
-                engine.account.viewTracker.forceUpdateCachedPeerData(peerId: id)
-                return (engine.data.subscribe(EngineItem.Peer.ParticipantCount(id: id))
-                |> distinctUntilChanged).start(next: { count in subscriber.putNext(LoomAppDataUpdate(count.map(Value.int) ?? .null)) })
-            })
         case .banned(let peer, _, let limit), .restricted(let peer, let limit):
             let query = if case let .banned(_, text, _) = requestRead.fields { text } else { "" }
             guard let id = peerId(.string(peer)), let manager = hooks.context?.peerChannelMemberCategoriesContextsManager else { return nil }
@@ -576,16 +434,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(.record(["premium": .bool(isPremium), "current": records.limits(isPremium ? premium : free), "free": records.limits(free),
                     "max": records.limits(premium), "maxGroupMembers": .integer(chat.maxGroupMemberCount), "maxSupergroupMembers": .integer(chat.maxSupergroupMemberCount)]))
             }
-        case .nightSchedule: return night?.schedule
         case .config(let key):
             return engine.data.subscribe(EngineItem.Configuration.App())
             |> map { configuration in LoomAppDataUpdate(LoomAppDataRecords.json(configuration.data?[key], depth: 0)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-        case .emojiGame:
-            return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.EmojiGame()) |> map { game in
-                guard case let .available(info) = game else { return LoomAppDataUpdate(["parameters": [], "previousStake": .null]) }
-                return LoomAppDataUpdate(["parameters": .list(info.parameters.map(Value.integer)), "previousStake": .integer(info.previousStake)])
-            }
         case .stars, .ton:
             let force = if case .stars(true) = requestRead.fields { true } else { false }
             return (read == .stars ? LoomAppDataAccountHooks.balance(hooks.context?.starsContext, force: force) : hooks.ton) |> map { state in
@@ -602,7 +454,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .archiveSettings: return privacyChanges.archiveUpdates()
         case .privacySending: return privacyChanges.rows |> map { LoomAppDataUpdate(.list($0.sorted().map(Value.string))) }
         case .myBoosts: return myBoosts(records)
-        case .termsOfService: return termsOfService()
         case .checkPublicName, .checkUsername:
             let name: String, target: PeerId?
             switch requestRead.fields {
@@ -642,8 +493,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     cooldownUntil: state.cooldownUntilTimestamp, timeDifference: clockContext?.timeDifference ?? 0))
             }
         case .stickerPreferences:
-            let postbox = engine.account.postbox
-            return combineLatest(stickerSettings(postbox: postbox), autoplayMediaSettings(engine: engine)) |> map { settings, autoplay in
+            return combineLatest(engine.stickerPreferences(), autoplayMediaSettings(engine: engine)) |> map { settings, autoplay in
                 let mode = Self.suggestionModes.first { $0.value == settings.emojiStickerSuggestionMode }?.key
                 return LoomAppDataUpdate(.record([
                     "suggest": .string(mode ?? ""), "loop": .bool(autoplay.loopAnimatedStickers), "dynamicOrder": .bool(settings.dynamicPackOrder)]))
@@ -666,24 +516,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
                 let fallback = reaction(available?.reactions.first { $0.isEnabled })
                 return LoomAppDataUpdate(.record(["selected": selected, "fallback": fallback]), native: files)
-            }
-        case .availableReactions:
-            return engine.stickers.availableReactions() |> map { available in
-                guard let available else { return LoomAppDataUpdate(.null) }
-                var files: [TelegramMediaFile] = []
-                let items = available.reactions.map { item -> Value in
-                    files.append(item.activateAnimation._parse())
-                    let (id, reaction) = item.value.loomReaction
-                    return .record([
-                        "id": .string(id),
-                        "title": .string(item.title),
-                        "isEnabled": .bool(item.isEnabled),
-                        "isPremium": .bool(item.isPremium),
-                        "fileId": .string(String(item.activateAnimation.fileId.id)),
-                        "reaction": reaction,
-                    ])
-                }
-                return LoomAppDataUpdate(.list(items), native: files)
             }
         case .stickerPacks(let inputKind):
             guard let namespace = stickerPackNamespaces[inputKind] else { return nil }
@@ -743,8 +575,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 let wallpapers = self.engine.themes.wallpapers()
                 let peer = self.engine.account.postbox.loadedPeerWithId(id)
                 let loading = LoomAppDataUpdate(.record(["ready": .bool(false), "names": .list([]), "emojis": .record([:]), "stickers": .record([:]), "patterns": .list([])]))
-                return .single(loading) |> then(combineLatest(wallpapers, emojies, peer, stickers) |> mapToSignal { wallpapers, pack, peer, stickers -> AppDataSignal in
-                    guard case let .result(_, items, _) = pack else { return .complete() }
+                return .single(loading) |> then(combineLatest(wallpapers, emojies, peer, stickers) |> map { wallpapers, pack, peer, stickers in
+                    let items = if case let .result(_, items, _) = pack { items } else { [StickerPackItem]() }
                     func fileRecord(_ file: TelegramMediaFile) -> Value {
                         let width: Value = file.dimensions.map { .double(Double($0.width)) } ?? .null
                         let height: Value = file.dimensions.map { .double(Double($0.height)) } ?? .null
@@ -780,13 +612,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     let bindWallpapers = CatalogBinding { call in
                         (hostObject("avatar.wallpapers", call) as? ValuePromise<[TelegramWallpaper]>)?.set(wallpapers)
                     }
-                    return .single(LoomAppDataUpdate(.record([
+                    return LoomAppDataUpdate(.record([
                         "ready": .bool(true),
                         "names": .list(names.map { $0.map(Value.string) ?? .null }),
                         "emojis": .record(emojiFiles.mapValues(fileRecord)),
                         "stickers": .record(stickerFiles.mapValues(fileRecord)),
                         "patterns": .list(patterns),
-                    ]), native: LoomAppDataNatives(items: [nativeFiles, bindWallpapers])))
+                    ]), native: LoomAppDataNatives(items: [nativeFiles, bindWallpapers]))
                 })
             }
         case .inlineEmoji(let inputFileId):
@@ -836,7 +668,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private func installedPackIds(_ namespace: ItemCollectionId.Namespace) -> Signal<Set<Int64>, NoError> {
         engine.data.subscribe(EngineItem.ItemCollections.InstalledPackIds(namespace: namespace)) |> map { Set($0.map(\.id)) } |> distinctUntilChanged
     }
-    private static let suggestionModes: [String: EmojiStickerSuggestionMode] = ["all": .all, "installed": .installed, "none": .none]
+    package static let suggestionModes: [(key: String, value: EmojiStickerSuggestionMode)] = [("all", .all), ("installed", .installed), ("none", .none)]
     static let archivedNamespaces: [String: ArchivedStickerPacksNamespace] = ["stickers": .stickers, "emoji": .emoji, "masks": .masks]
     public static func variant(_ trait: StarGift.UniqueGift.Attribute) -> Value {
         func rarity(_ value: StarGift.UniqueGift.Attribute.Rarity) -> Value {
@@ -1098,40 +930,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .direct: break
         }
         switch requestAction.fields {
-        case .prepareDraft, .commitDraft:
-            guard let draft = hooks.hostObject("messages.draft", call) as? any LoomDraftSession else { return }
-            if case let .prepareDraft(event) = requestAction.fields {
-                let (id, kind) = draft.prepareDraft()
-                call.send(event, [.int(id), .string(kind)])
-            } else if case let .commitDraft(id, mode) = requestAction.fields {
-                draft.commitSend(snapshotId: id, mode: mode)
-            }
-        case .consumeMedia, .playMedia, .stopMedia, .releaseMedia, .dissolveMedia:
-            if case let .playMedia(session?, key?) = requestAction.fields {
-                transfers[session]?.activate(key, play: true)
-                return
-            }
-            guard let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback else { return }
-            switch requestAction.fields {
-            case .consumeMedia:
-                guard player.allowsConsumption, let message = hooks.hostObject("media.message", call) as? Message else { return }
-                _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).startStandalone()
-            case .playMedia:
-                let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-                player.play { [weak self, weak player] receive in
-                    guard let self, let file, player?.allowsConsumption == true else { return {} }
-                    let stream = self.engine.resources.data(resource: EngineMediaResource(file.resource))
-                    let subscription = stream.startStrict(next: { data in
-                        let path = data.isComplete ? data.storagePath : (file.resource as? LocalFileReferenceMediaResource)?.localFilePath
-                        receive(path.map { URL(fileURLWithPath: $0) })
-                    })
-                    return { subscription.dispose() }
-                }
-            case .stopMedia: player.stop()
-            case .releaseMedia: player.releasePlayback()
-            case .dissolveMedia(let element, let excluding): player.dissolve(call.origin, element: element, excluding: excluding)
-            default: break
-            }
+        case .playMedia:
+            if case let .playMedia(session?, key?) = requestAction.fields { transfers[session]?.activate(key, play: true) }
         case .moderate:
             call.send("applied", ["cancelled"])
         case .finishFeeException(let inputToken, let inputConfirmed, let inputRefund):
@@ -1188,13 +988,11 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
         case let .themeBubbles(on):
             if let manager = hooks.accountManager { _ = updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedBubbled(on) }.startStandalone() }
-        case .setNightMode(let inputMode): night?.setMode(inputMode)
-        case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
             _ = engine.orderedLists.clear(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems).startStandalone()
         case .setStickerSuggestion(let inputMode):
-            guard let mode = Self.suggestionModes[inputMode] else { return }
-            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
+            guard let mode = Self.suggestionModes.first(where: { $0.key == inputMode })?.value else { return }
+            _ = engine.updateStickerPreferences { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
         case .setStickerLoop(let inputEnabled):
             _ = updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.loopAnimatedStickers, inputEnabled) }.startStandalone()
         case .setPasscodeTimeout(let seconds):
@@ -1204,7 +1002,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let accountManager = hooks.accountManager else { return }
             _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.with(\.useTouchId, inputOn) }).start()
         case .togglePackOrder:
-            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.dynamicPackOrder, !$0.dynamicPackOrder) }.startStandalone()
+            _ = engine.updateStickerPreferences { $0.with(\.dynamicPackOrder, !$0.dynamicPackOrder) }.startStandalone()
         case .pageDialogs(let inputDirection): hooks.dialogs(call)?.page(inputDirection == "top")
         case .movePinned(let from, let to):
             guard let window = hooks.dialogs(call), let move = window.move(from, to) else { return }
@@ -1267,8 +1065,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             call.onCancel { disposable.dispose() }
         case .refreshNewsInterests: refreshNewsInterests(call)
         case .tokenize: call.fail("failed")
-        case .authApplyLanguage:
-            call.fail("unsupported")
         case .validatePayment: call.fail("generic")
         case .firstVisibleContact(let inputIds):
             let candidates = (inputIds).compactMap(peerId), contacts = engine.data.get(EngineItem.Contacts.List(includePresences: false))
@@ -1334,25 +1130,12 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
             }, completed: { call.reply() })
         case let .applyBoosts(peer, slots): applyBoosts(peer, slots, call)
-        case let .boost(peer, slot): applyFreeBoost(peer, slot, call)
         case .setDataSensitive: setDataSensitive(requestWrite, call)
-        case .locateNight:
-            guard let night else { return call.fail("unavailable") }
-            night.locate(call)
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
         case let .clearPaymentInfo(includeShipping, payment):
             let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []
             complete(call, engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
         case .updateProfile(let inputFirstName, let inputLastName, let inputAbout): complete(call, engine.accountData.updateProfile(firstName: inputFirstName, lastName: inputLastName, about: inputAbout))
-        case .acceptTerms(let inputId):
-            guard shownTerms.contains(inputId) else { return call.fail("invalid") }
-            complete(call, engine.accountData.acceptTermsOfService(id: inputId))
-        case .declineTerms:
-            guard !shownTerms.isEmpty, let accountManager = hooks.accountManager else { return call.fail("invalid") }
-            let account = engine.account.id
-            complete(call, engine.auth.deleteAccount(reason: "GDPR", password: nil) |> afterCompleted {
-                _ = logoutFromAccount(id: account, accountManager: accountManager, alreadyLoggedOutRemotely: true).start()
-            })
         case .exportMessageLink(let inputTemporary, let inputRevoke):
             let network = engine.account.network
             complete(call, engine.peers.exportNoPaidMessagesToken(revoke: inputRevoke, temporary: inputTemporary), value: { token in
@@ -1414,8 +1197,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .convertToBroadcastGroup: complete(call, convertGroupToGigagroup(account: engine.account, peerId: id))
         case .setFactCheck(_, let message, let text, let inputEntities):
             complete(call, engine.messages.editMessageFactCheck(messageId: cloudMessage(id, message), text: text, entities: hooks.textEntities(text, (inputEntities.map(Value.list) ?? .null))))
-        case .removeFactCheck(_, let message):
-            complete(call, engine.messages.deleteMessageFactCheck(messageId: cloudMessage(id, message)))
+        case .removeFactCheck(_, let message): complete(call, engine.messages.deleteMessageFactCheck(messageId: cloudMessage(id, message)))
         case .setAutoremove(_, let seconds):
             withChatRules(id) { [weak self] _, rules in
                 guard let self, rules["canSetAutoremove"] == true, id != engine.account.peerId else { return call.fail("failed") }
@@ -1425,24 +1207,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let ids = values.compactMap { $0.asInt.map(Int64.init) }
             guard ids.count == values.count else { return call.fail("invalid") }
             complete(call, setPinnedTopics(id, ids))
-        case .setDirectMessages(_, let inputEnabled, let stars):
-            let enabled = Value.bool(inputEnabled) == true
-            let request = engine.confirmed(engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: enabled), in: id) { peer, _ in
-                guard let channel = peer as? TelegramChannel, case let .broadcast(info) = channel.info else { return false }
-                return info.flags.contains(.hasMonoforum) == enabled
-            } |> mapToSignal { [engine] matches -> Signal<Bool, NoError> in
-                guard matches, enabled else { return .single(matches) }
-                return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<Bool, NoError> in
-                    guard let linked = (peer?._asPeer() as? TelegramChannel)?.linkedMonoforumId else { return .single(true) }
-                    return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: linked)) |> map { chat in
-                        guard let chat = chat?._asPeer() as? TelegramChannel else { return true }
-                        return (chat.sendPaidMessageStars?.value ?? 0) == Int64(stars)
-                    }
-                }
+        case .setDirectMessages(_, let enabled, let stars):
+            let save = engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: enabled)
+            let request = save |> mapToSignal { _ -> Signal<EnginePeer?, NoError> in .complete() } |> then(engine.refreshedChannel(id)) |> mapToSignal { [engine] peer -> Signal<Bool, NoError> in
+                guard case let .channel(channel)? = peer, case let .broadcast(info) = channel.info, info.flags.contains(.hasMonoforum) == enabled else { return .single(false) }
+                return enabled ? TelegramEngine.confirmedDirectPrice(channel.linkedMonoforumId, stars: stars, fetch: engine.refreshedChannel) : .single(true)
             }
             complete(call, request |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
-        case .setUsernameActive(_, let inputName, let inputActive):
-            let name = inputName, active = inputActive
+        case .setUsernameActive(_, let name, let active):
             complete(call, usernamePeer(id, ToggleAddressNameActiveError.generic) |> mapToSignal { [engine] peer, domain in
                 engine.peers.toggleAddressNameActive(domain: domain, name: name, active: active)
             }, error: { error in error == .activeLimitReached ? "limit" : "failed" })
@@ -1458,12 +1230,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 (cached as? CachedChannelData)?.flags.contains(.antiSpamEnabled) == inputEnabled
             }
             complete(call, request |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
-        case .upgradeGroup: complete(call, engine.peers.convertGroupToSupergroup(peerId: id), value: { .peerKey($0) }, error: {
-                if case .tooManyChannels = $0 { return "tooManyChannels" }
-                return "failed"
-            })
-        case .setHistoryVisible(_, let inputVisible):
-            complete(call, engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: id, historyAvailableForNewMembers: inputVisible))
+        case .upgradeGroup: complete(call, engine.peers.convertGroupToSupergroup(peerId: id), value: { .peerKey($0) }, error: { if case .tooManyChannels = $0 { "tooManyChannels" } else { "failed" } })
+        case .setHistoryVisible(_, let inputVisible): complete(call, engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: id, historyAvailableForNewMembers: inputVisible))
         case .unlinkDiscussion: complete(call, engine.loomProfileView(peerId: id) |> take(1) |> castError(ChannelDiscussionGroupError.self)
             |> mapToSignal { [engine] view -> Signal<Bool, ChannelDiscussionGroupError> in
                 guard let linked = Self.discussionPeerId(view.cachedData) else { return .fail(.generic) }
@@ -1499,11 +1267,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         scoped(\.pollStats[id], { PollStatsContext(account: $0.engine.account, messageId: id) }) { _, context in
             let charts = LoomAppDataChartStore()
             return (context.state |> map { $0.stats?.votesGraph } |> distinctUntilChanged |> deliverOnMainQueue) |> map { graph in
-                let state: Value = switch graph {
-                case nil: .null
-                case .OnDemand?: "onDemand"
-                default: "available"
-                }
+                let state: Value = switch graph { case nil: .null; case .OnDemand?: "onDemand"; default: "available" }
                 let chart = graph.map { charts.record("votes", $0, kind: .lines, seriesCount: 2) } ?? charts.skeleton("votes", seriesCount: 2)
                 return LoomAppDataUpdate(["graphState": state, "chart": chart])
             }
@@ -1677,51 +1441,6 @@ extension LoomAppDataAccountBackend {
         }
         complete(call, engine.peers.applyChannelBoost(peerId: target, slots: slots) |> map { $0 != nil } |> then(.single(false)) |> take(1), value: Value.bool)
     }
-    private func applyFreeBoost(_ inputPeer: String, _ inputSlot: Int, _ call: LoomCall) {
-        guard let target = peerId(inputPeer), let slot = Int32(exactly: inputSlot) else { return call.reply(.null) }
-        let peers = engine.peers
-        let request = peers.applyChannelBoost(peerId: target, slots: [slot]) |> then(.single(nil)) |> take(1)
-            |> mapToSignal { updated -> Signal<(ChannelBoostStatus?, MyBoostStatus?), NoError> in
-                guard let updated else { return .single((nil, nil)) }
-                return (peers.getChannelBoostStatus(peerId: target) |> then(.single(nil)) |> take(1)) |> map { ($0, updated) }
-            }
-        complete(call, request, value: { boosts, myStatus in
-            guard let myStatus else { return .null }
-            var fields: [String: Value] = ["slots": .list(myStatus.boosts.map { .record(["id": .int(Int($0.slot)), "peerId": $0.peer.map { .string(String($0.id.toInt64())) } ?? .null]) })]
-            if let boosts {
-                fields["level"] = .int(boosts.level); fields["count"] = .int(boosts.boosts); fields["floor"] = .int(boosts.currentLevelBoosts)
-                fields["next"] = boosts.nextLevelBoosts.map(Value.int) ?? .null; fields["boosted"] = .bool(boosts.boostedByMe)
-            }
-            return .record(fields)
-        })
-    }
-    private func termsOfService() -> AppDataSignal {
-        var pinned: TermsOfServiceUpdate?
-        return engine.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue |> map { [weak self] current in
-            if pinned == nil, let current {
-                pinned = current
-                self?.shownTerms.insert(current.id)
-            }
-            guard let terms = pinned else { return LoomAppDataUpdate(["id": "", "text": "", "entities": .list([]), "age": .null, "active": false]) }
-            return LoomAppDataUpdate(.record(["id": .string(terms.id), "text": .string(terms.text), "entities": .list(terms.entities.compactMap(Self.termsEntity)),
-                "age": .optionalInt(terms.ageConfirmation), "active": .bool(current != nil)]))
-        }
-    }
-    private static func termsEntity(_ entity: MessageTextEntity) -> Value? {
-        let kind: String
-        var fields: [String: Value] = ["start": .int(entity.range.lowerBound), "end": .int(entity.range.upperBound)]
-        switch entity.type {
-        case .Bold: kind = "bold"
-        case .Italic: kind = "italic"
-        case let .TextUrl(url):
-            kind = "url"
-            fields["url"] = .string(url)
-        case .Mention: kind = "mention"
-        default: return nil
-        }
-        fields["kind"] = .string(kind)
-        return .record(fields)
-    }
     package static func usernameCheck(_ status: AddressNameValidationStatus, name: String) -> Value {
         var fields: [String: Value] = ["username": .string(name)]
         switch status {
@@ -1770,6 +1489,19 @@ public extension TelegramEngine {
         |> map { $0.map(\.id) }
     }
 
+    fileprivate func refreshedChannel(_ id: PeerId) -> Signal<EnginePeer?, NoError> {
+        data.get(EngineItem.Peer.Peer(id: id)) |> mapToSignal { [peers] chat -> Signal<EnginePeer?, NoError> in
+            let reference = chat.flatMap { PeerReference($0._asPeer()) } ?? .channel(id: id.id._internalGetInt64Value(), accessHash: 0)
+            return peers.updatedRemotePeer(peer: reference) |> map(Optional.some) |> `catch` { _ in .single(nil) }
+        } |> then(.single(nil)) |> take(1)
+    }
+    internal static func confirmedDirectPrice(_ link: PeerId?, stars: Int, fetch: (PeerId) -> Signal<EnginePeer?, NoError>) -> Signal<Bool, NoError> {
+        return (link.map(fetch) ?? .single(nil)) |> map { peer in
+            guard case let .channel(chat)? = peer, chat.id == link else { return false }
+            return (chat.sendPaidMessageStars?.value ?? 0) == Int64(stars)
+        } |> then(.single(false)) |> take(1)
+    }
+
     func cachedInstantPage<T: Codable>(_ key: Int64, as type: T.Type) -> Signal<T?, NoError> {
         data.get(EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.cachedInstantPages, id: EngineItemCacheEntryId.key(key)))
         |> map { $0?.get(type) }
@@ -1783,8 +1515,6 @@ public extension TelegramEngine {
         data.get(EngineDataMap(ids.map(EngineData.Item.Peer.Peer.init(id:))),
                  EngineDataMap(ids.map(EngineData.Item.Peer.ParticipantCount.init(id:))))
     }
-
-    /// For a switch whose request hides a refusal: the chat is read from the server again, false when it shows something else.
     func confirmed<T>(_ request: Signal<T, NoError>, in peerId: PeerId, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
         let read = peers.fetchAndUpdateCachedPeerData(peerId: peerId) |> mapToSignal { [data] _ in
             data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))

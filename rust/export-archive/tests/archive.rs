@@ -43,12 +43,12 @@ fn passwords_have_every_kind_of_letter() {
 
 #[test]
 fn passwords_are_drawn_evenly() {
-    let mut stream = [255, 0, 252, 24, 253, 48, 254, 56, 1, 2, 3, 4, 5, 6, 7].into_iter();
+    let mut stream = [255, 0, 252, 24, 253, 48, 254, 56, 1, 2, 3, 4, 5, 251, 7].into_iter();
     let password = new_password(&mut |bytes| {
         bytes.fill_with(|| stream.next().unwrap_or(255));
         Ok(())
     });
-    assert_eq!(password.as_deref(), Ok("Aa2!BCDEFG"));
+    assert_eq!(password.as_deref(), Ok("Aa2!BCDEF?"));
     let mut attempts = 0;
     let password = new_password(&mut |bytes| {
         attempts += 1;
@@ -64,7 +64,15 @@ fn passwords_are_drawn_evenly() {
         Ok(())
     });
     assert_eq!(refused, Err(Error::RandomUnavailable(-1)));
-    assert_eq!(new_password(&mut |_| Err(Error::RandomUnavailable(5))), Err(Error::RandomUnavailable(5)));
+    for good in [0, 1] {
+        let mut draws = 0;
+        let refused = new_password(&mut |bytes| {
+            draws += 1;
+            bytes.fill(255);
+            if draws > good { Err(Error::RandomUnavailable(5)) } else { Ok(()) }
+        });
+        assert_eq!((refused, draws), (Err(Error::RandomUnavailable(5)), good + 1));
+    }
 }
 
 #[test]
@@ -341,6 +349,31 @@ fn publishing_waits_for_another_reader() {
     let path = write(&source, &out, &fast(NAME, PASSWORD), &mut host).expect("an export");
     assert!(is_opened.get());
     assert_eq!((path, names(&out)), (out.join(NAME), vec![NAME.into()]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refused_rename_is_reported() {
+    use std::os::unix::fs::PermissionsExt;
+    let work = Folder::new("refused");
+    let (source, out) = (work.folder("source"), work.folder("out"));
+    make_tree(&source);
+    let allow = |mode| fs::set_permissions(&out, fs::Permissions::from_mode(mode)).expect("the permissions");
+    let mut host = TestHost::new(14);
+    host.is_cancelled = Box::new(|| {
+        if names(&out).iter().any(|name| out.join(name).join(VIEWER_FILE_NAME).exists()) {
+            allow(0o500);
+        }
+        false
+    });
+    let refused = write(&source, &out, &fast(NAME, PASSWORD), &mut host);
+    let is_enforced = fs::create_dir(out.join("probe")).is_err();
+    allow(0o755);
+    if is_enforced {
+        assert!(matches!(&refused, Err(error @ Error::Io { operation: "rename", path, .. })
+            if *path == out.join(NAME) && error.is_permission_denied()));
+        assert!(!out.join(NAME).exists());
+    }
 }
 
 #[test]

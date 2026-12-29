@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 import LoomCore; import LoomUI
 import ImageDecodeXPC
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 #if !SHARE
@@ -18,7 +17,7 @@ import TelegramTheme
 public let graphicsThreadPool = ThreadPool(threadCount: 5, threadPriority: 1)
 
 public enum PeerPhoto {
-    case peer(Peer, TelegramMediaImageRepresentation?, PeerNameColor?, [String], Message?, CGFloat?)
+    case peer(EngineRawPeer, TelegramMediaImageRepresentation?, PeerNameColor?, [String], EngineRawMessage?, CGFloat?)
     case topic(EngineMessageHistoryThread.Info, Bool)
 }
 
@@ -60,11 +59,11 @@ private func emptyAvatarCacheKey(letters: [String], font: LoomFont, cornerRadius
     return "\(prefix)|\(font.fontName)|\(font.pointSize)|\(radius)|\(bottomColor.hashValue)"
 }
 
-private func avatarColors(_ peerId: PeerId) -> (top: PlatformColor, bottom: PlatformColor) {
+private func avatarColors(_ peerId: EnginePeer.Id) -> (top: PlatformColor, bottom: PlatformColor) {
     theme.colors.peerColors(Int(abs(peerId.id._internalGetInt64Value() % 7)))
 }
 
-private func isAvatarForum(_ peer: Peer, disableForum: Bool, forceForum: Bool) -> Bool {
+private func isAvatarForum(_ peer: EngineRawPeer, disableForum: Bool, forceForum: Bool) -> Bool {
     ((peer.isForumOrMonoForum || peer is TelegramCommunity) || forceForum) && !disableForum
 }
 
@@ -76,7 +75,7 @@ private func emptyAvatarCornerRadius(_ dimensions: CGSize, isForum: Bool, forceF
     forceForum ? communityCornerRadius(dimensions) : (isForum ? floor(dimensions.height / 3) : nil)
 }
 
-private func avatarResourceReference(peer: Peer, message: Message?, resource: MediaResource) -> MediaResourceReference {
+private func avatarResourceReference(peer: EngineRawPeer, message: EngineRawMessage?, resource: EngineRawMediaResource) -> MediaResourceReference {
     if let message, message.author?.id == peer.id {
         return .messageAuthorAvatar(message: MessageReference(message), resource: resource)
     }
@@ -110,7 +109,7 @@ internal func renderClippedAvatarPhoto(_ source: LoomPixelImage, size: CGSize, s
         .flatMap { clippedAvatarImage($0, size: size, scale: scale, bubble: bubble, cornerRadius: bubble ? 0 : corner) }
 }
 
-public func cachedPeerAvatarImage(peer: Peer, representation: TelegramMediaImageRepresentation?, displayLetters: [String], displayDimensions: CGSize, scale: CGFloat, font: LoomFont, disableForum: Bool = false, forceForum: Bool = false) -> LoomPixelImage? {
+public func cachedPeerAvatarImage(peer: EngineRawPeer, representation: TelegramMediaImageRepresentation?, displayLetters: [String], displayDimensions: CGSize, scale: CGFloat, font: LoomFont, disableForum: Bool = false, forceForum: Bool = false) -> LoomPixelImage? {
     let isForum = isAvatarForum(peer, disableForum: disableForum, forceForum: forceForum)
     let isMonoforum = peer.isMonoForum
     if let representation {
@@ -242,7 +241,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
     }
 }
 
-public func generateEmptyRoundAvatar(_ displayDimensions: NSSize, peer: Peer) -> Signal<LoomPixelImage?, NoError> {
+public func generateEmptyRoundAvatar(_ displayDimensions: NSSize, peer: EngineRawPeer) -> Signal<LoomPixelImage?, NoError> {
     .single(avatarBackdropImage(size: displayDimensions, letters: peerDisplayLetters(peer), colors: avatarColors(peer.id), scale: System.backingScale))
 }
 

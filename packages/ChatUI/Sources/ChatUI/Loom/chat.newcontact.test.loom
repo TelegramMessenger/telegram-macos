@@ -141,6 +141,20 @@ test "a pending add keeps the name and note being saved" {
     expect(firstName == "Ada" && lastName == "Lovelace" && note == "")
 }
 
+test "sharing a phone number alone counts as a draft while the choice is available" {
+    scenario("private")
+    expect(!hasDraft())
+    tap("sharePhone")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    tap("sharePhone")
+    expect(!hasDraft())
+    tap("sharePhone")
+    set(chat: ["needPhoneException": false])
+    expect(!hasDraft())
+    expect(!element("sharePhone").exists)
+}
+
 test "the explanations always name the person" {
     scenario("private")
     expect(element("phoneHelp").text == "Phone number will be **visible** once Ada adds you as a contact.")
@@ -149,4 +163,25 @@ test "the explanations always name the person" {
     expect(element("sharePhoneHelp").text == "You can make your phone visible to Ada.")
     set(firstName: " ", lastName: "Lovelace")
     expect(element("sharePhoneHelp").text == "You can make your phone visible to Lovelace.")
+}
+
+
+test "the known contact draft recovers at the save deadline" {
+    scenario("saveDeadline")
+    set(peerId: "30", firstName: "Ada", lastName: "Byron", note: "Keep this")
+    handle("primary")
+    advance(29999)
+    expect(saving && button.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !button.loading && lastName == "Byron" && note == "Keep this")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(0)
+    expectCall("contacts.add", args: ["30", "Ada", "Byron", "", "Keep this", false, []], count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
 }

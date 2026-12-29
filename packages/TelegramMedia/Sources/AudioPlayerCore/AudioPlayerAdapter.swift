@@ -18,10 +18,10 @@ final class APPlayerAdapter {
     init(item: APSongItem, state: APPlaybackState, streamable: Bool, profile: Bool, ended: @escaping () -> Void) {
         self.item = item
         self.streamable = streamable
-        let postbox = item.account.postbox
+        let engine = TelegramEngine(account: item.account)
         let size = item.resource.size ?? 0
-        ranges = TelegramEngine(account: item.account).resources.resourceRangesStatus(resource: EngineMediaResource(item.resource)) |> map { ($0, size) } |> deliverOnMainQueue
-        player = MediaPlayer(postbox: postbox, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, streamable: streamable, video: false, preferSoftwareDecoding: false, enableSound: true, baseRate: state.baseRate, volume: state.volume, fetchAutomatically: false, extractsAudioFeatures: profile)
+        ranges = engine.resources.resourceRangesStatus(resource: EngineMediaResource(item.resource)) |> map { ($0, size) } |> deliverOnMainQueue
+        player = MediaPlayer(engine: engine, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, streamable: streamable, video: false, preferSoftwareDecoding: false, enableSound: true, baseRate: state.baseRate, volume: state.volume, fetchAutomatically: false, extractsAudioFeatures: profile)
         player.actionAtEnd = .action { Queue.mainQueue().async(ended) }
     }
 

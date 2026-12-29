@@ -72,7 +72,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public func toggleSelection() {
         chatInteraction.update { state in
-            state.isSelecting ? state.withoutSelectionState().withUpdatedRepotMode(nil) : state.withSelectionState()
+            state.isSelecting ? state.withoutSelectionState() : state.withSelectionState()
         }
         context.window.refocus()
     }
@@ -96,7 +96,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     let queue: Queue = .init(name: "messagesViewQueue", qos: .userInitiated)
     private(set) var loader: ChatHistoryLoader?
-    var commentsOpeningView: ChatHistoryLoader.OpeningView?
+    var commentsOpeningView: ChatHistoryViewSignal?
 
     static var initialHistoryCount: Int { 50 }
 
@@ -628,8 +628,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                 $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds, options: unsent.forwardOptions)
             } }
         }
+        let keepsRecording = !AppQuit.isAgreed && chatInteraction.storesDraft
+        let recording = keepsRecording ? chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context) : nil
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
-        if !AppQuit.isAgreed, chatInteraction.storesDraft { chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context, until: deadline) }
+        _ = recording?.wait(timeout: deadline)
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {
@@ -1158,7 +1160,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     func applyTransition(_ step: ChatHistoryStep) {
-        let transition = step.transition, initialData = step.initialData, isLoading = step.isLoading, processedView = step.view, openingPosition = step.opening
+        let transition = step.transition, initialData = step.applied.frame.answer.initialData, isLoading = step.applied.isLoading, processedView = step.view, openingPosition = step.opening
         #if DEBUG
         if ChatHistoryTrace.enabled {
             ChatHistoryTrace.log("ui.apply state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) loading=\(isLoading) opening=\(openingPosition.map { "\($0)" } ?? "-") window=\(genericView.window != nil) rows=\(genericView.history.count) inserted=\(transition.inserted.prefix(4).map { "\($0.1.stableId)" }) deleted=\(transition.deleted.prefix(4))")
@@ -1210,10 +1212,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         let retiredHistoryView = self.historyView
         self.historyView = processedView
-        if let retiredHistoryView, retiredHistoryView !== processedView {
+        let sameView = retiredHistoryView === processedView
+        if let retiredHistoryView, !sameView {
             chatRetiredHistoryQueue.async { withExtendedLifetime(retiredHistoryView) {} }
         }
         self.genericView.history.notifyScrollHandlers()
+        if case .remainder? = openingPosition, sameView, wasEmpty == genericView.history.isEmpty, !mode.isThreadMode { return }
 
         let originalView = processedView.originalView
         let presented = chatInteraction.presentation

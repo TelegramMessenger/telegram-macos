@@ -81,12 +81,15 @@ def sources(repo, commit):
     return found
 
 
+def file_record(info):
+    return ("f", info.st_size, info.st_mtime_ns, info.st_mode & 0o111)
+
+
 def walk(root):
-    """{relative path: (kind, size, time)} without .git."""
+    """Records per relative path, excluding .git. Files carry size, time and execute bits."""
     found, stack = {}, [""]
     if root.is_file():
-        info = root.stat()
-        return {"": ("f", info.st_size, info.st_mtime_ns)}
+        return {"": file_record(root.stat())}
     while stack:
         base = stack.pop()
         for entry in os.scandir(root / base):
@@ -100,15 +103,16 @@ def walk(root):
             elif stat.S_ISLNK(info.st_mode):
                 found[rel] = ("l", os.readlink(entry.path), 0)
             else:
-                found[rel] = ("f", info.st_size, info.st_mtime_ns)
+                found[rel] = file_record(info)
     return found
 
 
 def mirror(source, target, known):
     """Makes target equal to source and leaves equal files alone. Returns the state to compare with next time."""
-    if known and known[0] == str(source) and target.exists() and walk(target) == {k: tuple(v) for k, v in known[1].items()}:
+    copy_exists = not target.is_symlink() and target.exists()
+    if copy_exists and known and known[0] == str(source) and walk(target) == {k: tuple(v) for k, v in known[1].items()}:
         return known, 0
-    if not target.exists() or target.is_symlink() or target.is_dir() != source.is_dir():
+    if not copy_exists or target.is_dir() != source.is_dir():
         remove(target)
         target.parent.mkdir(parents=True, exist_ok=True)
         clone(source, target)
@@ -120,17 +124,24 @@ def mirror(source, target, known):
             changed += 1
             del have[rel]
     for rel in sorted(wanted):
-        kind, size, when = wanted[rel]
-        if rel in have and (kind == "d" or have[rel][1:] == (size, when) or
-                            kind == "f" and have[rel][1] == size and filecmp.cmp(source / rel, target / rel, shallow=False)):
+        new, old = wanted[rel], have.get(rel)
+        if new == old:
             continue
-        if kind == "d":
-            (target / rel).mkdir()
+        path = target / rel
+        if old and new[0] == "f" and new[1] == old[1] and filecmp.cmp(source / rel, path, shallow=False):
+            if new[3] == old[3]:
+                continue
+            info = path.lstat()
+            if info.st_nlink == 1:
+                os.chmod(path, (stat.S_IMODE(info.st_mode) & ~0o111) | new[3], follow_symlinks=False)
+                changed += 1
+                continue
+        if new[0] == "d":
+            path.mkdir()
         else:
-            path = target / rel if rel else target
-            if rel in have:
+            if old:
                 path.unlink()
-            clone(source / rel if rel else source, path)
+            clone(source / rel, path)
         changed += 1
     if (source / ".git").exists() and (not known or known[0] != str(source)):
         remove(target / ".git")
@@ -180,7 +191,7 @@ def bring(tree, wanted, known, state=None):
         state[rel], count = mirror(source, tree / rel, known.get(rel))
         if count:
             changed[rel] = count
-    if changed or set(known) != set(state):
+    if changed or known != state:
         fresh = tree / ".git/fw-pins.new"
         fresh.write_text(json.dumps(state))
         fresh.replace(tree / ".git/fw-pins.json")
@@ -193,8 +204,20 @@ def heads(repo):
 
 def changes(folder, known):
     """Files to copy and paths to remove when replaying edits to a pinned clone."""
-    before, after = known[1], walk(folder)
-    edited = sorted(rel for rel, row in after.items() if row[0] != "d" and list(row) != list(before.get(rel, ())))
+    source, before, after = Path(known[0]), known[1], walk(folder)
+
+    def changed(rel, row):
+        old = tuple(before.get(rel, ()))
+        if row == old:
+            return False
+        if row[0] == "f" and old == row[:3]:
+            try:
+                return row[3] != ((source / rel).lstat().st_mode & 0o111)
+            except (FileNotFoundError, NotADirectoryError):
+                return False
+        return True
+
+    edited = sorted(rel for rel, row in after.items() if row[0] != "d" and changed(rel, row))
     deleted = sorted(rel for rel, row in before.items() if row[0] != "d" and (rel not in after or after[rel][0] == "d"))
     return edited, deleted
 

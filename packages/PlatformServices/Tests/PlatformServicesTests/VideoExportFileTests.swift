@@ -18,10 +18,10 @@ final class VideoExportFileTests: XCTestCase {
         try? FileManager.default.removeItem(atPath: path)
     }
 
-    private func makeFile(reserved: Int64 = reserved, hasAudio: Bool = false, at path: String? = nil) -> VideoExportFile? {
+    private func makeFile(reserved: Int64 = reserved, hasAudio: Bool = false, allowsHeaderAtEnd: Bool = false, at path: String? = nil) -> VideoExportFile? {
         guard let video = VideoExportTrackFormat.h264(width: 640, height: 360, timescale: 90000, configuration: Self.videoConfiguration) else { return nil }
         let audio = VideoExportTrackFormat.aac(sampleRate: 44100, channels: 2, bitRate: 64000, configuration: Data([0x12, 0x10]))
-        return VideoExportFile(path: path ?? self.path, reservedHeaderSize: reserved, video: video, audio: hasAudio ? audio : nil)
+        return VideoExportFile(path: path ?? self.path, reservedHeaderSize: reserved, video: video, audio: hasAudio ? audio : nil, allowsHeaderAtEnd: allowsHeaderAtEnd)
     }
 
     private func content(_ packet: Packet) -> [UInt8] {
@@ -168,9 +168,8 @@ final class VideoExportFileTests: XCTestCase {
     }
 
     func testAHeaderThatDoesNotFitGoesToTheEndWhenThatIsAllowed() throws {
-        let video = try XCTUnwrap(VideoExportTrackFormat.h264(width: 640, height: 360, timescale: 90000, configuration: Self.videoConfiguration))
         for (reserved, names) in [(65536, ["ftyp", "moov", "free", "free", "mdat"]), (64, ["ftyp", "free", "free", "mdat", "moov"]), (8, ["ftyp", "free", "free", "mdat", "moov"])] {
-            let file = try XCTUnwrap(VideoExportFile(path: path, reservedHeaderSize: Int64(reserved), video: video, audio: nil, allowsHeaderAtEnd: true))
+            let file = try XCTUnwrap(makeFile(reserved: Int64(reserved), allowsHeaderAtEnd: true))
             let packets = reorderedExport.filter { $0.stream == .video }
             for packet in packets { XCTAssertTrue(write(packet, to: file)) }
             XCTAssertTrue(file.finish())
@@ -206,8 +205,7 @@ final class VideoExportFileTests: XCTestCase {
     }
 
     func testSoundWithoutItsTrackFails() throws {
-        let silent = try XCTUnwrap(makeFile())
-        XCTAssertFalse(write((.audio, 0, 0, 1024, true, 10), to: silent))
+        XCTAssertFalse(write((.audio, 0, 0, 1024, true, 10), to: try XCTUnwrap(makeFile())))
     }
 
     func testEmptyTracksAreLeftOut() throws {
@@ -216,18 +214,15 @@ final class VideoExportFileTests: XCTestCase {
     }
 
     func testFormatsOutsideTheContainerAreRefused() {
-        func video(_ width: Int, _ height: Int, _ timescale: Int, _ configuration: Data) -> Bool {
+        func video(_ width: Int, _ height: Int, _ timescale: Int, _ configuration: Data = Self.videoConfiguration) -> Bool {
             VideoExportTrackFormat.h264(width: width, height: height, timescale: timescale, configuration: configuration) != nil
         }
-        XCTAssertTrue(video(65535, 1, 90000, Self.videoConfiguration))
-        XCTAssertFalse(video(65536, 1, 90000, Self.videoConfiguration))
-        XCTAssertFalse(video(640, 0, 90000, Self.videoConfiguration))
-        XCTAssertFalse(video(640, 360, 0, Self.videoConfiguration))
-        XCTAssertFalse(video(640, 360, 90000, Data([0, 0, 0, 1, 0x67])))
-        XCTAssertFalse(video(640, 360, 90000, Data()))
-        XCTAssertNil(VideoExportTrackFormat.aac(sampleRate: 0, channels: 2, bitRate: 64000, configuration: Data([0x12, 0x10])))
-        XCTAssertNil(VideoExportTrackFormat.aac(sampleRate: 44100, channels: 3, bitRate: 64000, configuration: Data([0x12, 0x10])))
-        XCTAssertNil(VideoExportTrackFormat.aac(sampleRate: 44100, channels: 2, bitRate: 64000, configuration: Data()))
+        XCTAssertTrue(video(65535, 1, 90000))
+        for (width, height, timescale) in [(65536, 1, 90000), (640, 0, 90000), (640, 360, 0)] { XCTAssertFalse(video(width, height, timescale)) }
+        for configuration in [Data([0, 0, 0, 1, 0x67]), Data()] { XCTAssertFalse(video(640, 360, 90000, configuration)) }
+        for (rate, channels, configuration) in [(0, 2, Data([0x12, 0x10])), (44100, 3, Data([0x12, 0x10])), (44100, 2, Data())] {
+            XCTAssertNil(VideoExportTrackFormat.aac(sampleRate: rate, channels: channels, bitRate: 64000, configuration: configuration))
+        }
     }
 
     func testReportedBytesAreWrittenAndNeverChange() throws {
@@ -278,6 +273,17 @@ final class VideoExportFileTests: XCTestCase {
     }
     #endif
 
+    #if os(Linux)
+    func testOutputDescriptorSetsCloseOnExec() throws {
+        try withExtendedLifetime(try XCTUnwrap(makeFile())) {
+            let open = try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").compactMap(Int32.init)
+                .filter { (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\($0)")) == path }
+            XCTAssertEqual(open.count, 1)
+            XCTAssertNotEqual(fcntl(try XCTUnwrap(open.first), F_GETFD) & FD_CLOEXEC, 0)
+        }
+    }
+    #endif
+
     func testTheLargestPacketsGetTheirOwnChunks() throws {
         var track = VideoExportTrack(format: try XCTUnwrap(.h264(width: 1, height: 1, timescale: 90000, configuration: Self.videoConfiguration)))
         for index in 0 ..< 3 {
@@ -305,7 +311,6 @@ final class VideoExportFileTests: XCTestCase {
 
 struct Boxes {
     private static let containers: Set<String> = ["trak", "mdia", "minf", "stbl", "edts"]
-
     let bytes: [UInt8]
     private(set) var entries: [(name: String, range: Range<Int>)] = []
 
@@ -327,20 +332,15 @@ struct Boxes {
     }
 
     var names: [String] { entries.map(\.name) }
-
     var tracks: [Boxes] {
         guard let movie = range("moov") else { return [] }
         return Boxes(bytes, in: movie).entries.filter { $0.name == "trak" }.map { Boxes(bytes, in: $0.range) }
     }
 
     func number(_ start: Int) -> Int { bytes[start ..< start + 4].reduce(0) { $0 << 8 | Int($1) } }
-
     func range(_ name: String) -> Range<Int>? { entries.first { $0.name == name }?.range }
-
     func size(_ name: String) -> Int { range(name).map { $0.count + 8 } ?? 0 }
-
     func body(_ name: String) -> [UInt8] { range(name).map { Array(bytes[$0]) } ?? [] }
-
     func table(_ name: String, width: Int, headerSize: Int = 8) -> [[Int]] {
         guard let range = range(name) else { return [] }
         return stride(from: range.lowerBound + headerSize, to: range.upperBound, by: width * 4).map { row in (0 ..< width).map { number(row + $0 * 4) } }

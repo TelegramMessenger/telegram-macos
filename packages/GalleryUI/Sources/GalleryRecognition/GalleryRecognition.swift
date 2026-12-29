@@ -36,7 +36,7 @@ public final class GalleryRecognition {
 
     public var view: LoomView { screen.view }
 
-    public init?(environment: LoomUIEnvironment, postbox: Postbox?, photo: Signal<Photo, NoError>, magnify: Signal<CGFloat, NoError>, isVisible: Signal<Bool, NoError>, loaded: Signal<Void, NoError>,
+    public init?(environment: LoomUIEnvironment, engine: TelegramEngine?, photo: Signal<Photo, NoError>, magnify: Signal<CGFloat, NoError>, isVisible: Signal<Bool, NoError>, loaded: Signal<Void, NoError>,
                  allowsTranslation: @escaping (String) -> Bool, translate: @escaping (String, String, [MessageTextEntity]) -> Signal<Translation?, TranslationError>) {
         guard #available(macOS 10.15, *),
               let screen = LoomEmbeddedScreen(.bundled(id: "gallery.recognition", bundle: .module), environment: environment, account: nil,
@@ -53,7 +53,7 @@ public final class GalleryRecognition {
         let fullImageLoaded = loaded |> take(1)
         let image: Signal<TextRecognizing.Result?, TextRecognizing.Error> = combineLatest(photo, magnify, isVisible, fullImageLoaded) |> castError(TextRecognizing.Error.self) |> mapToSignal { photo, magnify, visible, _ in
             guard magnify == 1, visible, let image = photo.image?.cgImage else { return .single(nil) }
-            return TextRecognizing.recognize(image, postbox: postbox, stableId: photo.cacheId) |> map(Optional.init)
+            return TextRecognizing.recognize(image, engine: engine, stableId: photo.cacheId) |> map(Optional.init)
         } |> deliverOnMainQueue
         
         disposable.set(image.start(next: { [weak self] result in

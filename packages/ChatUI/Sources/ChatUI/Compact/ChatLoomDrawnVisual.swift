@@ -392,12 +392,12 @@ struct ChatLoomVisualBubble {
     private static func preload(_ file: TelegramMediaFile, parent: Message, context: any AccountContextProtocol) -> Disposable {
         let postbox = context.account.postbox
         if isHLSVideo(file: file) {
-            let signal = HLSVideoContent.minimizedHLSQualityPreloadData(postbox: postbox, file: .message(message: MessageReference(parent), media: file),
+            let signal = HLSVideoContent.minimizedHLSQualityPreloadData(engine: context.engine, file: .message(message: MessageReference(parent), media: file),
                                                                         userLocation: .peer(parent.id.peerId), prefixSeconds: 10, autofetchPlaylist: true,
                                                                         initialQuality: FastSettings.videoQuality)
                 |> mapToSignal { fileAndRange -> Signal<Never, NoError> in
                     guard let fileAndRange else { return .complete() }
-                    return fetchedResourceRangeUntilOnDisk(mediaBox: postbox.mediaBox, resource: fileAndRange.0.media.resource, range: fileAndRange.1,
+                    return fetchedResourceRangeUntilOnDisk(engine: context.engine, resource: EngineMediaResource(fileAndRange.0.media.resource), range: fileAndRange.1,
                                                            fetch: freeMediaFileResourceInteractiveFetched(postbox: postbox, userLocation: .peer(parent.id.peerId),
                                                                                                           fileReference: fileAndRange.0, resource: fileAndRange.0.media.resource,
                                                                                                           range: (fileAndRange.1, .default)))
@@ -405,7 +405,7 @@ struct ChatLoomVisualBubble {
             return signal.start()
         }
         let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
-        return preloadVideoPrefix(postbox: postbox, userLocation: .peer(parent.id.peerId), userContentType: .init(file: file),
+        return preloadVideoPrefix(engine: context.engine, userLocation: .peer(parent.id.peerId), userContentType: .init(file: file),
                                   resourceReference: reference.resourceReference(file.resource), duration: 3.0).start()
     }
 
@@ -554,7 +554,7 @@ struct ChatLoomVisualBubble {
 
         if let file, autoplay, !isSpoiler {
             let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
-            store.registerPlayer(ChatLoomVisualPlayerConfig(source: playerSource, file: file, reference: reference, postbox: account.postbox, corners: corners,
+            store.registerPlayer(ChatLoomVisualPlayerConfig(source: playerSource, file: file, reference: reference, account: account, corners: corners,
                                                             fill: !blur, protected: parameters.isProtected, lite: lite), key: key)
             cell.player = Player(source: playerSource, frame: playerFrame(dimensions, size: size, blur: blur))
         }
@@ -568,7 +568,7 @@ struct ChatLoomVisualBubble {
             if case .Local? = liveStatus?.authentic {
                 let source = livePrefix + [store.scope, identity(parent.id), "\(video.fileId.namespace)_\(video.fileId.id)"].joined(separator: "/")
                 let reference = FileMediaReference.message(message: MessageReference(parent), media: video)
-                store.registerPlayer(ChatLoomVisualPlayerConfig(source: source, file: video, reference: reference, postbox: account.postbox, corners: corners,
+                store.registerPlayer(ChatLoomVisualPlayerConfig(source: source, file: video, reference: reference, account: account, corners: corners,
                                                                 fill: true, protected: parameters.isProtected, mode: .live), key: key)
                 cell.live = Player(source: source, frame: playerFrame(dimensions, size: size, blur: blur))
             }
@@ -795,10 +795,7 @@ struct ChatLoomVisualBubble {
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
             var pictures: [LoomPixelImage] = []
-            if let backdrop {
-                guard let pair = backdrop.images else { return .unsupported }
-                pictures += [pair.fill, pair.mask]
-            }
+            guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
             let markStart = pictures.count
             pictures += extras.marks.map(\.image)
             let pinIndices = cells.map { cell in cell.pin.map { pictures.place($0.image) } }
@@ -1005,7 +1002,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
     private let layers = NSHashTable<ChatLoomVisualPlayerLayer>.weakObjects()
     private var ticking: Set<Int> = []
     private var ticker: Foundation.Timer?
-    private var timerOrigins: [Int: (item: ObjectIdentifier, time: Double, start: Double)] = [:]
     private(set) var regions: [Int: [ChatLoomVisualBubble.Region]] = [:]
 
     init(owner: ChatLoomDrawnRows?) {
@@ -1126,15 +1122,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
         playing.contains(source)
     }
 
-    func timerOrigin(_ key: Int, item: ObjectIdentifier, start: Double) -> (time: Double, start: Double) {
-        if let current = timerOrigins[key], current.item == item {
-            return (current.time, current.start)
-        }
-        let origin = (item: item, time: CFAbsoluteTimeGetCurrent(), start: start)
-        timerOrigins[key] = origin
-        return (origin.time, origin.start)
-    }
-
     func tick(_ key: Int) {
         ticking.insert(key)
         startTicker()
@@ -1190,7 +1177,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
             playerBadges[source] = nil
             playing.remove(source)
         }
-        timerOrigins = timerOrigins.filter { live.contains($0.key) }
         for (stale, names) in namesByKey where !live.contains(stale) {
             for name in names { specs[name] = nil }
             namesByKey[stale] = nil

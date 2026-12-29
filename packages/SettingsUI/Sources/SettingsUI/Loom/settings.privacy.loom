@@ -1,10 +1,12 @@
 title "Telegram.PrivacyAndSecurityViewController"
 meta analytics = "settings.privacy"
+meta ready = "ready"
 meta commandBackKeyPassThrough = true
 meta host = "SettingsUI.AccountPrivacySession"
 requires account
 
 import amounts from "telegram:amounts"
+import casing from "telegram:casing"
 import globalAutoremove
 import account
 import app
@@ -14,23 +16,41 @@ import ui
 import dates from "telegram:dates"
 import timer from "telegram:timer"
 
+let privacyLoadDeadline = 20
 state data = nil from account.privacyState()
+state privacyWaitExpired = false from ui.after(privacyLoadDeadline)
 state defaultTimer = nil from globalAutoremove.current()
 state archiveState = nil from archive.settings()
-state archiveAvailable = false from account.config("autoarchive_setting_available")
-state premium = false from account.isPremium()
+state archiveAvailable = nil from account.config("autoarchive_setting_available")
+state premium = nil from account.isPremium()
 state sending = [] from account.privacySending()
 state archiveTouched = false
 state locale = nil from app.locale()
 state theme = nil from app.theme()
 state focus = ""
+state ready = nil
 state busy = ""
 state secretChoice = nil
 state sensitiveChoice = nil
 
+func loaded() = data.loaded == true && defaultTimer != nil && archiveState != nil && premium != nil && locale != nil && theme != nil
+func privacyUnavailable() = privacyWaitExpired && data.privacy == nil
+func privacyLoading() = !privacyUnavailable() && (!data.loaded || data.privacy == nil)
+
+func revealFocus() {
+    if ready == true && focus != "" {
+        ui.reveal(focus)
+        focus = ""
+    }
+}
+
 on appear() {
     account.refreshTwoStep()
-    if focus != "" { ui.reveal(focus) }
+    revealFocus()
+}
+on change(name) {
+    if ready == nil && loaded() { ready = true }
+    revealFocus()
 }
 on reappear() { account.refreshTwoStep() }
 on loginEmailSet(done) { account.refreshTwoStep() }
@@ -75,9 +95,9 @@ func hasEmail() = data.emailPattern != nil && !contains(data.emailPattern, " ")
 func sensitiveOn() = sensitiveChoice ?? data.sensitiveOverride ?? data.sensitiveContentEnabled ?? false
 func secretPreview() = secretChoice ?? data.secretPreview
 func duration(seconds, monthsOnly) = monthsOnly && seconds >= 30 * 86400 ? l10nPlural("Timer.Months", floor(seconds / (30 * 86400))) : timer.timerPeriod(seconds)
-func monthText(n) = groupedSecurity && n == 1 ? lower(l10n("AutoremoveMessages.Month1")) : l10n("Timer.Months_other", n)
-func weekText(n) = n == 1 ? lower(l10n("AutoremoveMessages.Week1")) : l10n("Timer.Weeks_other", n)
-func dayText(n) = n == 1 ? lower(l10n("AutoremoveMessages.Day1")) : l10n("Timer.Days_other", n)
+func monthText(n) = groupedSecurity && n == 1 ? casing.small(l10n("AutoremoveMessages.Month1"), locale.language) : l10n("Timer.Months_other", n)
+func weekText(n) = n == 1 ? casing.small(l10n("AutoremoveMessages.Week1"), locale.language) : l10n("Timer.Weeks_other", n)
+func dayText(n) = n == 1 ? casing.small(l10n("AutoremoveMessages.Day1"), locale.language) : l10n("Timer.Days_other", n)
 func accountDuration(seconds) {
     let days = floor(seconds / 86400)
     if !groupedSecurity { return duration(seconds, true) }
@@ -93,8 +113,9 @@ func globalTimer() {
     if days < 7 { return dayText(days) }
     if days < 30 { return weekText(floor(days / 7)) + (days % 7 == 0 ? "" : " " + dayText(days % 7)) }
     if days <= 341 { return monthText(floor(days / 30)) }
-    return years == 1 ? lower(l10n("Giveaway.PaymentOptions.Year")) : l10n("Timer.Years_other", years)
+    return years == 1 ? casing.small(l10n("Giveaway.PaymentOptions.Year"), locale.language) : l10n("Timer.Years_other", years)
 }
+func globalTimerValue() = privacyUnavailable() ? "" : globalTimer()
 func extraSuffix(rule) = (rule.premium ? ", " + l10n("PrivacySettings.PremiumUsers") : "") + (rule.bots ? ", " + l10n("PrivacySettings.Gifts.EnableForBots") : "")
 func nobodyText(rule) = rule.allowed == nil
     ? (rule.premium && rule.bots ? l10n("PrivacySettings.PremiumUsers") + ", " + l10n("PrivacySettings.Gifts.EnableForBots")
@@ -132,7 +153,7 @@ func months(n, seconds) = ["title": monthText(n), "id": seconds]
 func shimmerWidth(id) = ["phoneNumber": 74, "presence": 68, "groupInvitations": 64, "voiceCalls": 70, "profilePhoto": 62, "bio": 56, "gifts": 66, "birthday": 72, "savedMusic": 60, "forwards": 68, "voiceMessages": 64][id] ?? 72
 
 func archiveOn() = archiveState.automaticallyArchiveAndMuteNonContacts ?? false
-func showArchive() = archiveAvailable == true || premium || archiveOn() || archiveTouched
+func showArchive() = archiveAvailable == true || premium == true || archiveOn() || archiveTouched
 
 func setSensitive(on) {
     let outcome = await dataStorage.setSensitive(on, false)
@@ -287,7 +308,7 @@ component PrivacyPage(sections) {
 }
 
 func contactsSection(hidden) = ["hidden": hidden, "header": groupedSecurity ? l10n("FrequentContacts.Actions.FrequentContacts") : nil, "tight": true, "footer": l10n("Suggest.Frequent.Contacts.Desc"), "rows": [
-        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions, "enabled": data.loaded == true, "controlled": true]]]
+        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions == true, "enabled": data.loaded == true, "controlled": true]]]
 
 PrivacyPage(sections: [
     ["hidden": !groupedSecurity, "inset": 34, "tight": true, "header": l10n("PrivacySettings.SecurityHeader"), "footer": l10n("PrivacySettings.Desktop.SessionsAbout"), "rows": [
@@ -345,18 +366,18 @@ PrivacyPage(sections: [
             } else if r.id == "webSessions" {
                 IconRow(id: "webSessions", icon: "icon.privacy.webSessions", title: l10n("PrivacySettings.Desktop.Websites"), value: data.webSessionCount > 0 ? str(data.webSessionCount) : "")
             } else if r.id == "globalTimer" {
-                IconRow(id: "globalTimer", icon: "icon.privacy.autoDelete", title: l10n("PrivacySettings.GlobalTimer"), value: globalTimer(), loading: !data.loaded || data.privacy == nil, shimmerWidth: 56)
+                IconRow(id: "globalTimer", icon: "icon.privacy.autoDelete", title: l10n("PrivacySettings.GlobalTimer"), value: globalTimerValue(), loading: privacyLoading(), shimmerWidth: 56)
             } else {
                 IconRow(id: "loginEmail", icon: "icon.privacy.loginEmail", title: l10n("PrivacySettings.LoginEmail"), value: groupedSecurity ? (hasEmail() ? (contains(data.emailPattern, "*") ? data.emailPattern : onOff(true)) : onOff(false)) : "")
             }
         } else if groupedSecurity {
             let ready = data.loaded && data.privacy != nil
-            ValueRow(id: "accountTimeout", title: l10n("PrivacySettings.Desktop.Timeout"), value: ready ? accountDuration(data.accountTimeout ?? data.privacy.accountRemovalTimeout) : "", loading: !ready)
+            ValueRow(id: "accountTimeout", title: l10n("PrivacySettings.Desktop.Timeout"), value: ready ? accountDuration(data.accountTimeout ?? data.privacy.accountRemovalTimeout) : "", loading: privacyLoading())
         } else if !data.loaded || data.privacy == nil {
             Row(id: "accountTimeout", enabled: false) {
                 RowTitle(text: l10n("PrivacySettings.DeleteAccount"))
                 Spacer()
-                ShimmerBlock(radius: 6).frame(width: 64, height: 13)
+                if !privacyUnavailable() { ShimmerBlock(radius: 6).frame(width: 64, height: 13) }
             }
         } else {
             SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: accountDuration(data.accountTimeout ?? data.privacy.accountRemovalTimeout), id: "accountTimeout", arrow: false, pending: contains(sending, "accountTimeout")).onTap {
@@ -366,6 +387,7 @@ PrivacyPage(sections: [
     }
     slot section(sec) {
         if sec.id == "rules" {
+            if privacyUnavailable() { Footer(text: l10n("Login.ConnectionError.Header"), tight: true).id("privacy-rules-error") }
             let rules = orderedRules([
                 ["kind": "rule", "id": "phoneNumber", "title": groupedSecurity ? l10n("VoiceOver.Login.PhoneNumber") : l10n("PrivacySettings.PhoneNumber")],
                 ["kind": "rule", "id": "presence", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.LastSeen") : l10n("PrivacySettings.LastSeen")],
@@ -383,9 +405,9 @@ PrivacyPage(sections: [
                 for r, i in rules key r.id {
                     if !groupedSecurity && i > 0 { RowSeparator() }
                     if r.kind == "messages" {
-                        ValueRow(id: "messages", title: r.title, value: data.privacy == nil ? "" : messagesText(data.privacy.messages), loading: data.privacy == nil || (groupedSecurity && !data.loaded))
+                        ValueRow(id: "messages", title: r.title, value: data.privacy == nil ? "" : messagesText(data.privacy.messages), loading: !privacyUnavailable() && (data.privacy == nil || (groupedSecurity && !data.loaded)))
                     } else {
-                        ValueRow(id: r.id, title: r.title, value: privacyText(data.privacy[r.id]), loading: !data.loaded || data.privacy == nil, shimmerWidth: shimmerWidth(r.id))
+                        ValueRow(id: r.id, title: r.title, value: privacyText(data.privacy[r.id]), loading: privacyLoading(), shimmerWidth: shimmerWidth(r.id))
                     }
                 }
             }

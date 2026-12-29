@@ -41,7 +41,7 @@ final class InstantPageFormattingTests: XCTestCase {
                                      mimeType: "image/png", size: 25, attributes: [], alternativeRepresentations: [])
         let webpage = TelegramMediaWebpage(webpageId: id, content: .Pending(0, nil))
         let text = instantPageText(.image(id: id, dimensions: PixelDimensions(width: 40, height: 90)), styleStack: InstantPageTextStyleStack())
-        let (_, imageHeights, _) = layoutTextItemWithString(text, boundingWidth: 200, offset: .zero, media: [id: file], webpage: webpage)
+        let (_, imageHeights, _) = layoutTextItemWithString(text, boundingWidth: 200, offset: .zero, media: [id: .file(file)], webpage: webpage)
         XCTAssertEqual(imageHeights, [90])
     }
 }

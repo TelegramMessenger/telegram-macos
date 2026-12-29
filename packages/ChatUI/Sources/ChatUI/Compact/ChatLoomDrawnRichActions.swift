@@ -115,7 +115,7 @@ enum ChatLoomDrawnRichActions {
     }
 
     static func key(_ media: Media, parent: Message) -> String {
-        "\(ChatLoomDrawnWebpage.messageToken(parent))/\(ChatLoomDrawnWebpage.mediaToken(media.id) ?? "m")"
+        "\(ChatLoomDrawnWebpage.messageToken(parent.id))/\(ChatLoomDrawnWebpage.mediaToken(media.id) ?? "m")"
     }
 
     static func store(_ id: String, _ disposable: Disposable) {

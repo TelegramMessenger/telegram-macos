@@ -176,7 +176,7 @@ extension ChatController {
         let context = self.context, state = chatInteraction.presentation
         guard let kind = chatSidebarKind(state), let channel = peerViewMainPeer(peerView) as? TelegramChannel else { return }
         let peerId = channel.id, isForum = kind == .forum
-        let isMuted = PeerMuteRules.isMuted(peerView.notificationSettings, byDefault: state.mutedByDefault, serverNow: context.timestamp)
+        let isMuted = PeerMuteRules.isMuted(peerView.notificationSettings as? TelegramPeerNotificationSettings, byDefault: state.mutedByDefault, serverNow: context.timestamp)
         facts["sidebar"] = .record(["messages": .bool(!isForum), "muted": .bool(isMuted), "createTopics": .bool(isForum && channel.hasPermission(.createTopics)),
                                     "inviteMembers": .bool(isForum && channel.hasPermission(.inviteMembers))])
         actions["muteAll"] = { _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: PeerMuteRules.Change.toggle(isMuted: isMuted).muteInterval).start() }
@@ -292,7 +292,7 @@ extension ChatController {
         }
         let origin = chatInteraction.captureAnalyticsContext()
         if chatInteraction.mode == .history {
-            guard chatInteraction.presentation.reportMode == nil, chatInteraction.peerId != repliesPeerId else { return }
+            guard chatInteraction.peerId != repliesPeerId else { return }
             if chatInteraction.peerId == chatInteraction.interactionContext.peerId {
                 if openSavedDirectory() { return }
                 let context = chatInteraction.interactionContext

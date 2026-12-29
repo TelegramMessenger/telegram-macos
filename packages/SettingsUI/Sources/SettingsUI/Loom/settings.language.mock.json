@@ -6,6 +6,6 @@
     "translateChats": true, "premium": true, "ignoredCodes": [], "rightToLeftLanguage": false, "rightToLeftInterface": true,
     "translationLanguages": [{"language": "English", "codes": ["en"], "localizationKey": "English"}, {"language": "German", "codes": ["de"], "localizationKey": "German"}]
   }},
-  "libraries": {"language.apply": {"value": null}},
+  "libraries": {"language.apply": {"value": null}, "app.localizedOrder": {"value": [1, 0]}},
   "scenarios": {"narrow": {"width": 320}, "wide": {"width": 900}}
 }

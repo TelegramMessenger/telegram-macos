@@ -402,7 +402,7 @@ func projectPeerInfo(_ view: PeerView) -> Value {
             if case let .known(linkedId) = cached.linkedDiscussionPeerId, let linkedId { linkedDiscussionPeerId = project(linkedId) }
         }
     }
-    let isMuted = PeerMuteRules.isMuted(view.notificationSettings, byDefault: false, serverNow: PeerMuteRules.serverNow())
+    let isMuted = PeerMuteRules.isMuted(view.notificationSettings as? TelegramPeerNotificationSettings, byDefault: false, serverNow: PeerMuteRules.serverNow())
     let presence = view.peerPresences[view.peerId].map(projectRawPresence) ?? .null, storyStats = view.storyStats.map(projectStoryStats) ?? .null
     return [ "peer": peerValue, "bio": bio.map(project) ?? .null, "memberCount": memberCount.map(Value.int) ?? .null,
         "adminCount": adminCount.map(Value.int) ?? .null, "isVerified": .bool(isVerified), "isPremium": .bool(isPremium),

@@ -68,7 +68,11 @@ int loom_developer_socket_open(const char *path, bool listening) {
 #ifdef __APPLE__
     address.sun_len = (uint8_t)address_length;
 #endif
+#ifdef SOCK_CLOEXEC
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+#endif
     if (fd < 0) return -1;
     if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
         int saved = errno;
@@ -120,7 +124,18 @@ bool loom_developer_socket_same_user(int descriptor) {
 }
 
 int loom_developer_socket_accept(int descriptor) {
-    return accept(descriptor, NULL, NULL);
+#ifdef __linux__
+    return accept4(descriptor, NULL, NULL, SOCK_CLOEXEC);
+#else
+    int fd = accept(descriptor, NULL, NULL);
+    if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
+    return fd;
+#endif
 }
 
 void loom_developer_socket_shutdown(int descriptor) {

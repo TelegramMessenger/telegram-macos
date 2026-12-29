@@ -1,5 +1,6 @@
 import Foundation
 import LottieFrameStorage
+import TelegramRust
 import ColorPalette
 import Strings
 import ImageDecodeXPC
@@ -163,21 +164,12 @@ private func filterFrameIfNeeded(_ image: LoomPixelImage) -> LoomPixelImage {
 }
 
 func mirrorFrameRows(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
-    guard width > 1, frameLayoutFits(pixels.count, width: width, height: height, bytesPerRow: bytesPerRow) else {
-        return
-    }
-    for row in 0 ..< height {
-        var left = row * bytesPerRow
-        var right = left + (width - 1) * 4
-        while left < right {
-            pixels.swapAt(left, right)
-            pixels.swapAt(left + 1, right + 1)
-            pixels.swapAt(left + 2, right + 2)
-            pixels.swapAt(left + 3, right + 3)
-            left += 4
-            right -= 4
-        }
-    }
+    guard width > 1, frameLayoutFits(pixels.count, width: width, height: height, bytesPerRow: bytesPerRow),
+          let stride = UInt32(exactly: bytesPerRow), var result = LottieFrameBufferPool.shared.take(pixels.count) else { return }
+    let length = height * bytesPerRow, layout = UInt64(stride) << 32 | UInt64(width)
+    guard telegram_pixel_mirror(layout, pixels, length, &result, length) == TELEGRAM_RUST_DONE else { return }
+    if length < pixels.count { result.replaceSubrange(length..., with: pixels[length...]) }
+    pixels = result
 }
 
 func makeDirectFrameImage(source: [UInt8], width: Int, height: Int, bytesPerRow: Int) -> LoomPixelImage? {

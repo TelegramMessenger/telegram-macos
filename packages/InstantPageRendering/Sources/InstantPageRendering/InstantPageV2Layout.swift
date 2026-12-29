@@ -1,6 +1,5 @@
 import LoomCore; import Foundation
 import TelegramCore
-import Postbox
 import LoomUI; import PlatformServices; import FoundationUtils
 import Colors
 import TelegramRust
@@ -311,7 +310,7 @@ public struct InstantPageV2ButtonRowItem {
 
 public extension TelegramMediaWebpage {
     convenience init(page: InstantPage, image: TelegramMediaImage? = nil) {
-        self.init(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(
+        self.init(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(
             url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
             author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: image, file: nil, story: nil, attributes: [], instantPage: page)))
     }
@@ -328,7 +327,7 @@ public func layoutInstantPageV2(
     computeRevealCharacterRects: Bool = false,
     codeSyntaxThemeKeys: [String: PlatformColor] = [:],
     codeTextColor: PlatformColor? = nil,
-    collageMosaic: (([Media], CGFloat) -> [CGRect])? = nil,
+    collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])? = nil,
     mediaBleed: CGFloat = 0,
     unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)? = nil,
     buttonsEnabled: Bool = true,
@@ -339,12 +338,12 @@ public func layoutInstantPageV2(
         return InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: [])
     }
 
-    var media = instantPage.media.mapValues { $0._asMedia() }
+    var media = instantPage.media
     if let image = loadedContent.image, let id = image.id {
-        media[id] = image
+        media[id] = .image(image)
     }
     if let file = loadedContent.file, let id = file.id {
-        media[id] = file
+        media[id] = .file(file)
     }
 
     var context = LayoutContextV2(
@@ -388,7 +387,7 @@ public func lastTextLineFrameV2IfLastItemIsText(in layout: InstantPageV2Layout) 
 private struct LayoutContextV2 {
     let theme: InstantPageTheme
     let webpage: TelegramMediaWebpage
-    let media: [MediaId: Media]
+    let media: [EngineMedia.Id: EngineMedia]
     var rtl: Bool
     let fitToWidth: Bool
 
@@ -400,15 +399,15 @@ private struct LayoutContextV2 {
 
     let codeSyntaxThemeKeys: [String: PlatformColor]
     let codeTextColor: PlatformColor?
-    let collageMosaic: (([Media], CGFloat) -> [CGRect])?
+    let collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])?
     var mediaBleed: CGFloat
     let unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)?
     var buttonsEnabled: Bool
 
-    mutating func appendMedia(_ value: Media, caption: InstantPageCaption, url: InstantPageUrlItem? = nil) -> InstantPageMedia {
+    mutating func appendMedia(_ value: EngineMedia, caption: InstantPageCaption, url: InstantPageUrlItem? = nil) -> InstantPageMedia {
         let index = mediaIndexCounter
         mediaIndexCounter += 1
-        return InstantPageMedia(index: index, media: value, webpage: webpage, url: url, caption: caption.text, credit: caption.credit)
+        return InstantPageMedia(index: index, media: value._asMedia(), webpage: webpage, url: url, caption: caption.text, credit: caption.credit)
     }
 
     func layoutText(
@@ -506,7 +505,7 @@ private func layoutBlockSequenceV2(
             context: &context
         )
         var effectiveBlock = effectiveBlockV2(block, items: localItems)
-        if case let .image(id, _, _, _, _) = effectiveBlock, context.media[id] is InstantPageStoredFormula {
+        if case let .image(id, _, _, _, _) = effectiveBlock, case let .custom(custom)? = context.media[id], custom is InstantPageStoredFormula {
             effectiveBlock = .formula(latex: "")
         }
         let blockSpacing = instantPageV2Spacing(upper: previousBlock, lower: effectiveBlock)
@@ -706,7 +705,7 @@ private func layoutBlockV2(
                                  horizontalInset: horizontalInset, context: &context)
 
     case let .image(id, _, _, _, _):
-        if let formula = context.media[id] as? InstantPageStoredFormula {
+        if case let .custom(custom)? = context.media[id], let formula = custom as? InstantPageStoredFormula {
             return layoutFormulaV2(latex: formula.latex, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
                                    context: context, raster: formula)
         }
@@ -730,17 +729,17 @@ private func layoutBlockV2(
             accuracyRadius: nil, venue: nil,
             liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil
         )
-        let media = context.appendMedia(map, caption: caption)
+        let media = context.appendMedia(.geo(map), caption: caption)
         return layoutTypedMediaWithCaptionV2(
             produceItem: { .mediaMap(InstantPageV2MediaMapItem(frame: $0, cornerRadius: $1, media: media)) },
             naturalSize: naturalSize, caption: caption, isCover: false, cornerRadius: 8.0,
             boundingWidth: boundingWidth, horizontalInset: horizontalInset, bleed: true, context: &context)
 
     case let .audio(id, caption), let .document(id, caption):
-        if let file = context.media[id] as? TelegramMediaFile {
+        if case let .file(file)? = context.media[id] {
             let isFile: Bool
             if case .document = block { isFile = true } else { isFile = false }
-            let media = context.appendMedia(file, caption: caption)
+            let media = context.appendMedia(.file(file), caption: caption)
             return layoutTypedMediaWithCaptionV2(
                 produceItem: { .mediaVideo(InstantPageV2MediaVideoItem(frame: $0, cornerRadius: $1, media: media, isFile: isFile)) },
                 naturalSize: CGSize(width: boundingWidth - horizontalInset * 2.0, height: isFile ? 48.0 : 40.0),
@@ -2201,24 +2200,24 @@ private func layoutMediaPlaceholderV2(
 }
 
 private struct VisualMediaBlock {
-    let value: Media
+    let value: EngineMedia
     let caption: InstantPageCaption
     let url: InstantPageUrlItem?
     let spoiler: Bool
     let isVideo: Bool
 
-    init?(_ block: InstantPageBlock, media: [MediaId: Media]) {
+    init?(_ block: InstantPageBlock, media: [EngineMedia.Id: EngineMedia]) {
         switch block {
         case let .image(id, caption, url, webpageId, spoiler):
-            guard let image = media[id] as? TelegramMediaImage else { return nil }
-            value = image
+            guard case let .image(image)? = media[id] else { return nil }
+            value = .image(image)
             self.caption = caption
             self.url = url.map { InstantPageUrlItem(url: $0, webpageId: webpageId) }
             self.spoiler = spoiler
             isVideo = false
         case let .video(id, caption, _, _, spoiler):
-            guard let file = media[id] as? TelegramMediaFile else { return nil }
-            value = file
+            guard case let .file(file)? = media[id] else { return nil }
+            value = .file(file)
             self.caption = caption
             url = nil
             self.spoiler = spoiler
@@ -2236,10 +2235,11 @@ private struct VisualMediaBlock {
     }
 
     var dimensions: CGSize? {
-        if let image = value as? TelegramMediaImage {
+        if case let .image(image) = value {
             return largestImageRepresentation(image.representations)?.dimensions.size
         }
-        return (value as? TelegramMediaFile)?.dimensions?.size
+        guard case let .file(file) = value else { return nil }
+        return file.dimensions?.size
     }
 
     func item(frame: CGRect, cornerRadius: CGFloat, media: InstantPageMedia) -> InstantPageV2LaidOutItem {

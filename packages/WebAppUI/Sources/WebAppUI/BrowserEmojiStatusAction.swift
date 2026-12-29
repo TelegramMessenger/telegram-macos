@@ -95,7 +95,7 @@ final class BrowserEmojiStatusAction {
 
         private func updateSettings() {
             startStep(.settings, signal: {
-                updateSomeSettingsInteractively(postbox: self.context.account.postbox) { current in
+                updateSomeSettingsInteractively(engine: self.context.engine) { current in
                     var current = current
                     current.focusIntentStatusFallback = nil
                     current.focusIntentStatusEnabled = false

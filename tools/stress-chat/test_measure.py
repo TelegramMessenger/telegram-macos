@@ -78,6 +78,21 @@ class MeasurementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "window size"):
             measure.compare_phase(old, moved, "rest")
 
+    def test_measurement_rejects_mixed_sampler_sources(self):
+        presentation = self.window_group(step=0.01)
+        headless = self.window_group(step=0.02)
+        for sample in headless["samples"]:
+            sample[8]["headless"] = True
+        self.assertEqual(measure.summarize([presentation])["source"], "presentation sampler")
+        self.assertEqual(measure.summarize([headless])["source"], "headless sampler")
+        for groups in ([headless, presentation], [presentation, headless]):
+            with self.subTest(groups=groups), self.assertRaisesRegex(ValueError, "Sampler source changed"):
+                measure.summarize(groups)
+        mixed = self.window_group()
+        mixed["samples"][1][8]["headless"] = True
+        with self.assertRaisesRegex(ValueError, "Sampler source changed"):
+            measure.summarize([mixed])
+
     def test_resize_during_measurement(self):
         group = self.window_group()
         group["samples"][1][8]["bounds"][4] = 720
@@ -116,6 +131,26 @@ class MeasurementTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "window size"):
                     measure.measure(args)
 
+    def test_compare_needs_an_arrival_on_the_return_to_a_live_edge(self):
+        history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
+        def run(last, p95):
+            phase = dict(p95_ms=p95, window_size=[1440, 900])
+            return dict(rest=phase, up=dict(phase, endpoint_seen=True), down=dict(phase, endpoint_seen=True, max_id=last))
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(measure.launcher, "MAC", True), \
+             patch.object(measure.launcher, "session"), patch.object(measure.time, "sleep"):
+            baseline, output = Path(folder) / "old.json", Path(folder) / "new.json"
+            for rate, old, new, expected in ((10, 301, 300, "incomplete"), (100, 300, 301, "incomplete"),
+                                             (10, 301, 302, "faster"), (0, 300, 300, "faster")):
+                baseline.write_text(json.dumps(dict(history, runs={str(rate): run(old, 20)})))
+                args = SimpleNamespace(**history, app=Path(folder), compare=baseline, output=output, rate=rate)
+                with self.subTest(rate=rate, old=old, new=new), patch.object(measure, "run_phase", side_effect=run(new, 10).values()):
+                    measure.measure(args)
+                    result = json.loads(output.read_text())["runs"][str(rate)]
+                    self.assertEqual(result["down"]["comparison"], expected)
+                    self.assertEqual("change" in result["down"], expected == "faster")
+                    self.assertEqual(result["up"]["comparison"], "faster")
+
     def test_stale_and_headless_are_distinct(self):
         samples = [[i / 120, 0, 0, 0, [], [], int(i == 1), 1, {"headless": True, "loom": {"renders": i}, "rows": []}] for i in range(3)]
         numbers = measure.summarize([{"samples": samples}])
@@ -139,6 +174,16 @@ class MeasurementTests(unittest.TestCase):
         result = measure.rust_draws(["9.rows,chromeHover,ix\tscroll\t1.0\t2.0", "1.data,pane\tupdate\t1.0\t5",
                                      "9.rows,chromeHover,ix\tmotion\t1.0\t1.7"])
         self.assertEqual(result, dict(all=3, history=2, history_ms=3.7, reasons={"scroll": 1, "motion": 1}))
+
+    def test_rust_draws_finds_adjacent_history_slots(self):
+        result = measure.rust_draws([
+            "9434.2816.48.15.4.menuMotion,rows,chromeHover,senderLoading,ix,live\tscroll\t1.0\t2.0",
+            "9.menuMotion,focus,ix,live,rows,chromeHover\tscroll\t1.0\t0.5",
+            "9.data,rows,height,scrollY,firstRow,chromeHover\tupdate\t1.0\t5",
+            "9.arrows,chromeHover,ix\tupdate\t1.0\t5",
+            "9.rows,chromeHovered,ix\tupdate\t1.0\t5",
+        ])
+        self.assertEqual(result, dict(all=5, history=2, history_ms=2.5, reasons={"scroll": 2}))
 
     def test_loading_interval(self):
         pending = ValueError("tgdev: not_found: Element history not found.")

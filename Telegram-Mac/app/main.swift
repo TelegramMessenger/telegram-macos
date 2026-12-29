@@ -123,8 +123,6 @@ let hookInstallers: [() -> Void] = [
         WidgetEngineXPC.install()
         HTMLWidgetSnapshot.previewHostFactory = { WidgetEngineXPC.makePreviewHost(html: $0, theme: $1, width: $2, options: $3, renderer: $4) }
     },
-    installChatHistoryUIHooks,
-    installChatInputUIHooks,
     installChatUIHooks,
     installEntertainment,
     {
@@ -146,7 +144,7 @@ setenv("TG_RUST_UI", "1", 0)
 hookInstallers.forEach { $0() }
 #if DEBUG
 LaunchTimeline.mark("main.hooksInstalled")
-GalleryHooks.previewLoomFile = LoomDebugPreview.open
+GalleryHooks.openLoomSource = LoomDebugEditor.open(source:fileName:)
 DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #endif
 

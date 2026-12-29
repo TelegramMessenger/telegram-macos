@@ -220,8 +220,8 @@ SettingsPage(ready: options.ready, sections: [
         if r.kind == "forum" {
             Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
         } else {
-            CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder")) {
-                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(typedName.titleLimit()).id("name").fillWidth().onChange { if creating { name = submitted } else { ui.publish("change_title") } } }
+            CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder"), limit: typedName.titleLimit()) {
+                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).id("name").fillWidth().onChange { if creating { name = submitted } else { ui.publish("change_title") } } }
             }
         }
     }

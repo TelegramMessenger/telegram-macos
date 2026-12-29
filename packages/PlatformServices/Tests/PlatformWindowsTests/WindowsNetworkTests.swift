@@ -24,9 +24,12 @@ final class WindowsNetworkTests: XCTestCase {
     private let source = FakeSource()
     private let queue = DispatchQueue(label: "windows")
     private var paths: [PlatformNetworkPath] = []
+    private var observation: PlatformObservation?
 
-    private func observe() -> PlatformObservation {
-        WindowsNetwork(source: source).observePath(on: queue) { [unowned self] in self.paths.append($0) }
+    private func observe(address: @escaping () -> Data? = { nil }) {
+        observation?.cancel()
+        paths = []
+        observation = WindowsNetwork(source: source, address: address).observePath(on: queue) { [weak self] in self?.paths.append($0) }
     }
 
     private func reported() -> [PlatformNetworkPath] {
@@ -35,25 +38,22 @@ final class WindowsNetworkTests: XCTestCase {
     }
 
     private func path(connectivity: UInt32, cost: UInt32) -> PlatformNetworkPath? {
-        paths = []
         source.state = WindowsNetworkState(connectivity: .init(rawValue: connectivity), cost: .init(rawValue: cost))
-        let observation = observe()
-        defer { observation.cancel() }
+        observe()
         return reported().last
     }
 
     func testOnlyTheLastQueuedNetworkChangeNeedsARead() {
-        let observation = queue.sync {
-            let observation = observe()
+        queue.sync {
+            observe()
             for _ in 0..<32 { source.changed?() }
             source.state = WindowsNetworkState(connectivity: .ipv4Internet, cost: .fixed)
-            return observation
         }
         XCTAssertEqual(reported(), [PlatformNetworkPath(isConnected: true, isMetered: true)])
         XCTAssertEqual(source.reads, 1)
         queue.sync {
             source.changed?()
-            observation.cancel()
+            observation?.cancel()
         }
         XCTAssertEqual(reported().count, 1)
         XCTAssertEqual(source.reads, 1)
@@ -65,8 +65,7 @@ final class WindowsNetworkTests: XCTestCase {
             source.state = WindowsNetworkState(connectivity: .ipv6Internet, cost: [])
             source.changed?()
         }
-        let observation = observe()
-        defer { observation.cancel() }
+        observe()
         queue.sync {}
         XCTAssertEqual(reported(), [PlatformNetworkPath(isConnected: true, isMetered: false)])
         XCTAssertEqual(source.reads, 2)
@@ -92,28 +91,29 @@ final class WindowsNetworkTests: XCTestCase {
 
     func testAnotherAddressIsAnotherNetwork() {
         let cable = Data([10, 0, 0, 2]), radio = Data([192, 168, 1, 7])
-        var address = cable
-        source.state = WindowsNetworkState(connectivity: .ipv4Internet, cost: [])
-        let observation = WindowsNetwork(source: source) { address }.observePath(on: queue) { [unowned self] in self.paths.append($0) }
-        defer { observation.cancel() }
-        for next in [cable, cable, radio] {
-            queue.sync { address = next }
-            source.changed?()
-            _ = reported()
+        for profile in [WindowsNetworkState(connectivity: .ipv4Internet, cost: []), nil] {
+            source.state = profile
+            var address = cable
+            observe { address }
+            for next in [cable, cable, radio] {
+                queue.sync { address = next }
+                source.changed?()
+                _ = reported()
+            }
+            XCTAssertEqual(reported(), [cable, radio].map { PlatformNetworkPath(isConnected: true, isMetered: profile == nil, address: $0) })
         }
-        XCTAssertEqual(reported().map(\.address), [cable, radio])
     }
 
     func testChangesAreReadAgainAndOnlyDifferencesReported() {
         source.state = WindowsNetworkState(connectivity: .ipv4Internet, cost: [])
-        let observation = observe()
+        observe()
         XCTAssertEqual(reported(), [PlatformNetworkPath(isConnected: true, isMetered: false)])
         source.changed?()
         XCTAssertEqual(reported().count, 1)
         source.state = nil
         source.changed?()
         XCTAssertEqual(reported().last, .unknown)
-        observation.cancel()
+        observation?.cancel()
         XCTAssertNil(source.changed)
     }
 }

@@ -19,15 +19,20 @@ state peerId = ""
 state adminId = ""
 state isChannel = false
 state data = ["ready": false] from peers.inviteLinks(peerId, adminId)
+state listTimedOut = false from ui.after(listLoadDelay())
 state urlPrefix = nil from account.config("me_url_prefix")
 state navTitle = ""
 state navStatus = nil
 state width = 600
 state now = 0 from time.now(1000, hasCountdown())
 state busy = ""
+state deleteRequest = nil
 
 func publicURL() = !data.isAdmin && data.username != nil && data.username != "" ? (urlPrefix ?? "https://t.me/") + data.username : nil
 func activeLinks() = data.active == nil ? nil : filter(data.active, link => link != nil && link.url != nil && (data.primary == nil || link.url != data.primary.url))
+func listLoadDelay() = data.active == nil ? 20 : 0
+func linksUnavailable() = listTimedOut && data.active == nil
+func missingPrimaryLink() = data.primary == nil && publicURL() == nil
 func revokedLinks() = sortBy(filter(data.revoked ?? [], link => link != nil && link.url != nil), link => -(link.date ?? 0))
 func linkStart(link) = link.start ?? link.date ?? 0
 func isPaid(link) = link.price != nil
@@ -134,7 +139,7 @@ on linkAction(choice) {
         ui.modal("invite.qr", ["link": url, "isChannel": data.isChannel], "qrClosed")
     } else if action == "edit" && link != nil && !link.revoked && !link.permanent {
         ui.modal("invite.edit", ["peerId": peerId, "invite": link], "saved")
-    } else if action == "delete" && link.revoked && busy == "" {
+    } else if action == "delete" && link.revoked && busy == "" && (await ui.ask(removals.question(nil, l10n("Business.Links.ConfirmRemove"), l10n("Modal.Delete")))).ok {
         busy = url
         try {
             await peers.deleteInviteLink(peerId, url)
@@ -163,8 +168,23 @@ on revoke(url) {
     }
 }
 
+on askDeleteAll() {
+    let urls = map(revokedLinks(), "url")
+    if busy == "" && count(urls) > 0 {
+        deleteRequest = ["peer": peerId, "admin": adminId, "urls": groupBy(urls, url => url)]
+        ui.confirm("deleteAllConfirmed", l10n("ManageLinks.DeleteAll"), l10n("ManageLinks.DeleteAll.Confirm"), l10n("ManageLinks.DeleteAll"), true, l10n("Modal.Cancel"))
+    }
+}
+
 on deleteAllConfirmed() {
-    if count(revokedLinks()) > 0 && busy == "" {
+    let request = deleteRequest
+    deleteRequest = nil
+    let links = revokedLinks()
+    if request != nil && request.peer == peerId && request.admin == adminId && count(links) > 0 && busy == "" {
+        if any(links, link => request.urls[link.url] == nil) {
+            emit("askDeleteAll")
+            return
+        }
         busy = "deleteAll"
         try {
             await peers.deleteRevokedInviteLinks(peerId, adminId)
@@ -198,6 +218,11 @@ component InviteRow(link) {
 
 func hasActive() = activeLinks() != nil && count(activeLinks()) > 0
 
+component InviteListError() {
+    EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info"))
+        .frame(height: 116).id("invite-list-error")
+}
+
 SettingsPage(ready: data.ready, sections: [
     ["id": "primary", "hidden": data.isAdmin && activeLinks() != nil && data.primary == nil, "header": l10n("ManageLinks.InviteLink"),
         "footer": data.isAdmin && adminTitle() != nil ? l10n("ManageLinks.Admin.Permanent.Desc", adminTitle(), invite.peerTitle(data.peer)) : nil],
@@ -209,23 +234,29 @@ SettingsPage(ready: data.ready, sections: [
 ]) {
     slot section(s) {
         if s.id == "primary" {
-            let pub = publicURL()
-            Card(trailing: 0) { PrimaryInvite(link: data.primary, publicURL: pub, publicLabel: pub != nil ? displayURL(pub) : nil, joined: data.joined) }
+            if linksUnavailable() && missingPrimaryLink() {
+                InviteListError()
+            } else {
+                let pub = publicURL()
+                Card(trailing: 0) { PrimaryInvite(link: data.primary, publicURL: pub, publicLabel: pub != nil ? displayURL(pub) : nil, joined: data.joined) }
+            }
         } else if s.id == "active" {
             let active = activeLinks()
-            if !data.isAdmin || active == nil || count(active) > 0 {
-                Card(trailing: active == nil || count(active) == 0 ? 1 : 0) {
+            let hasLinks = active != nil && count(active) > 0
+            let showLoading = active == nil && !linksUnavailable()
+            if !data.isAdmin || showLoading || hasLinks {
+                Card(trailing: hasLinks ? 0 : 1) {
                     if !data.isAdmin {
                         Row(id: "add_link") {
                             ZStack(alignment: .leading) { Icon(name: "icon.proxyAddProxy").padding(top: 2) }.frame(width: 43)
                             ListRowTitle(text: l10n("ManageLinks.CreateNew"), role: .accent).padding(bottom: 0)
                             Spacer()
                         }.onTap { ui.modal("invite.edit", ["peerId": peerId], "created", ["source": "add_link"]) }
-                        if active == nil || count(active) > 0 { RowSeparator(inset: 43) }
+                        if showLoading || hasLinks { RowSeparator(inset: 43) }
                     }
-                    if active == nil {
+                    if showLoading {
                         LoadingRow().id("loading")
-                    } else {
+                    } else if hasLinks {
                         List(spacing: 0) {
                             for link, i in active key link.url {
                                 ZStack(alignment: .bottom) {
@@ -237,12 +268,13 @@ SettingsPage(ready: data.ready, sections: [
                     }
                 }
             }
+            if linksUnavailable() && !missingPrimaryLink() { InviteListError() }
         } else if s.id == "revoked" {
             let revoked = revokedLinks()
             ZStack(alignment: .trailing) {
                 Header(text: l10n("ManageLinks.RevokedLinks")).fillWidth().id("revoked_header")
                 TextButton(title: l10n("ChatToolsActions.DeleteAll"), enabled: busy == "", loading: busy == "deleteAll").margin(trailing: headerInset).priority(1).id("delete_all")
-                    .onTap { if busy == "" { ui.confirm("deleteAllConfirmed", l10n("ManageLinks.DeleteAll"), l10n("ManageLinks.DeleteAll.Confirm"), l10n("ManageLinks.DeleteAll"), true, l10n("Modal.Cancel")) } }
+                    .onTap { emit("askDeleteAll") }
             }.fillWidth()
             Card(trailing: 0) {
                 List(spacing: 0) {

@@ -17,6 +17,6 @@
     "curves": {"state": {"adjSection": 3, "curveChannel": 2, "s": {"viewWidth": 420, "viewHeight": 700, "mode": "adjustments", "hasSource": true, "isVideo": false, "histograms": [[1, 3, 5, 2, 4, 6, 3, 1], [2, 2, 4, 5, 3, 2, 1, 1], [1, 4, 6, 8, 5, 3, 2, 2]], "draftContext": {"active": {"enhance": 0.25, "colors": {"values": {"contrast": -0.4, "grain": 1.0}, "curves": {"all": [0.0, 0.25, 0.5, 0.75, 1.0], "red": [0.0, 0.3, 0.5, 0.7, 1.0], "green": [0.1, 0.2, 0.6, 0.8, 0.9]}}}}}}},
     "collageEdit": {"state": {"s": {"viewWidth": 420, "viewHeight": 700, "mode": "collageEdit", "hasSource": true, "editingAudibleTile": true, "collageTileVolume": 0.8, "collageRows": [2, 2]}}},
     "soundtrack": {"state": {"s": {"viewWidth": 420, "viewHeight": 700, "mode": "editor", "hasSource": true, "hasCanvas": true, "editingSoundtrack": true, "hasSoundtrack": true, "soundtrackTitle": "Morning Song", "soundtrackVolume": 0.7}}},
-    "batch": {"state": {"enhanceShown": true, "s": {"viewWidth": 420, "viewHeight": 700, "mode": "editor", "hasSource": true, "hasCanvas": true, "isVideo": true, "clipCount": 3, "clipIndex": 1, "showSpinner": true, "period": 12, "linkURL": "https://t.me"}}}
+    "batch": {"state": {"enhanceShown": true, "s": {"viewWidth": 420, "viewHeight": 700, "mode": "editor", "hasSource": true, "hasCanvas": true, "isVideo": true, "clipCount": 3, "clipIndex": 1, "withLoomSpinner": true, "period": 12, "linkURL": "https://t.me"}}}
   }
 }

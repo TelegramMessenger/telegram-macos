@@ -71,10 +71,9 @@ extension ChatController {
             guard let threadId = location.threadId else { return .single(nil) }
             return engine.data.subscribe(Items.Messages.ThreadInfo(peerId: peerId, threadId: threadId))
         })
-        follow(\.header.account, engine.data.subscribe(Items.Peer.Peer(id: context.peerId)) |> map { $0?._asPeer() })
+        follow(\.header.account, engine.data.subscribe(Items.Peer.Peer(id: context.peerId)))
         if mode != .scheduled && mode != .pinned {
             follow(\.header.notifications, engine.data.subscribe(Items.NotificationSettings.Global()) |> map { .init(toBeSynchronized: nil, remote: $0._asGlobalNotificationSettings()) })
-            follow(\.header.savedChatsAsTopics, engine.data.get(Items.Peer.DisplaySavedChatsAsTopics()))
             follow(\.header.attachItems, engine.messages.attachMenuBotsUpdates())
             follow(\.header.playedEffects, ApplicationSpecificNotice.playedMessageEffects(accountManager: context.sharedContext.accountManager))
             follow(\.header.stars, context.starsContext.state)
@@ -154,7 +153,7 @@ extension ChatController {
         guard let stored = data.initialData else { return }
         let context = self.context, mode = self.mode
         let state = chatInteraction.hiddenChatsFloor == nil ? stored.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
-        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, in: chatInteraction.hiddenChatsFloor == nil ? chatInteraction.editPlace : nil, of: context.account.postbox)
+        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, in: chatInteraction.hiddenChatsFloor == nil ? chatInteraction.editPlace : nil, of: context.engine)
         chatInteraction.update(animated: false) { current in
             let present = current.updatedInterfaceState { mode == .pinned ? $0 : interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
             guard mode == .history || mode == .preview || mode.threadMode != nil else { return present }
@@ -275,7 +274,7 @@ extension ChatController {
         let context = self.context, holder = chatLocationContextHolder, hiddenChats = HiddenChatsContext.context(for: context.account)
         func pins(_ location: ChatLocation, count: Int) -> Signal<ChatHistoryViewUpdate, NoError> {
             preloadedChatHistoryViewForLocation(.Initial(count: count, scrollPosition: nil), context: context, chatLocation: location,
-                                                chatLocationContextHolder: holder, tag: .tag(.pinned), additionalData: [])
+                                                chatLocationContextHolder: holder, tag: .tag(.pinned))
         }
         func pinned(_ messages: [Message], at index: Int) -> ChatPinnedMessage {
             let newer = messages.count - 1 - index

@@ -1,17 +1,17 @@
 import ChatCore
 import InputDataUI
 import InputView
-import Postbox
+import TelegramCore
 
-func showCopyRestriction(_ message: Message, chatInteraction: ChatInteraction) -> Bool {
-    guard message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData) else {
+func showCopyRestriction(_ message: EngineMessage, chatInteraction: ChatInteraction) -> Bool {
+    guard message._asMessage().isCopyProtected(cachedData: chatInteraction.presentation.cachedData) else {
         return false
     }
-    showProtectedCopyAlert(message, for: chatInteraction.interactionContext.window)
+    showProtectedCopyAlert(message._asMessage(), for: chatInteraction.interactionContext.window)
     return true
 }
 
-func restrictCopying(_ interactions: TextViewInteractions, message: Message, chatInteraction: ChatInteraction, isBlocked: @escaping () -> Bool) {
+func restrictCopying(_ interactions: TextViewInteractions, message: EngineMessage, chatInteraction: ChatInteraction, isBlocked: @escaping () -> Bool) {
     let copy = interactions.copy
     interactions.copy = { [weak chatInteraction] in
         guard isBlocked() else {

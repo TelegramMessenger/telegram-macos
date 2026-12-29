@@ -501,6 +501,13 @@ struct ChatLoomBubbleBackdrop {
     var maskName: String? = nil
     var outgoing = false
 
+    static func append(_ backdrop: Self?, to pictures: inout [LoomPixelImage]) -> Bool {
+        guard let backdrop else { return true }
+        guard let pair = backdrop.images else { return false }
+        pictures += [pair.fill, pair.mask]
+        return true
+    }
+
     static func list(width: CGFloat, height: CGFloat) -> Self? {
         guard width.isFinite, width > 0 else { return nil }
         return Self(listFrame: CGRect(x: 0, y: 0, width: width, height: max(1, height)))
@@ -713,6 +720,18 @@ struct ChatLoomTextBubble {
         var media: [(source: String, frame: CGRect)] = []
         var shimmer: Check?
         var appUpdate: Value?
+
+        mutating func append(_ other: Extras, texts: Bool = false) {
+            rich += other.rich
+            anchors += other.anchors
+            parts += other.parts
+            marks += other.marks
+            regions += other.regions
+            if texts {
+                self.texts += other.texts
+                textRuns += other.textRuns
+            }
+        }
 
         func decorationValues(names: [String], markStart: Int) -> (marks: [Value], boxes: [Value]) {
             let markValues = marks.enumerated().map { index, mark in
@@ -952,8 +971,7 @@ struct ChatLoomTextBubble {
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
             var pictures: [LoomPixelImage] = []
             if !isList {
-                guard let pair = backdrop.images else { return .unsupported }
-                pictures = [pair.fill, pair.mask]
+                guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
             }
             let stateIndex = state.map { pictures.place($0.image) }
             let readIndex = read.map { pictures.place($0.image) }

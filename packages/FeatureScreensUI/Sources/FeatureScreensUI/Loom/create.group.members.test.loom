@@ -60,6 +60,13 @@ test "new group reads limits from account.limits and initial peers from peers.li
     expect(count(selected) == 0 && !isSelected("10") && contains(state("headerTitle"), "0/"))
 }
 
+test "A click waits for the new member query" {
+    set(query: "ann", list: ["ready": true, "query": "ann", "items": [["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "enabled": true]]])
+    handle("searchChanged", args: ["bob"])
+    handle("pick", args: ["1"])
+    expect(count(selected) == 0 && query == "bob")
+}
+
 test "Return picks the found person and goes on only from an empty field" {
     set(initData: ["ready": true, "selected": [], "limit": 100], query: "bo", list: ["ready": true, "query": "bo", "items": [
         ["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Bob", "enabled": true],
@@ -84,6 +91,21 @@ test "Return picks the found person and goes on only from an empty field" {
     set(query: "")
     handle("key", args: ["return"])
     expectCall("ui.request", args: [["proceed", ["11", "12"]]], count: 1)
+}
+
+test "two quick Next presses open one group form and Back allows another" {
+    set(initData: ["ready": true, "selected": [], "limit": 100])
+    handle("change", args: ["initData"])
+    handle("done")
+    handle("done")
+    expectCall("ui.request", args: [["proceed", []]], count: 1)
+    handle("key", args: ["return"])
+    expectCall("ui.request", args: [["proceed", []]], count: 1)
+    expect(!bar.enabled)
+    handle("reappear")
+    expect(bar.enabled)
+    handle("key", args: ["return"])
+    expectCall("ui.request", args: [["proceed", []]], count: 2)
 }
 
 test "a pasted link searches for the person in it" {

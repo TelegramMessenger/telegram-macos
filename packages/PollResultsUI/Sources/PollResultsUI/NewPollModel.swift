@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import InputView
 import Strings
 import PollDraftRules
@@ -9,9 +8,9 @@ private let maxRewriteQuestionLength = 255
 private let maxRewriteOptionLength = 100
 
 enum NewPollMedia: Equatable {
-    case file(path: String, media: Media)
+    case file(path: String, media: EngineRawMedia)
     case sticker(TelegramMediaFile)
-    case cloud(Media)
+    case cloud(EngineRawMedia)
     case location(TelegramMediaMap, hasThumbnail: Bool)
 
     static func == (lhs: NewPollMedia, rhs: NewPollMedia) -> Bool {
@@ -34,16 +33,11 @@ enum NewPollMedia: Equatable {
         return false
     }
 
-    var media: Media {
+    var media: EngineRawMedia {
         switch self {
-        case let .file(_, media):
-            return media
-        case let .sticker(file):
-            return file
-        case let .cloud(media):
-            return media
-        case let .location(map, _):
-            return map
+        case let .file(_, media), let .cloud(media): return media
+        case let .sticker(file): return file
+        case let .location(map, _): return map
         }
     }
 }
@@ -106,7 +100,7 @@ struct NewPollState: Equatable {
         return state
     }
 
-    func addedOption(existingOptionCount: Int, accountPeerId: PeerId, timestamp: Int32, isPremium: Bool) -> TelegramMediaPollOption? {
+    func addedOption(existingOptionCount: Int, accountPeerId: EnginePeer.Id, timestamp: Int32, isPremium: Bool) -> TelegramMediaPollOption? {
         guard let option = options.first else {
             return nil
         }
@@ -128,7 +122,7 @@ struct NewPollState: Equatable {
         return PollAgentPayload(kind: mode.isQuiz ? "quiz" : "poll", question: textState.string.trimmed, options: filled.map { $0.textState.string.trimmed }, questionLimit: maxRewriteQuestionLength, optionLimit: maxRewriteOptionLength)
     }
 
-    func media(accountPeerId: PeerId) -> TelegramMediaPoll {
+    func media(accountPeerId: EnginePeer.Id) -> TelegramMediaPoll {
         var pollOptions: [TelegramMediaPollOption] = []
         var answers: [Data]?
         for (i, option) in self.options.enumerated() {
@@ -156,7 +150,7 @@ struct NewPollState: Equatable {
 
         let question = textState.trimmed.textInputState()
         return TelegramMediaPoll(
-            pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: .min ... .max)),
+            pollId: EngineMedia.Id(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: .min ... .max)),
             publicity: mode.publicity,
             kind: mode.kind,
             text: question.inputText,

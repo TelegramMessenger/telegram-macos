@@ -4,6 +4,7 @@ import "./peer.info.agent-icon.loom"
 import text
 import previews from "telegram:preview"
 import counts from "telegram:counts"
+import casing from "telegram:casing"
 import "./secretkey.identicon.loom"
 
 let communityStackScale = 120 / 79
@@ -32,7 +33,7 @@ func rowLaunchTitle(r) = r.launchTitle ?? (r.hasLaunch ? (r.launchAppTitle ?? l1
 func stackedField(r) = profileFieldLayout == 1 && r.profileStyle == true
 func fieldTitle(r) = r.field == "phone" && r.label == l10n("PeerInfo.Phone") ? l10n("ContactInfo.PhoneLabelMobile") : (r.label ?? "")
 func fieldCapitalized(title) = title == "" ? "" : upper(substring(title, 0, 1)) + substring(title, 1)
-func rowLabel(r) = stackedField(r) ? fieldCapitalized(fieldTitle(r)) : r.profileStyle == true ? lower(r.label ?? "") : (r.label ?? "")
+func rowLabel(r) = stackedField(r) ? fieldCapitalized(fieldTitle(r)) : r.profileStyle == true ? casing.small(r.label ?? "", r.language) : (r.label ?? "")
 func answersPress(r) = r.acts != false || copyOnPress(r)
 func copyOnPress(r) = stackedField(r) && r.field == "phone" && r.copies == true
 func rowFieldName(r) = trim(rowLabel(r))
@@ -203,7 +204,7 @@ func actionFacts(row, data) {
 
 func actionContext(r) {
     if r.context != nil && r.context != "" { return r.context }
-    return r.contextCount != nil && r.contextCount > 0 ? str(r.contextCount) : nil
+    return r.contextCount != nil && r.contextCount > 0 ? formatNumber(r.contextCount) : nil
 }
 
 func actionMeasured(r, data) {
@@ -246,7 +247,7 @@ func infoMeasured(r, data) {
     let labelY = launch ? 8 : (height - labels) / 2
     let moreSize = more ? text.measure(infoMoreText(), ["style": "row", "markdown": "links"]) : [0, 0, 0]
     let desc = (r.desc ?? "") == "" ? [0, 0, 0] : text.measure(r.desc, 12, nil, 1)
-    return [...r, "spans": spans, "textWidth": value[0], "textHeight": textHeight, "labelHeight": labelHeight, "labelWidth": width,
+    return [...r, "language": data.language, "spans": spans, "textWidth": value[0], "textHeight": textHeight, "labelHeight": labelHeight, "labelWidth": width,
         "height": height, "labelY": labelY, "textY": labelY + labelHeight + 4, "more": more,
         "moreH": moreSize[1], "moreCaptionWidth": moreSize[0], "descW": desc[0], "descH": desc[1]]
 }

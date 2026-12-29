@@ -24,7 +24,8 @@ state caption = ""
 state entities = []
 state openingCaption = ""
 state openingEntities = []
-state unsaved = false from ui.unsaved(captionChanged())
+state openingChoice = nil
+state unsaved = false from ui.unsaved(captionChanged() || choiceChanged())
 state batchCaptions = []
 state previewAuthor = nil
 state previewImage = ""
@@ -50,6 +51,8 @@ func preferences(sender) = ["sendAs": sender, "selected": privacy.selected, "aud
 func creating() = mode == "create"
 func posting() = mode != "settings"
 func captionChanged() = caption != openingCaption || entities != openingEntities
+func choice() = [privacy.selected, audiences[privacy.selected] ?? []]
+func choiceChanged() = mode == "settings" && openingChoice != nil && choice() != openingChoice
 func hasPreview() = mode == "share" || mode == "upload"
 func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.sendAs : account.self
 func dotted(text, limit) = count(text) > limit ? substring(text, 0, limit - 3) + "..." : text
@@ -102,6 +105,7 @@ on initialize() {
         privacy = ["selected": rule.base ?? stored.selected ?? "everyone", "sendAs": creating() && initialSender != "" ? initialSender : posting() ? (stored.sendAs ?? account.self) : "",
                    "screenshots": !stored.forwardingDisabled, "pin": stored.pin ?? true, "audiences": audiences]
         ready = true
+        openingChoice = choice()
         albumPeer = senderId()
         emit("preferences")
     }
@@ -134,7 +138,7 @@ on senderChecked(id, result) {
             }
         }
         pending = ""
-        if result == "available" { emit("setSender", id) }
+        if result == "available" { emit("setSender", id) } else if result != "boost" { emit("refused", result, nil) }
     }
 }
 
@@ -228,14 +232,18 @@ on peoplePicked(ids) {
 }
 
 on toggle(id) {
-    if id == "screenshots" { privacy.screenshots = !privacy.screenshots }
-    if id == "pin" { privacy.pin = !privacy.pin }
-    emit("preferences")
+    if pending != "submit" {
+        if id == "screenshots" { privacy.screenshots = !privacy.screenshots }
+        if id == "pin" { privacy.pin = !privacy.pin }
+        emit("preferences")
+    }
 }
 
 on toggleAlbum(id) {
-    if contains(pickedAlbums, id) { pickedAlbums = filter(pickedAlbums, album => album != id) }
-    else { pickedAlbums.append(id) }
+    if pending != "submit" {
+        if contains(pickedAlbums, id) { pickedAlbums = filter(pickedAlbums, album => album != id) }
+        else { pickedAlbums.append(id) }
+    }
 }
 
 on primary() { emit("send") }
@@ -263,29 +271,31 @@ on submitted(result, detail) {
         pending = ""
         button = ["title": buttonTitle(), "enabled": true]
         if result == "ok" {
-            ui.toast(l10n(creating() ? "Story.PrivacyModalController.UploadingStory" : (posting() ? "StoryPrivacy.Save.Repost" : "StoryPrivacy.Save.Privacy")))
+            ui.toast(l10n(posting() ? "Story.PrivacyModalController.UploadingStory" : "StoryPrivacy.Save.Privacy"))
             ui.done(creating())
         } else if result == "same" {
             ui.done(false)
         } else if result == "changed" {
             audiences[detail.base] = detail.peers
             privacy.selected = detail.base
+            openingChoice = choice()
             ui.info(l10n("StoryPrivacy.ChangedElsewhere"))
-        } else if result == "premium" {
-            navigate.premium()
-        } else if result == "weekly" {
-            ui.info(l10n("Story.PrivacyModalController.WeeklyLimitReached"))
-        } else if result == "monthly" {
-            ui.info(l10n("Story.PrivacyModalController.MonthlyLimitReached"))
-        } else if result == "active" {
-            ui.info(l10n("Story.PrivacyModalController.ActiveLimitReached"))
-        } else if result == "remaining" {
-            ui.info(l10n("Story.PrivacyModalController.RemainingStories_other", detail))
-        } else if result == "preparation" {
-            ui.info(l10n("Story.PrivacyModalController.MediaPreparationFailed"))
         } else {
-            ui.info(l10n("UnknownError"))
+            emit("refused", result, detail)
         }
+    }
+}
+
+on refused(reason, detail) {
+    if reason == "premium" {
+        navigate.premium()
+    } else {
+        ui.info(reason == "weekly" ? l10n("Story.PrivacyModalController.WeeklyLimitReached")
+            : reason == "monthly" ? l10n("Story.PrivacyModalController.MonthlyLimitReached")
+            : reason == "active" ? l10n("Story.PrivacyModalController.ActiveLimitReached")
+            : reason == "remaining" ? l10n("Story.PrivacyModalController.RemainingStories_other", detail)
+            : reason == "preparation" ? l10n("Story.PrivacyModalController.MediaPreparationFailed")
+            : l10n("UnknownError"))
     }
 }
 
@@ -323,8 +333,8 @@ Screen {
                 ZStack(alignment: .topLeading) {
                     if previewImage != "" { Picture(name: previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
                     RichCaptionInput(text: $caption, placeholder: l10n("PreviewSender.CaptionPlaceholder"), entities: entities)
-                        .id("caption").fillWidth().frame(height: 90)
-                        .padding(leading: 109, top: 5, trailing: 38)
+                        .id("caption").fillWidth()
+                        .padding(leading: 109, top: 5, trailing: 38).frame(height: 90)
                         .onChange { entities = newValue.entities ?? entities }
                     ZStack(alignment: .bottomTrailing) {
                         ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03)

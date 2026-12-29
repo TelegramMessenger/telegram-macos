@@ -223,7 +223,8 @@ on buy(id) {
 on purchased() {
     closable = true
     ui.done()
-    if bought > 0 { ui.toast(replace(l10n("Star.List.Buy.Success_other", bought), str(bought), format.number(bought))) }
+    if data.source == "gift" { ui.toast(l10n("ChatReaction.Undo.StarsSent")) }
+    else if bought > 0 { ui.toast(replace(l10n("Star.List.Buy.Success_other", bought), str(bought), format.number(bought))) }
 }
 
 component FloatingHeader() {
@@ -281,7 +282,7 @@ component OverviewRow(item, label, id) {
 
 component BalanceCard() {
     let isStars = data.currency == "stars"
-    let infoText = isStars ? l10n("Star.List.YourBalance") : "~" + tonBalanceUsd() + "$"
+    let infoText = isStars ? l10n("Star.List.YourBalance") : "~$" + tonBalanceUsd()
     let showTopUp = isStars || data.tonTopUpAvailable
     let hasActions = showTopUp || data.canWithdraw
     let topUpTitle = l10n(data.currency == "ton" || data.canWithdraw ? "Star.List.TopUp" : "Star.List.BuyMoreStars")

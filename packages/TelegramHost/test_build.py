@@ -209,6 +209,7 @@ class BuildTests(unittest.TestCase):
         self.version, self.built, self.ready, self.output = "Swift 6", [], self.root / "bin/helpers", self.root / "bin/app"
         self.output.mkdir(parents=True)
         self.write("grammars.dat", "words")
+        self.rust_library = build.rust_library
         changed = {"ROOT": self.root, **window_fixture(self.root), "HELPERS": {"Photos": ["PhotoService"], "Films": ["FilmService"]}, "GRAMMARS": self.root / "grammars.dat", "SYSTEM": "Linux", "PROGRAM": str, "run": self.run_command, "build_ffmpeg": lambda jobs: None, "rust_library": lambda *_, **__: True}
         for name, value in changed.items():
             patcher = patch.object(build, name, value)
@@ -257,11 +258,11 @@ class BuildTests(unittest.TestCase):
             program.chmod(0o755)
         self.built.append(name)
 
-    def helpers(self):
+    def helpers(self, **options):
         self.built.clear()
         build.tracked.cache_clear()
         with contextlib.redirect_stdout(io.StringIO()):
-            build.build_helpers(self.output, 4, self.ready)
+            build.build_helpers(self.output, 4, self.ready, **options)
         return self.built
 
     def check(self):
@@ -650,6 +651,53 @@ class BuildTests(unittest.TestCase):
             self.check()
         self.assertEqual(self.helpers(), ["FilmService"])
         self.assertEqual(self.helpers(), [])
+
+    def test_only_the_helpers_linked_to_a_rust_library_follow_its_compiler_flags(self):
+        script = "films/build.sh"
+        self.write("core-xprojects/" + script, "build")
+        folder = self.root / "core-xprojects/films/build/x64"
+        library = (script, "films", "packages/Photos/Sources/PhotoCore", "x64")
+        compile_library = Mock(side_effect=lambda _: (folder / "libfilms.a").write_text("built"))
+        with patch.dict(os.environ), patch.multiple(build, HELPER_LIBRARIES=[library], RUST=[], rust_library=self.rust_library, bash=compile_library):
+            os.environ.pop("RUSTFLAGS", None)
+            os.environ.pop("CARGO_ENCODED_RUSTFLAGS", None)
+            self.assertEqual(self.helpers(libraries=[library]), ["PhotoService", "FilmService"])
+            self.check()
+            changes = [("--cfg=one", None), ("--cfg=two", None), ("--cfg=two", "--cfg=two"), ("--cfg=two", "--cfg\x1fthree"),
+                       ("--cfg=two", ""), ("--cfg=shadowed", None), ("", None), (None, None)]
+            for plain, encoded in changes:
+                with self.subTest(plain=plain, encoded=encoded):
+                    for key, value in (("RUSTFLAGS", plain), ("CARGO_ENCODED_RUSTFLAGS", encoded)):
+                        if value is None:
+                            os.environ.pop(key, None)
+                        else:
+                            os.environ[key] = value
+                    compile_library.reset_mock()
+                    before = stamp.saved(folder)
+                    with self.assertRaisesRegex(SystemExit, "older: films[.]"):
+                        self.check()
+                    compile_library.assert_not_called()
+                    self.assertEqual(stamp.saved(folder), before)
+                    self.assertEqual(self.helpers(libraries=[library]), ["PhotoService"])
+                    self.assertRegex((folder / stamp.NAME).read_text().strip(), "^[0-9a-f]{64}$")
+                    if encoded is not None:
+                        os.environ["RUSTFLAGS"] = "--cfg=shadowed"
+                    self.check()
+                    self.assertEqual(self.helpers(libraries=[library]), [])
+                    compile_library.assert_called_once_with(script)
+
+    def test_an_old_library_stamp_does_not_identify_the_rust_flags(self):
+        projects = self.root / "core-xprojects"
+        self.write("core-xprojects/films/build.sh", "build")
+        self.write("core-xprojects/films/build/x64/libfilms.a", "original")
+        sources = "packages/Photos/Sources/PhotoCore"
+        old = stamp.digest([projects / "films/build.sh", projects / "keep-c-functions.sh", self.root / sources], build.SYSTEM, platform.machine())
+        self.assertTrue(old)
+        self.library(old)
+        with patch.dict(os.environ), patch.object(build, "RUST", []):
+            os.environ.pop("RUSTFLAGS", None)
+            os.environ.pop("CARGO_ENCODED_RUSTFLAGS", None)
+            self.assertFalse(self.rust_library("films/build.sh", "films", sources, inside="x64", build=False))
 
     def test_manifests_libraries_flags_and_the_compiler_count(self):
         self.helpers()
@@ -1552,6 +1600,35 @@ class ResourceStagingTests(unittest.TestCase):
         self.assertEqual((old / "Resources/data/PhoneCountries.txt").read_text(), "original")
 
     @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_packing_a_reused_scratch_omits_retired_resources_from_the_previous_checkout(self):
+        import package
+        old = self.checkout("first checkout", "original")
+        retired = old / "Resources/audio/sent.mp3"
+        retired.parent.mkdir()
+        retired.write_bytes(b"old sound")
+        current = self.checkout("second checkout", "updated")
+        sound = current / "Resources/audio/opening.m4a"
+        sound.parent.mkdir()
+        sound.write_bytes(b"new sound")
+        foreign = self.root / "other/Resources/audio/custom.mp3"
+        foreign.parent.mkdir(parents=True)
+        foreign.write_bytes(b"custom")
+        (self.output / foreign.name).symlink_to(foreign)
+        for moved in (False, True):
+            with self.subTest(moved=moved):
+                self.start(old)
+                self.assertTrue((self.output / retired.name).is_symlink())
+                if moved:
+                    old.rename(self.root / "moved")
+                self.start(current)
+                packed = self.root / f"packed-{moved}"
+                packed.mkdir()
+                package.copy_links(self.output, self.output.parent, packed)
+                self.assertFalse((packed / retired.name).exists())
+                self.assertEqual((packed / sound.name).read_bytes(), b"new sound")
+                self.assertEqual((packed / foreign.name).read_bytes(), b"custom")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
     def test_moved_checkout_replaces_dangling_resource_links(self):
         old = self.checkout("old checkout", "original")
         self.start(old)
@@ -1672,6 +1749,12 @@ class ResourceStagingTests(unittest.TestCase):
         self.assertEqual((target / "source-link.tgskin.sig").read_text(), "keep")
 
 
+WINDOWS_FFMPEG_FILES = (
+    *(f"include/lib{name}/{name}.h" for name in ("avformat", "avcodec", "swresample", "avutil")),
+    *(f"lib/{name}.lib" for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264")),
+)
+
+
 class CallPreflightTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -1728,13 +1811,11 @@ class CallPreflightTests(unittest.TestCase):
         return folder
 
     def avutil(self, arch=None):
-        file = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}/include/libavutil/avutil.h"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(b"avutil")
-        for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
-            archive = file.parents[2] / "lib" / f"{name}.lib"
-            archive.parent.mkdir(parents=True, exist_ok=True)
-            archive.write_bytes(b"library")
+        folder = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}"
+        for name in WINDOWS_FFMPEG_FILES:
+            file = folder / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"fixture")
 
     def other(self):
         return "arm64" if build.architecture() == "x64" else "x64"
@@ -1946,9 +2027,8 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     def ffmpeg_header(self, arch=None):
         folder = f"core-xprojects/ffmpeg/build/{arch or self.arch()}"
-        self.write(f"{folder}/include/libavutil/avutil.h")
-        for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
-            self.write(f"{folder}/lib/{name}.lib")
+        for name in WINDOWS_FFMPEG_FILES:
+            self.write(f"{folder}/{name}")
 
     def telegram_ios(self):
         (self.root / "submodules/telegram-ios/submodules").mkdir(parents=True, exist_ok=True)
@@ -2035,16 +2115,16 @@ class FfmpegPreflightTests(unittest.TestCase):
         for machine, tools in (("AMD64", "make, meson, ninja, nasm"), ("ARM64", "make, meson, ninja")):
             self.machine = machine
             self.library()
-            for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
+            for name in WINDOWS_FFMPEG_FILES:
                 for damage in ("missing", "empty", "directory"):
                     with self.subTest(machine=machine, name=name, damage=damage):
                         self.ffmpeg_header()
-                        archive = self.root / f"core-xprojects/ffmpeg/build/{self.arch()}/lib/{name}.lib"
-                        archive.unlink()
+                        damaged = self.root / f"core-xprojects/ffmpeg/build/{self.arch()}" / name
+                        damaged.unlink()
                         if damage == "empty":
-                            archive.touch()
+                            damaged.touch()
                         elif damage == "directory":
-                            archive.mkdir()
+                            damaged.mkdir()
                         self.began.clear()
                         self.commands.clear()
                         try:
@@ -2052,8 +2132,8 @@ class FfmpegPreflightTests(unittest.TestCase):
                             self.assertEqual(self.began, [])
                             self.assertEqual(self.commands, [])
                         finally:
-                            if archive.is_dir():
-                                archive.rmdir()
+                            if damaged.is_dir():
+                                damaged.rmdir()
 
     def test_engine_from_another_checkout_stops_before_building(self):
         self.library()
@@ -2077,8 +2157,10 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "quotes and backslashes in directory names")
     def test_escaped_engine_checkout_paths(self):
+        with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tools/engine"), *sys.path]):
+            import stage
         manifest = self.engine / "Package.swift"
-        for name in (r"Release\new", r'Проект \"next"'):
+        for name in (r"Release\new", r'Проект \"next"', "a\tb\nc", r"literal\u{a}", "a\u0085b\u2028c"):
             with self.subTest(name=name), patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
@@ -2088,8 +2170,8 @@ class FfmpegPreflightTests(unittest.TestCase):
                     self.write(checkout / path)
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
-                literal = json.dumps(services.as_posix(), ensure_ascii=False)
-                manifest.write_text(f"let servicesPackage = {literal}\n", encoding="utf-8")
+                with patch.object(stage, "SERVICES", services):
+                    manifest.write_text(stage.manifest(), encoding="utf-8")
                 requirements.check(checkout, "Darwin", self.engine, [], [])
                 with self.assertRaises(SystemExit) as stopped:
                     requirements.check(self.root, "Darwin", self.engine, [], [])
@@ -2489,6 +2571,27 @@ class UnchangedTests(unittest.TestCase):
             with self.subTest(name):
                 change()
                 self.check_builds_once()
+
+    def test_external_client_library_relinks_the_app_even_with_unchanged_sources(self):
+        external = self.root / "external library"
+        archive = self.write(external / "libclient_native.a", "one")
+        executable = self.output / "Telegram"
+        self.during = lambda: self.assertFalse(executable.exists())
+        with patch.dict(os.environ, CLIENT_NATIVE_LIBRARY=str(external)):
+            self.check_builds_once()
+            self.write(archive, "two")
+            self.check_builds_once()
+            self.write(external / "unrelated.txt", "not a library")
+            self.assertFalse(self.is_built())
+            archive.unlink()
+            self.assertTrue(self.is_built())
+            self.assertTrue(self.is_built())
+            self.write(archive, "three")
+            self.check_builds_once()
+        self.check_builds_once()
+        self.during = lambda: self.assertTrue(executable.exists())
+        self.write(self.source, "four")
+        self.check_builds_once()
 
     def test_a_copied_build_folder_cannot_return_the_original_program(self):
         other = self.root / "other scratch"

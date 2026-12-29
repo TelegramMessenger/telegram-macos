@@ -43,7 +43,7 @@ final class TableSearchFlowTests: XCTestCase {
         var linked: ((Value) -> Void)?
     }
 
-    func make(_ probe: Probe) throws -> LoomRuntime {
+    func make(_ probe: Probe) throws -> LoomRustSession {
         let libraries = LoomTelegramLibraries.registry().merged(with: LoomLibraries([LoomLibrary(name: "probe", summary: "test", functions: [
             LoomFunction("peers", kind: .source, summary: "test"),
             LoomFunction("linked", kind: .source, summary: "test"),
@@ -64,7 +64,7 @@ final class TableSearchFlowTests: XCTestCase {
         let doc = try Document(data: LoomCompiler.compile(TableSearchFlowTests.screen, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["search"]?.asString, "searching")
         XCTAssertEqual(doc.meta["rightButton"]?.asString, "bar")
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -74,12 +74,12 @@ final class TableSearchFlowTests: XCTestCase {
         .list(titles.enumerated().map { .record(["id": .string("p\($0.offset)"), "title": .string($0.element)]) })
     }
 
-    func hidden(_ runtime: LoomRuntime) -> Bool {
+    func hidden(_ runtime: LoomRustSession) -> Bool {
         guard case let .record(bar)? = runtime.value(of: "bar") else { return true }
         return bar["hidden"]?.isTruthy ?? true
     }
 
-    func rows(_ runtime: LoomRuntime) -> [String] {
+    func rows(_ runtime: LoomRustSession) -> [String] {
         var out: [String] = []
         func visit(_ e: Element) {
             let id = e.style.id
@@ -115,7 +115,7 @@ final class TableSearchFlowTests: XCTestCase {
             update(.int(0))
             return {}
         }
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .untrusted)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .untrusted)
         runtime.activateSources()
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "log"), .list([]), "a first value equal to the initial one changes nothing")

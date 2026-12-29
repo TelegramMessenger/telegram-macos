@@ -2,7 +2,6 @@ import Strings
 import Foundation
 import TelegramCore
 
-import Postbox
 
 public struct GroupAccess {
     public fileprivate(set) var highlightAdmins = false
@@ -20,7 +19,7 @@ public struct GroupAccess {
     public fileprivate(set) var canManageStories = false
 }
 
-extension Peer {
+extension EngineRawPeer {
     public var opensShareTopics: Bool {
         return isForumOrMonoForum && (!isMonoForum || groupAccess.canManageDirect)
     }
@@ -76,7 +75,7 @@ extension Peer {
     public var canInviteUsers: Bool {
         switch self {
         case let channel as TelegramChannel: return channel.hasPermission(.inviteMembers)
-        case let group as TelegramGroup: return !group.hasBannedRights(.banAddMembers)
+        case let group as TelegramGroup: return !group.hasBannedPermission(.banAddMembers)
         default: return false
         }
     }
@@ -94,7 +93,7 @@ extension TelegramGroup {
 }
 
 extension TelegramChannel {
-    public func canRemoveParticipant(_ participant: ChannelParticipant, accountId: PeerId) -> Bool {
+    public func canRemoveParticipant(_ participant: ChannelParticipant, accountId: EnginePeer.Id) -> Bool {
         guard accountId != participant.peerId,
               case let .member(_, _, adminInfo, _, _, _) = participant else {
             return false

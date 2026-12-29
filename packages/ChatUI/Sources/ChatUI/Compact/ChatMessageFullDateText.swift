@@ -1,5 +1,5 @@
+import TelegramCore
 import ChatCore
-import Postbox
 import TelegramUtils
 
 extension ChatMessageFullDate {
@@ -15,8 +15,8 @@ extension ChatMessageFullDate {
 }
 
 extension ChatMessageFullDate {
-    func autoDeleteTooltip(_ message: Message, now: Int32) -> String? {
-        guard let attribute = message.autoremoveAttribute, let begin = attribute.countdownBeginTime else { return nil }
+    func autoDeleteTooltip(_ attribute: AutoremoveTimeoutMessageAttribute?, now: Int32) -> String? {
+        guard let attribute, let begin = attribute.countdownBeginTime else { return nil }
         let left = Int(begin) + Int(attribute.timeout) - Int(now)
         guard left >= 0 else { return nil }
         var facts = self

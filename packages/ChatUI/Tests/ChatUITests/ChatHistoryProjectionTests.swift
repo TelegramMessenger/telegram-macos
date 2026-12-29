@@ -1,45 +1,40 @@
 import XCTest
 @testable import ChatHistoryModel
-import Postbox
 @testable import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
 final class ChatHistoryProjectionTests: ChatUITestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(201))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(201))
 
     override func setUp() {
         super.setUp()
         saveEffects()
     }
 
-    private func makeUser(_ id: PeerId, name: String = "Alice", botFlags: BotUserInfoFlags = []) -> TelegramUser {
-        TelegramUser(id: id, accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: botFlags.isEmpty ? nil : BotUserInfo(flags: botFlags, inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    }
-
-    private func makeChannel(_ id: PeerId, broadcast: Bool = true, participation: TelegramChannelParticipationStatus = .member, creationDate: Int32 = 1005, restriction: PeerAccessRestrictionInfo? = nil) -> TelegramChannel {
+    private func makeChannel(_ id: EnginePeer.Id, broadcast: Bool = true, participation: TelegramChannelParticipationStatus = .member, creationDate: Int32 = 1005, restriction: PeerAccessRestrictionInfo? = nil) -> TelegramChannel {
         TelegramChannel(id: id, accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: creationDate, version: 0, participationStatus: participation, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: [], restrictionInfo: restriction, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
-    private func makeEntry(_ id: Int32, peerId: PeerId? = nil, timestamp: Int32 = 1000, flags: MessageFlags = [.Incoming], author: Peer? = nil, text: String = "Message", attributes: [MessageAttribute] = [], media: [Media] = [], forwardInfo: MessageForwardInfo? = nil, threadId: Int64? = nil, groupInfo: MessageGroupInfo? = nil, peers: [PeerId: Peer] = [:], associatedMessages: [MessageId: Message] = [:], isRead: Bool = true) -> MessageHistoryEntry {
+    private func makeEntry(_ id: Int32, peerId: EnginePeer.Id? = nil, timestamp: Int32 = 1000, flags: EngineMessage.Flags = [.Incoming], author: EngineRawPeer? = nil, text: String = "Message", attributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], forwardInfo: EngineMessage.ForwardInfo? = nil, threadId: Int64? = nil, groupInfo: EngineMessage.GroupInfo? = nil, peers: [EnginePeer.Id: EngineRawPeer] = [:], associatedMessages: [EngineMessage.Id: EngineRawMessage] = [:], isRead: Bool = true) -> EngineRawMessageHistoryEntry {
         let pid = peerId ?? self.peerId
         var allPeers = peers
         if let author { allPeers[author.id] = author }
-        let msg = Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: pid, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: groupInfo.map { Int64($0.stableId) }, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: SimpleDictionary(allPeers), associatedMessages: SimpleDictionary(associatedMessages), associatedMessageIds: Array(associatedMessages.keys), associatedMedia: [:], associatedThreadInfo: threadId == nil ? nil : .init(title: "Thread", icon: nil, iconColor: 0, isClosed: false), associatedStories: [:])
-        return MessageHistoryEntry(message: msg, isRead: isRead, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+        let msg = EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: pid, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: groupInfo.map { Int64($0.stableId) }, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: EngineSimpleDictionary(allPeers), associatedMessages: EngineSimpleDictionary(associatedMessages), associatedMessageIds: Array(associatedMessages.keys), associatedMedia: [:], associatedThreadInfo: threadId == nil ? nil : .init(title: "Thread", icon: nil, iconColor: 0, isClosed: false), associatedStories: [:])
+        return EngineRawMessageHistoryEntry(message: msg, isRead: isRead, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
     }
 
-    private func wrap(_ message: Message, isRead: Bool = true) -> MessageHistoryEntry {
-        MessageHistoryEntry(message: message, isRead: isRead, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+    private func wrap(_ message: EngineRawMessage, isRead: Bool = true) -> EngineRawMessageHistoryEntry {
+        EngineRawMessageHistoryEntry(message: message, isRead: isRead, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
     }
 
-    private func history(_ timestamps: [Int32], album: Range<Int>? = nil, topics: [Int64]? = nil, peer: PeerId? = nil) -> [MessageHistoryEntry] {
+    private func history(_ timestamps: [Int32], album: Range<Int>? = nil, topics: [Int64]? = nil, peer: EnginePeer.Id? = nil) -> [EngineRawMessageHistoryEntry] {
         timestamps.enumerated().map { index, ts in
             let grouped = album?.contains(index) == true
-            let media: [Media] = grouped ? [TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(index + 1)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])] : []
-            return makeEntry(Int32(index + 1), peerId: peer, timestamp: ts, media: media, threadId: topics?[index], groupInfo: grouped ? MessageGroupInfo(stableId: 1) : nil, isRead: index == 0)
+            let media: [EngineRawMedia] = grouped ? [TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(index + 1)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])] : []
+            return makeEntry(Int32(index + 1), peerId: peer, timestamp: ts, media: media, threadId: topics?[index], groupInfo: grouped ? EngineMessage.GroupInfo(stableId: 1) : nil, isRead: index == 0)
         }
     }
 
@@ -112,7 +107,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
     }
 
     func testChannelJoinTopicsPendingEditsSearchAndUnreadDivider() throws {
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(202))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(202))
         let channel = makeChannel(channelId, creationDate: 1005)
         for album: Range<Int>? in [nil, 1 ..< 3] {
             let page = history([1000, 1010, 1020], album: album, peer: channelId)
@@ -167,8 +162,8 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
 
         let searchInput = history(Array(1000 ..< 1020)).enumerated().map { idx, entry in idx == 2 ? wrap(entry.message.withUpdatedText("")) : entry }
         let hits = stride(from: 0, to: searchInput.count, by: 2).map { searchInput[$0].message.withUpdatedText("Earlier") }
-        let otherPeer = searchInput[1].message.withUpdatedId(id: MessageId(peerId: accountId, namespace: Namespaces.Message.Cloud, id: 2))
-        let local = searchInput[3].message.withUpdatedId(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Local, id: 4))
+        let otherPeer = searchInput[1].message.withUpdatedId(id: EngineMessage.Id(peerId: accountId, namespace: Namespaces.Message.Cloud, id: 2))
+        let local = searchInput[3].message.withUpdatedId(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Local, id: 4))
         for results in [[], [hits[0]], hits, [otherPeer, hits[0], local] + hits.reversed()] {
             let rows = messageEntries(searchInput, searchState: SearchMessagesResultState("term", results))
             for (entry, row) in zip(searchInput, rows) {
@@ -205,7 +200,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         }
 
         let migrationInput = history([midnight - 60, midnight + 60])
-        let oldId = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(103)), namespace: Namespaces.Message.Cloud, id: 1)
+        let oldId = EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(103)), namespace: Namespaces.Message.Cloud, id: 1)
         XCTAssertEqual(messageEntries([wrap(migrationInput[0].message.withUpdatedId(id: oldId)), migrationInput[1]], dayGrouping: true).dropFirst(2).map(\.stableId), messageEntries([migrationInput[1]], dayGrouping: true).map(\.stableId))
 
         let topicAction = TelegramMediaAction(action: .topicCreated(title: "Topic", iconColor: 0, iconFileId: nil))
@@ -227,7 +222,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         XCTAssertEqual(messageEntries([fixedInput[2]], topFixedMessages: [hiddenTopic], topicCreatorId: accountId).map(\.stableId), messageEntries([fixedInput[2]], topicCreatorId: accountId).map(\.stableId))
 
         let clear = TelegramMediaAction(action: .historyCleared)
-        let actions: [TelegramMediaAction?] = [clear, nil, TelegramMediaAction(action: .channelMigratedFromGroup(title: "Old", groupId: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(101)))), TelegramMediaAction(action: .groupMigratedToChannel(channelId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(102)))), nil, clear]
+        let actions: [TelegramMediaAction?] = [clear, nil, TelegramMediaAction(action: .channelMigratedFromGroup(title: "Old", groupId: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(101)))), TelegramMediaAction(action: .groupMigratedToChannel(channelId: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(102)))), nil, clear]
         let hiddenMixed = zip(history([1000, 1010, 1020, 1030, 1040, 1050], topics: [1, 1, 2, 3, 3, 4]), actions).map { entry, act in
             wrap(act.map { entry.message.withUpdatedMedia([$0]) } ?? entry.message.withUpdatedFlags([]), isRead: false)
         }
@@ -258,9 +253,9 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         XCTAssertEqual(idx.timestamp, Int32(chatDateId(for: albumDay[2].message.timestamp)))
         XCTAssertEqual(data.additionData.isRevealed, true)
 
-        let alice = makeUser(peerId)
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let g1 = MessageGroupInfo(stableId: 10), g2 = MessageGroupInfo(stableId: 20)
+        let alice = makeChatTestUser(id: peerId, firstName: "Alice")
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let g1 = EngineMessage.GroupInfo(stableId: 10), g2 = EngineMessage.GroupInfo(stableId: 20)
         let day1: Int32 = 1_700_006_400, day2 = day1 + 90_000
         let raw = [
             makeEntry(1, timestamp: day1, author: alice),
@@ -276,22 +271,22 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         for i in 1 ..< merged.count { XCTAssertFalse(merged[i] < merged[i - 1]) }
         let groups = merged.compactMap { if case let .groupedPhotos(items, _) = $0 { return items }; return nil }
         XCTAssertEqual(groups.map(\.count), [3, 2])
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: 1, attributes: [], alternativeRepresentations: [])
-        for media in [[photo, file, photo], [file, file, photo], [file, file, file]] as [[Media]] {
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: 1, attributes: [], alternativeRepresentations: [])
+        for media in [[photo, file, photo], [file, file, photo], [file, file, file]] as [[EngineRawMedia]] {
             let rows = messageEntries(zip(raw[1 ... 3], media).map { wrap($0.message.withUpdatedMedia([$1])) }, groupingPhotos: true, accountPeerId: accountId)
             XCTAssertEqual(rows.map(\.messages.count), media.last is TelegramMediaFile ? [3] : [1, 1, 1])
         }
         XCTAssertTrue(groups[0].allSatisfy { if case .MessageEntry(_, _, _, _, .Short(_, _, .short), _, _) = $0 { return true }; return false })
         XCTAssertTrue(groups[1].allSatisfy { if case .MessageEntry(_, _, _, _, .Full(_, _, .normal), _, _) = $0 { return true }; return false })
 
-        let fwd = MessageForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 1000, authorSignature: nil, psaType: nil, flags: [])
+        let fwd = EngineMessage.ForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 1000, authorSignature: nil, psaType: nil, flags: [])
         let extreme = [makeEntry(1, timestamp: -1_000_000_000, author: alice, forwardInfo: fwd), makeEntry(2, timestamp: 1_700_000_000, author: alice, forwardInfo: fwd)]
         XCTAssertEqual(messageEntries(extreme, dayGrouping: true, renderType: .list, accountPeerId: accountId).filter { $0.message != nil }.count, 2)
         XCTAssertEqual(messageEntries(extreme, dayGrouping: true, renderType: .bubble, accountPeerId: accountId).filter { $0.message != nil }.count, 2)
     }
 
     func testRestrictionsRanksPaidDiceForwardsAdditionalDataAndSyntheticHeaders() throws {
-        let chId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(301))
+        let chId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(301))
         let channel = makeChannel(chId)
         let page = history([1000, 1020], peer: chId)
         XCTAssertEqual(messageEntries(page, isNotAccessible: false, peer: channel).count, 2)
@@ -307,7 +302,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         guard case .joinedByRequest = (joinByRequest[1].message?.media.first as? TelegramMediaAction)?.action else { return XCTFail() }
 
         XCTAssertEqual(messageEntries([makeEntry(1, timestamp: 1000, threadId: 5), makeEntry(2, timestamp: 1010, threadId: EngineMessage.newTopicThreadId)]).compactMap { $0.message?.id.id }, [2])
-        let replyId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1)
+        let replyId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1)
         let replyAttr = ReplyMessageAttribute(messageId: replyId, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
         let todoAction = TelegramMediaAction(action: .todoAppendTasks([]))
         let orphanTodo = makeEntry(2, timestamp: 1010, attributes: [replyAttr], media: [todoAction])
@@ -315,15 +310,15 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         XCTAssertEqual(messageEntries([orphanTodo, linkedTodo]).compactMap { $0.message?.id.id }, [3])
         XCTAssertEqual(messageEntries([orphanTodo, linkedTodo], topicCreatorId: accountId).compactMap { $0.message?.id.id }, [2, 3])
 
-        let alice = makeUser(peerId, name: "Alice"), me = makeUser(accountId, name: "Me")
-        let peers: [PeerId: Peer] = [peerId: alice, accountId: me]
-        let rankCases: [(CachedChannelAdminRank?, PeerId?, String?, String?, AdminBadgeType)] = [
+        let alice = makeChatTestUser(id: peerId, firstName: "Alice"), me = makeChatTestUser(id: accountId, firstName: "Me")
+        let peers: [EnginePeer.Id: EngineRawPeer] = [peerId: alice, accountId: me]
+        let rankCases: [(CachedChannelAdminRank?, EnginePeer.Id?, String?, String?, AdminBadgeType)] = [
             (.admin("Mod"), nil, nil, "Mod", .admin), (.admin(nil), nil, nil, nil, .admin),
             (.owner("Boss"), nil, nil, "Boss", .owner), (.member("VIP"), nil, nil, "VIP", .none),
             (nil, peerId, nil, nil, .admin), (nil, nil, "Helper", "Helper", .none), (nil, nil, "", nil, .none)
         ]
         for (rawRank, creator, pRank, expectedText, expectedType) in rankCases {
-            let attrs: [MessageAttribute] = pRank.map { [ParticipantRankMessageAttribute(rank: $0)] } ?? []
+            let attrs: [EngineMessage.Attribute] = pRank.map { [ParticipantRankMessageAttribute(rank: $0)] } ?? []
             let rows = messageEntries([makeEntry(1, author: alice, attributes: attrs, peers: peers)], ranks: rawRank.map { CachedChannelAdminRanks(ranks: [peerId: $0]) }, topicCreatorId: creator)
             guard case let .Full(rank, rankType, _) = rows.first?.itemType else { return XCTFail() }
             XCTAssertEqual(rankType, expectedType)
@@ -331,8 +326,8 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         }
 
         let paid = PaidStarsMessageAttribute(stars: StarsAmount(value: 5, nanos: 0), postponeSending: false)
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let g = MessageGroupInfo(stableId: 7)
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let g = EngineMessage.GroupInfo(stableId: 7)
         XCTAssertEqual(messageEntries([makeEntry(1, author: alice, attributes: [paid], peers: peers)]).filter(\.isFakeMessage).count, 1)
         XCTAssertEqual(messageEntries([makeEntry(1, flags: [], author: me, attributes: [paid], peers: peers)]).filter(\.isFakeMessage).count, 1)
         XCTAssertEqual(messageEntries([makeEntry(1, author: alice, attributes: [paid], media: [photo], groupInfo: g, peers: peers), makeEntry(2, timestamp: 1001, author: alice, attributes: [paid], media: [photo], groupInfo: g, peers: peers)], groupingPhotos: true).filter(\.isFakeMessage).count, 1)
@@ -349,8 +344,8 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         guard case .Short = messageEntries([makeEntry(1, author: alice, media: [callAction], peers: peers), makeEntry(2, timestamp: 1010, author: alice, peers: peers)], renderType: .list, accountPeerId: accountId)[1].itemType else { return XCTFail() }
         guard case .Full = messageEntries([makeEntry(1, author: alice, media: [createdAction], peers: peers), makeEntry(2, timestamp: 1010, author: alice, peers: peers)], renderType: .list, accountPeerId: accountId)[1].itemType else { return XCTFail() }
 
-        let fwd = MessageForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 900, authorSignature: nil, psaType: nil, flags: [])
-        let imported = MessageForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 900, authorSignature: nil, psaType: nil, flags: [.isImported])
+        let fwd = EngineMessage.ForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 900, authorSignature: nil, psaType: nil, flags: [])
+        let imported = EngineMessage.ForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 900, authorSignature: nil, psaType: nil, flags: [.isImported])
         let fwdChain = [makeEntry(1, timestamp: 1000, author: alice, forwardInfo: fwd, peers: peers), makeEntry(2, timestamp: 1010, author: alice, forwardInfo: fwd, peers: peers), makeEntry(3, timestamp: 1020, author: alice, forwardInfo: fwd, peers: peers), makeEntry(4, timestamp: 1030, author: alice, peers: peers), makeEntry(5, timestamp: 1040, author: alice, forwardInfo: imported, peers: peers)]
         let listFwd = messageEntries(fwdChain, renderType: .list, accountPeerId: accountId)
         XCTAssertEqual(listFwd.map { (entry) -> ForwardItemType? in if case let .MessageEntry(_, _, _, _, _, f, _) = entry { return f }; return nil }, [.FullHeader, .Inside, .Bottom, nil, nil])
@@ -360,14 +355,14 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
         let gramAction = TelegramMediaAction(action: .gramTransfer(amount: 10, peerAddress: "addr", transactionId: "tx", comment: nil, commentEncrypted: false))
         let msgWithThread = makeEntry(1, author: alice, attributes: [threadAttr], media: [gramAction], peers: peers)
         let rate = WalletFiatRateProjection(unitsPerGram: 5.0, currencySymbol: "$")
-        let withData = messageEntries([msgWithThread, makeEntry(2, timestamp: 1010, author: alice, peers: peers)], pollAnswersLoading: [msgWithThread.message.id: ChatPollStateData(identifiers: [Data([1])], isLoading: true)], threadLoading: msgWithThread.message.id, customChannelDiscussionReadState: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 9), factCheckRevealed: [msgWithThread.message.id], solutionRevealed: [msgWithThread.message.id], quoteRevealed: [QuoteMessageIndex(messageId: msgWithThread.message.id, index: 2)], detailsExpanded: [DetailsMessageIndex(messageId: msgWithThread.message.id, index: 3)], walletFiatRate: rate)
+        let withData = messageEntries([msgWithThread, makeEntry(2, timestamp: 1010, author: alice, peers: peers)], pollAnswersLoading: [msgWithThread.message.id: ChatPollStateData(identifiers: [Data([1])], isLoading: true)], threadLoading: msgWithThread.message.id, customChannelDiscussionReadState: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 9), factCheckRevealed: [msgWithThread.message.id], solutionRevealed: [msgWithThread.message.id], quoteRevealed: [QuoteMessageIndex(messageId: msgWithThread.message.id, index: 2)], detailsExpanded: [DetailsMessageIndex(messageId: msgWithThread.message.id, index: 3)], walletFiatRate: rate)
         let d0 = withData[0].additionalData
         XCTAssertTrue(d0.pollStateData.isLoading && d0.isThreadLoading && d0.factCheckRevealed && d0.solutionRevealed)
         XCTAssertEqual(d0.quoteRevealed, [2]); XCTAssertEqual(d0.detailsExpanded, [3])
         XCTAssertEqual(d0.walletFiatRate, rate); XCTAssertNil(withData[1].additionalData.walletFiatRate)
         XCTAssertEqual(try XCTUnwrap(withData[0].message?.attributes.first as? ReplyThreadMessageAttribute).maxReadMessageId, 9)
 
-        let bot = makeUser(peerId, name: "Bot", botFlags: [.hasForum, .forumManagedByUser])
+        let bot = makeChatTestUser(id: peerId, firstName: "Bot", botInfo: BotUserInfo(flags: [.hasForum, .forumManagedByUser], inlinePlaceholder: nil))
         let synRows = messageEntries([makeEntry(1, author: bot, peers: [peerId: bot])], location: .peer(peerId), addRepliesHeader: true, addWelcomeMessagesHeader: true, addTopThreadInset: 16, peer: bot, peerStatus: PeerStatusSettings(flags: [], phoneCountry: "US"))
         XCTAssertTrue(synRows.contains { if case .topThreadInset(16, _, _) = $0 { return true }; return false })
         XCTAssertTrue(synRows.contains { if case .repliesHeader = $0 { return true }; return false })

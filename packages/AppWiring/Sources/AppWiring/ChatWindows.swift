@@ -1,5 +1,4 @@
 import ChatHistoryModel
-import ChatModeTypes
 import ChatUI
 import EntertainmentUI
 import Foundation
@@ -15,9 +14,8 @@ import TelegramUtils
 
 public extension AccountContextProtocol {
     var isUnavailable: Signal<Bool, NoError> {
-        let id = account.id, isOpen = sharedContext.activeAccounts |> map { _, accounts, _ in accounts.contains { $0.0 == id } }
-        return combineLatest(isOpen, engine.accountData.simBindState())
-            |> map { isOpen, state in !isOpen || state?.restricted == true } |> filter { $0 } |> take(1)
+        combineLatest(sharedContext.activeAccounts, engine.accountData.simBindState())
+            |> map { [id = account.id] active, state in state?.restricted == true || !active.accounts.contains { $0.0 == id } } |> filter { $0 } |> take(1)
     }
 }
 
@@ -97,25 +95,24 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     private func bringToFront(_ key: Key) -> Bool {
         guard let chat = windows[key] else { return false }
         chat.context.window.makeKeyAndOrderFront(nil)
-        if let shown = chat.navigation.openChatLocation, shown.peerId != key.peerId, !LoomModals.holds(chat.context.window) { chat.context.openChat(.peer(key.peerId)) }
+        if let shown = chat.context.openChatLocation, shown.peerId != key.peerId, !LoomModals.holds(chat.context.window) { chat.context.openChat(.peer(key.peerId)) }
         return true
     }
 
     private func make(_ key: Key, from parent: Context) {
-        guard let context = content(parent, CGSize(width: 500, height: 600), CGSize(width: 400, height: 550)) else { return }
+        guard let context = content(parent, CGSize(width: 500, height: 600), CGSize(width: 400, height: 550)), context.account.id == key.accountId else { return }
         let window = context.window, page = page(context, key.peerId), chat = ChatWindow(context, page: page)
-        let shown = chat.navigation.openChatLocations |> map { $0?.peerId ?? key.peerId } |> distinctUntilChanged |> mapToSignal { [engine = context.engine, own = context.peerId] id in
+        bind(chat, key)
+        let shown = context.openChatLocations |> map { $0?.peerId ?? key.peerId } |> distinctUntilChanged |> mapToSignal { [engine = context.engine, own = context.peerId] id in
             engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: id), TelegramEngine.EngineData.Item.Peer.Peer(id: own)) |> map { ($0.0, $0.1, id == own) }
         }
         let hidden = HiddenChatsContext.context(for: context.account).visibility
         chat.subscriptions.add(combineLatest(queue: .mainQueue(), shown, context.sharedContext.isPasscodeLocked, hidden).start(next: { [weak window] shown, isLocked, hidden in
             window?.setTitle(chatWindowTitle(chat: shown.0, account: shown.1, isSavedMessages: shown.2, isLocked: isLocked || shown.0.map { hidden.conceals($0.id) } == true))
         }))
-        bind(chat, key)
         windows[key] = chat
         show(chat)
         chat.split.add(pane: chat.navigation, proportion: LoomSplitProportion(min: chat.split.bounds.width, max: .greatestFiniteMagnitude))
-        chat.split.needsLayout = true
         chat.split.layoutSubtreeIfNeeded()
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
@@ -130,7 +127,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         }
         chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
         let removals = PendingChatRemovals.get(context), leave = { [weak self, weak chat] (removed: Set<EnginePeer.Id>, isFinal: Bool) in
-            guard let chat, removed.contains(chat.navigation.openChatLocation?.peerId ?? key.peerId),
+            guard let chat, removed.contains(chat.context.openChatLocation?.peerId ?? key.peerId),
                   isFinal || !LoomModals.controllers(in: chat.context.window).contains(where: { $0.holdsInput }) else { return }
             if (chat.navigation.controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: { self?.close(key) }) != true { self?.close(key) }
         }
@@ -146,9 +143,8 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         let inMainWindow = { [weak chat, account] (action: @escaping (any AppAccountContext) -> KeyHandlerResult) -> KeyHandlerResult in
             guard let chat, !chat.context.sharedContext.lockState.isLocked else { return .rejected }
             func open(_ main: any AppAccountContext) -> KeyHandlerResult {
-                guard !main.sharedContext.lockState.isLocked else { return .rejected }
-                Platform.current.application.activate(ignoringOtherApps: true)
-                main.window.makeKeyAndOrderFront(nil)
+                guard main.account.id == key.accountId, !main.sharedContext.lockState.isLocked else { return .rejected }
+                main.activateAccountWindow()
                 return action(main)
             }
             pendingSearch.set(nil)
@@ -179,8 +175,15 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.subscriptions.dispose()
         let window = chat.context.window
         window.closeInterceptor = nil
+        #if os(Linux)
+        (Platform.current.filePanels as? DesktopFilePanels)?.cancel(over: window)
+        #endif
         window.removeAllHandlers(for: chat.navigation)
+        #if os(Windows)
+        window.performClose(nil)
+        #else
         window.orderOut(nil)
+        #endif
         chat.split.view.removeFromSuperview()
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -11,7 +10,7 @@ import XCTest
 extension ChatHistoryMediaModeTests {
     private func attachmentPreviewPhoto(id: Int64) -> TelegramMediaImage {
         let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
-        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
     private func withPreviewTheme(_ theme: LoomTheme? = .light, _ body: (AccountContextProtocol) throws -> Void) throws {
@@ -38,11 +37,12 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(row.convert(preview.view.bounds, from: preview.view), NSRect(origin: origin, size: size))
             XCTAssertTrue(preview.view.runtime.root.kind == .spacer && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
             XCTAssertEqual(preview.media?.id, photo.id)
+            XCTAssertTrue(preview.canResizeEditorBlock)
 
             let replacement = attachmentPreviewPhoto(id: 98_741)
             preview.update(media: replacement, size: NSSize(width: 180, height: 110), parameters: nil)
             XCTAssertEqual(preview.media?.id, replacement.id)
-            let graphic = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 98_742), resource: LocalFileMediaResource(fileId: 98_742), mimeType: "image/png", size: 500, attributes: [.FileName(fileName: "Fixture.png"), .ImageSize(size: PixelDimensions(width: 40, height: 40))])
+            let graphic = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 98_742), resource: LocalFileMediaResource(fileId: 98_742), mimeType: "image/png", size: 500, attributes: [.FileName(fileName: "Fixture.png"), .ImageSize(size: PixelDimensions(width: 40, height: 40))])
             preview.update(media: graphic, size: size, parameters: nil)
             XCTAssertTrue(preview.view.subviews.isEmpty)
         }
@@ -96,9 +96,9 @@ extension ChatHistoryMediaModeTests {
             row.addSubview(preview.view)
             preview.view.setFrameOrigin(CGPoint(x: 12, y: 6))
             func file(_ id: Int64, _ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
-                makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id), mimeType: mime, size: 4_000, attributes: attributes)
+                makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id), mimeType: mime, size: 4_000, attributes: attributes)
             }
-            let cases: [(Media, ChatLoomMediaView.Kind, String?, CGSize)] = [
+            let cases: [(EngineRawMedia, ChatLoomMediaView.Kind, String?, CGSize)] = [
                 (file(98_720, "application/pdf", [.FileName(fileName: "Mock.pdf")]), .file, "mediaPreviewTitle", CGSize(width: 280, height: 40)),
                 (file(98_721, "image/png", [.FileName(fileName: "Mock.png"), .ImageSize(size: PixelDimensions(width: 90, height: 60))]), .file, "mediaPreviewTitle", CGSize(width: 280, height: 40)),
                 (file(98_722, "audio/mpeg", [.Audio(isVoice: false, duration: 80, title: "Mock song", performer: "Mock artist", waveform: nil)]), .music, "mediaPreviewTitle", CGSize(width: 280, height: 40)),

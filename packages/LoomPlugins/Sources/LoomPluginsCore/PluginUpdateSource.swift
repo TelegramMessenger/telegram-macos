@@ -9,11 +9,6 @@ public struct LoomPluginUpdateSource: Codable, Equatable {
 
     private var repositoryName: Substring { repository.dropFirst("https://github.com/".count) }
 
-    var owner: String? {
-        guard validRepository(path: nil) else { return nil }
-        return repositoryName.split(separator: "/").first.map(String.init)
-    }
-
     private func validRepository(path: String?) -> Bool {
         guard !repository.isEmpty, repository.utf8.count <= 160, (path?.utf8.count ?? 0) <= 200 else { return false }
         var input = Array(repository.utf8)
@@ -51,8 +46,8 @@ public struct LoomPluginUpdateSource: Codable, Equatable {
     }
 
     package static func allowedHost(_ url: URL) -> Bool {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https",
-              let host = parts.host, hosts.contains(host), parts.percentEncodedHost == host,
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme?.lowercased() == "https",
+              let host = parts.host, hosts.contains(host.lowercased()), parts.percentEncodedHost == host,
               parts.user == nil, parts.password == nil, parts.port == nil || parts.port == 443, parts.fragment == nil else { return false }
         return true
     }

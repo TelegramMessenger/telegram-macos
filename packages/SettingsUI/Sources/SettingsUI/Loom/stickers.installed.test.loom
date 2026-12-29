@@ -46,3 +46,23 @@ test "the icons are gray in a monochrome theme" {
     set(theme: ["monochrome": true])
     expect(toned("icon.installedStickersLoop") == "gray:icon.installedStickersLoop")
 }
+
+test "the page waits for all local sticker data before marking ready" {
+    set(data: nil, packs: nil, emojiPacks: nil, featured: nil, quick: nil, theme: nil)
+    expect(ready == nil)
+    set(packs: [], emojiPacks: [], featured: [], quick: ["selected": nil, "fallback": nil], theme: ["monochrome": false])
+    handle("change", args: ["packs"])
+    expect(ready == nil)
+    set(data: ["suggest": "installed", "loop": true, "dynamicOrder": true])
+    handle("change", args: ["data"])
+    expect(ready == true && !element("trending").exists && !element("pack-skeleton-0").exists && element("archived").exists)
+}
+
+test "focus reveals after local sticker data is ready" {
+    set(data: nil, packs: nil, emojiPacks: nil, featured: nil, quick: nil, theme: nil, focus: "dynamicPackOrder")
+    handle("appear")
+    expectCall("ui.reveal", count: 0)
+    set(data: ["suggest": "all", "loop": false, "dynamicOrder": false], packs: [], emojiPacks: [], featured: [], quick: ["selected": nil, "fallback": nil], theme: ["monochrome": false])
+    handle("change", args: ["data"])
+    expectCall("ui.reveal", args: ["dynamicPackOrder"], count: 1)
+}

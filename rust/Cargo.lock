@@ -43,7 +43,6 @@ version = "0.1.0"
 dependencies = [
  "loom-animation-clock",
  "loom-ascii-3d",
- "loom-aseprite-import",
  "loom-asset-values",
  "loom-audio-mixer",
  "loom-audio-payload",
@@ -201,6 +200,7 @@ version = "0.1.0"
 dependencies = [
  "loom-ascii-3d",
  "loom-glass",
+ "loom-model-poses",
  "loom-motion",
  "loom-pixels",
  "loom-raster-3d",
@@ -681,13 +681,6 @@ name = "telegram-html-widgets"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-ico-pixels"
-version = "0.1.0"
-dependencies = [
- "telegram-png-pixels",
-]
-
-[[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
 
@@ -1110,7 +1103,6 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
- "telegram-ico-pixels",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
@@ -1120,9 +1112,9 @@ dependencies = [
  "telegram-language-model",
  "telegram-link-parts",
  "telegram-linux-mime",
+ "telegram-localized-format",
  "telegram-lottie-chroma",
  "telegram-lottie-request",
- "telegram-localized-format",
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",

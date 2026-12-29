@@ -58,9 +58,9 @@ ZStack(alignment: .top) {
                     let total = find(tabs.accountCounts, item => item.id == id)?.count ?? 0
                     ZStack(alignment: .trailing) {
                         ProfileMediaListRow(label: title, mode: id, height: 42)
-                        Label(text: str(total), role: .rowValue, tone: .accent).padding(trailing: 25).hitThrough()
+                        Label(text: formatNumber(total), role: .rowValue, tone: .accent).padding(trailing: 25).hitThrough()
                     }.fillWidth().frame(height: 42).onTap { sectionsBar.select(id) }
-                        .accessibility(title, role: "button", value: str(total)).id("account-media:" + str(id))
+                        .accessibility(title, role: "button", value: formatNumber(total)).id("account-media:" + str(id))
                 }
                 Spacer().frame(height: 8)
             }.fillWidth()

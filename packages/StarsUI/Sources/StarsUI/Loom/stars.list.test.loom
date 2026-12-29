@@ -26,6 +26,16 @@ test "Purchase remains locked until the result" {
     expectCall("payments.purchaseStars", count: 0)
 }
 
+test "Stars bought for a friend are said to be sent, not added to the own balance" {
+    set(data: ["source": "gift", "currency": "stars", "peerTitle": "Alex", "balance": 120, "options": [["id": "250", "amount": 250, "price": 399, "currency": "USD"]]])
+    tap("option.250")
+    handle("purchased")
+    expectCall("payments.purchaseStars", args: ["250"], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", args: ["Stars Sent!"], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
 test "a transaction row formats its date in the document and appends refund and TON status" {
     scenario("dated")
     expect(transactionDate(["date": 1765800000, "amount": 5, "nanos": 0, "currency": "stars", "refund": false, "failed": false, "pending": false]) == "Dec 15, 2025 at 12:00 PM")
@@ -55,7 +65,7 @@ test "Stars amounts show cents only when fractional" {
 test "the TON account shows its balance, dollars, overview and pending withdrawal" {
     scenario("ton")
     expect(element("balance-amount").text == "1,234.56")
-    expect(element("balance-info").text == "~3,827.16$")
+    expect(element("balance-info").text == "~$3,827.16")
     expect(element("withdrawing-footer").exists)
 }
 
@@ -107,7 +117,7 @@ test "paid media takes precedence over a photo or avatar" {
 test "a tiny TON balance is not shown as whole dollars" {
     expect(usdText(10000, 3) == "0" && usdText(21700, 3) == "0" && usdText(3400000, 3) == "0.01")
     set(data: ["currency": "ton", "source": "account", "balance": 10000, "subscriptions": [], "transactions": [], "overviewAvailable": ["ton": 10000, "rate": 3], "overviewTotal": ["ton": 21700, "rate": 3]])
-    expect(element("balance-info").text == "~0$")
+    expect(element("balance-info").text == "~$0")
     expect(contains(element("overview-available").text, "≈$0 ") && contains(element("overview-total").text, "≈$0 "))
 }
 

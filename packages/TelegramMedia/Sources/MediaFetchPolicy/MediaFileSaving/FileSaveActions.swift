@@ -54,6 +54,8 @@ public struct MediaExport {
         (self.resource, self.file, self.location, self.postbox, self.window) = (resource, file, location, postbox, window)
     }
 
+    public static func temporaryCopy(path: String, fileName: String) -> String? { MediaBoxContent.temporaryCopy(path: path, fileName: fileName) }
+
     private var noticeWindow: PlatformWindow {
         Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
     }
@@ -92,22 +94,27 @@ public struct MediaExport {
         Self.copying.set(copying)
         return authorize(copying) {
             fetch(with: copying, { data in
-                let isImage = file.map { $0.mimeType.hasPrefix("image/") } ?? true
-                return .single(data.storagePath) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { stored -> (String?, LoomPixelImage?) in
-                    let path = temporaryCopy(of: stored)
-                    return (path, isImage ? path.flatMap { isolatedCGImage(contentsOf: URL(fileURLWithPath: $0)) } : nil)
+                .single(data.storagePath) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { stored -> () -> Bool in
+                    let name = savedName(file)
+                    let path = file.map { lockdownFileTemporaryCopy($0, path: stored, fileName: name) } ?? Self.temporaryCopy(path: stored, fileName: name)
+                    guard let path else { return { false } }
+                    let url = URL(fileURLWithPath: path)
+                    let isImage = file?.mimeType.hasPrefix("image/") ?? true
+                    let image = isImage ? isolatedCGImage(contentsOf: url) : nil
+                    return pasteboard.prepareWrite(fileURLs: [url], images: image.map { [PlatformImage($0)] } ?? [])
                 }
-            }) { path, image in
+            }) { write in
                 guard pasteboard.changeCount == change else { return }
-                guard let path, pasteboard.write(fileURLs: [URL(fileURLWithPath: path)], images: image.map { [PlatformImage($0)] } ?? []) else { return fail() }
+                guard write() else { return fail() }
                 LoomAppUI.toast(L.context.alertCopied, for: noticeWindow)
             }
         }
     }
 
-    private func temporaryCopy(of path: String) -> String? {
-        let name = savedName(file)
-        return file.map { lockdownFileTemporaryCopy($0, path: path, fileName: name) } ?? MediaBoxContent.temporaryCopy(path: path, fileName: name)
+    public func fetchPhoto(_ ready: @escaping (TelegramMediaResource) -> Void) -> Disposable {
+        guard file == nil, let photo = resource.resource as? TelegramMediaResource else { return EmptyDisposable }
+        let disposable = MetaDisposable()
+        return authorize(disposable) { fetch(with: disposable, { _ in .single(photo) }, ready) }
     }
 
     private func fail() { LoomAppUI.toast(L.unscoped.unknownError, for: noticeWindow) }

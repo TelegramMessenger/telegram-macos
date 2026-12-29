@@ -44,6 +44,16 @@ test "channel requests show the date below the name and open peer info" {
     expectCall("navigate.peer", args: ["1"], count: 1)
 }
 
+test "a request shows what the person writes about themselves, and a row without it keeps its size" {
+    expect(element("about-2").text == "I'd like to join to follow the design discussion and share some sketches.")
+    expect(element("about-2").frame.y >= element("date-2").frame.y + element("date-2").frame.height)
+    expect(element("approve-2").frame.y >= element("about-2").frame.y + element("about-2").frame.height)
+    expect(element("2").frame.height > 89)
+    expect(!element("about-1").exists && element("1").frame.height == 89 && element("approve-1").frame.y == element("1").frame.y + 56)
+    tap("approve-2")
+    expectCall("peers.reviewJoinRequest", args: ["100", "2", true], count: 1)
+}
+
 test "the card fills a narrow page" {
     expect(element("1").frame.x == 20 && element("1").frame.width == 380)
 }
@@ -58,6 +68,26 @@ test "the actions menu still opens invite links" {
     expectCall("ui.menu", count: 1)
     handle("pickAction", args: ["inviteLinks"])
     expectCall("ui.publish", args: ["inviteLinks"], count: 1)
+}
+
+test "Dismiss All asks before it declines everyone" {
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    expectCall("ui.ask", args: [["title": "Dismiss All", "text": "This action can't be undone", "ok": "Dismiss", "cancel": "Cancel", "destructive": true]], count: 1)
+    advance(200)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    expectCall("ui.ask", count: 2)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+    advance(200)
+    expectCall("peers.reviewAllJoinRequests", args: ["100", false], count: 1)
+}
+
+test "Approve All approves everyone without a question" {
+    handle("pickAction", args: ["approveAll"])
+    expectCall("ui.ask", count: 0)
+    expectCall("peers.reviewAllJoinRequests", args: ["100", true], count: 1)
 }
 
 test "after dismissing the last loaded request at the top the unfiltered list fetches the next page" {
@@ -112,4 +142,17 @@ test "the arrows and return open a person among the requests" {
     key("down")
     key("return")
     expectCall("navigate.peer", args: ["11"], count: 1)
+}
+
+test "return starts at the first result after clearing and retyping the search" {
+    scenario("repeatSearch")
+    handle("toggleSearch")
+    handle("search", args: ["an"])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "11")
+    handle("search", args: [""])
+    handle("search", args: ["an"])
+    handle("key", args: ["return"])
+    expectCall("navigate.peer", args: ["10"], count: 1)
 }

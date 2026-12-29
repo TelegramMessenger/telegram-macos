@@ -12,13 +12,15 @@ import LoomUI
 import PeerInfoUI
 import PlatformServices
 import Postbox
-import SettingsUI
+import LoomTelegram
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramLinks
 import TelegramUtils
 import XCTest
+
+private let room: (PeerId, String, TelegramChannelInfo, TelegramChannelFlags) -> Peer = { TelegramChannel(id: $0, accessHash: .genericPublic(1), title: $1, username: $1, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $2, flags: $3, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
 
 final class LinkWiringTests: WiringTestCase {
     override func setUp() {
@@ -103,6 +105,16 @@ final class LinkWiringTests: WiringTestCase {
         XCTAssertTrue(OpenedScreen.opened.isEmpty)
     }
 
+    func testALinkToABotNobodyHasSaysSo() throws {
+        let server = PendingPageServer("resolveUsername"), context = try account(server: server)
+        for (index, action) in ["startgroup", "startchannel"].enumerated() {
+            AppLinks.open("https://t.me/nobodybot?" + action, startsInteractively: true, in: context)
+            waitUntil("The bot is looked for") { server.requestCount > 0 }
+            server.refuse("USERNAME_NOT_OCCUPIED")
+            waitUntil("The person hears it: \(action)") { notices == index + 1 }
+        }
+    }
+
     func testTextOfAPageKeepsItsFormatWhenCopied() throws {
         var page = LoomUIContext(theme: LoomTheme(colors: [:], isDark: false), localize: { $0 })
         page.connectLinks()
@@ -123,7 +135,6 @@ final class LinkWiringTests: WiringTestCase {
         let server = PendingPageServer("getBoostsStatus"), context = try account(server: server), win = window
         let id: (PeerId.Namespace, Int64) -> PeerId = { PeerId(namespace: $0, id: ._internalFromInt64Value($1)) }
         let (alice, bot, news, club, forum) = (id(Namespaces.Peer.CloudUser, 11), id(Namespaces.Peer.CloudUser, 12), id(Namespaces.Peer.CloudChannel, 13), id(Namespaces.Peer.CloudChannel, 14), id(Namespaces.Peer.CloudChannel, 15))
-        let room: (PeerId, String, TelegramChannelInfo, TelegramChannelFlags) -> Peer = { TelegramChannel(id: $0, accessHash: .genericPublic(1), title: $1, username: $1, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $2, flags: $3, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
         let peers: [(String, Peer)] = [("alice", wiringUser(alice, "alice")), ("helper", TelegramUser(id: bot, accessHash: .personal(1), firstName: "helper", lastName: nil, username: "helper", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)), ("news", room(news, "news", .broadcast(.init(flags: [])), [])), ("club", room(club, "club", .group(.init(flags: [])), [])), ("forum", room(forum, "forum", .group(.init(flags: [])), [.isForum]))]
         context.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { [navigation] in navigation })
         watch("chat.screen", "chatlist.pane")
@@ -169,21 +180,31 @@ final class LinkWiringTests: WiringTestCase {
         }
     }
 
+    func testALinkIntoAForumThatIsClosedToThePersonSaysSo() throws {
+        let server = PendingPageServer("getMessages"), context = try account(server: server), forum = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(15))
+        var stored = false
+        _ = (context.account.postbox.transaction { $0.updatePeersInternal([room(forum, "forum", .group(.init(flags: [])), [.isForum])]) { $1 } } |> deliverOnMainQueue).start(completed: { stored = true })
+        waitUntil("The forum is stored") { stored }
+        AppLinks.open("https://t.me/c/15/7", startsInteractively: true, in: context)
+        waitUntil("The message is asked for") { server.requestCount > 0 }
+        server.refuse("CHANNEL_PRIVATE")
+        waitUntil("The person hears it") { toasts == [localizedString("Alert.PrivateChannel.AccessError")] }
+    }
+
     func testPluginActivationInstallsSharedHooksAndLinks() throws {
         let context = try account()
-        let previousSettings = SettingsPluginHooks.open, previousHeader = ChatListPluginHooks.headerMenu, previousSide = ChatPluginHooks.toggleSidePanel
+        let previousHeader = ChatListPluginHooks.headerMenu, previousSide = ChatPluginHooks.toggleSidePanel
         defer {
             TelegramLoomPlugins.shutdown()
-            SettingsPluginHooks.open = previousSettings
             ChatListPluginHooks.headerMenu = previousHeader
             ChatPluginHooks.toggleSidePanel = previousSide
         }
-        SettingsPluginHooks.open = nil
+        XCTAssertTrue(LoomTelegramLibraries.registry().unimplemented.contains("navigate.plugins"))
         ChatListPluginHooks.headerMenu = nil
         ChatPluginHooks.toggleSidePanel = nil
         TelegramLoomPlugins.activate(context, passcode: .single(false), host: TelegramLoomPluginHost(publisherKey: nil, repositoryURL: nil))
         XCTAssertTrue(TelegramLoomPlugins.isActive(context))
-        XCTAssertNotNil(SettingsPluginHooks.open)
+        XCTAssertFalse(libraries.unimplemented.contains("navigate.plugins"))
         XCTAssertNotNil(ChatListPluginHooks.headerMenu)
         XCTAssertNotNil(ChatPluginHooks.toggleSidePanel)
         XCTAssertFalse(TelegramLoomPlugins.link("tg://plugins", context: context))

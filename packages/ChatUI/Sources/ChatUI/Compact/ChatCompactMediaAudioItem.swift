@@ -3,7 +3,6 @@ import ChatCore
 import ChatHistoryModel
 import ChatMessageContent
 import ChatModeTypes
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -42,7 +41,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
 
     var fullDate: String { fullDateFacts.text }
 
-    static func roundTranscriptionPending(_ message: Message, state: TranscribeAudioState?) -> Bool {
+    static func roundTranscriptionPending(_ message: EngineRawMessage, state: TranscribeAudioState?) -> Bool {
         guard let state else { return false }
         if case .loading = state { return true }
         return message.audioTranscription?.isPending ?? false
@@ -69,7 +68,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
         }
     }
 
-    static func audioParameters(_ file: TelegramMediaFile, message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction,
+    static func audioParameters(_ file: TelegramMediaFile, message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction,
                                        presentation: TelegramPresentationTheme, incoming: Bool, secret: Bool) -> ChatMediaLayoutParameters {
         let parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: false, chatInteraction: interaction,
             presentation: .make(for: message, account: interaction.interactionContext.account, renderType: entry.renderType, theme: presentation),
@@ -81,7 +80,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
     }
 
     private init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                  message: Message, file: TelegramMediaFile, kind: ChatLoomDrawnAudio.Kind, read: Bool, type: ChatItemType) {
+                  message: EngineRawMessage, file: TelegramMediaFile, kind: ChatLoomDrawnAudio.Kind, read: Bool, type: ChatItemType) {
         let context = interaction.interactionContext
         let bubbled = entry.renderType == .bubble
         let incoming = message.isIncoming(context.account, bubbled)
@@ -119,7 +118,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
             let state: ChatMediaVoiceLayoutParameters.TranscribeState
             let pending: Bool
             if transcribesLocally {
-                let local = ChatMediaVoiceLayoutParameters.TranscribeData.localState(message, entry: entry)
+                let local = ChatMediaVoiceLayoutParameters.TranscribeData.localState(EngineMessage(message), entry: entry)
                 state = local.state
                 pending = local.pending
             } else {
@@ -147,9 +146,9 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
         let captionState = kind == .music && !message.text.isEmpty
             ? ChatCompactCaption.State(message: message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled) : nil
         self.captionState = captionState
-        let reactions = ChatCompactReactions.layout(message, entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
+        let reactions = ChatCompactReactions.layout(EngineMessage(message), entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
                                                     isOutOfBounds: overlay)
-        markupSource = ChatCompactChrome.markupSource(message, entry: entry, presentation: presentation, isIncoming: incoming).source
+        markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation, isIncoming: incoming).source
         let measured = Self.measure(size.width, parameters: parameters, incoming: incoming, date: stamp.layoutSize,
                                 state: stateIcon?.backingSize, read: readIcon?.backingSize, reply: reply, chrome: chrome, list: list,
                                 caption: captionState, comments: comments,

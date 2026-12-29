@@ -1,12 +1,11 @@
 import Strings
-import Postbox
 import TelegramCore
 
 public final class AccountWithInfo: ValueEquatable {
     public let account: Account
-    public let peer: Peer
+    public let peer: EngineRawPeer
     
-    public init(account: Account, peer: Peer) {
+    public init(account: Account, peer: EngineRawPeer) {
         self.account = account
         self.peer = peer
     }
@@ -16,7 +15,7 @@ public final class AccountWithInfo: ValueEquatable {
         if lhs.account !== rhs.account {
             return false
         }
-        if !arePeersEqual(lhs.peer, rhs.peer) {
+        if !lhs.peer.isEqual(rhs.peer) {
             return false
         }
         return true

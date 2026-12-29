@@ -1,4 +1,5 @@
 import Foundation; import LoomUI
+import PlatformServices
 import UITestSupport
 import XCTest
 import TelegramCore
@@ -55,6 +56,28 @@ final class ChatHistoryEntrySortTests: XCTestCase {
         XCTAssertEqual(animatedEmojiStickerCandidateKey(makeMsg(5, "👍🏻")), "👍")
         XCTAssertNil(animatedEmojiStickerCandidateKey(makeMsg(6, "😀😀😀😀")))
     }
+
+    #if !os(macOS)
+    func testTheWinOfADiceHasTheDecimalMarkOfTheRegion() {
+        TestTheme.once
+        defer { SystemLanguage.refresh() }
+        let encoder = EnginePostboxEncoder()
+        encoder.encodeData(Data([1]), forKey: "gos")
+        encoder.encodeInt64(1_250_000_000, forKey: "goa")
+        let dice = TelegramMediaDice(decoder: EnginePostboxDecoder(buffer: encoder.makeReadBufferAndReset()))
+        let id = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1)
+        let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_704_067_200, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [dice], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let history = [EngineRawMessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: EngineRawMutableMessageHistoryEntryAttributes(authorIsContact: false))]
+        for (region, win) in [("en-US", "1.25"), ("de-DE", "1,25")] {
+            SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: region))
+            let texts = messageEntries(history).flatMap { $0.firstMessage?.media ?? [] }.compactMap { media -> String? in
+                guard let action = media as? TelegramMediaAction, case let .customText(text, _, _) = action.action else { return nil }
+                return text
+            }
+            XCTAssertEqual(texts, [ChatHistoryModel.L.chatHistory.diceWonYou(win)], region)
+        }
+    }
+    #endif
 
     func testMessageEntriesPreservesUnreadOrderAndPerMessageAdditionalData() {
         TestTheme.once

@@ -26,6 +26,7 @@ state draft = nil
 state preparing = false
 state button = ["title": "StarGift.Nft.OfferToBuy", "enabled": false, "destructive": false]
 state unsaved = false from ui.unsaved(amountText != "")
+state appLocale = nil from app.locale()
 
 let nanotonsPerGram = 1000000000
 let offerMaximum = 1000000000000000
@@ -154,7 +155,7 @@ ScrollPage {
         let insufficient = balance == nil || amount == nil ? false : amount > balance
         let invalid = amountText != "" && amount == nil
         Spacer().frame(height: 14)
-        Header(text: upper(l10n("StarGift.OnchainOffer.GramsToOffer")))
+        Header(text: capitals(l10n("StarGift.OnchainOffer.GramsToOffer"), appLocale.language))
         Card(trailing: 0) {
             HStack(spacing: 0) {
                 ZStack {

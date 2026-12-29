@@ -16,7 +16,7 @@ final class UpdateDeltaTests: XCTestCase {
 
     private static func apply(_ patch: [UInt8], to old: [UInt8], maximumSize: Int = 1 << 30) -> [UInt8]? {
         var output: [UInt8] = []
-        guard var patch = try? BinaryPatch(patch, maximumSize: maximumSize), (try? patch.apply(to: old) { output += $0[..<$1] }) != nil else { return nil }
+        guard let patch = try? BinaryPatch(patch, maximumSize: maximumSize), (try? patch.apply(to: old) { output += $0[..<$1] }) != nil else { return nil }
         return output
     }
 
@@ -74,6 +74,9 @@ final class UpdateDeltaTests: XCTestCase {
         let old = (0 ..< 3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) }
         let patch = Self.patch(size: old.count + 5, controls: [(old.count, 5, 0)], difference: Array(repeating: 1, count: old.count), extra: Array("tail!".utf8))
         XCTAssertEqual(Self.apply(patch, to: old), old.map { $0 &+ 1 } + Array("tail!".utf8))
+        var parts = 0
+        XCTAssertThrowsError(try BinaryPatch(patch, maximumSize: 1 << 30).apply(to: old) { _, _ in parts += 1; throw BinaryPatch.Damaged() })
+        XCTAssertEqual(parts, 1)
     }
 
     func testDamagedPatchesAreRefused() {

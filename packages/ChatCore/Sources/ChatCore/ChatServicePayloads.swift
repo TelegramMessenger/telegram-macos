@@ -5,7 +5,7 @@ import CurrencyFormat
 import ThemeSettings
 import ChatHistoryModel
 import ChatModeTypes
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import PlatformServices; import FoundationUtils
 import ChatInputText

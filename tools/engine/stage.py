@@ -202,10 +202,19 @@ def generated_api(cache, *, jobs=None):
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
-    if changed or not program.is_file():
+
+    def runnable():
+        return not program.is_symlink() and program.is_file() and (sys.platform == "win32" or os.access(program, os.X_OK))
+
+    ready = runnable()
+    if changed or not ready:
+        if not ready and os.path.lexists(program):
+            if not program.is_symlink() and not program.is_file():
+                sys.exit(f"cannot replace {program}: not a file")
+            program.unlink()
         revision.unlink(missing_ok=True)
         run(*build, stdout=subprocess.DEVNULL)
-        if not program.is_file():
+        if not runnable():
             sys.exit("SwiftTL did not build its program")
         revision.write_bytes(generator_stamp(extended(companion).read_bytes()))
     if saved is None or saved != (source_stamp(inputs, output) if changed else current):
@@ -385,13 +394,12 @@ def stage(output, cache, *, jobs=None):
         package = extended(output / "Package.swift")
         content = manifest()
         if not package.is_file() or package.read_bytes() != content.encode("utf-8"):
-            if package.is_file() and package.stat().st_nlink > 1:
-                replacement = Path(scratch) / package.name
+            with tempfile.TemporaryDirectory(prefix=".stage-manifest-", dir=extended(output), ignore_cleanup_errors=True) as pending:
+                replacement = Path(pending) / package.name
                 write(replacement, content)
-                shutil.copymode(package, replacement)
+                if package.is_file():
+                    shutil.copymode(package, replacement)
                 extended(replacement).replace(package)
-            else:
-                write(package, content)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()

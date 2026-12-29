@@ -33,14 +33,14 @@ public enum DateUtils {
     }
 
     private static let formats = SystemFormats { Format(locale: $0) }
-    private static var format: Format { formats.value }
     private static var localize: (String) -> String? = { _ in nil }
 
     public static func setDateLocalizationFunc(_ localize: @escaping (String) -> String?) { self.localize = localize }
 
-    public static func uses12hFormat() -> Bool { format.uses12hFormat }
+    public static func uses12hFormat() -> Bool { formats.value.uses12hFormat }
     public static func uses12hFormat(in locale: Locale) -> Bool { DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale)?.contains { "aB".contains($0) } ?? false }
-    public static var shortDate: ShortDate { format.shortDate }
+    public static var shortDate: ShortDate { formats.value.shortDate }
+    public static var firstWeekday: Int { SystemLanguage.formats.calendar.firstWeekday }
 
     public static func string(forMessageListDate timestamp: Int32, now: time_t = time(nil)) -> String {
         let date = localTime(timestamp), days = daysBetween(localTime(now), date)
@@ -109,13 +109,11 @@ public enum DateUtils {
     private static func clock(_ date: tm) -> String { clock(hours: date.tm_hour, minutes: date.tm_min) }
 
     public static func clock(hours: Int32, minutes: Int32) -> String {
-        guard format.uses12hFormat else { return "\(padded(hours)):\(padded(minutes))" }
+        guard formats.value.uses12hFormat else { return "\(padded(hours)):\(padded(minutes))" }
         return "\((hours + 11) % 12 + 1):\(padded(minutes)) \(hours < 12 ? "AM" : "PM")"
     }
 
-    public static func day(_ date: tm) -> String { day(date, shortDate) }
-
-    static func day(_ date: tm, _ format: ShortDate) -> String {
+    public static func day(_ date: tm, _ format: ShortDate = shortDate) -> String {
         let day = date.tm_mday, month = date.tm_mon + 1
         guard format.yearFirst else { return format.string(day: "\(day)", month: format.monthFirst ? "\(month)" : padded(month), year: padded(date.tm_year % 100)) }
         return format.string(day: padded(day), month: padded(month), year: "\(date.tm_year + 1900)") + format.suffix

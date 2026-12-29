@@ -1,9 +1,5 @@
-import TelegramTheme
+import AppWiring
 import Foundation
-import Colors
-import ChatListUI
-import ChatUI
-import HiddenChats
 import ImageDecodeXPC
 import LoomStore
 import LoomTelegramAPI
@@ -11,13 +7,8 @@ import TelegramCoreBackend
 import LoomTools
 import LoomUI
 import SettingsUI
-import SwiftSignalKit
-import TelegramCore
 
 enum LoomDemoBrowser {
-    static var extendConfiguration: ((inout LoomEditorConfiguration) -> Void)?
-    static var checkoutSource: ((String) -> String?)?
-
     private static let store = LoomStore(backend: LoomStoreMemoryBackend())
 
     static func install() {
@@ -34,13 +25,15 @@ enum LoomDemoBrowser {
     static func previewConfiguration(_ page: LoomGalleryPage) -> LoomEditorConfiguration? {
         telegramLoomUI.refresh()
         let account = appDelegate?.activeContext(for: nil)
+        #if DEBUG
+        var page = page
         let sourceID = URL(fileURLWithPath: page.path ?? page.id).deletingPathExtension().lastPathComponent
-        let source = checkoutSource?(sourceID) ?? page.source
-        let current = LoomGalleryPage(id: page.id, section: page.section, title: page.title, summary: page.summary, source: source, modules: page.modules, images: page.images, path: page.path)
-        return configuration(current, account: account)
-    }
-
-    static func attach(_ config: inout LoomEditorConfiguration, account: AccountContext?) {
+        if LoomDebugEditor.installed, let source = LoomLiveRegistry.shared?.checkoutSource(for: sourceID) {
+            page = LoomGalleryPage(id: page.id, section: page.section, title: page.title, summary: page.summary, source: source, modules: page.modules, images: page.images, path: page.path)
+        }
+        #endif
+        var config = LoomGallery.configuration(page, context: telegramLoomUI.refresh(), prelude: telegramLoomUI.resolver.effectivePrelude, completion: LoomEditorTools.completion, themes: LoomEditorTools.themes)
+        config.consentKey = "demo:" + (page.path ?? page.id)
         let scope = account.map { "demo-\($0.account.id.int64)" } ?? "demo"
         let namespace = LoomStoreNamespace.document(id: "gallery", publisher: .content(hash: "demo", scope: scope))
         store.prepare(namespace)
@@ -65,50 +58,18 @@ enum LoomDemoBrowser {
             let value = bundle.localizedString(forKey: key, value: nil, table: nil)
             return value == key ? nil : value
         }
-        extendConfiguration?(&config)
-        guard let account else { return }
+        #if DEBUG
+        if LoomDebugEditor.installed { config.demoTools?.agent = { LoomDebugEditor.agentTools } }
+        #endif
+        guard let account else { return config }
         LoomEditorTools.attachAccountMedia(&config, account: account)
         if config.trust == .app {
             config.context.libraries = config.context.libraries.merged(with: account.telegramReadLibraries())
         }
-    }
-
-    private static func configuration(_ page: LoomGalleryPage, account: AccountContext?) -> LoomEditorConfiguration {
-        var config = LoomGallery.configuration(page, context: telegramLoomUI.refresh(), prelude: telegramLoomUI.resolver.effectivePrelude, completion: LoomEditorTools.completion, themes: LoomEditorTools.themes)
-        config.consentKey = "demo:" + (page.path ?? page.id)
-        attach(&config, account: account)
-        if page.isMessageFinder, let account {
+        if page.isMessageFinder {
             config.initialState["liveSearch"] = .bool(true)
-            config.context.libraries.implement("finder.avatarColor") { args in
-                let index = TelegramReadPeerID(args[0].text).map { Int($0.id % 7) } ?? 0
-                return .string(theme.colors.peerColors(index).bottom.hexString)
-            }
-            config.context.libraries.implementAction("finder.open") { [weak account] args, _ in
-                guard let account, let id = TelegramReadMessageID(args[0].text) else { return }
-                openFinderMessage(messageID(id), threadId: args.last.flatMap { Int64($0.text) }, account: account)
-            }
+            AppLibrary.installMessageFinder(config.context.libraries, account: account)
         }
         return config
-    }
-
-    private static func openFinderMessage(_ id: EngineMessage.Id, threadId: Int64?, account: AccountContext) {
-        let hidden = HiddenChatsContext.context(for: account.account)
-        let show: (Bool) -> Void = { [weak account] isForum in
-            guard let account, let visibility = hidden.currentIfLoaded, !visibility.isPrivate, visibility.isVisible(id.peerId) else { return }
-            if isForum, let threadId {
-                account.window.makeKeyAndOrderFront(nil)
-                _ = (ForumUI.openTopic(threadId, peerId: id.peerId, context: account, messageId: id) |> take(1)).start()
-            } else {
-                account.openChat(.peer(id.peerId), focus: .init(messageId: id))
-            }
-        }
-        if threadId != nil, id.peerId.namespace == Namespaces.Peer.CloudChannel {
-            _ = (account.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id.peerId)) |> take(1) |> deliverOnMainQueue).start(next: { peer in
-                if case let .channel(channel)? = peer { show(channel.flags.contains(.isForum)) }
-                else { show(false) }
-            })
-        } else {
-            show(false)
-        }
     }
 }

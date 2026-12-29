@@ -20,8 +20,9 @@ state ownZone = nil
 state openDay = -1
 state changed = false
 state saving = nil
-state unsaved = false from ui.unsaved(changed)
+state unsaved = false from ui.unsaved(hasDraft())
 
+func hasDraft() = changed || (hours.ready && hours.enabled && hours.saved == nil)
 func dayTitle(i) = [l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"), l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")][i]
 func opening(d) = !d.open ? l10n("Business.Hours.Closed") : count(d.hours) == 0 || (d.hours[0].from == 0 && d.hours[0].to == 1440) ? l10n("Business.Hours.24Hours") : join(map(d.hours, h => formatTime(h.from) + " - " + formatTime(h.to)), ", ")
 func localZone(items, offset) = find(items, z => z.offset == offset)?.id ?? ""
@@ -60,7 +61,11 @@ func schedule() {
     return st == nil ? nil : st.invalid ? "invalid" : ["timezone": tz, "intervals": mergeIntervals(st.intervals)]
 }
 
-on edited() { changed = schedule() != hours.saved }
+on edited() {
+    let value = schedule()
+    let restored = hours.enabled && hours.saved != nil && zoneId() == hours.saved.timezone && hours.days == editable(hours.saved).days
+    changed = !restored && value != hours.saved
+}
 on change(name) {
     if name == "loaded" && loaded != nil && !hours.ready {
         hours = editable(loaded.enabled ? ["timezone": loaded.timezone, "intervals": loaded.intervals] : nil)

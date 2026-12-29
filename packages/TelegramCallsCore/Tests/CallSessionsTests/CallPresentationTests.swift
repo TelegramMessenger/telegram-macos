@@ -1,10 +1,9 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import CallSessions
 
 final class CallPresentationTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
     private func user(username: String? = nil) -> TelegramUser {
         TelegramUser(id: peerId, accessHash: nil, firstName: "Alice", lastName: nil, username: username,

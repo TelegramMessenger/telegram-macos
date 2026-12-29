@@ -3,7 +3,6 @@ import InAppSettings
 import InputDataUI
 import XCTest
 import LoomSignalBridge; import FoundationUtils; import Colors
-import Postbox
 import TelegramCore
 import ChatModeTypes
 import ChatHistoryModel
@@ -21,17 +20,17 @@ final class ChatAvatarMenuBindingTests: ChatUITestCase {
     }
 
     private func channel(_ id: Int64 = 3, rights: TelegramChatAdminRightsFlags = [.canBanUsers], flags: TelegramChannelFlags = [], status: TelegramChannelParticipationStatus = .member, info: TelegramChannelInfo = .group(.init(flags: [])), title: String = "Group", photo: [TelegramMediaImageRepresentation] = [], boostLevel: Int32? = nil) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: nil, title: title, username: nil, photo: photo, creationDate: 0, version: 0, participationStatus: status, info: info, flags: flags, restrictionInfo: nil, adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: boostLevel, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: nil, title: title, username: nil, photo: photo, creationDate: 0, version: 0, participationStatus: status, info: info, flags: flags, restrictionInfo: nil, adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: boostLevel, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
     private func group(title: String = "Group", photo: [TelegramMediaImageRepresentation] = [], participantCount: Int = 10) -> TelegramGroup {
-        makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), title: title, photo: photo, participantCount: participantCount)
+        makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), title: title, photo: photo, participantCount: participantCount)
     }
 
-    private func context(author: Int64 = 2, row: Int = 1, message: Int32 = 1, account: NSObject? = nil, interaction: NSObject? = nil, chat: Peer? = nil, includeChat: Bool = true, mode: ChatMode = .history, thread: Int64? = nil, stories: Bool = false, premiumVideo: Bool = false) -> ChatAvatarContextMenu.MenuContext {
-        let peer = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(author)), firstName: "Author", photo: premiumVideo ? [photo(hasVideo: true)] : [], flags: premiumVideo ? [.isPremium] : [])
+    private func context(author: Int64 = 2, row: Int = 1, message: Int32 = 1, account: NSObject? = nil, interaction: NSObject? = nil, chat: EngineRawPeer? = nil, includeChat: Bool = true, mode: ChatMode = .history, thread: Int64? = nil, stories: Bool = false, premiumVideo: Bool = false) -> ChatAvatarContextMenu.MenuContext {
+        let peer = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(author)), firstName: "Author", photo: premiumVideo ? [photo(hasVideo: true)] : [], flags: premiumVideo ? [.isPremium] : [])
         let resolved = chat ?? channel()
-        return .init(account: ObjectIdentifier(account ?? self.account), interaction: ObjectIdentifier(interaction ?? self.interaction), chatPeerId: resolved.id, threadId: thread, mode: mode, rowId: AnyHashable(row), messageId: MessageId(peerId: resolved.id, namespace: Namespaces.Message.Cloud, id: message), peer: EnginePeer(peer), chatPeer: includeChat ? .init(EnginePeer(resolved)) : nil, hasStories: stories)
+        return .init(account: ObjectIdentifier(account ?? self.account), interaction: ObjectIdentifier(interaction ?? self.interaction), chatPeerId: resolved.id, threadId: thread, mode: mode, rowId: AnyHashable(row), messageId: EngineMessage.Id(peerId: resolved.id, namespace: Namespaces.Message.Cloud, id: message), peer: EnginePeer(peer), chatPeer: includeChat ? .init(EnginePeer(resolved)) : nil, hasStories: stories)
     }
 
     private func factory(_ action: @escaping (String) -> Void) -> () -> LoomMenuHost? {
@@ -66,7 +65,7 @@ final class ChatAvatarMenuBindingTests: ChatUITestCase {
         invoke(try XCTUnwrap(menuFactory?()))
         XCTAssertEqual(calls.count, 12); XCTAssertEqual(calls.last, "new Nested Ban")
 
-        let chats: [(Peer, [Peer])] = [
+        let chats: [(EngineRawPeer, [EngineRawPeer])] = [
             (channel(), [channel(title: "Renamed"), channel(photo: [photo()]), channel(boostLevel: 5), channel(rights: [.canBanUsers, .canChangeInfo]), channel(info: .group(.init(flags: [.slowModeEnabled])))]),
             (group(), [group(title: "Renamed"), group(photo: [photo()]), group(participantCount: 11)])
         ]
@@ -116,7 +115,7 @@ final class ChatAvatarMenuBindingTests: ChatUITestCase {
         }
 
         let allRights: TelegramChatAdminRightsFlags = [.canBanUsers, .canAddAdmins, .canManageRanks]
-        let livePeers: [Peer] = [
+        let livePeers: [EngineRawPeer] = [
             channel(rights: [.canAddAdmins, .canManageRanks]), channel(rights: [.canBanUsers, .canManageRanks]),
             channel(rights: [.canBanUsers, .canAddAdmins]), channel(rights: allRights, flags: [.isCreator]),
             channel(rights: allRights, flags: [.isMonoforum]), channel(rights: allRights, status: .left),
@@ -163,19 +162,19 @@ extension ChatHistoryMediaModeTests {
         UITestBootstrap.install()
         let context = try sharedCardAccount()
         saveEffects()
-        let chat = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(330)), title: "Mock group", participantCount: 3)
+        let chat = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(330)), title: "Mock group", participantCount: 3)
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 36, height: 36), resource: LocalFileMediaResource(fileId: 4100), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: true)
-        let author = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(331)), firstName: "Mock author", photo: [photo], flags: [.isPremium])
+        let author = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(331)), firstName: "Mock author", photo: [photo], flags: [.isPremium])
         let interaction = ChatInteraction(chatLocation: .peer(chat.id), context: context)
-        let stories = PeerStoryStats(totalCount: 2, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
+        let stories = EnginePeerStoryStats(totalCount: 2, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
         let width: CGFloat = 460, size = NSSize(width: width, height: 0)
-        func entry(_ id: Int32, media: [Media] = [], withStories: Bool = false) -> ChatHistoryEntry {
-            let sender = withStories ? makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(332)), firstName: "Mock author") : author
-            let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000, flags: [.Incoming], author: sender, text: media.isEmpty ? "Mock message" : "", media: media, peers: SimpleDictionary([chat.id: chat, sender.id: sender]))
+        func entry(_ id: Int32, media: [EngineRawMedia] = [], withStories: Bool = false) -> ChatHistoryEntry {
+            let sender = withStories ? makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(332)), firstName: "Mock author") : author
+            let message = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000, flags: [.Incoming], author: sender, text: media.isEmpty ? "Mock message" : "", media: media, peers: EngineSimpleDictionary([chat.id: chat, sender.id: sender]))
             return .MessageEntry(message, message.index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(authorStoryStats: withStories ? stories : nil)))
         }
         let text = try XCTUnwrap(ChatCompactTextItem(size, entry: entry(1, withStories: true), interaction: interaction, presentation: theme, channelCommentButton: nil))
-        let stickerFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 4101), resource: LocalFileMediaResource(fileId: 4101), mimeType: "image/webp", size: 64, attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 36, height: 36))])
+        let stickerFile = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 4101), resource: LocalFileMediaResource(fileId: 4101), mimeType: "image/webp", size: 64, attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 36, height: 36))])
         let sticker = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(2, media: [stickerFile]), interaction: interaction, presentation: theme))
         _ = text.makeSize(width, oldWidth: 0); _ = sticker.makeSize(width, oldWidth: 0)
         let frame = CGRect(x: 0, y: 0, width: width, height: 320), side = CGSize(width: 36, height: 36)
@@ -183,7 +182,7 @@ extension ChatHistoryMediaModeTests {
         let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
         let root = list.root
         window.mount(list.view)
-        var opened = [MessageId](), toggled = 0
+        var opened = [EngineMessage.Id](), toggled = 0
         interaction.openChatPeerStories = { message, peer, _ in XCTAssertEqual(peer, text.peer?.id); opened.append(message) }
         interaction.toggleUnderMouseMessage = { toggled += 1 }
         interaction.update(animated: false) { $0.withSelectionState() }

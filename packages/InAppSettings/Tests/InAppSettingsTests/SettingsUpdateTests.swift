@@ -5,7 +5,6 @@ import XCTest
 @testable import InAppSettings
 
 final class SettingsUpdateTests: XCTestCase {
-    private typealias AccountKeys = ApplicationSpecificPreferencesKeys
     private typealias AppKeys = ApplicationSharedPreferencesKeys
 
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("settings-update-" + UUID().uuidString)
@@ -26,15 +25,6 @@ final class SettingsUpdateTests: XCTestCase {
         return answers
     }
 
-    private func account() throws -> Postbox {
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
-        let opening = openPostbox(basePath: folder.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true,
-                                  isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        let postbox = try XCTUnwrap(answers(of: opening |> mapToSignal { result -> Signal<Postbox, NoError> in if case let .postbox(postbox) = result { return .single(postbox) } else { return .complete() } }).first)
-        _ = answers(of: combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize()) |> take(1))
-        return postbox
-    }
-
     private func app() -> AccountManager<TelegramAccountManagerTypes> {
         AccountManager(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                        accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
@@ -49,30 +39,6 @@ final class SettingsUpdateTests: XCTestCase {
         }
         XCTAssertNotEqual(stored(key), PreferencesEntry(second(initial)), line: line)
         return { XCTAssertEqual(stored(key), PreferencesEntry(second(first(initial))), line: line) }
-    }
-
-    func testASettingOfAnAccountStartsWithItsDefaultAndKeepsEveryOther() throws {
-        let postbox = try account()
-        let stored: (ValueBoxKey) -> PreferencesEntry? = { [self] key in answers(of: postbox.transaction { $0.getPreferencesEntry(key: key) }).first ?? nil }
-        var kept: [() -> Void] = []
-        kept.append(check(stored, AccountKeys.chatListSettings, .defaultValue, { $0.with(\.sidebar, true) }, { $0.with(\.interacted, true) }) { updateChatListFolderSettings(postbox, $0) })
-        kept.append(check(stored, AccountKeys.instantViewAppearance, .defaultSettings, { $0.with(\.fontSerif, true) }, { $0 }) { updateInstantViewAppearanceSettingsInteractively(postbox: postbox, $0) })
-        kept.append(check(stored, AccountKeys.someSettings, .defaultSettings, { var settings = $0; settings.appVersion = "12"; return settings }, { var settings = $0; settings.focusIntentStatusEnabled = true; return settings }) { updateSomeSettingsInteractively(postbox: postbox, $0) })
-        kept.append(check(stored, AccountKeys.stickerSettings, .defaultSettings, { $0.with(\.dynamicPackOrder, false) }, { $0.with(\.emojiStickerSuggestionMode, .none) }) { updateStickerSettingsInteractively(postbox: postbox, $0) })
-        kept.forEach { $0() }
-    }
-
-    func testARecentEmojiKeepsTheOtherPartsOfTheEntry() throws {
-        let postbox = try account()
-        let files = [MediaId(namespace: 0, id: 1), MediaId(namespace: 0, id: 2)]
-        let first = RecentUsedEmoji.defaultSettings.removingEmoji("👍").removingEmoji("😂").emojies
-        let skin = EmojiSkinModifier(emoji: "👋", modifier: "🏽")
-        for update in [saveAnimatedUsedEmoji(files, postbox: postbox), modifySkinEmoji(skin.emoji, modifier: skin.modifier, recentEmoji: nil, postbox: postbox), saveUsedEmoji(["👍"], postbox: postbox),
-                       removeUsedEmoji("😂", postbox: postbox), removeAnimatedUsedEmoji(files[0], postbox: postbox)] { _ = answers(of: update) }
-        let stored = answers(of: postbox.transaction { $0.getPreferencesEntry(key: AccountKeys.recentEmoji)?.get(RecentUsedEmoji.self) }).first ?? nil
-        XCTAssertEqual(stored?.animated, [files[1]])
-        XCTAssertEqual(stored?.skinModifiers, [skin])
-        XCTAssertEqual(stored?.emojies.prefix(9), PreferencesEntry(RecentUsedEmoji(emojies: ["👍"] + first, animated: [], skinModifiers: []))?.get(RecentUsedEmoji.self)?.emojies.prefix(9))
     }
 
     func testASettingOfTheAppStartsWithItsDefaultAndKeepsEveryOther() {

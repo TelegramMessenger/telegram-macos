@@ -9,6 +9,7 @@ meta host = "ChatListUI.CommunityDialogs"
 requires account
 
 import searchField from "telegram:searchfield"
+import app
 import chats
 import savedMessages
 import navigate
@@ -39,6 +40,7 @@ state page = 0
 state matches = ["peers": [], "messages": [], "loading": false, "completed": nil] from chats.searchCommunity(searching, query, externalPeer, tagged, page, filter, messageSource)
 state target = ""
 state unlinking = ""
+state appLocale = nil from app.locale()
 
 func searchSources() = [
     ["id": "all", "key": "Search.Filter.AllChats"],
@@ -70,6 +72,7 @@ func peerSearchID(item) = "peer-\(item.id)"
 func messageSearchID(item) = "message-\(item.id)-\(item.namespace)-\(item.message)"
 func senderLabel(chat) = chat.senderIsMe == true ? l10n("ChatList.You") : (chat.sender ?? "")
 func peerMatches() = names.matching(matches.peers, "title", query)
+func narrowed() = messageSource != "all" && (query != "" || filter != "chats")
 func foundIds() = map(peerMatches(), item => peerSearchID(item)) + map(matches.messages, item => messageSearchID(item))
 
 on change(name) {
@@ -96,7 +99,7 @@ on communityMenu(action) {
     if action == "edit" && isAdmin() { navigate.editCommunity() }
     if action == "add" { emit("addChat") }
     if action == "one" {
-        chats.collapseCommunity(false)
+        chats.collapseCommunity(data.collapsed != true)
         ui.done()
     }
 }
@@ -292,10 +295,10 @@ component PendingRow() {
         Icon(name: "theme:Icon_Community_PendingRequests")
         Label(text: l10n("CommunityList.PendingRequests"), role: .row).lineLimit(1).margin(leading: 12)
         Spacer()
-        UnreadCount(variant: .row, text: "\(pendingRequests())", state: "accent", ink: "accentText")
+        UnreadCount(variant: .row, text: formatNumber(pendingRequests()), state: "accent", ink: "accentText")
         RowNext().margin(leading: 8)
     }.pixelCenter("round").padding(leading: 20, trailing: 20).frame(height: 56).fillWidth()
-        .id("pending").accessibility(l10n("CommunityList.PendingRequests"), role: "button", value: pendingRequests())
+        .id("pending").accessibility(l10n("CommunityList.PendingRequests"), role: "button", value: formatNumber(pendingRequests()))
         .onTap { emit("pending") }
 }
 
@@ -397,7 +400,7 @@ VStack(spacing: 0) {
         }
     }
     ZStack(alignment: .bottom) {
-        if searching && count(foundIds()) == 0 {
+        if searching && count(foundIds()) == 0 && !narrowed() {
             FillScreen(bottom: 0) {
                 if matches.loading { LoadingState() } else { SearchEmpty(query: query).id("search-empty") }
             }.fillHeight()
@@ -409,7 +412,7 @@ VStack(spacing: 0) {
                         if count(peerMatches()) > 0 {
                             for item in peerMatches() key peerSearchID(item) { MarkedResult(item: item, id: peerSearchID(item)) }
                         }
-                        if count(matches.messages) > 0 {
+                        if count(matches.messages) > 0 || narrowed() {
                             if tagged && (filter == "publicPosts" || filter == "myMessages") {
                                 LinkRow(title: l10n("Search.Separator.ShowAsMessages"), id: "show-tagged-messages")
                                     .onTap { emit("showTaggedMessages") }
@@ -420,6 +423,7 @@ VStack(spacing: 0) {
                             }
                             for item in matches.messages key messageSearchID(item) { MarkedResult(item: item, id: messageSearchID(item)) }
                         }
+                        if count(matches.messages) == 0 && narrowed() && !matches.loading { SearchEmpty(query: query).id("search-empty") }
                         if matches.loading { LoadingRow() }
                     } else {
                         let sections = groupBy(data.items, chat => sectionFor(chat))
@@ -428,15 +432,15 @@ VStack(spacing: 0) {
                         let inviteOnly = ordered(sections.inviteOnly ?? [])
                         if isAdmin() && pendingRequests() > 0 { PendingRow() }
                         if count(here) > 0 {
-                            SectionTitle(variant: .band, title: l10n("CommunityList.SectionJoined"))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionJoined"), appLocale.language))
                             for chat in here key chat.id { PreviewChat(chat: chat) }
                         }
                         if count(readable) > 0 {
-                            SectionTitle(variant: .band, title: l10n("CommunityList.SectionVisible"))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionVisible"), appLocale.language))
                             for chat in readable key chat.id { PreviewChat(chat: chat) }
                         }
                         if count(inviteOnly) > 0 {
-                            SectionTitle(variant: .band, title: l10n("CommunityList.SectionRequestable"))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionRequestable"), appLocale.language))
                             for chat in inviteOnly key chat.id { RequestableChat(chat: chat) }
                         }
                     }

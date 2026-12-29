@@ -1,6 +1,5 @@
 import AccountTestSupport
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -12,7 +11,7 @@ private let PATH_MAX = MAX_PATH
 #endif
 
 final class ChatExportRunTests: XCTestCase {
-    private let own = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), ada = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let own = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), ada = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
     private var folder = URL(fileURLWithPath: "/")
     private var offline: OfflineAccount?
 
@@ -28,11 +27,11 @@ final class ChatExportRunTests: XCTestCase {
         OfflineAccount.removeAccountDirectory(folder)
     }
 
-    private var postbox: Postbox { offline!.account.postbox }
+    private var account: Account { offline!.account }
     private var saved: URL { folder.appendingPathComponent("saved") }
     private var staging: URL { folder.appendingPathComponent("staging") }
 
-    private func user(_ id: PeerId, _ first: String, _ last: String) -> TelegramUser {
+    private func user(_ id: EnginePeer.Id, _ first: String, _ last: String) -> TelegramUser {
         TelegramUser(id: id, accessHash: nil, firstName: first, lastName: last, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil,
                      backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
@@ -46,22 +45,21 @@ final class ChatExportRunTests: XCTestCase {
         return try XCTUnwrap(value)
     }
 
-    private func add(_ id: Int32, _ text: String, from author: PeerId? = nil, at time: Int32? = nil, flags: StoreMessageFlags = [], _ attributes: [MessageAttribute] = [], _ media: [Media] = []) throws {
-        let message = StoreMessage(id: MessageId(peerId: ada, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: time ?? 1_000_000 + id * 60,
-                                   flags: flags.union(author == own ? [] : .Incoming), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author ?? ada, text: text, attributes: attributes, media: media)
-        _ = try read(postbox.transaction { transaction in
-            _ = transaction.addMessages([message], location: .UpperHistoryBlock)
+    private func add(_ id: Int32, _ text: String, from author: EnginePeer.Id? = nil, at time: Int32? = nil, isProtected: Bool = false, _ attributes: [EngineMessage.Attribute] = [], _ media: [EngineRawMedia] = []) throws {
+        _ = try read(account.postbox.transaction { transaction in
+            _ = transaction.addMessages([.init(id: EngineMessage.Id(peerId: self.ada, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: time ?? 1_000_000 + id * 60,
+                                   flags: [author == self.own ? [] : .Incoming, isProtected ? .CopyProtected : []], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author ?? self.ada, text: text, attributes: attributes, media: media)], location: .UpperHistoryBlock)
             transaction.closeHistoryRange(peerId: self.ada, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... (Int32.max - 1))
         })
     }
 
-    private func context(keepsCancelled: Bool = false, stagingRoot: URL? = nil, history: ((PeerId, MessageHistoryAnchorIndex, Int) -> Signal<MessageHistoryView, NoError>)? = nil) -> ChatExportContext {
-        let postbox = postbox
-        return ChatExportContext(peerId: own, engine: TelegramEngine(account: offline!.account), stagingRoot: stagingRoot ?? staging, keepsCancelled: keepsCancelled,
+    private func context(keepsCancelled: Bool = false, stagingRoot: URL? = nil, history: ((EnginePeer.Id, EngineMessageHistoryAnchorIndex, Int) -> Signal<EngineRawMessageHistoryView, NoError>)? = nil) -> ChatExportContext {
+        let postbox = account.postbox
+        return ChatExportContext(peerId: own, engine: TelegramEngine(account: account), stagingRoot: stagingRoot ?? staging, keepsCancelled: keepsCancelled,
                                  colors: { ExportThemeColors(background: "#fff", text: "#000", secondaryText: "#888", accent: "#00f", link: "#00f", surface: "#eee", border: "#ddd") },
                                  title: { ($0._asPeer() as? TelegramUser).map { [$0.firstName, $0.lastName].compactMap { $0 }.joined(separator: " ") } ?? "" }, fileExtension: { $0 == "image/jpeg" ? "jpg" : nil }, serviceText: { _ in ("Service", []) },
                                  refresh: { _ in .single(true) }, find: { peer, time in postbox.transaction { $0.findClosestMessageIdByTimestamp(peerId: peer, timestamp: time) } }, history: history ?? { peer, anchor, count in
-            let start: HistoryViewInputAnchor
+            let start: EngineHistoryViewInputAnchor
             switch anchor {
             case .lowerBound: start = .lowerBound
             case .upperBound: start = .upperBound
@@ -90,10 +88,10 @@ final class ChatExportRunTests: XCTestCase {
 
     func testAPageHoldsTheTextsTheirFormatAndTheFiles() throws {
         let photo = LocalFileMediaResource(fileId: 5), picture = Data(repeating: 3, count: 2_000)
-        postbox.mediaBox.storeResourceData(photo.id, data: picture, synchronous: true)
+        account.postbox.mediaBox.storeResourceData(photo.id, data: picture, synchronous: true)
         try add(1, "Morning <b> & co")
         try add(2, "read the docs", from: own, [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 9 ..< 13, type: .TextUrl(url: "https://example.com/a?b=1&c=2"))])])
-        try add(3, "a view", [], [TelegramMediaImage(imageId: MediaId(namespace: 0, id: 5), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: photo, progressiveSizes: [], immediateThumbnailData: nil)],
+        try add(3, "a view", [], [TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 5), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: photo, progressiveSizes: [], immediateThumbnailData: nil)],
                                                      immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])
         XCTAssertEqual(try export(context(), settings()), .completed(saved.appendingPathComponent("ChatExport_Ada Park", isDirectory: true).appendingPathComponent("messages.html"), encrypted: false))
         let page = try page()
@@ -111,14 +109,14 @@ final class ChatExportRunTests: XCTestCase {
         let links = ["https://example.com/", "javascript:alert(1)//", "javascript:\u{E33}=alert(1)//", " java\tscript:\u{FF9E}=alert(1)//", "data:text/html,", "vbscript:\u{301}"]
         var id: Int32 = 0, usual: Set<String> = [], contents: Set<Data> = []
         for (index, name) in names.enumerated() {
-            let author = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(10 + index))), person = user(author, name, name)
-            _ = try read(postbox.transaction { $0.updatePeersInternal([person]) { $1 } })
+            let author = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(10 + index))), person = user(author, name, name)
+            _ = try read(account.postbox.transaction { $0.updatePeersInternal([person]) { $1 } })
             let resource = LocalFileMediaResource(fileId: Int64(100 + index)), content = Data("file \(index)".utf8)
-            postbox.mediaBox.storeResourceData(resource.id, data: content, synchronous: true)
+            account.postbox.mediaBox.storeResourceData(resource.id, data: content, synchronous: true)
             contents.insert(content)
-            let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: Int64(100 + index)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: Int64(content.count),
+            let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: Int64(100 + index)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: Int64(content.count),
                                          attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
-            func add(_ attributes: [MessageAttribute], _ media: [Media] = []) throws { id += 1; try self.add(id, name, from: author, attributes, media) }
+            func add(_ attributes: [EngineMessage.Attribute], _ media: [EngineRawMedia] = []) throws { id += 1; try self.add(id, name, from: author, attributes, media) }
             try add([AuthorSignatureMessageAttribute(signature: name)], [file])
             for type in links.map({ MessageTextEntityType.TextUrl(url: $0 + name) }) + [.Url, .Email, .PhoneNumber, .Mention, .Hashtag, .BotCommand, .Pre(language: name), .Code] {
                 try add([TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< (name as NSString).length, type: type)])])
@@ -149,7 +147,7 @@ final class ChatExportRunTests: XCTestCase {
 
     func testAProtectedMessageIsLeftOut() throws {
         try add(1, "open")
-        try add(2, "secret plan", flags: .CopyProtected)
+        try add(2, "secret plan", isProtected: true)
         _ = try export(context(), settings())
         XCTAssertTrue(try page().contains("open"))
         XCTAssertFalse(try page().contains("secret plan"))
@@ -219,31 +217,31 @@ final class ChatExportRunTests: XCTestCase {
 
     private func stored(_ id: Int64, _ size: Int) -> LocalFileMediaResource {
         let resource = LocalFileMediaResource(fileId: id)
-        postbox.mediaBox.storeResourceData(resource.id, data: Data(repeating: UInt8(id), count: size), synchronous: true)
+        account.postbox.mediaBox.storeResourceData(resource.id, data: Data(repeating: UInt8(id), count: size), synchronous: true)
         return resource
     }
 
     private func photo(_ id: Int64) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: 0, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: stored(id, 200), progressiveSizes: [], immediateThumbnailData: nil)],
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: stored(id, 200), progressiveSizes: [], immediateThumbnailData: nil)],
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
     private func video(_ id: Int64, _ size: Int, flags: TelegramMediaVideoFlags = [], _ attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
         let preview = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: stored(id + 100, 50), progressiveSizes: [], immediateThumbnailData: nil)
-        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: stored(id, size), previewRepresentations: [preview], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: Int64(size),
+        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: stored(id, size), previewRepresentations: [preview], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: Int64(size),
                                  attributes: [.Video(duration: 5, size: PixelDimensions(width: 40, height: 30), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
     }
 
     private func caption(_ text: String, _ credit: String = "") -> InstantPageCaption { InstantPageCaption(text: .plain(text), credit: credit.isEmpty ? .empty : .plain(credit)) }
 
-    private func page(_ blocks: [InstantPageBlock], _ media: [Media] = [], isComplete: Bool = true) -> InstantPage {
+    private func page(_ blocks: [InstantPageBlock], _ media: [EngineRawMedia] = [], isComplete: Bool = true) -> InstantPage {
         InstantPage(blocks: blocks, media: Dictionary(uniqueKeysWithValues: media.map { ($0.id!, EngineMedia($0)) }), isComplete: isComplete, rtl: false, url: "", views: nil)
     }
 
     func testEveryKindOfReactionIsSaved() throws {
-        let emoji = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+        let emoji = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 77), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                       mimeType: "image/webp", size: 10, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "<\u{1F98A}>", packReference: nil)], alternativeRepresentations: [])
-        _ = try read(postbox.transaction { $0.storeMediaIfNotPresent(media: emoji) })
+        _ = try read(account.postbox.transaction { $0.storeMediaIfNotPresent(media: emoji) })
         let reactions = [(MessageReaction.Reaction.builtin("\u{1F44D}"), 3), (.custom(77), 2), (.custom(78), 1), (.stars, 50)].map { MessageReaction(value: $0.0, count: Int32($0.1), chosenOrder: nil) }
         try add(1, "liked", [ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: reactions, recentPeers: [], topPeers: [])])
         _ = try export(context(), settings())
@@ -262,7 +260,7 @@ final class ChatExportRunTests: XCTestCase {
     func testAPollKeepsItsVotes() throws {
         let options = ["<b>Soup", "Rice", "Fish"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
         func poll(_ id: Int64, _ voters: [TelegramMediaPollOptionVoters]?, _ total: Int32?) -> TelegramMediaPoll {
-            TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [], options: options, correctAnswers: nil,
+            TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [], options: options, correctAnswers: nil,
                               results: TelegramMediaPollResults(voters: voters, totalVoters: total, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
                               isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         }
@@ -314,7 +312,7 @@ final class ChatExportRunTests: XCTestCase {
 
     func testAnExportStopsWhenAFileCannotBeSaved() throws {
         let manager = FileManager.default, staging = staging
-        let document = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 9), partialReference: nil, resource: stored(9, 700), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: 700,
+        let document = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 9), partialReference: nil, resource: stored(9, 700), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: 700,
                                          attributes: [.FileName(fileName: "notes.txt")], alternativeRepresentations: [])
         try add(1, "", [], [photo(5)])
         try add(2, "", [], [video(6, 900)])
@@ -342,7 +340,7 @@ final class ChatExportRunTests: XCTestCase {
     func testAnAccountExportStopsAtTheChatThatCannotBeWritten() throws {
         let person = TelegramUser(id: ada, accessHash: .personal(1), firstName: "Ada", lastName: "Park", username: nil, phone: nil, photo: photo(40).representations, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
                                   nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        _ = try read(postbox.transaction { $0.updatePeersInternal([person]) { $1 } })
+        _ = try read(account.postbox.transaction { $0.updatePeersInternal([person]) { $1 } })
         try add(1, "only a text")
         try add(2, "", [], [video(41, 300)])
         for (index, format) in [ExportFormat.html, .json, .both].enumerated() {
@@ -367,7 +365,7 @@ final class ChatExportRunTests: XCTestCase {
         let long = String(repeating: "long", count: 60)
         for (index, (root, title, name)) in [(deep, long, "notes"), (deep, "Ada", long), (deep, long, long), (saved, "a\u{378}b", "notes"), (saved, "Ada", "a\u{378}b"), (saved, "a\u{FFFF}b", "a\u{1FAFF}b"), (saved, "a\u{0}b", "a\u{0}b")].enumerated() {
             let size = 700 + index, id = Int64(50 + index)
-            try add(1, "", [], [TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: stored(id, size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: Int64(size),
+            try add(1, "", [], [TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: stored(id, size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: Int64(size),
                                                   attributes: [.FileName(fileName: name + ".txt")], alternativeRepresentations: [])])
             let known = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
             for encrypted in [false, true] {
@@ -422,10 +420,10 @@ final class ChatExportRunTests: XCTestCase {
 
     func testAFileThatDidNotArriveIsNotBlamedOnTheSettings() throws {
         func away(_ id: Int64, _ type: String, _ attributes: [TelegramMediaFileAttribute], _ previews: [TelegramMediaImageRepresentation] = []) -> TelegramMediaFile {
-            TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: previews, videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: 900,
+            TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: previews, videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: 900,
                               attributes: attributes, alternativeRepresentations: [])
         }
-        let picture = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 30), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: LocalFileMediaResource(fileId: 30), progressiveSizes: [], immediateThumbnailData: nil)],
+        let picture = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 30), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: LocalFileMediaResource(fileId: 30), progressiveSizes: [], immediateThumbnailData: nil)],
                                          immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         try add(1, "", [], [picture])
         try add(2, "", [], [away(31, "video/mp4", [.Video(duration: 5, size: PixelDimensions(width: 40, height: 30), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])])
@@ -434,7 +432,7 @@ final class ChatExportRunTests: XCTestCase {
         try add(5, "", [], [away(33, "audio/ogg", [.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)])])
         try add(6, "", [], [away(34, "video/mp4", [.Video(duration: 5, size: PixelDimensions(width: 40, height: 40), flags: .instantRoundVideo, preloadSize: nil, coverTime: nil, videoCodec: nil)])])
         try add(7, "", [], [away(35, "image/webp", [.Sticker(displayText: "", packReference: nil, maskData: nil)], photo(36).representations)])
-        try add(8, "", [], [TelegramMediaImage(imageId: MediaId(namespace: 0, id: 37), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])
+        try add(8, "", [], [TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 37), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])
         for (kinds, unavailable, excluded) in [(ChatExportMediaTypes.all, 7, 0), (.videoFiles, 1, 3)] {
             var sent: [[String: Any]] = []
             let folder = saved.appendingPathComponent("away-\(unavailable)")
@@ -483,7 +481,7 @@ final class ChatExportRunTests: XCTestCase {
             .list(items: [.blocks([.video(id: film.fileId, caption: caption("The film"), autoplay: false, loop: false, spoiler: false)], nil, nil)], ordered: false),
             .map(latitude: 55.5, longitude: 37.25, zoom: 10, dimensions: PixelDimensions(width: 10, height: 10), caption: caption("Meet here")),
             .map(latitude: .nan, longitude: 0, zoom: 10, dimensions: PixelDimensions(width: 10, height: 10), caption: caption("")),
-            .image(id: MediaId(namespace: 0, id: 99), caption: caption("Never came"), url: nil, webpageId: nil, spoiler: false),
+            .image(id: EngineMedia.Id(namespace: 0, id: 99), caption: caption("Never came"), url: nil, webpageId: nil, spoiler: false),
             .webEmbed(url: "https://example.com/?a=1&b=2", html: "<script>alert(1)</script>", dimensions: nil, caption: caption("A page"), stretchToWidth: false, allowScrolling: false, coverId: nil),
             .webEmbed(url: "javascript:alert(2)", html: nil, dimensions: nil, caption: caption(""), stretchToWidth: false, allowScrolling: false, coverId: nil),
         ]
@@ -511,7 +509,7 @@ final class ChatExportRunTests: XCTestCase {
         let picture = photo(5), film = video(7, 900)
         let blocks: [InstantPageBlock] = [.image(id: picture.imageId, caption: caption("A view"), url: nil, webpageId: nil, spoiler: false), .video(id: film.fileId, caption: caption("A film"), autoplay: false, loop: false, spoiler: false)]
         try add(1, "", [RichTextMessageAttribute(instantPage: page(blocks, [picture, film]), fullInstantPage: nil)])
-        try add(2, "secret", flags: .CopyProtected, [RichTextMessageAttribute(instantPage: page(blocks, [picture, film]), fullInstantPage: nil)])
+        try add(2, "secret", isProtected: true, [RichTextMessageAttribute(instantPage: page(blocks, [picture, film]), fullInstantPage: nil)])
         var small = settings(.videoFiles)
         small.sizeLimit = 500
         _ = try export(context(), small)
@@ -527,19 +525,19 @@ final class ChatExportRunTests: XCTestCase {
         var usual: Set<String> = []
         for (index, text) in (["plain", "<img src=x onerror=alert(1)>", "\"><script>alert(1)</script>"] + glued).enumerated() {
             let number = Int64(index), start = 1_000_000 + Int32(index) * 1_000
-            let emoji = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 500 + number), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+            let emoji = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 500 + number), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                           mimeType: "image/webp", size: 10, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: text, packReference: nil)], alternativeRepresentations: [])
-            _ = try read(postbox.transaction { $0.storeMediaIfNotPresent(media: emoji) })
+            _ = try read(account.postbox.transaction { $0.storeMediaIfNotPresent(media: emoji) })
             let option = TelegramMediaPollOption(text: text, entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)
             let results = TelegramMediaPollResults(voters: [TelegramMediaPollOptionVoters(selected: true, opaqueIdentifier: Data([1]), count: 1, isCorrect: false)], totalVoters: 1, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false)
-            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 500 + number), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: text, textEntities: [], options: [option], correctAnswers: nil,
+            let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 500 + number), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: text, textEntities: [], options: [option], correctAnswers: nil,
                                          results: results, isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
             let picture = photo(5), url = schemes.map { $0 + text }
             var blocks: [InstantPageBlock] = [.image(id: picture.imageId, caption: caption(text, text), url: url[1], webpageId: nil, spoiler: false)]
             for address in url {
                 blocks.append(.webEmbed(url: address, html: text, dimensions: nil, caption: caption(text), stretchToWidth: false, allowScrolling: false, coverId: nil))
                 blocks.append(.postEmbed(url: address, webpageId: nil, avatarId: nil, author: text, date: 0, blocks: [.paragraph(.plain(text))], caption: caption(text)))
-                blocks.append(.relatedArticles(title: .plain(text), articles: [text, ""].map { InstantPageRelatedArticle(url: address, webpageId: MediaId(namespace: 0, id: 1), title: $0, description: nil, photoId: nil, author: nil, date: nil) }))
+                blocks.append(.relatedArticles(title: .plain(text), articles: [text, ""].map { InstantPageRelatedArticle(url: address, webpageId: EngineMedia.Id(namespace: 0, id: 1), title: $0, description: nil, photoId: nil, author: nil, date: nil) }))
             }
             let reaction = MessageReaction(value: .custom(500 + number), count: 1, chosenOrder: nil), id = Int32(index) * 10
             try add(id + 1, "", at: start, [ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [reaction], recentPeers: [], topPeers: [])], [poll])

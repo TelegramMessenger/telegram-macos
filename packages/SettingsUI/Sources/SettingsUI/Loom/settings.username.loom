@@ -12,8 +12,10 @@ requires account
 import account
 import navigate
 import peers
+import time
 import ui
 import publicNames from "telegram:usernames"
+import "telegram:refusals"
 
 state me = nil from account.me()
 state usernames = ["username": "", "items": nil] from peers.usernames(me != nil ? me.id : nil)
@@ -77,13 +79,17 @@ on done() {
     let st = current()
     if !saving && (st.state == "success" || st.state == "none") && saveable(st) {
         saving = true
+        var reply = nil
         try {
-            await account.setUsername(st.username)
+            reply = await race(account.setUsername(st.username), time.sleep(saveReplyTimeout))
+        } catch err { reply = err }
+        let outcome = saveReplyOutcome(reply)
+        if outcome.saved {
             saved = true
             ui.done()
-        } catch err {
+        } else {
             saving = false
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            if outcome.showError { ui.info(l10n("UnknownError")) }
         }
     }
 }

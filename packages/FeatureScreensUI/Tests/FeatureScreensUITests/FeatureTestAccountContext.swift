@@ -1,7 +1,6 @@
 import AccountTestSupport
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -10,6 +9,7 @@ import UITestSupport
 import XCTest
 
 final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
+    var manager: OfflineAccount.Manager!
     var offline: Account!, premium = false, audio: APController?, endedAudio = 0
     private lazy var testEngine = TelegramEngine(account: offline)
     private lazy var stars = testEngine.payments.peerStarsContext()
@@ -18,6 +18,7 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     override var sharedContext: FeatureTestAccountContext { self }
     override var hostWindow: PlatformWindow { testWindow }
     override var account: Account { offline }
+    override var accountManager: OfflineAccount.Manager { manager }
     override var engine: TelegramEngine { testEngine }
     override var bindings: AccountContextBindings { AccountContextBindings(rootNavigation: { [navigation] in navigation }) }
     override var starsContext: StarsContext { stars }
@@ -29,23 +30,27 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     func endInlinePlayer(animated: Bool) { endedAudio += 1 }
 }
 
-class OfflinePageTestCase: XCTestCase {
-    let context = FeatureTestAccountContext()
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-
+class FeaturePageTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         FeatureScreensTestTheme.install()
     }
+}
+
+class OfflinePageTestCase: FeaturePageTestCase {
+    let context = FeatureTestAccountContext()
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
-    func open(_ server: OfflineServer = OfflineServer(), _ fill: @escaping (Transaction) -> Void = { _ in }) throws {
-        context.offline = try OfflineAccount.open(at: root.path, server: server, fill).account
+    func open(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
+        let opened = try OfflineAccount.open(at: root.path, server: server) { transaction in
+            if !peers.isEmpty { transaction.updatePeersInternal(peers) { $1 } }
+        }
+        (context.offline, context.manager) = (opened.account, opened.manager)
     }
 
     func wait(line: UInt = #line, until isDone: () -> Bool) throws {

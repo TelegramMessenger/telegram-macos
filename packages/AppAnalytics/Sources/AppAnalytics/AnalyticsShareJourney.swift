@@ -1,13 +1,6 @@
 public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatShare
 
-    public enum Result {
-        case accepted
-        case partiallyAccepted
-        case rejected
-        case unknown
-    }
-
     enum Stage {
         case loading
         case ready
@@ -48,11 +41,9 @@ public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard stage == .picker else { return }
+        step(when: { stage == .picker }, .blocked) {
             retryPending = true
             flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
         }
     }
 
@@ -64,11 +55,7 @@ public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     }
 
     public func paymentConfirmationOpened() {
-        scope?.perform {
-            guard stage == .picker, !confirmationOpen else { return }
-            confirmationOpen = true
-            flow?.step(.openPaymentConfirmation)
-        }
+        step(when: { stage == .picker && !confirmationOpen }, .openPaymentConfirmation) { confirmationOpen = true }
     }
 
     public func paymentConfirmationResolved(confirmed: Bool) {
@@ -83,15 +70,8 @@ public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     public func paymentConfirmationEnded() { discardIf { confirmationOpen } }
     public func topUpOpened() { step(in: .picker, .openTopUp) }
 
-    public func complete(_ result: Result) {
-        let spec: Spec.Result
-        switch result {
-        case .accepted: spec = .accepted
-        case .partiallyAccepted: spec = .partiallyAccepted
-        case .rejected: spec = .rejected
-        case .unknown: spec = .acceptanceUnknown
-        }
-        finishResult(from: .submitting, param: .result, result: spec, outcome: result == .accepted ? .success : .fail)
+    public func complete(_ result: Spec.Result) {
+        finishResult(from: .submitting, param: .result, result: result, outcome: result == .accepted ? .success : .fail)
     }
 
     public func cancel() { finishStep(when: { stage == .picker || stage == .submitting }, step: .cancel, outcome: .cancelled) }

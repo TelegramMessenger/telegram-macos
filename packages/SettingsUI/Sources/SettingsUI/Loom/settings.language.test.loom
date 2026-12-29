@@ -1,3 +1,24 @@
+test "choosing English again cancels a pending German switch" {
+    set(downloading: "de")
+    handle("apply", args: ["en"])
+    expect(downloading == "")
+    expectCall("language.apply", count: 0)
+}
+
+test "an open translation menu cannot undo a newer language choice" {
+    handle("select", args: ["doNotTranslate"])
+    set(data: [...data, "ignoredCodes": ["de"]])
+    handle("ignore", args: ["de"])
+    expectCall("language.doNotTranslate", count: 0)
+    handle("menu", args: ["doNotTranslate"])
+    set(data: [...data, "ignoredCodes": []])
+    handle("ignore", args: ["de"])
+    expectCall("language.doNotTranslate", count: 0)
+    handle("select", args: ["doNotTranslate"])
+    handle("ignore", args: ["de"])
+    expectCall("language.doNotTranslate", args: ["de"], count: 1)
+}
+
 test "Traditional Chinese variants select the right menu item and preserve the stored key" {
     set(data: [...data, "baseLanguage": "zh-hant-raw", "ignoredCodes": [], "translationLanguages": [
         ["language": "Chinese (Simplified)", "codes": ["zh-CN", "zh"]],
@@ -49,6 +70,13 @@ test "language search filters localized names and restores all results on escape
     expect(query == "")
     expect(element("pack.de").exists && element("pack.en").exists && element("pack.custom").exists)
     expectCall("language.apply", count: 0)
+}
+
+test "Down starts on the first visible saved language" {
+    set(packs: ["saved": [["code": "custom", "title": "Mine", "localized": "Mine"]], "official": [["code": "de", "title": "German", "localized": "Deutsch"]]], query: "")
+    focus("search")
+    handle("key", args: ["down"])
+    expect(mark.id == "custom")
 }
 
 test "an empty language result keeps the search editor available" {
@@ -108,4 +136,68 @@ test "the arrows and return choose a language that was found" {
     handle("key", args: ["down"])
     handle("key", args: ["return"])
     expectCall("language.apply", args: ["ka"], count: 1)
+}
+
+test "Do Not Translate lists the translated names in the order of these names" {
+    set(data: [...data, "baseLanguage": "xx", "ignoredCodes": [], "translationLanguages": [
+        ["language": "Castilian", "codes": ["es"], "localizationKey": "Translate.Language.Spanish"],
+        ["language": "High German", "codes": ["de"], "localizationKey": "Translate.Language.German"]
+    ]])
+    expect(ignoreMenu()[0].title == "German" && ignoreMenu()[1].title == "Spanish")
+    set(data: [...data, "ignoredCodes": ["es", "de"]])
+    expect(ignoreMenu()[0].title == "German" && ignoreMenu()[1].title == "Spanish")
+    expect(ignoredLanguages()[0].codes == ["de"] && ignoredLanguages()[1].codes == ["es"])
+}
+
+test "an unavailable language list times out and a late catalog replaces the error" {
+    set(data: [...data, "official": [], "saved": []])
+    expect(!element("language-list-error").exists && !element("search").exists)
+    set(listTimedOut: true)
+    expect(element("language-list-error").exists && !element("search").exists)
+    expect(element("doNotTranslate").exists)
+    set(data: [...data, "official": [["code": "de", "title": "German", "localized": "Deutsch"]]])
+    handle("change", args: ["data"])
+    expect(!element("language-list-error").exists && element("pack.de").exists)
+}
+
+test "the language list waits only while both catalogs are empty" {
+    set(data: [...data, "official": [], "saved": []])
+    expect(listLoadDelay() == 20)
+    set(data: [...data, "translateChats": !data.translateChats])
+    expect(listLoadDelay() == 20)
+    set(data: [...data, "saved": [["code": "custom", "title": "My Pack", "localized": "My Pack"]]])
+    handle("change", args: ["data"])
+    expect(listLoadDelay() == 0)
+    set(listTimedOut: true)
+    expect(!element("language-list-error").exists && element("pack.custom").exists)
+    set(data: [...data, "saved": []])
+    expect(listLoadDelay() == 20)
+}
+
+test "editing a language search clears its keyboard choice" {
+    set(packs: ["saved": [], "official": [
+        ["code": "de", "title": "German", "localized": "Deutsch"],
+        ["code": "ka", "title": "Georgian", "localized": "Georgian"]
+    ]])
+    focus("search")
+    type("search", "ge")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "ka")
+
+    set(query: "")
+    expect(mark == nil)
+    type("search", "ge")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["de"], count: 1)
+
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "ka")
+    set(query: "ger")
+    expect(mark == nil)
+    set(query: "ge")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["de"], count: 2)
+    expectCall("language.apply", args: ["ka"], count: 0)
 }

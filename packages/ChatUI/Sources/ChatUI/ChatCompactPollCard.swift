@@ -6,7 +6,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette
 import FoundationUtils
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import Postbox
 import TelegramContext
@@ -538,11 +538,11 @@ struct ChatCompactPollCard {
         answerFrames.firstIndex { $0.contains(point) }
     }
 
-    func drawn(presentation: TelegramPresentationTheme) -> ChatLoomDrawnPoll.Card {
+    func pollOptions(presentation: TelegramPresentationTheme) -> [ChatLoomPollOption] {
         let poll = source.poll
         let anyOptionHasMedia = poll.options.contains(where: { $0.media != nil })
         let isIncoming = source.isIncoming
-        let options = options.map { option in
+        return options.map { option in
             let value = option.source
             return ChatLoomPollOption(identifier: value.option.opaqueIdentifier, nameText: option.name, nameShimmer: option.nameShimmer, percent: value.percent, realPercent: value.realPercent,
                                       isSelected: value.isSelected, isIncoming: isIncoming, isBubbled: source.isBubbled, isLoading: value.isLoading, isCorrect: value.isCorrect,
@@ -553,10 +553,5 @@ struct ChatCompactPollCard {
                                       percentImage: presentation.chat.pollPercentAnimatedIcon(isIncoming, source.isBubbled, value: Int(value.realPercent)),
                                       presentation: presentation)
         }
-        return ChatLoomDrawnPoll.Card(message: source.message, poll: poll, presentation: presentation, isIncoming: isIncoming, isBubbled: source.isBubbled,
-                                      options: options, optionMedia: options.map { $0.media }, title: title, titleShimmer: titleShimmer, description: description, foldedDescription: foldedDescription, type: type, total: total,
-                                      actionText: source.actionText, actionEnabled: source.actionEnabled, canAddOption: source.canAddOption, showResultsIn: source.showResultsIn,
-                                      showsSolution: source.showsSolution,
-                                      explanation: explanation, attached: attached, account: source.account, timeDifference: source.timeDifference, deadlineEnd: source.deadlineEnd, isBotQuiz: source.isBotQuiz)
     }
 }

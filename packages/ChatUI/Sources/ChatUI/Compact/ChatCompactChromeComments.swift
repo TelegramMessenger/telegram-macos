@@ -1,7 +1,6 @@
 import Foundation
 import ChatCore
 import ChatHistoryModel
-import Postbox
 import TelegramCore
 import TelegramTheme
 import InputView
@@ -10,11 +9,11 @@ import ChatModeTypes
 
 extension ChatCompactChrome {
     struct Comments {
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
         let widths: [CGFloat]
         let text: String
         let titleSize: CGSize
-        let peers: [Peer]
+        let peers: [EngineRawPeer]
         let hasUnread: Bool
         let isLoading: Bool
         let width: CGFloat
@@ -27,7 +26,7 @@ extension ChatCompactChrome {
         }
     }
 
-    static func hasComments(_ message: Message, interaction: ChatInteraction, button: Bool?) -> Bool {
+    static func hasComments(_ message: EngineRawMessage, interaction: ChatInteraction, button: Bool?) -> Bool {
         ChatHistoryStatus.shows("commentsVisible", [
             "log": .bool(interaction.isLogInteraction), "root": .bool(isThreadRoot(message, interaction: interaction)),
             "button": button.map(Value.bool) ?? .null, "scheduled": .bool(interaction.mode == .scheduled),
@@ -35,10 +34,10 @@ extension ChatCompactChrome {
         ])
     }
 
-    static func comments(_ message: Message, isLoading: Bool, presentation: TelegramPresentationTheme) -> Comments? {
+    static func comments(_ message: EngineRawMessage, isLoading: Bool, presentation: TelegramPresentationTheme) -> Comments? {
         guard let peer = message.peers[message.id.peerId] as? TelegramChannel, case let .broadcast(info) = peer.info,
               info.flags.contains(.hasDiscussionGroup) else { return nil }
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         var count: Int32 = 0
         var hasUnread = false
         if let attribute = message.attributes.first(where: { $0 is ReplyThreadMessageAttribute }) as? ReplyThreadMessageAttribute {
@@ -71,7 +70,7 @@ extension ChatCompactChrome {
                         peers: peers, hasUnread: hasUnread, isLoading: isLoading, width: width, count: count)
     }
 
-    static func media(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, chat: Chat?) -> Comments?? {
+    static func media(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, chat: Chat?) -> Comments?? {
         guard chat == .channel, hasComments(message, interaction: interaction, button: nil) else { return .some(nil) }
         guard let comments = comments(message, isLoading: entry.additionalData.isThreadLoading, presentation: presentation) else { return nil }
         return comments
@@ -103,7 +102,9 @@ extension ChatCompactChrome {
         return true
     }
 
-    static func openComments(_ comments: Comments, interaction: ChatInteraction) {
+    static func openComments(_ comments: Comments?, interaction: ChatInteraction?) -> Bool {
+        guard let comments, let interaction else { return false }
         interaction.openReplyThread(comments.messageId, true, false, .comments(origin: comments.messageId))
+        return true
     }
 }

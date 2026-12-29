@@ -8285,7 +8285,7 @@
     "ChatListSearchSectionBar": {
       "family": "chatList", "version": 1, "protected": false,
       "summary": "The full-width section separator bar in chat list search: a horizontal row with 10 point side padding on the surface fill at the given height. It draws the section title as given (the built-in look uppercases it); the content slot holds what follows the title, such as its optional button. The caller owns the id, actions and accessibility.",
-      "parameters": ["height", "title = \"\"", "smooth = false"],
+      "parameters": ["height", "title = \"\"", "smooth = false", "language = \"\""],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: 30, title: \"Recent\""
     },
@@ -8618,7 +8618,7 @@
     "MediaMonthHeader": {
       "family": "list", "version": 1, "protected": false,
       "summary": "Month heading with its full row height and margins for a shared media grid or list. The caller owns the row ID and sticky behaviour.",
-      "parameters": ["text", "ink", "fill", "tinted = false", "grid = false"],
+      "parameters": ["text", "ink", "fill", "tinted = false", "grid = false", "language = \"\""],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "text: \"November 2026\", ink: \"secondary\", fill: \"clear\", tinted: false, grid: true"
     },
@@ -8642,6 +8642,13 @@
       "parameters": ["rounded = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "rounded: true"
+    },
+    "BoxPage": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "A short box of options given as one list of sections. The built-in look is a settings page. A desktop skin draws one flat box: a row of kind checks as checkboxes of its value (id, title, on), a selector with option (index, steps) as an inline step control, a folder row and the selectors without option as lines of links, and a switch as a checkbox with the footer of its section.",
+      "parameters": ["sections", "ready = true"],
+      "events": {"select": [1, 2], "toggle": [1], "pickFolder": [0], "menu": [1], "open": [1], "disabled": [1], "input": [2, 3], "submit": [1], "link": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "sections: [[\"rows\": [[\"kind\": \"checks\", \"id\": \"media\", \"value\": [[\"id\": \"photos\", \"title\": \"Photos\", \"on\": true]]]]], [\"rows\": [[\"kind\": \"selector\", \"id\": \"size\", \"title\": \"Size\", \"value\": \"10 MB\", \"option\": [\"index\": 0, \"steps\": [[\"label\": \"10 MB\"], [\"label\": \"50 MB\"]]]]]], [\"rows\": [[\"kind\": \"selector\", \"id\": \"from\", \"title\": \"From\", \"value\": \"Oldest\"], [\"kind\": \"link\", \"id\": \"more\", \"title\": \"More\"]]]]"
     },
     "ContentTile": {
       "family": "containers", "version": 1, "protected": false,

@@ -3,6 +3,7 @@ import ui
 import motion
 import time
 import dates from "telegram:dates"
+import removals from "telegram:removals"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -132,7 +133,7 @@ func authorDate(peer) = peer.timestamp == nil ? peer.date ?? "" : peer.timestamp
 func mediaTitle(entry, index, total) {
     let name = entry.media.fileName ?? ""
     let multiple = total > 1 && index != nil && index >= 0 && index < total
-    let position = multiple ? l10n("Chat.Webpage.MediaCount", index + 1, total) : ""
+    let position = multiple ? l10n("Chat.Webpage.MediaCount", formatNumber(index + 1), formatNumber(total)) : ""
     return entry == nil || entry.ad ? "" : multiple ? (name == "" ? position : name + " · " + position)
         : name != "" ? name : entry.kind == "photo" ? l10n("VoiceOver.Common.ProfilePhoto")
         : entry.media.video ? l10n("VoiceOver.Common.Video") : entry.media.kind == "file" ? l10n("VoiceOver.Common.File")
@@ -210,7 +211,10 @@ on notice(kind) {
     }
 }
 
-on controlsMenuPick(id) { ui.publish(["perform": id]) }
+on controlsMenuPick(id) {
+    let answer = id == "deleteProfile" ? await ui.ask(removals.businessMessage(l10n("ProfilePhotos.Actions.DeleteAProfilePhoto"))) : ["ok": true]
+    if answer.ok { ui.publish(["perform": id]) }
+}
 
 on galleryDismiss() { ui.publish("dismiss") }
 on galleryClose() { ui.publish("close") }
@@ -277,7 +281,7 @@ on prepareShareMenu(data) {
     ])
 }
 
-func thumbName(index, total) = l10n("VoiceOver.Common.ItemOf", index + 1, total)
+func thumbName(index, total) = l10n("VoiceOver.Common.ItemOf", formatNumber(index + 1), formatNumber(total))
 func thumbPlace() {
     let chosen = findIndex(strip.items, item => item.id == strip.selectedKey)
     return chosen == -1 ? ["index": 0, "total": count(strip.items)] : ["index": place().index - chosen, "total": place().total]

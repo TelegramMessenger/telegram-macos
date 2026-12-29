@@ -14,7 +14,6 @@ import LoomUI
 import LottiePlayer
 import PickerHitTest
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -43,7 +42,7 @@ public final class StickersPanelChat {
     }
 }
 
-public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAppDataHost {
+public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     static func collectionId(_ key: String) -> EngineItemCollectionId? {
         let parts = key.split(separator: "_")
         guard parts.count == 2, let namespace = Int32(parts[0]), let id = Int64(parts[1]) else { return nil }
@@ -55,12 +54,12 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
 
     private final class Page {
         static let capacity = 64
-        let center: ItemCollectionViewEntryIndex
+        let position: Int32, collection: EngineItemCollectionId, center: StickerPackItem
         let ids: Set<Int64>
         var initial: [Int64: TelegramMediaFile]?
 
         init(_ position: Int, _ id: EngineItemCollectionId, _ items: ArraySlice<StickerPackItem>, warm: Bool) {
-            center = .init(collectionIndex: Int32(position), collectionId: id, itemIndex: items[items.startIndex + items.count / 2].index)
+            (self.position, collection, center) = (Int32(position), id, items[items.startIndex + items.count / 2])
             ids = Set(items.map { $0.file.fileId.id })
             if warm { initial = Dictionary(items.map { ($0.file.fileId.id, $0.file._parse()) }, uniquingKeysWith: { first, _ in first }) }
         }
@@ -78,7 +77,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
                 page.initial = nil
                 result.set(.single(initial))
             } else {
-                result.set(engine.stickerPage(page.center, page.ids, Page.capacity) |> deliverOnMainQueue |> map { [weak self] files in
+                result.set(EntertainmentHooks.stickerPage(engine, page.position, page.collection, page.center, page.ids, Page.capacity) |> deliverOnMainQueue |> map { [weak self] files in
                     self?.files = files
                     return files
                 })
@@ -146,7 +145,15 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries([LoomTelegramLibraries.stickerPanel, LoomTelegramLibraries.ui])
-        LoomMediaCommand.install(libraries, host: self)
+        for name in LoomMediaCommand.actions {
+            libraries.implementAction(name) { args, call in if let command = LoomMediaCommand.decode(name, args) { self.perform(command, call) } }
+        }
+        libraries.implementSource("stickerPanel.mediaReleased") { _, _, emit in self.observeRelease(emit) }
+        libraries.implementSource("stickerPanel.mediaViewport") { args, call, emit in
+            guard args.count == 2, case let .bool(includeOffset)? = args.last else { return {} }
+            emit(self.viewport(call, scrolled: call.previous?.first != args.first, includeOffset))
+            return {}
+        }
         if #available(macOS 14.0, *) { screen.state["canCreate"] = true }
         (screen.libraries, screen.layers, screen.images) = (libraries, layers, avatars)
     }
@@ -258,23 +265,23 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         call.complete(signal, value: Value.string)
     }
 
-    public func observeRelease(_ update: @escaping (Bool, Value?, Double) -> Void) -> () -> Void {
+    private func observeRelease(_ emit: @escaping (Value) -> Void) -> () -> Void {
         lifecycle.attach(release: { [weak self] in
             let position = self?.view?.scrollPosition()
             self?.release()
-            update(true, position?.key, Double(position?.offset ?? 0))
-        }, rebuild: { update(false, nil, 0) })
+            emit(["active": true, "position": position.map { ["key": $0.key, "offset": .double(Double($0.offset))] } ?? .null])
+        }, rebuild: { emit(["active": false]) })
         return { [weak self] in self?.lifecycle.invalidate() }
     }
 
-    public func viewport(_ call: LoomCall, scrolled: Bool) -> (Value, Double)? {
+    private func viewport(_ call: LoomCall, scrolled: Bool, _ includeOffset: Bool) -> Value {
         view = call.origin as? LoomView
         if scrolled { self.scrolled() }
-        guard let view, let scroll = view.firstScroll() else { return nil }
-        return (view.scrollPosition(of: scroll)?.key ?? .null, Double(scroll.scrollOffset.y))
+        guard let view, let scroll = view.firstScroll() else { return .null }
+        return ["key": view.scrollPosition(of: scroll)?.key ?? .null, "offset": includeOffset ? .double(Double(scroll.scrollOffset.y)) : .null]
     }
 
-    public func perform(_ command: LoomMediaCommand, _ call: LoomCall) {
+    private func perform(_ command: LoomMediaCommand, _ call: LoomCall) {
         switch command {
         case let .visibility(event): visibility(event)
         case let .scroll(header, section, revision, event):
@@ -516,16 +523,16 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     }
 
     private func installed() -> Signal<[Pack], NoError> {
-        let store = context.account.postbox
-        return context.engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCollections.InstalledPackInfos(namespace: Namespaces.ItemCollection.CloudStickerPacks))
+        let engine = context.engine
+        return engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCollections.InstalledPackInfos(namespace: Namespaces.ItemCollection.CloudStickerPacks))
         |> mapToSignal { [packItems] entries in
-            return store.transaction { transaction -> [Pack] in
+            return PickerEmojiData.packItems(engine) { stored -> [Pack] in
                 var packs: [Pack] = [], next: [EngineItemCollectionId: PickerEmojiData.CachedPack] = [:]
                 for (i, entry) in entries.enumerated() {
                     guard let info = entry.info as? StickerPackCollectionInfo else { continue }
                     let first = entry.firstItem as? StickerPackItem
                     let hit = packItems.with({ $0[entry.id] }).flatMap { $0.hash == info.hash && $0.first == first?.file.fileId && $0.count == Int(entry.count) ? $0.items : nil }
-                    let files = hit ?? transaction.getItemCollectionItems(collectionId: entry.id).compactMap { $0 as? StickerPackItem }
+                    let files = hit ?? stored(entry.id)
                     next[entry.id] = (info.hash, first?.file.fileId, Int(entry.count), files.count, false, files)
                     let cover: Value = ["resource": .bool(info.thumbnail != nil), "fileId": .bool(info.thumbnailFileId != nil), "firstItem": .bool(first != nil)]
                     let value: Value = ["packId": .string(Self.key(info.id)), "title": .string(info.title), "shortName": .string(info.shortName),
@@ -675,28 +682,6 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         searchReferences = refs
     }
 
-}
-
-private extension TelegramEngine {
-    func stickerPage(_ center: ItemCollectionViewEntryIndex, _ ids: Set<Int64>, _ count: Int) -> Signal<[Int64: TelegramMediaFile], NoError> {
-        let store = account.postbox
-        return store.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [center.collectionId.namespace], aroundIndex: center, count: count + 2)
-            |> take(1) |> mapToSignal { view -> Signal<[Int64: TelegramMediaFile], NoError> in
-                var files: [Int64: TelegramMediaFile] = [:]
-                for entry in view.entries where entry.index.collectionId == center.collectionId {
-                    if let item = entry.item as? StickerPackItem, ids.contains(item.file.fileId.id) { files[item.file.fileId.id] = item.file._parse() }
-                }
-                if files.count == ids.count { return .single(files) }
-                return store.transaction { transaction in
-                    var result = files
-                    for case let item as StickerPackItem in transaction.getItemCollectionItems(collectionId: center.collectionId) {
-                        let id = item.file.fileId.id
-                        if ids.contains(id), result[id] == nil { result[id] = item.file._parse() }
-                    }
-                    return result
-                }
-            }
-    }
 }
 
 fileprivate extension StickerGridSource where File == TelegramMediaFile, Pending == Signal<TelegramMediaFile?, NoError> {

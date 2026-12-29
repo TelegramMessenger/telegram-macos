@@ -66,7 +66,7 @@ public final class PortableUndoManager {
     public func removeAllActions() {
         undoGroups.removeAll()
         redoGroups.removeAll()
-        open.actions.removeAll()
+        open = Group()
     }
 
     private func beginEventGroup() {

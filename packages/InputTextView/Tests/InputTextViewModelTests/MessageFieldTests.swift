@@ -370,7 +370,7 @@ final class MessageFieldTests: XCTestCase {
         defer { Platform.install(services) }
         func field(_ reactions: Bool) throws -> Element {
             let options = Prop(.rich, .constant(.record(["reactions": .bool(reactions)])))
-            return try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [options])])).root)
+            return try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [options])])).root)
         }
         let element = try field(true)
         let control = LoomRichInputControl(element, changed: { _ in })

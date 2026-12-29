@@ -91,7 +91,7 @@ final class ChromeSpecTests: XCTestCase {
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["sections"], .string("tabs"))
         XCTAssertEqual(document.meta["barButtons"], .string("bar"))
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
         _ = runtime.flush()
         runtime.set("tabs", LoomSectionsSpec.selecting(1, in: runtime.value(of: "tabs")))
         XCTAssertTrue(runtime.handle("section", [.int(1)]))

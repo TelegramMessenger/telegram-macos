@@ -12,8 +12,8 @@ meta modalBackground = "card"
 import account
 import stories
 import ui
-import dates from "telegram:dates"
 import counts from "telegram:counts"
+import dates from "telegram:dates"
 import names from "telegram:names"
 import searchField from "telegram:searchfield"
 
@@ -249,4 +249,4 @@ FillScreen(bottom: 0, surface: "card") {
             }
         }
     }.loadMore(hasMore: page.loaded < page.total, token: [mode, sort, query, page.loaded])
-}
+}.onChange(of: query) { mark = nil }

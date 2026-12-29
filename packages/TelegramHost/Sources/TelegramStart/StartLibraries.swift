@@ -4,7 +4,6 @@ import Foundation
 import InputDataUI
 import InputTextView
 import Localization
-import LockdownDialogs
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
@@ -52,13 +51,10 @@ final class StartLibraries {
         let channel = "portable"
         AppHooks.install { StartContext.current }
         AppHooks.installCrashReportCard(channel: channel)
-        LockdownDialogsLoomScreens.applyImageRestriction()
-        data = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
-            theme: AppData.theme, locale: AppData.locale,
+        data = AppData.application(shared,
             info: { LoomAppInfo(name: "Telegram", channel: channel, liquidGlass: false) },
-            copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged,
             update: updates?.states ?? .single(LoomAppUpdate(status: "uptodate")), updateAction: { [weak updates, weak shared] in updates?.perform($0, accounts: shared?.activeAccountPostboxes ?? .single([])) }, features: .single(["assistantTab": false, "plugins": true, "loomDeveloper": false]), autostart: StartServices.autostart,
-            systemProxy: shared.systemProxy, skins: AppData.skins, passlocked: shared.isPasscodeLocked))
+            systemProxy: shared.systemProxy)
     }
 
     func unavailable() { Self.unavailable(in: window) }

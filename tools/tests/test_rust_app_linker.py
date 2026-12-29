@@ -33,13 +33,17 @@ BUILD_RS = """fn main() {
 
 STUB_CARGO = """#!/bin/bash
 set -euo pipefail
+if [ "$1" = -vV ]; then
+    printf 'host: %s\\n' "${TELEGRAM_FIXTURE_HOST:-x86_64-pc-windows-msvc}${TELEGRAM_FIXTURE_CR:-}"
+    exit 0
+fi
 out="${TELEGRAM_FIXTURE_OUT:?}"
 printf '%s\\n' "$PATH" > "$out/path"
 printf '%s\\n' "$@" > "$out/args"
 env | grep -E '^CARGO_TARGET_[A-Za-z0-9_]*_LINKER=' > "$out/linker" || true
 kind=staticlib
-target=""
-target_dir="$out/target"
+target="${TELEGRAM_FIXTURE_TARGET:-}"
+target_dir="${CARGO_TARGET_DIR:-$out/target}"
 prev=""
 for arg in "$@"; do
     case "$prev" in
@@ -49,15 +53,16 @@ for arg in "$@"; do
     esac
     prev="$arg"
 done
-if [ -n "$target" ]; then
-    folder="$target_dir/$target/release"
-    name="libtelegram_rust.dylib"
-else
-    folder="$target_dir/release"
-    name="telegram_rust.lib"
+if [ -n "${TELEGRAM_FIXTURE_HOST:-}" ] && [ -n "$target" ]; then
+    [ "$target" = "$TELEGRAM_FIXTURE_HOST" ] || exit 1
 fi
+folder="$target_dir/$target/release"
 mkdir -p "$folder"
-printf 'stub\\n' > "$folder/$name"
+name=telegram_rust.lib
+if [ "$kind" = cdylib ]; then name=libtelegram_rust.dylib; fi
+for file in ${TELEGRAM_FIXTURE_FILES:-$name}; do
+    printf '%s' "$file" > "$folder/$file"
+done
 """
 
 STUB_RUSTC = """#!/bin/bash
@@ -110,6 +115,62 @@ def visual_studio_environment():
     if "INCLUDE" not in environment or "LIB" not in environment:
         return None
     return environment
+
+
+class NativeArtifacts(unittest.TestCase):
+    def check_outputs(self, system, host, project, target, files, case):
+        bash = bash_program()
+        if not bash:
+            self.skipTest("needs bash")
+        with tempfile.TemporaryDirectory(prefix="Cargo outputs ") as tmp:
+            root = Path(tmp).resolve()
+            script = root / project / "build.sh"
+            for folder in (script.parent, root / "packages/Loom/Devkit/media", root / "submodules/tlottie", root / "packages/TelegramHost"):
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "Cargo.toml").touch()
+            shutil.copyfile(ROOT / project / "build.sh", script)
+            for name, text in (("cargo", STUB_CARGO), ("rustup", "#!/bin/sh\nexit 0\n")):
+                stub = root / name
+                stub.write_bytes(text.encode("utf-8"))
+                stub.chmod(0o755)
+            env = root / "env.sh"
+            env.write_bytes((STUB_UNAME_ENV + """
+sed() { if [ "$1" = -b ]; then shift; fi; command sed "$@"; }
+""").encode("utf-8"))
+            if case == "stale":
+                flat = root / target / "release"
+                flat.mkdir(parents=True)
+                for name in files:
+                    (flat / name).write_bytes(b"stale")
+            settings = dict(PATH=os.pathsep.join([str(root), *bash_system_folders()]), HOME=root.as_posix(),
+                            BASH_ENV=env.as_posix(), TELEGRAM_FIXTURE_OUT=root.as_posix(), TELEGRAM_FIXTURE_UNAME=system,
+                            TELEGRAM_FIXTURE_HOST=host, TELEGRAM_FIXTURE_TARGET="" if case == "default" else host,
+                            TELEGRAM_FIXTURE_FILES=" ".join(files), TELEGRAM_FIXTURE_CR="\r" if "windows" in host else "")
+            if "SystemRoot" in os.environ:
+                settings["SystemRoot"] = os.environ["SystemRoot"]
+            done = subprocess.run([bash, script], cwd=root / "packages/TelegramHost", env=settings, capture_output=True, timeout=30)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            for source, name in files.items():
+                self.assertEqual((script.parent / "build" / name).read_bytes(), source.encode())
+
+    def test_windows_helpers_use_current_dlls_and_import_libraries(self):
+        for host in ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"):
+            for project, target, files in (
+                ("rust/app", "rust/target", {"telegram_rust.lib": "loom_bridge.lib"}),
+                ("core-xprojects/tlottie", "core-xprojects/tlottie/build/lib", {"tlottie.dll": "tlottie.dll", "tlottie.dll.lib": "tlottie.lib"}),
+                ("core-xprojects/loom-media", "core-xprojects/loom-media/build/cargo", {"loom_media.dll": "loom_media.dll", "loom_media.dll.lib": "loom_media.lib"}),
+            ):
+                for case in ("default", "clean", "stale"):
+                    with self.subTest(host=host, project=project, case=case):
+                        self.check_outputs("MINGW64_NT-10.0", host, project, target, files, case)
+
+    def test_static_media_libraries_use_the_native_target(self):
+        for system, host, name, target in (("Linux", "x86_64-unknown-linux-gnu", "tlottie", "lib"),
+                                            ("Linux", "x86_64-unknown-linux-gnu", "loom-media", "cargo"),
+                                            ("Darwin", "aarch64-apple-darwin", "loom-media", "cargo")):
+            with self.subTest(system=system, name=name):
+                library = "lib" + name.replace("-", "_") + ".a"
+                self.check_outputs(system, host, "core-xprojects/" + name, f"core-xprojects/{name}/build/{target}", {library: library}, "stale")
 
 
 @unittest.skipUnless(platform.system() == "Windows", "Git for Windows linker path is Windows-specific")

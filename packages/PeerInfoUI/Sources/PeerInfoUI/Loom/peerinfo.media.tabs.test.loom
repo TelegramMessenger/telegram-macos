@@ -61,6 +61,12 @@ test "the account directory routes gifts and archive separately from album creat
     expectCall("sectionsBar.select", args: [-2], count: 1)
 }
 
+test "the account directory counts with a separator from a thousand on" {
+    set(tabs: ["titles": ["Posts"], "accountCounts": [["id": -5, "count": 1234], ["id": -2, "count": 12]], "label": "", "own": true])
+    expect(contains(element("account-media:-5").text, formatNumber(1234)) && count(formatNumber(1234)) > 4)
+    expect(contains(element("account-media:-2").text, "12"))
+}
+
 test "the strip leaves while search covers it" {
     handle("search", args: [true, true])
     expect(state("searching"))

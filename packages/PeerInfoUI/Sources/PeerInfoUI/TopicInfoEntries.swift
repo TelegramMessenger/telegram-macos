@@ -2,7 +2,6 @@ import Foundation
 import TelegramCore
 import HostedRows
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -15,7 +14,7 @@ func topicShareLink(prefix: String, publicAddress: String?, groupId: Int64, thre
 final class TopicInfoArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
     fileprivate(set) var threadData: MessageHistoryThreadData?
 
-    override func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
+    override func updateEditable(_ editable: Bool, mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
         if let data = threadData, let state = state as? TopicInfoState, let navigation = pullNavigation() {
             context.openEditForumTopic(peerId, data: data, threadId: state.threadId, navigation: navigation)
         }
@@ -39,7 +38,7 @@ struct TopicInfoState: PeerInfoState {
 }
 
 func topicInfoEntries<Context: AccountContextProtocol>(
-    view: PeerView, threadData: MessageHistoryThreadData, threadPeer: EnginePeer?,
+    view: EngineRawPeerView, threadData: MessageHistoryThreadData, threadPeer: EnginePeer?,
     arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData
 ) -> [PeerInfoEntry] {
     guard let group = peerViewMainPeer(view), let arguments = arguments as? TopicInfoArguments<Context>,

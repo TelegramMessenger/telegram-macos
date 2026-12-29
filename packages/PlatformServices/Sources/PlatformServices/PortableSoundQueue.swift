@@ -129,7 +129,7 @@ public final class PortableSoundQueue: PlatformPCMSource {
     @discardableResult
     func hold() -> Bool {
         transact {
-            guard step(.hold, now().bitPattern) != nil else { return false }
+            guard flags & Flag.open != 0, step(.hold, now().bitPattern) != nil else { return false }
             clock.setHeld(true)
             return true
         }

@@ -21,12 +21,34 @@ final class AppNotificationsTests: XCTestCase {
     private var isKeyWindow = false, isLocked = false, waiting: [() -> Void] = [], opened: [[String: Any]] = []
     private var windowChecks = 0, attention = 0, rewrites = false, reported: [String] = []
 
-    override class func setUp() {
-        super.setUp()
-        setDefaultTheme()
-    }
+    override class func setUp() { super.setUp(); setDefaultTheme() }
 
     override func setUpWithError() throws {
+        func settings<T>(_ engine: TelegramEngine, _ read: @escaping NotificationReadHooks.Settings<T>) -> Signal<T, NoError> {
+            engine.account.postbox.transaction { transaction in
+                let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
+                return read(global, { transaction.getPeerNotificationSettings(id: $0) as? TelegramPeerNotificationSettings }, { transaction.isPeerContact(peerId: $0) }, { transaction.getPeer($0) }) {
+                    transaction.getMessageHistoryThreadInfo(peerId: $0, threadId: $1)?.data.get(MessageHistoryThreadData.self)
+                }
+            }
+        }
+        NotificationReadHooks.reactions = settings
+        NotificationReadHooks.presentations = settings
+        func status<T>(_ engine: TelegramEngine, _ read: @escaping ((EngineMessage.Id, Bool) -> Bool) -> T) -> Signal<T, NoError> {
+            engine.account.postbox.transaction { transaction in read { id, reaction in
+                isReadOrDeleted(transaction.getMessage(id), isUnseenReaction: reaction,
+                                topic: { transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: $0)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId },
+                                chat: { transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead($0) ?? false })
+            } }
+        }
+        NotificationReadHooks.unread = status
+        NotificationReadHooks.delivered = status
+        NotificationReadHooks.counts = { $0.account.postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]) |> map { _ in () } }
+        NotificationReadHooks.message = { engine, id in engine.account.postbox.transaction { transaction in
+            guard let message = transaction.getMessage(id) else { return nil }
+            let top = message.threadId.flatMap { transaction.getMessageHistoryThreadTopMessage(peerId: id.peerId, threadId: $0, namespaces: [id.namespace]) }
+            return (EngineMessage(message), top == message.index)
+        } }
         let texts = ["LockedPreview": "New message", "MarkAsRead": "Mark as Read", "Reply": "Reply", "Input.Reply": "Write a reply"]
         let english = TelegramCore.Localization(version: 0, entries: texts.map { .string(key: "Notification." + $0, value: $1) })
         applyUILocalization(LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: english, customPluralizationCode: nil), secondaryComponent: nil))
@@ -53,21 +75,16 @@ final class AppNotificationsTests: XCTestCase {
         follow([offline.account])
         offline.account.shouldBeServiceTaskMaster.set(.single(.always))
         offline.account.resetStateManagement()
-        var isInStep = false
-        _ = (offline.account.stateManager.isUpdating |> filter { !$0 } |> take(1) |> deliverOnMainQueue).start(completed: { isInStep = true })
-        wait("the first difference") { isInStep }
+        finish(offline.account.stateManager.isUpdating |> filter { !$0 } |> take(1), "the first difference")
     }
 
     override func tearDown() {
-        follow([])
-        DeliveredNotifications.queue.sync {}
-        change { _ in }
-        Postbox.sharedQueue.sync {}
+        follow([]); DeliveredNotifications.queue.sync {}
+        change { _ in }; Postbox.sharedQueue.sync {}
         HiddenChatsContext.remove(accountId: offline.account.id)
         (listener, notifications, offline) = (nil, nil, nil)
         Platform.install(previous)
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
@@ -79,10 +96,11 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertTrue(done(), what, line: line)
     }
 
-    private func change(_ update: @escaping (Transaction) -> Void) {
+    private func change(_ update: @escaping (Transaction) -> Void) { finish(offline.account.postbox.transaction(update), "change") }
+    private func finish<T>(_ signal: Signal<T, NoError>, _ what: String, line: UInt = #line) {
         var done = false
-        _ = (offline.account.postbox.transaction(update) |> deliverOnMainQueue).start(completed: { done = true })
-        wait("change") { done }
+        _ = (signal |> deliverOnMainQueue).start(completed: { done = true })
+        wait(what, line: line) { done }
     }
 
     private func shown(_ count: Int = 1, line: UInt = #line) -> [PlatformNotificationRequest] {
@@ -128,7 +146,7 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(center.categories.first?.reply?.placeholder, "Write a reply")
     }
 
-    func testASavedSoundIsFetchedBeforeTheNotificationPlaysIt() {
+    func testASavedSoundIsFetchedBeforeTheNotificationPlaysIt() throws {
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: 7, accessHash: 0, size: 3, fileReference: nil, fileName: nil), key = ValueBoxKey(MemoryBuffer(data: Data(count: 8)))
         let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mp4", size: 3, attributes: [], alternativeRepresentations: [])
         let saved = TelegramPeerNotificationSettings(muteState: .default, messageSound: .cloud(fileId: 7), displayPreviews: .default, storySettings: .default), ann = ann.id, mediaBox = offline.account.postbox.mediaBox
@@ -148,6 +166,14 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(center.posted.count, 0)
         loading?.putNext(.dataPart(resourceOffset: 0, data: Data([1, 2, 3]), range: 0 ..< 3, complete: true))
         XCTAssertEqual(shown().first?.soundName, "Played \(mediaBox.resourceStoragePath(resource))")
+        mediaBox.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
+        mediaBox.encryptWrites = true
+        mediaBox.storeResourceData(MediaResourceId("protected"), data: Data([4, 5, 6]), synchronous: true)
+        let stored = try XCTUnwrap(mediaBox.completedResourceStoragePath(id: MediaResourceId("protected")))
+        let copies = root.appendingPathComponent("copies")
+        let copy = copies.path + "/notification-sounds/" + (stored as NSString).lastPathComponent
+        XCTAssertEqual([notificationToneFilePath(stored, container: nil), notificationToneFilePath(stored, container: copies), notificationToneFilePath(stored, container: copies), notificationToneFilePath(root.path + "/absent", container: copies)], [nil, copy, copy, root.path + "/absent"])
+        XCTAssertEqual([FileManager.default.contents(atPath: copy), MediaBoxContent.read(path: stored), FileManager.default.contents(atPath: stored)].map { $0 == Data([4, 5, 6]) }, [true, true, false])
     }
 
     func testAMessageThatMustNotDisturbIsNotShown() {
@@ -228,9 +254,7 @@ final class AppNotificationsTests: XCTestCase {
         }
         change { [bob] in $0.applyIncomingReadMaxId(EngineMessage.Id(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 2)) }
         server.delete([4])
-        var isSaved = false
-        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.with(\.displayPreviews, false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
-        wait("the setting") { isSaved }
+        finish(updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.with(\.displayPreviews, false) }, "the setting")
         XCTAssertEqual(shown(2).map { [$0.title, $0.body] }, [["Ann", "New message"], ["Bob", "New message"]])
     }
 
@@ -331,16 +355,18 @@ final class AppNotificationsTests: XCTestCase {
         wait("removed") { center.removed == [shown.identifier] }
     }
 
+    private func seedTopics(_ peer: EnginePeer.Id, _ counts: [(Int64, Int32)]) {
+        change { transaction in counts.forEach { threadId, unread in
+            let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: peer, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: 10, maxKnownMessageId: 13, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+            transaction.setMessageHistoryThreadInfo(peerId: peer, threadId: threadId, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: unread, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
+        } }
+    }
+
     func testMarkAsReadReadsOnlyWhatTheNotificationShowed() {
         let heart = ReactionsMessageAttribute.RecentPeer(value: .stars, isLarge: false, isUnseen: true, isMy: false, peerId: ann.id, timestamp: 1), mention = ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false)
         let liked = store(5, in: guide, threadId: 8, flags: [], attributes: [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [heart], topPeers: [])]), other = store(11, in: guide, threadId: 7)
         let shown = store(12, in: guide, threadId: 8, attributes: [mention]), newest = store(13, in: guide, threadId: 8), bot = guide.id
-        change { transaction in
-            for (threadId, unread) in [(Int64(7), Int32(1)), (8, 5)] {
-                let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: bot, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: 10, maxKnownMessageId: 13, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-                transaction.setMessageHistoryThreadInfo(peerId: bot, threadId: threadId, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: unread, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
-            }
-        }
+        seedTopics(bot, [(7, 1), (8, 5)])
         for (message, expected) in [(liked, [1, 5, 1]), (shown, [1, 4, 0]), (other, [0, 4, 0]), (newest, [0, 0, 0])] as [(EngineMessage.Id, [Int])] {
             var left: [Int] = []
             respond(.dismissedWithButton, to: message)
@@ -424,27 +450,26 @@ final class AppNotificationsTests: XCTestCase {
             transaction.updatePeerChatListInclusion(club.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
             transaction.resetIncomingReadStates([club.id: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 13, count: 2, markedUnread: false)]])
         }
+        var topics = 0
+        let markers = (DeliveredNotifications.topicMarkers(TelegramEngine(account: offline.account)) |> deliverOnMainQueue).start(next: { topics = $0.count })
+        defer { markers.dispose() }
         for (id, threadId) in [(Int32(12), Int64(7)), (13, 8)] {
             var userInfo: [String: Any] = ["accountId": offline.account.id.int64]
             setNotificationMessageId(store(id, in: club, threadId: threadId), for: "reply", in: &userInfo)
             notifications.deliver(PlatformNotificationRequest(identifier: "topic \(threadId)", title: "Club", body: "Question", userInfo: userInfo))
         }
-        change { transaction in
-            for threadId in [Int64(7), 8] {
-                let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: club.id, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: 1, isMarkedUnread: false, maxIncomingReadId: 10, maxKnownMessageId: 13, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-                transaction.setMessageHistoryThreadInfo(peerId: club.id, threadId: threadId, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: 1, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
-            }
-        }
-        _ = shown(2)
-        change { _ in }
-        DeliveredNotifications.queue.sync {}
+        seedTopics(club.id, [(7, 1), (8, 1)])
+        _ = shown(2); change { _ in }; DeliveredNotifications.queue.sync {}
+        wait("both topic observers") { topics == 2 }
         server.readTopic(7, in: club.id, upTo: 12)
         wait("the topic is read") {
             var read: Int32 = 0
             change { read = $0.getMessageHistoryThreadInfo(peerId: club.id, threadId: 7)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId ?? 0 }
             return read == 12
         }
-        wait("removed") { center.removed == ["topic 7"] }
+        wait("removed") { center.removed == ["topic 7"] && topics == 1 }
+        server.readTopic(8, in: club.id, upTo: 13)
+        wait("all topic observers released") { center.removed == ["topic 7", "topic 8"] && topics == 0 }
     }
 
     func testOpeningAndAnUnknownAccountStayWithTheApp() {

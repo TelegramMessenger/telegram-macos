@@ -27,6 +27,12 @@ MAC = sys.platform == "darwin"
 _owner = ContextVar("stress_chat_session", default=None)
 
 
+def rates(args, defaults):
+    if args.rate is not None:
+        return [args.rate]
+    return [100] if args.hard else list(defaults)
+
+
 def application(given, *, sampling=False):
     if given:
         path = Path(given).expanduser().resolve()
@@ -70,8 +76,6 @@ def opened(root, peer):
 
 def process_command(pid):
     if os.name == "nt":
-        # A failed CIM query or an unreadable command line is not evidence that
-        # the process has exited. Keep the session state so stop can be retried.
         script = ("$ErrorActionPreference = 'Stop'; "
                   f"$process = Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}'; "
                   "if ($null -ne $process) { "
@@ -82,7 +86,6 @@ def process_command(pid):
         cmd = ["ps", "-ww", "-p", str(pid), "-o", "command="]
     result = subprocess.run(cmd, text=True, errors="replace", capture_output=True, timeout=15)
     if result.returncode:
-        # ps exits 1 with no selected processes (on both Linux and macOS).
         if os.name != "nt" and result.returncode == 1 and not (result.stdout.strip() or result.stderr.strip()):
             return ""
         detail = result.stderr.strip() or f"exit status {result.returncode}"
@@ -255,6 +258,7 @@ def _start_locked(args, rate, profile, rows=None):
         env["TG_OFFLINE_SEED_STRESS_FRAMES"] = str(args.frames)
         env["TG_OFFLINE_SEED_STRESS_DRAFT"] = fixtures.CONTENT["text"]["draft"]
     log = CACHE / "app.log"
+    process = None
     if FARM and native:
         if app.resolve() != (CACHE.parent / "dd/Build/Products/Debug/Telegram.app").resolve():
             raise ValueError("fw runs the slot's Debug product")
@@ -281,8 +285,22 @@ def _start_locked(args, rate, profile, rows=None):
         pid = process.pid
     inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
     pending = home / "running.json"
-    pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
-    pending.replace(STATE)
+    try:
+        pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
+        pending.replace(STATE)
+    except OSError as error:
+        if process is not None:
+            try:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=6)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=6)
+            except (OSError, subprocess.SubprocessError) as cleanup:
+                raise OSError(f"{error}; could not stop unpublished child {pid}: {cleanup}") from error
+        raise
     return home, native, peer, pid, marker, log
 
 
@@ -318,7 +336,12 @@ def _new_profile():
 
 
 def launch(args, rate, rows=None):
-    return _launch(args, rate, _new_profile(), rows)
+    profile = _new_profile()
+    try:
+        return _launch(args, rate, profile, rows)
+    except BaseException:
+        stop(profile)
+        raise
 
 
 @contextmanager

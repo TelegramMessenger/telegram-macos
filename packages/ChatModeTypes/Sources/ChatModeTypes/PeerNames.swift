@@ -22,20 +22,20 @@ public func namedPeer(_ username: String, context: any AccountContextProtocol, r
 
 public func resolveUsername(username: String, context: any AccountContextProtocol) -> Signal<EngineRawPeer?, NoError> {
     if username.hasPrefix(privateTelegramPeerPrefix) {
-        guard let peerSignal = privateChannel(username, context: context) else {
-            return .single(nil)
-        }
+        guard let peerSignal = privateChannel(username, context: context) else { return .single(nil) }
         return peerSignal |> deliverOnMainQueue |> map { peer in
-            if let channel = peer as? TelegramChannel, channel.participationStatus != .member {
-                return nil
-            }
+            if let channel = peer as? TelegramChannel, channel.participationStatus != .member { return nil }
             return peer
         }
     }
     return namedPeer(username, context: context) |> map { $0?._asPeer() } |> deliverOnMainQueue
 }
 
+func confirmedBotInstall(_ request: Signal<Bool, AddBotToAttachMenuError>) -> Signal<Bool, AddBotToAttachMenuError> {
+    request |> take(1) |> filter { $0 } |> then(.fail(.generic)) |> take(1)
+}
+
 public func installAttachMenuBot(context: any AccountContextProtocol, peer: EngineRawPeer, analyticsContext: AnalyticsContext) -> Signal<Bool, AddBotToAttachMenuError> {
     Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
-        .preservingPresentation(context.engine.messages.addBotToAttachMenu(botId: peer.id, allowWrite: true) |> take(1) |> deliverOnMainQueue)
+        .preservingPresentation(context.engine.messages.addBotToAttachMenu(botId: peer.id, allowWrite: true) |> confirmedBotInstall |> deliverOnMainQueue)
 }

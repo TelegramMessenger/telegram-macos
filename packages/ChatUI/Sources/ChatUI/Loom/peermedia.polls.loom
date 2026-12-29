@@ -24,7 +24,7 @@ on pollRetraction(key, pending) {
     retracting = pending ? retracting + [key] : filter(retracting, item => item != key)
 }
 
-func isLoading() = data.rows == nil
+func isLoading() = peerMediaHistoryPhase(data) == "loading"
 
 on scrollEnd() {
     if !isLoading() { peerMediaPolls.page("older") }
@@ -49,18 +49,19 @@ on pollsReveal(id) { peerMediaPolls.reveal(id) }
 on pollsVoteFailed() { ui.info(l10n("UnknownError")) }
 
 ZStack {
-    if data.bubbled && !data.embeddedInProfile { Wallpaper().fillWidth().fillHeight() }
+    if peerMediaWallpaper(data) { Wallpaper().fillWidth().fillHeight() }
     ScrollView(offset: $scrollY) {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
             PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, retracting: retracting)
+                .id("history.rows")
             if count(rows) > 0 { SectionGap() }
         }.fillWidth()
     }.fillWidth().fillHeight().id("polls_scroll")
         .onChange(of: scrollY) { emit("listScrolled", scrollY, oldValue) }
     if isLoading() {
         LoadingState().id("polls_loading").accessibility(l10n("VoiceOver.Common.Loading"))
-    } else if count(data.rows) == 0 {
+    } else if peerMediaHistoryPhase(data) == "empty" {
         EmptyState(text: l10n("Chat.EmptyChat")).id("polls_empty")
     }
 }.fillWidth().fillHeight()

@@ -55,7 +55,7 @@ func diceMultipliers(parameters) = parameters == nil ? [] : (count(parameters) <
 func diceReturnLabel(multiplier) {
     let value = multiplier / 1000
     let whole = floor(value)
-    return "x" + (whole == value ? str(whole) : fixed(value, 1))
+    return "x" + (whole == value ? str(whole) : amounts.decimal(value, 1))
 }
 
 func streakSpans(text) {

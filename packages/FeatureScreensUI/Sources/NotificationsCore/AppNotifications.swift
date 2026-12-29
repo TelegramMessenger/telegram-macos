@@ -4,6 +4,16 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 
+public enum NotificationReadHooks {
+    public typealias Settings<T> = (GlobalNotificationSettingsSet, (EnginePeer.Id) -> TelegramPeerNotificationSettings?, (EnginePeer.Id) -> Bool, (EnginePeer.Id) -> EngineRawPeer?, (EnginePeer.Id, Int64) -> MessageHistoryThreadData?) -> T
+    public static var reactions: (TelegramEngine, @escaping Settings<[NotificationSource]>) -> Signal<[NotificationSource], NoError> = { _, _ in .single([]) }
+    public static var presentations: (TelegramEngine, @escaping Settings<[String: NotificationPresentation]>) -> Signal<[String: NotificationPresentation], NoError> = { _, _ in .single([:]) }
+    public static var delivered: (TelegramEngine, @escaping ((EngineMessage.Id, Bool) -> Bool) -> [PlatformDeliveredNotification]) -> Signal<[PlatformDeliveredNotification], NoError> = { _, _ in .single([]) }
+    public static var unread: (TelegramEngine, @escaping ((EngineMessage.Id, Bool) -> Bool) -> Set<String>) -> Signal<Set<String>, NoError> = { _, _ in .single([]) }
+    public static var message: (TelegramEngine, EngineMessage.Id) -> Signal<(EngineMessage, Bool)?, NoError> = { _, _ in .single(nil) }
+    public static var counts: (TelegramEngine) -> Signal<Void, NoError> = { _ in .complete() }
+}
+
 public struct NotificationHost {
     let account: (AccountRecordId) -> Account?, isKeyWindow: (AccountRecordId?) -> Bool?
     let requestsAttention: () -> Bool, open: ([String: Any]) -> Void
@@ -32,9 +42,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         Platform.current.notifications.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
     }
 
-    public func deliver(_ notification: PlatformNotificationRequest) {
-        whenAuthorized { [weak self] in self?.post(notification) }
-    }
+    public func deliver(_ notification: PlatformNotificationRequest) { whenAuthorized { [weak self] in self?.post(notification) } }
 
     public func whenAuthorized(_ deliver: @escaping () -> Void) {
         Platform.current.notifications.authorizationStatus { [weak self, locks = DeliveredNotifications.locks] status in
@@ -48,16 +56,19 @@ public final class AppNotifications: PlatformNotificationsDelegate {
     }
 
     public func post(_ notification: PlatformNotificationRequest) {
-        DeliveredNotifications.posted.putNext(notification.userInfo)
         let notifications = Platform.current.notifications
+        func send(_ request: PlatformNotificationRequest) {
+            DeliveredNotifications.posted.putNext((request.identifier, request.userInfo, false))
+            notifications.post(request, completion: nil)
+        }
         guard let sound = notification.soundName, sound != PlatformNotificationRequest.defaultSoundName, notifications.isSupported else {
-            return notifications.post(notification, completion: nil)
+            return send(notification)
         }
         notifications.soundsEnabled { [host, locks = DeliveredNotifications.locks] enabled in
             guard locks == DeliveredNotifications.locks else { return }
             var notification = notification
             notification.soundName = enabled ? host.sound(sound) : nil
-            notifications.post(notification, completion: nil)
+            send(notification)
         }
     }
 
@@ -75,24 +86,20 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         case let .replied(text):
             guard !host.isLocked() else { return host.whenUnlocked {} }
             reply(text, to: userInfo)
-        case .dismissedWithButton:
-            if !host.isLocked() { markAsRead(userInfo) }
+        case .dismissedWithButton: if !host.isLocked() { markAsRead(userInfo) }
         }
     }
 
     private func markAsRead(_ userInfo: [String: Any]) {
         guard case let .message(accountId, id, _, _)? = NotificationOpening(userInfo), let account = host.account(accountId) else { return }
-        let messages = TelegramEngine(account: account).messages
-        _ = (account.postbox.transaction { transaction -> (EngineMessage.Index, [NotificationRead])? in
-            guard let message = transaction.getMessage(id) else { return nil }
-            let newest = message.threadId.flatMap { transaction.getMessageHistoryThreadTopMessage(peerId: id.peerId, threadId: $0, namespaces: [id.namespace]) }
-            return (message.index, notificationReads(EngineMessage(message), isNewestInTopic: newest == message.index))
-        } |> deliverOnMainQueue).start(next: { found in
+        let engine = TelegramEngine(account: account)
+        let actions = NotificationReadHooks.message(engine, id) |> map { $0.map { ($0.0.index, notificationReads($0.0, isNewestInTopic: $0.1)) } }
+        _ = (actions |> deliverOnMainQueue).start(next: { found in
             guard let (index, reads) = found else { return }
             for read in reads {
                 switch read {
-                case .chat: _ = messages.applyMaxReadIndexInteractively(index: index).start()
-                case let .wholeTopic(threadId): _ = messages.markForumThreadAsRead(peerId: id.peerId, threadId: threadId).start()
+                case .chat: _ = engine.messages.applyMaxReadIndexInteractively(index: index).start()
+                case let .wholeTopic(threadId): _ = engine.messages.markForumThreadAsRead(peerId: id.peerId, threadId: threadId).start()
                 case let .topic(threadId):
                     let topic = ChatReplyThreadMessage(peerId: id.peerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
                     ReplyThreadHistoryContext(account: account, peerId: id.peerId, data: topic).applyMaxReadIndex(messageIndex: index)
@@ -103,9 +110,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         })
     }
 
-    private func requestAttention() {
-        if host.requestsAttention() { Platform.current.application.requestUserAttention(.informational) }
-    }
+    private func requestAttention() { if host.requestsAttention() { Platform.current.application.requestUserAttention(.informational) } }
 
     private func reply(_ text: String, to userInfo: [String: Any]) {
         guard case let .message(accountId, messageId, source, _)? = NotificationOpening(userInfo) else { return host.open(userInfo) }
@@ -113,17 +118,13 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         let target = source ?? messageId, peerId = target.peerId
         let send: (String) -> Void = { [host] text in
             guard !host.isLocked() else { return }
-            _ = (TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Messages.Message(id: target)) |> map { peer, message in
-                notificationReplyDestination(for: target, peer: peer, threadId: message?.threadId)
-            } |> mapToSignal { destination in
-                enqueueMessages(account: account, peerId: peerId, messages: [.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+            _ = (TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Messages.Message(id: target)) |> mapToSignal { peer, message in
+                let destination = notificationReplyDestination(for: target, peer: peer, threadId: message?.threadId)
+                return enqueueMessages(account: account, peerId: peerId, messages: [.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
             }).start()
             host.sent(peerId, text)
         }
-        if let rewritten = host.rewrite(peerId, text) {
-            _ = (rewritten |> take(1) |> deliverOnMainQueue).start(next: send)
-        } else {
-            send(text)
-        }
+        guard let rewritten = host.rewrite(peerId, text) else { return send(text) }
+        _ = (rewritten |> take(1) |> deliverOnMainQueue).start(next: send)
     }
 }

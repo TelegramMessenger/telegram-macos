@@ -1,6 +1,5 @@
 import ChatCore
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import PlatformServices; import FoundationUtils; import TelegramTheme
@@ -18,66 +17,52 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 
-func photosTab(_ context: any AccountContextProtocol, _ interaction: ChatInteraction, _ threadInfo: ThreadInfo?, _ peerId: EnginePeer.Id, _ tags: EngineMessage.Tags, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<ProfileColors?, NoError>) -> LoomScreenConfiguration? {
-    let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages), page = PeerMediaSearch()
-    let history = PeerMediaPhotosHistory(context: context, chatInteraction: interaction, threadInfo: threadInfo, peerId: peerId, tags: tags, isEmbeddedInProfile: isEmbeddedInProfile, page: page, profileTheme: profileTheme, images: images)
-    let layers: LoomHostedLayerFactory = { element in
-        let prefix = "peermedia:"
-        guard element.style.image.hasPrefix(prefix) else { return nil }
-        let key = String(element.style.image.dropFirst(prefix.count))
-        guard let message = history.message(key), let file = message.media.first as? TelegramMediaFile else { return nil }
-        return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(message), media: file), playbackVisibleAncestorID: key)
-    }
-    let analytics = tags.contains(.gif) ? "peer_info.media.gifs" : "peer_info.media.photos"
-    return LoomScreenConfiguration(title: " ", state: ["session": .string("shared")], layers: layers, images: images, meta: ["analytics": .string(analytics)], configure: {
-        guard let screen = $0 as? LoomScreenController else { return }
-        screen.isEmbeddedPage = true
-        screen.scrollElasticity = .none
-        _ = screen.hostObject("page") { history }
-        _ = screen.hostObject("peermedia.search") { page }
-        history.screen = screen
-        screen.onPublish = history.publishAction
-    })
-}
-
 private enum PeerMediaPhotoExports {
+    case image(TelegramMediaImage)
+    case file(TelegramMediaFile)
+    case download(TelegramMediaFile)
+
     struct Variant: Encodable { let height: Int; let bytes: Int64? }
-    struct Options: Encodable { let premium: Bool; let originalBytes: Int64?; let variants: [Variant] }
+    struct Options: Encodable {
+        let originalBytes: Int64?
+        let variants: [Variant]
+    }
 
-    static func qualities(_ message: Message, file: TelegramMediaFile, context: any AccountContextProtocol) -> Options? {
-        guard isHLSVideo(file: file), let quality = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else { return nil }
+    static func qualities(_ message: EngineRawMessage, file: TelegramMediaFile) -> Options? {
+        guard isHLSVideo(file: file),
+              let quality = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else {
+            return nil
+        }
         let variants = quality.qualityFiles.map { Variant(height: $0.key, bytes: $0.value.media.size) }
-        return Options(premium: context.isPremium, originalBytes: file.size, variants: variants)
+        return Options(originalBytes: file.size, variants: variants)
     }
 
-    static func save(_ message: Message, quality: Int?, context: any AccountContextProtocol, reply: @escaping (String) -> Void) {
+    static func target(_ message: EngineRawMessage, quality: Int?) -> Self? {
         guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile else {
-            if let image = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage {
-                saveImageAs(image, context: context, message: message)
-            }
-            reply("")
-            return
+            let image = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage
+            return image.map(Self.image)
         }
-        guard quality != nil, isHLSVideo(file: file), HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) != nil else {
-            saveAs(file, context: context, message: message)
-            reply("")
-            return
+        guard let quality, isHLSVideo(file: file),
+              let set = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else {
+            return .file(file)
         }
-        guard let target = qualityFile(message, quality: quality) else {
-            reply("")
-            return
-        }
-        downloadToShow(target, from: message, context: context, in: { context.hostWindow }) { _, isLocal, _ in reply(isLocal ? "downloaded" : "downloading") }
-    }
-
-    static func qualityFile(_ message: Message, quality: Int?) -> TelegramMediaFile? {
-        guard let quality, let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile, isHLSVideo(file: file),
-              let set = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else { return nil }
-        return quality == -1 ? file : set.qualityFiles[quality]?.media
+        let target = quality == -1 ? file : set.qualityFiles[quality]?.media
+        return target.map(Self.download)
     }
 }
 
-final class PeerMediaPhotosHistory: LoomPageBackend {
+final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
+    func configuration() -> LoomScreenConfiguration {
+        let analytics = tags.contains(.gif) ? "peer_info.media.gifs" : "peer_info.media.photos"
+        return configuration(title: " ", meta: ["analytics": .string(analytics)], layers: { [self] element in
+            let prefix = "peermedia:"
+            guard element.style.image.hasPrefix(prefix) else { return nil }
+            let key = String(element.style.image.dropFirst(prefix.count))
+            guard let message = indexed[key], let file = message.media.first as? TelegramMediaFile else { return nil }
+            return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(message), media: file), playbackVisibleAncestorID: key)
+        }, publish: publishAction)
+    }
+
     private struct Page: LoomEncodableRecord {
         let ready, loading: Bool
         let query: String
@@ -90,60 +75,24 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     }
 
     private struct Cached {
-        let message: Message
+        let message: EngineRawMessage
         let record: Photo
         let images: [String]
     }
 
-    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: Message]) -> [String: Bool] {
-        var ids: [String: Bool] = [:]
-        for id in selection {
-            let key = LoomMediaImages.key(id)
-            if indexed[key] != nil { ids[key] = true }
-        }
-        return ids
-    }
-
-    private let context: any AccountContextProtocol
-    private let chatInteraction: ChatInteraction
-    private let threadInfo: ThreadInfo?
-    private let peerId: EnginePeer.Id
-    private let tags: EngineMessage.Tags
-    private let isEmbeddedInProfile: Bool
-    private let page: PeerMediaSearch
-    private let profileTheme: Signal<ProfileColors?, NoError>
-    private let images: LoomMediaImages
     private let location = ValuePromise<ChatHistoryLocation>(ignoreRepeated: false)
-    private let searchLoadMore = ValuePipe<Void>()
     private var locationValue: ChatHistoryLocation?
     private var pendingLocation: ChatHistoryLocation?
     private var pendingScheduled = false
     private var lastNavigationTime: CFTimeInterval = 0
-    private var historyView: MessageHistoryView?
-    private var messages: [Message] = []
+    private var historyView: EngineRawMessageHistoryView?
+    private var messages: [EngineRawMessage] = []
     private var isLoading = false
-    private var searchState = SearchState(state: .None, request: nil)
     private var items: [Photo] = []
     private var cache: [EngineMessage.Id: Cached] = [:]
-    private var indexed: [String: Message] = [:]
     private var theme: ProfileColors?
-    private var cachedData: CachedPeerData?
+    private var cachedData: EngineCachedPeerData?
     private var received = false
-    private var update: ((Value) -> Void)?
-    private weak var view: LoomView?
-    private var galleryContent: InteractionContentViewProtocol?
-
-    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: EnginePeer.Id, tags: EngineMessage.Tags, isEmbeddedInProfile: Bool, page: PeerMediaSearch, profileTheme: Signal<ProfileColors?, NoError>, images: LoomMediaImages) {
-        self.context = context
-        self.chatInteraction = chatInteraction
-        self.threadInfo = threadInfo
-        self.peerId = peerId
-        self.tags = tags
-        self.isEmbeddedInProfile = isEmbeddedInProfile
-        self.page = page
-        self.profileTheme = profileTheme
-        self.images = images
-    }
 
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         switch read.fields {
@@ -159,69 +108,67 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case .pageSharedMedia(_, let provider):
-            if provider == "history" { start() }
-            else if provider == "search" { searchMore() }
-            else if let direction = PeerMediaHistoryDirection(rawValue: provider) { page(direction) }
-            return true
+            if provider == "history", locationValue == nil {
+                setLocation(.Initial(count: batch, scrollPosition: nil))
+            } else if provider == "search", !searchState.request.isEmpty {
+                searchLoadMore.putNext(())
+            } else if let direction = PeerMediaHistoryDirection(rawValue: provider), let target = pageLocation(for: direction) {
+                navigate(to: target)
+            }
         case .enableSensitiveMedia:
             context.engine.enableSensitiveMedia()
-            return true
         default:
             return false
         }
+        return true
     }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .saveSharedMedia(_, key, quality) = write.fields else { return false }
-        guard let message = message(key) else {
-            call.reply("")
-            return true
+        if let message = indexed[key], let target = PeerMediaPhotoExports.target(message, quality: quality) {
+            switch target {
+            case let .image(image):
+                saveImageAs(image, context: context, message: message)
+            case let .file(file):
+                saveAs(file, context: context, message: message)
+            case let .download(file):
+                downloadToShow(file, from: message, context: context, in: { [context] in context.hostWindow }) { _, isLocal, _ in
+                    call.reply(.string(isLocal ? "downloaded" : "downloading"))
+                }
+                return true
+            }
         }
-        PeerMediaPhotoExports.save(message, quality: quality, context: context) { call.reply(.string($0)) }
+        call.reply("")
         return true
     }
 
-    private var batch: Int { max(1, view?.value(of: "batch")?.asInt ?? 1) }
-
-    func start() {
-        if locationValue == nil { setLocation(.Initial(count: batch, scrollPosition: nil)) }
-    }
-
-    weak var screen: LoomScreenController?
-
-    func publishAction(_ value: Value) {
-        guard case let .record(fields) = value, let action = fields["action"]?.asString else { return }
-        let key = fields["id"]?.text ?? ""
+    private func publishAction(_ action: String, _ key: String, _ fields: LoomRecord) {
         switch action {
-        case "select": toggle(key)
         case "dragSelection":
-            if let selected = fields["selected"]?.isTruthy, let view { drag(selected: selected, in: view) }
-        case "open": open(key)
-        case "downloads": context.mainShell?.makeDownloadSearch()
+            if let selected = fields["selected"]?.isTruthy, let view {
+                drag(selected: selected, in: view)
+            }
+        case "downloads":
+            context.mainShell?.makeDownloadSearch()
         default:
-            guard let message = message(key) else { return }
+            guard let message = indexed[key] else { return }
             switch action {
-            case "forward": chatInteraction.forwardMessages([message])
-            case "showMessage": chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
-            case "delete": chatInteraction.deleteMessages([message.id], nil)
+            case "open":
+                guard message.anyMedia != nil else { return }
+                let type: GalleryAppearType = message.richText != nil ? .messages(messages) : tags == .photo || tags == .video ? .directory(tags) : .history
+                presentSharedGallery(message, grid: type)
             case "reveal":
-                if let file = PeerMediaPhotoExports.qualityFile(message, quality: fields["quality"]?.asInt) {
+                if case let .download(file)? = PeerMediaPhotoExports.target(message, quality: fields["quality"]?.asInt) {
                     showInFinder(file, account: context.account)
                 }
-            default: break
+            default:
+                messageAction(action, on: message, grid: true)
             }
         }
     }
 
     func subscribe(update: @escaping (Value) -> Void) -> () -> Void {
-        self.update = update
-        let view = screen?.loomView
-        self.view = view
-        let previousSizeChange = view?.onFrameSizeChange
-        view?.onFrameSizeChange = { [weak self] previous, current in
-            if let self, previous.width != current.width { page.measure(self.view, messages: indexed) }
-            previousSizeChange?(previous, current)
-        }
+        let detach = attach(update)
         let disposables = DisposableSet()
         var previous = chatInteraction.presentation
         cachedData = previous.cachedData
@@ -243,25 +190,14 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             if self.received { self.publish() }
         }))
 
-        let context = self.context
-        let peerId = self.peerId
-        let tags = self.tags
-        let threadId = threadInfo?.message.threadId
-        let chatLocationInput = PeerMediaHistorySupport.chatLocationInput(context: context, peerId: peerId, threadInfo: threadInfo)
-        let searchLoadMore = self.searchLoadMore.signal()
-        let history = page.search.get() |> deliverOnMainQueue |> mapToSignal { [weak self] search -> Signal<Void, NoError> in
+        let history = page.search.get() |> deliverOnMainQueue |> mapToSignal { [weak self, context, peerId, tags, chatLocationInput] search -> Signal<Void, NoError> in
             guard let self else { return .complete() }
             self.pendingLocation = nil
             let changed = self.searchState.request != search.request
             self.searchState = search
             if changed { self.apply(nil, loading: true, reset: true) }
             if !search.request.isEmpty {
-                let target = SearchMessagesLocation.peer(peerId: peerId, fromId: nil, tags: tags, reactions: [], threadId: threadId, minDate: nil, maxDate: nil)
-                let results = peerMediaSearchMessages(loadMore: searchLoadMore) { cursor in
-                    context.engine.messages.searchMessages(location: target, query: search.request, state: cursor) |> delay(0.2, queue: .concurrentDefaultQueue())
-                }
-                return results
-                    |> deliverOnMainQueue |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
+                return searchMessages(search.request, photos: true) |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
             }
             return self.location.get() |> mapToSignal { location in
                 chatHistoryViewForLocation(location, context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: .tag(tags), chatLocationInput: chatLocationInput)
@@ -281,23 +217,23 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             }
         }
         disposables.add(history.start())
-        return { [weak self, weak view] in
+        return { [weak self] in
             disposables.dispose()
-            view?.onFrameSizeChange = previousSizeChange
+            detach()
             self?.galleryContent = nil
             self?.pendingLocation = nil
             self?.update = nil
         }
     }
 
-    static func historyMessages(_ view: MessageHistoryView?, replacing previous: MessageHistoryView?) -> [Message]? {
+    static func historyMessages(_ view: EngineRawMessageHistoryView?, replacing previous: EngineRawMessageHistoryView?) -> [EngineRawMessage]? {
         if let previous, !previous.entries.isEmpty {
             guard let view, !(view.isLoading && view.entries.isEmpty) else { return nil }
         }
         return view?.entries.map(\.message) ?? []
     }
 
-    private func apply(_ next: [Message]?, loading: Bool, reset: Bool = false) {
+    private func apply(_ next: [EngineRawMessage]?, loading: Bool, reset: Bool = false) {
         page.measure(view, messages: indexed)
         if reset { historyView = nil }
         if let next = next ?? (reset ? [] : nil) {
@@ -364,21 +300,6 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         )
     }
 
-    func page(_ direction: PeerMediaHistoryDirection) {
-        if let location = pageLocation(for: direction) { navigate(to: location) }
-    }
-
-    func searchMore() {
-        if !searchState.request.isEmpty { searchLoadMore.putNext(()) }
-    }
-
-    func message(_ key: String?) -> Message? { key.flatMap { indexed[$0] } }
-
-    func toggle(_ key: String) {
-        guard let message = indexed[key], chatInteraction.presentation.isSelecting else { return }
-        chatInteraction.update { $0.withToggledSelectedMessage(message.id) }
-    }
-
     func drag(selected: Bool, in view: LoomView) {
         guard chatInteraction.presentation.isSelecting, let event = Platform.current.input.currentEvent, event.kind == .mouseDragged, event.hostWindow === view.hostWindow else { return }
         let point = view.point(event.locationInWindow, fromHost: nil)
@@ -388,22 +309,6 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             if hit == nil, let message = self.indexed[element.style.id], view.rect(of: element).contains(point) { hit = message.id }
         }
         if let hit { chatInteraction.update { selected ? $0.withUpdatedSelectedMessage(hit) : $0.withRemovedSelectedMessage(hit) } }
-    }
-
-    func open(_ key: String) {
-        guard let message = indexed[key], message.anyMedia != nil else { return }
-        let chatInteraction = self.chatInteraction
-        let supplyment = screen?.interactionContent { stableId in
-            guard let entry = stableId.base as? ChatHistoryEntryId, case let .message(message) = entry else { return nil }
-            return "art.\(LoomMediaImages.key(message.id))"
-        }
-        galleryContent = supplyment
-        let type: GalleryAppearType = message.richText != nil ? .messages(messages) : tags == .photo || tags == .video ? .directory(tags) : .history
-        let galleryLocation: ChatLocation = threadInfo.map { .thread($0.message) } ?? chatInteraction.chatLocation
-        context.openGallery(.message(message, type: type, reversed: true, mode: PeerMediaHistorySupport.chatMode(threadInfo: threadInfo), location: galleryLocation,
-                                     holder: threadInfo?.contextHolder, cachedData: chatInteraction.presentation.cachedData), from: supplyment, interactions: GalleryMessageInteractions { [weak chatInteraction] message in
-            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
-        })
     }
 
     private func month(_ timestamp: Int32) -> Int32 {
@@ -421,8 +326,11 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
                 next[message.id] = current
                 return current.record
             }
-            let item = record(message, key: key)
-            for image in item.images { changed[image] = image == key ? thumbnail(message) : inkPreview(message) }
+            let media = MediaGridItem(message: message, context: context)
+            let item = record(media, key: key)
+            for image in item.images {
+                changed[image] = thumbnail(media, ink: image != key)
+            }
             next[message.id] = item
             return item.record
         }
@@ -443,12 +351,12 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             holeLater: historyView?.holeLater ?? false, holeEarlier: historyView?.holeEarlier ?? false, items: items).loomValue)
     }
 
-    private func record(_ message: Message, key: String) -> Cached {
+    private func record(_ item: MediaGridItem, key: String) -> Cached {
+        let message = item.message
         let file = message.media.first as? TelegramMediaFile
         let image = message.media.first as? TelegramMediaImage
         let dimensions = image.flatMap { largestImageRepresentation($0.representations)?.dimensions }
         let isCopyProtected = message.isCopyProtected(cachedData: cachedData)
-        let item = MediaGridItem(message: message, context: context)
         let hasSpoiler = message.isMediaSpoilered
         let obscured = item.isSpoiler
         let gif = file?.isAnimated == true && file?.isVideo == true
@@ -458,26 +366,30 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         let facts = Photo(id: key, messageId: message.id.id, timestamp: message.timestamp, month: month(message.timestamp), spoiler: hasSpoiler,
             secret: message.containsSecretMedia, image: dimensions != nil,
             sensitive: item.isSensitive, forward: canForwardMessage(message, chatInteraction: chatInteraction),
-            delete: canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history) && !isRichSharedMediaItem(message),
-            copyProtected: isCopyProtected, processing: processing, animated: file?.isAnimated, video: file?.isVideo,
+            delete: canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history),
+            copyProtected: isCopyProtected, processing: processing, rich: isRichSharedMediaItem(message),
+            animated: file?.isAnimated, video: file?.isVideo,
             streamable: file?.isStreamable, imageVideo: image?.video != nil,
             seconds: file.map { Int(exactly: $0.videoDuration.rounded(.towardZero)) ?? 0 },
             spoilerWidth: obscured ? dimensions?.width : nil, spoilerHeight: obscured ? dimensions?.height : nil,
-            media: saved != nil ? "file" : message.media.contains(where: { $0 is TelegramMediaImage }) ? "image" : nil,
-            qualities: isCopyProtected || processing ? nil : saved.flatMap { PeerMediaPhotoExports.qualities(message, file: $0, context: context) })
+            hasFile: saved != nil,
+            hasImage: message.media.contains(where: { $0 is TelegramMediaImage }),
+            qualities: isCopyProtected || processing ? nil : saved.flatMap { PeerMediaPhotoExports.qualities(message, file: $0) })
         let images = hasPreview && !gif ? [key] : []
-        return Cached(message: message, record: facts, images: hasPreview && obscured ? images + [Self.inkKey(key)] : images)
+        return Cached(message: message, record: facts, images: hasPreview && obscured ? images + [key + ".ink"] : images)
     }
 
     private struct Photo: Encodable {
         let id: String
         let messageId, timestamp, month: Int32
         let spoiler, secret, image, sensitive, forward, delete, copyProtected, processing: Bool
+        let rich: Bool
         let animated, video, streamable: Bool?
         let imageVideo: Bool
         let seconds: Int?
         let spoilerWidth, spoilerHeight: Int32?
-        let media: String?
+        let hasFile: Bool
+        let hasImage: Bool
         let qualities: PeerMediaPhotoExports.Options?
     }
 
@@ -487,60 +399,36 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         deferred(make) |> runOn(thumbnailQueue)
     }
 
-    static func inkKey(_ key: String) -> String {
-        key + ".ink"
-    }
-
-    private func inkPreview(_ message: Message) -> LoomMediaImages.Item? {
-        let image: TelegramMediaImage
-        if let media = message.media.first as? TelegramMediaImage {
-            image = media
-        } else if let file = message.media.first as? TelegramMediaFile {
-            image = TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
-        } else {
-            return nil
-        }
+    private func thumbnail(_ item: MediaGridItem, ink: Bool) -> LoomMediaImages.Item? {
         let account = context.account
-        let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
-        return .init(media: image, dimensions: nil, usesSharedCache: false, signal: { scale in
-            chatSecretPhoto(account: account, imageReference: reference, scale: scale, synchronousLoad: false)
-        })
-    }
-
-    private func thumbnail(_ message: Message) -> LoomMediaImages.Item? {
-        let account = context.account
-        let secret = message.isMediaSpoilered || message.containsSecretMedia
-        if let image = message.media.first as? TelegramMediaImage, let dimensions = largestImageRepresentation(image.representations)?.dimensions.size {
-            let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
-            let isolatesSpoiler = isEmbeddedInProfile && message.isMediaSpoilered && dimensions.width != dimensions.height
-            return .init(media: image, dimensions: dimensions,
-                         usesSharedCache: !isolatesSpoiler, signal: { scale in
-                if secret { return chatSecretPhoto(account: account, imageReference: reference, scale: scale, synchronousLoad: false) }
+        let photo = item.imageMedia
+        let video = item.fileMedia
+        let dimensions = photo.flatMap { largestImageRepresentation($0.media.representations)?.dimensions.size }
+            ?? video?.media.previewRepresentations.last?.dimensions.size ?? video?.media.imageSize
+        let secret = item.isSecret
+        if !ink, let video, secret || !video.media.previewRepresentations.isEmpty {
+            return .init(media: video.media, dimensions: dimensions, signal: { scale in
+                if secret {
+                    return chatSecretMessageVideo(account: account, fileReference: video, scale: scale)
+                }
                 return Self.thumbnailSignal {
-                    mediaGridMessagePhoto(account: account, imageReference: reference, scale: scale, drawsPlaceholder: false)
+                    chatMessageVideo(account: account, fileReference: video, scale: scale)
                 }
             })
         }
-        guard let file = message.media.first as? TelegramMediaFile else { return nil }
-        let reference = FileMediaReference.message(message: MessageReference(message), media: file)
-        let dimensions = file.previewRepresentations.last?.dimensions.size ?? file.imageSize
-        if secret {
-            return .init(media: file, dimensions: dimensions, signal: { scale in
-                chatSecretMessageVideo(account: account, fileReference: reference, scale: scale)
-            })
+        let still = photo ?? video.map { reference in
+            let file = reference.media
+            return item.makeImageReference(TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations,
+                immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: []))
         }
-        if file.previewRepresentations.isEmpty {
-            let blur = TelegramMediaImage(imageId: file.fileId, representations: [], immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
-            let imageReference = ImageMediaReference.message(message: MessageReference(message), media: blur)
-            return .init(media: blur, dimensions: dimensions, signal: { scale in
-                Self.thumbnailSignal {
-                    mediaGridMessagePhoto(account: account, imageReference: imageReference, scale: scale, drawsPlaceholder: false)
-                }
-            })
-        }
-        return .init(media: file, dimensions: dimensions, signal: { scale in
-            Self.thumbnailSignal {
-                chatMessageVideo(account: account, fileReference: reference, scale: scale)
+        guard let still else { return nil }
+        let isolated = photo != nil && isEmbeddedInProfile && item.message.isMediaSpoilered && dimensions?.width != dimensions?.height
+        return .init(media: still.media, dimensions: ink ? nil : dimensions, usesSharedCache: !ink && !isolated, signal: { scale in
+            if ink || secret {
+                return chatSecretPhoto(account: account, imageReference: still, scale: scale, synchronousLoad: false)
+            }
+            return Self.thumbnailSignal {
+                mediaGridMessagePhoto(account: account, imageReference: still, scale: scale, drawsPlaceholder: false)
             }
         })
     }

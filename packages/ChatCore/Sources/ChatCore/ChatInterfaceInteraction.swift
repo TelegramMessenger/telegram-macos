@@ -2,15 +2,12 @@ import InstantPageRendering
 import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
-import ChatInputText
 import TelegramScreenBackend
 import TelegramEngineBackend
-import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InAppSettings
 import ChatModeTypes
-import ChatPermissions
 import ChatHistoryModel
 import TelegramMedia
 import AppAnalytics
@@ -19,12 +16,8 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import DraftSaves
-private final class ComposerAnalyticsScopeReference {
+private struct ComposerAnalyticsScopeReference {
     weak var scope: AnalyticsScope?
-
-    init(_ scope: AnalyticsScope) {
-        self.scope = scope
-    }
 }
 
 private struct ComposerAnalyticsScopeState {
@@ -206,12 +199,6 @@ public final class ChatInteraction {
         inAppLink.execute(inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
     }
 
-    private func cancelMessageWaits() {
-        let works = messageWaits.values
-        messageWaits.removeAll()
-        works.forEach { $0.dispose() }
-    }
-
     public func processMessageLink(_ link: Any, messageId: EngineMessage.Id) {
         let destination = self.feedEventDestination?(messageId) ?? self.reportFeedEvent.map { report in
             { action in report(messageId, action) }
@@ -227,6 +214,7 @@ public final class ChatInteraction {
     private var mediaEditSessionId = UUID()
     private var mediaEditSubmissionId: UUID?
     private var deferredSendRevision = UUID()
+    private var replyRevision = UUID()
     private var attachmentReads = Atomic(value: 0)
     public let filePicks = ChatFilePicks()
     private let composerAnalyticsScopes = Atomic(value: ComposerAnalyticsScopeState())
@@ -293,19 +281,21 @@ public final class ChatInteraction {
         return ChatMediaReplacementRequest(id: id, messageId: state.message.id, journey: journey, token: token)
     }
 
+    private var isHistoryThreadOrScheduled: Bool {
+        switch mode {
+        case .history, .thread, .scheduled: return true
+        default: return false
+        }
+    }
+
     private func mediaEditAnalyticsJourney(entry: AnalyticsMediaEditJourney.Spec.EntryPoint, mode: AnalyticsMediaEditJourney.Spec.MediaMode, context: AnalyticsContext?) -> AnalyticsMediaEditJourney? {
         guard let state = presentation.interfaceState.editState else { return nil }
         let context = Analytics.shared.captureContext(engine: interactionContext.engine, peerId: peerId, inherited: context ?? captureAnalyticsContext()).restricting(peerId: state.message.id.peerId)
         if context.isExcluded || context.scope?.isValid != true {
             mediaEditJourney?.discard()
         }
-        if mediaEditJourney == nil {
-            switch self.mode {
-            case .history, .thread, .scheduled:
-                mediaEditJourney = AnalyticsMediaEditJourney(context: context, entry: entry, mode: mode)
-            default:
-                break
-            }
+        if mediaEditJourney == nil, isHistoryThreadOrScheduled {
+            mediaEditJourney = AnalyticsMediaEditJourney(context: context, entry: entry, mode: mode)
         }
         return mediaEditJourney
     }
@@ -417,7 +407,7 @@ public final class ChatInteraction {
             var state = state
             state.scopes.removeAll { $0.scope == nil }
             if state.revision == revision, let scope = context.scope, !state.scopes.contains(where: { $0.scope === scope }) {
-                state.scopes.append(ComposerAnalyticsScopeReference(scope))
+                state.scopes.append(.init(scope: scope))
             }
             return state
         }
@@ -441,13 +431,8 @@ public final class ChatInteraction {
     public func makeMediaAnalyticsJourney(context: AnalyticsContext?, entry: AnalyticsMediaJourney.Spec.EntryPoint, mode: AnalyticsMediaJourney.Spec.MediaMode, via: AnalyticsValues.Via? = nil, source: AnalyticsScreen? = nil) -> AnalyticsMediaJourney? {
         guard let context = context, presentation.interfaceState.editState == nil else { return nil }
         let origin = captureAnalyticsContext(inherited: context)
-        guard origin.scope?.isValid == true else { return nil }
-        switch self.mode {
-        case .history, .thread, .scheduled:
-            return AnalyticsMediaJourney(context: origin, entry: entry, mode: mode, via: via, source: source)
-        default:
-            return nil
-        }
+        guard origin.scope?.isValid == true, isHistoryThreadOrScheduled else { return nil }
+        return AnalyticsMediaJourney(context: origin, entry: entry, mode: mode, via: via, source: source)
     }
     private let modifyDisposable:MetaDisposable = MetaDisposable()
     private let draftReading = MetaDisposable(), leftDrafts = DisposableSet()
@@ -549,12 +534,12 @@ public final class ChatInteraction {
         revokePrivateComposerAnalytics()
         let changesChat = oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode
         let changesMediaTarget = changesChat || oldValue.interfaceState.editState?.message.id != presentation.interfaceState.editState?.message.id
+        if changesMediaTarget || oldValue.interfaceState.replyMessageId != newValue.interfaceState.replyMessageId { replyRevision = UUID() }
         if !chatHasSameDeferredSendState(oldValue, presentation) {
             invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
         }
-        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.account.postbox) }
-        if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
-            || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
+        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.engine) }
+        if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds {
             forwardSelection.reset()
         }
         if changesMediaTarget {
@@ -598,7 +583,6 @@ public final class ChatInteraction {
         if entry == nil { journey?.discard() } else { journey?.restrict(to: origin) }
         presentForwardingPicker(messages, origin, entry, entry == nil ? nil : journey)
     }
-    public var reportMessages:(ReportReasonValue, [EngineMessage.Id]) -> Void = { _, _ in }
     public var sendMessage: (Bool, Schedule?, AvailableMessageEffects.MessageEffect?) -> Void = { _, _, _ in }
     public private(set) var appliedAIEditorDraft: ChatTextInputState?
 
@@ -611,25 +595,46 @@ public final class ChatInteraction {
     }
 
     public var alwaysUseAIEditorPeerId: EnginePeer.Id? {
-        switch mode {
-        case .history, .thread, .scheduled:
-            return peerId.namespace == Namespaces.Peer.SecretChat ? nil : peerId
-        default:
-            return nil
-        }
+        isHistoryThreadOrScheduled && peerId.namespace != Namespaces.Peer.SecretChat ? peerId : nil
     }
+    public func observePresentation<T>(inherited: AnalyticsContext? = nil, peerId: EnginePeer.Id? = nil, restrict: (AnalyticsContext) -> Void = { _ in }, _ body: (AnalyticsContext) -> T) -> T {
+        let captured = captureAnalyticsContext(inherited: inherited ?? Analytics.shared.unresolvedContext())
+        let origin = peerId.map { captured.restricting(peerId: $0) } ?? captured
+        restrict(origin)
+        return origin.withChatPresentation { body(origin) }
+    }
+
     public var sendMessageWithAnalytics: ((Bool, Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsMediaSubmission?, Int) -> Void)?
     public func sendMessageObserved(_ silent: Bool, _ schedule: Schedule?, _ effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int) {
-        let origin = captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
-        submission?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendMessageWithAnalytics { return sendMessageWithAnalytics(silent, schedule, effect, submission, part) }
-        submission?.discard()
-        sendMessage(silent, schedule, effect)
+        observePresentation(inherited: submission?.context, restrict: { submission?.restrict(to: $0) }) { _ in
+            if let sendMessageWithAnalytics { return sendMessageWithAnalytics(silent, schedule, effect, submission, part) }
+            submission?.discard()
+            sendMessage(silent, schedule, effect)
+        }
     }
     public var sendPlainText: (String) -> Void = {_ in}
     
+    public func focusDraftReply(_ reply: EngineMessageReplySubject, loaded: EngineRawMessage?) {
+        let id = reply.messageId, target = ChatFocusTarget(messageId: id, quote: reply.quote)
+        let matches: (ChatInterfaceState) -> Bool = { $0.replyMessageId == reply && $0.editState == nil }
+        guard matches(presentation.interfaceState) else { return }
+        guard mode == .history, id.peerId != peerId, peerId.namespace == Namespaces.Peer.CloudUser,
+              id.peerId.namespace == Namespaces.Peer.CloudUser, id.namespace == Namespaces.Message.Cloud,
+              loaded?.id == id, hiddenChatsFloor == nil else { return focusMessageId(nil, target, .CenterEmpty) }
+        let current = { [weak self, replyRevision] in
+            guard let self, self.replyRevision == replyRevision, matches(self.presentation.interfaceState), self.context.openChatLocation == self.chatLocation else { return false }
+            let visibility = HiddenChatsContext.context(for: self.context.account).current
+            return self.hiddenChatsFloor == nil && !visibility.isPrivate && visibility.isVisible(id.peerId) && visibility.isVisible(self.peerId)
+        }
+        guard current() else { return focusMessageId(nil, target, .CenterEmpty) }
+        _ = messageWait(context.engine.chatMessages([id]) |> deliverOnMainQueue, on: id)?.start(next: { [weak self] messages in
+            guard let self, current() else { return }
+            guard let message = messages.first, message.id == id, let peer = message.peers[id.peerId], !peer.isDeleted,
+                  !message.containsSecretMedia, message.restrictedText(self.context.contentSettings) == nil else { return self.focusMessageId(nil, target, .CenterEmpty) }
+            self.context.openChat(.peer(id.peerId), focus: target, additional: true, canPresent: current)
+        })
+    }
+
     public var focusMessageId: (EngineMessage.Id?, ChatFocusTarget, TableScrollState) -> Void = { _, _, _  in}
     public var focusPinnedMessageId: (EngineMessage.Id) -> Void = { _ in}
     public var sendMedia:([MediaSenderContainer]) -> Void = {_ in}
@@ -644,43 +649,36 @@ public final class ChatInteraction {
     public var sendRecordingMediaWithAnalytics: RecordingSend?
     public var pendingRecordingSend: (() -> RecordingSend)?
     public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?, schedule: Schedule? = nil) {
-        let origin = captureAnalyticsContext(inherited: analyticsContext)
-        request?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendRecordingMediaWithAnalytics { return sendRecordingMediaWithAnalytics(media, origin, request, schedule) }
-        request?.end()
-        sendMediaObserved(media, journey: nil, analyticsContext: origin)
+        observePresentation(inherited: analyticsContext, restrict: { request?.restrict(to: $0) }) { origin in
+            if let sendRecordingMediaWithAnalytics { return sendRecordingMediaWithAnalytics(media, origin, request, schedule) }
+            request?.end()
+            sendMediaObserved(media, journey: nil, analyticsContext: origin)
+        }
     }
     public func sendMediaObserved(_ media: [MediaSenderContainer], journey: AnalyticsMediaJourney?, analyticsContext: AnalyticsContext? = nil) {
-        let origin = captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-        journey?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendMediaWithJourney { return sendMediaWithJourney(media, journey, origin) }
-        journey?.discard()
-        sendMedia(media)
+        observePresentation(inherited: analyticsContext, restrict: { journey?.restrict(to: $0) }) { origin in
+            if let sendMediaWithJourney { return sendMediaWithJourney(media, journey, origin) }
+            journey?.discard()
+            sendMedia(media)
+        }
     }
     public var sendCreatedStickerWithAnalytics: ((TelegramMediaFile, AnalyticsContext, AnalyticsStickerSendRequest?) -> Void)?
     public var sendAppFile:(TelegramMediaFile, Bool, String?, Bool, EngineItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?) -> Void = { _,_, _, _, _, _, _ in}
     public var sendAppFileWithContext: ((TelegramMediaFile, Bool, String?, Bool, EngineItemCollectionId?, ChatTextInputState?, Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext) -> Void)?
     public func sendAppFileObserved(_ file: TelegramMediaFile, _ silent: Bool, _ query: String?, _ scheduled: Bool, _ collectionId: EngineItemCollectionId?, _ caption: ChatTextInputState?, _ schedule: Schedule?, effect: AvailableMessageEffects.MessageEffect? = nil, analyticsContext: AnalyticsContext) {
-        let origin = captureAnalyticsContext(inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendAppFileWithContext { return sendAppFileWithContext(file, silent, query, scheduled, collectionId, caption, schedule, effect, origin) }
-        sendAppFile(file, silent, query, scheduled, collectionId, caption, schedule)
+        observePresentation(inherited: analyticsContext) { origin in
+            if let sendAppFileWithContext { return sendAppFileWithContext(file, silent, query, scheduled, collectionId, caption, schedule, effect, origin) }
+            sendAppFile(file, silent, query, scheduled, collectionId, caption, schedule)
+        }
     }
     public var sendMedias:([EngineRawMedia], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool) -> Void = {_,_,_,_,_,_,_,_, _ in}
     public var sendMediasWithAnalytics: (([EngineRawMedia], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int, Set<Int>) -> Void)?
     public func sendMediasObserved(_ medias: [EngineRawMedia], _ caption: ChatTextInputState, _ collage: Bool, _ additionalText: ChatTextInputState?, _ silent: Bool, _ schedule: Schedule?, _ spoiler: Bool, _ effect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int> = []) {
-        let origin = captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
-        submission?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendMediasWithAnalytics { return sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part, spoilerIndices) }
-        submission?.discard()
-        sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
+        observePresentation(inherited: submission?.context, restrict: { submission?.restrict(to: $0) }) { _ in
+            if let sendMediasWithAnalytics { return sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part, spoilerIndices) }
+            submission?.discard()
+            sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
+        }
     }
     public var focusInputField:()->Void = {}
     public var openInfo:(EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = {_,_,_,_  in}
@@ -691,11 +689,8 @@ public final class ChatInteraction {
         let origin = inherited.isExcluded ? inherited : current
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let openInfoWithAnalytics {
-            openInfoWithAnalytics(peerId, toChat, postId, action, origin)
-        } else {
-            openInfo(peerId, toChat, postId, action)
-        }
+        guard let openInfoWithAnalytics else { return openInfo(peerId, toChat, postId, action) }
+        openInfoWithAnalytics(peerId, toChat, postId, action, origin)
     }
     public func openInfoFromMessage(_ peerId: EnginePeer.Id, _ toChat: Bool, _ postId: EngineMessage.Id?, _ action: ChatInitialAction?, message: EngineRawMessage?) {
         let origin = message.flatMap { $0.containsSecretMedia ? nil : captureAnalyticsContext(sourcePeerId: $0.id.peerId) } ?? Analytics.shared.unresolvedContext()
@@ -763,10 +758,15 @@ public final class ChatInteraction {
     public var showRestrictionToast:(String)->Void = { _ in }
     public var removeToaster:()->Void = {}
     public var clearReactions:()->Void = {}
+    public func checkAttachmentPermission(_ kind: ChatAttachmentPicker, in window: PlatformWindow, journey: AnalyticsMediaJourney? = nil) -> Bool {
+        if presentation.canAttach(kind) { return true }
+        journey?.fail(.permission)
+        if let text = presentation.attachRestrictionText(kind) { LoomAppUI.toast(text, for: window) }
+        return false
+    }
+
     public var attachFiles:(ChatAttachmentPicker)->Void = { _ in }
     public var attachPicture:()->Void = {}
-    public var attachLocation:((() -> ModalMorphRegion?)?)->Void = { _ in }
-    public var attachAudio:((() -> ModalMorphRegion?)?)->Void = { _ in }
     public var updateEditingMessageMedia:([String]?, Bool) -> Void = { _, _ in}
     public var editEditingMessagePhoto:(TelegramMediaImage) -> Void = { _ in}
     public var updateSearchRequest: (SearchMessagesResultState)->Void = { _ in }
@@ -910,15 +910,16 @@ public final class ChatInteraction {
         if let data = presentation.interfaceState.suggestPost { editPostSuggestion(data) }
     }
 
-    public func editPostSuggestion(_ data: ChatInterfaceState.ChannelSuggestPost) {
-        let mode: String
-        switch data.mode {
-        case .new: mode = "new"
-        case .edit: mode = "edit"
-        case .suggest: mode = "suggest"
+    public static func suggestionMode(_ mode: ChatInterfaceState.ChannelSuggestPost.Mode) -> String {
+        switch mode {
+        case .new: return "new"
+        case .edit: return "edit"
+        case .suggest: return "suggest"
         }
+    }
+    public func editPostSuggestion(_ data: ChatInterfaceState.ChannelSuggestPost) {
         LoomScreens.open("chat.edit_post_suggestion", context: interactionContext, state: [
-            "peerId": .string(String(peerId.toInt64())), "mode": .string(mode),
+            "peerId": .string(String(peerId.toInt64())), "mode": .string(Self.suggestionMode(data.mode)),
             "date": data.date.map { .int(Int($0)) } ?? .null,
             "opening": data.amount.map { .record(["currency": .string($0.currency.stringValue), "amount": .int(Int($0.amount.value)), "nanos": .int(Int($0.amount.nanos))]) } ?? .null,
         ], presentation: .modal, onResult: { [weak self] result in
@@ -1119,10 +1120,10 @@ public final class ChatInteraction {
 
     public func sendScheduledNow(targets: Set<EngineMessage.Id>? = nil, single: Bool = false, confirmed: Bool = false) {
         let selection = presentation.selectionState?.selectedIds
-        guard mode == .scheduled, presentation.reportMode == nil, targets == nil || selection == nil,
+        guard mode == .scheduled, targets == nil || selection == nil,
               let ids = targets ?? selection, !ids.isEmpty, !single || targets?.count == 1 else { return }
         _ = (selectionMessages(ids, allowPaid: single) |> take(1)).start(next: { [weak self] messages, allowed in
-            guard let self, self.presentation.selectionState?.selectedIds == selection, self.presentation.reportMode == nil else { return }
+            guard let self, self.presentation.selectionState?.selectedIds == selection else { return }
             guard allowed, targets != nil || self.presentation.canSendSelectionNow else { return self.showRestrictionToast(L.unscoped.unknownError) }
             let state = self.presentation, data = state.cachedData as? CachedChannelData
             let result = sendPresentationSpec("scheduledSend", [
@@ -1147,7 +1148,7 @@ public final class ChatInteraction {
         guard let ids = presentation.selectionState?.selectedIds, !ids.isEmpty else { return }
         var origin = captureAnalyticsContext()
         for id in ids { origin = origin.restricting(peerId: id.peerId) }
-        forwardSelection.load(ids: ids, analyticsContext: origin, trackForwarding: presentation.reportMode == nil,
+        forwardSelection.load(ids: ids, analyticsContext: origin,
                               request: { context.engine.chatMessages(Array(ids)) }) { [weak self] messages, journey in
             guard let self, self.presentation.selectionState?.selectedIds == ids else { journey?.discard(); return }
             self.forwardMessagesObserved(messages, analyticsContext: origin, entry: .messageSelection, journey: journey)
@@ -1164,11 +1165,10 @@ public final class ChatInteraction {
     }
 
     @discardableResult public func appendTextObserved(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>? = nil, analyticsContext: AnalyticsContext) -> Range<Int> {
-        let origin = captureAnalyticsContext(inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        let input = origin.isExcluded || origin.scope?.isValid != true ? text.excludingAnalytics : text
-        return appendText(input, selectedRange: selectedRange)
+        observePresentation(inherited: analyticsContext) { origin in
+            let input = origin.isExcluded || origin.scope?.isValid != true ? text.excludingAnalytics : text
+            return appendText(input, selectedRange: selectedRange)
+        }
     }
 
     @discardableResult public func appendText(_ text: Updated_ChatTextInputState, selectedRange:Range<Int>? = nil) -> Range<Int> {
@@ -1215,9 +1215,7 @@ public final class ChatInteraction {
         let spec = ChatPresentationDocument.actions.record("editCancel")
         LoomAppUI.ask(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, cancel: spec?["cancel"]?.asString, for: context.window) { answer in
             guard answer.ok else { return }
-            let presentation = analyticsContext.beginPresentation()
-            defer { presentation.end() }
-            discard()
+            analyticsContext.withChatPresentation(discard)
         }
     }
 
@@ -1271,28 +1269,20 @@ public final class ChatInteraction {
         case let .openMedia(timemark):
             openFocusedMedia(timemark)
             clearInitialAction()
-        case let .selectToReport(reason):
-            update(animated: animated) {
-                $0.withSelectionState().withoutInitialAction().withUpdatedRepotMode(reason)
-            }
         case let .attachBot(botname, payload, _):
-            let analyticsContext = captureAnalyticsContext()
-            let context = self.context
-            let peerId = self.peerId
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
             let replyId = presentation.interfaceState.replyMessageId?.messageId
             let threadId = presentation.chatLocation.threadId
-            clearInitialAction()
-            chatOpenAttachBot(context: context, peerId: peerId, threadId: threadId, replyId: replyId, botname: botname, payload: payload, analyticsContext: analyticsContext)
+            let analyticsContext = captureAnalyticsContext()
+            analyticsContext.withChatPresentation {
+                clearInitialAction()
+                chatOpenAttachBot(context: context, peerId: peerId, threadId: threadId, replyId: replyId, botname: botname, payload: payload, analyticsContext: analyticsContext)
+            }
         case let .openWebview(botPeer, botApp, result):
             let analyticsContext = captureAnalyticsContext().restricting(peerId: botPeer.id)
-            let context = self.context
-            let peerId = self.peerId
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            clearInitialAction(animated: animated)
-            ChatNavigationHooks.openBrowserTabObserved(context, .straight(bot: .init(botPeer.peer), peerId: peerId, title: botApp.title, result: result), analyticsContext: analyticsContext)
+            analyticsContext.withChatPresentation {
+                clearInitialAction(animated: animated)
+                ChatNavigationHooks.openBrowserTabObserved(context, .straight(bot: .init(botPeer.peer), peerId: peerId, title: botApp.title, result: result), analyticsContext: analyticsContext)
+            }
         case .makeWebview, .openTopic, .direct, .album:
             clearInitialAction(animated: animated)
         case let .joinVoiceChat(joinHash):
@@ -1390,25 +1380,35 @@ public final class ChatInteraction {
             let callbackTargetMessageId = keyboardMessage.callbackTargetMessageId
             return ReplyMarkupInteractions(proccess: { [weak self] (button, progress) in
                 guard let strongSelf = self, !flags.contains(.inline) || strongSelf.allowMessageButtonAction(keyboardMessage) else { return }
+                let closeOneTimeKeyboard = { [weak strongSelf] in
+                    guard flags.contains(.once) else { return }
+                    strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
+                }
+                let send = { [weak strongSelf] (text: String, media: AnyMediaReference?) in
+                    guard let strongSelf else { return }
+                    let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
+                    let attributes: [EngineMessage.Attribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
+                    _ = (Sender.enqueue(messages: [EnqueueMessage.message(text: text, attributes: attributes, inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: strongSelf.context, peerId: strongSelf.peerId) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
+                        strongSelf?.scrollToLatest(true)
+                    })
+                }
                 switch button.action {
                 case let .url(url):
                     strongSelf.open(url, confirm: true)
                 case .text:
                     let count = chatPaidMessageTextCount(ChatTextInputState(inputText: button.title))
-                    confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { [weak strongSelf] in
-                        guard let strongSelf else { return }
-                        let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
-                        let attributes: [EngineMessage.Attribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
-                        _ = (Sender.enqueue(messages: [EnqueueMessage.message(text: button.title, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: strongSelf.context, peerId: strongSelf.peerId) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
-                            strongSelf?.scrollToLatest(true)
-                        })
-                    })
+                    confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { send(button.title, nil) })
                 case .requestPhone:
                     FastSettings.requstPermission(with: .contact, in: strongSelf.context, success: { [weak strongSelf] in
                         strongSelf?.shareSelfContact(nil)
-                        if flags.contains(.once) {
-                            strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
-                        }
+                        closeOneTimeKeyboard()
+                    })
+                    return
+                case .requestMap:
+                    guard strongSelf.checkAttachmentPermission(.location, in: context.window) else { return }
+                    strongSelf.showLocationPicker(select: { map in
+                        send("", .standalone(media: map))
+                        closeOneTimeKeyboard()
                     })
                     return
                 case .openWebApp:
@@ -1456,9 +1456,7 @@ public final class ChatInteraction {
                 default:
                     break
                 }
-                if flags.contains(.once) {
-                    strongSelf.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
-                }
+                closeOneTimeKeyboard()
             })
         } else if let attribute = keyboardMessage.suggestPostAttribute, !isLogInteraction {
             let schedulingAnalyticsContext = captureAnalyticsContext().restricting(peerId: keyboardMessage.id.peerId)
@@ -1684,8 +1682,10 @@ public final class ChatInteraction {
 
     private func finishSession() {
         if let reply = presentation.interfaceState.replyMessageId, pendingReplies.values.contains(reply) { update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } } }
-        if isRestored, storesDraft { saveState() }
-        cancelMessageWaits()
+        if isRestored, hasUnsavedDraft { saveState() }
+        let works = messageWaits.values
+        messageWaits.removeAll()
+        works.forEach { $0.dispose() }
         composerUpdates.dispose()
         savesComposer = false
         invalidateDeferredSendActions()

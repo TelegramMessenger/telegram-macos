@@ -19,6 +19,7 @@ state notice = ""
 state conflict = nil
 state picking = false
 state query = ""
+state resetRequest = nil
 
 func actionById(id) = find(catalog.actions, a => a.id == id)
 func overrideOf(id) = find(stored.overrides, o => o.id == id)
@@ -95,6 +96,7 @@ func canSwap(action, actions, custom) {
 func requestKey(id, text) {
     let action = actionById(id)
     let scope = action?.scope ?? scopeOfCommand(id)
+    let previous = action == nil ? customOf(id)?.key : first(keysOf(action))
     let actions = actionHolders(text, scope, id)
     let custom = customHolders(text, scope, id)
     let fixed = find(actions, a => !a.editable)
@@ -107,11 +109,11 @@ func requestKey(id, text) {
         assign(id, text, stored.overrides, stored.custom)
     } else if canSwap(action, actions, custom) {
         let other = first(actions)
-        conflict = ["id": id, "other": other.id, "key": text]
+        conflict = ["id": id, "other": other.id, "key": text, "previous": previous]
         ui.choose("conflictChosen", l10n("ShortcutsController.Conflict.Text", catalog.label(text), l10n(other.title)), l10n("ShortcutsController.Conflict.Swap"), l10n("ShortcutsController.Conflict.Title"), l10n("RichTextEditor.Replace"))
     } else {
         let titles = map(actions, a => l10n(a.title)) + map(custom, c => commandTitle(c.command))
-        conflict = ["id": id, "key": text, "actions": actions, "custom": custom]
+        conflict = ["id": id, "key": text, "actions": actions, "custom": custom, "previous": previous]
         askToReplace(text, join(titles, ", "), action == nil ? commandTitle(id) : l10n(action.title))
     }
 }
@@ -129,6 +131,7 @@ on open(id) {
     let action = actionById(id)
     if id == "reset_all" {
         stopRecording()
+        resetRequest = [stored.overrides, stored.custom]
         ui.confirm("resetAllConfirmed", l10n("ShortcutsController.ResetAll.Title"), l10n("ShortcutsController.ResetAll.Text"), l10n("NetworkUsage.ResetConfirm.Ok"), true)
     } else if id == "add_shortcut" {
         stopRecording()
@@ -154,7 +157,10 @@ on open(id) {
     }
 }
 
+state menuBinding = nil
+func rowBinding(id) = [id, startsWith(id, "custom:") ? customOf(substring(id, 7)) : overrideOf(id)]
 on menu(id) {
+    menuBinding = rowBinding(id)
     let action = actionById(id)
     if startsWith(id, "custom:") {
         ui.menu("rowMenu", [["title": l10n("Modal.Remove"), "id": id]])
@@ -164,6 +170,9 @@ on menu(id) {
 }
 
 on rowMenu(id) {
+    let target = menuBinding
+    menuBinding = nil
+    if target != nil && target != rowBinding(id) { return }
     if startsWith(id, "custom:") {
         removeCustom(substring(id, 7))
     } else {
@@ -186,7 +195,14 @@ on key(name) {
 }
 
 on resetAllConfirmed() {
-    app.setShortcuts([], [])
+    let requested = resetRequest
+    resetRequest = nil
+    if requested == nil || !hasChanges() { return }
+    if requested == [stored.overrides, stored.custom] {
+        app.setShortcuts([], [])
+    } else {
+        emit("open", "reset_all")
+    }
 }
 
 on change(name) {
@@ -240,24 +256,36 @@ func recorded(text) {
     }
 }
 
+func conflictCurrent() {
+    let action = actionById(conflict.id)
+    let scope = action?.scope ?? scopeOfCommand(conflict.id)
+    let previous = action == nil ? customOf(conflict.id)?.key : first(keysOf(action))
+    let actions = actionHolders(conflict.key, scope, conflict.id)
+    let custom = customHolders(conflict.key, scope, conflict.id)
+    return conflict != nil && previous == conflict.previous && (conflict.other == nil
+        ? actions == conflict.actions && custom == conflict.custom
+        : first(actions)?.id == conflict.other && canSwap(action, actions, custom))
+}
+
 on replaceConfirmed() {
-    if conflict != nil {
+    let current = conflictCurrent()
+    if current && conflict.other == nil {
         let overrides = reduce(conflict.actions, stored.overrides, (list, a) => overridesWith(list, a, ""))
         let custom = reduce(conflict.custom, stored.custom, (list, c) => withoutCustom(list, c.command))
         assign(conflict.id, conflict.key, overrides, custom)
-        conflict = nil
     }
+    conflict = nil
 }
 
 on conflictChosen(choice) {
-    if conflict != nil {
+    let current = conflictCurrent()
+    if current && conflict.other != nil {
         let action = actionById(conflict.id)
         let other = actionById(conflict.other)
-        let previous = first(keysOf(action)) ?? ""
         let moved = overridesWith(stored.overrides, action, conflict.key)
-        app.setShortcuts(overridesWith(moved, other, choice == 1 ? previous : ""), stored.custom)
-        conflict = nil
+        app.setShortcuts(overridesWith(moved, other, choice == 1 ? conflict.previous : ""), stored.custom)
     }
+    conflict = nil
 }
 
 component ShortcutValue(action, keys, changed, isRecording) {

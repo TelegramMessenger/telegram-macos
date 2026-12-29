@@ -1,6 +1,5 @@
 import XCTest
 @testable import ChatPermissions
-import Postbox
 import TelegramCore
 import InputView
 import LoomCore
@@ -8,7 +7,7 @@ import LoomCore
 @testable import ChatInputPanel
 
 final class ChatSendRestrictionTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
     private let fileMediaRights: TelegramChatBannedRightsFlags = [.banSendPhotos, .banSendVideos, .banSendFiles, .banSendMusic, .banSendGifs, .banSendStickers]
 
     private func rights(_ flags: TelegramChatBannedRightsFlags) -> TelegramChatBannedRights? {
@@ -20,28 +19,28 @@ final class ChatSendRestrictionTests: XCTestCase {
     }
 
     private func group(defaults: TelegramChatBannedRightsFlags) -> TelegramGroup {
-        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), title: "Group", photo: [], participantCount: 10, role: .member, membership: .Member, flags: [], defaultBannedRights: rights(defaults), migrationReference: nil, creationDate: 0, version: 0)
+        TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), title: "Group", photo: [], participantCount: 10, role: .member, membership: .Member, flags: [], defaultBannedRights: rights(defaults), migrationReference: nil, creationDate: 0, version: 0)
     }
 
     private func cached(required: Int32?, applied: Int32? = nil) -> CachedChannelData {
         CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
     }
 
-    private func state(_ peer: Peer, required: Int32? = nil, applied: Int32? = nil) -> ChatPresentationInterfaceState {
+    private func state(_ peer: EngineRawPeer, required: Int32? = nil, applied: Int32? = nil) -> ChatPresentationInterfaceState {
         ChatPresentationInterfaceState(chatLocation: .peer(peer.id), chatMode: .history)
             .updatingHeader { ($0.peer, $0.cachedData) = (peer, cached(required: required, applied: applied)) }
     }
 
     private func photo() -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
     private func file(mimeType: String = "application/octet-stream", attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: 1, attributes: attributes, alternativeRepresentations: [])
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: 1, attributes: attributes, alternativeRepresentations: [])
     }
 
-    private func message(media: [Media] = []) -> Message {
-        Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Existing message", attributes: [], media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(media: [EngineRawMedia] = []) -> EngineRawMessage {
+        EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Existing message", attributes: [], media: media, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func isRestricted(_ state: ChatState) -> Bool { if case .restricted = state { return true }; return false }

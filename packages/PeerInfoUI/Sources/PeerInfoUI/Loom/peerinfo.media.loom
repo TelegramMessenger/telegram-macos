@@ -3,6 +3,8 @@ import text
 import media
 import "./peer.info.media-policy.loom"
 import ui
+import app
+import casing from "telegram:casing"
 
 requires account, peerId
 meta host = "PeerInfoUI.PeerMediaHost"
@@ -21,6 +23,7 @@ meta navigationTitleState = "barTitle"
 meta boxMenu = "directoryMenu"
 
 state sidePanel = false
+state appLocale = nil from app.locale()
 state peerId = ""
 state session = ""
 state directoryId = nil
@@ -62,8 +65,8 @@ func presentation(model) {
         "canMore": stories || mediaHasMoreMenu(mode),
         "selecting": stories ? model.storySelecting : model.selected != nil,
         "panel": model.hasMessageSelection && mode != -3 && mode != -6 && mode != -2,
-        "selected": count, "canDelete": model.reporting || model.canDelete,
-        "canForward": model.reporting ? count > 0 : model.canForward,
+        "selected": count, "canDelete": model.canDelete,
+        "canForward": model.canForward,
         "surface": model.surface == nil ? nil : [
             "background": model.surface.background, "foreground": model.surface.foreground, "secondary": model.surface.secondary,
             "ink": mediaSurfaceInk(model.surface.foreground)
@@ -87,7 +90,7 @@ func nextSubtitle(model) {
     let selected = first(filter(counters, c => c.id == mode))
     let text = directoryId == nil ? selected.text : counterText(mode, model.directoryCount ?? 0, model.bot)
     if model.myStoriesOnly {
-        return ["text": total > 0 ? lower(l10n("ChatList.ArchiveStory.Count_other", total)) : nil, "mode": mode, "member": false, "revision": model.revision]
+        return ["text": total > 0 ? casing.small(l10n("ChatList.ArchiveStory.Count_other", total), appLocale.language) : nil, "mode": mode, "member": false, "revision": model.revision]
     } else if !model.profile && data.loaded && count(data.ids) == 0 {
         return ["text": nil, "mode": nil, "member": false]
     } else if mode == nil {

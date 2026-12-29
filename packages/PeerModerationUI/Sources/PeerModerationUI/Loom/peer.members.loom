@@ -10,8 +10,10 @@ meta measureOutsideScrollState = "measuresDirectory"
 import searchField from "telegram:searchfield"
 import navigate
 import peers
+import text
 import time
 import ui
+import account
 import dates from "telegram:dates"
 import "./peer.moderation.shared.loom"
 import names from "telegram:names"
@@ -20,6 +22,7 @@ import removals from "telegram:removals"
 state peerId = ""
 state data = ["ready": false, "isChannel": true, "canAdd": false, "contacts": [], "recent": []] from peers.channelMembers(peerId)
 state now = 0 from time.now(60000)
+state minimumToHide = false from account.config("hidden_members_group_size_min")
 state heading = ""
 state editing = false
 state measuresDirectory = profileMediaList == 1
@@ -31,6 +34,7 @@ state removing = []
 state bar = moderationBarState(false, false, false)
 state contactRowsCache = []
 state otherRowsCache = []
+state items = []
 
 func byInvite(rows) = sortByInvite(rows)
 func buildContactRows() = byInvite(data.contacts ?? [])
@@ -43,14 +47,19 @@ func otherRows() = otherRowsCache
 func sectionRows(section) = section == "contacts" ? contactRows() : otherRows()
 func memberStatus(r) = dates.userPresence(r.presence, now, data.timeDifference ?? 0) ?? (r.isBot ? l10n("Presence.bot") : "")
 func barState() = moderationBarState(editing, false, false)
-func showHideMembers() = data.canAddMembers == true && data.isChannel != true && data.membersHidden != nil && (data.memberCount ?? 1) >= (data.hiddenMembersMinSize ?? 1)
-func canEditTag(r) = data.isChannel != true && (data.canManageRanks == true || (r.id == data.accountId && data.canEditOwnRank == true))
+func showHideMembers() = data.canAddMembers == true && data.isChannel != true && data.membersHidden != nil && minimumToHide != false && (data.memberCount ?? 1) >= (text.number(str(minimumToHide ?? 1)) ?? 1)
+func mayEditTag(r, members) = members.isChannel != true && (members.canManageRanks == true || (r.id == members.accountId && members.canEditOwnRank == true))
+func canEditTag(r) = mayEditTag(r, data)
 func isRemovable(r) = r.removable == true
 func isBeingRemoved(id) = contains(removing, id) || (data.removingId != nil && id == data.removingId)
 func isRemoving(r) = isBeingRemoved(r.id)
-func menuItems(r) = (canEditTag(r) ? [["title": l10n("Channel.Member.EditTag"), "id": ["peer": r.id, "action": "editTag"], "icon": "menu_tag_rename"]] : [])
-    + [["title": l10n("Chat.Context.Peer.OpenInfo"), "id": ["peer": r.id, "action": "openInfo"], "icon": "menu_open_profile"]]
-    + (isRemovable(r) ? [["separator": true], ["title": l10n("Confirm.Delete"), "id": ["peer": r.id, "action": "remove"], "destructive": true, "icon": "menu_delete"]] : [])
+func openInfoRow() = ["title": l10n("Chat.Context.Peer.OpenInfo"), "id": "openInfo", "icon": "menu_open_profile"]
+func memberMenu(r, members) = (mayEditTag(r, members) ? [["title": l10n("Channel.Member.EditTag"), "id": "editTag", "icon": "menu_tag_rename"]] : [])
+    + [openInfoRow()]
+    + (isRemovable(r) ? [["separator": true], ["title": l10n("Confirm.Delete"), "id": "remove", "destructive": true, "icon": "menu_delete"]] : [])
+func menuItems(r) = map(memberMenu(r, data), item => item.id == nil ? item : [...item, "id": ["peer": r.id, "action": item.id]])
+
+on foundMenu(found) { items = found.member == nil ? [openInfoRow()] : memberMenu(found.member, found.members) }
 
 on change(name) {
     if name == "data" {
@@ -224,7 +233,7 @@ if profileMediaList == 1 {
         if query != "" {
             ActionRow(title: l10n("SearchField.Search"), id: "searchAll", color: "accent").onTap { emit("barButton", "search") }
         }
-    }
+    }.onChange(of: query) { mark = nil }
 } else {
     SettingsScreen {
         if !data.ready {

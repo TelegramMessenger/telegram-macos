@@ -19,7 +19,7 @@ final class SettingsLoomScreensTests: XCTestCase {
             push = update
             return {}
         }
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
         runtime.activateSources()
         func checkedRows() -> [String] {
             _ = runtime.flush()

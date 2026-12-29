@@ -1755,6 +1755,40 @@ test "the visible tab decides which page loads, transactions only while none sho
     expect(showsAll && pageToLoad() == "transactions")
 }
 
+test "after Show More the history loads page after page" {
+    set(home: [...home, "collectibles": [], "canLoadMore": true, "transactions": [[...home.transactions[0], "tx": "a1"], [...home.transactions[0], "tx": "a2"]]])
+    scroll(to: 10000)
+    expectCall("payments.walletNext", count: 0)
+    tap("loadMore")
+    expectCall("payments.walletNext", args: ["transactions"], count: 1)
+    set(home: [...home, "loadingMore": true])
+    expect(element("loadMore").disabled)
+    set(home: [...home, "loadingMore": false, "transactions": [[...home.transactions[0], "tx": "a1"], [...home.transactions[0], "tx": "a2"], [...home.transactions[0], "tx": "a3"]]])
+    scroll(to: 10000)
+    expectCall("payments.walletNext", args: ["transactions"], count: 2)
+    set(home: [...home, "loadingMore": true])
+    set(home: [...home, "loadingMore": false, "canLoadMore": false])
+    expect(!element("loadMore").exists)
+}
+
+test "after Show More of the history the collectibles still load their next page" {
+    set(showsAll: true)
+    set(home: [...home, "collectibles": [["address": "a", "kind": 0]], "canLoadMoreCollectibles": true])
+    handle("selectTab", args: ["collectibles"])
+    expectCall("payments.walletNext", args: ["collectibles"], count: 1)
+}
+
+test "a page of the history that didn't load can be asked for again" {
+    set(home: [...home, "collectibles": [], "canLoadMore": true])
+    scroll(to: 10000)
+    tap("loadMore")
+    set(home: [...home, "loadingMore": true, "transactionsFailed": false])
+    set(home: [...home, "loadingMore": false, "transactionsFailed": true])
+    expect(!element("loadMore").disabled)
+    tap("loadMore")
+    expectCall("payments.walletNext", args: ["transactions"], count: 2)
+}
+
 test "Show More ends with the wallet that showed it and survives restoring" {
     set(home: ["ready": true, "phase": "wallet", "walletAddress": "A", "collectibles": [], "transactions": []])
     handle("change", args: ["home"])

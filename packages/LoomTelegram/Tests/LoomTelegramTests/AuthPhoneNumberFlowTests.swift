@@ -23,16 +23,16 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error ?? ""), "qrEnabled": .bool(qr), "passkeyAvailable": .bool(passkey), "appName": .string("Telegram"), "countries": .list(countries), "region": .string(region), "entry": entry, "external": .string(external)])
     }
 
-    private func type(_ runtime: LoomRuntime, _ id: String, _ text: String) throws {
+    private func type(_ runtime: LoomRustSession, _ id: String, _ text: String) throws {
         focus = []
         runtime.writeBinding(try XCTUnwrap(find(runtime, id)), .string(text))
         _ = runtime.flush()
     }
 
-    private func typed(_ runtime: LoomRuntime) -> String { (runtime.value(of: "code")?.text ?? "") + "|" + (runtime.value(of: "number")?.text ?? "") }
-    private func country(_ runtime: LoomRuntime) -> String? { runtime.value(of: "country")?.field("id")?.text }
+    private func typed(_ runtime: LoomRustSession) -> String { (runtime.value(of: "code")?.text ?? "") + "|" + (runtime.value(of: "number")?.text ?? "") }
+    private func country(_ runtime: LoomRustSession) -> String? { runtime.value(of: "country")?.field("id")?.text }
 
-    private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
+    private func makeRuntime(_ initial: Value) throws -> LoomRustSession {
         let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.phone.loom")
         let libraries = LoomTelegramLibraries.registry()
         #if LOOM_PORTABLE
@@ -51,7 +51,7 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         }
         let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.phone"))
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         let send = update
@@ -198,7 +198,7 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         XCTAssertEqual(typed(runtime), "+1|212 555 0142")
     }
 
-    private func choose(_ runtime: LoomRuntime, _ id: String) throws {
+    private func choose(_ runtime: LoomRustSession, _ id: String) throws {
         try tap(runtime, "country")
         try XCTUnwrap(pick)(.string(id))
         let delivered = expectation(description: "country selection delivered")

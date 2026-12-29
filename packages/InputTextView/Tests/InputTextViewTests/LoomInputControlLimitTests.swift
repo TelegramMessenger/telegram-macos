@@ -11,7 +11,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     private func makeControl(_ props: [Prop]) throws -> (LoomInputControl, LoomPlainInputField) {
         UITestBootstrap.install()
         changes.removeAll()
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
         let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
         control.update(element, theme: .light, animated: false)
         return (control, try XCTUnwrap(control.native as? LoomPlainInputField))
@@ -30,7 +30,7 @@ final class LoomInputControlLimitTests: XCTestCase {
         let beep = LoomModalMorph.beep
         LoomModalMorph.beep = { beeps += 1 }
         defer { LoomModalMorph.beep = beep }
-        let cases: [(text: String, range: NSRange, insertion: String, shown: String, caret: Int, changes: [Value], beeps: Int)] = [
+        let cases: [(text: String, range: NSRange?, insertion: String, shown: String, caret: Int, changes: [Value], beeps: Int)] = [
             ("name", NSRange(location: 4, length: 1), "", "t.me/name", 9, [], 0),
             ("name", NSRange(location: 5, length: 4), "new", "t.me/new", 8, ["new"], 0),
             ("a👨‍👩‍👧b", NSRange(location: 6, length: 8), "🇺🇳", "t.me/a🇺🇳b", 10, ["a🇺🇳b"], 0),
@@ -39,13 +39,13 @@ final class LoomInputControlLimitTests: XCTestCase {
             ("", NSRange(location: 5, length: 0), "👨‍👩‍👧‍👦", "t.me/", 5, ["", ""], 1),
             ("", NSRange(location: 5, length: 0), "123456789e\u{301}", "t.me/123456789", 14, ["123456789", "123456789"], 1),
             ("", NSRange(location: 5, length: 0), "123456🇺🇳", "t.me/123456🇺🇳", 15, ["123456🇺🇳"], 0),
-            ("name", NSRange(location: 9, length: 0), "123456789", "t.me/name123456", 15, ["name123456", "name123456"], 1),
+            ("name", nil, "123456789", "t.me/name123456", 15, ["name123456", "name123456"], 1),
             ("name", NSRange(location: 5, length: 0), "12345678", "t.me/12345678na", 13, ["12345678na", "12345678na"], 0)
         ]
         for edit in cases {
             beeps = 0
             let (control, growing) = try makeControl([Prop(.limit, .constant(10)), Prop(.prefix, .constant("t.me/")), Prop(.text, .constant(.string(edit.text)))])
-            growing.selection = edit.range
+            growing.selection = edit.range ?? growing.selection
             withExtendedLifetime(control) { growing.editor.insertText(edit.insertion, replacementRange: growing.selection) }
             XCTAssertEqual(growing.text, edit.shown)
             XCTAssertEqual(growing.selection, NSRange(location: edit.caret, length: 0), edit.shown)
@@ -77,7 +77,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     func testSecureFieldKeepsCaretCommandsNativeAndIgnoresThePrefix() throws {
         UITestBootstrap.install()
         changes.removeAll()
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))])])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))])])).root)
         let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
         control.update(element, theme: .light, animated: false)
         let field = try XCTUnwrap(control.view.subviews.compactMap { $0 as? NSSecureTextField }.first)

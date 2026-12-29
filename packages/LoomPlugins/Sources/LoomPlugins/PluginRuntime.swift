@@ -195,9 +195,7 @@ public final class LoomPluginRuntime {
     }
 
     public func link(_ text: String) -> (LoomPluginContribution, LoomPluginContext)? {
-        guard available, text.utf8.count <= 4096, let parts = URLComponents(string: text),
-              parts.scheme == "tg", parts.host == "plugin", parts.path.isEmpty,
-              parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
+        guard available, let parts = LoomPluginLinks.telegramLink(text, host: "plugin", maxBytes: 4096),
               let query = parts.queryItems, query.count <= 3, Set(query.map(\.name)).count == query.count,
               query.allSatisfy({ ["id", "route", "payload"].contains($0.name) }),
               let id = query.first(where: { $0.name == "id" })?.value,
@@ -750,11 +748,10 @@ public final class LoomPluginRuntime {
 
     fileprivate func openURL(_ session: LoomPluginSession, raw: String, call: LoomCall) {
         guard !session.context.point.background, session.checkCallBudget(), let record = registry.record(session.id),
-              session.context.peer.map({ session.canSeePeer($0.id) }) ?? true, let url = Self.validatedExternalURL(raw),
+              session.context.peer.map({ session.canSeePeer($0.id) }) ?? true, let url = LoomPluginLinks.validatedExternalURL(raw),
               pendingPrompt == nil, let openURLAction else { call.reply(.bool(false)); return }
-        let linkGrant = Self.linkGrant(for: url, grants: record.grants)
         let generation = privacyGeneration
-        guard linkGrant.map({ session.authorize($0, "plugin.openURL.destination") }) == true,
+        guard LoomPluginLinks.grant(for: url, grants: record.grants).map({ session.authorize($0, "plugin.openURL.destination") }) == true,
               !Self.isTelegramLink(url) || telegramLinkAllowed?(url) == true,
               runPrompt({ openURLAction(record, url, $0) }, then: { [weak session] runtime, allowed in
                   guard let session, session.active, runtime.available, !call.isCancelled,
@@ -766,11 +763,7 @@ public final class LoomPluginRuntime {
               }) else { call.reply(.bool(false)); return }
     }
 
-    static func linkGrant(for url: URL, grants: Set<String>) -> String? { LoomPluginLinks.grant(for: url, grants: grants) }
-
     public static func isTelegramLink(_ url: URL) -> Bool { LoomPluginLinks.isTelegram(url) }
-
-    static func validatedExternalURL(_ raw: String) -> URL? { LoomPluginLinks.validatedExternalURL(raw) }
 
     fileprivate func signalOverlays(_ session: LoomPluginSession, name: String, payload: Value?) {
         guard available, session.active, LoomPluginManifest.identifier(name.lowercased()), name.utf8.count <= 48,
@@ -1131,7 +1124,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     private let document: Document
     private weak var runtime: (any LoomStateSession)?
     private weak var view: LoomView?
-    private var headless: LoomRuntime?
+    private var headless: LoomRustSession?
     private var completion: (() -> Void)?
     private var watchdog: DispatchWorkItem?
     private var cadence = ProcessInfo.processInfo.systemUptime
@@ -1449,15 +1442,15 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         done?()
     }
 
-    public func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { recordEvent(name, args) }
+    public func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { recordEvent(name, args) }
 
     private func recordEvent(_ name: String, _ args: [Value]) {
         recentEvents.append(LoomPluginEvent(time: Date(), name: name, args: args))
         if recentEvents.count > 40 { recentEvents.removeFirst(recentEvents.count - 40) }
     }
-    public func loomRuntimeWillScheduleActions(_: LoomRuntime) {}
+    public func loomRuntimeWillScheduleActions(_: LoomRustSession) {}
 
-    public func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {
+    public func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {
         guard !queued else { return }
         queued = true
         DispatchQueue.main.async { [weak self] in

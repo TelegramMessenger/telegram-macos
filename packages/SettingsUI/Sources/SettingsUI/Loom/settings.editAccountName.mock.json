@@ -1,0 +1,5 @@
+{
+  "scenarios": {
+    "saveTimeout": {"libraries": {"account.updateProfile": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}}
+  }
+}

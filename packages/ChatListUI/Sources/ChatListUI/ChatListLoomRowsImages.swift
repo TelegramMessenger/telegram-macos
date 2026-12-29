@@ -2,7 +2,6 @@ import Foundation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore; import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -51,7 +50,7 @@ extension ChatListLoomRows {
         let fallback: LoomImageSource?
         private let themed = ThemedImages()
         private final class Preview {
-            let media: Media, size: CGSize, scale: CGFloat, options: LoomImageOptions
+            let media: EngineRawMedia, size: CGSize, scale: CGFloat, options: LoomImageOptions
             private let images: LoomMediaImages
             private var request: LoomImageRequest?
             let updates = SwiftSignalKit.Bag<(LoomPixelImage?, Bool) -> Void>()
@@ -66,7 +65,7 @@ extension ChatListLoomRows {
                 }
             }
         }
-        private var previews: [MessageId: Preview] = [:]
+        private var previews: [EngineMessage.Id: Preview] = [:]
         private static let listIcons: [String: (TelegramIconsTheme.Key, CGFloat)] = [
             myNotesAvatar: (.chat_my_notes, 5), hiddenAuthorAvatar: (.chat_hidden_author, 5),
             savedAvatar: (.searchSaved, 20), repliesAvatar: (.chat_replies_avatar, 22),
@@ -105,7 +104,7 @@ extension ChatListLoomRows {
             }
             if id.hasPrefix(ChatListLoomRows.avatarEmojiPrefix) {
                 let rest = id.dropFirst(ChatListLoomRows.avatarEmojiPrefix.count).split(separator: ".")
-                guard rest.count == 2, let decrease = Int(rest[0]), let raw = Int64(rest[1]), let peer = avatars?.peer(PeerId(raw)) else { return nil }
+                guard rest.count == 2, let decrease = Int(rest[0]), let raw = Int64(rest[1]), let peer = avatars?.peer(EnginePeer.Id(raw)) else { return nil }
                 return LoomPeerAvatars.inline(account: account, peer: peer, side: max(1, size.width - 3 - CGFloat(decrease)))
             }
             return fallback?.inlineMedia(id, size: size, tint: tint)
@@ -161,13 +160,13 @@ extension ChatListLoomRows {
             }
             let reference = name.dropFirst(RowImages.avatarName.count)
             let inset: CGFloat
-            let peer: Peer
+            let peer: EngineRawPeer
             if reference.hasPrefix(signatureAvatarPrefix) {
                 inset = 7
                 peer = ChatListMessageSender.importedPeer(String(reference.dropFirst(signatureAvatarPrefix.count)))
             } else {
                 let parts = reference.split(separator: ".")
-                guard let last = parts.last, let id = Int64(last), let resolved = avatars?.peer(PeerId(id)) else {
+                guard let last = parts.last, let id = Int64(last), let resolved = avatars?.peer(EnginePeer.Id(id)) else {
                     update(nil, false)
                     return nil
                 }
@@ -176,7 +175,7 @@ extension ChatListLoomRows {
             }
             let side = max(1, size.width - inset)
             let canvas = size
-            let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
+            let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil)
             return themed.keep({ [account] in
                 peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated in
                     (image.flatMap { RowImages.place($0, side: side, canvas: canvas, scale: scale) }, animated)
@@ -201,7 +200,7 @@ extension ChatListLoomRows {
         init(_ media: LoomHostedArtwork, size: CGSize) {
             self.media = media
             super.init()
-            media.layer.frame = CGRect(origin: CGPoint(x: -5, y: 0), size: size)
+            media.layer.frame = CGRect(origin: CGPoint(x: -CGFloat(LoomSkinHost.tokens["chatRowTopicIconShift"] ?? 5), y: 0), size: size)
             layer.addSublayer(media.layer)
         }
 

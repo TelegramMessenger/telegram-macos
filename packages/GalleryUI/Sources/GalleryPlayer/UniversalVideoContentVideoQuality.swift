@@ -16,17 +16,6 @@ public protocol UniversalVideoContentView: GalleryMediaBackend {
     func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
 }
 
-extension MediaPlayerActionAtEnd {
-    var chunkAction: ChunkMediaPlayerActionAtEnd {
-        switch self {
-        case let .loop(f): return .loop(f)
-        case let .action(f): return .action(f)
-        case let .loopDisablingSound(f): return .loopDisablingSound(f)
-        case .stop: return .stop
-        }
-    }
-}
-
 public extension UniversalVideoContentView {
     func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {}
     func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? { nil }

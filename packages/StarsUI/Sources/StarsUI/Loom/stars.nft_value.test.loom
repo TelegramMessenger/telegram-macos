@@ -26,3 +26,8 @@ test "the numbers of gifts for sale have a thousands separator" {
     expect(contains(element("telegram_listing").text, formatNumber(1234)))
     expect(contains(element("fragment_listing").text, formatNumber(5678)))
 }
+
+test "the first price in Stars has a thousands separator" {
+    set(data: [...data, "initialSaleStars": 12500])
+    expect(contains(prices()[1].value, formatNumber(12500) + " (~"))
+}

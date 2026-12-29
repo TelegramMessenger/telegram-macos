@@ -308,7 +308,9 @@ CGDataProviderRef BMSurfaceCreateDataProvider(IOSurfaceRef surface, size_t offse
     if (!bytes) return NULL;
     BMSurfaceOwner *owner = BMSurfaceOwnerCreate(surface, useCount);
     if (!owner) return NULL;
-    return CGDataProviderCreateWithData(owner, bytes, count, BMSurfaceProviderRelease);
+    CGDataProviderRef provider = CGDataProviderCreateWithData(owner, bytes, count, BMSurfaceProviderRelease);
+    if (!provider) BMSurfaceOwnerRelease(owner);
+    return provider;
 }
 
 static bool BMBitmapLength(size_t width, size_t height, size_t bytesPerRow, size_t *length) {
@@ -420,7 +422,9 @@ CGDataProviderRef BMBytesCreateDataProvider(CFDataRef data, size_t offset, size_
     if (count == 0) return NULL;
     const uint8_t *bytes = BMDataBytes(data, offset, count);
     if (!bytes) return NULL;
-    return CGDataProviderCreateWithData((void *)CFRetain(data), bytes, count, BMDataProviderRelease);
+    CGDataProviderRef provider = CGDataProviderCreateWithData((void *)CFRetain(data), bytes, count, BMDataProviderRelease);
+    if (!provider) CFRelease(data);
+    return provider;
 }
 
 void *BMContextFromToken(uintptr_t token) {
