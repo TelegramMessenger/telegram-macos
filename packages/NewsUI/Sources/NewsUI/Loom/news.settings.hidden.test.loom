@@ -42,6 +42,15 @@ test "a refused unhide keeps the channel and says so" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
+test "An earlier hidden channel snapshot cannot undo Unhide" {
+    set(items: [["peerId": 10, "title": "Alpha"]], loading: true, request: ["attempt": 2, "query": "al", "offset": ""])
+    handle("unhide", args: [10])
+    expect(count(items) == 0)
+    set(page: ["attempt": 2, "items": [["peerId": 10, "title": "Alpha"]], "nextOffset": nil, "failed": false])
+    handle("change", args: ["page"])
+    expect(count(items) == 0)
+}
+
 test "a refused unhide at the limit names the limit" {
     scenario("unhideLimit")
     tap("unhide_10")
