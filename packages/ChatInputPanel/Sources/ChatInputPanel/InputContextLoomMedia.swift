@@ -100,7 +100,8 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         guard height.isFinite, let (id, entry, _) = entryAndCell(key), case let .contextResult(collection, result, _) = entry,
               expectedResult.map({ $0 == result }) ?? true, self.widget(for: id, result: result)?.height == 0 else { return }
         widgetHeights.set(height, for: InputContextLoomWidgetHeights.key(collection, result))
-        if view != nil { onWidgetHeight?(id, height) }
+        guard view != nil else { return }
+        onWidgetHeight?(id, height)
     }
 
     func widgetContentSize(_ id: String) -> CGSize? {
@@ -190,8 +191,10 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         case .emoji, .hashtag, .quickSearchHashtag: replaceQuery(chatInteraction, entry: entry, cell: cell, text: replacement)
         case let .peer(peer): chatInteraction.movePeerToInput(peer)
         case .command where completing && chatInteraction.presentation.state == .normal:
-            let input = chatInteraction.presentation.effectiveInput, typed = input.inputText.prefix { !$0.isWhitespace }
-            let end = typed.utf16.count, space = input.inputText[typed.endIndex...].first == " " ? 1 : 0
+            let input = chatInteraction.presentation.effectiveInput
+            let typed = input.inputText.prefix { !$0.isWhitespace }
+            let end = typed.utf16.count
+            let space = input.inputText[typed.endIndex...].first == " " ? 1 : 0
             let isCommand = end <= input.selectionRange.upperBound
                 && typed.range(of: "^/([A-Za-z0-9_]+(@[A-Za-z0-9_]+)?)?$", options: .regularExpression) != nil
             _ = chatInteraction.appendText(replacement, selectedRange: 0 ..< (isCommand ? end + space : 0))

@@ -287,7 +287,8 @@ public final class InputContextHelper {
                 }
                 entries += hashtags.map(InputContextEntry.hashtag)
             case let .shortcut(shortcuts, _):
-                if !shortcuts.isEmpty { entries = [.setupQuickReplies] + shortcuts.map(InputContextEntry.shortcut) }
+                guard !shortcuts.isEmpty else { break }
+                entries = [.setupQuickReplies] + shortcuts.map(InputContextEntry.shortcut)
             case let .stickers(stickers):
                 if let peer = chatInteraction.presentation.peer, let text = permissionText(from: peer, for: .banSendStickers, cachedData: chatInteraction.presentation.cachedData) {
                     entries.append(.inlineRestricted(text)); break

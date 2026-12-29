@@ -1,12 +1,8 @@
 import ChatCore
-import Foundation
-import XCTest
 import TelegramMedia
 import LoomCompiler
 @testable import ChatInputPanel
-import LoomUI
 import TelegramCore
-import LoomSignalBridge; import Colors; import FoundationUtils; import TelegramTheme
 @testable import ChatUI
 @testable import LockdownMode
 
@@ -190,15 +186,24 @@ final class InputContextLoomSessionTests: ChatUITestCase {
 extension ChatHistoryMediaModeTests {
     func testTabOnABotCommandKeepsTheRestOfTheText() throws {
         let bot = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(332)), firstName: "Mock bot")
-        let interaction = ChatInteraction(chatLocation: .peer(bot.id), context: try sharedCardAccount()), session = InputContextLoomMedia(chatInteraction: interaction)
-        _ = session.prepare(.init(value: .list([]), kind: "command", entries: ["help": .command(.init(peer: EnginePeer(bot), command: .init(text: "help", description: "")))], peers: []), result: nil)
-        let commands = [("/", 1, ""), ("/he", 3, ""), ("/he keep these words", 3, "keep these words"), ("/he  two", 3, " two"), ("/he\nnext", 3, "\nnext"), ("/start@mock ", 12, "")]
-        let malformed = [("/a@@b", 5, "/a@@b"), ("/@", 2, "/@"), ("/@b", 3, "/@b"), ("/start@", 7, "/start@"), ("/a@b@c", 6, "/a@b@c")]
-        for (typed, caret, kept) in commands + malformed + [("/heXYZ", 3, "/heXYZ"), ("/he!", 3, "/he!"), ("/a/b", 4, "/a/b"), ("/start@mock!", 12, "/start@mock!"), ("abc", 3, "abc"), (" abc", 4, " abc")] {
+        let interaction = ChatInteraction(chatLocation: .peer(bot.id), context: try sharedCardAccount())
+        let session = InputContextLoomMedia(chatInteraction: interaction)
+        let help = InputContextEntry.command(.init(peer: EnginePeer(bot), command: .init(text: "help", description: "")))
+        _ = session.prepare(.init(value: .list([]), kind: "command", entries: ["help": help], peers: []), result: nil)
+        let commands = [("/", 1, ""), ("/he", 3, ""),
+                        ("/he keep these words", 3, "keep these words"), ("/he  two", 3, " two"),
+                        ("/he\nnext", 3, "\nnext"), ("/start@mock ", 12, "")]
+        let malformed = [("/a@@b", 5, "/a@@b"), ("/@", 2, "/@"), ("/@b", 3, "/@b"),
+                         ("/start@", 7, "/start@"), ("/a@b@c", 6, "/a@b@c")]
+        let other = [("/heXYZ", 3, "/heXYZ"), ("/he!", 3, "/he!"), ("/a/b", 4, "/a/b"),
+                     ("/start@mock!", 12, "/start@mock!"), ("abc", 3, "abc"), (" abc", 4, " abc")]
+        for (typed, caret, kept) in commands + malformed + other {
             let bold: (Int) -> [ChatTextInputAttribute] = { kept.isEmpty ? [] : [.bold($0 - 2 ..< $0)] }
-            interaction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: typed, selectionRange: caret ..< caret, attributes: bold(typed.utf16.count))) }
+            let draft = ChatTextInputState(inputText: typed, selectionRange: caret ..< caret, attributes: bold(typed.utf16.count))
+            interaction.update { $0.withUpdatedEffectiveInputState(draft) }
             _ = session.choose("help", completing: true, replacement: "/help ")
-            XCTAssertEqual(interaction.presentation.effectiveInput, ChatTextInputState(inputText: "/help " + kept, selectionRange: 6 ..< 6, attributes: bold(6 + kept.utf16.count)), typed)
+            let expected = ChatTextInputState(inputText: "/help " + kept, selectionRange: 6 ..< 6, attributes: bold(6 + kept.utf16.count))
+            XCTAssertEqual(interaction.presentation.effectiveInput, expected, typed)
         }
     }
 }
