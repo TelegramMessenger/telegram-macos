@@ -22,6 +22,11 @@ test "close dismisses without joining" {
     expect(affiliateDuration(affiliateLifetime()) == "Lifetime")
 }
 
+test "A partial year keeps all commission months" {
+    expect(affiliateDuration(30) == "30 months")
+    expect(affiliateDuration(24) == "2 years")
+}
+
 test "the long name of the revenue goes on in a second line" {
     expect(element("stats").frame.height == 88)
 }

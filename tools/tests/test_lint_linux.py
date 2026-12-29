@@ -42,6 +42,22 @@ class FakeToolchain:
         self.swiftc = FakeToolchain.compiler
 
 
+@unittest.skipUnless(sys.platform.startswith("linux"), "uses the native Linux toolchain")
+class NativeToolchainDiagnosticsTests(unittest.TestCase):
+    def test_missing_compiler_names_the_native_setup(self) -> None:
+        with tempfile.TemporaryDirectory() as empty:
+            for root in ("", str(Path(empty) / "missing")):
+                with self.subTest(root=root):
+                    with unittest.mock.patch.dict(
+                        os.environ, {"PATH": empty, "LINUX_SWIFT_TOOLCHAIN": root}
+                    ), self.assertRaises(RuntimeError) as failure:
+                        lint.Toolchain(lint.platform.machine())
+                    message = str(failure.exception)
+                    self.assertIn("swiftc to PATH", message)
+                    self.assertIn("LINUX_SWIFT_TOOLCHAIN", message)
+                    self.assertNotIn("LINUX_SWIFT_SDK", message)
+
+
 def target(name, *dependencies, kind="regular", **fields):
     return {"name": name, "type": kind, "dependencies": list(dependencies), "settings": [], "exclude": [], "resources": [], **fields}
 
