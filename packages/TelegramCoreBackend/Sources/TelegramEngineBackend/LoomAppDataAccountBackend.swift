@@ -118,7 +118,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
     var storyEditors: [String: StoryEditor] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:]
-    private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
+    private var shownBoosts: [MyBoostStatus.Boost] = []
     public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks, privacyChanges) = (engine, hooks, .shared(engine)) }
     public var visibility: Signal<LoomTelegramReadVisibility, NoError> { hooks.visibility }
     func register<T>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, [String: T]>, _ value: T) -> (key: String, close: () -> Void) {
@@ -570,7 +570,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .archiveSettings: return privacyChanges.archiveUpdates()
         case .privacySending: return privacyChanges.rows |> map { LoomAppDataUpdate(.list($0.sorted().map(Value.string))) }
         case .myBoosts: return myBoosts(records)
-        case .termsOfService: return termsOfService()
         case .checkPublicName, .checkUsername:
             let name: String, target: PeerId?
             switch requestRead.fields {
@@ -1216,8 +1215,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             call.onCancel { disposable.dispose() }
         case .refreshNewsInterests: refreshNewsInterests(call)
         case .tokenize: call.fail("failed")
-        case .authApplyLanguage:
-            call.fail("unsupported")
         case .validatePayment: call.fail("generic")
         case .firstVisibleContact(let inputIds):
             let candidates = (inputIds).compactMap(peerId), contacts = engine.data.get(EngineItem.Contacts.List(includePresences: false))
@@ -1292,15 +1289,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []
             complete(call, engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
         case .updateProfile(let inputFirstName, let inputLastName, let inputAbout): complete(call, engine.accountData.updateProfile(firstName: inputFirstName, lastName: inputLastName, about: inputAbout))
-        case .acceptTerms(let inputId):
-            guard shownTerms.contains(inputId) else { return call.fail("invalid") }
-            complete(call, engine.accountData.acceptTermsOfService(id: inputId))
-        case .declineTerms:
-            guard !shownTerms.isEmpty, let accountManager = hooks.accountManager else { return call.fail("invalid") }
-            let account = engine.account.id
-            complete(call, engine.auth.deleteAccount(reason: "GDPR", password: nil) |> afterCompleted {
-                _ = logoutFromAccount(id: account, accountManager: accountManager, alreadyLoggedOutRemotely: true).start()
-            })
         case .exportMessageLink(let inputTemporary, let inputRevoke):
             let network = engine.account.network
             complete(call, engine.peers.exportNoPaidMessagesToken(revoke: inputRevoke, temporary: inputTemporary), value: { token in
@@ -1605,33 +1593,6 @@ extension LoomAppDataAccountBackend {
             return call.reply(false)
         }
         complete(call, engine.peers.applyChannelBoost(peerId: target, slots: slots) |> map { $0 != nil } |> then(.single(false)) |> take(1), value: Value.bool)
-    }
-    private func termsOfService() -> AppDataSignal {
-        var pinned: TermsOfServiceUpdate?
-        return engine.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue |> map { [weak self] current in
-            if pinned == nil, let current {
-                pinned = current
-                self?.shownTerms.insert(current.id)
-            }
-            guard let terms = pinned else { return LoomAppDataUpdate(["id": "", "text": "", "entities": .list([]), "age": .null, "active": false]) }
-            return LoomAppDataUpdate(.record(["id": .string(terms.id), "text": .string(terms.text), "entities": .list(terms.entities.compactMap(Self.termsEntity)),
-                "age": .optionalInt(terms.ageConfirmation), "active": .bool(current != nil)]))
-        }
-    }
-    private static func termsEntity(_ entity: MessageTextEntity) -> Value? {
-        let kind: String
-        var fields: [String: Value] = ["start": .int(entity.range.lowerBound), "end": .int(entity.range.upperBound)]
-        switch entity.type {
-        case .Bold: kind = "bold"
-        case .Italic: kind = "italic"
-        case let .TextUrl(url):
-            kind = "url"
-            fields["url"] = .string(url)
-        case .Mention: kind = "mention"
-        default: return nil
-        }
-        fields["kind"] = .string(kind)
-        return .record(fields)
     }
     package static func usernameCheck(_ status: AddressNameValidationStatus, name: String) -> Value {
         var fields: [String: Value] = ["username": .string(name)]

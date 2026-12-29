@@ -81,7 +81,7 @@ struct Applier {
     private func patch(_ entry: DeltaEntry, of archive: DeltaArchive, path: [UInt8], leaf: [UInt8], from source: Int32, to folder: Int32) throws -> Bool {
         guard let (old, mode) = read(path, leaf: leaf, from: source) else { return false }
         let contents = try archive.contents(of: entry)
-        guard var patch = try? BinaryPatch(contents, maximumSize: DeltaLimits().fileBytes) else { return false }
+        guard let patch = try? BinaryPatch(contents, maximumSize: DeltaLimits().fileBytes) else { return false }
         var temporary = DeltaTemporary()
         guard deltaBeginPatched(folder, leaf, mode, &temporary) else { return false }
         let descriptor = temporary.descriptor

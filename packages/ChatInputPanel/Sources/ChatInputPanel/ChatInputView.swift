@@ -529,7 +529,7 @@ public final class ChatInputView {
         container.sendControl.prepare()
         needUpdateReplyMarkup(with: chatInteraction.presentation, false)
         accessory.update(with: chatInteraction.presentation, context: chatInteraction.interactionContext, animated: false)
-        let colors = chatInteraction.interactionContext.myPeer?.namePeerColor.map { chatInteraction.interactionContext.peerNameColors.get($0) } ?? .init(main: theme.colors.accent)
+        let colors = chatInteraction.interactionContext.myPeer.flatMap { EnginePeer($0).namePeerColor }.map { chatInteraction.interactionContext.peerNameColors.get($0) } ?? .init(main: theme.colors.accent)
         let editor = ChatInputRootPlanner.shared.resolve("editorAppearance", [LoomSkinHost.chatMetrics(for: "chat.screen")], document: document)
         textView.view.alignsCaretToText = editor["alignCaret"]?.isTruthy == true
         textView.inputTheme = theme.inputTheme.withUpdatedQuote(colors).withUpdatedPlaceholderColor(theme.colors[.init(stringValue: editor["placeholder"]?.asString ?? "") ?? .darkGrayText])

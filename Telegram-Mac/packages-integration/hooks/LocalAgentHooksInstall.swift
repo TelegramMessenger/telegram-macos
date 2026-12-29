@@ -493,7 +493,7 @@ private func localAgentReadDraft(_ context: AccountContext, peerId: EnginePeer.I
     return live |> mapToSignal { draft -> Signal<LocalAgentDraft?, NoError> in
         if let draft { return .single(draft) }
         return (context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: nil) |> deliverOnMainQueue) |> map { opaque -> LocalAgentDraft? in
-            let state = ChatInterfaceState.parse(opaque, in: .init(account: context.peerId, peer: peerId, thread: nil), of: context.account.postbox)
+            let state = ChatInterfaceState.parse(opaque, in: .init(account: context.peerId, peer: peerId, thread: nil), of: context.engine)
             return LocalAgentDraft(text: state?.inputState.inputText ?? "", isOpen: false, editingMessageId: state?.editState?.message.id.id, replyToMessageId: state?.replyMessageId?.messageId.id)
         }
     }

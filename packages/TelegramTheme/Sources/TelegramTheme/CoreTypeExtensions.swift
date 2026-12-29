@@ -1,8 +1,7 @@
 import TelegramCore
-import Postbox
 import ColorPalette
 
-public extension Peer {
+public extension EnginePeer {
     var namePeerColor: PeerNameColor? {
         guard case let .preset(color)? = nameColor else { return nil }
         return color
@@ -10,8 +9,8 @@ public extension Peer {
 
     func hasBannedRights(_ flags: TelegramChatBannedRightsFlags) -> Bool {
         switch self {
-        case let channel as TelegramChannel: return channel.hasBannedPermission(flags) != nil
-        case let group as TelegramGroup: return group.hasBannedPermission(flags)
+        case let .channel(channel): return channel.hasBannedPermission(flags) != nil
+        case let .legacyGroup(group): return group.hasBannedPermission(flags)
         default: return false
         }
     }

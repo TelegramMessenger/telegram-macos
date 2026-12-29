@@ -91,6 +91,7 @@ let package = Package(
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomNavigation", package: "Loom"),
+            .product(name: "LoomRenderer", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "MTProtoRustEngine", package: "TelegramEngine"),
             .product(name: "NotificationsCore", package: "FeatureScreensUI"),

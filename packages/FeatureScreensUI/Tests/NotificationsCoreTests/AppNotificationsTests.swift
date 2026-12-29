@@ -34,9 +34,15 @@ final class AppNotificationsTests: XCTestCase {
         }
         NotificationReadHooks.reactions = settings
         NotificationReadHooks.presentations = settings
-        NotificationReadHooks.unread = { engine, read in engine.account.postbox.transaction { transaction in
-            read { isReadOrDeleted($0, isUnseenReaction: $1, transaction: transaction) }
-        } }
+        func status<T>(_ engine: TelegramEngine, _ read: @escaping ((EngineMessage.Id, Bool) -> Bool) -> T) -> Signal<T, NoError> {
+            engine.account.postbox.transaction { transaction in read { id, reaction in
+                isReadOrDeleted(transaction.getMessage(id), isUnseenReaction: reaction,
+                                topic: { transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: $0)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId },
+                                chat: { transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead($0) ?? false })
+            } }
+        }
+        NotificationReadHooks.unread = status
+        NotificationReadHooks.delivered = status
         NotificationReadHooks.counts = { $0.account.postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]) |> map { _ in () } }
         NotificationReadHooks.message = { engine, id in engine.account.postbox.transaction { transaction in
             guard let message = transaction.getMessage(id) else { return nil }
@@ -78,8 +84,7 @@ final class AppNotificationsTests: XCTestCase {
         HiddenChatsContext.remove(accountId: offline.account.id)
         (listener, notifications, offline) = (nil, nil, nil)
         Platform.install(previous)
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
@@ -438,7 +443,7 @@ final class AppNotificationsTests: XCTestCase {
             transaction.resetIncomingReadStates([club.id: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 13, count: 2, markedUnread: false)]])
         }
         var topics = 0
-        let markers = (DeliveredNotifications.topicMarkers(offline.account.id, offline.account.postbox) |> deliverOnMainQueue).start(next: { topics = $0.count })
+        let markers = (DeliveredNotifications.topicMarkers(TelegramEngine(account: offline.account)) |> deliverOnMainQueue).start(next: { topics = $0.count })
         defer { markers.dispose() }
         for (id, threadId) in [(Int32(12), Int64(7)), (13, 8)] {
             var userInfo: [String: Any] = ["accountId": offline.account.id.int64]

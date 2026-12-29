@@ -28,7 +28,7 @@ component ExportPasswordRow(id, secret) {
 
 component ExportProgressRow(id, progress, text, subtle = false) {
     VStack(spacing: 8, alignment: .leading) {
-        if subtle { LinearProgress(value: progress, kind: .subtle) } else { LinearProgress(value: progress) }
+        LinearProgress(value: progress)
         Label(text: text, role: .primary).lineLimit(1)
         if subtle { Spacer().grow() }
     }.padding(leading: 14, trailing: 14, top: subtle ? 16 : 15).frame(height: 58).fillWidth().id(id).accessibility(text, value: "\(round(progress * 100))%")
