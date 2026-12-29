@@ -3,6 +3,7 @@
 mod screen_folder;
 mod blur;
 mod checkout;
+mod call_part_header;
 mod call_pixels;
 mod frame_pixels;
 mod gift_pattern;
