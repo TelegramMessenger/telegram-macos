@@ -2,7 +2,6 @@ import TelegramCore
 import FeatureNavigation
 import PlatformServices
 import Foundation; import PeerInfoLayout
-import Postbox
 import HostedRows
 import LoomCore
 import LoomUI
@@ -132,13 +131,13 @@ class PeerInfoRowItem: HostedRowItem {
 class PeerInfoButtonRowItem: PeerInfoRowItem {}
 
 final class PeerInfoActionRowItem: PeerInfoRowItem {
-    let role: LoomRecord, avatarPeer: Peer?, balance: [PeerInfoBalancePart]?
+    let role: LoomRecord, avatarPeer: EnginePeer?, balance: [PeerInfoBalancePart]?
     var name: String { role["title"]?.asString ?? "" }
     let inviteMember: (() -> Void)?
     let identicon: SecretChatKeyFingerprint?
     private let menuItems: (() -> [ContextMenuItem])?
 
-    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil, inviteMember: (() -> Void)? = nil, identicon: SecretChatKeyFingerprint? = nil) {
+    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: EnginePeer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil, inviteMember: (() -> Void)? = nil, identicon: SecretChatKeyFingerprint? = nil) {
         self.identicon = identicon
         self.inviteMember = inviteMember
         self.role = role

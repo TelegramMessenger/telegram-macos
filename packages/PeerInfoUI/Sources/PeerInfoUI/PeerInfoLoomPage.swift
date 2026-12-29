@@ -6,7 +6,6 @@ import LoomSignalBridge
 import LoomUI
 import InputDataUI
 import TelegramContext
-import Postbox
 import LoomTelegram
 import LoomTelegramAPI
 import SwiftSignalKit
@@ -365,7 +364,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         screen?.loomView?.dispatch("headerFacts", [.null])
     }
 
-    func setHeaderAvatarPeers(_ item: HostedRowItem, peers: [Peer]) {
+    func setHeaderAvatarPeers(_ item: HostedRowItem, peers: [EnginePeer]) {
         guard items.first === item else { return }
         cardAvatars?.update(peers)
     }
@@ -1033,7 +1032,7 @@ extension PeerInfoLoomPage {
         }
         if refreshed {
             cardImages.update(all.map(\.item))
-            cardAvatars?.update(all.compactMap { $0.item.avatarPeer?._asPeer() })
+            cardAvatars?.update(all.compactMap { $0.item.avatarPeer })
         }
         return refreshed
     }
