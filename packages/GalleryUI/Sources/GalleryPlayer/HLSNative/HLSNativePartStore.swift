@@ -3,7 +3,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramMedia
 import TelegramCore
-import Postbox
 import HLSPlayback
 
 typealias HLSPartTimingReader = (_ path: String, _ completion: @escaping (IsolatedMediaTiming?) -> Void) -> Void
@@ -17,7 +16,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
     private let readTiming: HLSPartTimingReader
 
     private var parts: [HLSSegmentKey: ChunkMediaPlayerPart] = [:]
-    private var pendingDisposal: [TempBoxFile] = []
+    private var pendingDisposal: [EngineTempBoxFile] = []
     private var makeDisposables: [HLSSegmentKey: Disposable] = [:]
 
     init(engine: TelegramEngine, files: [HLSNativeQualityFile], readTiming: @escaping HLSPartTimingReader) {
@@ -64,18 +63,18 @@ final class HLSNativePartStore: HLSNativePartMaker {
             }
             let disposable = (bytes |> deliverOn(queue)).start(next: { value in
                 guard let (initData, segmentData) = value else { return finish(nil) }
-                let tempFile = TempBox.shared.tempFile(fileName: "data.mp4")
+                let tempFile = EngineTempBox.shared.tempFile(fileName: "data.mp4")
                 guard (try? writeHLSNativePart(initialization: initData, segment: segmentData, to: URL(fileURLWithPath: tempFile.path))) != nil else {
-                    TempBox.shared.dispose(tempFile)
+                    EngineTempBox.shared.dispose(tempFile)
                     return finish(nil)
                 }
                 readTiming(tempFile.path) { trackTiming in
                     guard !isCancelled.with({ $0 }) else {
-                        TempBox.shared.dispose(tempFile)
+                        EngineTempBox.shared.dispose(tempFile)
                         return
                     }
                     guard let trackTiming, let timing = HLSPartTiming.range(audio: trackTiming.audio, video: trackTiming.video) else {
-                        TempBox.shared.dispose(tempFile)
+                        EngineTempBox.shared.dispose(tempFile)
                         return finish(nil)
                     }
                     finish(ChunkMediaPlayerPart(
@@ -98,7 +97,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
         self.makeDisposables[key] = (part |> deliverOnMainQueue).startStrict(next: { [weak self] part in
             guard let self else {
                 if let part {
-                    TempBox.shared.dispose(part.content.file)
+                    EngineTempBox.shared.dispose(part.content.file)
                 }
                 return
             }
@@ -134,7 +133,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
 
     func removeAll() {
         self.remove(keys: Array(self.makeDisposables.keys) + self.parts.keys)
-        self.pendingDisposal.forEach { TempBox.shared.dispose($0) }
+        self.pendingDisposal.forEach { EngineTempBox.shared.dispose($0) }
         self.pendingDisposal.removeAll()
     }
 
@@ -146,7 +145,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
         self.pendingDisposal.removeAll()
         DispatchQueue.main.async {
             for file in files {
-                TempBox.shared.dispose(file)
+                EngineTempBox.shared.dispose(file)
             }
         }
     }

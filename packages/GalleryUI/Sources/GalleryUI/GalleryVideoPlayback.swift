@@ -5,7 +5,6 @@ import FeatureNavigation
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import RangeSet
 import SwiftSignalKit
 import TelegramCore
@@ -44,7 +43,7 @@ final class GalleryVideoPlayback {
     private var snapshot: [String: Value]
     private var adMaxTimer: SwiftSignalKit.Timer?
     private var adClockTimer: SwiftSignalKit.Timer?
-    private var adMessage: Message?
+    private var adMessage: EngineRawMessage?
     private var adArguments: SVideoAdsArguments?
     private var adMenuClock = GallerySponsorMenuClock()
     var captionInset: (() -> CGFloat)?
@@ -272,7 +271,7 @@ final class GalleryVideoPlayback {
         set(["previewFrame": .null])
     }
 
-    func setAd(message: Message?, arguments: SVideoAdsArguments?) {
+    func setAd(message: EngineRawMessage?, arguments: SVideoAdsArguments?) {
         adMaxTimer?.invalidate()
         adMaxTimer = nil
         adReport.set(nil)
