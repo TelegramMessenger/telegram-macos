@@ -818,14 +818,14 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             if initialState == .Edit { controller.state = .Edit }
             return
         }
-        _ = origin.preservingPresentation(context.engine.profilePeerView(peerId) |> take(1) |> deliverOnMainQueue).start(next: { view in
-            guard let mainPeer = peerViewMainPeer(view) else { return }
-            let peer: Peer
-            if let channel = mainPeer as? TelegramChannel, channel.isMonoForum, !channel.groupAccess.canManageDirect {
-                guard let broadcast = peerViewMonoforumMainPeer(view) else { return }
-                peer = broadcast
-            } else { peer = (view.peers[view.peerId] as? TelegramSecretChat) ?? mainPeer }
-            guard peer.restrictionText(context.contentSettings) == nil else { return }
+        let opened = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId)) |> mapToSignal { own, main -> Signal<Peer?, NoError> in
+            guard let mainPeer = main?._asPeer() else { return .single(nil) }
+            guard let channel = mainPeer as? TelegramChannel, channel.isMonoForum, !channel.groupAccess.canManageDirect else { return .single((own?._asPeer() as? TelegramSecretChat) ?? mainPeer) }
+            guard let broadcastId = channel.linkedMonoforumId else { return .single(nil) }
+            return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: broadcastId)) |> map { $0?._asPeer() }
+        }
+        _ = origin.preservingPresentation(opened |> deliverOnMainQueue).start(next: { peer in
+            guard let peer, peer.restrictionText(context.contentSettings) == nil else { return }
             let resolvedOrigin = origin.restricting(peerId: peer.id)
             let lifetime = resolvedOrigin.beginPresentation()
             defer { lifetime.end() }
