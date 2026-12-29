@@ -19,8 +19,10 @@ state data = ["ready": false, "gifts": [], "sorting": "date", "filter": [:]] fro
 state selected = []
 state unselected = []
 state draft = [:]
+state unsaved = false from ui.unsaved(hasDraft())
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
 
+func hasDraft() = count(selected) + count(unselected) > 0
 func inCollection(g) = contains(g.collectionIds, collectionId)
 func isOn(g) = inCollection(g) ? !contains(unselected, g.key) : contains(selected, g.key)
 func tile() = floor((380 - 40 - 20) / 3)
@@ -127,5 +129,3 @@ on key(name) {
 on primary() {
     ui.done([selected, unselected])
 }
-
-on closeButton() { ui.done() }
