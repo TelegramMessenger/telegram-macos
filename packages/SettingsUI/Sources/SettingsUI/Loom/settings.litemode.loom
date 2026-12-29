@@ -14,6 +14,7 @@ state liquidGlass = false from settings.get("power.liquid_glass")
 state keys = [] from settings.get("power.keys")
 state info = ["liquidGlass": false] from app.info()
 state theme = nil from app.theme()
+state features = nil from app.features()
 
 let liteKeys = ["video", "gif", "stickers", "emoji", "emoji_effects", "animations", "blur", "menu_animations"]
 func toned(name) = theme.monochrome == true ? "gray:" + name : name
@@ -38,14 +39,14 @@ on disabled(id) { ui.toast(l10n("LiteMode.DisableAlert")) }
 
 SettingsPage(sections: [
     ["footer": l10n("LiteMode.Info"), "rows": [["kind": "switch", "id": "enabled", "title": l10n("LiteMode.EnableText"), "on": saving]]],
-    ["header": l10n("LiteMode.LowPower"), "trailing": 0, "footer": batteryInfo(),
+    ["hidden": features.battery == false, "header": l10n("LiteMode.LowPower"), "trailing": 0, "footer": batteryInfo(),
      "rows": [["kind": "slider", "id": "lowBattery"]]],
     ["hidden": !info.liquidGlass, "footer": l10n("LiteMode.Key.liquidGlass.Info"),
      "rows": [["kind": "switch", "id": "liquidGlass", "title": l10n("LiteMode.Key.liquidGlass.Title"), "on": saving ? false : liquidGlass, "enabled": !saving]]],
     ["id": "keys"]
 ]) {
     slot row(r) {
-        StepSliderRow(value: round(lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery")
+        StepSliderRow(value: round(lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery").id("batterySlider")
     }
     slot section(s) {
         Card {
