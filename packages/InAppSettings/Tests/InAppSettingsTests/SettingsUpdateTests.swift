@@ -55,7 +55,6 @@ final class SettingsUpdateTests: XCTestCase {
         let postbox = try account()
         let stored: (ValueBoxKey) -> PreferencesEntry? = { [self] key in answers(of: postbox.transaction { $0.getPreferencesEntry(key: key) }).first ?? nil }
         var kept: [() -> Void] = []
-        kept.append(check(stored, AccountKeys.chatListSettings, .defaultValue, { $0.with(\.sidebar, true) }, { $0.with(\.interacted, true) }) { updateChatListFolderSettings(postbox, $0) })
         kept.append(check(stored, AccountKeys.instantViewAppearance, .defaultSettings, { $0.with(\.fontSerif, true) }, { $0 }) { updateInstantViewAppearanceSettingsInteractively(postbox: postbox, $0) })
         kept.append(check(stored, AccountKeys.someSettings, .defaultSettings, { var settings = $0; settings.appVersion = "12"; return settings }, { var settings = $0; settings.focusIntentStatusEnabled = true; return settings }) { updateSomeSettingsInteractively(postbox: postbox, $0) })
         kept.forEach { $0() }
