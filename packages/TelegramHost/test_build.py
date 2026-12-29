@@ -470,6 +470,20 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(self.helpers(), ["FilmService"])
                 self.check()
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "Unix nonregular files")
+    def test_snapshot_never_opens_a_fifo_named_swift(self):
+        folder = self.root / "packages/Loom/Sources/Interface"
+        os.mkfifo(folder / "Pipe.swift")
+        self.assertIsNone(build.excluded_snapshot(folder, frozenset(["code.swift"])))
+
+    @unittest.skipIf(sys.platform == "win32", "Creating symlinks on Windows may require privileges")
+    def test_snapshot_does_not_follow_unlisted_swift_symlinks(self):
+        folder = self.root / "packages/Loom/Sources/Interface"
+        outside = self.root / "outside.swift"
+        outside.write_text("outside")
+        (folder / "Link.swift").symlink_to(outside)
+        self.assertIsNone(build.excluded_snapshot(folder, frozenset(["code.swift"])))
+
     def test_a_plugin_can_still_observe_unlisted_swift(self):
         name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
         self.write(name, "one")

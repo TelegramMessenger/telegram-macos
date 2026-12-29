@@ -408,11 +408,22 @@ def excluded_snapshot(path, required):
                 file = Path(folder) / name
                 relative = file.relative_to(path).as_posix()
                 if name.lower().endswith(".swift") and relative not in required:
+                    before = file.lstat()
+                    if not stat.S_ISREG(before.st_mode) or before.st_size > 16 * 1024 * 1024:
+                        return None
+                    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
                     digest = hashlib.sha256()
-                    with file.open("rb") as stream:
+                    with os.fdopen(os.open(file, flags), "rb") as stream:
+                        opened = os.fstat(stream.fileno())
+                        if not stat.S_ISREG(opened.st_mode) or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino):
+                            return None
+                        size = 0
                         for block in iter(lambda: stream.read(1024 * 1024), b""):
+                            size += len(block)
+                            if size > 16 * 1024 * 1024:
+                                return None
                             digest.update(block)
-                    found[relative] = (digest.hexdigest(), os.readlink(file) if file.is_symlink() else None)
+                    found[relative] = digest.hexdigest()
         return found
     except OSError:
         return None
