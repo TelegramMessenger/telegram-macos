@@ -53,9 +53,6 @@ final class LoomEngineHooksTests: XCTestCase {
         let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call)]
         XCTAssertTrue(nothing.allSatisfy { $0 == nil })
         XCTAssertEqual([id.avatarName, file.stickerName, hooks.secretText("password", call)], ["peer:5", "sticker:7", ""])
-        var answers: [String] = []
-        _ = hooks.pending(.single("kept"), call).start(next: { answers.append("pending \($0?.asString ?? "")") })
-        XCTAssertEqual(answers, ["pending kept"])
     }
 
     func testNamesComeFromTheHostOnceItIsThere() {
@@ -77,9 +74,8 @@ final class LoomEngineHooksTests: XCTestCase {
         var missing: [String] = []
         LoomAppDataAccountHooks.unset = { name, _ in missing.append(name) }
         hooks.requestPassword("", "", call) { _ in XCTFail("a password was checked"); return .complete() }
-        hooks.block(id, true, call)
         hooks.openPeer(id, call)
-        XCTAssertEqual(missing, ["requestPassword", "block", "openPeer"])
+        XCTAssertEqual(missing, ["requestPassword", "openPeer"])
         LoomAppDataAccountHooks.unset = original
         var failure: Value?
         hooks.requestPassword("", "", LoomCall(token: LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }) { _ in .complete() }

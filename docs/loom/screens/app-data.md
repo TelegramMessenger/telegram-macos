@@ -149,7 +149,6 @@ The values are raw: ids are strings, dates are Unix seconds and counts are ints.
 | `ui.share(url)` | Opens the share picker ([shared side effects](#shared-side-effects)) |
 | `chats.mute(id, seconds?)` | Mutes for `seconds`; with -1 or no seconds, mutes forever; 0 unmutes |
 | `chats.archive(id, on)`, `chats.pin(id, on)` | `on` must be a bool |
-| `peers.block(id, on)` | Blocks after the same confirmation the profile shows (on true), or unblocks (on false); `on` must be a bool |
 | `chats.markRead(id)` | Marks the chat read |
 | `network.resetUsage()` | Resets the Wi-Fi and cellular traffic counters; `network.usage()` follows the reset counters while it stays open |
 | `passcodeSettings.setTimeout(seconds)`, `passcodeSettings.setTouchId(on)` | Sets the auto-lock timeout (-1 turns it off) and Touch ID unlock. Installing, changing or removing the passcode stays in `settings.passcode`, opened with `ui.open("settings.passcode", ["mode": ..., "enabled": ..., "installsForWallet": ...], "push")` |
@@ -400,7 +399,7 @@ Limits:
 
 ## Privacy and websites
 
-`blockedPeers.state()` publishes loading, canLoadMore, ids and peer records. Call `blockedPeers.loadMore()` at the end of the list and await `blockedPeers.unblock(id)` to remove a peer. The document owns pending ids. `webSessions.state()` publishes ready, loading, count and items. Await `webSessions.remove(hash)` or `webSessions.removeAll()` after confirmation. Hidden peers are filtered before delivery.
+`blockedPeers.state()` publishes loading, canLoadMore, ids and peer records. Call `blockedPeers.loadMore()` at the end of the list and await `blockedPeers.block(id)` to add a peer or `blockedPeers.unblock(id)` to remove one. The document asks before it blocks. The document owns pending ids. `webSessions.state()` publishes ready, loading, count and items. Await `webSessions.remove(hash)` or `webSessions.removeAll()` after confirmation. Hidden peers are filtered before delivery.
 
 `navigate.verifyAge()` opens the configured bot's main Mini App. It accepts no caller-supplied bot or launch parameters.
 

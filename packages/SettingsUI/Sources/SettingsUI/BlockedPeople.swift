@@ -29,7 +29,19 @@ final class BlockedPeople: LoomAppDataHost, LoomBoundLibrary {
     func perform(_: LoomActionRequest, call _: LoomCall) { context.blockedPeersContext.loadMore() }
 
     func write(_ request: LoomWriteRequest, call: LoomCall) {
-        guard case let .unblock(key) = request.fields, let id = Int64(key) else { return call.fail("invalid") }
-        call.complete(context.blockedPeersContext.remove(peerId: EnginePeer.Id(id)))
+        let key: String
+        switch request.fields {
+        case let .block(value), let .unblock(value): key = value
+        default: return call.fail("invalid")
+        }
+        guard let packed = Int64(key), (1..<(1 << 59)).contains(packed) else { return call.fail("invalid") }
+        let id = EnginePeer.Id(packed)
+        guard HiddenChatsContext.context(for: context.account).currentIfLoaded?.isVisible(id) == true else { return call.fail("hidden") }
+        let blocked = context.blockedPeersContext
+        if case .block = request.fields {
+            call.complete(blocked.add(peerId: id))
+        } else {
+            call.complete(blocked.remove(peerId: id))
+        }
     }
 }

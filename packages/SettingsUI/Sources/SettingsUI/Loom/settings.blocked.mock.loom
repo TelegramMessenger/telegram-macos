@@ -2,6 +2,8 @@ scenario "default" {
     state(["data": ["loading": false, "canLoadMore": true, "total": 2, "ids": ["42", "99"], "peers": [["id": "42", "title": "Maya"], ["id": "99", "title": "Kai"]]]])
     library("account.me", ["value": ["id": "1", "kind": "user", "title": "Me"]])
     library("blockedPeers.unblock", ["value": nil])
+    library("blockedPeers.block", ["value": nil])
+    library("ui.ask", ["value": ["ok": true]])
 }
 
 scenario "editing" {
@@ -20,4 +22,18 @@ scenario "failure" {
 
 scenario "slowReply" {
     library("blockedPeers.unblock", ["sequence": [["delayMs": 45000, "error": "failed"], ["delayMs": 16000, "value": nil]]])
+}
+
+scenario "blockRefused" {
+    library("ui.ask", ["value": ["ok": true]])
+    library("blockedPeers.block", ["error": "failed", "delayMs": 1000])
+}
+
+scenario "blockSlow" {
+    library("ui.ask", ["value": ["ok": true]])
+    library("blockedPeers.block", ["value": nil, "delayMs": 45000])
+}
+
+scenario "blockDeclined" {
+    library("ui.ask", ["value": ["ok": false]])
 }
