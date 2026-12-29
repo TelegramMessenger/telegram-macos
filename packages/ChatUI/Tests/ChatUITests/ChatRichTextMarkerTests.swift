@@ -2,9 +2,11 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomSignalBridge
-import LoomTelegram; import LoomTelegramAPI; import TelegramEngineBackend
+import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
+import TelegramEngineBackend
 import XCTest
 #if canImport(AppKit)
 import LoomAppKit
@@ -227,7 +229,8 @@ extension ChatHistoryMediaModeTests {
         var answer: (String, [Value])?
         let call = LoomCall(trust: .app) { answer = ($0, $1) }, backend = LoomAppDataAccountBackend(engine: context.engine, hooks: .init(visibility: .never()))
         XCTAssertTrue(session.perform(try XCTUnwrap(LoomActionRequest(.prepareDraft, ["sendReady"])), call, backend))
-        XCTAssertEqual(answer?.0, "sendReady"); XCTAssertEqual(answer?.1, [0, "empty"])
+        XCTAssertEqual(answer?.0, "sendReady")
+        XCTAssertEqual(answer?.1, [0, "empty"])
         XCTAssertFalse(session.perform(try XCTUnwrap(LoomActionRequest(.stopMedia, [])), call, backend))
     }
 
