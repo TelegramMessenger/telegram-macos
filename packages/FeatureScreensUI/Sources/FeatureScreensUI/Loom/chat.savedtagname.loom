@@ -12,7 +12,13 @@ import ui
 
 state reaction = nil
 state label = ""
+state openedLabel = nil
 state submitted = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = openedLabel != nil && label != openedLabel
+
+on appear() { openedLabel = label }
 
 on submit(id) {
     if id == "label" { emit("primary") }

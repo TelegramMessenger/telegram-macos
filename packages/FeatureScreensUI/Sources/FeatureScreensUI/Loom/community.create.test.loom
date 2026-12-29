@@ -17,3 +17,15 @@ test "the number of members is grouped" {
     set(memberCount: 0)
     expect(memberStatus() == "")
 }
+
+test "a typed community name counts as unsaved until the community is there" {
+    expect(!hasDraft())
+    set(title: "  ")
+    expect(!hasDraft())
+    set(title: "Makers")
+    expect(hasDraft())
+    set(phase: "creating")
+    expect(hasDraft())
+    set(phase: "finished")
+    expect(!hasDraft())
+}
