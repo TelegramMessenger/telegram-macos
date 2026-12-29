@@ -1,10 +1,11 @@
 import Foundation
 import Localization
 import LocalizedDateFormatting
+import PlatformServices
 
 public struct DateSelectorUtil {
     public static var dayFormatter: DateFormatter {
-        localizedFormatter(prefix: "selector.day") { $0.dateFormat = "MMM d, yyyy" }
+        localizedFormatter(prefix: "selector.day") { $0.setLocalizedDateFormatFromTemplate("yMMMd") }
     }
 
     #if canImport(Darwin)
@@ -35,9 +36,9 @@ public struct DateSelectorUtil {
     public static func shortFormatTime(_ date: Date) -> String { chatDateFormatter.string(from: date) }
 
     private static func localizedFormatter(prefix: String, configure: (DateFormatter) -> Void) -> DateFormatter {
-        let code = appCurrentLanguage.languageCode
-        return FormatterCache.dateFormatter("\(prefix).\(code)") {
-            $0.locale = Locale(identifier: code)
+        let locale = SystemLanguage.formats(for: appCurrentLanguage.languageCode)
+        return FormatterCache.dateFormatter("\(prefix).\(locale.identifier)") {
+            $0.locale = locale
             configure($0)
         }
     }
