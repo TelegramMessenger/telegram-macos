@@ -1085,6 +1085,7 @@ dependencies = [
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
+ "telegram-input-context",
  "telegram-installed-fonts",
  "telegram-jpeg-writer",
  "telegram-language-model",
