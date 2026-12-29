@@ -155,8 +155,9 @@ on toggle(id) {
         if joinToSend != "everyone" { try { await ui.request(["step", "toggle_approve_members"]) } catch _ {} }
         approve = !approved()
     } else if id == "forwarding" {
+        let next = !allowed()
+        forwarding = next == !data.copyProtected ? nil : next
         try { await ui.request(["step", "toggle_restrict_forwarding"]) } catch _ {}
-        forwarding = !allowed()
     }
 }
 

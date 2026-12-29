@@ -282,6 +282,19 @@ test "join settings switched back are not sent again" {
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
 }
 
+test "reverting the saving restriction follows a later change by another admin" {
+    set(peerId: "100")
+    tap("forwarding")
+    expect(!allowed() && hasDraft())
+    tap("forwarding")
+    expect(allowed() && !hasDraft())
+    set(data: [...data, "copyProtected": true])
+    handle("change", args: ["data"])
+    expect(!allowed() && !hasDraft())
+    handle("done")
+    expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
+}
+
 test "copying switched back is not sent again" {
     set(peerId: "100", data: [
         "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
