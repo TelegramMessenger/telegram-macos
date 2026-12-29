@@ -1,3 +1,22 @@
+test "saved messages wait for the active history or search stream only" {
+    set(data: ["ready": true, "query": "", "hasHistory": false, "hasSearchResult": true, "rows": []])
+    expect(element("saved_loading").exists && !element("saved_empty").exists)
+    handle("scrollEnd")
+    expectCall("peerMediaSavedMessages.page", count: 0)
+    set(data: ["ready": true, "query": "boat", "hasHistory": true, "hasSearchResult": false, "rows": []])
+    expect(element("saved_loading").exists && !element("saved_empty").exists)
+    set(data: ["ready": true, "query": "boat", "hasHistory": false, "hasSearchResult": true, "rows": []])
+    expect(!element("saved_loading").exists && element("saved_empty").text == "No Results")
+    set(data: [...data, "rows": [7]])
+    expect(peerMediaHistoryPhase(data) == "content" && !element("saved_empty").exists)
+}
+
+test "the saved wallpaper belongs to standalone bubble chats only" {
+    expect(peerMediaWallpaper(["bubbled": true, "isEmbeddedInProfile": false]))
+    expect(!peerMediaWallpaper(["bubbled": true, "isEmbeddedInProfile": true]))
+    expect(!peerMediaWallpaper(["bubbled": false, "isEmbeddedInProfile": false]))
+}
+
 test "a saved messages search with no result doesn't say there are no saved messages" {
     set(data: ["ready": true, "query": "", "hasHistory": true, "hasSearchResult": false, "rows": []])
     expect(element("saved_empty").text == "No Saved Messages")

@@ -13,9 +13,9 @@ import time
 import xml.etree.ElementTree as ElementTree
 from contextlib import ExitStack
 from pathlib import Path
-from native_bash import bridge_bash, missing_bash, split_prefix
 
 sys.dont_write_bytecode = True
+from native_bash import bridge_bash, missing_bash, split_prefix
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = "windows" if sys.platform == "win32" else "linux"

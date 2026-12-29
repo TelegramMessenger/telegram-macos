@@ -9,7 +9,8 @@ import ChatPermissions
 import InputDataUI
 
 func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: EnginePeer, interactions: ChatInteraction, messageIds: [EngineMessage.Id], disposable: MetaDisposable) {
-                disposable.set((context.engine.profileMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak interactions] messages in
+                disposable.set((context.engine.data.get(EngineDataList(messageIds.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) |> deliverOnMainQueue).start(next: { [weak interactions] found in
+                    let messages = found.compactMap { $0?._asMessage() }
                     if let interactions = interactions {
                         if messages.isEmpty {
                             interactions.update { $0.withoutSelectionState() }

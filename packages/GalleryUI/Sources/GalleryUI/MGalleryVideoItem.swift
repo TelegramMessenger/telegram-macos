@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices; import FoundationUtils
 import Foundation
@@ -25,7 +24,7 @@ class MGalleryVideoItem: MGalleryItem {
         playback.isLoaded ? playback.mediaPlayer.videoQualityState() : nil
     }
 
-    init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize, cachedData: CachedPeerData? = nil) {
+    init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize, cachedData: EngineCachedPeerData? = nil) {
         playback = SVideoController(context: context, reference: entry.reference(for: entry.file!), message: entry.message, isProtected: entry.isProtected(cachedData: cachedData), isControlsLimited: entry.message?.adAttribute != nil)
         super.init(context, entry, pagerSize)
         self.cachedPeerData = cachedData
@@ -59,8 +58,8 @@ class MGalleryVideoItem: MGalleryItem {
 
     override func singleView() -> LoomHost { playback.view }
     override var maxMagnify: CGFloat { min(pagerSize.width / sizeValue.width, pagerSize.height / sizeValue.height) }
-    override var status: Signal<MediaResourceStatus, NoError> { media.isStreamable ? .single(.Local) : realStatus }
-    override var realStatus: Signal<MediaResourceStatus, NoError> { resourceFileStatus(media) }
+    override var status: Signal<EngineMediaResourceStatus, NoError> { media.isStreamable ? .single(.Local) : realStatus }
+    override var realStatus: Signal<EngineMediaResourceStatus, NoError> { resourceFileStatus(media) }
     var media: TelegramMediaFile { entry.file! }
     var dimensions: CGSize? { examinatedSize ?? media.dimensions?.size ?? media.previewRepresentations.last?.dimensions.size }
     override var notFittedSize: CGSize { dimensions?.fitted(pagerSize) ?? pagerSize }

@@ -1,5 +1,4 @@
 import InputDataUI
-import Postbox
 import TelegramContext
 import TelegramCore
 
@@ -13,7 +12,7 @@ final class GalleryPublicPhotoBadge: GalleryBadge {
     }
 
     func update(image: TelegramMediaImage, peer: TelegramUser) {
-        let user: Peer = peer.withUpdatedPhoto(image.representations)
+        let user = EnginePeer.user(peer.withUpdatedPhoto(image.representations))
         avatars.update([user])
         screen.view.set("avatar", .string(LoomPeerAvatars.name(user.id)))
         fitContent()

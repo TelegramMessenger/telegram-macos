@@ -63,6 +63,16 @@ test "an unlinked channel offers to create a group" {
     expectCall("peers.createDiscussionGroup", count: 1)
 }
 
+test "two quick Create a New Group presses open one form and Back allows another" {
+    scenario("pick")
+    tap("create")
+    tap("create")
+    expectCall("peers.createDiscussionGroup", count: 1)
+    handle("reappear")
+    tap("create")
+    expectCall("peers.createDiscussionGroup", count: 2)
+}
+
 test "a group without a channel shows only the description" {
     scenario("groupUnset")
     expect(!element("create").exists)
