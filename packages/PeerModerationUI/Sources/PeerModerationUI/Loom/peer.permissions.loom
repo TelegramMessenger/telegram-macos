@@ -43,7 +43,7 @@ func hasDraft() = deferChanges && data.ready && !saved && (count(unapplied(modif
 
 func slowSeconds() = slowShown ?? data.slowMode ?? 0
 func sendRestricted(seconds) = !isPermissionSelected(banSendText) || !isPermissionSelected(banSendMedia) || seconds > 0
-func slowValues() = timer.offered([0, 10, 30, 60, 300, 900, 3600], data.slowMode)
+func slowValues() = timer.offered([0, 5, 10, 30, 60, 300, 900, 3600], data.slowMode)
 func slowSteps() = map(slowValues(), seconds => seconds == 0 ? l10n("Channel.Permissions.SlowMode.Timeout.Off") : timer.shortPeriod(seconds))
 func slowDescription(seconds) = seconds > 0 ? l10n("Channel.Permissions.SlowMode.Text.Selected", timer.timerPeriod(seconds)) : l10n("Channel.Permissions.SlowMode.Text.Off")
 func restrictionTitle(kind) = l10n([
