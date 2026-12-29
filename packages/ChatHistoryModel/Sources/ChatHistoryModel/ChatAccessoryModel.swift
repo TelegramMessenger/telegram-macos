@@ -3,6 +3,7 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
+import TelegramCore
 import ChatModeTypes
 import ColorPalette
 import TelegramTheme

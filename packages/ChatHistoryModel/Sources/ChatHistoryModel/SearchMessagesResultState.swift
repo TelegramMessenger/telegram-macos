@@ -1,3 +1,4 @@
+import TelegramCore
 
 public struct SearchMessagesResultState: Equatable {
     public let query: String
