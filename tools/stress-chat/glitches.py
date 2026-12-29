@@ -212,8 +212,6 @@ class Detector:
                     flag(("black " if max(now) < 16 else "blank ") + what, row)
                     self.empty.add(n)
                 continue
-            if evidence_only:
-                continue
             self.empty.discard(n)
             change = difference(old, now)
             if later and later.patch and change > 42 and difference(now, later.patch) > 42 and difference(old, later.patch) < 8:
