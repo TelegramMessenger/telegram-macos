@@ -1219,9 +1219,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .launchWebApp(let inputRequest): pendingWebApps.removeValue(forKey: inputRequest)?()
         case .fetchSharedMedia(let key, let item): transfers[key]?.activate(item, play: false, cancel: false)
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
-        case .setSecretPreview(let inputOn): FastSettings.setSecretChatWebPreviewAvailable(for: engine.account.id.int64, value: inputOn)
-        case .setSuggestions(let enabled):
-            _ = (engine.peers.updateRecentPeersEnabled(enabled: enabled) |> then(enabled ? (engine.peers.managedUpdatedRecentPeers() |> take(1)) : Signal<Void, NoError>.complete())).start()
         case .themeBubbles, .themeFontSize, .themeFontFamily, .themeMonochrome:
             guard let manager = hooks.accountManager else { return }
             _ = updateThemeInteractivetly(accountManager: manager) { current in
@@ -1271,8 +1268,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .clearRecentStickers: _ = engine.stickers.clearRecentlyUsedStickers().startStandalone()
         case .clearReactions: _ = engine.stickers.clearRecentlyUsedReactions().startStandalone()
         case .setQuickReaction(let inputReaction): if let reaction = Self.reaction(Value.record(inputReaction)) { _ = engine.stickers.updateQuickReaction(reaction: reaction).startStandalone() }
-        case .setDefaultTimer(let inputSeconds):
-            if let seconds = Int32(Value.int(inputSeconds).text) { privacyChanges.send(engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds), as: "globalTimer", for: ["globalTimer"]) }
         case .setArchiveField(let inputKey, let inputOn): if let field = LoomPrivacyChanges.archive[inputKey] { privacyChanges.edit(inputKey) { $0[keyPath: field] = inputOn } }
         case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
             if let id = peerId(inputId) { whenVisible(id) { [weak self] in self?.perform(on: id, requestAction, call) } }
@@ -1401,13 +1396,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let night else { return call.fail("unavailable") }
             night.locate(call)
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
-        case .removeFallbackPhoto: complete(call, engine.accountData.removeFallbackPhoto(reference: nil))
         case let .clearPaymentInfo(includeShipping, payment):
             let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []
             complete(call, engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
-        case .clearDrafts: complete(call, engine.messages.clearCloudDraftsInteractively())
         case .updateProfile(let inputFirstName, let inputLastName, let inputAbout): complete(call, engine.accountData.updateProfile(firstName: inputFirstName, lastName: inputLastName, about: inputAbout))
-        case .deletePasskey(let inputId): complete(call, engine.auth.deletePasskey(id: inputId) |> take(1), value: Value.bool)
         case .acceptTerms(let inputId):
             guard shownTerms.contains(inputId) else { return call.fail("invalid") }
             complete(call, engine.accountData.acceptTermsOfService(id: inputId))
