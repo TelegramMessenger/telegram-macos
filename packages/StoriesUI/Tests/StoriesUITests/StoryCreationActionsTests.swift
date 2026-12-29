@@ -9,6 +9,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 import StoryRules
 import TelegramCore
 import TelegramTheme
@@ -166,5 +167,14 @@ final class StoryCreationActionsTests: XCTestCase {
         let area: Value = ["id": "area", "kind": "reaction", "x": 100, "y": 200, "w": 100, "h": 40, "rotation": 45, "flipped": true, "dark": false, "count": 0, "sticker": ""]
         let host = LoomLayerHost(document: try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram)), initialState: ["areas": ["items": [area]]], size: CGSize(width: 360, height: 640))
         XCTAssertEqual([246, 190].map { host.element(at: CGPoint(x: 176, y: $0), where: { $0.style.id == "area.cover" }) != nil }, [true, false])
+    }
+
+    func testAFilmInANewStoryTakesTheCompositionPlayerNotTheOneForFiles() {
+        Hosts.prepare(); TestTheme.once
+        let usual = Platform.current, films = StandInFilms()
+        Platform.install(Platform.headless(films: films))
+        defer { Platform.install(usual) }
+        _ = StoryCreationSurface.make(context: nil)
+        XCTAssertEqual(films.players.map { $0 === films.composed }, [true], "the film went to the player that knows only files")
     }
 }

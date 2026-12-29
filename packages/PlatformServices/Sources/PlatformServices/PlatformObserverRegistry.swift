@@ -4,6 +4,7 @@ final class PlatformObserverRegistry<Entry> {
     let lock = NSLock()
     private(set) var entries: [UInt64: Entry] = [:]
     private var nextID: UInt64 = 1
+    var all: [UInt64] { lock.withLock { entries.keys.sorted() } }
 
     func register(_ entry: Entry) -> PlatformObservation {
         let id = lock.withLock {

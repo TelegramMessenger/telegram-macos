@@ -4,37 +4,10 @@ import PlatformTestSupport
 import XCTest
 
 final class PortableVideoStillsTests: XCTestCase {
-    private final class Counted: PlatformMediaDecoding {
-        private final class Reader: PlatformMediaPictureReader {
-            let source: PlatformMediaPictureReader
-            let owner: Counted
-
-            init(_ source: PlatformMediaPictureReader, _ owner: Counted) { (self.source, self.owner) = (source, owner) }
-            deinit { owner.closed() }
-
-            func seek(to time: PlatformVideoTime) -> Bool { source.seek(to: time) }
-
-            func read() -> PlatformMediaRead<PlatformMediaPicture> {
-                owner.reads += 1
-                owner.read(owner.reads)
-                return source.read()
-            }
-        }
-
-        let movies = FixtureMovies()
-        var reads = 0
-        var read: (Int) -> Void = { _ in }
-        var closed: () -> Void = {}
-
-        func contents(of url: URL) -> PlatformMediaContents? { movies.contents(of: url) }
-        func openPictures(of url: URL) -> PlatformMediaPictureReader? { movies.openPictures(of: url).map { Reader($0, self) } }
-        func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { nil }
-    }
-
-    private let decoder = Counted()
+    private let decoder = FixtureMovies()
 
     private func session(_ movie: FixtureMovies.Movie) throws -> PortableVideoEditSession {
-        decoder.movies.movies["film"] = movie
+        decoder.movies["film"] = movie
         let player = PortableMediaPlayer(surface: StandInScreen(), queue: .main, open: { _, _, _, _ in nil }, schedule: { _, _ in PlatformBlockObservation {} })
         return try XCTUnwrap(PortableVideoEditSession(url: FixtureMovies.url("film"), decoder: decoder, pictures: HeadlessPictures(), player: player))
     }
@@ -81,7 +54,7 @@ final class PortableVideoStillsTests: XCTestCase {
         let size = CGSize(width: 16, height: 8)
         let composition = try XCTUnwrap(session.composition(size: size, transform: AffineTransform()))
         let shown = try read(try stills(session, composition), [0, 60, 84], size).map { try bytes($0) }
-        XCTAssertLessThan(decoder.reads, 14)
+        XCTAssertLessThan(decoder.pictureReads.value, 14)
         XCTAssertEqual(shown, try [0, 60, 84].map { try bytes(session.thumbnail(composition: composition, time: try XCTUnwrap(PlatformVideoTime(ticks: $0, timescale: 30)), maximumSize: size)) })
         XCTAssertEqual(Set(shown).count, 3)
     }
@@ -141,7 +114,7 @@ final class PortableVideoStillsTests: XCTestCase {
         request.cancel()
         released.signal()
         wait(for: [closed], timeout: 20)
-        XCTAssertEqual(decoder.reads, 5)
+        XCTAssertEqual(decoder.pictureReads.value, 5)
         XCTAssertEqual(answered, [0])
     }
 

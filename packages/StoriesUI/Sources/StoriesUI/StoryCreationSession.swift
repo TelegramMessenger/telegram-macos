@@ -195,7 +195,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     let dualInset = StoryDualInsetLayer()
     let overlay = LoomHostedArtwork(playsMedia: false)
     private let previewLayer = SimpleLayer()
-    let videoPlayer: PlatformMediaPlayer? = Platform.current.makeMediaPlayer()
+    let videoPlayer: PlatformMediaPlayer? = Platform.current.mediaEditing?.makeCompositionPlayer() ?? Platform.current.makeMediaPlayer()
     private var videoLayer: LoomHostLayer? { videoPlayer?.videoLayer as? LoomHostLayer }
     let animatedPhoto = StoryPhotoPreviewAnimation()
     private var dualPreviewFrameValue = CGRect.zero
