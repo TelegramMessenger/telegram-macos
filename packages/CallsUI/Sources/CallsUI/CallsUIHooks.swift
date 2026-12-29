@@ -1,7 +1,6 @@
 import FeatureNavigation
 import Foundation
 import LoomUI; import PlatformServices
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -23,23 +22,25 @@ public func callActionBlockedByPasscodeLock(_ lock: AppLockState, _ window: Plat
 }
 
 enum GroupCallIdentity {
-    static func records(_ peers: [FoundPeer], account: Peer, chat: Peer) -> Value {
-        .record([
-            "ready": true, "isGroup": .bool(chat.isGroup), "isSupergroup": .bool(chat.isSupergroup),
+    static func records(_ peers: [FoundPeer], account: EnginePeer, chat: EnginePeer) -> Value {
+        let rawChat = chat._asPeer()
+        return .record([
+            "ready": true, "isGroup": .bool(rawChat.isGroup), "isSupergroup": .bool(rawChat.isSupergroup),
             "account": peerRecord(account, subscribers: nil),
-            "peers": .list(peers.map { peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) })
+            "peers": .list(peers.map { peerRecord($0.peer, subscribers: $0.subscribers) })
         ])
     }
 
-    static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
-        let name = LoomPeerRecord.name(peer)
+    static func peerRecord(_ peer: EnginePeer, subscribers: Int32?) -> Value {
+        let raw = peer._asPeer()
+        let name = LoomPeerRecord.name(raw)
         return .record([
             "id": .string(String(peer.id.toInt64())), "title": name?["title"] ?? .null, "user": name?["user"] ?? .null,
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "isChannel": .bool(peer.isChannel), "isGroup": .bool(peer.isGroup), "isSupergroup": .bool(peer.isSupergroup),
+            "isChannel": .bool(raw.isChannel), "isGroup": .bool(raw.isGroup), "isSupergroup": .bool(raw.isSupergroup),
             "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
-            "isScam": .bool(peer.isScam), "isFake": .bool(peer.isFake), "isVerified": .bool(peer.isVerified),
-            "verificationIcon": peer.verificationIconFileId.map { .int(Int($0)) } ?? .null,
+            "isScam": .bool(raw.isScam), "isFake": .bool(raw.isFake), "isVerified": .bool(raw.isVerified),
+            "verificationIcon": raw.verificationIconFileId.map { .int(Int($0)) } ?? .null,
         ])
     }
 }

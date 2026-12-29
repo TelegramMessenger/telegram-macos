@@ -1,6 +1,5 @@
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import LoomCore
 import Foundation; import LoomUI; import PlatformServices
 import TelegramCallsCore
@@ -10,11 +9,11 @@ import AppAnalytics
 
 public enum PCallResult { case success(PCallSession), fail, samePeer(PCallSession) }
 
-public func phoneCall(context: any AccountContextProtocol, peerId: PeerId, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
+public func phoneCall(context: any AccountContextProtocol, peerId: EnginePeer.Id, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
     phoneCall(account: context.account, sharedContext: context.sharedContext, window: context.window, peerId: peerId, ignoreSame: ignoreSame, isVideo: isVideo)
 }
 
-func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: PlatformWindow?, peerId: PeerId, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
+func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: PlatformWindow?, peerId: EnginePeer.Id, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
     let alertWindow = window ?? sharedContext.callHost.activeWindow
     let permissions: Signal<(Bool, Bool?), NoError> = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), isVideo ? (requestCameraPermission() |> map(Optional.init)) : .single(nil))
     let isVideoPossible = account.postbox.transaction { transaction -> Bool in
@@ -69,13 +68,13 @@ func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol
 
 public enum CallConfirmationType: String { case call, voiceChat }
 
-public func makeNewCallConfirmation(accountContext: any AccountContextProtocol, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
+public func makeNewCallConfirmation(accountContext: any AccountContextProtocol, newPeerId: EnginePeer.Id?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
     makeNewCallConfirmation(sharedContext: accountContext.sharedContext, account: accountContext.account, window: accountContext.window, newPeerId: newPeerId, newCallType: newCallType, ignoreSame: ignoreSame)
 }
 
-func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, account: Account, window: PlatformWindow?, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
+func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, account: Account, window: PlatformWindow?, newPeerId: EnginePeer.Id?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
     guard sharedContext.hasActiveCall else { return .single(true) }
-    let (currentPeerId, currentAccount, currentCallType): (PeerId?, Account, CallConfirmationType)
+    let (currentPeerId, currentAccount, currentCallType): (EnginePeer.Id?, Account, CallConfirmationType)
     if let session = sharedContext.callHost.getCrossAccountCallSession() {
         (currentPeerId, currentAccount, currentCallType) = (session.peerId, session.account, .call)
     } else if let groupCall = sharedContext.callHost.currentGroupCall {
@@ -84,11 +83,11 @@ func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, ac
         fatalError("wtf")
     }
     if ignoreSame, newPeerId == currentPeerId { return .single(true) }
-    let from: Signal<Peer?, NoError> = currentPeerId.map { id in currentAccount.postbox.transaction { $0.getPeer(id) } } ?? .single(nil)
-    let to: Signal<Peer?, NoError> = newPeerId.map { id in account.postbox.transaction { $0.getPeer(id) } } ?? .single(nil)
+    let from: Signal<EnginePeer?, NoError> = currentPeerId.map { id in TelegramEngine(account: currentAccount).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) } ?? .single(nil)
+    let to: Signal<EnginePeer?, NoError> = newPeerId.map { id in TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) } ?? .single(nil)
     return combineLatest(from, to) |> deliverOnMainQueue |> mapToSignal { fromPeer, toPeer in
         guard let window = window ?? sharedContext.callHost.activeWindow else { return .single(false) }
-        let arguments: [Value] = [.string(currentCallType.rawValue), .string(newCallType.rawValue), .string(fromPeer?.displayTitle ?? ""), .string(toPeer?.displayTitle ?? "")]
+        let arguments: [Value] = [.string(currentCallType.rawValue), .string(newCallType.rawValue), .string(fromPeer?._asPeer().displayTitle ?? ""), .string(toPeer?._asPeer().displayTitle ?? "")]
         return Signal<Bool, NoError> { subscriber in
             CallNotices.show("replaceCall", arguments, for: window, onResult: { if $0 == .bool(true) { subscriber.putNext(true) } }, onClose: { subscriber.putCompletion() })
             return EmptyDisposable

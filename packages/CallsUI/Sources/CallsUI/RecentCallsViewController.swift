@@ -1,6 +1,5 @@
 import Foundation; import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import InputDataUI
 import LoomCore
@@ -11,7 +10,8 @@ import TelegramTheme
 import TelegramUtils
 
 enum CallHistory {
-    static func entry(_ message: Message, messages: [Message], peer: Peer, id: String, messageIds: [String]) -> Value {
+    static func entry(_ message: EngineMessage, messages: [EngineMessage], peer: EnginePeer, id: String, messageIds: [String]) -> Value {
+        let rawPeer = peer._asPeer()
         let action: Value
         switch (message.media.first as? TelegramMediaAction)?.action {
         case let .phoneCall(_, reason, _, _):
@@ -31,20 +31,20 @@ enum CallHistory {
             "id": .string(id),
             "peerId": .string(String(peer.id.toInt64())),
             "messageIds": .list(messageIds.map(Value.string)),
-            "title": .string(peer.displayTitle),
+            "title": .string(rawPeer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "incoming": .bool(message.flags.contains(.Incoming)),
             "action": action,
             "firstIncoming": messages.first.map { .bool($0.flags.contains(.Incoming)) } ?? .null,
             "firstPhoneDuration": firstPhoneDuration.map { .int(Int($0)) } ?? .null,
             "timestamp": .int(Int((messages.last ?? message).timestamp)),
-            "peerName": .string(peer.compactDisplayTitle),
-            "isVerified": .bool(peer.isVerified),
-            "isScam": .bool(peer.isScam),
-            "isFake": .bool(peer.isFake),
-            "isPremium": .bool(peer.isPremium),
-            "hasEmojiStatus": .bool(peer.emojiStatus != nil),
-            "hasVerificationIcon": .bool(peer.verificationIconFileId != nil),
+            "peerName": .string(rawPeer.compactDisplayTitle),
+            "isVerified": .bool(rawPeer.isVerified),
+            "isScam": .bool(rawPeer.isScam),
+            "isFake": .bool(rawPeer.isFake),
+            "isPremium": .bool(rawPeer.isPremium),
+            "hasEmojiStatus": .bool(rawPeer.emojiStatus != nil),
+            "hasVerificationIcon": .bool(rawPeer.verificationIconFileId != nil),
         ])
     }
 }
@@ -68,7 +68,7 @@ public func showNewCallModal(context: any AccountContextProtocol) {
     }
     let signal = LoomPeerPicker.present(window: window, context: context, title: "", source: .contacts(topAction: ("newCallLink", createLink)), limit: limit, purpose: "newCall")
         |> castError(CreateConferenceCallError.self)
-        |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [PeerId]), CreateConferenceCallError> in
+        |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [EnginePeer.Id]), CreateConferenceCallError> in
             context.engine.calls.createConferenceCall() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
         }
     _ = signal.startStandalone(next: { info, peerIds in

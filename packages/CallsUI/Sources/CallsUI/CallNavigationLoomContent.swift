@@ -3,7 +3,7 @@ import InputDataUI
 import PlatformServices
 import LoomCore
 import LoomUI
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramUtils
@@ -74,12 +74,13 @@ public final class CallNavigationLoomContent {
 
     public static func binding(for session: PCallSession) -> Binding {
         let account = session.account
-        let peer = Signal<Peer?, NoError>.single(session.peer)
-            |> then(account.postbox.loadedPeerWithId(session.peerId) |> map(Optional.init) |> deliverOnMainQueue)
+        let engine = TelegramEngine(account: account)
+        let peer = Signal<EnginePeer?, NoError>.single(session.peer.map(EnginePeer.init))
+            |> then(engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: session.peerId)) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue)
         let accountCount = session.sharedContext.activeAccounts |> map { $0.accounts.count } |> distinctUntilChanged
-        let accountPeer = account.postbox.loadedPeerWithId(account.peerId) |> map(Optional.init)
+        let accountPeer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> filter { $0 != nil } |> take(1)
         let facts = combineLatest(queue: .mainQueue(), session.state, peer, accountPeer, accountCount) |> map {
-            callBarFacts($0, title: $1?.displayTitle, accountName: $2?.compactDisplayTitle, accountUsername: $2?.addressName, accountCount: $3)
+            callBarFacts($0, title: $1?._asPeer().displayTitle, accountName: $2?._asPeer().compactDisplayTitle, accountUsername: $2?._asPeer().addressName, accountCount: $3)
         }
         return Binding(
             facts: facts, audioLevel: session.audioLevel, canBeRemoved: session.canBeRemoved, isFlat: session.sharedContext.isLite(.blur),
