@@ -37,3 +37,20 @@ test "the Desktop skin shows three gifts in a row in a window as narrow as a pro
     expect(call("perRow", [411]) == 3)
     expect(call("perRow", [0]) == 3)
 }
+
+test "a refused collection change never says the gift was added" {
+    scenario("refused")
+    set(menuGiftKey: "card", data: [...data, "collections": [["id": 7, "title": "Favourites"]], "gifts": [["key": "card", "collectionIds": []]]])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("gifts.toggleMembership", args: [7, "card"], count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "an accepted collection change confirms the removal" {
+    scenario("accepted")
+    set(menuGiftKey: "card", data: [...data, "collections": [["id": 7, "title": "Favourites"]], "gifts": [["key": "card", "collectionIds": [7]]]])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("ui.toast", count: 0)
+    advance(500)
+    expectCall("ui.toast", args: ["Gift removed from **Favourites**"], count: 1)
+}

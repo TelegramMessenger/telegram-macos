@@ -176,11 +176,16 @@ on giftMenuPicked(action) {
         } else {
             let col = first(data.collections, c => "c:\(c.id)" == action)
             if col != nil {
-                gifts.toggleMembership(col.id, gift.key)
-                if contains(gift.collectionIds, col.id) {
-                    ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Removed", col.title))
-                } else {
-                    ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Added", col.title))
+                try {
+                    if await gifts.toggleMembership(col.id, gift.key) {
+                        if contains(gift.collectionIds, col.id) {
+                            ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Removed", col.title))
+                        } else {
+                            ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Added", col.title))
+                        }
+                    }
+                } catch err {
+                    if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 }
             }
         }

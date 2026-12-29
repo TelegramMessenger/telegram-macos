@@ -152,6 +152,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { session?.write(write, call) == true }
     public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { session?.perform(action, call) == true }
 
     private struct GiftCardInput: Equatable {
@@ -175,17 +176,13 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         LoomScreens.present(modal, for: context.hostWindow)
     }
 
-    private var hasPresentedGiftModal: Bool {
-        presentedGiftModal?.modal != nil
-    }
-
     private func presentGiftModal(_ controller: ModalPresentable, source: LoomModalSource) {
         presentedGiftModal = controller
         LoomScreens.present(controller, for: context.hostWindow, source: source)
     }
 
     func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {
-        guard !hasPresentedGiftModal else { return }
+        guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
         let view = call.origin as? LoomView
