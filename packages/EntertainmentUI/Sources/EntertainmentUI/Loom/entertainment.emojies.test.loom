@@ -598,6 +598,19 @@ test "an emoji search names what was not found" {
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
 }
 
+test "an unanswered emoji search shows a connection error and accepts a late answer" {
+    handle("queryChanged", args: ["first"])
+    expect(element("searchLoading").exists && !element("searchUnavailable").exists)
+    advance(10000)
+    handle("queryChanged", args: ["second"])
+    advance(10001)
+    expect(element("searchLoading").exists && !element("searchUnavailable").exists)
+    advance(10000)
+    expect(element("searchUnavailable").exists && !element("searchLoading").exists)
+    set(keywords: ["query": "second", "values": []], found: ["query": "second", "values": [], "loading": false])
+    expect(element("searchEmpty").exists && !element("searchUnavailable").exists)
+}
+
 test "category search hides pack tabs until Escape restores the picker" {
     set(data: ["mode": "emoji", "segments": [], "categories": [
         ["id": "love", "title": "Love", "identifiers": ["❤️"]]
