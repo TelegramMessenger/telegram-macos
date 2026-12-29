@@ -10,7 +10,6 @@ import LoomCore
 import PeerInfoHeaderActions
 import PlatformServices
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -39,7 +38,7 @@ final class PeerInfoPageHeaderActions {
 }
 
 func peerInfoHeaderActions<Context: AccountContextProtocol>(
-    arguments: PeerInfoArguments<Context>, peerId: PeerId, cachedData: CachedPeerData?, notificationSettings: PeerNotificationSettings?, isContact: Bool, isSecret: Bool, peer: Peer?, threadId: Int64?,
+    arguments: PeerInfoArguments<Context>, peerId: EnginePeer.Id, cachedData: EngineCachedPeerData?, notificationSettings: TelegramPeerNotificationSettings?, isContact: Bool, isSecret: Bool, peer: EngineRawPeer?, threadId: Int64?,
     usesProfileLayout: Bool, profileBandWidth: CGFloat, colored: Bool, accent: String, mutedByDefault: Bool,
     hasWallet: Bool = false, translate: @escaping () -> Void, width: CGFloat, theme: TelegramPresentationTheme
 ) -> PeerInfoHeaderActionSet {
@@ -51,7 +50,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let cachedChannel = cachedData as? CachedChannelData
     let access = peer?.groupAccess, bot = user?.botInfo
     let other = peer.map { $0.id != context.peerId } ?? false
-    let serverNow = context.timestamp, chatMute = (notificationSettings as? TelegramPeerNotificationSettings)?.muteState
+    let serverNow = context.timestamp, chatMute = notificationSettings?.muteState
     let baseMuted = notificationSettings.map { PeerMuteRules.isMuted($0, byDefault: mutedByDefault, serverNow: serverNow) }
     let translationHidden = cachedUser?.flags.contains(.translationHidden)
         ?? cachedGroup?.flags.contains(.translationHidden) ?? cachedChannel?.flags.contains(.translationHidden) ?? false

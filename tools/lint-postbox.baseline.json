@@ -11,7 +11,7 @@
  "packages/CallsUI": 1,
  "packages/ChatHistoryModel": 3,
  "packages/ChatHistoryModel:tests": 1,
- "packages/ChatListUI": 13,
+ "packages/ChatListUI": 12,
  "packages/ChatListUI:tests": 4,
  "packages/ChatMessageContent": 7,
  "packages/ChatMessageContent:tests": 2,

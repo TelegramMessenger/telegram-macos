@@ -34,6 +34,7 @@ test "negative messages stay visible and a zero previous value drops the percent
 }
 
 test "loading shows four overview skeleton tiles" {
+    scenario("loading")
     set(data: ["overview": [:], "charts": [:], "posters": [], "admins": [], "inviters": []])
     expect(element("overviewTile0").exists)
     expect(element("overviewTile3").exists)
@@ -99,4 +100,56 @@ test "the overview compares the theme inks itself" {
 test "large numbers of the top members are grouped" {
     expect(contains(status("posters", ["messageCount": 12345, "averageChars": 40]), "12,345 messages"))
     expect(contains(status("inviters", ["inviteCount": 1234]), "1,234 invitations"))
+}
+
+test "statistics load can be retried after a missed answer" {
+    scenario("loading")
+    set(peerId: "123", data: ["dates": nil, "overview": [:], "charts": [:], "posters": [], "admins": [], "inviters": []])
+    handle("appear")
+    expect(statisticsFailed == false)
+    expect(statisticsDeadline != nil)
+    advance(19999)
+    expect(element("overviewTile0").exists)
+    expect(!element("retryStatistics").exists)
+    advance(1)
+    expect(statisticsFailed == true)
+    expect(lastStatistics == nil)
+    advance(250)
+    expect(element("statisticsLoadError").text == "The statistics didn't load. Try again.")
+    expect(!element("overviewTile0").exists)
+    tap("retryStatistics")
+    advance(50)
+    expectCall("stats.group", args: ["0"], count: 1)
+    expectCall("stats.group", args: ["123"], count: 2)
+    expect(!element("retryStatistics").exists)
+    set(data: ["dates": ["minDate": 1795176000, "maxDate": 1795262400], "overview": [:], "charts": [:], "posters": [], "admins": [], "inviters": []])
+    handle("change", args: ["data"])
+    advance(20000)
+    expect(element("overview").exists)
+    expect(hasStatistics(data))
+    expect(displayedStatistics(statisticsFailed, data, lastStatistics).overview == [:])
+    expect(!element("retryStatistics").exists)
+}
+
+test "statistics load keeps the last figures when refreshing gets no answer" {
+    set(data: ["dates": ["minDate": 1795176000, "maxDate": 1795262400], "overview": ["members": ["current": 123, "previous": 123]], "charts": [:], "posters": [], "admins": [], "inviters": []])
+    handle("change", args: ["data"])
+    expect(contains(element("overviewTile0").text, "Members 123"))
+    set(data: ["dates": nil, "overview": [:], "charts": [:], "posters": [], "admins": [], "inviters": []])
+    handle("change", args: ["data"])
+    advance(20000)
+    expect(contains(element("overviewTile0").text, "Members 123"))
+    expect(element("retryStatistics").exists)
+}
+
+test "statistics that arrive after the deadline replace the error" {
+    scenario("loading")
+    set(peerId: "123")
+    handle("appear")
+    advance(20000)
+    expect(statisticsFailed == true)
+    set(data: ["dates": ["minDate": 1795176000, "maxDate": 1795262400], "overview": ["members": ["current": 123, "previous": 123]], "charts": [:], "posters": [], "admins": [], "inviters": []])
+    handle("change", args: ["data"])
+    expect(statisticsFailed == false)
+    expect(displayedStatistics(statisticsFailed, data, lastStatistics).overview.members.current == 123)
 }

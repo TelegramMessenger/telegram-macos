@@ -182,7 +182,7 @@ final class PeerInfoEntryTests: XCTestCase {
             let channelArgs = testChannelArgs(context: context, peerId: broadcast.id)
             channelArgs.peer = broadcast
             var translated = 0
-            let actions = peerInfoHeaderActions(arguments: channelArgs, peerId: broadcastView.peerId, cachedData: broadcastView.cachedData, notificationSettings: broadcastView.notificationSettings, isContact: broadcastView.peerIsContact, isSecret: broadcastView.peers[broadcastView.peerId] is TelegramSecretChat, peer: broadcast, threadId: nil, usesProfileLayout: true,
+            let actions = peerInfoHeaderActions(arguments: channelArgs, peerId: broadcastView.peerId, cachedData: broadcastView.cachedData, notificationSettings: broadcastView.notificationSettings as? TelegramPeerNotificationSettings, isContact: broadcastView.peerIsContact, isSecret: broadcastView.peers[broadcastView.peerId] is TelegramSecretChat, peer: broadcast, threadId: nil, usesProfileLayout: true,
                                                 profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: false, translate: { translated += 1 }, width: 360, theme: theme)
             let buttons = actions.buttons + actions.buttons.flatMap { ($0["subItems"]?.asList ?? []).compactMap { if case let .record(item) = $0 { return item } else { return nil } } }
             buttons.filter { $0["animation"]?.asString == "menu_translate" }.forEach { actions.effect($0)?.run() }
@@ -267,11 +267,11 @@ final class PeerInfoEntryTests: XCTestCase {
                     var thread = threadData(author: broadcast.id)
                     thread.notificationSettings = settings(topic)
                     _ = topicInfoEntries(view: view, threadData: thread, threadPeer: nil, arguments: args, mediaTabsData: PeerMediaTabsData(collections: [], loaded: true))
-                    actions = peerInfoHeaderActions(arguments: args, peerId: view.peerId, cachedData: view.cachedData, notificationSettings: view.notificationSettings, isContact: view.peerIsContact, isSecret: view.peers[view.peerId] is TelegramSecretChat, peer: broadcast, threadId: 42, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
+                    actions = peerInfoHeaderActions(arguments: args, peerId: view.peerId, cachedData: view.cachedData, notificationSettings: view.notificationSettings as? TelegramPeerNotificationSettings, isContact: view.peerIsContact, isSecret: view.peers[view.peerId] is TelegramSecretChat, peer: broadcast, threadId: 42, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
                 } else {
                     let args = testChannelArgs(context: context, peerId: broadcast.id)
                     args.peer = broadcast
-                    actions = peerInfoHeaderActions(arguments: args, peerId: view.peerId, cachedData: view.cachedData, notificationSettings: view.notificationSettings, isContact: view.peerIsContact, isSecret: view.peers[view.peerId] is TelegramSecretChat, peer: broadcast, threadId: nil, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
+                    actions = peerInfoHeaderActions(arguments: args, peerId: view.peerId, cachedData: view.cachedData, notificationSettings: view.notificationSettings as? TelegramPeerNotificationSettings, isContact: view.peerIsContact, isSecret: view.peers[view.peerId] is TelegramSecretChat, peer: broadcast, threadId: nil, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
                 }
                 let buttons = actions.buttons + actions.buttons.flatMap { ($0["subItems"]?.asList ?? []).compactMap { if case let .record(item) = $0 { return item } else { return nil } } }
                 guard let button = buttons.first(where: { $0["action"]?.asString == "mute" }), let label = button["label"]?.asString else { return nil }
