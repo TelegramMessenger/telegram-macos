@@ -4,6 +4,7 @@ import LoomCore; import LoomUI
 public protocol DesktopWindow: LoomHostWindow {
     var isMainWindow: Bool { get }
     var isVisible: Bool { get }
+    var isPutAway: Bool { get }
     var ignoresMouseEvents: Bool { get set }
     var isEditingText: Bool { get }
     var hasTypedText: Bool { get }

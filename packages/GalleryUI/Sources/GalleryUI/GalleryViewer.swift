@@ -340,7 +340,7 @@ public class GalleryViewer {
     private var keyObservers: [NSObjectProtocol] = []
 
     public func windowDidResignKey() {
-        if Platform.current.application.isActive, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
+        if Platform.current.application.isActive, !window.isPutAway, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
     }
 
     func observeKeyWindow() {
@@ -348,7 +348,7 @@ public class GalleryViewer {
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResize), object: window, queue: nil) { [weak self] _ in self?.layoutForWindow() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: nil) { [weak self] _ in self?.windowDidResignKey() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
-                if let self { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
+                if let self, !self.window.isPutAway { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
             }]
     }
 
@@ -1111,6 +1111,7 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         return QuickLookPreview.current.show(context: context, with: file, of: parent, source)
     }
+    if viewer?.window.isPutAway == true { closeGalleryViewer(false) }
     guard viewer == nil else { return }
     _ = (galleryCachedData(for: opening, of: parent?.id.peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: {
         if viewer == nil { showGallery(context: context, opening, cachedData: $0, from: source, interactions) }

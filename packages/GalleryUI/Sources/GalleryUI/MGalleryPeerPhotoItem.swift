@@ -33,12 +33,7 @@ class MGalleryPeerPhotoItem: MGalleryItem {
         displayRepresentation.map { context.account.postbox.mediaBox.resourceStatus($0.resource) } ?? .never()
     }
 
-    override func releaseResources() { releaseRequestedImage() }
-
-    override func request(immediately: Bool) {
-        guard !hasRequested else { return }
-        hasRequested = true
-
+    override func load() {
         let context = self.context
         let media = self.media
         let entry = self.entry

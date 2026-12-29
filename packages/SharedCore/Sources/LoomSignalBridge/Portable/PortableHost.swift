@@ -342,6 +342,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
     public var isExposed: Bool { isVisible && !isMiniaturized && isOccluded != true }
+    public var isPutAway: Bool { isVisible && isOccluded == true }
     public var hasSheet: Bool { false }
     public var titlebarButtonFrames: [CGRect] { [] }
     public func host(at point: CGPoint) -> PlatformHost? { root.hitTest(point) }

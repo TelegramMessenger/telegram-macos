@@ -2,6 +2,7 @@ import AppKit
 import LoomUI
 
 extension Window: DesktopWindow {
+    public var isPutAway: Bool { isMiniaturized }
     public func deliver(_ event: LoomInputEvent) { (event as? NSEvent).map { sendEvent($0) } }
     public func slide(by offset: CGSize) { animator().setFrame(frame.offsetBy(dx: offset.width, dy: offset.height), display: true) }
     public func attach(_ child: DesktopWindow) { (child as? NSWindow).map { addChildWindow($0, ordered: .above) } }

@@ -406,7 +406,7 @@ public final class GalleryPageController: PageStripSource {
                 controller.selectedIndex = index
             }
             if currentItem != nil {
-                items[controller.selectedIndex].request(immediately: false)
+                items[controller.selectedIndex].request()
                 if currentItem !== selectedItem {
                     finishTransition(force: true)
                     currentPage = selectedMagnifyView
