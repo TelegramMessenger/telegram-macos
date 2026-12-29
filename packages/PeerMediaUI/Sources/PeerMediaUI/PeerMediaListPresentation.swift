@@ -178,14 +178,11 @@ final class PeerMediaListPresentation {
         if kind == .link {
             return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
         }
-        var author = ""
-        if kind == .voice {
-            author = message.chatPeer(context.peerId)?.displayTitle ?? ""
-            if let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
-                author = channel.displayTitle
-            }
+        let author = kind == .voice ? message.chatPeer(context.peerId)?.displayTitle : nil
+        if kind == .voice, let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
+            fields["broadcastTitle"] = .string(channel.displayTitle)
         }
-        fields.merge(kind.fields(file, attributes: message.attributes, author: author)) { _, value in value }
+        fields.merge(kind.fields(file, attributes: message.attributes, author: author ?? "")) { _, value in value }
         guard let file else { return fields }
         switch kind {
         case .file:
@@ -329,7 +326,6 @@ struct PeerMediaListChromeCache {
         }
         let searching = theme.icons[.emptySearch]
         let colors = theme.colors
-        let voiceInk = profile?.backgroundColor ?? colors.fileActivityForeground
 
         var artworkKeys: [String] = []
         artworkKeys.reserveCapacity(4)
@@ -349,8 +345,8 @@ struct PeerMediaListChromeCache {
         var baseRecord: [String: Value] = [
             "tinted": .bool(profile != nil),
             "captionHeight": .double(Double(LoomCoreTextBackend.LabelLayout(.init("A", font: theme.fonts.normal(12.5))).size.height)),
-            "voiceBackground": hex(profile?.accentColor ?? colors.fileActivityBackground),
-            "voiceInk": hex(voiceInk),
+            "voiceBackground": hex(colors.fileActivityBackground),
+            "voiceInk": hex(colors.fileActivityForeground),
             "instantBackground": hex(.blackTransparent),
             "hairline": .double(Double(CGFloat.borderSize)),
             "kind": .string(kind),

@@ -63,6 +63,8 @@ func sectionInk() = data.colors.secondary ?? "listGray"
 func linkInk() = data.colors.secondary ?? "link"
 func borderInk() = data.colors.border ?? "separator"
 func accentInk() = data.colors.accent ?? "accent"
+func voiceInk() = data.colors.background ?? data.voiceInk
+func voiceFill() = data.colors.accent ?? data.voiceBackground
 func thumbFill(kind) = data.thumbFill ?? data.colors.fill ?? (kind == "link" ? "background" : nil)
 
 func emptyText(kind) = kind == "file" ? l10n("Peer.Media.SharedFilesEmptyList1")
@@ -85,10 +87,19 @@ func sectionTitle(row) = formatDate(row.timestamp, "yMMMM", data.locale ?? appLo
 func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style, appLocale.language)
 func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? appLocale.decimalSeparator ?? ".") + " • " + mediaDate(row, "medium")
 
+func linkLabels(row) {
+    let url = first(row.links).url
+    let title = row.hasPage ? (row.pageTitle ?? row.site ?? row.host ?? "") : (row.host ?? url ?? "")
+    let subtitle = row.hasPage ? (row.pageText ?? "") : (row.message == url ? "" : row.message)
+    let name = row.hasPage && (row.host ?? "") == "" ? row.pageURL : row.host
+    return row.message == nil || row.title != nil ? row : [...row, "title": title, "subtitle": subtitle, "initial": substring(name ?? "L", 0, 1)]
+}
+
 func formattedRow(row) {
     if row.kind == "file" { return [...row, "title": row.title ?? l10n("VoiceOver.Chat.Unknown"), "subtitle": fileSubtitle(row)] }
     if row.kind == "music" { return [...row, "title": trackTitle(row), "subtitle": trackSubtitle(row)] }
-    if row.kind == "voice" { return [...row, "title": mediaDate(row, "medium"), "subtitle": row.author ?? ""] }
+    if row.kind == "voice" { return [...row, "title": mediaDate(row, "medium"), "subtitle": row.broadcastTitle ?? row.author ?? ""] }
+    if row.kind == "link" && !row.directory { return linkLabels(row) }
     return row
 }
 
@@ -116,7 +127,6 @@ func menuItems(row) {
     ], item => item != nil)
 }
 
-
 func linkInitial(initial) = initial == nil || initial == "" ? "L" : upper(initial)
 
 component MediaThumb(row) {
@@ -138,7 +148,7 @@ component MediaThumb(row) {
             if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
                 VoiceStatusDisc(state: row.status == "fetching" ? "fetching" : (row.status == "local" ? (audio.id == row.id && audio.playing ? "icon" : "play") : "remote"),
                     progress: row.progress, offset: row.status == "local" ? [1, 0] : [0, 0],
-                    ink: row.instantVideo ? "#ffffff" : data.voiceInk, fill: row.instantVideo ? data.instantBackground : data.voiceBackground, tinted: data.tinted == true)
+                    ink: row.instantVideo ? "#ffffff" : voiceInk(), fill: row.instantVideo ? data.instantBackground : voiceFill(), tinted: data.tinted == true)
             }
             if audio.id == row.id && audio.playing {
                 Spacer().frame(width: 0, height: 0).id("playing_\(row.id)")
@@ -202,7 +212,8 @@ func sharedLinkBody(row) {
     return body != "" ? body : row.hasPage ? row.subtitle : ""
 }
 
-func sharedLink(row, previous) {
+func sharedLink(raw, previous) {
+    let row = linkLabels(raw)
     let host = sharedLinkDomain((count(row.links) > 1 ? row.pageURL : nil) ?? first(row.links).url ?? "")
     let title = row.hasPage && row.title != "" || host == "" ? row.title : host
     let day = formatDate(row.postedAt, "MMMMd", appLocale.language)
