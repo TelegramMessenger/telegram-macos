@@ -8,17 +8,17 @@ import XCTest
 @testable import FeatureScreensUI
 
 final class WallpaperLibraryTests: OfflinePageTestCase {
-    func testOnlyAWallpaperFromAMessageIsSentAsThatMessage() throws {
+    func testOnlyTheSameWallpaperFromAMessageIsSentAsThatMessage() throws {
         let server = ChannelAdminsPageTests.RequestServer(-1879389471), user = testUser(7, accessHash: .personal(1)), id = EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 67)
         try open(server, peers: [user])
         _ = context.account.postbox.transaction {
             $0.addMessages([.init(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: user.id, text: "", attributes: [], media: [])], location: .UpperHistoryBlock)
         }.start()
         context.navigation._frameRect = CGRect(x: 0, y: 0, width: 400, height: 300)
-        let settings = words(925826256, 1, 2), peer = words(-571955892, 7, 0, 1, 0), noFile = words(-1770371538, 0, 0)
-        for (source, request) in [(WallpaperSource.message(id), words(14) + peer + settings + words(67)), (.chat(EnginePeer(user)), words(13) + peer + noFile + settings)] {
-            let page = try XCTUnwrap(WallpaperPreviewHost(LoomScreenArguments(account: context, native: ["wallpaper": Wallpaper.color(2), "source": source])))
-            page.perform(try XCTUnwrap(LoomActionRequest(.wallpaperPreviewApply, [true])), call: .init { _, _ in })
+        let settings = words(925826256, 1, 2), peer = words(-571955892, 7, 0, 1, 0), new = words(13) + peer + words(-1770371538, 0, 0) + settings
+        for (source, color, request) in [(WallpaperSource.message(id), UInt32(2), words(14) + peer + settings + words(67)), (.message(id), 3, new), (.chat(EnginePeer(user)), 2, new)] {
+            let page = try XCTUnwrap(WallpaperPreviewHost(LoomScreenArguments(account: context, native: ["wallpaper": Wallpaper.color(color), "source": source])))
+            for action in try [XCTUnwrap(LoomActionRequest(.wallpaperPreviewSetColors, [[2], .null])), XCTUnwrap(LoomActionRequest(.wallpaperPreviewApply, [true]))] { page.perform(action, call: .init { _, _ in }) }
             try wait { !server.sent.with { $0 }.isEmpty }
             XCTAssertEqual(server.sent.swap([]).map(\.request), [request])
         }

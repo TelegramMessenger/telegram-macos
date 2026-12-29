@@ -452,7 +452,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     }
 
     private func apply(forBoth: Bool) {
-        let current = state.wallpaper, initial = initialWallpaper, context = context, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
+        let current = state.wallpaper, pattern = Self.patternId(current), isSame = pattern == Self.patternId(initialWallpaper) && (pattern != nil || current.settings.colors == initialWallpaper.settings.colors), context = context, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
         let message: (id: EngineMessage.Id, settings: WallpaperSettings)? = if case let .message(id) = source { (id, current.settings) } else { nil }
         if case .custom = source {
             _ = cropAndCache(current).start(next: { onComplete?($0.cloudWallpaper) })
@@ -460,7 +460,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             _ = (updateThemeInteractivetly(accountManager: accountManager, f: { $0.withUpdatedBubbled(true) }) |> deliverOnMainQueue).start(completed: {
                 if case let .image(representations, settings) = current {
                     engine.account.pendingPeerMediaUploadManager.add(peerId: peerId, content: .wallpaper(wallpaper: .image(representations, settings), forBoth: forBoth))
-                } else { _ = (engine.changeChatWallpaper(peerId: peerId, wallpaper: current.cloudWallpaper, forBoth: forBoth, from: Self.patternId(current) == Self.patternId(initial) ? message : nil) |> deliverOnMainQueue).start(error: { _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }) }
+                } else { _ = (engine.changeChatWallpaper(peerId: peerId, wallpaper: current.cloudWallpaper, forBoth: forBoth, from: isSame ? message : nil) |> deliverOnMainQueue).start(error: { _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }) }
                 onComplete?(current.cloudWallpaper)
             })
         } else {
