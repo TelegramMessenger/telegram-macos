@@ -13,7 +13,7 @@ struct EditedAvatarVideoRange {
 
     init?(duration: Double, leftTrim: Double, rightTrim: Double, keyFrame: Double?) {
         let trim = TelegramAvatarTrim(duration: duration, start: leftTrim, end: rightTrim, cover: keyFrame ?? 0)
-        guard let range = askAvatarVideo(telegram_avatar_video_range, keyFrame == nil ? 0 : 1, trim, TelegramAvatarRange()) else { return nil }
+        guard let range = askAvatarVideo(telegram_avatar_video_range, trim, TelegramAvatarRange(), id: keyFrame == nil ? 0 : 1) else { return nil }
         (startTicks, endTicks, thumbnailTicks) = (range.start, range.end, range.thumbnail)
         self.keyFrame = keyFrame.map { _ in range.key_frame }
     }

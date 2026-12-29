@@ -5,7 +5,7 @@ struct AvatarVideoTime: Equatable {
     let timescale: Int32
 }
 
-func askAvatarVideo<Input, Output>(_ run: (UInt64, UnsafeRawPointer, Int, UnsafeMutableRawPointer, Int) -> UInt32, _ id: UInt64 = 0, _ input: Input, _ empty: Output) -> Output? {
+func askAvatarVideo<Input, Output>(_ run: (UInt64, UnsafeRawPointer, Int, UnsafeMutableRawPointer, Int) -> UInt32, _ input: Input, _ empty: Output, id: UInt64 = 0) -> Output? {
     var input = input, output = empty
     return run(id, &input, MemoryLayout<Input>.size, &output, MemoryLayout<Output>.size) == TELEGRAM_RUST_DONE ? output : nil
 }
@@ -21,7 +21,7 @@ struct AvatarVideoFrameSequence {
 
     var duration: AvatarVideoTime { AvatarVideoTime(ticks: frames.end - frames.start, timescale: Int32(frames.fps)) }
 
-    private var frame: TelegramAvatarFrame? { askAvatarVideo(telegram_avatar_video_frame, index, frames, TelegramAvatarFrame()) }
+    private var frame: TelegramAvatarFrame? { askAvatarVideo(telegram_avatar_video_frame, frames, TelegramAvatarFrame(), id: index) }
 
     mutating func next() -> (frame: Int32, time: AvatarVideoTime, progress: Float)? {
         guard let frame else { return nil }
