@@ -3,7 +3,7 @@ scenario "default" {
     library("account.me", ["value": ["id": "1", "kind": "user", "title": "Me"]])
     library("blockedPeers.unblock", ["value": nil])
     library("blockedPeers.block", ["value": nil])
-    library("ui.confirm", ["value": true])
+    library("ui.ask", ["value": ["ok": true]])
 }
 
 scenario "editing" {
@@ -25,15 +25,15 @@ scenario "slowReply" {
 }
 
 scenario "blockRefused" {
-    library("ui.confirm", ["value": true])
+    library("ui.ask", ["value": ["ok": true]])
     library("blockedPeers.block", ["error": "failed", "delayMs": 1000])
 }
 
 scenario "blockSlow" {
-    library("ui.confirm", ["value": true])
+    library("ui.ask", ["value": ["ok": true]])
     library("blockedPeers.block", ["value": nil, "delayMs": 45000])
 }
 
 scenario "blockDeclined" {
-    library("ui.confirm", ["value": false])
+    library("ui.ask", ["value": ["ok": false]])
 }

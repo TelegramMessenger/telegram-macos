@@ -78,17 +78,17 @@ test "Block user picks a person who is not blocked yet and asks before blocking"
     handle("picked", args: ["42", ["title": "Maya"]])
     handle("picked", args: ["1", ["title": "Me"]])
     advance(1)
-    expectCall("ui.confirm", count: 0)
+    expectCall("ui.ask", count: 0)
     handle("picked", args: ["7", ["title": "Ann"]])
     advance(1)
-    expectCall("ui.confirm", count: 1)
+    expectCall("ui.ask", count: 1)
     expectCall("blockedPeers.block", args: ["7"], count: 1)
 }
 
 test "a chosen person is blocked after the question with their name" {
     handle("picked", args: ["7", ["user": ["firstName": "Ann", "lastName": "Lee"]]])
     advance(1)
-    expectCall("ui.confirm", args: ["Block User", "Do you want to block Ann Lee from messaging and calling you on Telegram?", "Block"], count: 1)
+    expectCall("ui.ask", args: [["title": "Block User", "text": "Do you want to block Ann Lee from messaging and calling you on Telegram?", "ok": "Block", "plain": true]], count: 1)
     expectCall("blockedPeers.block", args: ["7"], count: 1)
     expectCall("ui.info", count: 0)
     expect(!blocking)
@@ -124,4 +124,10 @@ test "a missing reply frees the block row after 30 seconds" {
     advance(2)
     expect(!blocking)
     expectCall("ui.info", count: 1)
+}
+
+test "the block question treats punctuation in the name as text" {
+    handle("picked", args: ["7", ["title": "**Ann**"]])
+    advance(1)
+    expectCall("ui.ask", args: [["title": "Block User", "text": "Do you want to block **Ann** from messaging and calling you on Telegram?", "ok": "Block", "plain": true]], count: 1)
 }

@@ -1430,7 +1430,7 @@
     "functions": [
       {"name": "state","kind": "source","access": "app","summary": "Source: a record with loading (a page is loading), canLoadMore, total (how many are blocked, without hidden chats, nil until known), ids (resolved blocked peer ids as strings in server order, respecting Hidden Chats), and peers (raw names and avatar keys). Updates as pages load and peers are unblocked.", "appData":"blockedPeers", "route": "scoped", "host": "blockedPeople"},
       {"name": "loadMore","kind": "action","access": "app","summary": "Loads the next page of blocked peers when there is one.", "appData":"loadBlockedPeers", "host": "blockedPeople"},
-      {"name": "block","parameters": ["id"],"kind": "async","access": "app","summary": "Blocks the peer with this id. Ask first with ui.confirm. Fails with \"failed\" when the server refuses; the document shows the error.","appData": "block", "host": "blockedPeople","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"rules": {"id": "collectionId"}},
+      {"name": "block","parameters": ["id"],"kind": "async","access": "app","summary": "Blocks a visible peer with this id. Ask first with ui.ask using plain text. Fails with \"failed\" when the server refuses; the document shows the error.","appData": "block", "host": "blockedPeople","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"rules": {"id": "collectionId"}},
       {"name": "unblock","parameters": ["id"],"kind": "async","access": "app","summary": "Unblocks the peer with this id. Fails with \"failed\" when the server refuses; the document shows the error.","appData": "unblock", "host": "blockedPeople","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"rules": {"id": "collectionId"}}
     ]
   },

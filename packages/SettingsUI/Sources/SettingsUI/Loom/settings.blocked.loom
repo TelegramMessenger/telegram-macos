@@ -51,8 +51,8 @@ on open(id) { navigate.peer(id) }
 on block() { if !blocking { ui.pickPeer("picked", l10n("PrivacySettings.Desktop.BlockTitle"), ["contacts", "bots", "remote"], data.ids + filter(unblockable(), id => id != "")) } }
 on picked(id, name) {
     if blocking || contains(data.ids + unblockable(), id) { return }
-    if !(await ui.confirm(l10n("PeerInfo.Block.Header"), l10n("PeerInfo.Block.Text", peerTitle(name)), l10n("PeerInfo.Block.OK"))) { return }
-    if blocking || contains(data.ids, id) { return }
+    let answer = await ui.ask(["title": l10n("PeerInfo.Block.Header"), "text": l10n("PeerInfo.Block.Text", peerTitle(name)), "ok": l10n("PeerInfo.Block.OK"), "plain": true])
+    if !answer.ok || blocking || contains(data.ids + unblockable(), id) { return }
     blocking = true
     try {
         let reply = await race(blockedPeers.block(id), time.sleep(30000))
