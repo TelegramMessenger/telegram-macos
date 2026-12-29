@@ -281,6 +281,20 @@ esac
 for helper in add-to-menu uninstall @FILES@; do
     [ -f "$here/$helper" ] && [ ! -L "$here/$helper" ] || { echo "$here/$helper is not a regular uninstall file" >&2; exit 1; }
 done
+manifest=$(sed 's/\r$//' "$here/@FILES@") || exit 1
+while IFS= read -r listed; do
+    case $listed in
+        ''|add-to-menu|uninstall|@FILES@) ;;
+        /*|.|..|./*|*/./*|../*|*/../*|*/..) echo "$here/$listed is not a relative package path" >&2; exit 1 ;;
+    esac
+    case $listed in
+        ''|add-to-menu|uninstall|@FILES@) ;;
+        */) directory=${listed%/}; [ ! -L "$here/$directory" ] || { echo "$here/$directory is a symbolic-link directory" >&2; exit 1; } ;;
+        *) [ ! -L "$here/$listed" ] || { echo "$here/$listed is a symbolic link" >&2; exit 1; }; [ ! -e "$here/$listed" ] || [ -f "$here/$listed" ] || { echo "$here/$listed is not a regular package file" >&2; exit 1; } ;;
+    esac
+done <<EOF
+$manifest
+EOF
 for program in /proc/[0-9]*/exe; do
     case $(readlink "$program" 2>/dev/null) in
         "$here"/*) echo 'Telegram is running, quit it and try again' >&2; exit 1 ;;
@@ -289,8 +303,8 @@ done
 if [ $# -eq 1 ]; then "$here/Telegram" --remove-data || exit 1; fi
 "$here/add-to-menu" --remove || exit 1
 cd "$here" || exit 1
-folders=$(grep '/$' @FILES@)
-grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' @FILES@ | tr '\n' '\0' | xargs -0 rm -f -- || {
+folders=$(printf '%s\n' "$manifest" | grep '/$')
+printf '%s\n' "$manifest" | grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' | tr '\n' '\0' | xargs -0 rm -f -- || {
     echo 'Some Telegram files could not be removed; fix permissions and run uninstall again' >&2
     exit 1
 }
