@@ -153,7 +153,7 @@ final class LinuxFileThumbnails {
     }
 
     private func mimeType(_ path: String) -> String? {
-        guard let type = bus.mimeType(forFileName: (path as NSString).lastPathComponent)?.lowercased(), type.utf8.count <= 255,
+        guard let type = bus.mimeType(forFileName: path.pathWithSingleSlashes.lastPathComponent)?.lowercased(), type.utf8.count <= 255,
               type != "application/octet-stream" else { return nil }
         return type
     }
