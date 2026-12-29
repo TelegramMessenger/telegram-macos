@@ -72,6 +72,7 @@ mod mini_app;
 mod message_search;
 
 mod text_runs;
+mod link_overlay;
 mod bold_mark_plan;
 mod caption_segments;
 mod profile_segments;
