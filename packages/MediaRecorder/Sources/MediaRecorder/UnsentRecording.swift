@@ -6,7 +6,7 @@ import TelegramCore
 
 public final class UnsentRecording {
     private typealias Outcome = (isSent: Bool, place: EngineMediaResource.Id?)
-    private static let longestWait: TimeInterval = 0.7
+    private static let removing = DispatchGroup()
     private static var all: [UnsentRecording] = []
 
     private let recording: ChatRecordingState
@@ -14,16 +14,7 @@ public final class UnsentRecording {
     private let context: any AccountContextProtocol
     private let enqueued = DispatchSemaphore(value: 0)
     private let outcome = Atomic<Outcome>(value: (false, nil))
-    private let draft = Atomic<ChatRecordingState.Draft?>(value: nil)
-    private lazy var drafted: DispatchGroup = {
-        let drafted = DispatchGroup()
-        drafted.enter()
-        recording.takeDraft { [draft] in
-            _ = draft.swap($0)
-            drafted.leave()
-        }
-        return drafted
-    }()
+    private lazy var taken = recording.takenDraft()
     private var isPrepared = false
     private var isEnqueuing = false
 
@@ -34,10 +25,16 @@ public final class UnsentRecording {
         Self.all.append(self)
     }
 
-    public static func keepAll(until deadline: DispatchTime) {
-        let unsent = all, confirmation = min(deadline, .now() + longestWait)
+    public static func readAll() { all.forEach { _ = $0.taken } }
+
+    public static func keepAll(until deadline: DispatchTime) -> () -> Void {
+        let unsent = all
         all = []
-        unsent.forEach { $0.keep(until: deadline, confirmedBy: confirmation) }
+        unsent.forEach { $0.keep(until: deadline) }
+        return {
+            for recording in unsent where recording.isEnqueuing { _ = recording.enqueued.wait(timeout: deadline) }
+            _ = removing.wait(timeout: deadline)
+        }
     }
 
     func prepared(_ media: [MediaSenderContainer]) -> Signal<[MediaSenderContainer], NoError> {
@@ -45,7 +42,7 @@ public final class UnsentRecording {
         isPrepared = true
         media.forEach { $0.enqueuing = enqueuing }
         return Signal { [self] subscriber in
-            drafted.notify(queue: .main) {
+            taken.ready.notify(queue: .main) {
                 subscriber.putNext(media)
                 subscriber.putCompletion()
             }
@@ -77,19 +74,21 @@ public final class UnsentRecording {
 
     private func forget() { Self.all.removeAll { $0 === self } }
 
-    private func keep(until deadline: DispatchTime, confirmedBy confirmation: DispatchTime) {
-        if isEnqueuing, enqueued.wait(timeout: confirmation) == .success, outcome.with({ $0.isSent }) { return }
-        _ = drafted.wait(timeout: deadline)
+    private func keep(until deadline: DispatchTime) {
+        guard !outcome.with({ $0.isSent }) else { return }
+        _ = taken.ready.wait(timeout: deadline)
         store()
     }
 
     private func store() {
-        guard let draft = draft.with({ $0 }) else { return }
+        guard let draft = taken.draft.with({ $0 }) else { return }
         let place = ChatRecordingState.store(draft, in: chat, context: context)
         removeIfStored(outcome.modify { ($0.isSent, place) })
     }
 
     private func removeIfStored(_ outcome: Outcome) {
-        if outcome.isSent, let place = outcome.place { _ = context.engine.resources.removeCachedResources(ids: [place], force: true).start() }
+        guard outcome.isSent, let place = outcome.place else { return }
+        Self.removing.enter()
+        _ = context.engine.resources.removeCachedResources(ids: [place], force: true).start(completed: Self.removing.leave)
     }
 }

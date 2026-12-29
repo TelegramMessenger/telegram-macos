@@ -164,13 +164,37 @@ final class DraftTests: XCTestCase {
             XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context)?.pendingTrimRange != recording.pendingTrimRange })
         }
 
+        func assertOnlyTheUnsentOneComesBack() throws {
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            let left = try XCTUnwrap(ChatRecordingState.kept(in: .peer(friend), context: context), "it is found behind the free places")
+            XCTAssertEqual(left.pendingTrimRange, 0.2 ..< 1.5)
+            left.restore()
+            XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context) == nil }, "it comes back once and the sent ones leave no copy")
+        }
         _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 5) }.start()
         submit(film(), sentOne("sent after the end"))
+        submit(film(from: 0.2), .never())
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         end()
         XCTAssertNotNil(ChatRecordingState.kept(in: .peer(friend), context: context), "the message isn't stored yet")
         XCTAssertTrue(wait { messages(context, "sent after the end") == 1 })
-        XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context) == nil }, "a sent recording leaves no copy")
+        try assertOnlyTheUnsentOneComesBack()
+
+        let late = Promise<[EngineMessage.Id?]>()
+        for _ in 1 ... 2 {
+            _ = (film().keptUntilSent(sentOne("late"), in: .peer(friend), context: context) |> mapToSignal { $0[0].enqueuing(late.get() |> take(1)) }).start()
+        }
+        submit(film(from: 0.2), .never())
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        end()
+        late.set(.single([EngineMessage.Id(peerId: friend, namespace: 0, id: 1)]))
+        try assertOnlyTheUnsentOneComesBack()
+
+        let slow: Signal<[EngineMessage.Id?], NoError> = .single([EngineMessage.Id(peerId: friend, namespace: 0, id: 1)]) |> delay(1.5, queue: Queue())
+        _ = (film().keptUntilSent(sentOne("slow"), in: .peer(friend), context: context) |> mapToSignal { $0[0].enqueuing(slow) }).start()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        end()
+        XCTAssertNil(ChatRecordingState.kept(in: .peer(friend), context: context), "sent while the app was quitting")
 
         var refused: [EngineMessage.Id?] = []
         _ = (film().keptUntilSent(sentOne("refused"), in: .peer(friend), context: context) |> mapToSignal { $0[0].enqueuing(.single([nil])) }).start(next: { refused = $0 })

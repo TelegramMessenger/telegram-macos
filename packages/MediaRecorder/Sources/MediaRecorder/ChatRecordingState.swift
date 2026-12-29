@@ -114,20 +114,30 @@ open class ChatRecordingState : ValueEquatable {
     
     public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
         guard !hasSubmitted else { return }
-        let taken = DispatchSemaphore(value: 0), draft = Atomic<Draft?>(value: nil)
+        let taken = takenDraft()
+        _ = taken.ready.wait(timeout: deadline)
+        if let draft = taken.draft.with({ $0 }) { place = Self.store(draft, in: chat, context: context, at: place) }
+    }
+
+    final func takenDraft() -> (draft: Atomic<Draft?>, ready: DispatchGroup) {
+        let draft = Atomic<Draft?>(value: nil), ready = DispatchGroup()
+        ready.enter()
         takeDraft {
             _ = draft.swap($0)
-            taken.signal()
+            ready.leave()
         }
-        _ = taken.wait(timeout: deadline)
-        if let draft = draft.with({ $0 }) { place = Self.store(draft, in: chat, context: context, at: place) }
+        return (draft, ready)
     }
 
     static func store(_ draft: Draft, in chat: ChatLocation, context: any AccountContextProtocol, at place: EngineMediaResource.Id? = nil) -> EngineMediaResource.Id? {
         guard chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
         let resources = context.engine.resources
-        let place = place ?? Self.place(count(of: draft.kind, in: chat, resources), draft.kind, chat)
+        let place = place ?? EngineMediaResource.Id("\(name(draft.kind, chat))_\(UUID().uuidString)")
         resources.storeResourceData(id: place, data: draft.recording, synchronous: true)
+        let kept = places(in: chat, resources).filter { $0 != place } + [place]
+        if let names = try? PropertyListEncoder().encode(kept.map(\.stringRepresentation)) {
+            resources.storeResourceData(id: list(of: chat), data: names, synchronous: true)
+        }
         return place
     }
 
@@ -142,29 +152,35 @@ open class ChatRecordingState : ValueEquatable {
 
     fileprivate static let voice = "voice-draft_#", voiceOnce = "voice-draft_#_once", video = "video-draft_#"
 
-    private static func place(_ number: Int, _ kind: String, _ chat: ChatLocation) -> EngineMediaResource.Id {
-        let first = kind.replacingOccurrences(of: "#", with: "\(chat.peerId.toInt64())_\(chat.threadId ?? 0)")
-        return EngineMediaResource.Id(number == 0 ? first : "\(first)_\(number)")
+    private static func name(_ kind: String, _ chat: ChatLocation) -> String {
+        kind.replacingOccurrences(of: "#", with: "\(chat.peerId.toInt64())_\(chat.threadId ?? 0)")
     }
 
-    private static func count(of kind: String, in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> Int {
-        (0...).first { resources.completedResourceStoragePath(id: place($0, kind, chat)) == nil } ?? 0
+    private static func list(of chat: ChatLocation) -> EngineMediaResource.Id { .init(name("recording-drafts_#", chat)) }
+
+    private static func read(_ place: EngineMediaResource.Id, _ resources: TelegramEngine.Resources) -> Data? {
+        resources.completedResourceStoragePath(id: place).flatMap {
+            EngineMediaResource.ResourceData(path: $0, availableSize: 0, isComplete: true).read()
+        }
+    }
+
+    private static func places(in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> [EngineMediaResource.Id] {
+        let listed = read(list(of: chat), resources).flatMap { try? PropertyListDecoder().decode([String].self, from: $0) } ?? []
+        let earlier = [video, voiceOnce, voice].map { name($0, chat) }.filter { !listed.contains($0) }
+        return (earlier + listed).map { .init($0) }.filter { resources.completedResourceStoragePath(id: $0) != nil }
     }
 
     public static func kept(in chat: ChatLocation, context: any AccountContextProtocol) -> ChatRecordingState? {
         guard chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
         let resources = context.engine.resources
-        for (kind, isVideo) in [(voice, false), (voiceOnce, false), (video, true)] {
-            for number in (0 ..< count(of: kind, in: chat, resources)).reversed() {
-                let id = place(number, kind, chat)
-                guard let path = resources.completedResourceStoragePath(id: id),
-                      let recording = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { continue }
-                let restored = { _ = resources.removeCachedResources(ids: [id], force: true).start() }
-                let state: ChatRecordingState? = isVideo ? ChatRecordingVideoState(recording, context: context, restored: restored) : ChatRecordingAudioState(recording, context: context, restored: restored)
-                if kind == voiceOnce { state?.isOneTime = true }
-                state?.isResting = true
-                if let state { return state }
-            }
+        for id in places(in: chat, resources).reversed() {
+            guard let recording = read(id, resources) else { continue }
+            let restored = { _ = resources.removeCachedResources(ids: [id], force: true).start() }
+            let isVideo = id.stringRepresentation.hasPrefix("video"), isVoiceOnce = id.stringRepresentation.hasPrefix(name(voiceOnce, chat))
+            let state: ChatRecordingState? = isVideo ? ChatRecordingVideoState(recording, context: context, restored: restored) : ChatRecordingAudioState(recording, context: context, restored: restored)
+            if isVoiceOnce { state?.isOneTime = true }
+            state?.isResting = true
+            if let state { return state }
         }
         return nil
     }

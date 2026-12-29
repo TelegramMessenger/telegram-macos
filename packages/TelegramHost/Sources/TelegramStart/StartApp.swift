@@ -296,15 +296,17 @@ final class StartApp {
     private func saveBeforeExit() {
         isSaved = true
         let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
+        UnsentRecording.readAll()
         main?.saveChat(until: deadline)
         chats.contexts.forEach { ChatController<StartContext>.binding($0.bindings.rootNavigation().controller)?.saveBeforeLeaving(until: deadline) }
-        UnsentRecording.keepAll(until: deadline)
+        let removeSent = UnsentRecording.keepAll(until: deadline)
         ChatUnfinishedEdits.store()
         PendingChatRemovals.commitAll()
         for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
             written.enter(); queue.async { queue.justDispatch { written.leave() } }
         }
         _ = written.wait(timeout: deadline)
+        removeSent()
     }
 
     func finish() {
