@@ -10,7 +10,7 @@
  "packages/BusinessUI": 2,
  "packages/CallsUI": 7,
  "packages/CallsUI:tests": 1,
- "packages/ChannelSettingsUI": 5,
+ "packages/ChannelSettingsUI": 1,
  "packages/ChatCore": 57,
  "packages/ChatCore:tests": 11,
  "packages/ChatExportUI": 4,
