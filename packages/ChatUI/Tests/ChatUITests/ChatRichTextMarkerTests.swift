@@ -2,7 +2,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomSignalBridge
-import LoomTelegram
+import LoomTelegram; import LoomTelegramAPI; import TelegramEngineBackend
 import LoomUI
 import PlatformServices
 import XCTest
@@ -218,6 +218,17 @@ extension ChatHistoryMediaModeTests {
             }
         }
         XCTAssertEqual(calls, ["discard", "confirmDiscard", "discard", "discard", "confirmDiscard", "discard", "cancel", "cancel", "cancel"])
+    }
+
+    @available(macOS 12, *)
+    func testTheArticleEditorAnswersWhenItsPageAsksToSend() throws {
+        UITestBootstrap.install()
+        let context = try sharedCardAccount(), session = EditorSession(context: context, initialDocument: nil, initialDraft: richTextOutgoing(from: editableMediaPage()))
+        var answer: (String, [Value])?
+        let call = LoomCall(trust: .app) { answer = ($0, $1) }, backend = LoomAppDataAccountBackend(engine: context.engine, hooks: .init(visibility: .never()))
+        XCTAssertTrue(session.perform(try XCTUnwrap(LoomActionRequest(.prepareDraft, ["sendReady"])), call, backend))
+        XCTAssertEqual(answer?.0, "sendReady"); XCTAssertEqual(answer?.1, [1, "needsPremium"])
+        XCTAssertFalse(session.perform(try XCTUnwrap(LoomActionRequest(.stopMedia, [])), call, backend))
     }
 
     private func editableMediaPage() -> InstantPage {
