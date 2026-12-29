@@ -1,4 +1,7 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -21,6 +24,41 @@ def history(*extra, offset=0, field=108, flights=None, message="plain", previous
     ]
     return live.Page(dict(offset=offset, flights=flights or {}, loom=[dict(elements=items),
                      dict(elements=[node("", 0, 14, "@0.2.1", message, "text")], origin=[40, 10])]))
+
+
+class ReportTests(unittest.TestCase):
+    def failed_scroll(self, out, error, shot):
+        args = SimpleNamespace(only=["scroll"], app=out, output=out, channel=False, without=[], hard=False, rate=None)
+        driver = live.Desktop(args, out)
+        driver.page = history(node("history", 0, 100, "@0"))
+        driver.start = Mock()
+        driver.wait = Mock()
+        driver.read = Mock()
+        driver.event = Mock(side_effect=[error, shot])
+        with patch.object(live, "Desktop", return_value=driver), patch("builtins.print"):
+            self.assertEqual(checks.run(args), 1)
+        return json.loads((out / "checks.json").read_text(encoding="utf-8"))["checks"][0]
+
+    def test_silent_failure_is_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for message in ("", " \t\n"):
+                with self.subTest(message=message):
+                    result = self.failed_scroll(Path(folder), ValueError(message), b"")
+                    self.assertIn("ValueError", result["error"])
+                    self.assertEqual(result["lastAction"], "scroll history")
+
+    def test_reused_output_only_reports_a_fresh_picture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            path = out / "scroll.png"
+            path.write_bytes(b"previous")
+            result = self.failed_scroll(out, live.Failure("stalled"), b"")
+            self.assertEqual(result["error"], "stalled")
+            self.assertEqual(result["picture"], "")
+            self.assertEqual(path.read_bytes(), b"previous")
+            result = self.failed_scroll(out, live.Failure("stalled"), b"\x89PNGnew")
+            self.assertEqual(result["picture"], path.name)
+            self.assertEqual(path.read_bytes(), b"\x89PNGnew")
 
 
 class CheckTests(unittest.TestCase):
