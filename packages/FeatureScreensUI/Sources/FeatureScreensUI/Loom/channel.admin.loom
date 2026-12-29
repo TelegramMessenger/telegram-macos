@@ -92,7 +92,7 @@ func canTransfer() {
         ? info.creator && !info.admin.bot && !info.admin.me && all(info.mask, r => contains(current, r))
         : info.creator && !info.admin.bot && !info.admin.me && !info.admin.deleted && all(minus(info.mask, ["anonymous"]), r => contains(current, r))
 }
-func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known(), "loading": busy == "save"]
+func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known() && busy != "approval", "loading": busy == "save"]
 
 component RightRow(id, title, count, on, enabled, sub) {
     PermissionSettingRow {
@@ -146,7 +146,7 @@ component Rights(list, current, enabled, all, guardRow) {
             }
         }
         if guardRow {
-            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests", controlled: true)
+            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests", controlled: true, pending: busy == "approval")
         }
     }
 }
@@ -192,24 +192,33 @@ on expand(id) {
 on disabled(id) { ui.toast(l10n("Channel.Admin.CantEdit")) }
 
 on toggle(id) {
-    if id == "joinRequests" {
+    if id == "joinRequests" && busy == "" && !updating {
         if joinRequestsOn() {
-            joinRequests = false
-            channelAdmin.joinRequests(peerId, adminId, "approvalOff", false)
+            setApproval(false)
         } else {
             ui.confirm("approveMembers", l10n("Channel.Admin.ApproveMembersHeader"), l10n("Channel.Admin.ApproveMembersInfo", info.admin.title), l10n("Channel.Admin.ApproveMembersEnable"))
         }
     }
 }
 
-on approveMembers() {
-    joinRequests = true
-    channelAdmin.joinRequests(peerId, adminId, "approvalOn", true)
+func setApproval(on) {
+    if busy != "" || updating { return }
+    busy = "approval"
+    button = primaryButton()
+    joinRequests = on
+    channelAdmin.joinRequests(peerId, adminId, on ? "approvalOn" : "approvalOff", on)
 }
 
+on approveMembers() { setApproval(true) }
+
 func approvalAnswered(e, on) {
-    if e == "" { joinRequestsSaved = on } else { ui.info(l10n("UnknownError")) }
-    joinRequests = joinRequestsSaved
+    if busy != "approval" || joinRequests != on { return }
+    busy = ""
+    button = primaryButton()
+    if e == "" { joinRequestsSaved = on } else {
+        joinRequests = joinRequestsSaved
+        ui.info(l10n("UnknownError"))
+    }
 }
 on approvalOn(e) { approvalAnswered(e, true) }
 on approvalOff(e) { approvalAnswered(e, false) }

@@ -71,6 +71,11 @@ test "a bot processes the join requests only after the question is answered" {
 test "a refused switch of the join requests goes back to what Telegram has" {
     set(peerId: "100", adminId: "77", info: ["kind": "supergroup", "guardBot": false, "admin": ["id": "77", "title": "Helper", "bot": true, "guardBot": true]])
     handle("approveMembers")
+    handle("toggle", args: ["joinRequests"])
+    handle("approveMembers")
+    handle("primary")
+    expect(busy == "approval" && joinRequestsOn() && !button.enabled)
+    expectCall("channelAdmin.joinRequests", count: 1)
     expectCall("channelAdmin.joinRequests", args: ["100", "77", "approvalOn", true], count: 1)
     handle("approvalOn", args: ["failed"])
     expect(!joinRequestsOn())
@@ -81,7 +86,10 @@ test "a refused switch of the join requests goes back to what Telegram has" {
     handle("toggle", args: ["joinRequests"])
     expect(!joinRequestsOn())
     expectCall("channelAdmin.joinRequests", args: ["100", "77", "approvalOff", false], count: 1)
+    handle("approvalOn", args: [""])
+    expect(busy == "approval" && !joinRequestsOn())
     handle("approvalOff", args: ["failed"])
+    expect(busy == "")
     expect(joinRequestsOn())
     expectCall("ui.info", args: [l10n("UnknownError")], count: 2)
 }
