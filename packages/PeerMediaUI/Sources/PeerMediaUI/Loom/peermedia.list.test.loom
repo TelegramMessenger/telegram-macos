@@ -332,6 +332,15 @@ test "focus alone keeps the list in place and a new search resets it once" {
     expectCall("scroll.toOffset", args: ["shared", 0, false], count: 1)
 }
 
+test "shared links use the skin loading row height" {
+    set(data: ["ready": true, "loading": true, "kind": "link", "rows": []])
+    expect(element("historySkeleton").frame.height == (listRows([["kind": "link", "postedAt": 1729598400, "links": []]])[0].directory == true ? 280 : 320))
+    set(data: [...data, "kind": "file"])
+    expect(element("historySkeleton").frame.height == 320)
+    set(data: [...data, "kind": "voice"])
+    expect(element("historySkeleton").frame.height == 320)
+}
+
 test "profile link directory groups by local day and preserves the displayed link text and destination" {
     set(data: ["kind": "link", "ready": true, "loading": false, "mode": "history", "selecting": false, "rows": [
         ["kind": "link", "id": "first", "title": "www.example.org", "thumb": "", "postedAt": 1729598400, "message": "Details about the trip\nSee itinerary", "links": [["id": 0, "url": "https://www.example.org/trip", "label": "See itinerary"]]],

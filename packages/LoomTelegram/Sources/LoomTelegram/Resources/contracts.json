@@ -6133,6 +6133,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
     },
+    "ProfileMediaLoading": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "Decorative placeholders while shared files, links or other media load. The caller owns the list id.",
+      "parameters": ["kind"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "kind: \"link\""
+    },
     "ProfileMediaListRow": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "A profile media category or contact command with a leading icon. The caller supplies the localized label and handles activation, identity and accessibility.",

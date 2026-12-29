@@ -413,21 +413,6 @@ component MediaRow(row, announceAudio = row.kind != "link" && !listSelecting() &
     }
 }
 
-component SkeletonRows() {
-    VStack(spacing: 0) {
-        for r in [0, 1, 2, 3, 4] key r {
-            HStack(alignment: .center, spacing: 10) {
-                ShimmerBlock(radius: 8).frame(width: 40, height: 40)
-                VStack(spacing: 6, alignment: .leading) {
-                    ShimmerBlock(radius: 5).frame(width: r == 1 || r == 3 ? 160 : 210, height: 12)
-                    ShimmerBlock(radius: 4).frame(width: r == 2 ? 120 : 96, height: 10)
-                }
-                Spacer()
-            }.padding(h: rowInset, v: 12).frame(height: 64).fillWidth()
-        }
-    }.fillWidth().id("historySkeleton")
-}
-
 func listPhase() = mediaPhase(data.ready, data.loading, query(), data.rows)
 
 ScrollView {
@@ -449,7 +434,7 @@ ScrollView {
         if listPhase() == "noResults" {
             SearchEmpty(query: searchText()).id("searchEmpty")
         } else if listPhase() == "loading" {
-            SkeletonRows()
+            ProfileMediaLoading(kind: data.kind).id("historySkeleton")
         } else {
             if data.ready {
                 ColorFill(color: listTinted() ? "clear" : "background") {

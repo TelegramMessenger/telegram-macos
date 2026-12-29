@@ -26,7 +26,6 @@ let profileColoredBody = 1
 let profileCompactHeader = 0
 let profileAvatarSize = 120
 let profileMediaList = 0
-let fileRowPhoto = 40
 let fileRowGap = 10
 let fileRowTop = 12
 let fileRowBottom = 12
@@ -4104,4 +4103,7 @@ component MessageEmojiFrames(s, x = 0, y = 0, m = null, above = false) {
         Media(source).color(e.c ?? "text").frame(width: e.w, height: e.h)
             .offset(x: x + e.x, y: y + e.y).animation(m).hitThrough().accessibility(role: "none").aboveNatives(above)
     }
+}
+component ShimmerBlock(radius = 4, background = nil, color = "#748391@0.2", shine = "#748391@0.35", fill = nil, band = nil, vertical = false, within = nil, at = nil) {
+    Rect().cornerRadius(radius).gradient(type: "shimmer", colors: [color, shine, fill != nil ? fill : background == nil ? "clear" : color], outside: background, band: band, vertical: vertical, within: within, at: at)
 }
