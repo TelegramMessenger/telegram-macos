@@ -24,14 +24,18 @@ func channelMemberOrder(row) {
 func memberStatusKey(row, facts) = row.botAccess == nil ? "Peer.Status.recently"
     : row.botAccess || (facts.highlightAdmins && row.role != "member") ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess"
 
+func desktopMembers() = profileMediaList == 1
+
 component SidebarMember(row, facts) {
     let seen = row.botAccess == nil && row.presence != nil ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], facts.now ?? 0, facts.timeDifference ?? 0) : nil
     let status = memberStatusKey(row, facts)
     let rank = row.rank ?? (row.role == "member" ? "" : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
     let mark = peerStatus.markWidth(row, false)
-    RowBackdrop(variant: .detail, height: 64, press: "highlight") {
+    let side = desktopMembers() ? 46 : 51
+    let rowH = desktopMembers() ? 58 : 64
+    RowBackdrop(variant: .detail, height: rowH, press: "highlight") {
         HStack(spacing: 0, alignment: .center) {
-            Picture(name: row.avatar).frame(width: 51, height: 51).margin(trailing: 16)
+            Picture(name: row.avatar).frame(width: side, height: side).margin(trailing: desktopMembers() ? 15 : 16)
             VStack(spacing: 0, alignment: .leading) {
                 HStack(spacing: 2, alignment: .center) {
                     let verification = peerStatus.markWidth(row, true)
@@ -45,6 +49,6 @@ component SidebarMember(row, facts) {
                 let color = row.role == "owner" ? "premiumViolet" : row.role == "admin" ? "green" : "secondary"
                 RankPill(text: rank, tint: color).margin(leading: 5)
             }
-        }.padding(h: 20).frame(height: 64).fillWidth()
+        }.padding(h: desktopMembers() ? 18 : 20).frame(height: rowH).fillWidth()
     }.onTap { ui.publish(["sidebarMember", row.id, "profile"]) }.id("sidebarMember:" + row.id).accessibility(row.title, role: "button")
 }
