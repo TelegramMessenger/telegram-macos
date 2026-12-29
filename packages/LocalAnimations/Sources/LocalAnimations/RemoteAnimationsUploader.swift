@@ -315,14 +315,14 @@ private final class RemoteAnimationsUploadJob {
         guard let declared = file.size, declared > 0, declared <= limit else {
             return nil
         }
-        let mediaBox = self.account.postbox.mediaBox
-        _ = self.wait(mediaBox.removeCachedResources([file.resource.id], force: true), timeout: 30)
+        let resources = self.engine.resources
+        _ = self.wait(resources.removeCachedResources(ids: [EngineMediaResource.Id(file.resource.id)], force: true), timeout: 30)
         let reference = FileMediaReference.message(message: MessageReference(message), media: file)
-        let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .other, reference: reference.resourceReference(file.resource)).start()
+        let fetch = resources.fetch(reference: reference.resourceReference(file.resource), userLocation: .peer(message.id.peerId), userContentType: .other).start()
         defer {
             fetch.dispose()
         }
-        guard let data = self.wait(mediaBox.resourceData(file.resource, option: .incremental(waitUntilFetchStatus: false)) |> filter { $0.complete || $0.size > declared }, timeout: 120), data.complete, data.size == declared, let bytes = data.read(), Int64(bytes.count) == declared else {
+        guard let data = self.wait(resources.data(resource: EngineMediaResource(file.resource), incremental: true) |> filter { $0.isComplete || $0.availableSize > declared }, timeout: 120), data.isComplete, data.availableSize == declared, let bytes = data.read(), Int64(bytes.count) == declared else {
             return nil
         }
         return bytes
@@ -635,8 +635,8 @@ private final class RemoteAnimationsUploadJob {
         }
         let deadline = Date().addingTimeInterval(60)
         while Date() < deadline {
-            let state = self.wait(self.account.postbox.transaction { transaction -> Int in
-                guard let message = transaction.getMessage(localId) else {
+            let state = self.wait(self.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: localId)) |> map { message -> Int in
+                guard let message = message else {
                     return 0
                 }
                 return message.flags.contains(.Failed) ? 2 : 1
