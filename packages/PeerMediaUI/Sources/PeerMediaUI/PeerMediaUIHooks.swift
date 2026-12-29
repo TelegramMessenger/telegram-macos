@@ -49,11 +49,9 @@ final class PeerMediaTab: LoomBoundLibrary {
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer(), let origin: AnalyticsContext = arguments.native("analytics") else { return nil }
         let theme = Self.profileColors(arguments), embedded = arguments.native("embedded") ?? false
-        if arguments.id == "peermedia.polls" {
-            configuration = pollsTab(context, peerId, embedded, theme, origin)
-        } else if arguments.id == "peermedia.savedmessages" {
-            let history = SavedMessagesHistory(context: context, peerId: peerId, isEmbeddedInProfile: embedded, profileTheme: theme, analyticsContext: origin)
-            configuration = history.driver.configuration(search: history.search)
+        if arguments.id == "peermedia.polls" || arguments.id == "peermedia.savedmessages" {
+            configuration = PeerMediaChatRowsDriver(context: context, peerId: peerId, isEmbeddedInProfile: embedded, profileTheme: theme,
+                analyticsContext: origin, isSavedMessages: arguments.id == "peermedia.savedmessages").configuration()
         } else if let interaction: ChatInteraction = arguments.native("interaction"), let tags: EngineMessage.Tags = arguments.native("tags") {
             if arguments.id == "peermedia.photos" {
                 configuration = PeerMediaPhotosHistory(context, peerId, arguments.native("thread"), tags, interaction, embedded, theme, origin).configuration()
