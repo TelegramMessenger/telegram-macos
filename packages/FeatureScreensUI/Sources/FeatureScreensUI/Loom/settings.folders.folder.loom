@@ -86,6 +86,8 @@ func defaultTitle(names, chats) {
         : ""
 }
 
+func fittingTitle(name) = utf16(name) <= folderTitleLimit ? name : ""
+
 func hasPeerRules(c) = data.includePeerCount > 0 || count(data.excludePeerIds) > 0 || c.excludeMuted != nil || c.excludeRead != nil
 func isEmptyFolder() = !data.isAllChats && count(usedIncludeCategories(data.categoryPeers)) == 0 && data.includePeerCount == 0
 func matchesAllChats(c) = data.isAllChats || (count(usedIncludeCategories(c)) == count(includeCategories) && !hasPeerRules(c) && c.excludeArchived != nil)
@@ -111,7 +113,7 @@ on syncData() {
         title = data.isAllChats ? l10n("ChatList.Filter.AllChats") : data.title
         titleEntities = data.titleEntities
     }
-    let name = renamed || data.isAllChats ? "" : defaultTitle(usedCategories(data.categoryPeers), data.includePeerCount)
+    let name = renamed || data.isAllChats ? "" : fittingTitle(defaultTitle(usedCategories(data.categoryPeers), data.includePeerCount))
     let outdated = name == "" && !renamed && suggestedTitle != ""
     suggestedTitle = name
     if outdated || (name != "" && name != data.title) {
