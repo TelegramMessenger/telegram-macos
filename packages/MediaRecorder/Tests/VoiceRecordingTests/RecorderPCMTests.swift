@@ -3,12 +3,7 @@ import Foundation
 import XCTest
 
 final class RecorderPCMTests: XCTestCase {
-    private func bytes(_ samples: [Int16]) -> [UInt8] {
-        return samples.flatMap { sample -> [UInt8] in
-            let value = UInt16(bitPattern: sample)
-            return [UInt8(value & 0xff), UInt8(value >> 8)]
-        }
-    }
+    private func bytes(_ samples: [Int16]) -> [UInt8] { samples.flatMap(littleEndian) }
 
     private func samples(_ bytes: [UInt8]) -> [Int16] {
         return stride(from: 0, to: bytes.count - 1, by: 2).map { Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8) }
@@ -16,8 +11,7 @@ final class RecorderPCMTests: XCTestCase {
 
     private func upsample(_ chunks: [[UInt8]], sampleRate: Int32) throws -> [UInt8] {
         var upsampler = try XCTUnwrap(RecorderPCM16Upsampler(sampleRate: sampleRate))
-        let output = chunks.flatMap { upsampler.resample($0) }
-        return output + upsampler.finish()
+        return chunks.flatMap { upsampler.resample($0) } + upsampler.finish()
     }
 
     func testPCMBytesRoundTripAllSignedValuesAndIgnoreOddTail() {
@@ -69,10 +63,8 @@ final class RecorderPCMTests: XCTestCase {
 
     func testUpsamplingInterpolatesAcrossCallbackBoundaries() throws {
         let chunks = [self.bytes([0]), self.bytes([1000])]
-        let output24k = try self.upsample(chunks, sampleRate: 24000)
-        XCTAssertEqual(self.samples(output24k), [0, 500, 1000, 1000])
-        let output16k = try self.upsample(chunks, sampleRate: 16000)
-        XCTAssertEqual(self.samples(output16k), [0, 333, 666, 1000, 1000, 1000])
+        XCTAssertEqual(try samples(upsample(chunks, sampleRate: 24000)), [0, 500, 1000, 1000])
+        XCTAssertEqual(try samples(upsample(chunks, sampleRate: 16000)), [0, 333, 666, 1000, 1000, 1000])
     }
 
     func testUpsamplingIsIndependentOfHowTheSamplesAreSplit() throws {
@@ -137,9 +129,7 @@ final class RecorderPCMTests: XCTestCase {
 
     func testEncoderPacketsSplitOversizedInputAndKeepTheRemainder() {
         let input = [UInt8](repeating: 3, count: 5000)
-        var packet: [UInt8] = []
-        var offset = 0
-        var fullPackets = 0
+        var packet: [UInt8] = [], offset = 0, fullPackets = 0
         while recorderFillEncoderPacket(&packet, from: input, offset: &offset) {
             XCTAssertEqual(packet.count, recorderEncoderPacketByteCount)
             fullPackets += 1
