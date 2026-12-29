@@ -11,7 +11,7 @@ final class AnalyticsShareJourneyTests: AnalyticsFlowTestCase {
         let analytics = hub()
         for entry: AnalyticsShareJourney.Spec.EntryPoint in [.messageAction, .albumAction, .gallerySelection, .galleryGroup] {
             now = 0; let j = task(analytics, entry)
-            j.pickerOpened(); j.submitted(); now = 3.78; j.complete(.accepted); j.complete(.unknown); j.cancel()
+            j.pickerOpened(); j.submitted(); now = 3.78; j.complete(.accepted); j.complete(.acceptanceUnknown); j.cancel()
             assertPayload(["flow": .string("chat.share"), "entry_point": .string(entry.rawValue), "result": .string("accepted"), "outcome": .string("success"), "duration_ms": .number(3000)], steps: ["request", "open_picker", "submit", "accepted"])
             XCTAssertEqual(j.retainedStateCount, 0)
         }
@@ -24,7 +24,7 @@ final class AnalyticsShareJourneyTests: AnalyticsFlowTestCase {
         assertPayload(["result": .string("source_unavailable")], steps: ["request", "source_unavailable"])
         task(analytics).sourceUnavailable()
 
-        for (result, value): (AnalyticsShareJourney.Result, String) in [(.partiallyAccepted, "partially_accepted"), (.rejected, "rejected"), (.unknown, "acceptance_unknown")] {
+        for (result, value): (AnalyticsShareJourney.Spec.Result, String) in [(.partiallyAccepted, "partially_accepted"), (.rejected, "rejected"), (.acceptanceUnknown, "acceptance_unknown")] {
             let j = task(analytics); j.pickerOpened(); j.submitted(); j.complete(result)
             assertPayload(["result": .string(value), "outcome": .string("fail")]); XCTAssertEqual(steps().last, value)
         }

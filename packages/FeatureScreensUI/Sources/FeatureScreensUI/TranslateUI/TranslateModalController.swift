@@ -30,7 +30,7 @@ func inputState(_ text: String, _ entities: [MessageTextEntity]) -> ChatTextInpu
     return ChatTextInputState(inputText: text, selectionRange: end ..< end, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities)))
 }
 
-final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
+final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPage {
     let context: any AccountContextProtocol, origin: AnalyticsContext
     let inputMode, isRichMessage: Bool, text: String, entities: [MessageTextEntity], blocks: [(String, [MessageTextEntity])]
     let messageId: EngineMessage.Id?, settingsPeerId: EnginePeer.Id?, richPage: InstantPage?
@@ -83,11 +83,6 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
             return TranslateRichPreviewControl(host: self, surface: surface)
         }
         screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element, width: width).map { CGSize(width: width, height: ceil($0.height)) } }
-    }
-
-    func attach(_ screen: LoomScreenController) {
-        _ = screen.hostObject("page") { self }
-        origin.apply(to: screen)
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
