@@ -192,7 +192,6 @@ on primary() {
             let message = l10n("Star.Auction.Bid.AddStars", amounts.starsLabel(data.myMinimum - bid))
             if custom { error = message; ui.shake("customAmount") } else { ui.toast(message) }
         } else if bid > available() {
-            if custom { ui.done() }
             navigate.buyStars(bid - data.myBid)
         } else {
             submitting = true
@@ -204,7 +203,7 @@ on primary() {
                 canClose = true
                 if custom {
                     ui.toast(l10n("Star.Auction.Bid.CustomDescription", customDropSize), l10n("Star.Auction.Bid.Placed.Title"))
-                    ui.done(true)
+                    if amounts.wholeStars(customText) == bid { ui.done(true) } else { submitting = false; button = bidButton() }
                 } else {
                     submitting = false
                     button = bidButton()
@@ -290,7 +289,7 @@ component CustomBid() {
                 .padding(leading: 0, top: 12, bottom: 12, trailing: 0)
             if customMaximum > 0 {
                 TextButton(title: l10n("Star.Auction.Bid.Max"), size: 13, color: "accent", padH: 0).margin(leading: 2).id("max")
-                    .onTap { customText = str(customMaximum); error = "" }
+                    .onTap { customText = str(available()); error = "" }
             }
         }.padding(horizontal: 14).pixelCenter()
         if error != "" { InputError(text: error) }

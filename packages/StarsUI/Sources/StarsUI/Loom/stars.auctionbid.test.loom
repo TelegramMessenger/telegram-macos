@@ -164,6 +164,35 @@ test "a higher bid asks only for the Stars that are missing" {
     expectCall("navigate.buyStars", args: [200], count: 1)
 }
 
+test "a typed bid stays in its window while the missing Stars are bought, and Max follows the new balance" {
+    set(custom: true, customText: "6000", customMaximum: 4000, data: ["ready": true, "round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
+    handle("primary")
+    expectCall("navigate.buyStars", args: [6000], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(customText == "6000")
+    set(data: ["ready": true, "round": 1, "balance": 6500, "myMinimum": 700, "myBid": 0])
+    tap("max")
+    expect(customText == "6500")
+    handle("primary")
+    expectCall("gifts.submitBid", args: [6500], count: 1)
+}
+
+test "a bid typed while the last one is being sent stays in its window and can be placed" {
+    scenario("custom-sending")
+    handle("primary")
+    type("customAmount", "0")
+    expect(customText == "12550")
+    set(data: ["ready": true, "round": 1, "balance": 20000, "myMinimum": 700, "myBid": 0])
+    advance(600)
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(customText == "12550" && !button.loading && hasDraft())
+    handle("primary")
+    advance(600)
+    expectCall("gifts.submitBid", args: [12550], count: 1)
+    expectCall("ui.done", args: [true], count: 1)
+}
+
 test "bid slider grabs the knob then snaps on the first drag only" {
     set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7", "balance": 600, "top": []])
     handle("change", args: ["data"])
