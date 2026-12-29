@@ -11,7 +11,7 @@ let progressiveRangeMap: [(Int, [Int])] = [
 ]
 
 public func chatMessageFileInteractiveFetched(account: Account, fileReference: FileMediaReference) -> Signal<EngineFetchResourceSourceType, NoError> {
-    return fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(fileReference.media.resource), statsCategory: .file, reportResultStatus: true) |> `catch` { _ in return .complete() }
+    return TelegramEngine(account: account).resources.fetch(reference: fileReference.resourceReference(fileReference.media.resource), userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, statsCategory: .file, reportResultStatus: true) |> `catch` { _ in return .complete() }
 }
 
 public func largestRepresentationForPhoto(_ photo: TelegramMediaImage) -> TelegramMediaImageRepresentation? {
@@ -36,7 +36,7 @@ public func chatMessagePhotoStatus(account: Account, photo: TelegramMediaImage, 
 
 public func chatMessagePhotoInteractiveFetched(account: Account, imageReference: ImageMediaReference, toRepresentationSize: NSSize = NSMakeSize(1280, 1280)) -> Signal<Void, NoError> {
     if let large = imageReference.media.representationForDisplayAtSize(.init(toRepresentationSize)) {
-        return fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: imageReference.resourceReference(large.resource), range: nil, statsCategory: .image) |> `catch` { _ in return .complete() } |> map { _ in }
+        return TelegramEngine(account: account).resources.fetch(reference: imageReference.resourceReference(large.resource), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, range: nil, statsCategory: .image) |> `catch` { _ in return .complete() } |> map { _ in }
     } else {
         return .never()
     }
@@ -44,6 +44,6 @@ public func chatMessagePhotoInteractiveFetched(account: Account, imageReference:
 
 public func chatMessagePhotoCancelInteractiveFetch(account: Account, photo: TelegramMediaImage, toRepresentationSize: NSSize = NSMakeSize(1280, 1280)) {
     if let large = photo.representationForDisplayAtSize(.init(toRepresentationSize)) {
-        return account.postbox.mediaBox.cancelInteractiveResourceFetch(large.resource)
+        return TelegramEngine(account: account).resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(large.resource.id))
     }
 }
