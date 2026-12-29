@@ -6,6 +6,11 @@
     "old": {"libraries": {"account.cancelReset": {"error": "expired"}}},
     "tooMany": {"libraries": {"account.cancelReset": {"error": "limitExceeded"}}},
     "offline": {"libraries": {"account.cancelReset": {"error": "timeout"}}},
-    "failed": {"libraries": {"account.cancelReset": {"error": "generic"}}}
+    "failed": {"libraries": {"account.cancelReset": {"error": "generic"}}},
+    "noCall": {"libraries": {"account.nextResetCode": {"sequence": [
+      {"error": "failed"},
+      {"value": {"hash": "h2", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}, "delayMs": 500}
+    ]}}},
+    "called": {"libraries": {"account.nextResetCode": {"value": {"hash": "h2", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}}}}
   }
 }
