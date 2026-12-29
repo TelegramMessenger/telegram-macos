@@ -261,8 +261,9 @@ def conventional_target(tests, name):
     return name == os.path.basename(name) and os.path.isdir(os.path.join(tests, name))
 
 
-def selector(package, name, modules=()):
-    if name in modules or conventional_target(test_directory(package), name):
+def selector(package, name, modules=None):
+    is_module = name in modules if modules is not None else conventional_target(test_directory(package), name)
+    if is_module:
         return "^%s\\." % re.escape(name)
     return r"[./]%s(/|$)" % re.escape(name)
 
