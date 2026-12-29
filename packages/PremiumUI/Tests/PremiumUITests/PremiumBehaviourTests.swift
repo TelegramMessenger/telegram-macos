@@ -2,7 +2,6 @@ import XCTest
 import AppAnalytics
 import FeatureNavigation
 import InAppSettings
-import LoomCore
 import TelegramContext
 import TelegramCore
 @testable import PremiumUI
