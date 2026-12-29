@@ -53,7 +53,10 @@ CRATE_TYPE=staticlib
 case "$(uname -s)" in
     Darwin) RUST_TARGETS="aarch64-apple-darwin x86_64-apple-darwin" ;;
     Linux) HOST_LIBRARY=linux/libtinyasr.a ;;
-    *) HOST_LIBRARY=windows/tinyasr.dll; CRATE_TYPE=cdylib ;;
+    *)
+        . "$SCRIPT_DIR/../windows-msvc-path.sh"
+        HOST_LIBRARY=windows/tinyasr.dll; CRATE_TYPE=cdylib
+        ;;
 esac
 if [ -n "$HOST_LIBRARY" ]; then
     RUST_TARGETS="$(RUSTUP_TOOLCHAIN="$TOOLCHAIN" "$CARGO_BIN" -vV | sed -n 's/^host: *//p')"
