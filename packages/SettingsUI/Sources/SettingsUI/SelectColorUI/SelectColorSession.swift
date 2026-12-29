@@ -10,7 +10,6 @@ import SettingsState
 import LoomTelegramAPI
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import HostedRows
 import FoundationUtils; import Colors
@@ -73,7 +72,7 @@ struct SelectColorState: Equatable {
         }
     }
 
-    static func saved(of peer: Peer) -> Value {
+    static func saved(of peer: EnginePeer) -> Value {
         [
             "nameColor": .string(colorKey(peer.nameColor)),
             "nameIcon": key(peer.backgroundEmojiId),
@@ -106,7 +105,7 @@ struct SelectColorState: Equatable {
     func colors(over now: EnginePeer, profile: Self) -> (name: PeerColor, nameIcon: Int64?, profile: PeerNameColor?, profileIcon: Int64?)? {
         let nameFields: Value = ["nameColor": .string(Self.colorKey(selected)), "nameIcon": Self.key(backgroundEmojiId), "savedIcon": Self.key(peer.backgroundEmojiId)]
         let profileFields: Value = ["profileColor": .string(Self.colorKey(profile.selected_profile)), "profileIcon": Self.key(profile.backgroundEmojiId_profile), "savedIcon": Self.key(profile.peer.profileBackgroundEmojiId)]
-        guard case let .record(result) = Self.rules.run("colors", [nameFields, profileFields, Self.saved(of: now._asPeer()), .bool(selected == peer.nameColor), .bool(profile.selected_profile == Self.profileColor(of: profile.peer))], result: "result") else { return nil }
+        guard case let .record(result) = Self.rules.run("colors", [nameFields, profileFields, Self.saved(of: now), .bool(selected == peer.nameColor), .bool(profile.selected_profile == Self.profileColor(of: profile.peer))], result: "result") else { return nil }
         let name = result["draftName"] == true ? selected : now.nameColor
         return (name ?? .preset(.blue), Int64(result["nameIcon"]?.text ?? ""), Int32(result["profileColor"]?.text ?? "").map(PeerNameColor.init(rawValue:)), Int64(result["profileIcon"]?.text ?? ""))
     }
@@ -158,11 +157,11 @@ struct SelectColorState: Equatable {
         if plan["status"] == true { emojiStatusGift = bought }
     }
 
-    func previewProfilePeer() -> Peer {
+    func previewProfilePeer() -> EnginePeer {
         switch peer {
-        case let .channel(channel): return channel.withUpdatedEmojiStatus(emojiStatus)
-        case let .user(user): return user.withUpdatedEmojiStatus(emojiStatus)
-        default: return peer._asPeer()
+        case let .channel(channel): return .channel(channel.withUpdatedEmojiStatus(emojiStatus))
+        case let .user(user): return .user(user.withUpdatedEmojiStatus(emojiStatus))
+        default: return peer
         }
     }
 }
@@ -185,7 +184,7 @@ private struct SelectColorPendingPurchase {
 
 final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     private weak var context: (any AccountContextProtocol)?
-    private let peer: Peer
+    private let peer: EnginePeer
     private let source: String
     private let destination: SelectColorType
     private let peerId: EnginePeer.Id
@@ -217,15 +216,17 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
 
     convenience init?(_ arguments: LoomScreenArguments) {
         let paged = arguments.id == "settings.selectcolor.parent"
-        guard let context = arguments.context, let peer: Peer = arguments.native("peer") ?? (paged ? nil : context.myPeer) else { return nil }
-        guard let source = SelectColorState.rules.run("peerKind", [.bool(peer.isGroup), .bool(peer.isSupergroup), .bool(peer.isChannel)], result: "result").asString else { return nil }
+        guard let context = arguments.context else { return nil }
+        let rawPeer = arguments.native("peer") ?? (paged ? nil : context.myPeer)
+        guard let peer: EnginePeer = arguments.native("peer") ?? rawPeer.map(EnginePeer.init) else { return nil }
+        guard let source = SelectColorState.rules.run("peerKind", [.bool(peer._asPeer().isGroup), .bool(peer._asPeer().isSupergroup), .bool(peer._asPeer().isChannel)], result: "result").asString else { return nil }
         let profile = paged ? SelectColorSession(context: context, peer: peer, source: source, destination: .profile) : nil
         self.init(context: context, peer: peer, source: source, destination: paged ? .name : .profile, profile: profile)
         (loomEnvironment, opensPages) = (arguments.environment, paged)
         profile?.loomEnvironment = arguments.environment
     }
 
-    private init(context: any AccountContextProtocol, peer: Peer, source: String, destination: SelectColorType, profile: SelectColorSession? = nil) {
+    private init(context: any AccountContextProtocol, peer: EnginePeer, source: String, destination: SelectColorType, profile: SelectColorSession? = nil) {
         self.profile = profile
         self.context = context
         self.source = source
@@ -233,7 +234,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         self.destination = destination
         self.peerId = peer.id
         self.state = SelectColorState(
-            peer: .init(peer),
+            peer: peer,
             selected: peer.nameColor,
             selected_profile: peer.profileColor.map(PeerColor.preset),
             backgroundEmojiId: peer.backgroundEmojiId,
@@ -243,7 +244,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         )
         let baseImages = (context as? LoomUIContextProviding)?.loomImages
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: baseImages)
-        self.avatars.update([peer])
+        self.avatars.update([peer._asPeer()])
         self.giftCards = SelectColorHooks.makeGiftCards(context, self.avatars)
         self.actionsDisposable.add(self.resaleContextDisposable)
         self.actionsDisposable.add(self.emojiPackLoadDisposable)
@@ -535,7 +536,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             "saved": SelectColorState.saved(of: peer),
             "wallpaperEdited": .bool(state.wallpaper != state.actualWallpaper),
             "emojiPackEdited": .bool(state.emojiPack != state.actualEmojiPack),
-            "peer": .record(LoomPeerRecord.name(previewProfilePeer)?.dictionary ?? [:]),
+            "peer": .record(LoomPeerRecord.name(previewProfilePeer).dictionary),
             "bubbled": .bool(state.theme.bubbled),
             "chatBackground": .string(LoomColorHex.clampedSRGB(state.theme.colors.chatBackground)),
             "rev": .int(revision),
@@ -577,7 +578,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
 
     private func makeProfileStatusLayer(_ name: String) -> LoomHostedLayer? {
         guard let context, let tone = name.split(separator: ":").dropFirst().first else { return nil }
-        return LoomEmojiStatusLayer(peer: state.previewProfilePeer(), account: context.account, context: context, isBig: true, selected: false, color: PlatformColor(loomEnvironment?.context.theme.colorOrNil(ColorRef(string: String(tone))) ?? theme.colors.accent.cgColor), playTwice: true, autoupdate: false)
+        return LoomEmojiStatusLayer(peer: state.previewProfilePeer()._asPeer(), account: context.account, context: context, isBig: true, selected: false, color: PlatformColor(loomEnvironment?.context.theme.colorOrNil(ColorRef(string: String(tone))) ?? theme.colors.accent.cgColor), playTwice: true, autoupdate: false)
     }
 
     fileprivate func collectionIcon(fileId: Int64, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
@@ -604,17 +605,17 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             return cached.item
         }
         let fakePeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
-        let previewPeer: Peer?
-        if let user = peer as? TelegramUser {
-            previewPeer = TelegramUser(id: fakePeerId, accessHash: user.accessHash, firstName: user.firstName, lastName: user.lastName, username: user.username, phone: user.phone, photo: user.photo, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: state.emojiStatus, usernames: [], storiesHidden: nil, nameColor: state.selected, backgroundEmojiId: state.backgroundEmojiId, profileColor: state.selected?.nameColor, profileBackgroundEmojiId: state.backgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
-        } else if let channel = peer as? TelegramChannel {
-            previewPeer = TelegramChannel(id: fakePeerId, accessHash: channel.accessHash, title: channel.title, username: channel.username, photo: channel.profileImageRepresentations, creationDate: channel.creationDate, version: channel.version, participationStatus: channel.participationStatus, info: channel.info, flags: channel.flags, restrictionInfo: channel.restrictionInfo, adminRights: channel.adminRights, bannedRights: channel.bannedRights, defaultBannedRights: channel.defaultBannedRights, usernames: channel.usernames, storiesHidden: channel.storiesHidden, nameColor: state.selected?.nameColor, backgroundEmojiId: state.backgroundEmojiId, profileColor: state.selected?.nameColor, profileBackgroundEmojiId: state.backgroundEmojiId, emojiStatus: state.emojiStatus, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        let previewPeer: EnginePeer?
+        if case let .user(user) = peer {
+            previewPeer = .user(TelegramUser(id: fakePeerId, accessHash: user.accessHash, firstName: user.firstName, lastName: user.lastName, username: user.username, phone: user.phone, photo: user.photo, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: state.emojiStatus, usernames: [], storiesHidden: nil, nameColor: state.selected, backgroundEmojiId: state.backgroundEmojiId, profileColor: state.selected?.nameColor, profileBackgroundEmojiId: state.backgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil))
+        } else if case let .channel(channel) = peer {
+            previewPeer = .channel(TelegramChannel(id: fakePeerId, accessHash: channel.accessHash, title: channel.title, username: channel.username, photo: channel.profileImageRepresentations, creationDate: channel.creationDate, version: channel.version, participationStatus: channel.participationStatus, info: channel.info, flags: channel.flags, restrictionInfo: channel.restrictionInfo, adminRights: channel.adminRights, bannedRights: channel.bannedRights, defaultBannedRights: channel.defaultBannedRights, usernames: channel.usernames, storiesHidden: channel.storiesHidden, nameColor: state.selected?.nameColor, backgroundEmojiId: state.backgroundEmojiId, profileColor: state.selected?.nameColor, profileBackgroundEmojiId: state.backgroundEmojiId, emojiStatus: state.emojiStatus, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil))
         } else {
             previewPeer = nil
         }
         guard let previewPeer, case let .record(fields) = sample,
-              let message = settingsPreviewMessages(sample, author: previewPeer, webpage: { link in
-                  TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: link["type"]?.text, websiteName: appName, title: link["title"]?.text, text: link["text"]?.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
+              let message = settingsPreviewMessages(sample, author: previewPeer._asPeer(), webpage: { link in
+                  TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: link["type"]?.text, websiteName: appName, title: link["title"]?.text, text: link["text"]?.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
               }).first else { return nil }
         var gradient = CGRect.zero
         let item = SelectColorHooks.makeChatPreviewItem(width, context, message, previewTheme) { gradient }
@@ -677,7 +678,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         default: .basic
         }
         guard let context, let status = state.status,
-              let controller = LoomScreens.modal("boosts.overview", context: context, native: ["peer": peer, "boosts": status, "myStatus": state.myStatus as Any, "infoOnly": true, "source": target]) else { return }
+              let controller = LoomScreens.modal("boosts.overview", context: context, native: ["peer": peer._asPeer(), "boosts": status, "myStatus": state.myStatus as Any, "infoOnly": true, "source": target]) else { return }
         LoomScreens.present(controller, for: context.window)
     }
 
