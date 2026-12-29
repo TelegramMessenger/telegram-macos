@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -13,7 +12,7 @@ import TelegramTheme
 import TelegramUtils
 
 public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
-    private let context: any AccountContextProtocol, peerId: PeerId, profile: ProfileGiftsContext?
+    private let context: any AccountContextProtocol, peerId: EnginePeer.Id, profile: ProfileGiftsContext?
     private let avatars: any LoomPeerAvatarSource
     private let cards: GiftCardsLoom
     private weak var stickers: LoomStickerFiles?

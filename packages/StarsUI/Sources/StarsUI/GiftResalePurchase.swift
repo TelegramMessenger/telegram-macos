@@ -3,7 +3,6 @@ import Foundation; import PlatformServices
 import TelegramTheme
 import LoomUI
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -14,7 +13,7 @@ import SceneEffects
 import TelegramEngineBackend
 
 enum GiftResalePurchase {
-    static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: PeerId, window: PlatformWindow, morphSource: (() -> PlatformHost?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+    static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: EnginePeer.Id, window: PlatformWindow, morphSource: (() -> PlatformHost?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         let payments = context.engine.payments
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId)) |> deliverOnMainQueue
         let starsFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
@@ -42,7 +41,7 @@ enum GiftResalePurchase {
         }))
     }
 
-    private static func confirm(context: any AccountContextProtocol, gift: StarGift.UniqueGift, peer: EnginePeer, toPeerId: PeerId, starsForm: BotPaymentForm, tonForm: BotPaymentForm, window: PlatformWindow, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+    private static func confirm(context: any AccountContextProtocol, gift: StarGift.UniqueGift, peer: EnginePeer, toPeerId: EnginePeer.Id, starsForm: BotPaymentForm, tonForm: BotPaymentForm, window: PlatformWindow, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         var buyForSelected: CurrencyAmount.Currency = gift.resellForTonOnly ? .ton : .stars
         var modifyData: ((ModalAlertData) -> Void)? = nil
 

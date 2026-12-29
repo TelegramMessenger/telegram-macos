@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -13,20 +12,20 @@ import TelegramUtils
 
 public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
-    private let recipients: [PeerId]
+    private let recipients: [EnginePeer.Id]
     private var products: [PremiumGiftProduct] = []
-    private var users: [PeerId] = []
+    private var users: [EnginePeer.Id] = []
     private var promo: PremiumPromoConfiguration?
     private var feature: LoomScreenHost?
     private var buying = false
     var onBack: (() -> Void)?
 
-    public init(context: any AccountContextProtocol, recipients: [PeerId]) {
+    public init(context: any AccountContextProtocol, recipients: [EnginePeer.Id]) {
         self.context = context
         self.recipients = recipients
     }
 
-    convenience init(context: any AccountContextProtocol, recipient: PeerId, product: PremiumGiftProduct) {
+    convenience init(context: any AccountContextProtocol, recipient: EnginePeer.Id, product: PremiumGiftProduct) {
         self.init(context: context, recipients: [recipient])
         users = recipients
         products = [product]

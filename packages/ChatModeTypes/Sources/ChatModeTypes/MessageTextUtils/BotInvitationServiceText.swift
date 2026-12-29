@@ -1,8 +1,7 @@
 import Foundation
-import Postbox
 import TelegramCore
 
-func botInvitationServiceText(message: Message, inviterId: PeerId) -> (text: String, inviterRange: NSRange?) {
+func botInvitationServiceText(message: EngineMessage, inviterId: EnginePeer.Id) -> (text: String, inviterRange: NSRange?) {
     let inviter = message.peers[inviterId]?.compactDisplayTitle
     let isRecipient = (message.peers[message.id.peerId] as? TelegramUser)?.botInfo != nil
     guard let inviter, !inviter.isEmpty else {

@@ -660,7 +660,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             Platform.current.pasteboard.copy(task?.text ?? "")
             LoomAppUI.toast(L.share.linkCopied, for: context.window)
         }
-        actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(message, taskId: taskId)) }
+        actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(EngineMessage(message), taskId: taskId)) }
         actions["todoDelete"] = {
             let items = todo.items.filter { $0.id != taskId }
             if items.isEmpty {

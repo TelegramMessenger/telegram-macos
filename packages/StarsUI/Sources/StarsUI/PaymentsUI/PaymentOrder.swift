@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -24,7 +23,7 @@ final class PaymentOrder {
     private var saved: BotPaymentSavedCredentials?
     private var token: (title: String, data: String, save: Bool)?
     private var credentials: BotPaymentCredentials?
-    private var liability: PeerId?
+    private var liability: EnginePeer.Id?
 
     init(_ sheet: PaymentSheet, _ emit: @escaping (LoomAppDataUpdate) -> Void) {
         (engine, self.sheet, self.emit) = (sheet.context.engine, sheet, emit)

@@ -1,14 +1,13 @@
-import Postbox
 import TelegramCore
 
 public enum ChatBrowserTab: Equatable {
     case mainapp(bot: EnginePeer, source: RequestSimpleWebViewSource)
-    case webapp(bot: EnginePeer, peerId: PeerId, buttonText: String, url: String?, payload: String?, threadId: Int64?, replyTo: MessageId?, fromMenu: Bool)
+    case webapp(bot: EnginePeer, peerId: EnginePeer.Id, buttonText: String, url: String?, payload: String?, threadId: Int64?, replyTo: EngineMessage.Id?, fromMenu: Bool)
     case simple(bot: EnginePeer, url: String?, buttonText: String, source: RequestSimpleWebViewSource)
-    case straight(bot: EnginePeer, peerId: PeerId, title: String, result: RequestWebViewResult)
+    case straight(bot: EnginePeer, peerId: EnginePeer.Id, title: String, result: RequestWebViewResult)
     case tonsite(url: String)
     case instantView(url: String, webPage: TelegramMediaWebpage, anchor: String?)
-    case game(url: String, peerId: PeerId, messageId: MessageId)
+    case game(url: String, peerId: EnginePeer.Id, messageId: EngineMessage.Id)
 
     public static func == (lhs: ChatBrowserTab, rhs: ChatBrowserTab) -> Bool {
         switch (lhs, rhs) {
