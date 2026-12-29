@@ -123,5 +123,5 @@ test "a group is called a group" {
 
 test "the number of missing boosts has its thousands separator" {
     set(status: ["level": 1, "count": 1, "floor": 0, "next": 1235, "boosted": false, "slots": []])
-    expect(contains(more(), formatNumber(1234)))
+    expect(contains(more(), formatNumber(1234)) && count(formatNumber(1234)) > 4)
 }

@@ -166,7 +166,7 @@ on accept() {
 }
 
 component BoostMeter(width, fraction) {
-    let count = str(status.count)
+    let count = formatNumber(status.count)
     let level = l10n("ChannelBoost.Level", str(status.level))
     let fillWidth = width * fraction
     BoostLevelBar(width: width, fraction: fraction, count: count, badgeWidth: counterBadgeWidth(count), level: level,

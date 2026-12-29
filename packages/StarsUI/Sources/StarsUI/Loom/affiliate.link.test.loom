@@ -43,5 +43,7 @@ test "a whole commission has no decimal and a fraction has the mark of the regio
 }
 
 test "the number of people who opened a link has its thousands separator" {
-    expect(startsWith(openedText(1234), formatNumber(1234) + " users opened"))
+    set(link: ["url": "https://t.me/weatherbot?start=_tgr_x", "participants": 1234])
+    expect(startsWith(element("opened").text, formatNumber(1234) + " users opened"))
+    expect(contains(element("participants").text, formatNumber(1234)))
 }
