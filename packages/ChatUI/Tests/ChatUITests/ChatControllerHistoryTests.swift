@@ -676,6 +676,17 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    #if !os(macOS)
+    func testTheEndKeyReturnsAPagedChatToTheNewestMessage() throws {
+        let chat = try openAnna(45)
+        chat.scrollAndSettle(by: 700)
+        XCTAssertFalse(chat.isPinned)
+        chat.window.sendEvent(UITestBootstrap.key(119, [], characters: "", in: chat.window))
+        XCTAssertTrue(chat.reach { chat.isPinned })
+        chat.assertRestsAtTheNewest()
+    }
+    #endif
+
     func testAPageMoveArrivesWhenARowChanges() throws {
         let chat = try openAnna(45)
         func page(changing: Bool) -> CGFloat {

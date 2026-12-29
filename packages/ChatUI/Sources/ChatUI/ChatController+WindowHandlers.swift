@@ -114,6 +114,9 @@ extension ChatController {
         on(.DownArrow) { chat, _ in chat.scrollHistory { $0.scrollDown() } }
         on(.PageUp) { chat, _ in chat.scrollHistory { $0.scrollPage(up: true) } }
         on(.PageDown) { chat, _ in chat.scrollHistory { $0.scrollPage(up: false) } }
+        #if !os(macOS)
+        on(.End) { chat, _ in chat.scrollHistory { _ in chat.chatInteraction.scrollToLatest(false) } }
+        #endif
         on(.UpArrow, .command) { $0.stepReply(up: true, selecting: $1.modifiers.contains(.shift)) }
         on(.DownArrow, .command) { $0.stepReply(up: false, selecting: $1.modifiers.contains(.shift)) }
         on(.Delete) { chat, _ in chat.deleteSelectionKeyAction(forward: false) }
