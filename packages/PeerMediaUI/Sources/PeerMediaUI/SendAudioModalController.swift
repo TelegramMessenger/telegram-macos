@@ -14,6 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramMediaImages
+import SharedMediaRows
 
 final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
     private enum Section: String { case saved, shared, search }
@@ -89,16 +90,10 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
             let id = "\(section.rawValue)_\(message.id.namespace)_\(message.id.id)_\(message.id.peerId.toInt64())"
             guard tracks[id] == nil else { return nil }
             tracks[id] = message
-            let audio: (String?, String?)? = file.attributes.compactMap {
-                if case let .Audio(_, _, title, performer, _) = $0 { return (title, performer) }
-                return nil
-            }.first
-            let size: Value = file.size.map { .int(Int($0)) } ?? .null, duration: Value = file.duration.map(Value.double) ?? .null
-            let record: LoomRecord = [
-                "id": .string(id), "title": .optionalString(audio?.0), "performer": .optionalString(audio?.1), "fileName": .optionalString(file.fileName),
-                "size": size, "duration": duration, "resource": .string(file.resource.id.stringRepresentation),
-                "artworkResource": .optionalString(peerMediaMusicArtworkResource(file)?.id.stringRepresentation),
-            ]
+            var record = SharedMediaRow.music.fields(message, file)
+            record["id"] = .string(id)
+            record["resource"] = .string(file.resource.id.stringRepresentation)
+            record["artworkResource"] = .optionalString(peerMediaMusicArtworkResource(file)?.id.stringRepresentation)
             return .record(record)
         }
         sections[section] = tracks

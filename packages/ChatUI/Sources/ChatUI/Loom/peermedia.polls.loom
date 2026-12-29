@@ -3,6 +3,7 @@ meta host = "PeerMediaUI.PeerMediaTab"
 meta analytics = "peer_info.media.polls"
 meta ready = "data"
 meta background = "clear"
+meta heightState = "height"
 meta structuralAnimation = 0
 
 import peerMediaPolls
@@ -11,6 +12,9 @@ import "./peermedia.drawn.rows.loom"
 
 state data = ["ready": false, "rows": nil, "bubbled": false, "embeddedInProfile": false] from peerMediaPolls.state()
 state rows = []
+state height = 400
+state scrollY = 0
+state firstRow = nil
 state chromeHover = -1
 state ix = [:]
 state live = [:]
@@ -24,6 +28,11 @@ func isLoading() = data.rows == nil
 
 on scrollEnd() {
     if !isLoading() { peerMediaPolls.page("older") }
+}
+
+on listScrolled(y, previous) {
+    if y < previous && y <= height && firstRow == first(data.rows) { emit("pollsScrollTop") }
+    firstRow = first(data.rows)
 }
 
 on pollsScrollTop() {
@@ -41,13 +50,14 @@ on pollsVoteFailed() { ui.info(l10n("UnknownError")) }
 
 ZStack {
     if data.bubbled && !data.embeddedInProfile { Wallpaper().fillWidth().fillHeight() }
-    ScrollView {
+    ScrollView(offset: $scrollY) {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
             PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, retracting: retracting)
             if count(rows) > 0 { SectionGap() }
         }.fillWidth()
-    }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight().id("polls_scroll")
+        .onChange(of: scrollY) { emit("listScrolled", scrollY, oldValue) }
     if isLoading() {
         LoadingState().id("polls_loading").accessibility(l10n("VoiceOver.Common.Loading"))
     } else if count(data.rows) == 0 {

@@ -50,7 +50,6 @@ final class SavedMessagesHistory {
                 mode: .thread(mode: .saved(origin: .init(peerId: peerId, namespace: 0, id: 0))),
                 isSavedMessages: true,
                 tag: nil,
-                scrollTopEvent: "savedScrollTop",
                 voteEvent: "savedVote",
                 closeEvent: "savedClosePoll",
                 revealEvent: "savedRevealMedia",
@@ -141,9 +140,6 @@ final class SavedMessagesHistory {
         searchedPolls.removeAll()
         driver.resetToLatest()
         driver.publish()
-        if let view = driver.historyView, let scroll = view.firstScroll() {
-            view.scroll(scroll, toOffset: 0, animated: false)
-        }
         guard !query.isEmpty else { return }
         let location: SearchMessagesLocation = .peer(peerId: driver.context.peerId, fromId: nil, tags: nil, reactions: nil, threadId: driver.peerId.toInt64(), minDate: nil, maxDate: nil)
         let messages = driver.context.engine.messages

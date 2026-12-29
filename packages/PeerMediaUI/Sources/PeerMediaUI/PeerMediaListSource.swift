@@ -96,7 +96,7 @@ final class PeerMediaListSource: LoomPageBackend {
     private var requestedCount = 0
     private var waitingForHistory = false
     private var rows: [String: Message] = [:]
-    private var entries: [PeerMediaSharedEntry] = []
+    private var items: [Message] = []
     private var resources: [String: RowResource] = [:]
     private var themeOverride: ProfileColors?
     private var presentedTheme = theme
@@ -136,8 +136,6 @@ final class PeerMediaListSource: LoomPageBackend {
         switch read.fields {
         case .sharedMedia:
             return subscribe(profileTheme: profileTheme, analyticsContext: analyticsContext, update: { emit(LoomAppDataUpdate($0)) })
-        case .mediaSensitivity:
-            return sharedMediaSensitivity(context, emit)
         default:
             return nil
         }
@@ -227,7 +225,7 @@ final class PeerMediaListSource: LoomPageBackend {
         update = nil
         resources.removeAll()
         rows.removeAll()
-        entries.removeAll()
+        items.removeAll()
         view = nil
         galleryContent = nil
         data = PeerMediaUpdate()
@@ -268,7 +266,7 @@ final class PeerMediaListSource: LoomPageBackend {
         search.measure(view, messages: rows)
         self.data = next
         let batch = prepared ?? PeerMediaListBatch(next, tags: tags, timeDifference: context.timeDifference)
-        entries = batch.entries
+        items = batch.items
         rows = batch.messages
         view?.set("mediaIndex", batch.index)
         observeResources()
@@ -357,7 +355,7 @@ final class PeerMediaListSource: LoomPageBackend {
     private func publish() {
         guard loaded else { return }
         update?(presentation.record(
-            entries: entries,
+            messages: items,
             status: { self.resources[$0]?.state.status },
             complete: { self.resources[$0]?.state.complete == true },
             hasVideo: { self.resources[$0]?.state.videoPath != nil },
@@ -472,8 +470,7 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    private func focus(_ id: EngineMessage.Id, gallery: Bool, scroll: Bool = true) {
-        let state: TableScrollState = scroll ? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: gallery), inset: 0) : .none(liveUpdate: false)
-        interaction.focusMessageId(nil, .init(messageId: id, string: nil), state)
+    private func focus(_ id: EngineMessage.Id, gallery: Bool) {
+        interaction.focusMessageId(nil, .init(messageId: id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: gallery), inset: 0))
     }
 }
