@@ -1,7 +1,6 @@
 import XCTest
 import TelegramCore
 import WidgetSandbox
-import Postbox
 @testable import HTMLBubbles
 @testable import LockdownMode
 
@@ -65,18 +64,18 @@ final class WidgetDataTests: WidgetTestCase {
         XCTAssertEqual(HTMLWidgetStore.data(widget), WidgetData(chatData: "", publicData: nil))
     }
 
-    private func message(_ widget: TelegramMediaWidget) -> Message {
-        let bot = HTMLDemoCatalog.makeUser(id: PeerId(42), name: "Widget Bot", isBot: true)
-        var peers = SimpleDictionary<PeerId, Peer>()
+    private func message(_ widget: TelegramMediaWidget) -> EngineRawMessage {
+        let bot = HTMLDemoCatalog.makeUser(id: EnginePeer.Id(42), name: "Widget Bot", isBot: true)
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[bot.id] = bot
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: bot.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: bot, text: "Live poll", attributes: [], media: [widget], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: bot.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: bot, text: "Live poll", attributes: [], media: [widget], peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testBotStateEditsReuseRuntimeButViewerAndLocaleChangesReplaceIt() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let mediaBox = NSObject()
         let widget = try XCTUnwrap(TelegramMediaWidget(html: "<p>Live poll</p>", width: 0, height: 0))
-        let context = HTMLWidgetContext(accountPeerId: PeerId(100), basePath: directory.path, messageId: message(widget).id, locale: "en", runtime: WidgetContext(canQuery: true, backgroundQuery: true, chatType: .private, viewer: WidgetViewer(id: 100, firstName: "First")))
+        let context = HTMLWidgetContext(accountPeerId: EnginePeer.Id(100), basePath: directory.path, messageId: message(widget).id, locale: "en", runtime: WidgetContext(canQuery: true, backgroundQuery: true, chatType: .private, viewer: WidgetViewer(id: 100, firstName: "First")))
         let store = HTMLWidgetStore()
         let initial = store.state(mediaBoxId: ObjectIdentifier(mediaBox), message: message(widget), widget: widget, context: context)
         let edited = TelegramMediaWidget(width: widget.width, height: widget.height, payload: widget.payload, chatData: Data("vote=tea".utf8), publicData: Data("tea=1".utf8))
@@ -96,7 +95,7 @@ final class WidgetDataTests: WidgetTestCase {
 
     func testBotChatContextKeepsServerFlagsAndUsesAccountAsViewer() throws {
         let widget = TelegramMediaWidget(width: 0, height: 0, payload: Data(), canQuery: true, backgroundQuery: true)
-        let viewer = HTMLDemoCatalog.makeUser(id: PeerId(100), name: "Account Owner", isBot: false)
+        let viewer = HTMLDemoCatalog.makeUser(id: EnginePeer.Id(100), name: "Account Owner", isBot: false)
         let context = HTMLWidgetContext(accountPeerId: viewer.id, basePath: "/tmp/widget-test", message: message(widget), widget: widget, locale: "ru", viewer: viewer, isPremium: true)
         XCTAssertEqual(context.runtime.chatType, .private)
         XCTAssertTrue(context.runtime.canQuery)
