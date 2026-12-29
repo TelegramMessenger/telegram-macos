@@ -377,3 +377,84 @@ test "a completed search without matches and clearing the search both end a wait
     expectCall("navigate.chat", count: 0)
     expectCall("ui.closeModals", count: 0)
 }
+
+test "hiding pauses contacts, unchanged return skips data rebuild, and presence refreshes immediately" {
+    set(visible: true)
+    set(directory: ["now": 100, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Alice", "presence": ["status": "present", "timestamp": 120]],
+        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 250]]
+    ]])
+    handle("change", args: ["directory"])
+    expect(directory == nil && data.now == 100 && count(data.items) == 2 && data.items[0].id == "2" && contactStatus(data.items[1].presence).online)
+    set(visible: false)
+    expectCall("contacts.directory", args: [false], count: 1)
+    expectCall("time.now", args: [60000, false], count: 1)
+    set(byName: true)
+    expect(data.items[0].id == "2")
+    set(byName: false)
+    set(visible: true)
+    expectCall("contacts.directory", args: [true], count: 2)
+    expectCall("time.now", args: [60000, true], count: 2)
+    set(now: 200)
+    expect(!contactStatus(data.items[1].presence).online && contactStatus(data.items[0].presence).online)
+    set(directory: ["now": 200, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Alice", "presence": ["status": "present", "timestamp": 120]],
+        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 250]]
+    ]])
+    handle("change", args: ["directory"])
+    expect(data.now == 100)
+    set(visible: false)
+    set(visible: true)
+    expect(data.now == 100)
+    set(directory: ["now": 300, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Alice", "presence": ["status": "present", "timestamp": 320]],
+        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 250]]
+    ]])
+    handle("change", args: ["directory"])
+    set(now: 300)
+    expect(data.now == 300 && data.items[0].id == "1" && contactStatus(data.items[0].presence).online && !contactStatus(data.items[1].presence).online)
+}
+
+test "hidden presence update with restoreChatSelection keeps selection and updates order on reopen" {
+    set(visible: true)
+    set(directory: ["now": 100, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Alice", "presence": ["status": "present", "timestamp": 120]],
+        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 250]]
+    ]])
+    handle("change", args: ["directory"])
+    set(location: ["peer": "2", "thread": false, "revision": 1])
+    handle("change", args: ["location"])
+    set(selection: "1")
+    set(visible: false)
+    set(directory: ["now": 300, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Alice", "presence": ["status": "present", "timestamp": 320]],
+        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 250]]
+    ]])
+    handle("change", args: ["directory"])
+    expect(data.now == 100 && data.items[0].id == "2")
+    handle("restoreChatSelection", args: ["1"])
+    expect(selection == "2")
+    set(visible: true)
+    set(now: 300)
+    expect(selection == "2" && data.now == 300 && data.items[0].id == "1" && data.items[1].id == "2")
+    expect(contactStatus(data.items[0].presence).online && !contactStatus(data.items[1].presence).online)
+}
+
+test "a found non-contact who later becomes a contact is no longer marked as a stranger" {
+    set(visible: true)
+    set(directory: ["now": 100, "timeDifference": 0, "items": [["id": "1", "title": "Alice"]]])
+    handle("change", args: ["directory"])
+    set(query: "z")
+    handle("change", args: ["query"])
+    set(found: ["query": "z", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Zoe", "username": "zoe"]]])
+    handle("change", args: ["found"])
+    expect(count(data.items) == 1 && data.items[0].id == "3" && data.items[0].stranger == true)
+    expect(shownStatus(data.items[0]).text == "@zoe")
+    set(directory: ["now": 200, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Alice"],
+        ["id": "3", "kind": "user", "title": "Zoe", "username": "zoe"]
+    ]])
+    handle("change", args: ["directory"])
+    expect(count(data.items) == 1 && data.items[0].id == "3" && data.items[0].stranger != true)
+    expect(shownStatus(data.items[0]).text != "@zoe")
+}
