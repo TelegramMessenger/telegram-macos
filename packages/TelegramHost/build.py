@@ -718,15 +718,47 @@ def helper_files():
     return [*resource_bundles(PACKAGE / ".build/helpers/bundles"), GRAMMARS]
 
 
-def place_helpers(output, ready):
+def place_linux_bundles(output, ready):
+    output, ready = output.resolve(), ready.resolve()
     bundles = ready / "bundles"
-    if SYSTEM == "Linux":
-        for link in output.iterdir():
-            if link.suffix in (".bundle", ".resources") and link.is_symlink() and not link.exists() and link.resolve() == (bundles / link.name).resolve():
+    relative = Path(os.path.relpath(bundles, output))
+    current = {bundle.name for bundle in resource_bundles(bundles)}
+    previous, dangling = set(), {}
+    for link in output.iterdir():
+        if link.suffix not in (".bundle", ".resources") or not link.is_symlink():
+            continue
+        target = link.readlink()
+        if target == relative / link.name:
+            if link.name not in current:
                 link.unlink()
-        for bundle in resource_bundles(bundles):
-            if not (output / bundle.name).exists():
-                place(bundle, output)
+        elif target == bundles / link.name:
+            link.unlink()
+        elif target.is_absolute() and target.parts[-3:] == ("helpers", "bundles", link.name) and output.is_relative_to(ready.parent):
+            scratch = target.parents[2]
+            peer = scratch / link.relative_to(ready.parent)
+            try:
+                owned = peer.readlink() in (target, relative / link.name)
+            except OSError:
+                owned = False
+            if owned or (link.name in current and not link.exists()):
+                previous.add(target.parent)
+                link.unlink()
+            elif not link.exists():
+                dangling[link] = target.parent
+    for link, folder in dangling.items():
+        if folder in previous:
+            link.unlink()
+    for name in current:
+        link = output / name
+        if not link.exists():
+            if link.is_symlink():
+                link.unlink()
+            link.symlink_to(relative / name, target_is_directory=True)
+
+
+def place_helpers(output, ready):
+    if SYSTEM == "Linux":
+        place_linux_bundles(output, ready)
     elif SYSTEM == "Windows":
         place_windows_bundles(output, ready)
     for names in HELPERS.values():
