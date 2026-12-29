@@ -143,6 +143,8 @@ func previewLabel(type) = l10n([
     "video": "VoiceOver.Common.Video",
     "file": "VoiceOver.Common.File"
 ][type] ?? "VoiceOver.Common.Photo")
+func attachLabel(type, name) = (type == "icon" ? l10n("TouchBar.Attach") : previewLabel(type)) + ", " + name
+func spokenName(value, a11y, placeholder) = a11y == "" ? placeholder : (trim(value) != "" ? value : a11y)
 
 on change(name) {
     if name == "attachments" || name == "limits" { button = buttonFor() }
@@ -438,13 +440,14 @@ on close() {
     ui.done()
 }
 
-component PollAttachButton(slotKey, att, type) {
-    PollAttachTile(slotKey: slotKey, att: att, type: type, previewLabel: previewLabel(type))
+component PollAttachButton(slotKey, att, type, name) {
+    PollAttachTile(slotKey: slotKey, att: att, type: type, previewLabel: attachLabel(type, name))
 }
 
 component PollInputRow(id, value, entities, placeholder, limit, counter = true, a11y = "", leftIcon = "", leftWidth = 0, leftSelectable = false, leftId = "", leftSelected = false, attachKey = "", att = nil) {
     let type = att == nil ? "icon" : previewType(att)
     let hasAttach = attachKey != ""
+    let name = spokenName(value, a11y, placeholder)
     let leadingPad = rowInset + (leftWidth > 0 ? leftWidth + 14 : 0)
     let rightTextInset = !hasAttach ? 0 : (type == "icon" ? 35 : (type == "thumb" ? 29 : 26))
     let trailingPad = 18 + (isPremium ? 24 : 0) + rightTextInset
@@ -476,7 +479,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
                             .spacing(0).pressOpacity(1)
                             .onTap { emit("selectQuiz", id) }
                             .id(leftId)
-                            .accessibility(l10n("VoiceOver.Common.Select"), role: "radioButton", value: leftSelected)
+                            .accessibility(l10n("VoiceOver.Common.Select") + ", " + name, role: "radioButton", value: leftSelected)
                     } else {
                         Icon(name: leftIcon)
                     }
@@ -493,7 +496,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
         }
 
         if hasAttach {
-            PollAttachButton(slotKey: attachKey, att: att, type: type)
+            PollAttachButton(slotKey: attachKey, att: att, type: type, name: name)
                 .margin(top: 7, trailing: 14)
         }
     }.fillWidth().id("inputRow." + id)
