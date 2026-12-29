@@ -198,7 +198,7 @@ on done() {
                 }
             } catch err {
                 setSaving(false)
-                if visible && err != "cancelled" { ui.info(l10n(purpose == "create" ? "ForumTopic.Error.Create" : "ForumTopic.Error.Edit", err)) }
+                if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         } else if edited() {
             ui.shake("name")

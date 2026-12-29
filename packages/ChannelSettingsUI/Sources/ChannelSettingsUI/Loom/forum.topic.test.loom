@@ -329,3 +329,22 @@ test "a new topic name of only spaces is not an unsaved change" {
     set(purpose: "create", titleKey: "ForumTopic.Title.Create", originalName: "", originalIcon: emojiId(), name: "   ")
     expect(!hasDraft())
 }
+
+test "a refused new topic says so in plain words" {
+    scenario("retryCreate")
+    handle("appear")
+    type("name", "Design")
+    handle("done")
+    advance(500)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+}
+
+test "a refused edit of a topic says so in plain words" {
+    scenario("retryEdit")
+    set(threadId: "7", name: "Design")
+    handle("appear")
+    type("name", "News")
+    handle("done")
+    advance(500)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+}
