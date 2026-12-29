@@ -199,7 +199,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         let mode: ChatMode
         let isSavedMessages: Bool
         let tag: EngineMessage.Tags?
-        let scrollTopEvent, voteEvent, closeEvent, revealEvent, voteFailedEvent: String
+        let voteEvent, closeEvent, revealEvent, voteFailedEvent: String
     }
 
     private enum VoteOutcome {
@@ -232,7 +232,6 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     private var voteFeedback: [EngineMessage.Id: Set<Data>] = [:]
     private var entries: [(id: Int, entry: ChatHistoryEntry)] = []
     private var update: ((Value) -> Void)?
-    private var lastScrollY: CGFloat = 0
     private var restoringScroll = false
     private var onSearch: (String) -> Void = { _ in }
 
@@ -324,13 +323,6 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         if !config.isSavedMessages || screen.analyticsContext == nil { screen.analyticsContext = analyticsContext }
         let send: (String, [Value]) -> Void = { [weak screen] in _ = screen?.handle($0, $1) }
         let config = self.config
-        screen.onScroll = { [weak self] y, height in
-            guard let self else { return }
-            let previousY = self.lastScrollY
-            self.lastScrollY = y
-            if !self.restoringScroll, y < previousY, y <= height { send(config.scrollTopEvent, []) }
-        }
-
         let window = (historyView?.window as? PlatformWindow) ?? context.hostWindow
         rows.attach(
             window: window,
@@ -378,12 +370,11 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
             self.restoringScroll = false
         }))
         publish()
-        return { [weak self, weak screen, weak window] in
+        return { [weak self, weak window] in
             disposables.dispose()
             self?.rows.detach(window: window)
             self?.historyView = nil
             self?.update = nil
-            screen?.onScroll = nil
         }
     }
 

@@ -1308,13 +1308,14 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
     }
 }
 component MenuRowFrame(title, pick = -1, enabled = true, selected = false, height = 26, wrap = 0, value = "", plain = nil) {
-    VStack(spacing: 0) {
-        Button { content }.spacing(0).padding(leading: 9, trailing: 9).frame(height: wrap > 0 ? nil : height, minHeight: height).fillWidth()
+    Button {
+        HStack(spacing: 0) { content }.padding(leading: 9, trailing: 9).frame(height: wrap > 0 ? nil : height, minHeight: height).fillWidth()
             .background(selected ? "grayIcon@0.15" : "clear").hoverColor(enabled ? "grayIcon@0.15" : "").pressColor(enabled ? "grayIcon@0.15" : "")
-            .pressScale(1.03).pressOpacity(1).cornerRadius(7, curve: "continuous").clip().disabled(!enabled)
-            .onTap { if pick >= 0 { emit("menuPick", pick) } }
-            .accessibility(title, role: "menuItem", value: value)
-    }.padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+            .cornerRadius(7, curve: "continuous").clip()
+    }.spacing(0).padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+        .pressScale(1.03).pressOpacity(1).disabled(!enabled)
+        .onTap { if pick >= 0 { emit("menuPick", pick) } }
+        .accessibility(title, role: "menuItem", value: value)
 }
 component MenuSliderTick(color) {
     VStack(spacing: 2) {
@@ -1459,8 +1460,8 @@ component MenuAvatars(images, color = "grayIcon@0.14") {
     }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
 }
 component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, enabled = true, selected = false, pick = -1, lockImage = "") {
-    VStack(spacing: 0) {
-        Button {
+    Button {
+        HStack(spacing: 0) {
             ZStack(alignment: .center) {
                 Image(avatar).frame(width: 25, height: 25)
                 if ring { Rect().border("accent", 1).cornerRadius(29 / 2).frame(width: 29, height: 29) }
@@ -1477,12 +1478,13 @@ component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, en
                 }.padding(top: 16)
             }.frame(height: 33)
             Spacer()
-        }.spacing(0).padding(leading: 7, trailing: 9).frame(height: 33).fillWidth()
+        }.padding(leading: 7, trailing: 9).frame(height: 33).fillWidth()
             .background(selected ? "grayIcon@0.15" : "clear").hoverColor(enabled ? "grayIcon@0.15" : "").pressColor(enabled ? "grayIcon@0.15" : "")
-            .pressScale(1.03).pressOpacity(1).cornerRadius(7, curve: "continuous").clip().disabled(!enabled)
-            .onTap { if pick >= 0 { emit("menuPick", pick) } }
-            .accessibility(title, role: "menuItem", value: status)
-    }.padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+            .cornerRadius(7, curve: "continuous").clip()
+    }.spacing(0).padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+        .pressScale(1.03).pressOpacity(1).disabled(!enabled)
+        .onTap { if pick >= 0 { emit("menuPick", pick) } }
+        .accessibility(title, role: "menuItem", value: status)
 }
 component MenuSeparator(color = "text@0.14") {
     VStack(spacing: 0) { Rect().background(color).frame(height: 1).fillWidth().hardEdges() }.padding(leading: 14, trailing: 14, top: 2, bottom: 2).fillWidth()

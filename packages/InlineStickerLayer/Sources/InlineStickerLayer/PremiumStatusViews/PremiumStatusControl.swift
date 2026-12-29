@@ -190,7 +190,7 @@ public final class PremiumStatusLayer {
 
     private func updatePlayback() {
         guard let host else { return }
-        let playable = externalPlayable && !playbackSuspended && !lite
+        let playable = isPlayable && !playbackSuspended && !lite
         host.playsMedia = playable
         if playing != playable {
             playing = playable
@@ -200,13 +200,13 @@ public final class PremiumStatusLayer {
     }
 
     public var playbackSuspended = false { didSet { updatePlayback() } }
-    private var externalPlayable: Bool = false
+    private(set) var isPlayable = false
 
     public var playsMedia: Bool { true }
 
     public func setPlayable(_ playable: Bool) {
-        guard playable != externalPlayable else { return }
-        externalPlayable = playable
+        guard playable != isPlayable else { return }
+        isPlayable = playable
         updatePlayback()
     }
 

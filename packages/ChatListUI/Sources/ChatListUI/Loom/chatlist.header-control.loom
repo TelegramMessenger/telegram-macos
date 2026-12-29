@@ -8,15 +8,27 @@ state presentsMenu = false
 state presentation = ["kind": ""]
 state retina = false
 
-on composeMenu(m) { ui.menu("composeMenuPick", composeItems(m)) }
+state menuMotion = nil
+state menuButton = nil
+
+on headerMenu(kind, id) {
+    menuButton = id
+    emit("menu")
+}
+
+on composeMenu(m) {
+    let anchor = menuButton
+    menuButton = nil
+    if anchor != nil { ui.menu("composeMenuPick", composeItems(m), "", ["glassAnchor": anchor]) }
+    else { ui.menu("composeMenuPick", composeItems(m)) }
+}
 
 on composeMenuPick(id) { emit("composeMenuSelection", id) }
 
 if presentation.kind == "skin" {
     ChatListSkinButton(id: "header-control").onTap { emit("activate") }
 } else if presentsMenu {
-    ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina)
-        .onTap { emit("menu") }.onMenu { emit("menu") }.onLongPress { emit("menu") }
+    ChatListMenuButton(p: presentation, id: "header-control", menuMotion: menuMotion, retina: retina)
 } else {
     ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina)
         .onTap { emit("activate") }

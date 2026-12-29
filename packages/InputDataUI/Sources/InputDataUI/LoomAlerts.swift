@@ -45,10 +45,10 @@ public struct ModalAlertData: Equatable {
         }
     }
     public struct Header: IdentifiedEquatable {
-        public struct OwnershipTransferPeers { public let context: any AccountContextProtocol, from: Peer, to: Peer; public init(context: any AccountContextProtocol, from: Peer, to: Peer) { self.context = context; self.from = from; self.to = to } }
+        public struct OwnershipTransferPeers { public let context: any AccountContextProtocol, from: EnginePeer, to: EnginePeer; public init(context: any AccountContextProtocol, from: EnginePeer, to: EnginePeer) { self.context = context; self.from = from; self.to = to } }
         public enum Content { case ownershipTransfer(OwnershipTransferPeers), loom(LoomRegion) }
         public var id: AnyHashable; public let content: Content; public var equalityId: AnyHashable { id }
-        public init(id: AnyHashable, context: any AccountContextProtocol, fromPeer: Peer, toPeer: Peer) { self.id = id; self.content = .ownershipTransfer(.init(context: context, from: fromPeer, to: toPeer)) }
+        public init(id: AnyHashable, context: any AccountContextProtocol, fromPeer: EnginePeer, toPeer: EnginePeer) { self.id = id; self.content = .ownershipTransfer(.init(context: context, from: fromPeer, to: toPeer)) }
         public init(id: AnyHashable, loom region: LoomRegion) { self.id = id; self.content = .loom(region) }
     }
     public struct Footer: IdentifiedEquatable {

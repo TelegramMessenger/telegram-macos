@@ -660,7 +660,7 @@ final class NewsFeedModel {
             guard let self, self.searchLink == nil else { return }
             if edge == .bottom { self.addedFeed?.loadOlder() } else { self.addedFeed?.loadNewer() }
         }
-        actionsDisposable.add((context.globalPeerHandler.get() |> deliverOnMainQueue).startStrict(next: { [weak self] location in
+        actionsDisposable.add((context.openChatLocations |> deliverOnMainQueue).startStrict(next: { [weak self] location in
             self?.updateState { if let selected = $0.selectedPostId, location?.peerId != selected.peerId { $0.selectedPostId = nil } }
         }))
         transitionInputs = (initialSize, arguments)

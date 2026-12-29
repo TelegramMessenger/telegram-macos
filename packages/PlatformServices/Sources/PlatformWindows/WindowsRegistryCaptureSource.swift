@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import PlatformServices
+import TelegramRust
 #if os(Windows)
 import PlatformWindowsAudioNative
 import WinSDK
@@ -20,33 +21,6 @@ public extension WindowsCaptureRegistry {
     func defaultCommunicationsID(capture: Bool) -> String? { nil }
 }
 
-private struct WindowsRoleRank: Equatable, Comparable {
-    let role0: UInt64
-    let role1: UInt64
-    let role2: UInt64
-    let level0: UInt32
-    let level1: UInt32
-    let level2: UInt32
-
-    var hasRoleOrLevel: Bool {
-        role0 != 0 || role1 != 0 || role2 != 0 || level0 != 0 || level1 != 0 || level2 != 0
-    }
-
-    static func < (lhs: WindowsRoleRank, rhs: WindowsRoleRank) -> Bool {
-        if lhs.role0 != rhs.role0 { return lhs.role0 < rhs.role0 }
-        if lhs.role1 != rhs.role1 { return lhs.role1 < rhs.role1 }
-        if lhs.role2 != rhs.role2 { return lhs.role2 < rhs.role2 }
-        if lhs.level0 != rhs.level0 { return lhs.level0 < rhs.level0 }
-        if lhs.level1 != rhs.level1 { return lhs.level1 < rhs.level1 }
-        return lhs.level2 < rhs.level2
-    }
-}
-
-private struct RankedAudioEndpoint {
-    let endpoint: WindowsAudioEndpoint
-    let roleRank: WindowsRoleRank
-}
-
 public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
     private static let renderRoot = #"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"#
     private static let captureRoot = #"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture"#
@@ -61,8 +35,6 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
     private static let deviceFormatProperty = "{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0"
 
     private static let renderPrefix = "{0.0.0.00000000}."
-    private static let capturePrefix = "{0.0.1.00000000}."
-    private static let waveNameLimit = 31
 
     private let registry: WindowsCaptureRegistry
     private let interval: TimeInterval
@@ -81,82 +53,72 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
     }
 
     public func audioEndpoints(_ flow: WindowsAudioFlow) -> [WindowsAudioEndpoint] {
-        rankedEndpoints(flow).map(\.endpoint)
+        rustEndpoints(flow, resolvingPreferred: false).endpoints
     }
 
     public func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String? {
-        endpointsForCalls(flow).preferredID
+        rustEndpoints(flow, resolvingPreferred: true).preferredID
     }
 
     public func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) {
-        let endpoints = rankedEndpoints(flow)
-        return (endpoints.map(\.endpoint), preferredID(flow, in: endpoints))
-    }
-
-    private func preferredID(_ flow: WindowsAudioFlow, in endpoints: [RankedAudioEndpoint]) -> String? {
-        guard !endpoints.isEmpty else { return nil }
-        let capture = flow == .capture
-        if let id = registry.defaultCommunicationsID(capture: capture) {
-            let key = id.utf8.allSatisfy { $0 < 128 } ? id.lowercased() : ""
-            return endpoints.first { $0.endpoint.id == key }?.endpoint.id ?? endpoints.first?.endpoint.id
-        }
-        if let waveName = Self.cleanText(registry.defaultWaveName(capture: capture)) {
-            let exact = endpoints.filter { $0.endpoint.name == waveName }
-            if let best = Self.highestRanked(in: exact) { return best.endpoint.id }
-            if waveName.utf16.count >= Self.waveNameLimit {
-                let prefixed = endpoints.filter { Self.utf16Prefix($0.endpoint.name, limit: Self.waveNameLimit) == waveName }
-                if let best = Self.highestRanked(in: prefixed) { return best.endpoint.id }
-            }
-        }
-        let ranked = endpoints.filter(\.roleRank.hasRoleOrLevel)
-        if let best = Self.highestRanked(in: ranked) { return best.endpoint.id }
-        return nil
+        rustEndpoints(flow, resolvingPreferred: true)
     }
 
     public func cameras() -> [WindowsCamera] {
-        var seenCanonical: Set<String> = []
-        var physical: [WindowsCamera] = []
+        var physical: [(key: String, instance: String?, referenceName: String?, parameterName: String?, friendly: String?, instanceName: String?, instanceDescription: String?)] = []
         for classPath in [Self.videoCameraClass, Self.videoClass] {
             for deviceKey in registry.subkeyNames(at: classPath).sorted() {
                 let devicePath = classPath + #"\"# + deviceKey
-                let refKeys = registry.subkeyNames(at: devicePath).sorted()
-                let linkedRefs = refKeys.filter { ref in
-                    registry.dwordValue("Linked", at: devicePath + #"\"# + ref + #"\Control"#) == 1
-                }
-                guard !linkedRefs.isEmpty else { continue }
+                guard let ref = registry.subkeyNames(at: devicePath).sorted().first(where: {
+                    registry.dwordValue("Linked", at: devicePath + #"\"# + $0 + #"\Control"#) == 1
+                }) else { continue }
+                let refPath = devicePath + #"\"# + ref
                 let instance = Self.cleanText(registry.stringValue("DeviceInstance", at: devicePath))
-                let canonical = Self.canonicalCameraKey(instance ?? deviceKey)
-                guard !canonical.isEmpty, seenCanonical.insert(canonical).inserted else { continue }
-                let link = Self.symbolicLink(from: deviceKey) ?? instance ?? deviceKey
-                let name = cameraName(devicePath: devicePath, refKey: linkedRefs[0], deviceInstance: instance, fallback: deviceKey)
-                physical.append(WindowsCamera(link: link, name: name))
+                physical.append((
+                    key: deviceKey,
+                    instance: instance,
+                    referenceName: registry.stringValue("FriendlyName", at: refPath),
+                    parameterName: registry.stringValue("FriendlyName", at: refPath + #"\Device Parameters"#),
+                    friendly: registry.stringValue("FriendlyName", at: devicePath),
+                    instanceName: instance.flatMap { registry.stringValue("FriendlyName", at: Self.enumRoot + #"\"# + $0) },
+                    instanceDescription: instance.flatMap { registry.stringValue("DeviceDesc", at: Self.enumRoot + #"\"# + $0) }
+                ))
             }
         }
 
-        var virtual: [WindowsCamera] = []
-        var seenVirtual: Set<String> = []
+        var virtual: [(key: String, friendly: String?, path: String?)] = []
         for instanceKey in registry.subkeyNames(at: Self.directShowCameras).sorted() {
             guard !instanceKey.isEmpty, !instanceKey.contains("\0"), !instanceKey.contains(#"\"#) else { continue }
             let path = Self.directShowCameras + #"\"# + instanceKey
             guard let name = Self.cleanText(registry.stringValue("FriendlyName", at: path)) else { continue }
-            if let devicePath = Self.cleanText(registry.stringValue("DevicePath", at: path)) {
-                let canonical = Self.canonicalCameraKey(devicePath)
-                if canonical.isEmpty || seenCanonical.contains(canonical) { continue }
-                if Self.looksLikeKernelSymbolicLink(devicePath) { continue }
-                guard seenVirtual.insert(canonical).inserted else { continue }
-                virtual.append(WindowsCamera(link: devicePath, name: name))
-            } else {
-                let id = instanceKey.lowercased()
-                guard seenVirtual.insert(id).inserted else { continue }
-                virtual.append(WindowsCamera(link: id, name: name))
+            virtual.append((key: instanceKey, friendly: name, path: Self.cleanText(registry.stringValue("DevicePath", at: path))))
+        }
+        var input: [UInt8] = [1]
+        input.append(littleEndian: UInt32(physical.count))
+        for row in physical {
+            RustWindowsCapture.append(&input, row.key)
+            RustWindowsCapture.appendOptional(&input, row.instance)
+            RustWindowsCapture.appendOptional(&input, row.referenceName)
+            RustWindowsCapture.appendOptional(&input, row.parameterName)
+            RustWindowsCapture.appendOptional(&input, row.friendly)
+            RustWindowsCapture.appendOptional(&input, row.instanceName)
+            RustWindowsCapture.appendOptional(&input, row.instanceDescription)
+        }
+        input.append(littleEndian: UInt32(virtual.count))
+        for row in virtual {
+            RustWindowsCapture.append(&input, row.key)
+            RustWindowsCapture.appendOptional(&input, row.friendly)
+            RustWindowsCapture.appendOptional(&input, row.path)
+        }
+        guard let answer = telegram_windows_capture_cameras(0, input, input.count).bytes,
+              let decoded = RustWindowsCapture.cameraSections(answer) else { return [] }
+        let convert: ([RustWindowsCapture.Device]) -> [WindowsCamera] = { devices in
+            devices.map { WindowsCamera(link: $0.id, name: $0.name) }.sorted {
+                let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+                return order == .orderedSame ? $0.link < $1.link : order == .orderedAscending
             }
         }
-
-        let sort: (WindowsCamera, WindowsCamera) -> Bool = { lhs, rhs in
-            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
-            return order == .orderedSame ? lhs.link < rhs.link : order == .orderedAscending
-        }
-        return physical.sorted(by: sort) + virtual.sorted(by: sort)
+        return convert(decoded.physical) + convert(decoded.virtual)
     }
 
     public func sampleRate(of outputID: String) -> UInt32? {
@@ -166,7 +128,10 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
         guard let normalized = Self.normalizedGUID(guid) else { return nil }
         let propsPath = Self.renderRoot + #"\"# + normalized + #"\Properties"#
         guard let blob = registry.binaryValue(Self.deviceFormatProperty, at: propsPath) else { return nil }
-        return Self.parseDeviceFormatSampleRate(blob)
+        let input = [UInt8](blob)
+        guard let bytes = telegram_windows_capture_sample_rate(0, input, input.count).bytes,
+              bytes.count == 4 else { return nil }
+        return UInt32(bytes[0]) | (UInt32(bytes[1]) << 8) | (UInt32(bytes[2]) << 16) | (UInt32(bytes[3]) << 24)
     }
 
     public func observeDeviceChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
@@ -182,90 +147,47 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
         return PlatformBlockObservation { timer.cancel() }
     }
 
-    private func rankedEndpoints(_ flow: WindowsAudioFlow) -> [RankedAudioEndpoint] {
+    private func rustEndpoints(_ flow: WindowsAudioFlow, resolvingPreferred: Bool) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) {
         let capture = flow == .capture
         let root = capture ? Self.captureRoot : Self.renderRoot
-        let prefix = capture ? Self.capturePrefix : Self.renderPrefix
-        var seen: Set<String> = []
-        var endpoints: [RankedAudioEndpoint] = []
-        for subkey in registry.subkeyNames(at: root).sorted() {
-            guard let normalizedGUID = Self.normalizedGUID(subkey) else { continue }
-            let path = root + #"\"# + subkey
-            guard registry.dwordValue("DeviceState", at: path) == WindowsAudioEndpoint.active else { continue }
-            let id = prefix + normalizedGUID
-            guard seen.insert(id).inserted else { continue }
+        let communications = resolvingPreferred ? registry.defaultCommunicationsID(capture: capture) : nil
+        var input: [UInt8] = [1, capture ? 1 : 0]
+        RustWindowsCapture.appendOptional(&input, communications)
+        RustWindowsCapture.appendOptional(&input, resolvingPreferred && communications == nil ? registry.defaultWaveName(capture: capture) : nil)
+        let keys = registry.subkeyNames(at: root).sorted()
+        input.append(littleEndian: UInt32(keys.count))
+        for key in keys {
+            let path = root + #"\"# + key
+            RustWindowsCapture.append(&input, key)
+            input.append(littleEndian: registry.dwordValue("DeviceState", at: path) ?? 0)
             let props = path + #"\Properties"#
-            let name = Self.audioFriendlyName(
-                explicit: registry.stringValue(Self.friendlyNameProperty, at: props),
-                description: registry.stringValue(Self.deviceDescProperty, at: props),
-                adapter: registry.stringValue(Self.adapterNameProperty, at: props),
-                fallback: normalizedGUID
-            )
-            let rank = WindowsRoleRank(
-                role0: Self.roleTimestamp(registry.binaryValue("Role:0", at: path)),
-                role1: Self.roleTimestamp(registry.binaryValue("Role:1", at: path)),
-                role2: Self.roleTimestamp(registry.binaryValue("Role:2", at: path)),
-                level0: registry.dwordValue("Level:0", at: path) ?? 0,
-                level1: registry.dwordValue("Level:1", at: path) ?? 0,
-                level2: registry.dwordValue("Level:2", at: path) ?? 0
-            )
-            endpoints.append(RankedAudioEndpoint(
-                endpoint: WindowsAudioEndpoint(id: id, name: name, state: WindowsAudioEndpoint.active),
-                roleRank: rank
-            ))
+            RustWindowsCapture.appendOptional(&input, registry.stringValue(Self.friendlyNameProperty, at: props))
+            RustWindowsCapture.appendOptional(&input, registry.stringValue(Self.deviceDescProperty, at: props))
+            RustWindowsCapture.appendOptional(&input, registry.stringValue(Self.adapterNameProperty, at: props))
+            for name in ["Role:0", "Role:1", "Role:2"] {
+                RustWindowsCapture.appendBlob(&input, registry.binaryValue(name, at: path))
+            }
+            for name in ["Level:0", "Level:1", "Level:2"] {
+                input.append(littleEndian: registry.dwordValue(name, at: path) ?? 0)
+            }
         }
-        return endpoints.sorted { lhs, rhs in
-            let order = lhs.endpoint.name.localizedCaseInsensitiveCompare(rhs.endpoint.name)
-            return order == .orderedSame ? lhs.endpoint.id < rhs.endpoint.id : order == .orderedAscending
+        guard let answer = telegram_windows_capture_audio(0, input, input.count).bytes,
+              let decoded = RustWindowsCapture.devices(answer) else {
+            return ([], nil)
         }
-    }
-
-    private static func highestRanked(in endpoints: [RankedAudioEndpoint]) -> RankedAudioEndpoint? {
-        endpoints.max { lhs, rhs in
-            if lhs.roleRank != rhs.roleRank { return lhs.roleRank < rhs.roleRank }
-            return lhs.endpoint.id > rhs.endpoint.id
+        let endpoints = decoded.devices.map { WindowsAudioEndpoint(id: $0.id, name: $0.name, state: WindowsAudioEndpoint.active) }
+            .sorted {
+                let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+                return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+            }
+        let preferredID: String?
+        if let communications {
+            let key = communications.utf8.allSatisfy { $0 < 128 } ? communications.lowercased() : ""
+            preferredID = endpoints.first { $0.id == key }?.id ?? endpoints.first?.id
+        } else {
+            preferredID = decoded.preferredID
         }
-    }
-
-    private func cameraName(devicePath: String, refKey: String, deviceInstance: String?, fallback: String) -> String {
-        let refPath = devicePath + #"\"# + refKey
-        let candidates: [String?] = [
-            registry.stringValue("FriendlyName", at: refPath),
-            registry.stringValue("FriendlyName", at: refPath + #"\Device Parameters"#),
-            registry.stringValue("FriendlyName", at: devicePath),
-            deviceInstance.flatMap { registry.stringValue("FriendlyName", at: Self.enumRoot + #"\"# + $0) },
-            deviceInstance.flatMap { registry.stringValue("DeviceDesc", at: Self.enumRoot + #"\"# + $0) }
-        ]
-        for candidate in candidates {
-            if let cleaned = Self.cleanDeviceDescription(candidate) { return cleaned }
-        }
-        return Self.cleanText(deviceInstance) ?? fallback
-    }
-
-    static func audioFriendlyName(explicit: String?, description: String?, adapter: String?, fallback: String) -> String {
-        if let explicit = cleanText(explicit) { return explicit }
-        let cleanDesc = cleanDeviceDescription(description)
-        let cleanAdapter = cleanText(adapter)
-        switch (cleanDesc, cleanAdapter) {
-        case let (desc?, adapter?):
-            if desc.range(of: adapter, options: .caseInsensitive) != nil { return desc }
-            return "\(desc) (\(adapter))"
-        case let (desc?, nil):
-            return desc
-        case let (nil, adapter?):
-            return adapter
-        case (nil, nil):
-            return fallback
-        }
-    }
-
-    static func cleanDeviceDescription(_ raw: String?) -> String? {
-        guard let text = cleanText(raw) else { return nil }
-        if text.hasPrefix("@"), let separator = text.lastIndex(of: ";") {
-            let suffix = String(text[text.index(after: separator)...])
-            return cleanText(suffix) ?? text
-        }
-        return text
+        return (endpoints, preferredID)
     }
 
     static func cleanText(_ raw: String?) -> String? {
@@ -285,74 +207,85 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
         return trimmed.lowercased()
     }
 
-    static func roleTimestamp(_ data: Data?) -> UInt64 {
-        guard let data else { return 0 }
-        let start = data.startIndex
-        if data.count == 16 {
-            func u16(_ offset: Int) -> UInt64 {
-                UInt64(data[start + offset]) | (UInt64(data[start + offset + 1]) << 8)
-            }
-            let year = u16(0)
-            let month = u16(2)
-            let day = u16(6)
-            let hour = u16(8)
-            let minute = u16(10)
-            let second = u16(12)
-            let millisecond = u16(14)
-            guard (1601...9999).contains(year), (1...12).contains(month), (1...31).contains(day),
-                  hour < 24, minute < 60, second < 60, millisecond < 1000 else { return 0 }
-            let dayCode = ((year * 13 + month) * 32 + day)
-            let timeCode = (((hour * 60 + minute) * 60 + second) * 1000 + millisecond)
-            return dayCode * 100_000_000 + timeCode
-        }
-        if data.count == 8 {
-            var value: UInt64 = 0
-            for index in 0..<8 {
-                value |= UInt64(data[start + index]) << (UInt64(index) * 8)
-            }
-            return value
-        }
-        return 0
+}
+
+enum RustWindowsCapture {
+    struct Device {
+        let id: String
+        let name: String
     }
 
-    static func parseDeviceFormatSampleRate(_ data: Data) -> UInt32? {
-        guard data.count >= 16 else { return nil }
-        let start = data.startIndex
-        func u32(_ offset: Int) -> UInt32 {
-            UInt32(data[start + offset])
-                | (UInt32(data[start + offset + 1]) << 8)
-                | (UInt32(data[start + offset + 2]) << 16)
-                | (UInt32(data[start + offset + 3]) << 24)
+    struct Devices {
+        let devices: [Device]
+        let preferredID: String?
+    }
+
+    static func append(_ output: inout [UInt8], _ text: String) {
+        output.append(littleEndian: UInt32(text.utf8.count))
+        output.append(contentsOf: text.utf8)
+    }
+
+    static func appendOptional(_ output: inout [UInt8], _ text: String?) {
+        guard let text else { return output.append(0) }
+        output.append(1)
+        append(&output, text)
+    }
+
+    static func appendBlob(_ output: inout [UInt8], _ data: Data?) {
+        output.append(littleEndian: UInt32(data?.count ?? 0))
+        if let data { output.append(contentsOf: data) }
+    }
+
+    static func devices(_ data: [UInt8]) -> Devices? {
+        var at = 0
+        guard let preferred = readOptional(&at, data) else { return nil }
+        guard let devices = readDeviceList(&at, data) else { return nil }
+        guard at == data.count else { return nil }
+        return Devices(devices: devices, preferredID: preferred)
+    }
+
+    static func cameraSections(_ data: [UInt8]) -> (physical: [Device], virtual: [Device])? {
+        var at = 0
+        guard let preferred = readOptional(&at, data), preferred == nil,
+              let physical = readDeviceList(&at, data),
+              let virtual = readDeviceList(&at, data),
+              at == data.count else { return nil }
+        return (physical, virtual)
+    }
+
+    private static func readDeviceList(_ at: inout Int, _ data: [UInt8]) -> [Device]? {
+        guard let countValue = readUInt32(&at, data), let count = Int(exactly: countValue), count <= 100_000 else { return nil }
+        var devices: [Device] = []
+        devices.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let id = readText(&at, data), let name = readText(&at, data) else { return nil }
+            devices.append(Device(id: id, name: name))
         }
-        guard u32(0) == 0x0000_0041 else { return nil }
-        let rate = u32(12)
-        return (8_000...768_000).contains(rate) ? rate : nil
+        return devices
     }
 
-    static func utf16Prefix(_ text: String, limit: Int) -> String {
-        let units = Array(text.utf16.prefix(limit))
-        return String(decoding: units, as: UTF16.self)
+    private static func readUInt32(_ at: inout Int, _ data: [UInt8]) -> UInt32? {
+        guard at <= data.count, data.count - at >= 4 else { return nil }
+        defer { at += 4 }
+        return UInt32(data[at]) | (UInt32(data[at + 1]) << 8) | (UInt32(data[at + 2]) << 16) | (UInt32(data[at + 3]) << 24)
     }
 
-    static func symbolicLink(from deviceClassKey: String) -> String? {
-        guard deviceClassKey.hasPrefix("##?#") else { return nil }
-        return #"\\?\"# + deviceClassKey.dropFirst(4)
+    private static func readText(_ at: inout Int, _ data: [UInt8]) -> String? {
+        guard let lengthValue = readUInt32(&at, data), let length = Int(exactly: lengthValue), at <= data.count,
+              length <= data.count - at else { return nil }
+        defer { at += length }
+        return String(bytes: data[at ..< at + length], encoding: .utf8)
     }
 
-    static func looksLikeKernelSymbolicLink(_ path: String) -> Bool {
-        let lower = path.lowercased()
-        return lower.hasPrefix(#"\\?\"#) || lower.hasPrefix("##?#")
-    }
-
-    static func canonicalCameraKey(_ raw: String) -> String {
-        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if text.hasPrefix(#"\\?\"#) || text.hasPrefix("##?#") {
-            text = String(text.dropFirst(4))
+    private static func readOptional(_ at: inout Int, _ data: [UInt8]) -> String?? {
+        guard at < data.count else { return nil }
+        let present = data[at]
+        at += 1
+        switch present {
+        case 0: return .some(nil)
+        case 1: return readText(&at, data).map { .some($0) }
+        default: return nil
         }
-        if let brace = text.range(of: "#{") {
-            text = String(text[..<brace.lowerBound])
-        }
-        return text.replacingOccurrences(of: "#", with: #"\"#)
     }
 }
 

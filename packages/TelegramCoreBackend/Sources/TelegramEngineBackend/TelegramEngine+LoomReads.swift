@@ -80,7 +80,7 @@ extension TelegramEngine {
     func loomReadIsOrderedMediaSaved(_ id: MediaId, listId: Int32) -> Signal<Bool, NoError> {
         orderedItems(listId) |> map { items in items.contains { RecentMediaItemId($0.id).mediaId == id } }
     }
-    func loomReadOrderedMedia(listId: Int32, limit: Int = 200) -> Signal<[RecentMediaItem], NoError> {
+    public func loomReadOrderedMedia(listId: Int32, limit: Int = 200) -> Signal<[RecentMediaItem], NoError> {
         orderedItems(listId) |> map { $0.prefix(limit).compactMap { $0.contents.get(RecentMediaItem.self) } }
     }
     func loomReadFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> {

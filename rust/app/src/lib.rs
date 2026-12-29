@@ -10,6 +10,7 @@ mod html_preview;
 mod image_wire;
 mod images;
 mod inflate;
+mod input_context;
 mod jpeg_writer;
 mod markdown_article;
 mod media_checks;
@@ -26,6 +27,7 @@ mod code_highlight;
 mod sound;
 mod portable_sound_queue;
 mod sound_speed;
+mod voice_pcm;
 mod svg;
 mod webp_writer;
 mod folder_badges;
@@ -37,6 +39,7 @@ mod drawn_effects;
 mod speech_features;
 mod clipboard_pictures;
 mod windows_clipboard;
+mod windows_capture_devices;
 mod assistant_motion;
 mod sticker;
 mod document_records;
@@ -58,6 +61,7 @@ mod text_paste;
 
 mod draft_edits;
 mod source_diff;
+mod plugin_updates;
 mod file_check;
 mod host_names;
 mod app_manifest;
@@ -68,8 +72,13 @@ mod draft_blocks;
 mod mini_app;
 
 mod message_search;
+mod message_timecodes;
 
 mod text_runs;
+mod link_overlay;
+mod bold_mark_plan;
+mod caption_segments;
+mod profile_segments;
 mod studio_rank;
 mod compact_stream;
 mod caption_offsets;
@@ -89,6 +98,7 @@ mod news_reader_plan;
 mod message_preview;
 mod notification_store;
 mod png_pixels;
+mod ico_pixels;
 mod png_writer;
 mod quote_slices;
 mod selection_copy;
@@ -197,6 +207,9 @@ loom_bridge::border! {
     answer telegram_clipboard_write_html = windows_clipboard::write_html;
     answer telegram_clipboard_write_files = windows_clipboard::write_files;
     answer telegram_clipboard_read_files = windows_clipboard::read_files;
+    answer telegram_windows_capture_audio = windows_capture_devices::audio;
+    answer telegram_windows_capture_cameras = windows_capture_devices::cameras;
+    answer telegram_windows_capture_sample_rate = windows_capture_devices::sample_rate;
     answer telegram_sticker_open = sticker::open;
     answer telegram_sticker_prepare = sticker::prepare;
     answer telegram_document_records_cards = document_records::contact_cards;
@@ -336,7 +349,11 @@ loom_bridge::border! {
     fill telegram_call_backdrop_bitmap = call_pixels::backdrop_bitmap;
     fill telegram_frame_bgra = frame_pixels::bgra;
 
+    fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
+    fill telegram_bold_mark_plan = bold_mark_plan::map;
+    fill telegram_caption_segments = caption_segments::map;
+    fill telegram_profile_text_pieces = profile_segments::profile_pieces;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_studio_rank_scores = studio_rank::map;
     fill telegram_compact_stream_prefix = compact_stream::map;
@@ -361,6 +378,8 @@ loom_bridge::border! {
     fill telegram_language_hypotheses = language_model::hypotheses;
     fill telegram_image_wire_decode_reply = image_wire::decode_reply;
     fill telegram_image_wire_take_reply_properties = image_wire::take_reply_properties;
+    fill telegram_input_context_query = input_context::query;
+    fill telegram_input_context_has_non_letter = input_context::has_non_letter;
 }
 
 loom_bridge::border! {
@@ -373,6 +392,7 @@ loom_bridge::border! {
     answer telegram_formula_font = formulas::font;
     answer telegram_formula_draw = formulas::draw;
     answer telegram_clipboard_latin1 = clipboard_latin::decode;
+    answer telegram_clipboard_utf16 = clipboard_latin::decode_utf16;
 }
 
 mod design_review;

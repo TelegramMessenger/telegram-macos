@@ -540,7 +540,7 @@ private final class PreviewSenderSession {
         disposable.dispose()
         inputSwapDisposable.dispose()
         mediaPreparationQueues.forEach { $0.cancelAllOperations(); $0.isSuspended = false }
-        if !sent {
+        if !sent || sendingState.mode == .archive {
             for url in editedVideos.keys {
                 PendingVideoRenders.shared.cancel(path: url.path)
             }
@@ -1012,6 +1012,7 @@ private final class PreviewSenderSession {
     }
 
     private func updateInteractiveState(_ update: (inout PreviewSenderSendingState) -> Void) {
+        guard !sent else { return }
         var requested = sendingState
         update(&requested)
         sendingState = reconciledCollage(requested, options: cachedSenderOptions(_urls))
@@ -1031,6 +1032,7 @@ private final class PreviewSenderSession {
     }
 
     private func deleteUrl(_ url: URL) {
+        guard !sent else { return }
         if updateAttachments({ $0.remove(url) }) {
             analyticsMediaJourney?.step(.removeMedia)
             analyticsMediaJourney?.selected(count: _urls.count, mode: sendingState.analyticsMode)

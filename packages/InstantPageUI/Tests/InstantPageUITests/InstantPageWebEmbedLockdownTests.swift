@@ -3,7 +3,6 @@ import Foundation
 import PlatformServices
 import InAppSettings
 import LoomCore
-import Postbox
 import TelegramCore
 @testable import LockdownMode
 import InstantPageDocument
@@ -64,7 +63,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         let page = InstantPage(blocks: [
             .webEmbed(url: "https://example.com", html: nil, dimensions: nil, caption: InstantPageCaption(text: .empty, credit: .empty), stretchToWidth: false, allowScrolling: true, coverId: nil)
         ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        return InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+        return InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil)))
     }
 
     func testWebEmbedKeepsItsElementOnlyWhileTheKeyMatches() throws {

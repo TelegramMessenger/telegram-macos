@@ -4,6 +4,7 @@ import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramCore
+import SwiftSignalKit
 import XCTest
 @testable import FeatureScreensUI
 
@@ -24,7 +25,14 @@ final class BoostOverviewScreenTests: XCTestCase {
 
     private func open(_ peer: TelegramChannel, next: Int?, native extra: [String: Any] = [:], location: ChatLocation? = nil) throws -> [String: Value] {
         let context = FeatureTestAccountContext()
-        context.globalLocationId = location
+        final class Page: LoomPageContent, NavigationChat {
+            var navigationChat: (location: ChatLocation, updates: Signal<ChatLocation, NoError>)?
+            func pageLoaded() {}
+        }
+        let page = try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: environment), session = Page()
+        session.navigationChat = location.map { ($0, .single($0)) }
+        page.pageSession = session
+        context.navigation.empty = page
         let boosts = ChannelBoostStatus(level: 2, boosts: 7, giftBoosts: nil, currentLevelBoosts: 5, nextLevelBoosts: next, premiumAudience: nil, url: "", prepaidGiveaways: [], boostedByMe: true)
         var screen = LoomScreenConfiguration(environment: environment)
         try XCTUnwrap(BoostsOverview(LoomScreenArguments(environment: environment, account: context, native: extra.merging(["peer": peer, "boosts": boosts]) { own, _ in own }))).bind(&screen)

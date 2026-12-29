@@ -28,6 +28,7 @@ state data = ["ready": false, "items": []]
 state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
 state location = nil from chats.location()
 state selection = ""
+state shownPeer = ""
 state pending = []
 state query = nil
 state cursor = ""
@@ -77,9 +78,14 @@ on change(slot) {
     }
     if slot == "found" && found.query == query { showDirectory() }
     if slot == "location" && !location.thread {
-        if selection != (location.peer ?? "") { cancelSelection() }
-        selection = location.peer ?? ""
+        shownPeer = location.peer ?? ""
+        if selection != shownPeer { cancelSelection() }
+        selection = shownPeer
     }
+}
+
+on restoreChatSelection(id) {
+    if selection == id { selection = shownPeer }
 }
 
 on open(id) {

@@ -16,7 +16,7 @@ import requirements
 VERSIONS = {"swift": "Swift version 6.4.4 (swift-6.4.4-RELEASE)", "cargo": "cargo 1.96.1"}
 CHECKOUT = ["packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat", "submodules/tg_owt/CMakeLists.txt", "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls/Call.h",
             "submodules/telegram-ios/submodules/README.md", "submodules/telegram-ios/third-party/mtproto-engine/Cargo.toml", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt",
-            "engine/Package.swift", "engine/native/Cargo.toml"]
+            "engine/Package.swift", "engine/native/Cargo.toml", *requirements.mac_libraries()]
 
 
 class Requirements(unittest.TestCase):
@@ -56,6 +56,16 @@ class Requirements(unittest.TestCase):
         self.assertIn("libwebkit2gtk-4.1-dev", self.check(libraries=missing, release={"ID": "ubuntu"}, rebuild=False))
         self.assertEqual(self.check("Windows", libraries=missing), "")
         self.assertEqual(self.check("Darwin", libraries=missing), "")
+
+    def test_unbuilt_native_libraries_stop_only_the_mac(self):
+        self.assertIn("core-xprojects/webrtc/build/webrtc/libmac_framework_objc_static.a", requirements.mac_libraries())
+        for path in requirements.mac_libraries()[-4:]:
+            (self.root / path).unlink()
+            self.assertIn(f"not built, such as {path}: follow steps 1 to 3 of INSTALL.md", self.check("Darwin"))
+            for system in ("Linux", "Windows"):
+                self.assertNotIn("INSTALL.md", self.check(system))
+            (self.root / path).touch()
+        self.assertNotIn("INSTALL.md", self.check("Darwin"))
 
     def test_install_command_of_the_distribution(self):
         missing = lambda name: name != "alsa"

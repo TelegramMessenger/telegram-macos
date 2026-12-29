@@ -6,3 +6,16 @@ test "Retracting a poll tracks each pending row independently" {
     handle("pollRetraction", args: [22, false])
     expect(count(state("retracting")) == 0)
 }
+
+test "scrolling up near the top asks for newer polls, not right after the top row changed" {
+    set(data: ["ready": true, "query": "", "rows": [1, 2]])
+    handle("listScrolled", args: [100, 0])
+    expectCall("peerMediaPolls.page", count: 0)
+    handle("listScrolled", args: [60, 100])
+    expectCall("peerMediaPolls.page", args: ["newer"], count: 1)
+    set(data: [...data, "rows": [3, 1, 2]])
+    handle("listScrolled", args: [40, 60])
+    expectCall("peerMediaPolls.page", count: 1)
+    handle("listScrolled", args: [20, 40])
+    expectCall("peerMediaPolls.page", count: 2)
+}

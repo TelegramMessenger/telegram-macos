@@ -21,46 +21,17 @@ public struct FetchManagerPriorityKey: ValueComparable {
     public let userInitiatedPriority: Int32?
     public let topReference: FetchManagerPriority?
     
-    public init(locationKey: FetchManagerLocationKey, hasElevatedPriority: Bool, userInitiatedPriority: Int32?, topReference: FetchManagerPriority?) {
-        self.locationKey = locationKey
-        self.hasElevatedPriority = hasElevatedPriority
-        self.userInitiatedPriority = userInitiatedPriority
-        self.topReference = topReference
-    }
-    
     public func isValueLess(than rhs: FetchManagerPriorityKey) -> Bool {
-        if let lhsUserInitiatedPriority = self.userInitiatedPriority, let rhsUserInitiatedPriority = rhs.userInitiatedPriority {
-            if lhsUserInitiatedPriority != rhsUserInitiatedPriority {
-                if lhsUserInitiatedPriority > rhsUserInitiatedPriority {
-                    return false
-                } else {
-                    return true
-                }
-            }
-        } else if (self.userInitiatedPriority != nil) != (rhs.userInitiatedPriority != nil) {
-            if self.userInitiatedPriority != nil {
-                return true
-            } else {
-                return false
-            }
+        if userInitiatedPriority != rhs.userInitiatedPriority {
+            guard let own = userInitiatedPriority, let other = rhs.userInitiatedPriority else { return userInitiatedPriority != nil }
+            return own < other
         }
-        
-        if self.hasElevatedPriority != rhs.hasElevatedPriority {
-            if self.hasElevatedPriority {
-                return true
-            } else {
-                return false
-            }
+        if hasElevatedPriority != rhs.hasElevatedPriority {
+            return hasElevatedPriority
         }
-        
-        if self.topReference != rhs.topReference {
-            if let lhsTopReference = self.topReference, let rhsTopReference = rhs.topReference {
-                return lhsTopReference < rhsTopReference
-            } else if self.topReference != nil {
-                return true
-            } else {
-                return false
-            }
+        if topReference != rhs.topReference {
+            guard let own = topReference, let other = rhs.topReference else { return topReference != nil }
+            return own < other
         }
         
         return self.locationKey < rhs.locationKey

@@ -70,12 +70,6 @@ public struct HLSAbandonDecision: Equatable {
     public var resetEstimateTo: Double?
     // The caller's estimator with that sample and any reset applied; the caller replaces its own with it.
     public var estimator: HLSBandwidthEstimator
-    
-    public init(level: Int, resetEstimateTo: Double?, estimator: HLSBandwidthEstimator) {
-        self.level = level
-        self.resetEstimateTo = resetEstimateTo
-        self.estimator = estimator
-    }
 }
 
 public enum HLSAbr {

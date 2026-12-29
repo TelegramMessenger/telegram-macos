@@ -98,11 +98,11 @@ struct RecorderWaveformMeter {
 }
 
 func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
-    (0 ..< bytes.count / 2).map { Int16(bitPattern: UInt16(bytes[2 * $0]) | UInt16(bytes[2 * $0 + 1]) << 8) }
+    var output = [Int16](repeating: 0, count: bytes.count / 2); return telegram_voice_pcm_samples(0, bytes, bytes.count, &output, output.count * 2) == TELEGRAM_RUST_DONE ? output : []
 }
 
 func recorderPCM16Data(_ samples: [Int16]) -> Data {
-    Data(samples.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8(truncatingIfNeeded: UInt16(bitPattern: $0) >> 8)] })
+    var output = [UInt8](repeating: 0, count: samples.count * 2); return telegram_voice_pcm_bytes(0, samples, samples.count * 2, &output, output.count) == TELEGRAM_RUST_DONE ? Data(output) : Data()
 }
 
 struct LinearPCM16Resampler {

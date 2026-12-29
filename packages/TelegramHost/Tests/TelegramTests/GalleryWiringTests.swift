@@ -74,7 +74,7 @@ final class GalleryWiringTests: OfflineWindowTests {
 
     private func openContext(_ window: PortableWindow = PortableWindow(size: CGSize(width: 800, height: 600))) throws -> StartContext {
         let seed = try XCTUnwrap(Self.context, Self.problem)
-        let context = StartContext(seed.account, shared: seed.sharedContext, window: window, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        let libraries = StartLibraries(seed.sharedContext, window: window), context = StartContext(seed.account, shared: seed.sharedContext, window: window, environment: LoomUIEnvironment { libraries.context() })
         let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
         addTeardownBlock { context.cleanup() }
@@ -152,14 +152,14 @@ final class GalleryWiringTests: OfflineWindowTests {
         try check(screens, openContext())
     }
 
-    private func message(_ media: Media, _ context: StartContext, _ text: String) -> Message {
+    private func message(_ media: Media, _ context: StartContext, _ text: String, with others: [Media] = []) -> Message {
         Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                forwardInfo: nil, author: nil, text: text, attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+                forwardInfo: nil, author: nil, text: text, attributes: [], media: [media] + others, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func open(_ media: Media, _ context: StartContext, _ text: String = "", on screens: ShownWindows) throws -> PortableWindow {
+    private func open(_ media: Media, _ context: StartContext, _ text: String = "", with others: [Media] = [], on screens: ShownWindows) throws -> PortableWindow {
         let before = screens.shown.last
-        context.openGallery(.media([media], parent: message(media, context, text)))
+        context.openGallery(.media([media] + others, parent: message(media, context, text, with: others)))
         XCTAssertTrue(Self.wait(10) { screens.shown.last.map { $0 !== before } ?? false }, "the viewer opens")
         return try XCTUnwrap(screens.shown.last as? PortableWindow)
     }
@@ -285,9 +285,12 @@ final class GalleryWiringTests: OfflineWindowTests {
                 XCTAssertLessThanOrEqual(film.limits.minimum.width, film.frame.width)
                 XCTAssertLessThanOrEqual(film.limits.minimum.height, film.frame.height)
                 XCTAssertEqual(film.limits.aspectRatio.width / film.limits.aspectRatio.height, 1.5, accuracy: 0.01)
+                let photo = fromFullScreen ? try open(Self.photo(1), XCTUnwrap(item?.context as? StartContext), on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows)) : nil, cover = WindowRecorder()
+                cover.isCovered = true
+                photo?.system = cover
                 video.interactions?.togglePictureInPicture()
-                XCTAssertFalse(film.isVisible || hasPictureInPicture)
-                XCTAssertNotNil(viewer)
+                XCTAssertFalse(film.isVisible || hasPictureInPicture || photo?.isVisible == true)
+                XCTAssertTrue(viewer?.pager.selectedItem === item)
             }
         }
     }
@@ -314,14 +317,23 @@ final class GalleryWiringTests: OfflineWindowTests {
         }
     }
 
-    func testTheViewerTakesTheKeysBackOnlyWhileTheProgramIsInFront() throws {
+    func testTheViewerTakesTheKeysBackOnlyWhileTheProgramIsInFrontAndTheViewerIsNotMinimized() throws {
         try withScreens { screens, context in
-            let window = try open(Self.photo(1), context, on: screens)
-            for isInFront in [true, false] {
-                Self.windows.applicationIsActive = isInFront
-                window.isKeyWindow = false
-                XCTAssertEqual(window.isKeyWindow, isInFront)
+            let window = try open(Self.photo(1), context, on: screens), cover = WindowRecorder()
+            window.system = cover
+            for isMinimized in [false, true] {
+                cover.isCovered = isMinimized
+                for isInFront in [true, false] {
+                    Self.windows.applicationIsActive = isInFront
+                    window.isKeyWindow = true
+                    window.isKeyWindow = false
+                    XCTAssertEqual(window.isKeyWindow, isInFront && !isMinimized)
+                }
+                NotificationCenter.default.post(name: Platform.current.application.notification(.didBecomeActive), object: nil)
+                XCTAssertEqual(window.isKeyWindow, !isMinimized)
             }
+            XCTAssertTrue(try open(Self.photo(2), context, on: screens).isKeyWindow)
+            XCTAssertFalse(window.isVisible)
         }
     }
 
@@ -362,9 +374,8 @@ final class GalleryWiringTests: OfflineWindowTests {
             XCTAssertFalse(playing())
             resume()
             XCTAssertTrue(playing())
-            let viewer = try open(Self.photo(1), XCTUnwrap(item?.context as? StartContext), on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows))
-            let libraries = StartLibraries(try XCTUnwrap(Self.context).sharedContext, window: viewer), environment = LoomUIEnvironment { libraries.context() }
-            InputDataUIHooks.install(mainWindow: { viewer }, loomEnvironment: { _ in environment })
+            let context = try XCTUnwrap(item?.context as? StartContext), viewer = try open(Self.photo(1), context, on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows))
+            InputDataUIHooks.install(mainWindow: { viewer }, loomEnvironment: { _ in context.loomUI })
             LoomAppUI.info("Question", for: viewer)
             XCTAssertEqual([viewer, film].map(LoomModals.has), [true, false])
             XCTAssertTrue(film.isVisible && film.staysOnTop && film.frame == place)
@@ -394,6 +405,58 @@ final class GalleryWiringTests: OfflineWindowTests {
             shared.lock.lock()
             XCTAssertTrue(Self.wait(5) { !film.isVisible })
             XCTAssertFalse(hasPictureInPicture)
+        }
+    }
+
+    private func send(_ kinds: [PlatformEventKind], to window: PortableWindow, at point: CGPoint) {
+        window.mouseLocationOutsideOfEventStream = point
+        for kind in kinds {
+            window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, location: point))
+        }
+    }
+
+    func testAShownCaptionGetsThePressWhereTheEmptyBarLiesOverItAndTheThumbnailsOfTheBarKeepTheirs() throws {
+        try withScreens { screens, context in
+            let window = try open(Self.photo(1), context, "A caption that is wider than the two thumbnails which stand under its lower edge", with: [Self.photo(2)], on: screens), pager = try XCTUnwrap(viewer).pager
+            let bar = try XCTUnwrap(pager.controlsDocument), caption = try XCTUnwrap(pager.captionPanel).view, box = caption.convert(caption.bounds, to: nil)
+            let thumbnail = box.intersection(bar.convert(bar.rect(of: try XCTUnwrap(bar.element(id: "1"))), to: nil)), point = CGPoint(x: box.minX + 12, y: thumbnail.midY), center = CGPoint(x: thumbnail.midX, y: thumbnail.midY), beside = CGPoint(x: 20, y: point.y)
+            for (place, shown) in [(point, 1.0), (beside, 0)] {
+                send([.mouseMoved], to: window, at: point)
+                XCTAssertTrue(window.host(at: point) === caption)
+                XCTAssertTrue(window.host(at: beside) === bar)
+                window.mouseLocationOutsideOfEventStream = place
+                caption.onEmit?("captionRested", [])
+                XCTAssertEqual(caption.value(of: "shown")?.asDouble, shown)
+            }
+            XCTAssertTrue(window.host(at: point) === bar)
+            send([.mouseMoved], to: window, at: center)
+            XCTAssertTrue(window.host(at: center) === bar)
+            bar.click(at: bar.convert(center, from: nil))
+            XCTAssertEqual(pager.currentIndex, 1)
+            send([.mouseMoved], to: window, at: point)
+            XCTAssertTrue(window.host(at: point) === caption)
+            caption.isHidden = true
+            XCTAssertTrue(window.host(at: point) === bar)
+        }
+    }
+
+    func testALongCaptionGrowsUpwardsUnderTheWheelAndGetsThePressOverTheControlsOfAFilm() throws {
+        try withScreens { screens, context in
+            let window = try open(Self.video, context, String(repeating: "Line\n", count: 40), on: screens), pager = try XCTUnwrap(viewer).pager
+            let panel = try XCTUnwrap(pager.captionPanel), film = try XCTUnwrap(pager.selectedMagnifyView?.contentView as? SVideoView), place = film.convert(film.bounds, to: nil), controls = CGPoint(x: place.midX, y: place.maxY - 60)
+            let height = panel.view.frame.height, bottom = pager.view.measuredFromBottom(panel.view.frame).minY
+            var received: [LoomEventKind] = []
+            panel.view.onHostPrimaryPointer = { event, _ in received.append(event.eventKind); return true }
+            film.layoutSubtreeIfNeeded()
+            send([.mouseMoved], to: window, at: controls)
+            for grown in [height + 50, height, 400] {
+                panel.view.dispatch("wheel", [.double(panel.view.frame.height - grown), .double(panel.view.frame.height), .double(panel.contentSize.height + panel.inset.height * 2), .double(0), .bool(false)])
+                XCTAssertEqual(panel.view.frame.height, grown)
+                XCTAssertEqual(pager.view.measuredFromBottom(panel.view.frame).minY, bottom)
+                XCTAssertEqual(film.containsControls(at: controls), grown == height)
+            }
+            send([.mouseDown, .mouseUp], to: window, at: controls)
+            XCTAssertEqual(received, [.primaryDown, .primaryUp])
         }
     }
 

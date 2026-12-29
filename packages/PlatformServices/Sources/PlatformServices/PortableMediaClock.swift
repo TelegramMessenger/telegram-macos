@@ -31,7 +31,7 @@ public final class PortableMediaClock: PlatformMediaClock {
     }
 
     func notifyObservers() {
-        observers.deliver(observers.lock.withLock { observers.entries.keys.sorted() }) { $0() }
+        observers.deliver(observers.all) { $0() }
     }
 
     func change(rate: Double?, at seconds: Double?) -> Bool {

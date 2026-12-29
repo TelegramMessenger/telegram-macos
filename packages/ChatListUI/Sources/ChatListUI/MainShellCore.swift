@@ -145,9 +145,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         case "attach": attach()
         case "resize": if attached { resize() }
         case "prepare": tabController.current?.viewWillAppear(page.appearanceAnimated)
-        case "activate":
-            tabController.current?.viewDidAppear(page.appearanceAnimated)
-            chatList.leaveChat(page.appearanceAnimated)
+        case "activate": tabController.current?.viewDidAppear(page.appearanceAnimated)
         case "hide": tabController.current?.viewWillDisappear(page.appearanceAnimated)
         case "suspend": tabController.current?.viewDidDisappear(page.appearanceAnimated)
         case "navigate": navigationWillChangeController()

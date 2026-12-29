@@ -8,6 +8,7 @@ import PreviewRanges
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
+import TelegramRust
 
 extension ChatTextSpans {
     public struct Paragraph {
@@ -131,50 +132,39 @@ extension ChatTextSpans {
         let length = (string as NSString).length
         let added = detected.filter { $0.range.location >= 0 && $0.range.length > 0 && NSMaxRange($0.range) <= length }
         guard !added.isEmpty else { return self }
-        let ranges = added.map(\.range)
-        let sorted = spans.rich.runs.sorted { $0.location < $1.location }
-        let splitsEmoji = sorted.contains { run in
-            run.emoji != nil && ranges.contains { NSIntersectionRange($0, run.range).length > 0 && NSIntersectionRange($0, run.range).length < run.length }
+        let source = spans.rich.runs, token = "detectedLink"
+        var input = [Int32(source.count), Int32(links.count)]
+        input.reserveCapacity(2 + 3 * source.count + 2 * (links.count + added.count))
+        func encode(_ range: NSRange) { input.append(Int32(clamping: range.location)); input.append(Int32(clamping: NSMaxRange(range))) }
+        for run in source { encode(run.range); input.append(run.emoji != nil ? 2 : (run.isPlain ? 0 : 1)) }
+        for link in links { encode(link.range) }
+        for link in added { encode(link.range) }
+        var output = [Int32](repeating: 0, count: 7 + 8 * (source.count + added.count) + 3 * (links.count + 2 * added.count))
+        while telegram_link_overlay(UInt64(length), input, input.count * 4, &output, output.count * 4) != TELEGRAM_RUST_DONE {
+            guard Int(output[0]) > output.count else { return nil }
+            output = [Int32](repeating: 0, count: Int(output[0]))
         }
-        guard !splitsEmoji else { return nil }
-        let token = "detectedLink"
-        var points = Set<Int>([0, length])
-        for run in sorted { points.insert(run.location); points.insert(NSMaxRange(run.range)) }
-        for range in ranges { points.insert(range.location); points.insert(NSMaxRange(range)) }
-        let bounds = points.sorted()
-        let runs = zip(bounds, bounds.dropFirst()).compactMap { lower, upper -> LoomRun? in
-            guard lower < upper else { return nil }
-            var run = sorted.last { $0.location <= lower && upper <= NSMaxRange($0.range) } ?? LoomRun(location: lower, length: upper - lower)
-            run.location = lower
-            run.length = upper - lower
-            if ranges.contains(where: { $0.location <= lower && upper <= NSMaxRange($0) }) { run.color = .token(token) }
-            return run.isPlain ? nil : run
+        let runs = (0 ..< Int(output[1])).map { i in
+            let at = 3 + 4 * i, lower = Int(output[at]), upper = Int(output[at + 1]), index = Int(output[at + 2])
+            var run = index >= 0 ? source[index] : LoomRun(location: lower, length: upper - lower)
+            run.location = lower; run.length = upper - lower
+            if output[at + 3] != 0 { run.color = .token(token) }
+            return run
         }
         let base = faces ?? LoomCoreTextBackend.NativeFaces(bold: font, italic: font, boldItalic: font, mono: font)
-        let inks = base.inks.merging([token: linkColor.cgColor]) { _, new in new }
+        var inks = base.inks; inks[token] = linkColor.cgColor
         var result = self
         result.spans = LoomParsedSpans(LoomRichText(string: string, runs: runs))
         result.faces = .init(bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, mono: base.mono, inks: inks, named: base.named)
-        var kept: [Link] = []
-        for link in links {
-            var pieces = [link.range]
-            for range in ranges {
-                pieces = pieces.flatMap { piece -> [NSRange] in
-                    let overlap = NSIntersectionRange(piece, range)
-                    guard overlap.length > 0 else { return [piece] }
-                    return [NSRange(location: piece.location, length: overlap.location - piece.location),
-                            NSRange(location: NSMaxRange(overlap), length: NSMaxRange(piece) - NSMaxRange(overlap))].filter { $0.length > 0 }
-                }
-            }
-            kept += pieces.map { Link(range: $0, value: link.value) }
+        let offset = 3 + 4 * Int(output[1])
+        result.links = (0 ..< Int(output[2])).map { i in
+            let at = offset + 3 * i, index = Int(output[at + 2])
+            return Link(range: NSRange(location: Int(output[at]), length: Int(output[at + 1] - output[at])),
+                        value: index < links.count ? links[index].value : added[index - links.count].value)
         }
-        kept += added.map { Link(range: $0.range, value: $0.value) }
-        result.links = kept.sorted { $0.range.location < $1.range.location }
         return result
     }
-}
 
-extension ChatTextSpans {
     public static func loomWeight(_ font: LoomFont) -> String {
         let weight = font.weight.rawValue
         if weight >= LoomFontWeight.bold.rawValue - 0.01 { return "bold" }
@@ -199,31 +189,30 @@ extension ChatTextSpans {
         guard length > 0 else { return .list([]) }
         guard blockStyle == nil else { return nil }
         let runs = spans.rich.runs.filter { $0.location >= 0 && $0.length > 0 && NSMaxRange($0.range) <= length }
-        let plain = runs.isEmpty || (runs.count == 1 && runs[0].isPlain)
         for run in runs {
             guard run.background == nil, run.image == nil, run.quote == nil, !run.badge, !run.block, run.link == nil,
                   run.size == nil, run.kern == nil, !run.rounded else { return nil }
             if let name = run.fontName, faces?.named[name] == nil { return nil }
             if run.color != nil, ink(of: run) == nil { return nil }
         }
-        let struck = marks.compactMap { if case .strikethrough = $0.mark { return $0.range } else { return nil } }
-        let spoilers = spoilerRanges
         let placed = emojis.filter { NSMaxRange($0.range) <= length }
-        var bounds: Set<Int> = [0, length]
-        for range in runs.map(\.range) + struck + spoilers + placed.map(\.range) {
-            bounds.insert(min(max(0, range.location), length))
-            bounds.insert(min(max(0, NSMaxRange(range)), length))
+        guard length <= Int(UInt32.max), runs.count <= Int(UInt32.max), placed.count <= Int(UInt32.max) else { return nil }
+        var layers: [UInt32] = []
+        func add(_ range: NSRange, _ kind: UInt32, _ key: UInt32 = 0) {
+            layers += [UInt32(min(max(0, range.location), length)), UInt32(min(max(0, NSMaxRange(range)), length)), kind, key]
         }
-        func covers(_ range: NSRange, _ lower: Int, _ upper: Int) -> Bool {
-            range.location <= lower && upper <= NSMaxRange(range)
-        }
+        for (i, run) in runs.enumerated() { add(run.range, runs.count == 1 && run.isPlain ? 0 : 1, UInt32(i + 1)) }
+        for mark in marks { if case .strikethrough = mark.mark { add(mark.range, 2) } }
+        for range in spoilerRanges { add(range, 3) }
+        for (i, emoji) in placed.enumerated() { add(emoji.range, 4, UInt32(i + 1)) }
+        var pieces = [UInt32](repeating: 0, count: 1 + (layers.count / 2 + 1) * 5)
+        guard telegram_text_preview_pieces(UInt64(length), layers, layers.count * 4, &pieces, pieces.count * 4) == TELEGRAM_RUST_DONE else { return nil }
         let source = string as NSString
-        let points = bounds.sorted()
         var out: [[String: Value]] = []
         var merges = false
-        for (lower, upper) in zip(points, points.dropFirst()) where lower < upper {
-            let run = plain ? nil : runs.last { covers($0.range, lower, upper) }
-            let emoji = placed.last { covers($0.range, lower, upper) }
+        for offset in stride(from: 1, to: 1 + Int(pieces[0]) * 5, by: 5) {
+            let (lower, upper, r, e, flags) = (Int(pieces[offset]), Int(pieces[offset + 1]), Int(pieces[offset + 2]), Int(pieces[offset + 3]), pieces[offset + 4])
+            let (run, emoji) = (r == 0 ? nil : runs[r - 1], e == 0 ? nil : placed[e - 1])
             let face = run.flatMap(face(of:)) ?? font
             let ink: PlatformColor
             if run?.emoji != nil {
@@ -238,9 +227,9 @@ extension ChatTextSpans {
             ]
             if face.isItalic { span["italic"] = .bool(true) }
             if face.isMonospaced { span["mono"] = .bool(true) }
-            if (run?.strike == true && run?.emoji == nil) || struck.contains(where: { covers($0, lower, upper) }) { span["strike"] = .bool(true) }
+            if (run?.strike == true && run?.emoji == nil) || flags & 1 != 0 { span["strike"] = .bool(true) }
             if run?.underline == true { span["underline"] = .bool(true) }
-            if spoilers.contains(where: { covers($0, lower, upper) }) { span["spoiler"] = .bool(true) }
+            if flags & 2 != 0 { span["spoiler"] = .bool(true) }
             if let emoji {
                 if case let .attribute(attribute) = emoji.sticker.source {
                     let id = "chatAccessory:emoji:\(attribute.fileId)"

@@ -993,7 +993,7 @@ private func usageChatType(_ peer: Peer, accountPeerId: PeerId) -> LocalAgentUsa
 private func observeChatUsage(context: AccountContext) {
     let accountPeerId = context.peerId
     let engine = context.engine
-    let opened = context.globalPeerHandler.get()
+    let opened = context.openChatLocations
         |> map { $0?.peerId }
         |> distinctUntilChanged
         |> mapToSignal { peerId -> Signal<Peer?, NoError> in
@@ -1904,7 +1904,7 @@ func installAIAssistantHooks() {
     AppActions.register(.chatListMarkAIChatRead) { AIAssistantChats.shared(context: $0).markRead($1) }
     AppActions.register(.chatListOpenAIChatProfile) { AIAssistantChats.shared(context: $0).openProfile(conversation: $1) }
     AppActions.register(.chatListOpenedAIChat) { context, peerId in
-        guard let contents = ChatController.binding(context.bindings.rootNavigation().controller)?.mode.customChatContents as? AIAssistantChatContents, contents.avatarPeer?.id == peerId else { return nil }
+        guard let contents = (context.bindings.rootNavigation().openChatSession as? ChatPane)?.mode.customChatContents as? AIAssistantChatContents, contents.avatarPeer?.id == peerId else { return nil }
         return contents.conversationId
     }
     AppActions.register(.settingsDictatorStatus) { _, _ in

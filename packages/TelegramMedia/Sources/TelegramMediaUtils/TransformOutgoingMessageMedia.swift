@@ -6,6 +6,7 @@ import Postbox
 import SwiftSignalKit
 import LoomCore
 import LoomUI
+import TelegramMediaResources
 import TelegramUtils
 
 func transformOutgoingMessageMedia(postbox: Postbox, network _: Network, reference: AnyMediaReference, opportunistic: Bool) -> Signal<AnyMediaReference?, NoError> {
@@ -16,6 +17,7 @@ func transformOutgoingMessageMedia(postbox: Postbox, network _: Network, referen
     let queue = Queue(queue: ImageDecodeClient.synchronousQueue)
     return resource |> filter { opportunistic || $0.complete } |> take(1) |> deliverOn(queue) |> mapToSignal { data -> Signal<AnyMediaReference?, NoError> in
         guard data.complete else { return .single(nil) }
+        if !opportunistic { (file.resource as? LocalFileVideoMediaResource)?.removeFile { mediaBox.completedResourceStoragePath($0) != nil } }
         let local = file.resource as? LocalFileReferenceMediaResource
         let path = local?.localFilePath ?? data.storagePath
         let updated = file.withUpdatedSize(local.map { $0.size ?? 0 } ?? Int64(data.size))

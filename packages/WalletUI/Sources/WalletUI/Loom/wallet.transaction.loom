@@ -96,7 +96,7 @@ state headerTitle = ""
 state sheetWidth = 360
 state sheetFill = "card"
 state headed = true
-state moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": true]
+state moreButton = ["image": "theme:Icon_ChatActions:text", "label": "VoiceOver.Common.More", "hidden": true]
 state primaryButton = ["title": "Wallet.TransactionController.Ok", "enabled": true]
 state elasticity = ""
 state opened = ["pending": true, "started": 0, "ends": 0, "remaining": 0]
@@ -306,7 +306,7 @@ on change(name) {
         amountStatusOrigin = amountHero(data, contentWidth(data)).statusPlace ?? amountStatusOrigin
         headerTitle = usesCollectibleModalHeader(data) ? "" : usesGiftReceipt(data) ? giftOperationTitle(data.details.gift, false, locale.decimalSeparator, locale.groupingSeparator)
             : l10n(data.isPreview ? "Wallet.TransactionController.Confirmation" : "Wallet.TransactionController.Transaction")
-        moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": data.isPreview]
+        moreButton = ["image": "theme:Icon_ChatActions:text", "label": "VoiceOver.Common.More", "hidden": data.isPreview]
         primaryButton = ["title": transactionButtonTitle(data), "enabled": primaryButtonEnabled(data)]
         if openedComment == nil {
             openedComment = data.comment ?? ""

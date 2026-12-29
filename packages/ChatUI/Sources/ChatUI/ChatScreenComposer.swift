@@ -1,7 +1,6 @@
 import ChatModeTypes
 import LoomUI; import FoundationUtils
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramUtils
 import InputTextView
@@ -9,12 +8,11 @@ import InputDataUI
 import Foundation; import PlatformServices; import LoomCore
 
 extension ChatControllerView {
-    func updateComposer(peerView: PeerView? = nil, dragging: Bool? = nil) {
+    func updateComposer(communityMember: Bool = false, dragging: Bool? = nil) {
         let channel = chatInteraction.peer as? TelegramChannel
-        let community = channel?.linkedCommunityId.flatMap { peerView?.peers[$0] as? TelegramCommunity }
         screenHost.update("composer",
             .bool(chatInteraction.presentation.isNotAccessible), .bool(channel?.isSupergroup == true),
-            .bool(channel?.participationStatus == .left), .bool(community?.participationStatus == .member), dragging.map(Value.bool) ?? .null)
+            .bool(channel?.participationStatus == .left), .bool(communityMember), dragging.map(Value.bool) ?? .null)
     }
 
     func syncHistoryInset(_ height: CGFloat, animated: Bool = false) {

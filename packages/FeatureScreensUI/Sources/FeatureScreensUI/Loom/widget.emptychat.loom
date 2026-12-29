@@ -15,14 +15,8 @@ state hiddenSpace = false
 state prefersTips = true from settings.get("app.empty_tips")
 state carouselReady = false
 state appearance = ["plainBackground": false, "bubbles": false] from app.theme()
-state onStage = false
 
 func showsTips() = hiddenSpace || prefersTips
-
-on stage(visible) {
-    if visible && !onStage { ui.publish("clearSelection") }
-    onStage = visible
-}
 
 on toggleTips() {
     if !hiddenSpace {

@@ -73,7 +73,7 @@ public struct ForumUI {
         return openTopic(threadId, peerId: peerId, context: context, messageId: messageId, animated: animated, addition: addition, initialAction: initialAction, isMonoforum: isMonoforum, analyticsContext: nil, navigationStyle: navigationStyle)
     }
 
-    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
+    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil, cancelled: @escaping () -> Void = {}) -> Signal<Bool, NoError> {
         let origin = ForumNavigationOrigin(context: context, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -103,15 +103,9 @@ public struct ForumUI {
         var receivedResult = false
         _ = origin.preserving((signal |> take(1)).saying(.topic, in: context.window)).start(next: { result in
             receivedResult = true
-            
             let updatedMode: ChatMode
-            
-                        
             let chatLocation: ChatLocation
-            
             let chatLocationContextHolder = result?.contextHolder ?? Atomic<ChatLocationContextHolder?>(value: nil)
-
-            
             if let result {
                 chatLocation = .thread(result.message)
                 updatedMode = .thread(mode:  .topic(origin: threadMessageId))
@@ -119,12 +113,12 @@ public struct ForumUI {
                 chatLocation = .makeSaved(peerId, peerId: EnginePeer.Id(threadId), isMonoforum: true)
                 updatedMode = .history
             }
-            ChatListAppActions.navigateToChatObserved(context, chatLocation, updatedMode, .init(messageId: messageId), initialAction, chatLocationContextHolder, addition, navigationStyle ?? (animated ? .push : nil), analyticsContext: origin.context, callback: { controller in
+            ChatListAppActions.navigateToChatObserved(context, chatLocation, updatedMode, .init(messageId: messageId), initialAction, chatLocationContextHolder, addition, navigationStyle ?? (animated ? .push : nil), analyticsContext: origin.context, cancelled: cancelled, callback: { controller in
                 ready.set(controller.ready.get())
             })
-            
         }, completed: {
             if !receivedResult {
+                cancelled()
                 ready.set(.single(false))
             }
         })

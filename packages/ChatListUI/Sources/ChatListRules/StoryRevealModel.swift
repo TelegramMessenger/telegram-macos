@@ -37,15 +37,6 @@ package struct StoryRevealInput: Equatable {
     public var deltaY: CGFloat
     var precise: Bool
     public var time: Double
-
-    init(phase: Phase, momentum: Momentum, deltaX: CGFloat, deltaY: CGFloat, precise: Bool, time: Double) {
-        self.phase = phase
-        self.momentum = momentum
-        self.deltaX = deltaX
-        self.deltaY = deltaY
-        self.precise = precise
-        self.time = time
-    }
 }
 
 package struct StoryRevealSpring: Equatable {

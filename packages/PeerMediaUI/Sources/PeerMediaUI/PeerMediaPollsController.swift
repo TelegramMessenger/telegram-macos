@@ -13,7 +13,7 @@ func pollsTab(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ 
         isEmbeddedInProfile: isEmbeddedInProfile,
         profileTheme: profileTheme,
         analyticsContext: analyticsContext,
-        config: .init(chatLocation: .peer(peerId), mode: .history, isSavedMessages: false, tag: .polls, scrollTopEvent: "pollsScrollTop", voteEvent: "pollsVote", closeEvent: "pollsClose", revealEvent: "pollsReveal", voteFailedEvent: "pollsVoteFailed")
+        config: .init(chatLocation: .peer(peerId), mode: .history, isSavedMessages: false, tag: .polls, voteEvent: "pollsVote", closeEvent: "pollsClose", revealEvent: "pollsReveal", voteFailedEvent: "pollsVoteFailed")
     )
     driver.buildPayload = { [weak driver] presentation in
         guard let driver else { return ([], { _ in .null }) }

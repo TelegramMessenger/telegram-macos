@@ -10,6 +10,7 @@ import FeatureNavigation
 import Foundation
 import HiddenChats
 import InputDataUI
+import LockdownMode
 import LoomCore
 import LoomNavigation
 import LoomTelegramAPI
@@ -400,7 +401,7 @@ final class AccountPagesTests: AccountPageTestCase {
         contacts.pane.searchView.setString("Bob")
         XCTAssertTrue(Self.wait { list.runtime.value(of: "query") == "Bob" && field("items", list.runtime.value(of: "data"))?.asList?.count == 1 })
         window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: "\r", charactersIgnoringModifiers: "\r", keyPress: 36, location: .zero))
-        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.bob && !LoomModals.has(in: window) })
+        XCTAssertTrue(Self.wait { context.openChatLocation?.peerId == Self.bob && !LoomModals.has(in: window) })
     }
 
     func testKeysGoToTheTabOnScreenAndANarrowWindowForgetsTheChatItLeft() throws {
@@ -426,9 +427,9 @@ final class AccountPagesTests: AccountPageTestCase {
         window.setFrame(CGRect(x: 0, y: 0, width: 380, height: 600), display: true)
         XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == .single })
         XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
-        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
+        XCTAssertTrue(Self.wait { !pages.isLocked && context.openChatLocation?.peerId == Self.alice })
         pages.back()
-        XCTAssertTrue(Self.wait { context.globalLocationId == nil })
+        XCTAssertTrue(Self.wait { !pages.isLocked && context.openChatLocation == nil })
         for isShown in [false, true] {
             if isShown { shell.showChatList() }
             type(125)
@@ -446,6 +447,70 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertEqual([contacts, shell.chatPage].map { Self.shown[ObjectIdentifier($0)] }, [0, 1])
     }
 
+    func testARowIsSelectedBeforeTheChatOpens() throws {
+        let context = try context, pages = context.bindings.rootNavigation()
+        let shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
+        pages.gotoEmpty(false)
+        defer { pages.gotoEmpty(false) }
+        shell.showChatList()
+        shell.navigation.gotoEmpty(false)
+        shell.chatList.selectFilter(.allChats)
+        let rows = try XCTUnwrap(shell.chatList.loomRows)
+        for peer in [Self.group, Self.alice] {
+            let prefix = "cp" + text(peer) + "."
+            XCTAssertTrue(Self.wait { !pages.isLocked && rows.entries.keys.contains { $0.hasPrefix(prefix) } })
+            let key = try XCTUnwrap(rows.entries.keys.first { $0.hasPrefix(prefix) })
+            if peer == Self.alice {
+                let shown = try XCTUnwrap(rows.selectedKey), page = try XCTUnwrap(pages.controller as? LoomScreenController)
+                var answer: ((Bool) -> Void)?
+                page.leavingQuestion = { _ in { answer = $0 } }
+                rows.onOpen?(key)
+                XCTAssertEqual(rows.selectedKey, key)
+                try XCTUnwrap(answer)(false)
+                XCTAssertEqual(rows.selectedKey, shown)
+                XCTAssertEqual(context.openChatLocation?.peerId, Self.group)
+                page.leavingQuestion = nil
+                let enabled = LockdownMode.isEnabled, rule = LockdownMode.rule(for: .nonContactChats)
+                defer {
+                    LockdownMode.isEnabled = enabled
+                    LockdownMode.setRule(rule, for: .nonContactChats)
+                    try? edit { $0.replaceContactPeerIds([Self.alice, Self.bob]) }
+                }
+                try edit { $0.replaceContactPeerIds([Self.bob]) }
+                LockdownMode.setRule(.ask, for: .nonContactChats)
+                LockdownMode.isEnabled = true
+                for _ in 0..<2 {
+                    rows.onOpen?(key)
+                    XCTAssertEqual(rows.selectedKey, key)
+                    try press("close", in: opened("alerts.lockdown_confirm"))
+                    XCTAssertTrue(Self.wait { !LoomModals.has(in: Self.start.window) && rows.selectedKey == shown })
+                    XCTAssertEqual(context.openChatLocation?.peerId, Self.group)
+                }
+            }
+            rows.onOpen?(key)
+            XCTAssertEqual(rows.selectedKey, key)
+            XCTAssertNotEqual(context.openChatLocation?.peerId, peer)
+            XCTAssertTrue(Self.wait { !pages.isLocked && context.openChatLocation?.peerId == peer })
+        }
+        let shown = try XCTUnwrap(rows.selectedKey), keys = rows.order.filter(rows.isChatRow)
+        XCTAssertGreaterThanOrEqual(keys.count, 3)
+        let next = keys[(try XCTUnwrap(keys.firstIndex(of: shown)) + 1) % keys.count]
+        guard case let .chatId(_, other, _)? = rows.entries[next]?.entry.stableId else { return XCTFail("Expected another chat after Alice") }
+        let presenter = ShownWindows(), previous = LoomPresentedWindow.presenter
+        LoomPresentedWindow.presenter = presenter
+        defer { LoomPresentedWindow.presenter = previous }
+        AppActions.perform(.chatListOpenPeerInNewWindow, context, other)
+        let window = try XCTUnwrap(Self.start.app?.chats.context(peerId: other, accountId: context.account.id)?.hostWindow as? PortableWindow)
+        defer { window.close() }
+        XCTAssertTrue(Self.wait { window.isVisible })
+        window.orderOut(nil)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(shell.chatList.moveListSelection?(1, true), true)
+        XCTAssertTrue(window.isVisible && window.isKeyWindow)
+        XCTAssertEqual(rows.selectedKey, shown)
+        XCTAssertEqual(context.openChatLocation?.peerId, Self.alice)
+    }
+
     func testAFolderKeyShowsTheFolderInAWindowOfOneColumnAndKeepsTheChatBesideTheListOfTwo() throws {
         let context = try context, window = Self.start.window, list = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())).chatList
         defer { window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
@@ -455,11 +520,11 @@ final class AccountPagesTests: AccountPageTestCase {
             window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
             XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout })
             XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
-            XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
+            XCTAssertTrue(Self.wait { context.openChatLocation?.peerId == Self.alice })
             list.openChat(1)
             XCTAssertTrue(Self.wait { list.filterValue.filter == Self.lab })
             XCTAssertFalse(Self.wait(1) { LoomHostMotion.advance(to: LoomHostMotion.now() + 1); return false })
-            XCTAssertEqual(context.globalLocationId?.peerId, kept ? Self.alice : nil, "\(layout)")
+            XCTAssertEqual(context.openChatLocation?.peerId, kept ? Self.alice : nil, "\(layout)")
             context.bindings.rootNavigation().close(animated: false)
         }
     }
@@ -472,7 +537,7 @@ final class AccountPagesTests: AccountPageTestCase {
         window.setFrame(CGRect(x: 0, y: 0, width: 380, height: 600), display: true)
         XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == .single })
         XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
-        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
+        XCTAssertTrue(Self.wait { context.openChatLocation?.peerId == Self.alice })
         removals.schedule(peerId: Self.group, text: "Chat deleted", commit: { .complete() })
         XCTAssertTrue(Self.wait(2) { notices.first?.text == "Chat deleted" }, "no notice with Undo while the chat list is out of sight")
         notices.first?.callback?("")
@@ -493,13 +558,13 @@ final class AccountPagesTests: AccountPageTestCase {
         let rows = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())?.chatList.loomRows)
         try Data("plan".utf8).write(to: file)
         XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
-        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice && rows.entries.keys.contains { $0.hasPrefix(row) } })
+        XCTAssertTrue(Self.wait { context.openChatLocation?.peerId == Self.alice && rows.entries.keys.contains { $0.hasPrefix(row) } })
         for isOpen in [true, false] {
             if isOpen { LoomScreens.present("boost.giveaway", context: context, native: ["peerId": Self.channel, "isGroup": false]) } else { LoomAppUI.toast("Notice", for: window) }
             XCTAssertTrue(Self.wait { LoomModals.has(in: window) })
             rows.onDrop?(try XCTUnwrap(rows.entries.keys.first { $0.hasPrefix(row) }), [file.path], "dropped")
             if isOpen { RunLoop.main.run(until: Date(timeIntervalSinceNow: 1)) }
-            XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == (isOpen ? Self.alice : Self.group) })
+            XCTAssertTrue(Self.wait { context.openChatLocation?.peerId == (isOpen ? Self.alice : Self.group) })
             LoomModals.closeAll(in: window)
         }
     }
