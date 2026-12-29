@@ -2,15 +2,12 @@ import InstantPageRendering
 import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
-import ChatInputText
 import TelegramScreenBackend
 import TelegramEngineBackend
-import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InAppSettings
 import ChatModeTypes
-import ChatPermissions
 import ChatHistoryModel
 import TelegramMedia
 import AppAnalytics
@@ -19,12 +16,8 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import DraftSaves
-private final class ComposerAnalyticsScopeReference {
+private struct ComposerAnalyticsScopeReference {
     weak var scope: AnalyticsScope?
-
-    init(_ scope: AnalyticsScope) {
-        self.scope = scope
-    }
 }
 
 private struct ComposerAnalyticsScopeState {
@@ -206,12 +199,6 @@ public final class ChatInteraction {
         inAppLink.execute(inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
     }
 
-    private func cancelMessageWaits() {
-        let works = messageWaits.values
-        messageWaits.removeAll()
-        works.forEach { $0.dispose() }
-    }
-
     public func processMessageLink(_ link: Any, messageId: EngineMessage.Id) {
         let destination = self.feedEventDestination?(messageId) ?? self.reportFeedEvent.map { report in
             { action in report(messageId, action) }
@@ -227,6 +214,7 @@ public final class ChatInteraction {
     private var mediaEditSessionId = UUID()
     private var mediaEditSubmissionId: UUID?
     private var deferredSendRevision = UUID()
+    private var replyRevision = UUID()
     private var attachmentReads = Atomic(value: 0)
     public let filePicks = ChatFilePicks()
     private let composerAnalyticsScopes = Atomic(value: ComposerAnalyticsScopeState())
@@ -293,19 +281,21 @@ public final class ChatInteraction {
         return ChatMediaReplacementRequest(id: id, messageId: state.message.id, journey: journey, token: token)
     }
 
+    private var isHistoryThreadOrScheduled: Bool {
+        switch mode {
+        case .history, .thread, .scheduled: return true
+        default: return false
+        }
+    }
+
     private func mediaEditAnalyticsJourney(entry: AnalyticsMediaEditJourney.Spec.EntryPoint, mode: AnalyticsMediaEditJourney.Spec.MediaMode, context: AnalyticsContext?) -> AnalyticsMediaEditJourney? {
         guard let state = presentation.interfaceState.editState else { return nil }
         let context = Analytics.shared.captureContext(engine: interactionContext.engine, peerId: peerId, inherited: context ?? captureAnalyticsContext()).restricting(peerId: state.message.id.peerId)
         if context.isExcluded || context.scope?.isValid != true {
             mediaEditJourney?.discard()
         }
-        if mediaEditJourney == nil {
-            switch self.mode {
-            case .history, .thread, .scheduled:
-                mediaEditJourney = AnalyticsMediaEditJourney(context: context, entry: entry, mode: mode)
-            default:
-                break
-            }
+        if mediaEditJourney == nil, isHistoryThreadOrScheduled {
+            mediaEditJourney = AnalyticsMediaEditJourney(context: context, entry: entry, mode: mode)
         }
         return mediaEditJourney
     }
@@ -417,7 +407,7 @@ public final class ChatInteraction {
             var state = state
             state.scopes.removeAll { $0.scope == nil }
             if state.revision == revision, let scope = context.scope, !state.scopes.contains(where: { $0.scope === scope }) {
-                state.scopes.append(ComposerAnalyticsScopeReference(scope))
+                state.scopes.append(.init(scope: scope))
             }
             return state
         }
@@ -441,13 +431,8 @@ public final class ChatInteraction {
     public func makeMediaAnalyticsJourney(context: AnalyticsContext?, entry: AnalyticsMediaJourney.Spec.EntryPoint, mode: AnalyticsMediaJourney.Spec.MediaMode, via: AnalyticsValues.Via? = nil, source: AnalyticsScreen? = nil) -> AnalyticsMediaJourney? {
         guard let context = context, presentation.interfaceState.editState == nil else { return nil }
         let origin = captureAnalyticsContext(inherited: context)
-        guard origin.scope?.isValid == true else { return nil }
-        switch self.mode {
-        case .history, .thread, .scheduled:
-            return AnalyticsMediaJourney(context: origin, entry: entry, mode: mode, via: via, source: source)
-        default:
-            return nil
-        }
+        guard origin.scope?.isValid == true, isHistoryThreadOrScheduled else { return nil }
+        return AnalyticsMediaJourney(context: origin, entry: entry, mode: mode, via: via, source: source)
     }
     private let modifyDisposable:MetaDisposable = MetaDisposable()
     private let draftReading = MetaDisposable(), leftDrafts = DisposableSet()
@@ -549,6 +534,7 @@ public final class ChatInteraction {
         revokePrivateComposerAnalytics()
         let changesChat = oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode
         let changesMediaTarget = changesChat || oldValue.interfaceState.editState?.message.id != presentation.interfaceState.editState?.message.id
+        if changesMediaTarget || oldValue.interfaceState.replyMessageId != newValue.interfaceState.replyMessageId { replyRevision = UUID() }
         if !chatHasSameDeferredSendState(oldValue, presentation) {
             invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
         }
@@ -611,12 +597,7 @@ public final class ChatInteraction {
     }
 
     public var alwaysUseAIEditorPeerId: EnginePeer.Id? {
-        switch mode {
-        case .history, .thread, .scheduled:
-            return peerId.namespace == Namespaces.Peer.SecretChat ? nil : peerId
-        default:
-            return nil
-        }
+        isHistoryThreadOrScheduled && peerId.namespace != Namespaces.Peer.SecretChat ? peerId : nil
     }
     public var sendMessageWithAnalytics: ((Bool, Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsMediaSubmission?, Int) -> Void)?
     public func sendMessageObserved(_ silent: Bool, _ schedule: Schedule?, _ effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int) {
@@ -630,6 +611,27 @@ public final class ChatInteraction {
     }
     public var sendPlainText: (String) -> Void = {_ in}
     
+    public func focusDraftReply(_ reply: EngineMessageReplySubject, loaded: EngineRawMessage?) {
+        let id = reply.messageId, target = ChatFocusTarget(messageId: id, quote: reply.quote)
+        let matches: (ChatInterfaceState) -> Bool = { $0.replyMessageId == reply && $0.editState == nil }
+        guard matches(presentation.interfaceState) else { return }
+        guard mode == .history, id.peerId != peerId, peerId.namespace == Namespaces.Peer.CloudUser,
+              id.peerId.namespace == Namespaces.Peer.CloudUser, id.namespace == Namespaces.Message.Cloud,
+              loaded?.id == id, hiddenChatsFloor == nil else { return focusMessageId(nil, target, .CenterEmpty) }
+        let current = { [weak self, replyRevision] in
+            guard let self, self.replyRevision == replyRevision, matches(self.presentation.interfaceState), self.context.openChatLocation == self.chatLocation else { return false }
+            let visibility = HiddenChatsContext.context(for: self.context.account).current
+            return self.hiddenChatsFloor == nil && !visibility.isPrivate && visibility.isVisible(id.peerId) && visibility.isVisible(self.peerId)
+        }
+        guard current() else { return focusMessageId(nil, target, .CenterEmpty) }
+        _ = messageWait(context.engine.chatMessages([id]) |> deliverOnMainQueue, on: id)?.start(next: { [weak self] messages in
+            guard let self, current() else { return }
+            guard let message = messages.first, message.id == id, let peer = message.peers[id.peerId], !peer.isDeleted,
+                  !message.containsSecretMedia, message.restrictedText(self.context.contentSettings) == nil else { return self.focusMessageId(nil, target, .CenterEmpty) }
+            self.context.openChat(.peer(id.peerId), focus: target, additional: true, canPresent: current)
+        })
+    }
+
     public var focusMessageId: (EngineMessage.Id?, ChatFocusTarget, TableScrollState) -> Void = { _, _, _  in}
     public var focusPinnedMessageId: (EngineMessage.Id) -> Void = { _ in}
     public var sendMedia:([MediaSenderContainer]) -> Void = {_ in}
@@ -691,11 +693,8 @@ public final class ChatInteraction {
         let origin = inherited.isExcluded ? inherited : current
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let openInfoWithAnalytics {
-            openInfoWithAnalytics(peerId, toChat, postId, action, origin)
-        } else {
-            openInfo(peerId, toChat, postId, action)
-        }
+        guard let openInfoWithAnalytics else { return openInfo(peerId, toChat, postId, action) }
+        openInfoWithAnalytics(peerId, toChat, postId, action, origin)
     }
     public func openInfoFromMessage(_ peerId: EnginePeer.Id, _ toChat: Bool, _ postId: EngineMessage.Id?, _ action: ChatInitialAction?, message: EngineRawMessage?) {
         let origin = message.flatMap { $0.containsSecretMedia ? nil : captureAnalyticsContext(sourcePeerId: $0.id.peerId) } ?? Analytics.shared.unresolvedContext()
@@ -910,15 +909,16 @@ public final class ChatInteraction {
         if let data = presentation.interfaceState.suggestPost { editPostSuggestion(data) }
     }
 
-    public func editPostSuggestion(_ data: ChatInterfaceState.ChannelSuggestPost) {
-        let mode: String
-        switch data.mode {
-        case .new: mode = "new"
-        case .edit: mode = "edit"
-        case .suggest: mode = "suggest"
+    public static func suggestionMode(_ mode: ChatInterfaceState.ChannelSuggestPost.Mode) -> String {
+        switch mode {
+        case .new: return "new"
+        case .edit: return "edit"
+        case .suggest: return "suggest"
         }
+    }
+    public func editPostSuggestion(_ data: ChatInterfaceState.ChannelSuggestPost) {
         LoomScreens.open("chat.edit_post_suggestion", context: interactionContext, state: [
-            "peerId": .string(String(peerId.toInt64())), "mode": .string(mode),
+            "peerId": .string(String(peerId.toInt64())), "mode": .string(Self.suggestionMode(data.mode)),
             "date": data.date.map { .int(Int($0)) } ?? .null,
             "opening": data.amount.map { .record(["currency": .string($0.currency.stringValue), "amount": .int(Int($0.amount.value)), "nanos": .int(Int($0.amount.nanos))]) } ?? .null,
         ], presentation: .modal, onResult: { [weak self] result in
@@ -1215,9 +1215,7 @@ public final class ChatInteraction {
         let spec = ChatPresentationDocument.actions.record("editCancel")
         LoomAppUI.ask(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, cancel: spec?["cancel"]?.asString, for: context.window) { answer in
             guard answer.ok else { return }
-            let presentation = analyticsContext.beginPresentation()
-            defer { presentation.end() }
-            discard()
+            analyticsContext.withChatPresentation(discard)
         }
     }
 
@@ -1685,7 +1683,9 @@ public final class ChatInteraction {
     private func finishSession() {
         if let reply = presentation.interfaceState.replyMessageId, pendingReplies.values.contains(reply) { update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } } }
         if isRestored, storesDraft { saveState() }
-        cancelMessageWaits()
+        let works = messageWaits.values
+        messageWaits.removeAll()
+        works.forEach { $0.dispose() }
         composerUpdates.dispose()
         savesComposer = false
         invalidateDeferredSendActions()
