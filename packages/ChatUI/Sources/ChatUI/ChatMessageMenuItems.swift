@@ -235,7 +235,7 @@ private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRang
 
 private func copyRichTextMessage(_ message: Message, text: String, page: InstantPage, isTranslated: Bool) {
     var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
-    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
+    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: EngineMessage(message))) {
         contents.append((PlatformPasteboardType("TelegramRichTextMessagePboardType"), data))
     }
     if !isTranslated, !page.media.isEmpty {
