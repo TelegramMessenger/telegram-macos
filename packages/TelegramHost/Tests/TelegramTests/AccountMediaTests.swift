@@ -205,10 +205,10 @@ final class AccountMediaTests: XCTestCase {
                                                                               localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
 
-    func message(_ name: String) -> Message? {
+    func message(_ name: String, in chat: PeerId = AccountMediaTests.friend) -> Message? {
         Self.outcome(Self.account.postbox.transaction { transaction -> Message? in
             var found: Message?
-            transaction.withAllMessages(peerId: Self.friend, namespace: Namespaces.Message.Local) { message in
+            transaction.withAllMessages(peerId: chat, namespace: Namespaces.Message.Local) { message in
                 if message.text == name { found = message }
                 return found == nil
             }
@@ -315,6 +315,56 @@ final class AccountMediaTests: XCTestCase {
         _ = Self.outcome(box.removeCachedResources([film.id]))
         XCTAssertNil(box.completedResourcePath(film))
         XCTAssertEqual(read(film).value, bytes)
+    }
+
+    func testAFilmOfTheAppGoesWhenAllItsMessagesHaveItAndEachCanBeSentAgain() throws {
+        let context = showAccount(), bytes = try Data(contentsOf: Self.film), chats = [Self.friend, Self.account.peerId]
+        for (name, isOwn, isShownBefore) in [("a trimmed film", true, true), ("a film that no window showed", true, false), ("a film of an earlier version", false, true)] {
+            let path = NSTemporaryDirectory() + UUID().uuidString + ".mp4", id = Int64.random(in: 1 ... .max), stored = PostboxEncoder()
+            LocalFileGifMediaResource(randomId: id, path: path).encode(stored)
+            let film = isOwn ? LocalFileVideoMediaResource(randomId: id, path: path, isUniquelyReferencedTemporaryFile: true) : LocalFileVideoMediaResource(decoder: PostboxDecoder(buffer: stored.makeReadBufferAndReset()))
+            try Self.files.copyItem(atPath: Self.film.path, toPath: path)
+            defer { try? Self.files.removeItem(atPath: path) }
+            if isShownBefore { XCTAssertEqual(read(film).value, bytes, name) }
+            XCTAssertTrue(Self.files.fileExists(atPath: path), "the send window can still need it")
+            _ = Self.outcome(combineLatest(chats.map { Sender.enqueue(media: [Self.file(name, film, "video/mp4")], caption: ChatTextInputState(inputText: name), context: context, peerId: $0, replyId: nil, threadId: nil) }))
+            XCTAssertEqual(Self.wait(isOwn ? 20 : 2) { !Self.files.fileExists(atPath: path) }, isOwn, name)
+            for chat in chats {
+                let first = try XCTUnwrap(message(name, in: chat))
+                _ = Self.outcome(resendMessages(account: Self.account, messageIds: [first.id]))
+                let second = try XCTUnwrap(message(name, in: chat)), resource = try XCTUnwrap((second.media.first as? TelegramMediaFile)?.resource as? LocalFileVideoMediaResource)
+                XCTAssertNotEqual(second.id, first.id)
+                XCTAssertEqual(read(resource).value, bytes, name)
+                XCTAssertEqual(resource.isUniquelyReferencedTemporaryFile, isOwn, name)
+                XCTAssertTrue(Self.wait { self.message(name, in: chat)?.attributes.contains { ($0 as? OutgoingMessageInfoAttribute)?.flags.contains(.transformedMedia) == true } == true }, "the upload read the whole film again: \(name)")
+                _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([second.id], forEachMedia: nil) })
+            }
+        }
+    }
+
+    func testAFilmStaysUntilItsMessageIsWrittenAndTheStoreHasAllOfIt() throws {
+        let context = showAccount(), refused = EngineMessageReplySubject(messageId: MessageId(peerId: Self.friend, namespace: Namespaces.Message.EphemeralLocal, id: 1), quote: nil, innerSubject: nil)
+        let info = PendingVideoRenderInfo(duration: 1, dimensions: CGSize(width: 128, height: 96), hasAudio: false, frame: { nil })
+        let cases: [(name: String, reply: EngineMessageReplySubject?, date: Date?, isMade: Bool)] = [
+            ("refused", refused, nil, true), ("scheduled", nil, Date(timeIntervalSinceNow: 86_400), true), ("still being made", nil, nil, false),
+        ]
+        for (name, reply, date, isMade) in cases {
+            let film = LocalFileVideoMediaResource(randomId: .random(in: 1 ... .max), path: NSTemporaryDirectory() + UUID().uuidString + ".mp4", isUniquelyReferencedTemporaryFile: true)
+            let rendering = Promise<PendingVideoRenderEvent>(), goes = { !Self.files.fileExists(atPath: film.path) }
+            try Self.files.copyItem(atPath: Self.film.path, toPath: film.path)
+            defer { try? Self.files.removeItem(atPath: film.path) }
+            PendingVideoRenders.shared.add(path: film.path, info: info, rendering: isMade ? .single(.completed(true)) : rendering.get())
+            if isMade { XCTAssertNotNil(read(film).value) }
+            let sending = Sender.enqueue(media: Self.file(name, film, "video/mp4"), context: context, peerId: Self.friend, replyId: reply, threadId: nil, atDate: date)
+            let written = try XCTUnwrap(Self.outcome(sending).value).compactMap { $0 }
+            XCTAssertEqual(written.count, reply == nil ? 1 : 0, name)
+            XCTAssertEqual(Self.wait(date == nil ? 2 : 20, until: goes), date != nil, name)
+            rendering.set(.single(.completed(true)))
+            if reply == nil { XCTAssertTrue(Self.wait(20, until: goes), name) }
+            XCTAssertEqual(read(film).value, try Data(contentsOf: Self.film), name)
+            PendingVideoRenders.shared.cancel(path: film.path)
+            _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(written, forEachMedia: nil) })
+        }
     }
 
     func testASentFilmGetsItsPreviewAndSize() throws {
