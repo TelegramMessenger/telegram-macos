@@ -2,7 +2,6 @@ import LottiePlayer
 import Foundation
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import PlatformServices
 import MediaPlayerCore
 import MediaDecodeXPC
@@ -31,15 +30,15 @@ private final class ChunkMediaPlayerExternalSourceImpl: ChunkMediaPlayerSourceIm
 public final class ChunkMediaPlayerV2 {
     public enum SourceDescription {
         public final class ResourceDescription {
-            public let postbox: Postbox
+            public let account: Account
             public let size: Int64
             public let reference: MediaResourceReference
             public let userLocation: MediaResourceUserLocation
             public let userContentType: MediaResourceUserContentType
             public let fetchAutomatically: Bool
             
-            public init(postbox: Postbox, size: Int64, reference: MediaResourceReference, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, fetchAutomatically: Bool) {
-                self.postbox = postbox
+            public init(account: Account, size: Int64, reference: MediaResourceReference, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, fetchAutomatically: Bool) {
+                self.account = account
                 self.size = size
                 self.reference = reference
                 self.userLocation = userLocation
@@ -264,7 +263,7 @@ public final class ChunkMediaPlayerV2 {
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
         case let .directFetch(resource):
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: .never())
-            let player = MediaPlayer(postbox: resource.postbox, userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, resourceSize: resource.size)
+            let player = MediaPlayer(postbox: resource.account.postbox, userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, resourceSize: resource.size)
             self.isolatedDirectPlayer = player
             self.sampleSynchronizer = nil
             player.attachPlayerSurface(playerNode)

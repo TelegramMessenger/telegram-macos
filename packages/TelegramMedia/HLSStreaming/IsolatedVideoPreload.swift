@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 
 enum VideoPrefixPreload {
@@ -29,12 +28,12 @@ enum VideoPrefixPreload {
     }
 }
 
-public func preloadVideoPrefix(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, duration: Double) -> Signal<Never, NoError> {
+public func preloadVideoPrefix(engine: TelegramEngine, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, duration: Double) -> Signal<Never, NoError> {
     let length = VideoPrefixPreload.length(size: resourceReference.resource.size, mediaDuration: VideoPrefixPreload.mediaDuration(resourceReference), preloadDuration: duration)
     guard length > 0 else {
         return .complete()
     }
-    return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: userLocation, userContentType: userContentType, reference: resourceReference, range: (0 ..< length, .elevated), statsCategory: .video)
+    return engine.resources.fetch(reference: resourceReference, userLocation: userLocation, userContentType: userContentType, range: (0 ..< length, .elevated), statsCategory: .video)
         |> ignoreValues
         |> `catch` { _ -> Signal<Never, NoError> in
             return .complete()
