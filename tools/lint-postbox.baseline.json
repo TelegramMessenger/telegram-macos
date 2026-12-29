@@ -57,7 +57,7 @@
  "packages/TelegramMediaImages": 5,
  "packages/TelegramMediaResources": 2,
  "packages/TelegramMediaResources:tests": 2,
- "packages/TelegramTheme": 14,
+ "packages/TelegramTheme": 13,
  "packages/TelegramTheme:tests": 1,
  "packages/TelegramUtils": 10,
  "packages/TelegramUtils:tests": 3,

@@ -268,7 +268,7 @@ public final class TelegramChatColors {
     }
 
     public func peerActivity(_ colors: PeerNameColors, peer: Peer?, incoming: Bool, bubbled: Bool) -> PeerNameColors.Colors {
-        let author = peer?.namePeerColor.map { colors.get($0) }
+        let author = peer.flatMap { EnginePeer($0).namePeerColor }.map { colors.get($0) }
         if incoming, let author, !palette.parent.isMonochrome {
             return author
         }

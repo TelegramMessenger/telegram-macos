@@ -76,7 +76,7 @@ extension Peer {
     public var canInviteUsers: Bool {
         switch self {
         case let channel as TelegramChannel: return channel.hasPermission(.inviteMembers)
-        case let group as TelegramGroup: return !group.hasBannedRights(.banAddMembers)
+        case let group as TelegramGroup: return !group.hasBannedPermission(.banAddMembers)
         default: return false
         }
     }

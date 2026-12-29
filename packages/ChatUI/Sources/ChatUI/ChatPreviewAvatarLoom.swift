@@ -54,7 +54,7 @@ final class ChatPeerAvatarLayer {
             layer.contents = cached
             return
         }
-        let photo = PeerPhoto.peer(raw, rep, raw.namePeerColor, letters, message?._asMessage(), nil)
+        let photo = PeerPhoto.peer(raw, rep, EnginePeer(raw).namePeerColor, letters, message?._asMessage(), nil)
         disposable.set((peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(.title), synchronousLoad: synchronous) |> deliverOnMainQueue).start(next: { [weak self] image, _ in
             self?.stillImage = image
             self?.layer.contents = image
