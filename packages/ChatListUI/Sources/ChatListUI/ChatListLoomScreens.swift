@@ -50,7 +50,7 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
         guard !context.isFrozen, let id = backend.peerId(inputId) else { return true }
         if action.operation == .unhideSaved {
             let hidden = HiddenChatsContext.context(for: context.account)
-            if hidden.current.privatePeerIds?.contains(id) == true { _ = hidden.unhide([id]).startStandalone() }
+            if hidden.current.privatePeerIds?.contains(id) == true { context.sayIfRefused(hidden.unhide([id])) }
         } else {
             _ = context.engine.peers.removeForumChannelThread(id: context.account.peerId, threadId: id.toInt64()).startStandalone()
             AppActions.perform(.chatCloseDeletedSavedChat, context, id.toInt64())

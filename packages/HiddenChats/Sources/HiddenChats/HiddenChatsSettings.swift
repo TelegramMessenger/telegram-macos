@@ -8,12 +8,6 @@ public struct HiddenChatsMainSession: Equatable {
     public let start: Int32
     public var end: Int32
 
-    public init(peerId: EnginePeer.Id, start: Int32, end: Int32) {
-        self.peerId = peerId
-        self.start = start
-        self.end = end
-    }
-
     public func contains(_ timestamp: Int32) -> Bool {
         return timestamp >= self.start && timestamp <= self.end
     }
@@ -150,11 +144,6 @@ public struct HiddenChatsAccountEntry: Codable, Equatable {
     public let userId: Int64
     public let settings: HiddenChatsSettings
 
-    public init(userId: Int64, settings: HiddenChatsSettings) {
-        self.userId = userId
-        self.settings = settings
-    }
-
     private enum CodingKeys: String, CodingKey {
         case userId = "u"
         case settings = "s"
@@ -163,10 +152,6 @@ public struct HiddenChatsAccountEntry: Codable, Equatable {
 
 public struct HiddenChatsSharedData: Codable, Equatable {
     public var entries: [HiddenChatsAccountEntry]
-
-    public init(entries: [HiddenChatsAccountEntry]) {
-        self.entries = entries
-    }
 
     private enum CodingKeys: String, CodingKey {
         case entries = "e"
