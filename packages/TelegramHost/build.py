@@ -7,6 +7,7 @@ import platform
 import plistlib
 import re
 import shutil
+import stat
 import string
 import subprocess
 import sys
@@ -199,10 +200,9 @@ def forget_older(program):
 
 
 def executable(program):
-    if SYSTEM != "Linux":
-        return True
     try:
-        return os.stat(program).st_size > 0 and os.access(program, os.X_OK)
+        info = os.stat(program)
+        return stat.S_ISREG(info.st_mode) and info.st_size > 0 and (SYSTEM != "Linux" or os.access(program, os.X_OK))
     except OSError:
         return False
 
@@ -294,14 +294,14 @@ def fingerprints(sources=None):
 
 def is_ready(folder, name, known):
     program = folder / PROGRAM(name)
-    return bool(known) and stamp.saved(folder) == [known] and program.is_file() and executable(program)
+    return bool(known) and stamp.saved(folder) == [known] and executable(program)
 
 
 def helpers_can_run(ready, output):
-    if SYSTEM != "Linux":
+    if SYSTEM == "Darwin":
         return True
-    return all(program.is_file() and executable(program) for names in HELPERS.values() for name in names
-               for program in (ready / name / name, output / name))
+    return all(executable(folder / PROGRAM(name)) for names in HELPERS.values() for name in names
+               for folder in (ready / name, output))
 
 
 def build_helper(package, name, ready, jobs):
