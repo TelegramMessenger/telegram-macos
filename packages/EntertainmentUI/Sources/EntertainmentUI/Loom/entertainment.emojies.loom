@@ -41,6 +41,8 @@ state hosted = false
 state ready = false
 state query = ""
 state selectedCategory = ""
+state searchGeneration = 0
+state searchTimedOut = false
 state searchFocused = false
 state searchFieldFocused = false
 state activeTab = "recent"
@@ -77,6 +79,16 @@ func foundRequest() = searchValues() == nil ? "" : searchRequest()
 func foundValues() = data.mode == "messageEffects" ? [] : searchValues() ?? []
 func searchLoading() = data.mode == "messageEffects" ? searchActive() && searchValues() == nil
     : search.searchLoading(searchRequest(), selectedCategory, searchValues(), found)
+func restartSearchDeadline() {
+    searchGeneration += 1
+    searchTimedOut = false
+    if searchRequest() != "" {
+        let generation = searchGeneration
+        after(20) {
+            if generation == searchGeneration { searchTimedOut = true }
+        }
+    }
+}
 func freshResults() = search.answers(found, searchRequest(), selectedCategory, searchValues()) ? found : nil
 func browsePacks() = catalog.browsePacks(data.packs, data.previewBudget, data.mode)
 func foundPacks() = search.matchingPacks(freshResults()?.infos ?? [], freshResults()?.entries ?? [], filter(data.packs, pack => pack.kind == "installed"))
@@ -855,7 +867,11 @@ component UnicodeSectionBlock(section) {
 }
 
 component SearchStatusOverlay() {
-    EmojiSearchStatus(data: ["searchLoading": searchLoading()], searchShimmerCols: searchShimmerCols(), reduceMotion: reduceMotion, query: query)
+    if searchTimedOut && searchLoading() {
+        EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info")).id("searchUnavailable")
+    } else {
+        EmojiSearchStatus(data: ["searchLoading": searchLoading()], searchShimmerCols: searchShimmerCols(), reduceMotion: reduceMotion, query: query)
+    }
 }
 
 component PickerBody(footer) {
@@ -909,6 +925,7 @@ component PickerBody(footer) {
                 }.loadMore(threshold: 200, hasMore: freshResults()?.more == true, loading: searchLoading(), token: count(freshResults()?.items ?? []))
                 ColorFill(color: "clear") {}.frame(height: footer ? 8 : 56 + data.bottomInset).fillWidth()
             }.id("pickerScroll").fillWidth().fillHeight().bendsBottom(popupMaterial != "")
+                .onChange(of: searchRequest()) { restartSearchDeadline() }
                 .onChange(of: visibleTab(edges, offset)) { emit("visibleChanged", newValue) }
             if searchActive() && !hasResults(sections) {
                 SearchStatusOverlay()
