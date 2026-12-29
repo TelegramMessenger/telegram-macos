@@ -11,7 +11,7 @@ CRATE = Path(__file__).resolve().parent
 ROOT = CRATE.parents[1]
 PLAYER = ROOT / "packages/TelegramMedia/Sources/ChunkMediaPlayer"
 
-STUB = r"""public final class TempBoxFile {
+STUB = r"""public final class EngineTempBoxFile {
     public let path: String
     public init(path: String) { self.path = path }
 }
@@ -38,7 +38,7 @@ func written(_ value: Rules.PlaybackSelection, _ indices: [String: Int]) -> Stri
 
 func part(_ name: String, _ start: Double, _ clipped: Double?, _ end: Double) -> ChunkMediaPlayerPart {
     ChunkMediaPlayerPart(startTime: start, clippedStartTime: clipped, endTime: end,
-                         content: .init(file: TempBoxFile(path: name)), codecName: nil, offsetTime: 0)
+                         content: .init(file: EngineTempBoxFile(path: name)), codecName: nil, offsetTime: 0)
 }
 
 func answer(_ line: String) -> String {
@@ -108,8 +108,8 @@ def rules():
 
 
 def build(folder, overflow_checks):
-    part = (PLAYER / "ChunkMediaPlayerPart.swift").read_text(encoding="utf-8").replace("import Postbox\n", "")
-    files = {"main.swift": SWIFT_DRIVER, "Rules.swift": rules(), "Part.swift": part, "TempBoxFile.swift": STUB}
+    part = (PLAYER / "ChunkMediaPlayerPart.swift").read_text(encoding="utf-8").replace("import TelegramCore\n", "")
+    files = {"main.swift": SWIFT_DRIVER, "Rules.swift": rules(), "Part.swift": part, "EngineTempBoxFile.swift": STUB}
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf-8")
     swift = folder / "playback_swift"
