@@ -1,12 +1,8 @@
 import Foundation
-import TelegramUtils
-import FoundationUtils
 import LoomUI; import Colors
 import Postbox
 import TelegramCore
 import TelegramTheme
-import InAppSettings
-import ChatHistoryModel
 @testable import ChatListUI
 
 enum ChatListLoomBench {
@@ -101,7 +97,7 @@ enum ChatListLoomBench {
 
     static func sampleTopicItems(_ users: [Peer], base: Int32) -> [EngineChatList.Item] {
         guard let first = users.first else { return [] }
-        let forum: Peer = TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_781_000)), accessHash: nil, title: first.compactDisplayTitle + " Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum, .isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        let forum: Peer = TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_781_000)), accessHash: .genericPublic(1), title: first.compactDisplayTitle + " Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum, .isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         let colors: [Int32] = [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98]
         return users.enumerated().map { i, user in
             let threadId: Int64 = i == 0 ? 1 : 100 + Int64(i)

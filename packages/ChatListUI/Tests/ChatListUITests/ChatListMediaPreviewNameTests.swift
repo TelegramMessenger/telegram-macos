@@ -1,12 +1,15 @@
 import AccountTestSupport; import Foundation; import InputDataUI; import LoomCore; import LoomTelegram; import LoomTelegramAPI; import Postbox; import SwiftSignalKit; import TelegramCore; import TelegramEngineBackend; import TelegramMedia; import TelegramMediaResources; import UITestSupport
-import XCTest; import LoomUI
+import ChatModeTypes; import LoomUI; import TelegramContext; import XCTest
 @testable import ChatListUI
 
 private final class DownloadsContext: TestAccountContext, FetchManagerContextProviding {
     let chats = try! PrivateChats()
     private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
+    init() { super.init(window: PortableWindow(size: CGSize(width: 520, height: 640))) }
+    deinit { chats.close() }
     override var account: Account { chats.engine.account }
     override var engine: TelegramEngine { chats.engine }
+    override var bindings: AccountContextBindings { AccountContextBindings(rootNavigation: { [self] in LoomNavigationHost(LoomScreenHost(frame: .zero), window) }) }
 }
 
 final class ChatListMediaPreviewNameTests: XCTestCase {
@@ -96,30 +99,27 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         current = nil; bind(7, 1); XCTAssertEqual(starts, 5)
     }
 
+    private func film(_ id: Int64, _ qualities: [TelegramMediaFile] = []) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: MediaId(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4, attributes: [], alternativeRepresentations: qualities)
+    }
+    private func storeDownload(_ postbox: Postbox, _ id: MessageId, _ file: TelegramMediaFile) {
+        postbox.mediaBox.storeResourceData(file.resource.id, data: Data(count: 4), synchronous: true)
+        _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: id, resourceId: file.resource.id.stringRepresentation, timestamp: id.id, isSeen: false)).start()
+    }
+    private func wait(for done: () -> Bool) { for _ in 0..<500 { if done() { return } else { RunLoop.main.run(until: Date() + 0.01) } } }
+    private func downloads(_ context: DownloadsContext, screen: LoomScreenController? = nil, _ update: @escaping ([Value]) -> Void) throws -> (DownloadResources, LoomCall, LoomAppDataAccountBackend, (() -> Void)?) {
+        let page = try XCTUnwrap(DownloadResources(LoomScreenArguments(account: context, native: ["search": Signal<String, NoError>.single("")]))), call = LoomCall(trust: .app) { _, _ in }, backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [], isPrivate: false) { _ in true })))
+        screen.map(page.attach)
+        return (page, call, backend, page.observe(try XCTUnwrap(LoomReadRequest(.downloadItems, [])), call, backend) { if case let .record(f) = $0.value, let list = f["recent"]?.asList { update(list.compactMap { if case let .record(r) = $0 { r["id"] } else { nil } }) } })
+    }
+
     func testDeletingADownloadRemovesTheFileOfItsRow() throws {
-        func film(_ id: Int64, _ qualities: [TelegramMediaFile] = []) -> TelegramMediaFile {
-            TelegramMediaFile(fileId: MediaId(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4, attributes: [], alternativeRepresentations: qualities)
-        }
         let context = DownloadsContext(), quality = film(21), films = [film(20, [quality]), quality], id = MessageId(peerId: context.chats.open.id.peerId, namespace: Namespaces.Message.Cloud, id: 2)
-        defer { context.chats.close() }
         let postbox = context.account.postbox
         _ = try context.chats.value(postbox.transaction { $0.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 2, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id.peerId, text: "", attributes: [], media: [films[0]])], location: .UpperHistoryBlock) })
-        for film in films {
-            postbox.mediaBox.storeResourceData(film.resource.id, data: Data(count: 4), synchronous: true)
-            _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: id, resourceId: film.resource.id.stringRepresentation, timestamp: 1, isSeen: false)).start()
-        }
-        func wait(for done: () -> Bool) {
-            let end = Date() + 5
-            while !done(), Date() < end { RunLoop.main.run(until: Date() + 0.01) }
-        }
-        let page = try XCTUnwrap(DownloadResources(LoomScreenArguments(account: context, native: ["search": Signal<String, NoError>.single("")])))
-        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [], isPrivate: false) { _ in true })))
-        let call = LoomCall(trust: .app) { _, _ in }
+        for film in films { storeDownload(postbox, id, film) }
         var rows: [Value] = []
-        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.downloadItems, [])), call, backend) {
-            guard case let .record(fields) = $0.value, let recent = fields["recent"]?.asList else { return }
-            rows = recent.compactMap { if case let .record(row) = $0 { row["id"] } else { nil } }
-        }
+        let (page, call, backend, stop) = try downloads(context) { rows = $0 }
         defer { stop?() }
         wait { rows.count == 2 }
         XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(.deleteDownload, [try XCTUnwrap(rows.first)])), call, backend))
@@ -130,7 +130,6 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
 
     func testReadTakesTheMentionOfAChatAndOfATopic() throws {
         let context = DownloadsContext(), message = context.chats.open, friend = message.peers[message.id.peerId]!
-        defer { context.chats.close() }
         let forum = try XCTUnwrap(ChatListLoomBench.sampleItems([friend], base: 1, mix: "topics")[0].renderedPeer.peer)._asPeer()
         for (peer, thread) in [(friend, nil), (forum, 1)] as [(Peer, Int64?)] {
             let key = MessageCounterKey(peerId: peer.id, threadId: thread, kind: .mention)
@@ -154,5 +153,39 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         let shown = try chats.value(chats.engine.protectingPreviews(of: list)).items
         XCTAssertEqual(shown.map(\.readCounters), items.map(\.readCounters))
         XCTAssertEqual(shown.map { $0.messages[0]._asMessage().isCopyProtected() }, [false, true])
+    }
+
+    func testShowMessageFromDownloadsOpensTheRightChatOrTopic() throws {
+        enum Nav: Equatable { case focus(PeerId, ChatMode, Int64?, Int32?), open(PeerId, ChatMode, Int64?, Int32?) }
+        let context = DownloadsContext(), postbox = context.account.postbox, friend = context.chats.open.id.peerId, other = context.chats.locked.id.peerId, peer = try XCTUnwrap(context.chats.open.peers[friend]), topicItem = ChatListLoomBench.sampleItems([peer], base: 1, mix: "topics")[0]
+        let forum = try XCTUnwrap(topicItem.renderedPeer.peer)._asPeer(), mono = ChatListLoomBench.sampleMonoforum(peer, index: 0).0, topicId: Int64 = 42, monoThread = friend.toInt64(), items: [(PeerId, Int32, Int64?, TelegramMediaFile)] = [(friend, 10, nil, film(71)), (forum.id, 20, topicId, film(72)), (mono.id, 30, monoThread, film(73))], topic: (Int32) -> ChatMode = { .thread(mode: .topic(origin: MessageId(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: $0))) }
+        _ = try context.chats.value(postbox.transaction { tx in
+            tx.updatePeersInternal([forum, mono]) { $1 }
+            if let data = topicItem.threadData, let entry = CodableEntry(data) { tx.setMessageHistoryThreadInfo(peerId: forum.id, threadId: topicId, info: StoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0))) }
+            _ = tx.addMessages(items.map { StoreMessage(id: MessageId(peerId: $0, namespace: Namespaces.Message.Cloud, id: $1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: $2, timestamp: $1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0, text: "", attributes: [], media: [$3]) }, location: .UpperHistoryBlock)
+        })
+        for (peerId, msgId, _, file) in items { storeDownload(postbox, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: msgId), file) }
+        var rows: [String] = [], openView: (peerId: PeerId, mode: ChatMode, threadId: Int64?) = (other, .history, nil), result: Nav?
+        let screen = try LoomScreenController(.bundled(id: "chatlist.downloads", bundle: .module), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), (page, _, _, stop) = try downloads(context, screen: screen) { rows = $0.compactMap(\.asString) }
+        defer { _ = (page, stop?()) }
+        wait { rows.count == 3 }
+        AppActions.register(.chatFocusMessage) { _, i in (openView.peerId == i.0 && (!i.2 || openView.mode == .history) ? Nav.focus(i.0, openView.mode, openView.threadId, i.1.messageId.id) : nil).map { result = $0 } != nil }
+        AppActions.register(.chatFocusOrInvokeTopic) { _, i in (openView.peerId == i.0 && openView.threadId == i.1 && (!i.2 || openView.mode == .history || openView.mode.threadMode != nil) ? Nav.focus(i.0, openView.mode, i.1, i.3?.id) : nil).map { result = $0 } != nil }
+        AppActions.register(.chatOpen) { _, c in result = .open(c.location.peerId, c.mode, c.location.threadId, c.focus?.messageId.id) }
+        for (label, from, suffix, expected) in [
+            ("pinned->chat", (friend, .pinned, nil), "_71", .open(friend, .history, nil, 10)),
+            ("same-history->chat", (friend, .history, nil), "_71", .focus(friend, .history, nil, 10)),
+            ("other->chat", (other, .history, nil), "_71", .open(friend, .history, nil, 10)),
+            ("topicA->topicB", (forum.id, topic(1), 1), "_72", .open(forum.id, topic(42), topicId, 20)),
+            ("pinned->topicB", (forum.id, .pinned, topicId), "_72", .open(forum.id, topic(42), topicId, 20)),
+            ("other->topicB", (other, .history, nil), "_72", .open(forum.id, topic(42), topicId, 20)),
+            ("topicB->topicB", (forum.id, topic(42), topicId), "_72", .focus(forum.id, topic(42), topicId, 20)),
+            ("other->monoforum", (other, .history, nil), "_73", .open(mono.id, .history, monoThread, 30)),
+        ] as [(String, (PeerId, ChatMode, Int64?), String, Nav)] {
+            (openView, result) = (from, nil)
+            screen.onPublish?(.list([.string("goto"), .string(try XCTUnwrap(rows.first { $0.hasSuffix(suffix) }))]))
+            wait { result != nil }
+            XCTAssertEqual(result, expected, label)
+        }
     }
 }

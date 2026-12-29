@@ -1,9 +1,7 @@
 import TelegramMedia
-import TelegramMediaImages
 import TelegramContext
 import TelegramEngineBackend
 import TelegramUtils
-import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import LoomCore
@@ -181,9 +179,12 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
         case "forward":
             LoomScreens.present("share.modal", context: context, native: ["forward": [message]])
         case "goto":
-            let navigation = context.bindings.rootNavigation()
+            if let peer = message.peers[message.id.peerId], peer.isForumOrMonoForum, let threadId = message.threadId {
+                _ = (ForumUI.openTopic(threadId, peerId: message.id.peerId, context: context, messageId: message.id, animated: true, isMonoforum: peer.isMonoForum) |> take(1)).start()
+                return
+            }
             let target = ChatFocusTarget(messageId: message.id, string: nil)
-            if AppActions.perform(.chatFocusMessage, context, (message.id.peerId, target, false, true)) != true {
+            if AppActions.perform(.chatFocusMessage, context, (message.id.peerId, target, true, true)) != true {
                 context.openChat(.peer(message.id.peerId), focus: target)
             }
         case "open":
