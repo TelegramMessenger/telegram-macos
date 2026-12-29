@@ -7,3 +7,4 @@ publish = false
 
 [dependencies]
 telegram-isolated-payload = { path = "../isolated-payload" }
+telegram-characters = { path = "../characters" }

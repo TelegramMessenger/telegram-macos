@@ -421,6 +421,7 @@ version = "0.1.0"
 name = "telegram-call-parts"
 version = "0.1.0"
 dependencies = [
+ "telegram-characters",
  "telegram-isolated-payload",
 ]
 
