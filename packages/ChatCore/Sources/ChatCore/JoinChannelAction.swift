@@ -2,7 +2,7 @@ import InputDataUI
 import FeatureNavigation
 import AppAnalytics
 import SwiftSignalKit
-import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Foundation; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramCore
 
