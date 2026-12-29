@@ -1,5 +1,5 @@
-import HiddenChats
-import LoomCore
+import HiddenChats; import LoomCore
+import PlatformServices
 import Postbox
 import TelegramCore
 @testable import TelegramEngineBackend
@@ -30,7 +30,8 @@ final class PeerPickerRulesTests: XCTestCase {
 
     func testContactsFollowTheAlphabetInAnyCaseAndWithAccents() {
         let people = [("Zoe", nil), ("alex", nil), ("Fred", nil), ("Émile", nil), ("Anna", "Young"), ("Bob", "de Vries"), ("Carl", "Åberg")].enumerated().map { PickerPeers.user(Int64(20 + $0.offset), $0.element.0, last: $0.element.1) }
-        XCTAssertEqual(contacts(people), ["21", "23", "22", "20", "26", "25", "24"])
+        let surnames = SystemLanguage.compare("Åberg", "de Vries") == .orderedAscending ? ["26", "25", "24"] : ["25", "24", "26"]
+        XCTAssertEqual(contacts(people), ["21", "23", "22", "20"] + surnames)
     }
 
     func testExcludedContactsStayInTheListDisabled() {

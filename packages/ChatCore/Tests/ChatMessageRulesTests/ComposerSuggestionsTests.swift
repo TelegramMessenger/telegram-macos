@@ -28,9 +28,7 @@ final class ComposerSuggestionsTests: XCTestCase {
     }
 
     func testTheRestFollowsTheAlphabetInAnyCaseAndWithAccents() {
-        let sorted = { [self] (names: [String]) in
-            ComposerSuggestions.ordered(names.enumerated().map { user(Int64(20 + $0.offset), $0.element) }, latestAuthors: [], first: nil, title: name).map(name)
-        }
+        func sorted(_ names: [String]) -> [String] { ComposerSuggestions.ordered(names.enumerated().map { user(Int64(20 + $0.offset), $0.element) }, latestAuthors: [], first: nil, title: name).map(name) }
         XCTAssertEqual(sorted(["Zoe", "alex", "Mira", "bob"]), ["alex", "bob", "Mira", "Zoe"])
         XCTAssertEqual(sorted(["Zoe", "Émile", "alex", "Fred"]), ["alex", "Émile", "Fred", "Zoe"])
     }
