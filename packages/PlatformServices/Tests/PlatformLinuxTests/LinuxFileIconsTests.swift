@@ -204,11 +204,7 @@ final class LinuxFileIconsTests: XCTestCase {
 
     func testCanonicalIconOrderAcrossDataDirectories() throws {
         let root = temporaryFolder()
-        func write(_ path: String, _ value: String) throws {
-            let file = root.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(value.utf8).write(to: file)
-        }
+        func write(_ path: String, _ value: String) throws { try writeFixture(value, to: path, in: root) }
         try write("own/mime/aliases", "# aliases\r\nimage/old text/middle\r\ntext/middle text/new # chain\r\ntext/a text/b\ntext/b text/a")
         try write("system/mime/aliases", "image/old image/wrong\ntext/base text/plain")
         try write("own/mime/icons", "text/new:custom\r\ntext/plain:..\r\ntext/a:../bad")
