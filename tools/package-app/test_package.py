@@ -1620,6 +1620,18 @@ class LinuxPackageTests(unittest.TestCase):
         return binary
 
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_missing_library_is_reported_before_its_undefined_symbols(self):
+        library = self.native("lib/libfixture.so.1", "int fixture(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
+        program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
+        package.check_package(self.output, ["App"])
+        library.unlink()
+        report = subprocess.run(["ldd", "-r", str(program)], capture_output=True, text=True, check=True).stdout
+        self.assertIn("libfixture.so.1 => not found", report)
+        self.assertIn("undefined symbol: fixture", report)
+        with self.assertRaisesRegex(SystemExit, "needs libfixture.so.1, which was not found"):
+            package.check_package(self.output, ["App"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
     def test_the_package_refuses_a_library_missing_a_required_symbol(self):
         library = self.native("lib/libfixture.so.1", "int fixture(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
         program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
@@ -1707,7 +1719,7 @@ int main(int argc, char **argv) {
     def test_links_and_paths_outside_the_package_are_found(self):
         self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
         self.assertIn("App would load libwindow.so from /src/target/libwindow.so", self.refused("libwindow.so => /src/target/libwindow.so"))
-        self.assertIn("App would load libwindow.so from not found", self.refused("libwindow.so => not found"))
+        self.assertIn("App needs libwindow.so, which was not found", self.refused("libwindow.so => not found"))
         library = self.put("output/lib/libwindow.so", linux_program("$ORIGIN:/src/target"))
         self.assertIn("lib/libwindow.so looks for libraries in /src/target", self.refused())
         library.unlink()
