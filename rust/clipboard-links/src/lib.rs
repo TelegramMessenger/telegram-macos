@@ -178,7 +178,7 @@ pub fn web_url(text: &str) -> Option<String> {
 
 fn file_path_url(path: &str, is_directory: bool) -> String {
     let path = match path.trim_end_matches('/') {
-        "" => path,
+        "" if !is_directory => "/",
         trimmed if !is_directory => trimmed,
         _ => path,
     };
