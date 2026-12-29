@@ -280,7 +280,7 @@ while IFS= read -r listed; do
     case $listed in
         ''|add-to-menu|uninstall|@FILES@) ;;
         */) directory=${listed%/}; [ ! -L "$here/$directory" ] || { echo "$here/$directory is a symbolic-link directory" >&2; exit 1; } ;;
-        *) [ ! -e "$here/$listed" ] || [ -f "$here/$listed" ] || { echo "$here/$listed is not a regular package file" >&2; exit 1; } ;;
+        *) [ ! -L "$here/$listed" ] || { echo "$here/$listed is a symbolic link" >&2; exit 1; }; [ ! -e "$here/$listed" ] || [ -f "$here/$listed" ] || { echo "$here/$listed is not a regular package file" >&2; exit 1; } ;;
     esac
 done < "$here/@FILES@"
 for program in /proc/[0-9]*/exe; do

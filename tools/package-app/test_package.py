@@ -1995,6 +1995,21 @@ int main(int argc, char **argv) {
         self.assertFalse(self.output.exists() or entry.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_does_not_partly_remove_files_when_a_file_is_a_dangling_symlink(self):
+        entry = self.installed()
+        dangling = self.output / "lib/sound/lib with space.so"
+        dangling.unlink()
+        dangling.symlink_to(self.root / "missing-target")
+        package.list_files(self.output)
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is a symbolic link", result.stderr)
+        self.assertTrue(dangling.is_symlink())
+        self.assertTrue(entry.exists() and self.output.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_does_not_partly_remove_files_when_a_directory_is_a_symlink(self):
         self.installed()
         target = self.root / "outside"
