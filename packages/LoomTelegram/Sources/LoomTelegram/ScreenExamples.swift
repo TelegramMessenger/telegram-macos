@@ -148,10 +148,10 @@ public enum LoomScreenExamples {
     private static func scanSources(_ sources: [String], vocabulary: LoomScreenExampleVocabulary) -> ([UInt8], [Int], [String], [[RawUse]]) {
         var input: [UInt8] = [], bases: [Int] = []
         func append(_ strings: some Collection<String>, recordOffsets: Bool = false) {
-            ScanWire.appendUInt32(UInt32(strings.count), to: &input)
+            input.append(littleEndian: UInt32(strings.count))
             for string in strings {
                 let utf8 = string.utf8
-                ScanWire.appendUInt32(UInt32(utf8.count), to: &input)
+                input.append(littleEndian: UInt32(utf8.count))
                 if recordOffsets { bases.append(input.count) }
                 input.append(contentsOf: utf8)
             }
@@ -193,10 +193,6 @@ public enum LoomScreenExamples {
 }
 
 private enum ScanWire {
-    static func appendUInt32(_ value: UInt32, to out: inout [UInt8]) {
-        for shift in [0, 8, 16, 24] as [UInt32] { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
-    }
-
     static func readUInt32(_ bytes: [UInt8], _ cursor: inout Int) -> Int? {
         guard cursor + 4 <= bytes.count else { return nil }
         defer { cursor += 4 }

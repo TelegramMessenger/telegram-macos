@@ -31,7 +31,10 @@ do {
         let source = URL(fileURLWithPath: arguments[i]), output = URL(fileURLWithPath: arguments[i + 1])
         let input = Array(([source.path, output.path, arguments[i + 2]] + (session == nil ? settings : [])).joined(separator: "\0").utf8)
         let answer = telegram_build_screens(session ?? 0, input, input.count).bytes ?? []
-        if answer.isEmpty, let handle = session { _ = loom_bridge_free(handle); session = nil }
+        if answer.isEmpty, let handle = session {
+            _ = loom_bridge_free(handle)
+            session = nil
+        }
         let message = answer.isEmpty ? "\(source.path): error: Rust screen compiler failed" : String(decoding: answer.dropFirst(), as: UTF8.self)
         guard answer.first == 1 else { logError(message); status = 1; continue }
         FileHandle.standardOutput.write(Data((message + "\n").utf8))
@@ -40,7 +43,7 @@ do {
             try LoomScreenExamples.encode(examples).write(to: output.appendingPathComponent(LoomScreenExampleFile.fileName), options: .atomic)
         } catch { logError("\(source.path): warning: screen examples were not written: \(error)") }
     }
-    if let session { _ = loom_bridge_free(session) }
+    _ = session.map(loom_bridge_free)
     exit(status)
 } catch {
     logError("\(declarationsURL.path): error: \(error)"); exit(1)
