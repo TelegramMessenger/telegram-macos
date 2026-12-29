@@ -95,7 +95,6 @@ uint32_t telegram_sound_levels_trim(uint64_t id, const void *_Nonnull input, siz
 uint32_t telegram_story_waveform_add(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_peaks);
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_waveform);
-TelegramRustAnswer telegram_sound_waveform(uint64_t id, const void *_Nonnull input, size_t count);
 TELEGRAM_RUST_ANSWER(telegram_sound_captions_open);
 uint32_t telegram_sound_captions_convert(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
@@ -125,7 +124,6 @@ TELEGRAM_RUST_ANSWER(telegram_svg_monochrome_render);
 TELEGRAM_RUST_ANSWER(telegram_svg_slots_layout);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_open);
 TELEGRAM_RUST_FILL(telegram_svg_color_size);
-TELEGRAM_RUST_ANSWER(telegram_svg_color_image);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_step);
 
 TELEGRAM_RUST_ANSWER(telegram_webp_encode);
@@ -133,7 +131,6 @@ TELEGRAM_RUST_ANSWER(telegram_webp_alpha);
 TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_ANSWER(name) TelegramRustAnswer name(uint64_t id, const void *_Nonnull input, size_t count)
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
-TELEGRAM_RUST_RAW_FILL(telegram_svg_tint);
 TELEGRAM_RUST_RAW_FILL(telegram_qr_mesh_background);
 TELEGRAM_RUST_RAW_FILL(telegram_story_histograms);
 TELEGRAM_RUST_RAW_FILL(telegram_folder_badges);
@@ -163,7 +160,6 @@ uint32_t telegram_chat_position_engine_query(uint64_t id, const void *_Nonnull i
 TelegramRustAnswer telegram_chat_position_geometry(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_chat_position_geom_query(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_chat_position_geom_mutate(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-uint32_t telegram_chat_position_ledger(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
 TelegramRustAnswer telegram_chat_changes_open(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_chat_changes_classify(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -324,7 +320,6 @@ TELEGRAM_RUST_FILL(telegram_zip_writer_finish);
 
 TELEGRAM_RUST_ANSWER(telegram_export_new_password);
 TELEGRAM_RUST_ANSWER(telegram_export_viewer_html);
-TELEGRAM_RUST_FILL(telegram_export_required_space);
 TELEGRAM_RUST_FILL(telegram_export_name_check);
 TELEGRAM_RUST_ANSWER(telegram_export_lock_open);
 TELEGRAM_RUST_ANSWER(telegram_export_lock_status);
@@ -470,17 +465,13 @@ TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_search);
 TELEGRAM_RUST_ANSWER(telegram_export_text_escape);
 TELEGRAM_RUST_ANSWER(telegram_export_text_style);
 TELEGRAM_RUST_ANSWER(telegram_export_text_script);
-TELEGRAM_RUST_ANSWER(telegram_export_text_userpic);
 TELEGRAM_RUST_ANSWER(telegram_export_text_page);
 TELEGRAM_RUST_ANSWER(telegram_export_text_name);
 TELEGRAM_RUST_ANSWER(telegram_export_text_json_open);
 TELEGRAM_RUST_ANSWER(telegram_export_text_json_step);
 TELEGRAM_RUST_ANSWER(telegram_export_text_chat);
-TELEGRAM_RUST_ANSWER(telegram_update_delta_check_table);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_open);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_expand_bzip2);
-TELEGRAM_RUST_ANSWER(telegram_update_delta_bzip2_open);
-TELEGRAM_RUST_ANSWER(telegram_update_delta_bzip2_step);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_patch);
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_video_captions_pcm_open);
@@ -517,7 +508,6 @@ TELEGRAM_RUST_FILL(telegram_currency_price);
 TELEGRAM_RUST_FILL(telegram_currency_short_price);
 
 TELEGRAM_RUST_FILL(telegram_frost_mask);
-TELEGRAM_RUST_FILL(telegram_frost_eroded);
 
 TELEGRAM_RUST_RAW_FILL(telegram_album_grid);
 
