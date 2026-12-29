@@ -28,3 +28,8 @@ test "the suggestion switch writes its setting" {
     handle("toggle", args: ["suggest"])
     expectCall("settings.set", args: ["emoji.suggest_custom", true])
 }
+test "an emoji pack counts emoji, not stickers" {
+    set(snapshot: [["id": "19", "kind": "emoji", "stored": 7, "shortName": "cats", "title": "Cats", "count": 7, "thumbnail": ""]])
+    handle("change", args: ["snapshot"])
+    expect(contains(element("pack-19").text, "7 Emoji"))
+}

@@ -37,3 +37,8 @@ test "the arrows and return open a found pack" {
     key("return")
     expectCall("stickers.previewEmojiPack", args: ["2", false], count: 1)
 }
+
+test "an emoji pack counts emoji, not stickers" {
+    set(installed: [["id": "71", "title": "Lab Emoji", "shortName": "labemoji", "count": 7, "stored": 7, "thumbnail": ""]])
+    expect(contains(element("71").text, "7 Emoji"))
+}

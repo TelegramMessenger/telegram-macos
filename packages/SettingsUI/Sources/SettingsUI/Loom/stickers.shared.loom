@@ -3,7 +3,7 @@ import navigate
 func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 
 component StickerPackRow(pack, itemCount = pack.count, urlPrefix = "https://t.me/addstickers/", enabled = true, actionLabel = l10n("VoiceOver.Common.Remove"), removeAction = true) {
-    let subtitle = l10n("Stickers.Set.Count1_other", itemCount)
+    let subtitle = l10n(pack.kind == "emoji" ? "EmojiPack.Counts_other" : "Stickers.Set.Count1_other", itemCount)
     Row(id: "pack-" + pack.id, height: 50, enabled: enabled) {
         if pack.thumbnail != "" {
             Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
