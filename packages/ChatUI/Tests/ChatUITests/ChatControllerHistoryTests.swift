@@ -400,13 +400,13 @@ extension ChatHistoryMediaModeTests {
         defer { try? FileManager.default.removeItem(at: file) }
         weak var left = chat.chat
         chat.type("abc", replyingTo: replied, in: anna)
-        chat.chat.chatInteraction.submitRecording(media.get(), analyticsContext: Analytics.shared.unresolvedContext(), request: nil)
+        chat.chat.chatInteraction.submitRecording(media.get(), analyticsContext: chat.chat.chatInteraction.captureAnalyticsContext(), request: nil)
         chat.close()
         XCTAssertTrue(chat.reach { left == nil })
         media.set(.single([MediaSenderContainer(path: file.path, isFile: true)]))
-        chat.assertReachesAndSettles { chat.sent.count == 1 }
-        XCTAssertEqual(chat.sent.first?.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first, replied)
+        XCTAssertTrue(chat.reach { chat.write { $0.getTopPeerMessageIndex(peerId: anna.id, namespace: Namespaces.Message.Local) } != nil })
         chat.open(anna)
+        XCTAssertEqual(chat.sent.map { $0.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first }, [replied])
         XCTAssertEqual(chat.text, "abc")
         XCTAssertNil(chat.state.interfaceState.replyMessageId)
     }
