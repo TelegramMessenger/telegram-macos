@@ -20,6 +20,17 @@ test "the new chats section hides when unavailable" {
     scenario("nonew")
     expect(!element("newChats").exists)
 }
+test "premium users have new chats also when the server doesn't offer them" {
+    scenario("nonew")
+    set(premium: true)
+    tap("newChats")
+    expectCall("archive.set", args: ["automaticallyArchiveAndMuteNonContacts", true], count: 1)
+}
+test "new chats that are archived already are always shown" {
+    scenario("nonew")
+    set(settings: ["automaticallyArchiveAndMuteNonContacts": true])
+    expect(element("newChats").exists)
+}
 test "a switch waits until the server has its change" {
     set(sending: ["keepArchivedUnmuted"])
     tap("unmuted")
