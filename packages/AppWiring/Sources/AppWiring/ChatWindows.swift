@@ -158,18 +158,16 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             pendingSearch.set(shared.inMainWindow(of: chat.context) { if let main = $0 as? any AppAccountContext { _ = open(main) } })
             return .invoked
         }
-        chat.context.window.set(shortcut: "quick_search", with: chat.navigation) { [weak chat] event in
-            guard let chat, !LoomModals.has(in: chat.context.window) else { return .rejected }
-            return inMainWindow { $0.window.perform(shortcut: "quick_search", event: event) }
+        for command in ["quick_search", "switch_account"] {
+            chat.context.window.set(shortcut: command, with: chat.navigation, priority: command == "switch_account" ? .supreme : .low) { [weak chat] event in
+                guard let chat, !LoomModals.has(in: chat.context.window) else { return .rejected }
+                return inMainWindow { $0.window.perform(shortcut: command, event: event) }
+            }
         }
+        installNumberKeys(in: chat.context.window, for: chat.navigation, openChat: nil) { index in _ = inMainWindow { switchAccount(number: index, of: $0); return .invoked } }
         chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? LoomNavigationHost(LoomScreenHost(), nil) },
                                                        mainController: { [account] in account(key.accountId)?.bindings.mainController() ?? LoomScreenHost() },
-                                                       globalSearch: { query, peer, cached in
-                                                           _ = inMainWindow {
-                                                               $0.bindings.globalSearch(query, peer, cached)
-                                                               return .invoked
-                                                           }
-                                                       },
+                                                       globalSearch: { query, peer, cached in _ = inMainWindow { $0.bindings.globalSearch(query, peer, cached); return .invoked } },
                                                        entertainment: { [weak chat, weak context = chat.context] in
                                                            guard let context else { fatalError("Account context no longer exists") }
                                                            return chat?.entertainment ?? EntertainmentPanel.screen(context: context, size: .zero)
