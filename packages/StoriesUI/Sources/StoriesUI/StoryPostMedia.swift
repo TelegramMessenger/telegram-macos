@@ -43,6 +43,16 @@ private func storyRefusal(_ availability: StoriesUploadAvailability, count: Int)
     }
 }
 
+private func reportRefusal(of upload: Signal<Int32, NoError>, to peerId: EnginePeer.Id, context: any AccountContextProtocol) -> Signal<Int32, NoError> {
+    let messages = context.engine.messages
+    return upload |> afterNext { [weak window = context.window] id in
+        let waits = messages.pendingStoryUploads() |> map { $0[id] != nil }
+        _ = (waits |> filter { $0 } |> take(1) |> mapToSignal { _ in waits |> filter { !$0 } } |> take(1) |> deliverOnMainQueue).startStandalone(next: { _ in
+            if messages.lookUpPendingStoryIdMapping(peerId: peerId, stableId: id) == nil, let window { _ = LoomToast.present(ToastRequest(text: L.story.notConfirmed), for: window) }
+        })
+    }
+}
+
 public enum StoryPrivacyReason {
     case share(StoryContentItem)
     case upload(EngineMedia, EnginePeer)
@@ -53,7 +63,7 @@ public enum StoryPrivacyReason {
 public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     private let context: any AccountContextProtocol
     private let presentation: TelegramPresentationTheme
-    private let reason: StoryPrivacyReason
+    private let reason: StoryPrivacyReason, mode: String, story: StoryContentItem?, batchCaptions: [String]
     private weak var screen: LoomScreenController?
     private let request = MetaDisposable(), posting = MetaDisposable()
     private var emojiPopover: (any StoryEmojiPopoverHost)?, images: (any LoomPeerAvatarSource)?
@@ -64,6 +74,12 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
 
     public init(context: any AccountContextProtocol, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason) {
         (self.context, self.presentation, self.reason) = (context, presentation, reason)
+        switch reason {
+        case let .create(submission): (mode, story, batchCaptions) = ("create", nil, submission.captions.map(\.string))
+        case let .share(story): (mode, self.story, batchCaptions) = ("share", story, [])
+        case .upload: (mode, story, batchCaptions) = ("upload", nil, [])
+        case let .settings(story): (mode, self.story, batchCaptions) = ("settings", story, [])
+        }
     }
 
     deinit { close() }
@@ -93,30 +109,10 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         emojiPopover = nil
     }
 
-    private var story: StoryContentItem? {
-        switch reason { case let .settings(story), let .share(story): story; default: nil }
-    }
-
-    private var mode: String {
-        switch reason {
-        case .create: return "create"
-        case .share: return "share"
-        case .upload: return "upload"
-        case .settings: return "settings"
-        }
-    }
-
-    private var batchCaptions: [String] {
-        guard case let .create(submission) = reason else { return [] }
-        return submission.captions.map(\.string)
-    }
-
     private func images(preview: (peer: EnginePeer, item: LoomMediaImages.Item?)?) -> any LoomPeerAvatarSource {
         let media = LoomMediaImages()
         if let item = preview?.item { media.update(["storyPrivacy": item]) }
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: media, placeholderFont: { size in
-            size.width == 16 ? .avatar(5) : size.width == 25 ? .avatar(14) : .avatar(.text)
-        })
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: media, placeholderFont: { $0.width == 16 ? .avatar(5) : $0.width == 25 ? .avatar(14) : .avatar(.text) })
         if let preview { avatars.update([preview.peer._asPeer()]) }
         return avatars
     }
@@ -131,19 +127,14 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         case let .upload(upload, author): (peer, media, storyId) = (author, upload, nil)
         default: return nil
         }
-        let account = context.account
-        let reference = PeerReference(peer._asPeer())
+        let account = context.account, reference = PeerReference(peer._asPeer())
         switch media {
         case let .image(image):
             let imageReference: ImageMediaReference = storyId.flatMap { id in reference.map { .story(peer: $0, id: id, media: image) } } ?? .standalone(media: image)
-            return (peer, .init(media: image, dimensions: image.representations.first?.dimensions.size, signal: { scale in
-                chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: NSMakeSize(10000, 10000), scale: scale, autoFetchFullSize: true)
-            }))
+            return (peer, .init(media: image, dimensions: image.representations.first?.dimensions.size, signal: { chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: NSMakeSize(10000, 10000), scale: $0, autoFetchFullSize: true) }))
         case let .file(file) where file.isVideo:
             let fileReference: FileMediaReference = storyId.flatMap { id in reference.map { .story(peer: $0, id: id, media: file) } } ?? .standalone(media: file)
-            return (peer, .init(media: file, dimensions: file.dimensions?.size, signal: { scale in
-                chatMessageVideo(account: account, fileReference: fileReference, scale: scale)
-            }))
+            return (peer, .init(media: file, dimensions: file.dimensions?.size, signal: { chatMessageVideo(account: account, fileReference: fileReference, scale: $0) }))
         default: return (peer, nil)
         }
     }
@@ -152,11 +143,8 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         guard let screen, case let .record(value) = value else { return }
         if value["emoji"]?.isTruthy == true, let view = screen.loomView { return showEmoji(view: view) }
         guard let title = value["title"]?.asString, let ids = value["ids"]?.asList else { return }
-        let peers = Set(peerIds(ids))
-        let pick = LoomPeerPicker.present(window: bestWindow(context, screen), context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: peers, presentation: presentation)
-        request.set((pick |> map(idList) |> then(.single(.null)) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] in
-            screen?.handle("peoplePicked", [$0])
-        }))
+        let pick = LoomPeerPicker.present(window: bestWindow(context, screen), context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: Set(peerIds(ids)), presentation: presentation)
+        request.set((pick |> map(idList) |> then(.single(.null)) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] in _ = screen?.handle("peoplePicked", [$0]) }))
     }
 
     public func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -255,10 +243,8 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
             images?.update(senders.map { $0.0._asPeer() })
             let hidden = visibility.hiddenPeerIds.filter { !visibility.allowsActivity(from: $0) }
             return ["self": .string(String(own.toInt64())), "senders": .list(senders.map { peer, subscribers in
-                        var fields = storySender(peer), peer = peer._asPeer()
-                        fields["kind"] = .string(peer.isUser ? "user" : peer.isGroup || peer.isSupergroup ? "group" : "channel")
-                        fields["subscribers"] = subscribers.map(Value.int) ?? .null
-                        return .record(fields)
+                        let chat = peer._asPeer(), kind = chat.isUser ? "user" : chat.isGroup || chat.isSupergroup ? "group" : "channel"
+                        return .record(storySender(peer).merging(["kind": .string(kind), "subscribers": subscribers.map(Value.int) ?? .null]) { $1 })
                     }), "friends": .list(friends.map { peer in
                         ["id": .string(String(peer.id.toInt64())), "name": visibility.allowsActivity(from: peer.id) ? .string(peer._asPeer().compactDisplayTitle) : .null]
                     }), "hidden": .record(hidden.reduce(into: [:]) { $0[String($1.toInt64())] = true }),
@@ -267,8 +253,8 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     }
 
     private func submit(_ audiences: StoryAudiences, caption: ChatTextInputState, period: Int, folders: [Int64]) -> Signal<[Value], NoError> {
-        let engine = context.engine, own = context.peerId, audience = audiences.selected
-        let target: Stories.PendingTarget = audiences.sender.flatMap { $0 == own ? nil : .peer($0) } ?? .myStories
+        let context = self.context, engine = context.engine, own = context.peerId, audience = audiences.selected
+        let poster = audiences.sender ?? own, target: Stories.PendingTarget = poster == own ? .myStories : .peer(poster)
         switch reason {
         case let .settings(story):
             guard story.peerId == nil || story.peerId == own else { return .single(["error"]) }
@@ -285,13 +271,13 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
             }
         case .share, .upload:
             guard let media = story.map({ EngineStoryInputMedia.existing(media: $0.storyItem.media._asMedia()) }) ?? uploadMedia() else { return .single(["error"]) }
-            let context = self.context, item = story?.storyItem, music = item?.music?._asMedia() as? TelegramMediaFile
+            let item = story?.storyItem, music = item?.music?._asMedia() as? TelegramMediaFile
             let forward = item.flatMap { item in story?.peerId.map { Stories.PendingForwardInfo(peerId: $0, storyId: item.id, isModified: false) } }
             return engine.messages.checkStoriesUploadAvailability(target: target) |> take(1) |> deliverOnMainQueue |> map { availability in
                 if let refusal = storyRefusal(availability, count: 1) { return refusal }
                 storyAgentCaption(context: context, target: target, textState: caption) { text in
-                    _ = engine.messages.uploadStory(target: target, media: media, mediaAreas: [], text: text, entities: caption.messageTextEntities(), pin: audiences.archive, privacy: audience,
-                                                    isForwardingDisabled: audiences.isForwardingDisabled, period: 24 * 60 * 60, randomId: Int64.random(in: .min ... .max), forwardInfo: forward, folders: [], music: music).startStandalone()
+                    _ = reportRefusal(of: engine.messages.uploadStory(target: target, media: media, mediaAreas: [], text: text, entities: caption.messageTextEntities(), pin: audiences.archive, privacy: audience,
+                                                                      isForwardingDisabled: audiences.isForwardingDisabled, period: 24 * 60 * 60, randomId: Int64.random(in: .min ... .max), forwardInfo: forward, folders: [], music: music), to: poster, context: context).startStandalone()
                 }
                 return ["ok"]
             }
@@ -304,9 +290,9 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                     guard let media, media.count == count, !media.isEmpty else { return .single(["preparation"]) }
                     let groupId = Int32.random(in: 2000000 ..< Int32.max)
                     let uploads = media.enumerated().map { index, item in
-                        engine.messages.uploadStory(target: target, media: item.0, mediaAreas: item.1, text: item.2, entities: item.3, pin: audiences.archive, privacy: audience,
-                                                    isForwardingDisabled: audiences.isForwardingDisabled, period: period * 3600, randomId: Int64.random(in: .min ... .max), forwardInfo: nil, folders: folders, music: nil,
-                                                    uploadInfo: count > 1 ? StoryUploadInfo(groupingId: groupId, index: Int32(index), total: Int32(count)) : nil)
+                        reportRefusal(of: engine.messages.uploadStory(target: target, media: item.0, mediaAreas: item.1, text: item.2, entities: item.3, pin: audiences.archive, privacy: audience,
+                                                                      isForwardingDisabled: audiences.isForwardingDisabled, period: period * 3600, randomId: Int64.random(in: .min ... .max), forwardInfo: nil, folders: folders, music: nil,
+                                                                      uploadInfo: count > 1 ? StoryUploadInfo(groupingId: groupId, index: Int32(index), total: Int32(count)) : nil), to: poster, context: context)
                     }
                     return Signal { subscriber in
                         _ = (combineLatest(uploads) |> take(1) |> deliverOnMainQueue).startStandalone(next: { _ in subscriber.putNext(["ok"]) }, completed: { subscriber.putCompletion() })
@@ -334,27 +320,23 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     }
 
     private func uploadMedia() -> EngineStoryInputMedia? {
-        guard case let .upload(media, _) = reason else { return nil }
-        switch media {
-        case let .image(image):
+        switch reason {
+        case let .upload(.image(image), _):
             guard let representation = image.representations.last,
                   let resource = representation.resource as? LocalFileReferenceMediaResource,
                   let data = try? Data(contentsOf: URL(fileURLWithPath: resource.localFilePath)) else { return nil }
             return .image(dimensions: representation.dimensions, data: data, stickers: [])
-        case let .file(file):
-            return .video(dimensions: file.dimensions ?? .init(.zero), duration: file.duration ?? 0,
-                          resource: file.resource, firstFrameFile: nil, stickers: [], coverTime: nil)
+        case let .upload(.file(file), _):
+            return .video(dimensions: file.dimensions ?? .init(.zero), duration: file.duration ?? 0, resource: file.resource, firstFrameFile: nil, stickers: [], coverTime: nil)
         default: return nil
         }
     }
 
     private func showEmoji(view: LoomView) {
-        guard let anchor = view.popoverAnchor(id: "emoji") else { return }
-        guard let popover = emojiPopover ?? StoriesHooks.makeStoryEmojiPopover(context, presentation) else { return }
+        guard let anchor = view.popoverAnchor(id: "emoji"), let popover = emojiPopover ?? StoriesHooks.makeStoryEmojiPopover(context, presentation) else { return }
         emojiPopover = popover
         popover.show(for: anchor) { [weak view] text in
-            let editor = view?.firstTextInputResponder().flatMap(ChatInputTextView.owner(of:))
-            (editor?.delegate as? InputEditingSession)?.insertText(text)
+            (view?.firstTextInputResponder().flatMap(ChatInputTextView.owner(of:))?.delegate as? InputEditingSession)?.insertText(text)
         }
     }
 }
