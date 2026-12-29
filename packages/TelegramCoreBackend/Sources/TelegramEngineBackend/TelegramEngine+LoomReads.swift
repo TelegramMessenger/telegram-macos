@@ -70,6 +70,13 @@ extension TelegramEngine {
             filters.map { ($0, predicate($0).map(transaction.getChatCountMatchingPredicate) ?? 0) }
         }
     }
+    public func mediaBecomesMessage(_ id: EngineMedia.Id, in peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
+        let local: Set<EngineMessage.Id.Namespace> = [Namespaces.Message.Local, Namespaces.Message.ScheduledLocal]
+        return account.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 100, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: Set(), tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .just(local), orderStatistics: [])
+            |> map { view, _, _ in view.entries.contains { $0.message.media.contains { $0.id == id } } }
+            |> filter { $0 }
+            |> take(1)
+    }
     public func loomReadCommunityMessages(_ peerId: EnginePeer.Id) -> Signal<[EngineMessage], NoError> {
         let ignored = Set(Namespaces.Message.allNonRegular).union(Namespaces.Message.allEphemeral)
         return account.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 10, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: Set(), tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .not(ignored), orderStatistics: []) |> map { view, _, _ in

@@ -78,9 +78,13 @@ struct NewPollState: Equatable {
     var descriptionMedia: NewPollMedia?
     var solutionMedia: NewPollMedia?
 
-    private var isQuiz: Bool { fields["mode"]?.asString == "quiz" }
+    private var isQuiz: Bool {
+        fields["mode"]?.asString == "quiz"
+    }
 
-    private func flag(_ name: String) -> Bool { fields[name]?.isTruthy ?? false }
+    private func flag(_ name: String) -> Bool {
+        fields[name]?.isTruthy ?? false
+    }
 
     func forSending(isPremium: Bool) -> NewPollState {
         if isPremium {

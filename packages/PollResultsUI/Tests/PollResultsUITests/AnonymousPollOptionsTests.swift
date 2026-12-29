@@ -23,7 +23,9 @@ final class AnonymousPollOptionsTests: XCTestCase {
         XCTAssertEqual(poll.options.map(\.text), ["First", "Second"])
         XCTAssertEqual(poll.options.map(\.opaqueIdentifier), [Data("1".utf8), Data("2".utf8)])
         XCTAssertEqual(poll.correctAnswers, [Data("2".utf8)])
-        for isPremium in [false, true] { XCTAssertNil(draft.addedOption(existingOptionCount: 4, accountPeerId: accountId, timestamp: 100, isPremium: isPremium)) }
+        for isPremium in [false, true] {
+            XCTAssertNil(draft.addedOption(existingOptionCount: 4, accountPeerId: accountId, timestamp: 100, isPremium: isPremium))
+        }
     }
 
     func testEveryModeKeepsItsPrivacyOpenAnswersAndDuration() {
