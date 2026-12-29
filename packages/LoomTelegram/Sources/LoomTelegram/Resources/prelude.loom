@@ -343,7 +343,7 @@ component InfoColumn(blocks: [InfoBlock], ready = true, color = "background", bo
     }.background(color).fillHeight()
 }
 component InfoClose(image = "icon.glassClose", inset = 10) {
-    ImageButton(image: image, width: 36, height: 36, scale: 1.03).glass(radius: 18, interactive: true).margin(top: inset, leading: inset)
+    SheetIconButton(image: image).margin(top: inset, leading: inset)
         .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { emit("dismiss") }
 }
 component InfoBlockView(b: InfoBlock) {
