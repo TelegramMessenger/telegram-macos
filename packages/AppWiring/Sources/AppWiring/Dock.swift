@@ -1,7 +1,7 @@
 import Foundation
 import ImageDecodeXPC
 import PlatformServices
-import Postbox
+import TelegramCore
 
 final class Dock {
     private final class Icon: PlatformApplicationIcon {
@@ -20,7 +20,7 @@ final class Dock {
     private static var appliedPath: String?
     private static var hasAppliedIcon = false
     private static let requestLock = NSLock()
-    private static var pendingIcon: (path: String, name: String?)?
+    private static var pendingIcon: (resource: EngineMediaResource.ResourceData, name: String?)?
     private static var readScheduled = false
     private static var generation: UInt64 = 0
 
@@ -33,14 +33,15 @@ final class Dock {
         }
     }
 
-    static func setCustomAppIcon(path: String?, name: String? = nil) {
+    static func setCustomAppIcon(resource: EngineMediaResource.ResourceData?, name: String? = nil) {
         assert(Thread.isMainThread)
 
+        let path = resource?.storagePath
         let alreadyApplied = hasAppliedIcon && appliedPath == path
         let shouldSchedule = requestLock.withLock {
-            if let path, pendingIcon?.path == path { return false }
+            if let path, pendingIcon?.resource.storagePath == path { return false }
             generation &+= 1
-            pendingIcon = alreadyApplied ? nil : path.map { ($0, name) }
+            pendingIcon = alreadyApplied ? nil : resource.map { ($0, name) }
             guard pendingIcon != nil, !readScheduled else { return false }
             readScheduled = true
             return true
@@ -53,17 +54,17 @@ final class Dock {
     }
 
     private static func readPendingIcon() {
-        let (path, currentGeneration) = requestLock.withLock {
+        let (resource, currentGeneration) = requestLock.withLock {
             readScheduled = false
-            return (pendingIcon?.path, generation)
+            return (pendingIcon?.resource, generation)
         }
-        guard let path else { return }
-        let image = MediaBoxContent.read(path: path).flatMap { isolatedRaster(data: $0) }
+        guard let resource else { return }
+        let image = resource.read().flatMap { isolatedRaster(data: $0) }
         DispatchQueue.main.async {
             guard currentGeneration == generation else { return }
             requestLock.withLock { pendingIcon = nil }
             guard let image else { return }
-            apply(image: image, path: path)
+            apply(image: image, path: resource.storagePath)
         }
     }
 
