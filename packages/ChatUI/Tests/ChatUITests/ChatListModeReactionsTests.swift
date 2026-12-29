@@ -4,7 +4,6 @@ import ChatHistoryModel
 import ColorPalette
 import InputDataUI
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
@@ -15,7 +14,7 @@ import XCTest
 extension ChatHistoryMediaModeTests {
     func testAvailableReactions() -> AvailableReactions {
         func media(_ id: Int64, _ resource: TelegramMediaResource, _ mime: String) -> TelegramMediaFile {
-            makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), resource: resource, mimeType: mime, size: nil, attributes: [])
+            makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), resource: resource, mimeType: mime, size: nil, attributes: [])
         }
         let icons: [(String, PlatformColor)] = [("NSAddTemplate", PlatformColor(0x007aff)), ("NSBookmarksTemplate", PlatformColor(0xff3b30)), ("NSActionTemplate", PlatformColor(0xff9500)), ("NSGoRightTemplate", PlatformColor(0xffcc00)), ("NSRefreshTemplate", PlatformColor(0xaf52de))]
         return AvailableReactions(hash: 1, reactions: ["👍", "❤", "🔥", "😁", "🎉"].enumerated().map { i, emoji in
@@ -28,13 +27,13 @@ extension ChatHistoryMediaModeTests {
         let context = try sharedCardAccount()
         context.reactions.installAvailable(testAvailableReactions())
         let me = user(context.peerId, name: "Me")
-        let others = [user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(31)), name: "Alice"), user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(32)), name: "Bob")]
-        let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(30)), title: "Group", participantCount: 3)
+        let others = [user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(31)), name: "Alice"), user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(32)), name: "Bob")]
+        let group = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(30)), title: "Group", participantCount: 3)
         run(context.account.postbox) { $0.updatePeersInternal([me, group] + others, update: { _, u in u }) }
 
         let previousTheme = theme
         defer { telegramUpdateTheme(previousTheme, animated: false) }
-        let peers = SimpleDictionary<PeerId, Peer>([group.id: group, me.id: me, others[0].id: others[0], others[1].id: others[1]])
+        let peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([group.id: group, me.id: me, others[0].id: others[0], others[1].id: others[1]])
         let specs: [(Int32, TelegramUser, Bool, [MessageReaction], [ReactionsMessageAttribute.RecentPeer])] = [
             (1, others[0], true, [.init(value: .builtin("👍"), count: 2, chosenOrder: nil)], []),
             (2, others[1], true, [.init(value: .builtin("❤"), count: 1, chosenOrder: 0)], []),
@@ -45,7 +44,7 @@ extension ChatHistoryMediaModeTests {
             telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: render == .bubble, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), animated: false)
             let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
             let entries: [ChatHistoryEntry] = specs.map { id, author, incoming, reactions, recent in
-                let m = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id * 60, flags: incoming ? [.Incoming] : [], author: author, text: "Message \(id)", attributes: [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: reactions, recentPeers: recent, topPeers: [])], peers: peers)
+                let m = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: group.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id * 60, flags: incoming ? [.Incoming] : [], author: author, text: "Message \(id)", attributes: [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: reactions, recentPeers: recent, topPeers: [])], peers: peers)
                 return .MessageEntry(m, m.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
             }
             let rows = prepareRows(entries, interaction: interaction)
@@ -79,19 +78,19 @@ extension ChatHistoryMediaModeTests {
             }
         }
 
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(41)), name: "Friend")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(41)), name: "Friend")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
         let attr = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .builtin("👍"), count: 2, chosenOrder: nil)], recentPeers: [], topPeers: [])
-        func photoEntry(_ id: Int32, caption: String, reacted: Bool, group: MessageGroupInfo? = nil) -> ChatHistoryEntry {
-            let img = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: Int64(id)), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: Int64(id)), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-            let m = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: 1_800_000_000 + id, flags: [.Incoming], author: peer, text: caption, attributes: reacted ? [attr] : [], media: [img], peers: SimpleDictionary([peer.id: peer]))
+        func photoEntry(_ id: Int32, caption: String, reacted: Bool, group: EngineMessage.GroupInfo? = nil) -> ChatHistoryEntry {
+            let img = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: Int64(id)), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: Int64(id)), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let m = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: 1_800_000_000 + id, flags: [.Incoming], author: peer, text: caption, attributes: reacted ? [attr] : [], media: [img], peers: EngineSimpleDictionary([peer.id: peer]))
             return .MessageEntry(m, m.index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         }
         func row(_ entry: ChatHistoryEntry) throws -> ChatCompactMediaItem {
             let item = try XCTUnwrap(prepareRows([entry], interaction: interaction).first as? ChatCompactMediaItem)
             _ = item.makeSize(460, oldWidth: 0); return item
         }
-        let album = MessageGroupInfo(stableId: 77)
+        let album = EngineMessage.GroupInfo(stableId: 77)
         let mediaCases: [(ChatHistoryEntry, ChatHistoryEntry)] = [
             (photoEntry(1, caption: "", reacted: false), photoEntry(1, caption: "", reacted: true)),
             (photoEntry(2, caption: "Look at this", reacted: false), photoEntry(2, caption: "Look at this", reacted: true)),
@@ -109,8 +108,8 @@ extension ChatHistoryMediaModeTests {
         try cardContext { context, peer, interaction in
             context.reactions.installAvailable(testAvailableReactions())
             let options = ["Yes", "No"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
-            let cards: [(String, Media)] = [
-                ("poll", TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Shall we?", textEntities: [], options: options, correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)),
+            let cards: [(String, EngineRawMedia)] = [
+                ("poll", TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Shall we?", textEntities: [], options: options, correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)),
                 ("todo", TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])),
                 ("contact", TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)),
                 ("call", TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .busy, duration: nil, isVideo: false))),
@@ -121,9 +120,9 @@ extension ChatHistoryMediaModeTests {
             for render: ChatItemRenderType in [.bubble, .list] {
                 for (name, media) in cards {
                     for width: CGFloat in [260, 460, 900] {
-                        for extra in [[], [buttons]] as [[MessageAttribute]] {
-                            func row(_ attributes: [MessageAttribute]) throws -> ChatCompactCardItem {
-                                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, attributes: attributes, media: [media], peers: SimpleDictionary([peer.id: peer]))
+                        for extra in [[], [buttons]] as [[EngineMessage.Attribute]] {
+                            func row(_ attributes: [EngineMessage.Attribute]) throws -> ChatCompactCardItem {
+                                let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, attributes: attributes, media: [media], peers: EngineSimpleDictionary([peer.id: peer]))
                                 let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
                                 let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: width, height: 0), entry: entry, interaction: interaction, presentation: theme), name)
                                 _ = item.makeSize(width, oldWidth: 0)
@@ -160,14 +159,14 @@ extension ChatHistoryMediaModeTests {
         let previousTheme = theme
         defer { telegramUpdateTheme(previousTheme, animated: false) }
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), animated: false)
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(43)), name: "Friend")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(43)), name: "Friend")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
         let button = ReplyMarkupButton(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com"), style: nil)
-        let attributes: [MessageAttribute] = [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .builtin("👍"), count: 2, chosenOrder: nil)], recentPeers: [], topPeers: []),
+        let attributes: [EngineMessage.Attribute] = [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .builtin("👍"), count: 2, chosenOrder: nil)], recentPeers: [], topPeers: []),
                                               ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)]
-        let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 8), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: 8), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let entries: [ChatHistoryEntry] = [("Text", [Media]()), ("", [image]), ("Caption", [image])].enumerated().map { i, spec in
-            let m = makeChatTestMessage(stableId: UInt32(80 + i), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(80 + i)), timestamp: 1_800_000_000 + Int32(i), flags: [.Incoming], author: peer, text: spec.0, attributes: attributes, media: spec.1, peers: SimpleDictionary([peer.id: peer]))
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 8), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: 8), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let entries: [ChatHistoryEntry] = [("Text", [EngineRawMedia]()), ("", [image]), ("Caption", [image])].enumerated().map { i, spec in
+            let m = makeChatTestMessage(stableId: UInt32(80 + i), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(80 + i)), timestamp: 1_800_000_000 + Int32(i), flags: [.Incoming], author: peer, text: spec.0, attributes: attributes, media: spec.1, peers: EngineSimpleDictionary([peer.id: peer]))
             return .MessageEntry(m, m.index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         }
         let rows = prepareRows(entries, interaction: interaction)

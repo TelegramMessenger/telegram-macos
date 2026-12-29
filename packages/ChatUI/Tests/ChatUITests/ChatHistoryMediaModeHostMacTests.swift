@@ -5,7 +5,6 @@ import ChatCore; import ChatHistoryModel; import ChatModeTypes
 @testable import InlineStickerLayer; @testable import InlineStickers
 import InputDataUI
 import LoomCore; @testable import LoomUI
-import Postbox
 import TelegramCore; import TelegramTheme; import TelegramUtils
 import LoomAppKit; import FoundationUtils
 import XCTest
@@ -13,11 +12,11 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func testASentMessageLandsWithoutAFade() throws {
-        let context = try sharedCardAccount(), peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Peer"), me = user(context.peerId, name: "Me")
+        let context = try sharedCardAccount(), peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Peer"), me = user(context.peerId, name: "Me")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), frame = CGRect(x: 0, y: 0, width: 460, height: 160)
-        func sendRow(_ ns: Int32, _ id: Int32, _ flags: MessageFlags, _ read: Bool, edited: Bool = false) throws -> ChatCompactTextItem {
+        func sendRow(_ ns: Int32, _ id: Int32, _ flags: EngineMessage.Flags, _ read: Bool, edited: Bool = false) throws -> ChatCompactTextItem {
             let ts: Int32 = edited ? 1_800_000_060 : 1_800_000_000
-            let m = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: ns, id: id), timestamp: ts, flags: flags, author: me, text: "test", attributes: edited ? [EditedMessageAttribute(date: ts, isHidden: false)] : [], peers: SimpleDictionary([peer.id: peer, me.id: me]))
+            let m = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: ns, id: id), timestamp: ts, flags: flags, author: me, text: "test", attributes: edited ? [EditedMessageAttribute(date: ts, isHidden: false)] : [], peers: EngineSimpleDictionary([peer.id: peer, me.id: me]))
             return try XCTUnwrap(prepareRows([.MessageEntry(m, m.index, read, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactTextItem)
         }
         let pending = try sendRow(Namespaces.Message.Local, 1, [.Unsent], false), confirmed = try sendRow(Namespaces.Message.Cloud, 2, [], true), updated = try sendRow(Namespaces.Message.Cloud, 2, [], true, edited: true)
@@ -158,7 +157,7 @@ extension ChatHistoryMediaModeTests {
         interaction.requestMessageActionCallback = { id, _, _ in actions.append("markup \(id.id)") }
         interaction.focusMessageId = { _, target, _ in actions.append("reply \(target.messageId.id)") }
         interaction.setupReplyMessage = { message, _ in actions.append("double \(message?.id.id ?? 0)") }
-        let group = MessageGroupInfo(stableId: 902)
+        let group = EngineMessage.GroupInfo(stableId: 902)
         let video = localTestFile(904, mime: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 480, height: 300), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
         let file = localTestFile(905, mime: "application/pdf", attributes: [.FileName(fileName: "Notes.pdf")])
         let voice = localTestFile(906, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
@@ -167,9 +166,9 @@ extension ChatHistoryMediaModeTests {
         let album = [902, 903].map { bubbleTestEntry(chat.message(Int32($0), incoming: true, media: [localTestPhoto(Int64($0))], groupInfo: group)) }
         let link = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0..<4, type: .TextUrl(url: "https://example.org"))])
         let reply = ReplyMessageAttribute(messageId: original.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
-        let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(887)), title: "News", info: .broadcast(.init(flags: [])))
-        let forward = MessageForwardInfo(author: channel, source: channel, sourceMessageId: nil, date: original.timestamp, authorSignature: nil, psaType: nil, flags: [])
-        let text = chat.message(907, incoming: true, text: "Link and selectable words", attributes: [link, reply, resizeReactions(), resizeMarkup(actionTitle: "Details", inline: true)], forward: forward, associatedMessages: SimpleDictionary([original.id: original]))
+        let channel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(887)), title: "News", info: .broadcast(.init(flags: [])))
+        let forward = EngineMessage.ForwardInfo(author: channel, source: channel, sourceMessageId: nil, date: original.timestamp, authorSignature: nil, psaType: nil, flags: [])
+        let text = chat.message(907, incoming: true, text: "Link and selectable words", attributes: [link, reply, resizeReactions(), resizeMarkup(actionTitle: "Details", inline: true)], forward: forward, associatedMessages: EngineSimpleDictionary([original.id: original]))
         let entries: [ChatHistoryEntry] = [bubbleTestEntry(original), .groupedPhotos(album, groupInfo: group), bubbleTestEntry(chat.message(904, incoming: true, media: [video])), bubbleTestEntry(chat.message(905, incoming: true, media: [file])), bubbleTestEntry(chat.message(906, incoming: true, media: [voice])), bubbleTestEntry(text)]
         func filler(_ id: Int32) -> ChatHistoryEntry { bubbleTestEntry(chat.message(id, incoming: false, text: "Message \(id)")) }
         let rows = prepareRows([.DateEntry(original.index, .bubble, theme, .init())] + (851...900).map(filler) + entries + [filler(908), filler(909)], interaction: interaction)
