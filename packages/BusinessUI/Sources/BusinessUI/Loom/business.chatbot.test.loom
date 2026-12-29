@@ -184,3 +184,26 @@ test "the page waits for the server and keeps a refused change" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "Done points at the chats when a bot for selected chats has none" {
+    scenario("connected")
+    set(cfg: [...cfg, "access": "selected", "include": []], changed: true)
+    handle("done")
+    expectCall("business.setChatbot", count: 0)
+    expectCall("ui.shake", args: ["include"], count: 1)
+    expectCall("ui.shake", args: ["selected", true], count: 1)
+    expect(changed && saving?.loading != true)
+    expect(element("include").exists && element("selected").exists)
+    set(cfg: [...cfg, "include": ["100"]])
+    handle("done")
+    expectCall("business.setChatbot", count: 1)
+}
+
+test "a bot for selected chats without any can be disconnected" {
+    scenario("connected")
+    set(cfg: [...cfg, "access": "selected", "include": []])
+    handle("removeBot")
+    handle("done")
+    expectCall("ui.shake", count: 0)
+    expectCall("business.setChatbot", args: [nil], count: 1)
+}

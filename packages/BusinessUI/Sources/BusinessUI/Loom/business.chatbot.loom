@@ -169,6 +169,11 @@ on applyRight(id) {
 }
 on done() {
     if changed && saving?.loading != true {
+        if cfg.bot != nil && cfg.access == "selected" && count(cfg.include) == 0 {
+            ui.shake("include")
+            ui.shake("selected", true)
+            return
+        }
         saving = ["loading": true]
         var failure = nil
         try {
