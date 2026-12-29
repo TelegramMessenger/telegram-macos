@@ -65,6 +65,16 @@ test "the speaker brings back the level that the volume was dragged down from" {
     expectCall("ui.publish", args: [["setVolume", 0.2]], count: 2)
 }
 
+test "in picture in picture only the volume slider remembers the level" {
+    handle("playbackChanged", args: [["isPipMode": true]])
+    handle("playerSample", args: [["volume": 0.4], [:]])
+    handle("sliderScrub", args: ["pipProgress", "start", 0.25])
+    handle("sliderScrub", args: ["pipProgress", "end", nil])
+    expectCall("store.set", count: 0)
+    handle("sliderScrub", args: ["pipVolumeSlider", "start", nil])
+    expectCall("store.set", args: ["lastVolume", 0.4])
+}
+
 test "the options button opens the dark options menu under itself" {
     tap("options")
     expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])
