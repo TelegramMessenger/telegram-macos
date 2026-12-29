@@ -2,7 +2,6 @@ import Foundation
 import InstantPageRendering
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme

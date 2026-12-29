@@ -12,7 +12,6 @@ import Foundation; import InputTextView
 import LockdownDialogs
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import FoundationUtils
 import TelegramContext

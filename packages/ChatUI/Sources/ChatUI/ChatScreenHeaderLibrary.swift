@@ -9,7 +9,6 @@ import ChatHeaderPanels
 import ChatHistoryModel
 import ChatPeerRules
 import HiddenChats
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext

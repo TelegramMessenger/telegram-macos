@@ -1,6 +1,5 @@
 import ChatCore
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LockdownDialogs
 import InputDataUI

@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes

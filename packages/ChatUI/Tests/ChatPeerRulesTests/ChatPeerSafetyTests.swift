@@ -1,13 +1,12 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import ChatPeerRules
 
 final class ChatPeerSafetyTests: XCTestCase {
-    private let person = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let group = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+    private let person = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let group = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
     private var requests: [String] = []
 
     private func safety(blockAnswer: Signal<Bool, NoError> = .single(true)) -> ChatPeerSafety {
@@ -15,7 +14,7 @@ final class ChatPeerSafetyTests: XCTestCase {
                        removes: { self.requests.append("remove \(self.name($0))\($1 ? " as spam" : "")"); return .single(Void()) })
     }
 
-    private func name(_ id: PeerId) -> String { id == person ? "person" : "group" }
+    private func name(_ id: EnginePeer.Id) -> String { id == person ? "person" : "group" }
 
     private func finishes<T>(_ signal: Signal<T, NoError>) -> Bool {
         let done = expectation(description: "completed")

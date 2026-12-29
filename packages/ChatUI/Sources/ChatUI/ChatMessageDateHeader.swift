@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import PlatformServices; import FoundationUtils
 import TelegramCore
-import Postbox
 import ChatModeTypes
 import InputDataUI
 import LoomCore
