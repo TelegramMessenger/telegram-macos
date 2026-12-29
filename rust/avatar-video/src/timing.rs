@@ -33,21 +33,27 @@ impl FrameSequence {
     pub fn duration(&self) -> Time {
         Time { ticks: i64::from(self.end - self.start), timescale: self.source_fps }
     }
+
+    pub fn frame(&self, index: i64) -> Option<Frame> {
+        let offset = index.checked_mul(i64::from(self.source_fps))? / i64::from(self.output_fps);
+        let count = self.duration().ticks;
+        if !(0..count).contains(&offset) {
+            return None;
+        }
+        let time = Time { ticks: index, timescale: self.output_fps };
+        let shown = (index + 1) as f64 * f64::from(self.source_fps);
+        let progress = shown / (f64::from(self.output_fps) * count as f64);
+        Some(Frame { source: self.start + offset as i32, time, progress: progress.min(1.0) as f32 })
+    }
 }
 
 impl Iterator for FrameSequence {
     type Item = Frame;
 
     fn next(&mut self) -> Option<Frame> {
-        let offset = self.index * i64::from(self.source_fps) / i64::from(self.output_fps);
-        let count = self.duration().ticks;
-        if offset >= count {
-            return None;
-        }
-        let time = Time { ticks: self.index, timescale: self.output_fps };
+        let frame = self.frame(self.index)?;
         self.index += 1;
-        let progress = self.index as f64 * f64::from(self.source_fps) / (f64::from(self.output_fps) * count as f64);
-        Some(Frame { source: self.start + offset as i32, time, progress: progress.min(1.0) as f32 })
+        Some(frame)
     }
 }
 

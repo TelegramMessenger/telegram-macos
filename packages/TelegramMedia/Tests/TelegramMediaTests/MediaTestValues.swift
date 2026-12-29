@@ -1,4 +1,3 @@
-import Foundation
 @testable import LockdownMode
 import SwiftSignalKit
 import TelegramCore

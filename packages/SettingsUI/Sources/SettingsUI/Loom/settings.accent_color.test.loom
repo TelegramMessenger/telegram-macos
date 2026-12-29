@@ -48,6 +48,14 @@ test "a new theme moves the shown accent until a colour is picked" {
     expect(state("colors") == [[1, 0, 0]] && state("hexText") == "#FF0000")
 }
 
+test "Return waits for all six accent digits" {
+    handle("dataChanged")
+    set(hexText: "#12AB")
+    key("return")
+    expectCall("ui.publish", args: ["save"], count: 0)
+    expectCall("ui.shake", args: ["colors.hex"], count: 1)
+}
+
 test "in a short window the picker gets shorter so that Set stays inside" {
     handle("windowSize", args: [1280, 800])
     expect(state("modalSize") == [350, 380])

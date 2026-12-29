@@ -29,7 +29,9 @@ func activeInputDevice() {
 func deviceMenu(kind) {
     let capture = kind == "camera" || kind == "input"
     let list = kind == "camera" ? devices.camera : (kind == "input" ? devices.input : devices.output)
-    return [["title": l10n("CallSettings.Device.Default"), "id": ""]] + map(list, device => ["id": device.id, "title": device.title, "enabled": !capture || deviceAvailable(device)])
+    let selected = first(filterEq(list, "id", devices.selected[kind] ?? "")).id ?? ""
+    return [["title": l10n("CallSettings.Device.Default"), "id": "", "checked": selected == ""]]
+        + map(list, device => ["id": device.id, "title": device.title, "enabled": !capture || deviceAvailable(device), "checked": device.id == selected])
 }
 
 component Device(kind, list, selected, fallback) {

@@ -21,7 +21,10 @@ fi
 CRATE_TYPE=staticlib
 case "$(uname -s)" in
     Linux) LIBRARY=libtlottie.a ;;
-    MINGW* | MSYS*) LIBRARY=tlottie.dll; CRATE_TYPE=cdylib ;;
+    MINGW* | MSYS*)
+        . "$SCRIPT_DIR/../windows-msvc-path.sh"
+        LIBRARY=tlottie.dll; CRATE_TYPE=cdylib
+        ;;
     *) LIBRARY= ;;
 esac
 

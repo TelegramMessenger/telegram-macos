@@ -133,7 +133,10 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
     flags = next(((key, os.environ[key]) for key in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS") if key in os.environ), None)
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
+    scripts = [ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh"]
+    if SYSTEM == "Windows" and any(script == entry[0] for entry in HELPER_LIBRARIES):
+        scripts.append(ROOT / "core-xprojects/windows-msvc-path.sh")
+    built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
     if ready and cargo_ready and built and stamp.saved(folder) == [built]:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):
@@ -281,32 +284,193 @@ def helper_manifest(path, version):
     return path
 
 
-def fingerprint(sources, version, name):
+def fingerprint(sources, version, name, linked, ready=None, observations=None, pool=None):
     try:
-        manifests, folders, resources = sources.result()
+        manifests, folders, resources, swift_folders = sources.result()
         manifests = [helper_manifest(path, version) for path in manifests]
-        asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
+        manifest_text = {manifest.parent: manifest.read_text(encoding="utf-8") for manifest in manifests}
+        asked = {key for text in manifest_text.values() for key in re.findall(r'environment\["(\w+)"\]', text)}
         paths = [*manifests, *sorted(folders), *sorted(resources.difference(manifests, folders))]
 
-        def read(path):
+        def read_raw(path):
             if path in manifests and path.is_symlink():
                 return tracked(path, required=frozenset([path.name]))
-            return tracked(path, path in resources, folders.get(path, frozenset()))
+            required = folders.get(path, frozenset())
+            return tracked(path, path in resources, required)
+
+        def read_static(path):
+            files = read_raw(path)
+            if path in swift_folders and path not in resources and all(re.search(r"\bexclude\s*:", manifest_text.get(folder, "")) for folder, _ in swift_folders[path]):
+                required = folders.get(path, frozenset())
+                return {name: value for name, value in files.items() if not name.lower().endswith(".swift") or name in required}
+            return files
+
+        verified_exclusions = set()
+        def read_filtered(path):
+            required = folders.get(path, frozenset())
+            files = read_raw(path)
+            if path in swift_folders and path not in resources:
+                unlisted = {name for name in files if name.lower().endswith(".swift") and name not in required}
+                if all(re.search(r"\bexclude\s*:", manifest_text.get(folder, "")) for folder, _ in swift_folders[path]):
+                    evaluated = {}
+                    # Describe lists sources but omits compiler settings. A manifest
+                    # can read an excluded file to choose a define, for example.
+                    # Require an explicit exclusion in the actual build environment
+                    # and include the evaluated manifest when we omit its file.
+                    for folder, target_name in swift_folders[path]:
+                        manifest = linked.evaluated_manifest(folder, environment)
+                        if not manifest or any(t.get("pluginUsages") or t.get("type") in ("plugin", "macro") for t in manifest.get("targets", [])):
+                            return files
+                        target = next((t for t in manifest.get("targets", []) if t["name"] == target_name), None)
+                        if not target:
+                            return files
+                        default = "Tests" if target.get("type") == "test" else "Sources"
+                        if (folder / (target.get("path") or f"{default}/{target_name}")).resolve() != path.resolve():
+                            return files
+                        excluded = [Path(exclusion) for exclusion in target.get("exclude", [])]
+                        if not excluded:
+                            return files
+                        unlisted = {name for name in unlisted if any(not entry.is_absolute() and ".." not in entry.parts and Path(name).is_relative_to(entry) for entry in excluded)}
+                        evaluated[folder] = manifest
+                    # A dependent package manifest can also read this file. Keep
+                    # every selected package's evaluated configuration in the
+                    # fingerprint, or retain the original inputs on failure.
+                    for folder in sorted(manifest_text):
+                        if folder not in evaluated:
+                            other = linked.evaluated_manifest(folder, environment)
+                            if not other or any(t.get("pluginUsages") or t.get("type") in ("plugin", "macro") for t in other.get("targets", [])):
+                                return files
+                            evaluated[folder] = other
+                    # If the optional manifest is evaluated while SwiftPM is
+                    # building, it must not describe a newer excluded input.
+                    verified_exclusions.add(path)
+                    return {"files": {name: value for name, value in files.items() if name not in unlisted}, "manifests": [evaluated[folder] for folder in sorted(evaluated)]}
+            return files
 
         environment = os.environ | HELPER_ENVIRONMENT
-        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
+        options = (version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked))
+        raw = stamp.digest(paths, *options, read=read_raw)
+        if not raw or ready is None:
+            return raw
+        folder = ready / name
+        previous = stamp.saved(folder)
+        cached = helper_fingerprint_record(folder, previous)
+        if cached and raw in (previous[0], cached["raw"]):
+            if observations is not None:
+                observations[name] = cached
+            return previous[0]
+        if observations is None and previous == [raw]:
+            return raw
+        if not swift_folders or not any(re.search(r"\bexclude\s*:", text) for text in manifest_text.values()):
+            return raw
+        # This cheap digest ignores a superset of the files that could be
+        # excluded. If it differs, the conservative digest cannot match:
+        # rebuild without waiting for the optional manifest evaluations.
+        static = stamp.digest(paths, *options, read=read_static)
+        def record(built, snapshots=None):
+            try:
+                filtered = stamp.digest(paths, *options, read=read_filtered)
+            except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError):
+                filtered = None
+            checked = {path: snapshots[path] for path in verified_exclusions} if snapshots is not None else {}
+            return {"built": built, "raw": raw, "static": static, "filtered": filtered if filtered and filtered != raw else None}, checked
+        if not cached or not static or static != cached["static"]:
+            if observations is not None:
+                if pool:
+                    snapshots = {path: (folders.get(path, frozenset()), excluded_snapshot(path, folders.get(path, frozenset())))
+                                 for path in swift_folders if path not in resources and all(re.search(r"\bexclude\s*:", manifest_text.get(folder, "")) for folder, _ in swift_folders[path])}
+                    observations[name] = pool.submit(record, raw, snapshots)
+                else:
+                    observations[name] = record(raw)[0]
+            return raw
+        # Only a potential excluded-source-only edit requires the evaluated
+        # configuration before deciding to reuse an executable.
+        candidate, _ = record(raw)
+        if candidate["filtered"] and candidate["filtered"] == cached["filtered"]:
+            candidate["built"] = previous[0]
+        if observations is not None:
+            observations[name] = candidate
+        return candidate["built"]
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
 
 
-def fingerprints(sources=None):
+def excluded_snapshot(path, required):
+    # Raw bytes avoid Git subprocesses on the mandatory build path. Include
+    # newly added and Git-ignored Swift files too; a manifest can read them.
+    def failed(error):
+        raise error
+    try:
+        found = {}
+        for folder, dirs, names in os.walk(path, onerror=failed):
+            dirs[:] = [name for name in dirs if name not in (".git", ".build", "__pycache__")]
+            if any(name.lower().endswith(".swift") and (Path(folder) / name).is_symlink() for name in dirs):
+                return None
+            for name in names:
+                file = Path(folder) / name
+                relative = file.relative_to(path).as_posix()
+                if name.lower().endswith(".swift") and relative not in required:
+                    before = file.lstat()
+                    if not stat.S_ISREG(before.st_mode) or before.st_size > 16 * 1024 * 1024:
+                        return None
+                    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+                    digest = hashlib.sha256()
+                    with os.fdopen(os.open(file, flags), "rb") as stream:
+                        opened = os.fstat(stream.fileno())
+                        if not stat.S_ISREG(opened.st_mode) or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino):
+                            return None
+                        size = 0
+                        for block in iter(lambda: stream.read(1024 * 1024), b""):
+                            size += len(block)
+                            if size > 16 * 1024 * 1024:
+                                return None
+                            digest.update(block)
+                    found[relative] = digest.hexdigest()
+        return found
+    except OSError:
+        return None
+
+
+def exclusions_unchanged(snapshots):
+    return all(before is not None and excluded_snapshot(path, required) == before
+               for path, (required, before) in snapshots.items())
+
+
+def helper_fingerprint_record(folder, previous):
+    if len(previous) != 1:
+        return None
+    try:
+        record = json.loads((folder / "swift-exclusions.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(record, dict) and record.get("built") == previous[0] and isinstance(record.get("raw"), str) and re.fullmatch(r"[0-9a-f]{64}", record["raw"]) and isinstance(record.get("static"), str) and re.fullmatch(r"[0-9a-f]{64}", record["static"]) and (record.get("filtered") is None or isinstance(record.get("filtered"), str) and re.fullmatch(r"[0-9a-f]{64}", record["filtered"])):
+        return record
+    return None
+
+
+def store_helper_fingerprint(folder, record):
+    if stamp.saved(folder) != [record["built"]]:
+        return
+    path = folder / "swift-exclusions.json"
+    if helper_fingerprint_record(folder, [record["built"]]) == record:
+        return
+    temporary = path.with_suffix(".tmp")
+    try:
+        temporary.write_text(json.dumps(record), encoding="utf-8")
+        os.replace(temporary, path)
+    except OSError:
+        # The optional record must never stop an otherwise valid build.
+        pass
+
+
+def fingerprints(sources=None, ready=None, observations=None, deferred=None):
     UNRECORDED.clear()
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
-        pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name) for package, names in HELPERS.items() for name in names}
-        return {key: fingerprint(result, version, key[1]) for key, result in pending.items()}
+        pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name, fingerprint_sources=True) for package, names in HELPERS.items() for name in names}
+        return {key: fingerprint(result, version, key[1], sources, ready, observations, deferred) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
@@ -363,7 +527,7 @@ def bundles_ready(ready):
 
 
 def check_helpers(ready):
-    known = fingerprints()
+    known = fingerprints(ready=ready)
     libraries = [name for script, name, sources, inside in HELPER_LIBRARIES if not rust_library(script, name, sources, inside=inside, build=False)]
     bundles = bundles_ready(ready)
     missing = libraries + [name for (_, name), one in known.items() if not bundles or not is_ready(ready / name, name, one)]
@@ -418,7 +582,13 @@ def build_helpers_locked(output, jobs, ready, libraries):
     build_ffmpeg(jobs)
     declared = set() if SYSTEM in ("Linux", "Windows") else None
     anyway = []
-    known, usable, folders = fingerprints(LinkedSources(bundles=declared)), bundles_ready(ready), set()
+    with ThreadPoolExecutor(max_workers=1) as deferred:
+        return build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred)
+
+
+def build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred):
+    observations = {}
+    known, usable, folders = fingerprints(LinkedSources(bundles=declared), ready, observations, deferred), bundles_ready(ready), set()
     bundles = ready / "bundles"
     reused = False
     for (package, name), one in known.items():
@@ -441,6 +611,12 @@ def build_helpers_locked(output, jobs, ready, libraries):
         for file in sources.values():
             shutil.copytree(file, bundles / file.name)
         stamp.finish(bundles, bundle_stamp(bundles))
+    for name, record in observations.items():
+        if not isinstance(record, dict):
+            record, snapshots = record.result()
+            if not exclusions_unchanged(snapshots):
+                continue
+        store_helper_fingerprint(ready / name, record)
     place_helpers(output, ready)
     if UNRECORDED and anyway:
         print(f"{', '.join(anyway)} were built again, and will be on every run, because nothing says what {', '.join(map(str, sorted(UNRECORDED)))} was built from. Remove it and run build.py once more", flush=True)
@@ -753,7 +929,12 @@ def native_override():
                     digest.update(block)
                 if metadata(os.fstat(archive.fileno())) != before:
                     return False
-            if metadata(file.stat()) != before:
+            if os.name == "nt":
+                with file.open("rb") as current:
+                    current_metadata = metadata(os.fstat(current.fileno()))
+            else:
+                current_metadata = metadata(file.stat())
+            if current_metadata != before:
                 return False
             files.append([str(file.resolve()), before, digest.hexdigest()])
         except FileNotFoundError:

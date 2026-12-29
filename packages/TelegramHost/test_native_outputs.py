@@ -222,7 +222,12 @@ class NativeOutputTests(unittest.TestCase):
                 time = archive.stat().st_mtime_ns
                 archive.write_bytes(b"second")
                 os.utime(archive, ns=(time, time))
-                self.assertIsNone(unchanged.program(self.record, self.inputs()))
+                changed = self.inputs()
+                self.assertIsNotNone(changed)
+                self.assertNotEqual(changed, initial)
+                self.assertIsNone(unchanged.program(self.record, changed))
+                self.record_build(changed)
+                self.assertEqual(unchanged.program(self.record, self.inputs()), str(self.program))
                 archive.unlink()
                 self.assertIsNone(self.inputs())
 

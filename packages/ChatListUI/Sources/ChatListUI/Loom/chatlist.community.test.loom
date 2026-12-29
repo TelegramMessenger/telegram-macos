@@ -302,6 +302,12 @@ test "Search results keep their order, titles and navigation arguments" {
     expect(!state("searching") && state("query") == "")
 }
 
+test "Show as One Chat turns on when unchecked" {
+    set(data: ["ready": true, "collapsed": false, "items": []])
+    handle("communityMenu", args: ["one"])
+    expectCall("chats.collapseCommunity", args: [true], count: 1)
+}
+
 test "Search filters keep the query and reset pagination" {
     set(searching: true, query: "news", page: 2, messageSource: "groups")
     tap("filter-photos")
@@ -412,6 +418,16 @@ test "A skin's title buttons move back to the title row and give search the full
     set(titleActionWidth: 38)
     expect(element("community-back").frame.x == 10 && element("community-back").frame.y < element("search").frame.y - 20)
     expect(element("search").frame.x == 10)
+}
+
+test "A fresh community search forgets the previous marked chat" {
+    set(searching: true, query: "an", matches: ["peers": [["id": "1", "title": "Ann"], ["id": "2", "title": "Anna"]], "messages": [], "loading": false])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "peer-2")
+    handle("search", args: [""])
+    handle("search", args: ["an"])
+    expect(mark == nil)
 }
 
 test "Peer search matches titles case-insensitively and typed in the Russian layout" {

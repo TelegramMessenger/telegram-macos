@@ -50,6 +50,24 @@ test "the chat composer keeps its caret keys while the emoji panel is open" {
     expect(cursor == nil)
 }
 
+test "the chat emoji search lasts until the panel closes" {
+    set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃"]]]])
+    handle("hostWillAppear")
+    handle("queryChanged", args: ["smile"])
+    handle("willDisappear")
+    handle("willAppear")
+    expect(query == "smile" && inSearch())
+    handle("hostWillDisappear")
+    handle("hostWillAppear")
+    expect(query == "" && !inSearch())
+
+    handle("selectCategory", args: ["faces"])
+    expect(selectedCategory == "faces" && inSearch())
+    handle("hostWillDisappear")
+    handle("hostWillAppear")
+    expect(selectedCategory == "" && !inSearch())
+}
+
 test "selecting a segment and pack scrolls to their stable targets" {
     handle("selectSegment", args: [4])
     expect(activeTab == "segments" && activeSegment == 4)

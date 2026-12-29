@@ -362,8 +362,8 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             patternIds = wallpapers.compactMap { cloud in
                 guard case let .file(file) = cloud, file.isPattern else { return nil }
                 let id = String(file.file.fileId.id)
-                guard patternById[id] == nil else { return nil }
-                patternById[id] = Wallpaper(cloud)
+                guard self.patternById[id] == nil else { return nil }
+                self.patternById[id] = Wallpaper(cloud)
                 return id
             }
             mutate { $0.patternRevision += 1 }
