@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 
 public final class MediaPlaybackStoredState: Codable {
@@ -25,7 +24,7 @@ public final class MediaPlaybackStoredState: Codable {
 public func updateMediaPlaybackStoredStateInteractively(engine: TelegramEngine, messageId: EngineMessage.Id, state: MediaPlaybackStoredState?) -> Signal<Never, NoError> {
     return engine.messages.updateLocallyDerivedData(messageId: messageId, update: { data in
         var data = data
-        if let state, let entry = CodableEntry(state) {
+        if let state, let entry = EngineCodableEntry(state) {
             data["mps"] = entry
         } else {
             data.removeValue(forKey: "mps")
