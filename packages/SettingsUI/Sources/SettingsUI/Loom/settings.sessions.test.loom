@@ -104,3 +104,40 @@ test "a link reveals its row when the page is on screen and once when the list a
     handle("change", args: ["data"])
     expectCall("ui.reveal", count: 2)
 }
+
+
+test "session lifetime recovers at the save deadline" {
+    scenario("saveDeadline")
+    handle("ttlPicked", args: [30])
+    advance(29999)
+    expect(busy == "ttl")
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+    handle("ttlPicked", args: [30])
+    advance(0)
+    expectCall("sessions.setTtl", args: [30], count: 2)
+    expect(busy == "")
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expect(busy == "")
+}
+
+test "single session termination recovers at the save deadline" {
+    scenario("saveDeadline")
+    handle("terminate", args: ["2"])
+    advance(29999)
+    expect(busy == "revoke.2")
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+    handle("terminate", args: ["2"])
+    advance(0)
+    expectCall("session.terminate", args: ["2"], count: 2)
+    expect(busy == "")
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expect(busy == "")
+}
