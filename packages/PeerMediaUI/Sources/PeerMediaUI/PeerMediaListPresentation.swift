@@ -177,7 +177,7 @@ final class PeerMediaListPresentation {
 
         let kind = SharedMediaRow(tags)
         if kind == .link {
-            return fields.merging(linkRow(SharedMediaRow.covered(message), id: id, interface: interface)) { _, value in value }
+            return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
         }
         var author = ""
         if kind == .voice {
@@ -186,7 +186,7 @@ final class PeerMediaListPresentation {
                 author = channel.displayTitle
             }
         }
-        fields.merge(kind.fields(message, message.anyMedia, author: author)) { _, value in value }
+        fields.merge(kind.fields(file, attributes: message.attributes, author: author)) { _, value in value }
         guard let file else { return fields }
         switch kind {
         case .file:
@@ -217,15 +217,17 @@ final class PeerMediaListPresentation {
     }
 
     private func linkRow(_ message: Message, id: String, interface: ChatInteraction) -> [String: Value] {
-        var fields = SharedMediaRow.link.fields(message, message.anyMedia, webURL: { url in
+        let row = SharedMediaRow.covered(message.shownText, webpage: message.anyMedia as? TelegramMediaWebpage,
+                                         firstPage: message.media.lazy.compactMap { $0 as? TelegramMediaWebpage }.first)
+        var fields = SharedMediaRow.linkFields(row, webURL: { url in
             guard case let .external(address, _) = self.chatLink(url, interface: interface),
                   let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
             return address
         })
-        fields["instant"] = .bool(SharedMediaRow.hasInstantPage(message.anyMedia))
+        fields["instant"] = .bool(SharedMediaRow.hasInstantPage(row.webpage))
         fields["copyProtected"] = .bool(message.isCopyProtected(cachedData: interface.presentation.cachedData))
         fields["entities"] = LoomInputRichText.displayRecords([])
-        guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return fields }
+        guard let webpage = row.webpage, case let .Loaded(content) = webpage.content else { return fields }
         if let text = content.text, !text.isEmpty {
             fields["entities"] = LoomInputRichText.displayRecords(previewLinks(in: text, interface: interface).map(\.entity))
         }
@@ -251,8 +253,8 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func previewLink(_ url: String, message: Message, interface: ChatInteraction) -> inAppLink? {
-        guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content,
+    func previewLink(_ url: String, webpage: TelegramMediaWebpage?, interface: ChatInteraction) -> inAppLink? {
+        guard case let .Loaded(content)? = webpage?.content,
               let subtitle = content.text else { return nil }
         return previewLinks(in: subtitle, interface: interface).first { $0.url == url }?.link
     }

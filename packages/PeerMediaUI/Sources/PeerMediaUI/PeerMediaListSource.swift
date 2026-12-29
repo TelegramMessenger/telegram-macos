@@ -432,13 +432,11 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     func openLink(_ key: String, url: String) {
-        guard let message = rows[key] else { return }
-        if !interaction.presentation.isSelecting {
-            if SharedMediaRow.links(message).contains(where: { $0.url == url }) {
-                presentation.chatLink(url, interface: interaction).open()
-            } else if let link = presentation.previewLink(url, message: message, interface: interaction) {
-                link.open()
-            }
+        guard !interaction.presentation.isSelecting, let message = rows[key] else { return }
+        if SharedMediaRow.links(message.shownText).contains(where: { $0.url == url }) {
+            presentation.chatLink(url, interface: interaction).open()
+        } else {
+            presentation.previewLink(url, webpage: message.anyMedia as? TelegramMediaWebpage, interface: interaction)?.open()
         }
     }
 
