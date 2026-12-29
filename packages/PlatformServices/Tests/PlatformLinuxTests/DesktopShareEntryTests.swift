@@ -46,11 +46,18 @@ final class DesktopShareEntryTests: XCTestCase {
         try Data().write(to: URL(fileURLWithPath: root + "/flatpak-info"))
         XCTAssertFalse(make().writeOnce())
         try FileManager.default.removeItem(atPath: root + "/flatpak-info")
-        for executable in ["Telegram", "/opt/a\nb/Telegram", "/opt/a=b/Telegram"] {
+        for executable in ["Telegram", "/opt/a\nb/Telegram"] {
             XCTAssertFalse(make(executable).writeOnce(), executable)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: root + "/data"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker))
+    }
+
+    func testAnEqualsPathUsesTheShellWrapper() throws {
+        XCTAssertTrue(make("/opt/a=b/Telegram").writeOnce())
+        let text = try read(entry)
+        XCTAssertTrue(text.contains("TryExec=/opt/a=b/Telegram"))
+        XCTAssertTrue(text.contains(#"Exec=/bin/sh "/opt/a=b/Telegram" --share %F"#))
     }
 
     func testAPathWithSpacesAndSpecialLettersIsQuotedForTheFormat() throws {
