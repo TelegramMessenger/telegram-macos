@@ -10,7 +10,6 @@ import LockdownMode
 import LoomUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
@@ -50,7 +49,7 @@ func installNumberKeys(in window: any HandlerWindow, for owner: AnyObject, openC
 
 func switchAccount(number index: Int, of context: any AppAccountContext) {
     _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
-        if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }
+        if value.accounts.indices.contains(index) { context.sharedContext.switchToAccount(id: value.accounts[index].0, action: nil) }
     })
 }
 
@@ -63,14 +62,14 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public var changed: (() -> Void)?
     public var hasDock: () -> Bool = { false }
     public var showsDock: ((Bool, Bool) -> Bool)?
-    public var hasSelectedChat: Bool { pages.openChatLocation != nil }
+    public var hasSelectedChat: Bool { context.openChatLocation != nil }
 
     private unowned let context: Context
     private weak var window: (any HandlerWindow)?
     private let shell: AppShell<Context>
     private let pages: LoomNavigationHost
     private var split: LoomSplit { columns.split }
-    private enum Launch { case page(LoomScreenHost), chat(PeerId), settings, story(PeerId) }
+    private enum Launch { case page(LoomScreenHost), chat(EnginePeer.Id), settings, story(EnginePeer.Id) }
     private var launch: Launch?
     private let ready = Promise<Bool>()
     public var isReady: Signal<Bool, NoError> { ready.get() |> filter { $0 } |> take(1) }
@@ -240,7 +239,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public func follow() {
         layoutObservation = MainSplitLoomLayout.observe { [weak self] in self?.apply($0) }
-        subscriptions.add(pages.openChatLocations.start(next: { [weak self] _ in self?.updateTrailing() }))
+        subscriptions.add(context.openChatLocations.start(next: { [weak self] _ in self?.updateTrailing() }))
         subscriptions.add(combineLatest(queue: .mainQueue(), chatListFilterPreferences(engine: context.engine), context.layoutValue).start(next: { [weak self] in self?.show($0, layout: $1) }))
     }
 

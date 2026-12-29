@@ -71,8 +71,8 @@ package struct LoomPluginReview {
                 return fields
             }
             let fields = Set(documents.flatMap(\.exprs).flatMap(\.code).compactMap { instruction -> String? in
-                guard case let .field(site) = instruction else { return nil }
-                return site.name
+                guard case let .field(name) = instruction else { return nil }
+                return name
             })
             if fields.contains("peerId"), fixtureFields.contains(where: { $0["peerId"] != nil }) {
                 used.formUnion(requested.intersection(["messages.read", "chats.read"]))
@@ -379,12 +379,12 @@ package struct LoomPluginReview {
         run(0)
     }
 
-    private static func settle(_ engine: LoomRuntime, deadline: TimeInterval, turns: Int = 0, complete: @escaping () -> Void) {
+    private static func settle(_ engine: LoomRustSession, deadline: TimeInterval, turns: Int = 0, complete: @escaping () -> Void) {
         guard engine.pendingAwaitCount > 0, turns < 8, ProcessInfo.processInfo.systemUptime < deadline else { return complete() }
         DispatchQueue.main.async { settle(engine, deadline: deadline, turns: turns + 1, complete: complete) }
     }
 
-    private static func sampleControls(in engine: LoomRuntime, deadline: TimeInterval) -> Bool {
+    private static func sampleControls(in engine: LoomRustSession, deadline: TimeInterval) -> Bool {
         var visited = Set<Int32>()
         var stack = [engine.root!]
         while !stack.isEmpty, ProcessInfo.processInfo.systemUptime < deadline {

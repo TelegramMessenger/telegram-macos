@@ -1,3 +1,4 @@
+import json
 import os
 import plistlib
 import shutil
@@ -117,6 +118,16 @@ class Farm(unittest.TestCase):
         self.assertFalse((slot.tree / "note.md").exists() or (slot.tree / "tools").exists())
         self.assertEqual((slot.tree / "core-xprojects/opus/build/lib.a").read_text(), "library one")
         self.assertEqual((slot.tree / "submodules/telegram-ios/Core.swift").read_text(), "core")
+
+    def test_end_saves_uncommitted_deletions_in_pinned_checkout(self):
+        slot = slots.start("deleted-pin", pid=os.getpid())
+        source = slot.tree / "submodules/telegram-ios/Core.swift"
+        source.unlink()
+        slots.end(slot)
+        self.assertEqual(self.saved("deleted-pin"), ["telegram-ios.deleted.json"])
+        manifest = next((host.HANDOVER / "deleted-pin").glob("*/telegram-ios.deleted.json"))
+        self.assertEqual(json.loads(manifest.read_text()), ["Core.swift"])
+        self.assertEqual(source.read_text(), "core")
 
     def test_a_dead_owner_frees_its_slot_and_its_programs_stop(self):
         ended = subprocess.Popen(["sleep", "60"])
@@ -363,6 +374,104 @@ class Farm(unittest.TestCase):
         ref = parsed.find(".//BuildableReference")
         self.assertEqual(ref.attrib["ReferencedContainer"], "container:packages/A&B")
         self.assertEqual(ref.attrib["BlueprintName"], 'T"1')
+
+
+class PinnedHandover(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.source, self.work, self.target = (root / name for name in ("source", "work", "handover"))
+        repository(self.source, {"Removed.swift": "remove", "Kept.swift": "keep",
+                                 "nested/line\nbreak.swift": "nested", "replace": "file"})
+        (self.source / "link").symlink_to("Kept.swift")
+        git(self.source, "add", "link")
+        git(self.source, "commit", "-qm", "link")
+        shutil.copytree(self.source, self.work, symlinks=True)
+        self.known = [str(self.source), pins.walk(self.work)]
+
+    def save(self):
+        return slots.save_pinned(self.work, self.target, "telegram-ios", self.known)
+
+    def test_unchanged_clone_has_no_handover(self):
+        self.assertEqual(self.save(), [])
+        self.assertFalse(self.target.exists())
+
+    def test_executable_change_is_saved_and_repaired(self):
+        script = self.work / "Kept.swift"
+        script.chmod(0o755)
+        self.assertEqual(self.save(), ["telegram-ios/"])
+        self.assertEqual((self.target / "telegram-ios/Kept.swift").stat().st_mode & 0o111, 0o111)
+        state, count = pins.mirror(self.source, self.work, self.known)
+        self.assertEqual(count, 1)
+        self.assertEqual(script.stat().st_mode & 0o111, 0)
+        self.assertEqual(pins.mirror(self.source, self.work, state)[1], 0)
+
+    def test_a_link_to_the_pin_is_never_an_unchanged_clone(self):
+        source, target = self.source / "Kept.swift", self.work / "tool"
+        target.symlink_to(source)
+        _, count = pins.mirror(source, target, [str(source), pins.walk(source)])
+        self.assertEqual(count, 1)
+        self.assertFalse(target.is_symlink())
+        self.assertNotEqual(target.stat().st_ino, source.stat().st_ino)
+
+    def test_legacy_record_uses_the_pin_for_executable_bits_only(self):
+        (self.source / "Kept.swift").chmod(0o755)
+        script = self.work / "Kept.swift"
+        script.chmod(0o755)
+        os.utime(script, (100, 100))
+        record = {rel: list(row) for rel, row in pins.walk(self.work).items()}
+        self.known[1] = {rel: row[:3] for rel, row in record.items()}
+        self.assertEqual(self.save(), [])
+        tree = self.work.parent
+        (tree / ".git").mkdir()
+        self.assertEqual(pins.bring(tree, {"work": self.source}, {"work": self.known}), {})
+        self.assertEqual(pins.book(tree), {"work": [str(self.source), record]})
+        script.chmod(0o644)
+        self.assertEqual(self.save(), ["telegram-ios/"])
+        self.assertEqual(list((self.target / "telegram-ios").iterdir()), [self.target / "telegram-ios/Kept.swift"])
+
+    def test_switching_a_single_file_pin_updates_its_mode_and_book(self):
+        source, other = self.source / "Kept.swift", self.source / "other"
+        shutil.copy2(source, other)
+        other.chmod(0o755)
+        os.utime(other, (100, 100))
+        pins.bring(self.work, {"tool": source}, {})
+        tool = self.work / "tool"
+        when = tool.stat().st_mtime_ns
+        self.assertEqual(pins.bring(self.work, {"tool": other}, pins.book(self.work)), {"tool": 1})
+        self.assertEqual(tool.stat().st_mode & 0o111, 0o111)
+        self.assertEqual(tool.stat().st_mtime_ns, when)
+        self.assertEqual(pins.book(self.work)["tool"][0], str(other))
+        self.assertEqual(pins.bring(self.work, {"tool": other}, pins.book(self.work)), {})
+
+    def test_deleted_source_alone_creates_a_handover(self):
+        (self.work / "Removed.swift").unlink()
+        self.assertEqual(self.save(), ["telegram-ios.deleted.json"])
+        self.assertEqual(json.loads((self.target / "telegram-ios.deleted.json").read_text()), ["Removed.swift"])
+        self.assertEqual(git(self.work, "status", "--short"), "D Removed.swift")
+
+    def test_deletions_alongside_edits_preserve_exact_paths(self):
+        (self.work / "Removed.swift").unlink()
+        (self.work / "link").unlink()
+        shutil.rmtree(self.work / "nested")
+        (self.work / "replace").unlink()
+        write(self.work / "replace/child.swift", "new child")
+        write(self.work / "Kept.swift", "edited contents")
+        write(self.work / "Added.swift", "new file")
+        self.assertEqual(self.save(), ["telegram-ios/", "telegram-ios.deleted.json"])
+        self.assertEqual(json.loads((self.target / "telegram-ios.deleted.json").read_text()),
+                         ["Removed.swift", "link", "nested/line\nbreak.swift", "replace"])
+        files = self.target / "telegram-ios"
+        self.assertEqual((files / "Added.swift").read_text(), "new file")
+        self.assertEqual((files / "Kept.swift").read_text(), "edited contents")
+        self.assertEqual((files / "replace/child.swift").read_text(), "new child")
+
+    def test_edit_without_deletion_keeps_the_existing_handover_format(self):
+        write(self.work / "Kept.swift", "edited contents")
+        self.assertEqual(self.save(), ["telegram-ios/"])
+        self.assertEqual((self.target / "telegram-ios/Kept.swift").read_text(), "edited contents")
+        self.assertFalse((self.target / "telegram-ios.deleted.json").exists())
 
 
 if __name__ == "__main__":

@@ -19,6 +19,9 @@ meta ready = "ready"
 meta holdsInput = true
 
 import amounts from "telegram:amounts"
+import app
+import dates from "telegram:dates"
+import format
 import "./feature.shared.loom"
 import share
 import text
@@ -80,6 +83,7 @@ state ready = false
 state highlighted = ""
 state highlightIndex = 0
 state sendsNow = false
+state appLocale = nil from app.locale()
 
 state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
@@ -87,6 +91,8 @@ state paneMotion = "forward"
 state shownFolder = 0
 state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(usernames.searched(query), searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
 
+func purchaseText(item) = l10n("CollectibleItemInfo.ShareUsername", item.subject, dates.mediumDateIn(item.purchaseDate, app.now(), nil, nil),
+    amounts.fourPlaces(format.currency(item.cryptoAmount, item.cryptoCurrency)), amounts.fourPlaces(format.currency(item.amount, item.currency)))
 func showCaption() = multipleSelection && !blockCaptionView
 func rowStatus(row) = autoremove == nil ? row.status
     : row.autoDeletion != nil ? l10n("GlobalTimer.Select.StatusEnabled", timer.timerPeriod(row.autoDeletion)) : l10n("GlobalTimer.Select.StatusDisabled")
@@ -560,8 +566,8 @@ component ShareListRow(row, metrics = nil) {
     if row.kind == "separator" {
         Surface(role: .surface) {
             HStack(spacing: 0) {
-                let title = row.section == "popular" ? upper(l10n("Search.Separator.Popular"))
-                    : row.section == "recent" ? upper(l10n("Search.Separator.Recent")) : row.title
+                let title = row.section == "popular" ? capitals(l10n("Search.Separator.Popular"), appLocale.language)
+                    : row.section == "recent" ? capitals(l10n("Search.Separator.Recent"), appLocale.language) : row.title
                 Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
                 Spacer()
             }.pixelCenter().padding(h: 10).frame(height: 20).fillWidth()
@@ -641,7 +647,7 @@ Surface(role: .card) { VStack(spacing: 0) {
 
         if collectible != nil && !inDestination() && query == "" && count(tokens) == 0 {
             VStack(spacing: 4, alignment: .center) {
-                Label(text: l10n("CollectibleItemInfo.ShareUsername", collectible.subject, collectible.date, collectible.crypto, collectible.fiat), role: .primary).markdown("bold").textAlign(.center)
+                Label(text: purchaseText(collectible), role: .primary).markdown("bold").textAlign(.center)
                 Label(text: l10n("CollectibleItemInfo.ButtonOpenInfo"), role: .headline, tone: .accent)
             }.padding(h: 16, top: 4, bottom: 10).fillWidth().id("share_collectible")
                 .onTap { navigate.link(collectible.url) }

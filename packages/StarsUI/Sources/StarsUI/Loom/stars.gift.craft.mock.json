@@ -356,6 +356,99 @@
         }
       ]
     },
+    "rtl": {
+      "direction": "rtl",
+      "actions": [
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              1,
+              {
+                "id": "ResistanceDog-3141",
+                "title": "Resistance Dog",
+                "number": 3141,
+                "chancePermille": 310,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Breaker",
+                  "rarity": 11,
+                  "crafted": false,
+                  "sticker": "sticker:9005",
+                  "image": "giftCraft:model:9005:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "505",
+                  "name": "Snowflake",
+                  "rarity": 5,
+                  "emoji": "emoji:505",
+                  "image": "giftCraft:symbol:505"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              2,
+              {
+                "id": "ResistanceDog-250",
+                "title": "Resistance Dog",
+                "number": 250,
+                "chancePermille": 150,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Frost",
+                  "rarity": 17,
+                  "crafted": false,
+                  "sticker": "sticker:9003",
+                  "image": "giftCraft:model:9003:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "503",
+                  "name": "Anchor",
+                  "rarity": 6,
+                  "emoji": "emoji:503",
+                  "image": "giftCraft:symbol:503"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "tick",
+            "args": [
+              1.5
+            ]
+          }
+        }
+      ]
+    },
     "pinkPair": {
       "actions": [
         {

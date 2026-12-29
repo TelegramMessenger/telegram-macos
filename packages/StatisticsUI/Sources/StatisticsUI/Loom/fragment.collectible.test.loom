@@ -21,3 +21,8 @@ test "The number in the title is copied as a number" {
     handle("link", args: [""])
     expectCall("ui.copy", args: ["+888 1234 5678", "Copied to Clipboard"], count: 1)
 }
+
+test "The price of a purchase keeps four places" {
+    expect(prettyAmount(1000000190000, "TON") == "1,000.0001")
+    expect(contains(element("info").text, "1,000.0001"))
+}

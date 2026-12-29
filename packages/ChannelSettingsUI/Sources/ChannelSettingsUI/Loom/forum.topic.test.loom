@@ -267,3 +267,24 @@ test "Done sends only the name or the icon that was changed" {
 test "the icon of the topic stands in the middle of the row with its name" {
     expect(abs(element("topicIcon").frame.y * 2 + element("topicIcon").frame.height - element("nameRow").frame.y * 2 - element("nameRow").frame.height) <= 1)
 }
+
+
+test "editing a forum topic recovers at the save deadline" {
+    scenario("saveDeadline")
+    set(purpose: "edit", threadId: "7", name: "News", originalName: "Old")
+    handle("done")
+    advance(29999)
+    expect(saving && bar.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !bar.loading && name == "News" && originalName == "Old")
+    expectCall("ui.info", count: 1)
+    expectCall("navigate.back", count: 0)
+    handle("done")
+    advance(0)
+    expectCall("peers.editForumTopic", args: ["1", "7", "News", nil, nil], count: 2)
+    expectCall("navigate.back", count: 1)
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expectCall("navigate.back", count: 1)
+}

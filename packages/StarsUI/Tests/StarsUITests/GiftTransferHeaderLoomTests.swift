@@ -23,22 +23,22 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
         }
     }
 
-    private func runtime(_ header: Value, libraries: LoomLibraries = LoomTelegramLibraries.registry()) throws -> LoomRuntime {
+    private func runtime(_ header: Value, libraries: LoomLibraries = LoomTelegramLibraries.registry()) throws -> LoomRustSession {
         let document = try LoomScreenSource.bundled(id: "stars.gift.transfer.header", bundle: .module).bundledDocument()
-        let runtime = LoomRuntime(document: document, environment: Strings(), initialState: ["header": header], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: Strings(), initialState: ["header": header], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func elements(_ runtime: LoomRuntime, matching match: (Element) -> Bool) -> [Element] {
+    private func elements(_ runtime: LoomRustSession, matching match: (Element) -> Bool) -> [Element] {
         _ = runtime.flush()
         var found: [Element] = []
         runtime.root.forEachDescendant { if match($0) { found.append($0) } }
         return found
     }
 
-    private func element(_ runtime: LoomRuntime, _ id: String) -> Element? {
+    private func element(_ runtime: LoomRustSession, _ id: String) -> Element? {
         elements(runtime, matching: { $0.style.id == id }).first
     }
 

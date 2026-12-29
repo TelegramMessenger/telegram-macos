@@ -1,19 +1,18 @@
 import ChatModeTypes
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatUI
 
 final class ChatControllerInputsTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
 
     private func channel(_ flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags? = nil) -> TelegramChannel {
         makeChatTestChannel(id: peerId, title: "Channel", info: .group(.init(flags: [])), flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)))
     }
 
-    private func topics(_ peer: Peer?, parent: Peer? = nil, mode: ChatMode = .history, isOwnChat: Bool = false, hidesHistory: Bool = false, layout: SplitViewState = .dual) -> ChatTopicSource {
+    private func topics(_ peer: EngineRawPeer?, parent: EngineRawPeer? = nil, mode: ChatMode = .history, isOwnChat: Bool = false, hidesHistory: Bool = false, layout: SplitViewState = .dual) -> ChatTopicSource {
         ChatTopicSource(peer: peer, parent: parent, mode: mode, isOwnChat: isOwnChat, hidesHistory: hidesHistory, layout: layout)
     }
 
@@ -44,8 +43,8 @@ final class ChatControllerInputsTests: XCTestCase {
     }
 
     func testTheReadMarkOnlyMovesForwardAndWaitsUntilTheChatCanBeRead() {
-        func index(_ id: Int32, _ namespace: MessageId.Namespace = Namespaces.Message.Cloud) -> MessageIndex {
-            MessageIndex(id: MessageId(peerId: peerId, namespace: namespace, id: id), timestamp: id)
+        func index(_ id: Int32, _ namespace: EngineMessage.Id.Namespace = Namespaces.Message.Cloud) -> EngineMessage.Index {
+            EngineMessage.Index(id: EngineMessage.Id(peerId: peerId, namespace: namespace, id: id), timestamp: id)
         }
         var mark = ChatReadMark()
         XCTAssertNil(mark.next(canRead: true, keepsReadState: true))
@@ -65,11 +64,11 @@ final class ChatControllerInputsTests: XCTestCase {
     func testAdsWaitForPostsAndDistanceAndEachIsShownOnce() {
         func ad(_ id: UInt8) -> EngineMessage {
             let attribute = AdMessageAttribute(opaqueId: Data([id]), messageType: .sponsored, url: "", buttonText: "", sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)
-            return EngineMessage(makeChatTestMessage(stableId: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Local, id: 0), timestamp: .max - 1, attributes: [attribute]))
+            return EngineMessage(makeChatTestMessage(stableId: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Local, id: 0), timestamp: .max - 1, attributes: [attribute]))
         }
         var ads = ChatAds()
         func due(after ids: ClosedRange<Int32>, height: CGFloat) -> Int {
-            ads.pass(ids.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, rowHeight: height, viewHeight: 500)
+            ads.pass(ids.map { EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, rowHeight: height, viewHeight: 500)
         }
         func shown() -> [UInt8?] { ([ads.feed.fixed].compactMap { $0 } + ads.feed.inserted).map { $0._asMessage().adAttribute?.opaqueId.first } }
 

@@ -1,6 +1,9 @@
+import counts from "telegram:counts"
 import markdown from "telegram:markdown"
 
-export func counterText(id, count, bot) = (
+func grouped(label, count) = label == nil ? nil : counts.grouped(label, count)
+
+export func counterText(id, count, bot) = grouped(
     id == -1 ? l10n("SharedMedia.MediaCount_other", count) :
     id == 1 ? l10n("SharedMedia.FileCount_other", count) :
     id == 4 ? l10n("SharedMedia.VoiceCount_other", count) :
@@ -15,14 +18,16 @@ export func counterText(id, count, bot) = (
     id == 7 ? l10n("SharedMedia.SimilarCount_other", count) :
     id == 8 ? l10n("SharedMedia.SimilarBotsCount_other", count) :
     id == -5 ? l10n("SharedMedia.StarGifts_other", count) :
-    id == 9 ? l10nPlural("PeerInfo.MediaList.Polls", count) : nil
+    id == 9 ? l10nPlural("PeerInfo.MediaList.Polls", count) : nil,
+    count
 )
 
-export func profileMediaLabel(id, total, bot) = (
+export func profileMediaLabel(id, total, bot) = grouped(
     id == 0 ? l10nPlural("PeerInfo.MediaList.Saved", total) :
     id == 10 ? markdown.plain(l10n("Stars.Transfer.Photos_other", total)) :
     id == 11 ? markdown.plain(l10n("Stars.Transfer.Videos_other", total)) :
     id == 3 ? l10nPlural("PeerInfo.MediaList.Audio", total) :
     id == 2 ? l10nPlural("PeerInfo.MediaList.Links", total) :
-    counterText(id, total, bot)
+    counterText(id, total, bot),
+    total
 )

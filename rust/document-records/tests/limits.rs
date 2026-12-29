@@ -601,3 +601,31 @@ fn a_received_pdf_needs_its_service_wherever_the_header_starts() {
     assert!(needs_pdf_service(b"\xEF\xBB\xBF%PDF", false) && needs_pdf_service(&blank(1020), false));
     assert!(!needs_pdf_service(&blank(1021), false) && !needs_pdf_service(b"<svg>%PDF", false));
 }
+
+#[test]
+fn utf16_positions_match_the_units_at_every_block_offset() {
+    for padding in 0..64 {
+        for suffix in ["", "café", "🦀中\0\u{301}", "\u{fffc}🦀", "🦀\u{fffc}🦀\u{fffc}"] {
+            let text = "a".repeat(padding) + suffix;
+            let units: Vec<_> = text.encode_utf16().collect();
+            let n = units.len();
+            let mut marks = vec![255; n.div_ceil(4)];
+            assert_eq!(utf16_marks(text.as_bytes(), n, false, &mut marks), Some(n as u32));
+            for (i, &unit) in units.iter().enumerate() {
+                let expected = match unit {
+                    0xdc00..=0xdfff => 1,
+                    0xfffc => 2,
+                    _ => 0,
+                };
+                assert_eq!((marks[i / 4] >> (i % 4 * 2)) & 3, expected);
+            }
+            assert_eq!(utf16_marks(text.as_bytes(), n, true, &mut marks).is_some(), !text.contains('\u{fffc}'));
+            if n > 0 {
+                marks.resize((n - 1).div_ceil(4), 0);
+                assert_eq!(utf16_marks(text.as_bytes(), n - 1, false, &mut marks), None);
+            }
+        }
+    }
+    assert_eq!(utf16_marks(b"hello", 5, false, &mut [0]), None);
+    assert_eq!(utf16_marks(b"", TEXT_UNITS + 1, false, &mut []), None);
+}

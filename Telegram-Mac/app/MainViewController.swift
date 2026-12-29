@@ -164,7 +164,7 @@ final class MainShellSession: AppShell<AccountContext> {
         }
         for item in items {
             let key = item.pluginID + ":" + item.entryID
-            guard pluginTabs[key] == nil, let controller = LoomScreens.controller("plugin.mount", context: context, native: ["mount": PluginMount(context, item: item)]) as? LoomScreenController else { continue }
+            guard pluginTabs[key] == nil, let controller = PluginMount.controller(context, item: item) else { continue }
             controller._frameRect = bounds
             let tab = TabAnimatedItem(.symbol(item.symbolName), controller: controller)
             tab.accessibilityTitle = item.title

@@ -110,7 +110,7 @@ public protocol PlatformTextLayout: AnyObject {
     var firstBaseline: CGPoint? { get }
     var lineCount: Int { get }
     var isComplete: Bool { get }
-    var endsWithEmptyLine: Bool { get }
+    var canMeasureInPlace: Bool { get }
     func invalidate()
     func complete()
     func covers(_ range: NSRange) -> Bool
@@ -243,14 +243,17 @@ public protocol PlatformTextEditing: AnyObject {
     func clearHistory()
 }
 
+public enum PlatformSelectionCommand: String {
+    case copy = "copy:", delete = "delete:", uppercase = "uppercaseWord:", lowercase = "lowercaseWord:", capitalize = "capitalizeWord:"
+}
+
 public protocol PlatformTextEditor: PlatformTextEditing {
     var host: PlatformTextEditorHost? { get set }
     var surface: PlatformHost { get }
     var layout: PlatformTextLayout { get }
     var isSettled: Bool { get }
     var defaultAttributes: [NSAttributedString.Key: Any] { get set }
-    func copySelection()
-    func deleteSelection()
+    func performSelectionCommand(_ command: PlatformSelectionCommand)
 
     var textInset: CGSize { get set }
     var alignment: PlatformTextAlignment { get set }
@@ -264,7 +267,7 @@ public protocol PlatformTextEditor: PlatformTextEditing {
     var isDark: Bool { get }
     func caretRect(at index: Int) -> CGRect
     func hideCaret() -> (() -> Void)?
-    func redraw()
+    func redraw(afterEdit: Bool)
     func setAccessibilityLabel(_ label: String?)
     func keepTextAsTyped()
 }

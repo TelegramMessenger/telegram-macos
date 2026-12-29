@@ -806,3 +806,14 @@ test "an attachment with nothing to edit or remove shows no bar under the pointe
     set(session: ["ready": true, "mode": "media", "totalCount": 1, "canMedia": true, "composerHeight": 40, "rows": [["id": "g", "key": "g", "attachment": ["kind": "gif", "width": 320, "interactive": true, "deletable": true]]]])
     expect(element("gbar").exists)
 }
+
+test "a caption over the limit names the characters to remove" {
+    set(limits: ["premium": true, "current": ["captionLength": 4096]])
+    handle("send", args: [false, false, false, "button"])
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "isCollage": true, "captionLength": 4098, "sendMode": "normal", "rows": []])
+    handle("sendReady")
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove 2 characters."], count: 1)
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "isCollage": true, "captionLength": 6000, "sendMode": "normal", "rows": []])
+    handle("sendReady")
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."], count: 1)
+}

@@ -132,6 +132,7 @@ func resetLog() {
 }
 on change(name) {
     if name == "data" && data.complete {
+        let shown = count(plan)
         groups = eventGroups(data.events)
         anchors = groupBy(map(filter(groups, g => first(g).kind == "deleted"), g => groupId(g)), id => id)
         rebuild()
@@ -139,8 +140,10 @@ on change(name) {
             awaitingLatest = false
             scroll.to("history", "bottom", false)
         }
+        if needsEarlier(shown, count(plan)) { emit("earlier") }
     }
 }
+func needsEarlier(before, after) = after < 30 || (cursor != "" && after == before)
 on earlier() {
     let id = first(data.events).id
     if !awaitingLatest && data.complete && data.more && id != nil && cursor != id {

@@ -15,12 +15,12 @@ final class PortableMovieWriterTests: XCTestCase {
         let configuration: PlatformH264EncoderConfiguration
         var frames: [PlatformVideoFrame] = []
         var isInvalidated = false
-        var holds = 0
-        var holdsAfter = 0
+        var holds = 0, holdsAfter = 0
         var profile: UInt8 = 0x64
         var isStuck = false
         var failsAt = Int.max
         var drops: Set<Int> = []
+        var onFinish: (() -> Void)?
         private var held: [(index: Int, time: Int64, completion: (PlatformH264Output) -> Void)] = []
 
         init(_ configuration: PlatformH264EncoderConfiguration) { self.configuration = configuration }
@@ -35,7 +35,7 @@ final class PortableMovieWriterTests: XCTestCase {
             return true
         }
 
-        func finish() { if !isStuck { release() } }
+        func finish() { if !isStuck { release() }; onFinish?() }
         func invalidate() { isInvalidated = true }
 
         func release(_ count: Int = .max) {
@@ -76,6 +76,7 @@ final class PortableMovieWriterTests: XCTestCase {
     }
 
     private static let configuration = Data([1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 4, 0x67, 0x64, 0, 1, 0xac, 0xb2, 1, 0, 4, 0x68, 0xeb, 0xec, 0xb2])
+    private static let standardFormat = PlatformMovieFormat(width: 64, height: 48, look: .init())
     private var url = URL(fileURLWithPath: "")
     private var encoder: Encoder?
     private var asked: PlatformAACEncoderConfiguration?
@@ -84,18 +85,10 @@ final class PortableMovieWriterTests: XCTestCase {
     override func setUp() { url = FileManager.default.temporaryDirectory.appendingPathComponent("movie-\(UUID().uuidString).mp4") }
     override func tearDown() { try? FileManager.default.removeItem(at: url) }
 
-    private func writer(_ format: PlatformMovieFormat) -> PortableMovieWriter? {
+    private func writer(_ format: PlatformMovieFormat = PortableMovieWriterTests.standardFormat) -> PortableMovieWriter? {
         PortableMovieWriter(url, format, PlatformMovieEncoders(
-            picture: { configuration in
-                let encoder = Encoder(configuration)
-                self.prepare(encoder)
-                self.encoder = encoder
-                return encoder
-            },
-            sound: {
-                self.asked = $0
-                return Sounds($0)
-            },
+            picture: { let encoder = Encoder($0); self.prepare(encoder); self.encoder = encoder; return encoder },
+            sound: { self.asked = $0; return Sounds($0) },
             sample: { Shot($0, $1) }))
     }
 
@@ -110,10 +103,7 @@ final class PortableMovieWriterTests: XCTestCase {
     private func finish(_ writer: PortableMovieWriter, at end: PlatformVideoTime) -> Bool {
         let done = expectation(description: "finished")
         var result = false
-        writer.finish(at: end) {
-            result = $0
-            done.fulfill()
-        }
+        writer.finish(at: end) { result = $0; done.fulfill() }
         wait(for: [done], timeout: 20)
         return result
     }
@@ -158,7 +148,7 @@ final class PortableMovieWriterTests: XCTestCase {
 
     func testReorderedFramesAreShownInOrder() throws {
         prepare = { $0.holds = 4 }
-        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let writer = try XCTUnwrap(self.writer())
         for index in 0 ..< 43 { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written) }
         XCTAssertTrue(finish(writer, at: try time(860)))
         let file = try movie(), samples = try XCTUnwrap(file.tracks.first).samples()
@@ -193,7 +183,7 @@ final class PortableMovieWriterTests: XCTestCase {
 
     func testAnEncoderThatStartsToReorderLateIsWritten() throws {
         prepare = { ($0.holds, $0.holdsAfter) = (4, 20) }
-        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let writer = try XCTUnwrap(self.writer())
         for index in 0 ..< 40 { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written) }
         XCTAssertTrue(finish(writer, at: try time(800)))
         let file = try movie(), shown = try XCTUnwrap(file.tracks.first).samples().sorted { $0.decoded + $0.delay < $1.decoded + $1.delay }
@@ -203,7 +193,7 @@ final class PortableMovieWriterTests: XCTestCase {
 
     func testAFrameAtTheTimeOfTheLastOneIsLeftOut() throws {
         prepare = { $0.profile = 66 }
-        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let writer = try XCTUnwrap(self.writer())
         for ticks: Int64 in [0, 235, 23_520_000, 23_520_100, 47_040_000] { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(ticks, 705_600_000)) }, .written) }
         XCTAssertTrue(finish(writer, at: try time(60)))
         XCTAssertEqual(encoder?.frames.count, 3)
@@ -251,11 +241,8 @@ final class PortableMovieWriterTests: XCTestCase {
     }
 
     func testALongRecordingPutsItsHeaderAtTheEnd() throws {
-        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init()))), shown = try frame()
-        for index in 0 ..< 9000 {
-            let ticks = Int64(index) * 20 + Int64(index % 2)
-            XCTAssertEqual(append { writer.append(shown, at: try! time(ticks)) }, .written)
-        }
+        let writer = try XCTUnwrap(self.writer()), shown = try frame()
+        for index in 0 ..< 9000 { XCTAssertEqual(append { writer.append(shown, at: try! time(Int64(index) * 20 + Int64(index % 2))) }, .written) }
         XCTAssertTrue(finish(writer, at: try time(180_000)))
         let file = try movie()
         XCTAssertEqual(file.names.last, "moov")
@@ -276,7 +263,7 @@ final class PortableMovieWriterTests: XCTestCase {
 
     func testDroppedFramesLeaveTheOthersInPlace() throws {
         prepare = { ($0.drops, $0.profile) = ([2, 3], 66) }
-        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let writer = try XCTUnwrap(self.writer())
         for index in 0 ..< 6 { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written) }
         XCTAssertTrue(finish(writer, at: try time(120)))
         XCTAssertEqual(try XCTUnwrap(try movie().tracks.first).samples().map { $0.decoded + $0.delay }, [0, 1, 4, 5].map { $0 * 3000 })
@@ -284,39 +271,52 @@ final class PortableMovieWriterTests: XCTestCase {
 
     func testABusyEncoderIsNotFloodedAndASlowStartIsWaitedFor() throws {
         prepare = { $0.isStuck = true }
-        let stuck = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init()))), shown = try frame()
+        let stuck = try XCTUnwrap(self.writer()), shown = try frame()
         for index in 0 ..< 4 { XCTAssertEqual(stuck.append(shown, at: try time(Int64(index))), .written) }
         XCTAssertEqual(stuck.append(shown, at: try time(4)), .skipped)
         encoder?.release(1)
         XCTAssertEqual(stuck.append(shown, at: try time(4)), .written)
-        for _ in 0 ..< 100 {
-            XCTAssertEqual(stuck.append(shown, at: try time(5)), .skipped)
-            Thread.sleep(forTimeInterval: 0.002)
-        }
+        for _ in 0 ..< 100 { XCTAssertEqual(stuck.append(shown, at: try time(5)), .skipped); Thread.sleep(forTimeInterval: 0.002) }
         stuck.cancel()
         prepare = { $0.holds = 20 }
-        let slow = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let slow = try XCTUnwrap(self.writer())
         for index in 0 ..< 30 { XCTAssertEqual(append { slow.append(shown, at: try! time(Int64(index) * 20)) }, .written) }
         XCTAssertTrue(finish(slow, at: try time(600)))
         XCTAssertEqual(try XCTUnwrap(try movie().tracks.first).samples().count, 30)
     }
 
+    func testDuplicateFinishDoesNotCancelInFlightExport() throws {
+        let inFinish = DispatchSemaphore(value: 0), allowClose = DispatchSemaphore(value: 0)
+        prepare = { $0.isStuck = true; $0.onFinish = { inFinish.signal(); _ = allowClose.wait(timeout: .now() + 5) } }
+        defer { encoder?.onFinish = nil; allowClose.signal() }
+        let writer = try XCTUnwrap(self.writer()), shown = try frame()
+        for index in 0 ..< 4 { XCTAssertEqual(writer.append(shown, at: try time(Int64(index) * 20)), .written) }
+        let first = expectation(description: "first"); var firstResult = false
+        writer.finish(at: try time(80)) { firstResult = $0; first.fulfill() }
+        XCTAssertEqual(inFinish.wait(timeout: .now() + 5), .success)
+        XCTAssertFalse(finish(writer, at: try time(80)))
+        XCTAssertEqual(encoder?.isInvalidated, false)
+        encoder?.release(); allowClose.signal()
+        wait(for: [first], timeout: 5); XCTAssertTrue(firstResult)
+        XCTAssertEqual(try XCTUnwrap(try movie().tracks.first).samples().count, 4)
+    }
+
     func testAFailedOrCancelledFilmLeavesNoFile() throws {
         prepare = { $0.failsAt = 30 }
-        let shown = try frame(), failing = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let shown = try frame(), failing = try XCTUnwrap(self.writer())
         for index in 0 ..< 31 { _ = append { failing.append(shown, at: try! time(Int64(index) * 20)) } }
         XCTAssertEqual(append { failing.append(shown, at: try! time(620)) }, .failed)
         XCTAssertFalse(finish(failing, at: try time(700)))
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         prepare = { _ in }
-        let cancelled = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let cancelled = try XCTUnwrap(self.writer())
         for index in 0 ..< 40 { XCTAssertEqual(append { cancelled.append(shown, at: try! time(Int64(index) * 20)) }, .written) }
         cancelled.cancel()
         XCTAssertEqual(encoder?.isInvalidated, true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertEqual(cancelled.append(shown, at: try time(900)), .failed)
         XCTAssertFalse(finish(cancelled, at: try time(900)))
-        var forgotten = self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init()))
+        var forgotten = self.writer()
         for index in 0 ..< 40 { XCTAssertEqual(append { forgotten!.append(shown, at: try! time(Int64(index) * 20)) }, .written) }
         forgotten = nil
         for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: url.path) { Thread.sleep(forTimeInterval: 0.01) }
@@ -325,7 +325,7 @@ final class PortableMovieWriterTests: XCTestCase {
 
     func testACancelledFilmDoesNotRemoveAFileThatItNeverOpened() throws {
         try Data([1, 2, 3]).write(to: url)
-        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let writer = try XCTUnwrap(self.writer())
         writer.cancel()
         XCTAssertEqual(try Data(contentsOf: url), Data([1, 2, 3]))
     }
@@ -349,10 +349,10 @@ final class PortableMovieWriterTests: XCTestCase {
         XCTAssertNil(writer(PlatformMovieFormat(width: 0, height: 48, look: .init())))
         XCTAssertNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 48_000, soundChannels: 3)))
         XCTAssertNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 0)))
-        XCTAssertNil(PortableMovieWriter(url, PlatformMovieFormat(width: 64, height: 48, look: .init()), PlatformMovieEncoders(picture: { _ in nil }, sound: { _ in nil }, sample: { Shot($0, $1) })))
+        XCTAssertNil(PortableMovieWriter(url, Self.standardFormat, PlatformMovieEncoders(picture: { _ in nil }, sound: { _ in nil }, sample: { Shot($0, $1) })))
         XCTAssertNotNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), videoKilobits: .max)))
         XCTAssertEqual(encoder?.configuration.bitRate, 50_000_000)
-        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        let writer = try XCTUnwrap(self.writer())
         XCTAssertEqual(writer.append(try frame(128, 48), at: try time(0)), .failed)
         XCTAssertFalse(finish(writer, at: try time(20)))
     }
@@ -364,10 +364,7 @@ final class PortableMovieWriterTests: XCTestCase {
         movies.movies["clip"] = FixtureMovies.Movie(frames: 10, size: (64, 48), sounds: [(48_000, 2, 1, { index, channel in Float(sin(Double(index) * 0.05)) * (channel == 0 ? 0.5 : 0.25) })])
         let clip = try XCTUnwrap(editing.trimmedVideo(url: FixtureMovies.url("clip"), start: 0.2, end: 0.7, includeAudio: true))
         var written = false
-        let export = editing.transcode(clip, to: url, videoBitRate: 500_000, audio: PlatformAACEncoderConfiguration(outputSampleRate: 44_100, outputChannels: 2, bitRate: 128_000)) {
-            written = $0
-            done.fulfill()
-        }
+        let export = editing.transcode(clip, to: url, videoBitRate: 500_000, audio: PlatformAACEncoderConfiguration(outputSampleRate: 44_100, outputChannels: 2, bitRate: 128_000)) { written = $0; done.fulfill() }
         withExtendedLifetime(export) { wait(for: [done], timeout: 20) }
         XCTAssertTrue(written)
         let tracks = try movie().tracks

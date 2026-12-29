@@ -1,8 +1,11 @@
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 public typealias EngineItem = TelegramEngine.EngineData.Item
+public func loomCopyStoredFile(atPath path: String, toPath destination: String) throws { try MediaBoxContent.copyItem(atPath: path, toPath: destination) }
+public func loomReadStoredFileSize(_ path: String) -> Int64? { fileSize(path) }
 func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
     guard cursorId != .max else { return nil }
     return (cursorId ?? 0) + 1
@@ -62,6 +65,45 @@ extension TelegramEngine {
         account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: max(2, count),
                                                                fixedCombinedReadStates: nil, tag: tag, appendMessagesFromTheSameGroup: false, orderStatistics: [])
     }
+    public func loomReadFolderCounts(_ filters: [ChatListFilter], predicate: @escaping (ChatListFilter?) -> ChatListFilterPredicate?) -> Signal<[(ChatListFilter, Int)], NoError> {
+        account.postbox.transaction { transaction in
+            filters.map { ($0, predicate($0).map(transaction.getChatCountMatchingPredicate) ?? 0) }
+        }
+    }
+    public func loomReadCommunityMessages(_ peerId: EnginePeer.Id) -> Signal<[EngineMessage], NoError> {
+        let ignored = Set(Namespaces.Message.allNonRegular).union(Namespaces.Message.allEphemeral)
+        return account.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 10, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: Set(), tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .not(ignored), orderStatistics: []) |> map { view, _, _ in
+            guard let last = view.entries.last?.message else { return [] }
+            guard let group = last.groupingKey else { return [EngineMessage(last)] }
+            return view.entries.compactMap { $0.message.groupingKey == group ? EngineMessage($0.message) : nil }
+        }
+    }
+    public func loomReadLiveEdge(peerId: PeerId, above newest: MessageIndex) -> Signal<[MessageHistoryEntry], NoError> {
+        account.postbox.transaction { transaction in
+            var entries: [MessageHistoryEntry] = []
+            for namespace in [Namespaces.Message.Cloud, Namespaces.Message.Local] {
+                transaction.scanTopMessages(peerId: peerId, namespace: namespace, limit: 32) { message in
+                    guard message.index > newest else { return false }
+                    entries.append(MessageHistoryEntry(message: message, isRead: false, location: nil, monthLocation: nil,
+                        attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false)))
+                    return true
+                }
+            }
+            return entries.sorted { $0.index < $1.index }
+        }
+    }
+    public func loomWriteFailedAlbum(_ id: MessageId, delete: Bool) -> Signal<[MessageId], NoError> {
+        account.postbox.transaction { transaction in
+            guard let message = transaction.getMessage(id), message.flags.contains(.Failed) else { return [] }
+            let group = message.groupingKey == nil ? [message] : transaction.getMessageGroup(id) ?? [message]
+            let ids = group.filter { $0.flags.contains(.Failed) }.map(\.id)
+            if delete { transaction.deleteMessages(ids, forEachMedia: { _ in }) }
+            return ids
+        }
+    }
+    public func loomReadItemCollectionItems(namespace: ItemCollectionId.Namespace, count: Int) -> Signal<[ItemCollectionItem], NoError> {
+        account.postbox.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [namespace], aroundIndex: nil, count: count) |> map { $0.entries.map(\.item) }
+    }
     public func loomReadRecentMessages(_ peerId: EnginePeer.Id, count: Int) -> Signal<[EngineMessage], NoError> {
         loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, count: count) |> map { view, _, _ in view.entries.map { EngineMessage($0.message) } }
     }
@@ -102,6 +144,12 @@ extension TelegramEngine {
     }
     func loomReadFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> {
         orderedItems(Namespaces.OrderedItemList.CloudFeaturedStickerPacks) |> map { $0.prefix(200).compactMap { $0.contents.get(FeaturedStickerPackItem.self) } }
+    }
+    public func loomReadInstalledEmoji(exactly query: String) -> Signal<[StickerPackItem], NoError> {
+        account.postbox.transaction { $0.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .exact(ValueBoxKey(query))).compactMap { $0 as? StickerPackItem } }
+    }
+    public func loomReadCanStopTypingDraft(peerId: PeerId, threadId: Int64?) -> Signal<Bool, NoError> {
+        storedView(.typingDrafts(PeerAndThreadId(peerId: peerId, threadId: threadId)), \TypingDraftsView.typingDraft, default: nil) |> map { $0?.attributes.contains { ($0 as? TypingDraftMessageAttribute)?.canStop == true } == true }
     }
     func loomReadRecentInlineBots() -> Signal<[(peer: EnginePeer, rating: Double)], NoError> {
         data.loomReadRecentInlineBots(orderedItems(Namespaces.OrderedItemList.CloudRecentInlineBots))
@@ -183,6 +231,37 @@ extension TelegramEngine {
             let visible = entries.filter { $0.0.namespace != Namespaces.Peer.SecretChat && isVisible($0.0) }.prefix(50)
             guard !visible.isEmpty else { return .single([]) }
             return data.get(EngineDataList(visible.map { EngineData.Item.Peer.Peer(id: $0.0) })) |> map { peers in zip(visible, peers).map { ($0.0, $1, $0.1) } }
+        }
+    }
+    public func searchMessagesWithCache(location: SearchMessagesLocation, query: String, state: SearchMessagesState?) -> Signal<(SearchMessagesResult, SearchMessagesState?), NoError> {
+        let remote = messages.searchMessages(location: location, query: query, state: state) |> map { ($0, Optional($1)) }
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard state == nil, !text.isEmpty else { return remote }
+        let cached: Signal<[Message], NoError>
+        switch location {
+        case let .peer(id, nil, nil, reactions, nil, nil, nil) where id.namespace != Namespaces.Peer.SecretChat && reactions?.isEmpty != false:
+            cached = loomReadAnalyticsMessages(peerId: id, from: nil, to: nil, limit: 100)
+        case let .general(.everywhere, group, nil, nil, nil, nil, nil):
+            let predicate = chatListPredicate(for: "all", includeArchive: group == nil)
+            cached = loomReadTailChatList(groupId: group ?? .root, filterPredicate: predicate, count: 100) |> take(1) |> map { view, _ in
+                view.entries.flatMap { entry -> [Message] in
+                    guard case let .MessageEntry(data) = entry else { return [] }
+                    return data.messages
+                }
+            }
+        default: return remote
+        }
+        let offline = account.network.connectionStatus |> filter { status in
+            switch status { case .connecting, .waitingForNetwork: return true; default: return false }
+        } |> take(1)
+        let pending = offline |> mapToSignal { _ in cached } |> map { messages in
+            let matches = messages.filter { $0.id.namespace == Namespaces.Message.Cloud && $0.text.localizedCaseInsensitiveContains(text) }.sorted { $0.index > $1.index }
+            return SearchMessagesResult(messages: matches, readStates: [:], threadInfo: [:], totalCount: Int32(matches.count), completed: false)
+        }
+        return Signal<(SearchMessagesResult, SearchMessagesState?)?, NoError>.single(nil) |> then(remote |> map(Optional.init))
+        |> mapToSignal { answer in
+            if let answer { return .single(answer) }
+            return pending |> filter { !$0.messages.isEmpty } |> map { ($0, nil) }
         }
     }
     func loomReadAnalyticsMessages(peerId: PeerId, from: Int32?, to: Int32?, limit: Int) -> Signal<[Message], NoError> {
@@ -287,4 +366,47 @@ extension TelegramEngine {
         storedView(.peerNotificationSettings(peerIds: ids), \PeerNotificationSettingsView.notificationSettings, default: [:]) |> map { $0.compactMapValues { $0 as? TelegramPeerNotificationSettings } }
     }
     public func loomProfileView(peerId: PeerId) -> Signal<PeerView, NoError> { account.postbox.peerView(id: peerId) }
+    public func loomReadStickerPackItems<T>(_ read: @escaping ((ItemCollectionId) -> [StickerPackItem]) -> T) -> Signal<T, NoError> { account.postbox.transaction { transaction in read { transaction.getItemCollectionItems(collectionId: $0).compactMap { $0 as? StickerPackItem } } } }
+    public func loomReadEmojiPackContents(_ id: ItemCollectionId, minimum: Int) -> Signal<[StickerPackItem], NoError> {
+        account.postbox.transaction { transaction in
+            let top = transaction.getOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudFeaturedEmojiPacks, itemId: FeaturedStickerPackItemId(id.id).rawValue)?.contents.get(FeaturedStickerPackItem.self)?.topItems ?? []
+            return !top.isEmpty && top.count >= minimum ? top : transaction.getItemCollectionItems(collectionId: id).compactMap { $0 as? StickerPackItem }
+        }
+    }
+    public func loomReadInstalledEmoji(matching tokens: [String]) -> Signal<[StickerPackItem], NoError> { account.postbox.transaction { $0.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .any(tokens.map { ValueBoxKey($0) })).compactMap { $0 as? StickerPackItem } } }
+    public func loomReadReactionCollections(_ lists: [Int32], count: Int) -> Signal<(items: () -> [EngineItemCollectionId: [StickerPackItem]], packs: [StickerPackCollectionInfo], lists: [(Int32, [EngineCodableEntry])]), NoError> {
+        account.postbox.itemCollectionsView(orderedItemListCollectionIds: lists, namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: count) |> map { view in
+            let items = { view.entries.reduce(into: [EngineItemCollectionId: [StickerPackItem]]()) { result, entry in
+                if let item = entry.item as? StickerPackItem { result[entry.index.collectionId, default: []].append(item) }
+            } }
+            return (items, view.collectionInfos.compactMap { $0.1 as? StickerPackCollectionInfo }, view.orderedItemListsViews.map { ($0.collectionId, $0.items.map(\.contents)) })
+        }
+    }
+    public func loomReadEmojiPacks(listIds: [Int32]) -> Signal<([LoomEmojiPack], [(Int32, [CodableEntry])]), NoError> {
+        let infos = PostboxViewKey.itemCollectionInfos(namespaces: [Namespaces.ItemCollection.CloudEmojiPacks])
+        let keys = listIds.map { PostboxViewKey.orderedItemList(id: $0) }
+        return account.postbox.combinedView(keys: [infos] + keys) |> map { view -> ([LoomEmojiPack], [(Int32, [CodableEntry])]) in
+            let entries = (view.views[infos] as? ItemCollectionInfosView)?.entriesByNamespace[Namespaces.ItemCollection.CloudEmojiPacks] ?? []
+            let packs = entries.compactMap { entry -> LoomEmojiPack? in
+                guard let info = entry.info as? StickerPackCollectionInfo else { return nil }
+                return (info, entry.firstItem as? StickerPackItem, Int(entry.count), [])
+            }
+            return (packs, keys.compactMap { view.views[$0] as? OrderedItemListView }.map { ($0.collectionId, $0.items.map(\.contents)) })
+        }
+    }
+    public func loomReadStickerPage(collectionIndex: Int32, collectionId: ItemCollectionId, around item: StickerPackItem, ids: Set<Int64>, count: Int) -> Signal<[Int64: TelegramMediaFile], NoError> {
+        let store = account.postbox, center = ItemCollectionViewEntryIndex(collectionIndex: collectionIndex, collectionId: collectionId, itemIndex: item.index)
+        return store.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [collectionId.namespace], aroundIndex: center, count: count + 2)
+            |> take(1) |> mapToSignal { view -> Signal<[Int64: TelegramMediaFile], NoError> in
+                var files: [Int64: TelegramMediaFile] = [:]
+                for entry in view.entries where entry.index.collectionId == collectionId {
+                    if let item = entry.item as? StickerPackItem, ids.contains(item.file.fileId.id) { files[item.file.fileId.id] = item.file._parse() }
+                }
+                if files.count == ids.count { return .single(files) }
+                return self.loomReadStickerPackItems { stored in
+                    stored(collectionId).reduce(into: files) { result, item in if ids.contains(item.file.fileId.id), result[item.file.fileId.id] == nil { result[item.file.fileId.id] = item.file._parse() } }
+                }
+            }
+    }
 }
+public typealias LoomEmojiPack = (info: StickerPackCollectionInfo, first: StickerPackItem?, count: Int, items: [StickerPackItem])

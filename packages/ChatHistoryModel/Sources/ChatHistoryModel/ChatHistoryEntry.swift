@@ -1,13 +1,13 @@
 import Foundation
 import ChatPermissions
 import Strings
-import Postbox
 import TelegramCore
 import InAppSettings
 import TelegramMedia
 import TelegramMediaImages
 import ChatModeTypes
 import FoundationUtils
+import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -56,7 +56,7 @@ public struct MessageEntryAdditionalData: Equatable {
         private let storedWallpaper: StoredValue<TelegramWallpaper>?
         public var wallpaper: TelegramWallpaper? { storedWallpaper?.value }
 
-        public init?(from cachedData: CachedPeerData?) {
+        public init?(from cachedData: EngineCachedPeerData?) {
             guard let cachedData else { return nil }
             let wp = (cachedData as? CachedUserData)?.wallpaper ?? (cachedData as? CachedChannelData)?.wallpaper
             self.storedWallpaper = wp.map(StoredValue.init)
@@ -117,7 +117,7 @@ public struct MessageEntryAdditionalData: Equatable {
     public let savedMessageTags: SavedMessageTags?
     public let monoforumState: MonoforumUIState?
     public let recommendedChannels: RecommendedChannels?
-    public let authorStoryStats: PeerStoryStats?
+    public let authorStoryStats: EnginePeerStoryStats?
     public let quoteRevealed: Set<Int>
     public let detailsExpanded: Set<Int>
     public let automaticDownload: AutoDownloadProjection
@@ -130,7 +130,7 @@ public struct MessageEntryAdditionalData: Equatable {
         return false
     }
 
-    public init(pollStateData: ChatPollStateData = ChatPollStateData(), highlightFoundText: HighlightFoundText? = nil, isThreadLoading: Bool = false, updatingMedia: ChatUpdatingMessageMedia? = nil, chatTheme: TelegramPresentationTheme? = nil, reactions: ReactionsProjection? = nil, transribeState: TranscribeAudioState? = nil, usesLocalVoiceTranscription: Bool = false, localVoiceTranscription: LocalVoiceTranscriptionState? = nil, transcriptionTranslate: ChatLiveTranslateContext.State.TranscriptionResult? = nil, eventLog: AdminLogEvent? = nil, isRevealed: Bool? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, replyTranslate: ChatLiveTranslateContext.State.Result? = nil, storyReadMaxId: Int32? = nil, authorStoryStats: PeerStoryStats? = nil, cachedData: CachedDataProjection? = nil, recommendedChannels: RecommendedChannels? = nil, automaticDownload: AutoDownloadProjection = AutoDownloadProjection(.defaultSettings), savedMessageTags: SavedMessageTags? = nil, codeSyntaxData: [CodeSyntaxKey: CodeSyntaxResult] = [:], messageEffect: AvailableMessageEffects.MessageEffect? = nil, factCheckRevealed: Bool = false, solutionRevealed: Bool = false, quoteRevealed: Set<Int> = Set(), detailsExpanded: Set<Int> = Set(), monoforumState: MonoforumUIState? = nil, canHighlightLinks: Bool = true, summarize: ChatLiveTranslateContext.State.SummarizeResult? = nil, walletFiatRate: WalletFiatRateProjection? = nil, spoilerRevealed: Bool = false) {
+    public init(pollStateData: ChatPollStateData = ChatPollStateData(), highlightFoundText: HighlightFoundText? = nil, isThreadLoading: Bool = false, updatingMedia: ChatUpdatingMessageMedia? = nil, chatTheme: TelegramPresentationTheme? = nil, reactions: ReactionsProjection? = nil, transribeState: TranscribeAudioState? = nil, usesLocalVoiceTranscription: Bool = false, localVoiceTranscription: LocalVoiceTranscriptionState? = nil, transcriptionTranslate: ChatLiveTranslateContext.State.TranscriptionResult? = nil, eventLog: AdminLogEvent? = nil, isRevealed: Bool? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, replyTranslate: ChatLiveTranslateContext.State.Result? = nil, storyReadMaxId: Int32? = nil, authorStoryStats: EnginePeerStoryStats? = nil, cachedData: CachedDataProjection? = nil, recommendedChannels: RecommendedChannels? = nil, automaticDownload: AutoDownloadProjection = AutoDownloadProjection(.defaultSettings), savedMessageTags: SavedMessageTags? = nil, codeSyntaxData: [CodeSyntaxKey: CodeSyntaxResult] = [:], messageEffect: AvailableMessageEffects.MessageEffect? = nil, factCheckRevealed: Bool = false, solutionRevealed: Bool = false, quoteRevealed: Set<Int> = Set(), detailsExpanded: Set<Int> = Set(), monoforumState: MonoforumUIState? = nil, canHighlightLinks: Bool = true, summarize: ChatLiveTranslateContext.State.SummarizeResult? = nil, walletFiatRate: WalletFiatRateProjection? = nil, spoilerRevealed: Bool = false) {
         self.pollStateData = pollStateData
         self.highlightFoundText = highlightFoundText
         self.isThreadLoading = isThreadLoading
@@ -186,7 +186,7 @@ public struct ChatHistoryEntryData: Equatable {
     public let isFakeMessage: Bool
     public let isBelow: Bool
     fileprivate var notice: HistoryNoticeId.Kind?
-    public let location: MessageHistoryEntryLocation?
+    public let location: EngineMessageHistoryEntryLocation?
     public let autoPlay: AutoplayMediaPreferences?
     public internal(set) var additionData: MessageEntryAdditionalData
 
@@ -195,7 +195,7 @@ public struct ChatHistoryEntryData: Equatable {
         self.notice = notice
     }
 
-    public init(_ location: MessageHistoryEntryLocation? = nil, _ additionData: MessageEntryAdditionalData = .init(), _ autoPlay: AutoplayMediaPreferences? = nil, isFakeMessage: Bool = false, isBelow: Bool = false) {
+    public init(_ location: EngineMessageHistoryEntryLocation? = nil, _ additionData: MessageEntryAdditionalData = .init(), _ autoPlay: AutoplayMediaPreferences? = nil, isFakeMessage: Bool = false, isBelow: Bool = false) {
         self.location = location
         self.additionData = additionData
         self.autoPlay = autoPlay
@@ -208,24 +208,24 @@ private struct EventLogMessageID: Hashable {
     let eventId: AdminLogEventId
 }
 
-public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
+public enum ChatHistoryEntry: Equatable, ValueComparable {
     public enum TopicType: Equatable {
         case peer(EnginePeer)
-        case topic(Int64, Message.AssociatedThreadInfo)
+        case topic(Int64, EngineRawMessage.AssociatedThreadInfo)
     }
 
-    case MessageEntry(Message, MessageIndex, Bool, ChatItemRenderType, ChatItemType, ForwardItemType?, ChatHistoryEntryData)
-    case groupedPhotos([ChatHistoryEntry], groupInfo: MessageGroupInfo)
-    case UnreadEntry(MessageIndex, ChatItemRenderType, TelegramPresentationTheme, ChatHistoryEntryData)
-    case DateEntry(MessageIndex, ChatItemRenderType, TelegramPresentationTheme, ChatHistoryEntryData)
+    case MessageEntry(EngineRawMessage, EngineMessage.Index, Bool, ChatItemRenderType, ChatItemType, ForwardItemType?, ChatHistoryEntryData)
+    case groupedPhotos([ChatHistoryEntry], groupInfo: EngineMessage.GroupInfo)
+    case UnreadEntry(EngineMessage.Index, ChatItemRenderType, TelegramPresentationTheme, ChatHistoryEntryData)
+    case DateEntry(EngineMessage.Index, ChatItemRenderType, TelegramPresentationTheme, ChatHistoryEntryData)
     case bottom(TelegramPresentationTheme)
-    case empty(MessageIndex, TelegramPresentationTheme)
-    case commentsHeader(Bool, MessageIndex, ChatItemRenderType)
-    case repliesHeader(Bool, MessageIndex, ChatItemRenderType)
-    case topThreadInset(CGFloat, MessageIndex, ChatItemRenderType)
-    case userInfo(PeerStatusSettings, EnginePeer, GroupsInCommonState?, MessageIndex, ChatItemRenderType, TelegramPresentationTheme)
-    case topicSeparator(MessageIndex, TopicType, ChatItemRenderType, ChatHistoryEntryData)
-    case newThread(MessageIndex, ChatItemRenderType, ChatHistoryEntryData)
+    case empty(EngineMessage.Index, TelegramPresentationTheme)
+    case commentsHeader(Bool, EngineMessage.Index, ChatItemRenderType)
+    case repliesHeader(Bool, EngineMessage.Index, ChatItemRenderType)
+    case topThreadInset(CGFloat, EngineMessage.Index, ChatItemRenderType)
+    case userInfo(PeerStatusSettings, EnginePeer, GroupsInCommonState?, EngineMessage.Index, ChatItemRenderType, TelegramPresentationTheme)
+    case topicSeparator(EngineMessage.Index, TopicType, ChatItemRenderType, ChatHistoryEntryData)
+    case newThread(EngineMessage.Index, ChatItemRenderType, ChatHistoryEntryData)
 
     private var messageData: ChatHistoryEntryData? {
         switch self {
@@ -235,25 +235,23 @@ public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
         }
     }
 
-    public var message: Message? {
+    public var message: EngineRawMessage? {
         if case let .MessageEntry(message, _, _, _, _, _, _) = self { return message }
         return nil
     }
 
-    public var firstMessage: Message? {
-        switch self {
-        case let .MessageEntry(message, _, _, _, _, _, _): return message
-        case let .groupedPhotos(entries, _): return entries.first?.message
-        default: return nil
+    public var firstMessage: EngineRawMessage? {
+        if case let .groupedPhotos(entries, _) = self {
+            return entries.first?.message
         }
+        return message
     }
 
-    public var messages: [Message] {
-        switch self {
-        case let .MessageEntry(message, _, _, _, _, _, _): return [message]
-        case let .groupedPhotos(entries, _): return entries.compactMap(\.message)
-        default: return []
+    public var messages: [EngineRawMessage] {
+        if case let .groupedPhotos(entries, _) = self {
+            return entries.compactMap(\.message)
         }
+        return message.map { [$0] } ?? []
     }
 
     public var autoplayMedia: AutoplayMediaPreferences {
@@ -284,7 +282,7 @@ public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
         return nil
     }
 
-    public var location: MessageHistoryEntryLocation? {
+    public var location: EngineMessageHistoryEntryLocation? {
         if case let .MessageEntry(_, _, _, _, _, _, data) = self { return data.location }
         return nil
     }
@@ -341,7 +339,7 @@ public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
         }
     }
 
-    public var index: MessageIndex {
+    public var index: EngineMessage.Index {
         switch self {
         case let .MessageEntry(_, index, _, _, _, _, _),
              let .UnreadEntry(index, _, _, _),
@@ -355,7 +353,7 @@ public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
              let .newThread(index, _, _):
             return index
         case let .groupedPhotos(entries, _): return entries.last!.index
-        case .bottom: return MessageIndex.absoluteUpperBound()
+        case .bottom: return EngineMessage.Index.absoluteUpperBound()
         }
     }
 
@@ -370,35 +368,6 @@ public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
         }
     }
 
-    public func isValueEqual(to other: ChatHistoryEntry) -> Bool {
-        switch (self, other) {
-        case let (.MessageEntry(lMsg, lIdx, lRead, lRender, lType, lFwd, lData), .MessageEntry(rMsg, rIdx, rRead, rRender, rType, rFwd, rData)):
-            return lRead == rRead && lRender == rRender && lIdx == rIdx && lFwd == rFwd && lType == rType && lData == rData && lMsg == rMsg
-        case let (.groupedPhotos(lEntries, lKey), .groupedPhotos(rEntries, rKey)):
-            return lKey == rKey && lEntries == rEntries
-        case let (.UnreadEntry(lIdx, lRender, lTheme, lData), .UnreadEntry(rIdx, rRender, rTheme, rData)),
-             let (.DateEntry(lIdx, lRender, lTheme, lData), .DateEntry(rIdx, rRender, rTheme, rData)):
-            return lRender == rRender && lIdx == rIdx && lData == rData && lTheme == rTheme
-        case let (.bottom(lTheme), .bottom(rTheme)):
-            return lTheme == rTheme
-        case let (.empty(lIdx, lTheme), .empty(rIdx, rTheme)):
-            return lIdx == rIdx && lTheme == rTheme
-        case let (.commentsHeader(lEmpty, lIdx, lType), .commentsHeader(rEmpty, rIdx, rType)),
-             let (.repliesHeader(lEmpty, lIdx, lType), .repliesHeader(rEmpty, rIdx, rType)):
-            return lEmpty == rEmpty && lType == rType && lIdx == rIdx
-        case let (.topThreadInset(lValue, lIdx, lType), .topThreadInset(rValue, rIdx, rType)):
-            return lValue == rValue && lType == rType && lIdx == rIdx
-        case let (.userInfo(lValue, lPeer, lGroups, lIdx, lRender, lTheme), .userInfo(rValue, rPeer, rGroups, rIdx, rRender, rTheme)):
-            return lRender == rRender && lIdx == rIdx && lValue == rValue && lGroups == rGroups && lPeer == rPeer && lTheme == rTheme
-        case let (.topicSeparator(lIdx, lPeer, lType, lData), .topicSeparator(rIdx, rPeer, rType, rData)):
-            return lType == rType && lIdx == rIdx && lData == rData && lPeer == rPeer
-        case let (.newThread(lIdx, lType, lData), .newThread(rIdx, rType, rData)):
-            return lType == rType && lIdx == rIdx && lData == rData
-        default:
-            return false
-        }
-    }
-
     public func isValueLess(than other: ChatHistoryEntry) -> Bool {
         let lhsIndex = index
         let rhsIndex = other.index
@@ -410,19 +379,19 @@ public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
     }
 }
 
-public func isEqualMessageList(lhs: [Message], rhs: [Message]) -> Bool {
+public func isEqualMessageList(lhs: [EngineRawMessage], rhs: [EngineRawMessage]) -> Bool {
     lhs.count == rhs.count && zip(lhs, rhs).allSatisfy(isEqualMessages)
 }
 
-private func syntheticServiceMessage(stableId: UInt32, peerId: PeerId, localId: Int32, timestamp: Int32, author: Peer, action: TelegramMediaActionType) -> Message {
-    Message(
+private func syntheticServiceMessage(stableId: UInt32, peerId: EnginePeer.Id, localId: Int32, timestamp: Int32, author: EngineRawPeer, action: TelegramMediaActionType) -> EngineRawMessage {
+    EngineRawMessage(
         stableId: stableId, stableVersion: 0,
-        id: MessageId(peerId: peerId, namespace: Namespaces.Message.Local, id: localId),
+        id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Local, id: localId),
         globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
         timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [],
         forwardInfo: nil, author: author, text: "", attributes: [], media: [TelegramMediaAction(action: action)],
-        peers: SimpleDictionary<PeerId, Peer>([author.id: author]),
-        associatedMessages: SimpleDictionary<MessageId, Message>(), associatedMessageIds: [],
+        peers: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([author.id: author]),
+        associatedMessages: EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>(), associatedMessageIds: [],
         associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
     )
 }
@@ -434,7 +403,7 @@ private func hidesHistoryAction(_ action: TelegramMediaAction) -> Bool {
     }
 }
 
-private func applyingAnimatedEmoji(to message: Message, animatedEmojiStickers: [String: StickerPackItem]) -> Message {
+private func applyingAnimatedEmoji(to message: EngineRawMessage, animatedEmojiStickers: [String: StickerPackItem]) -> EngineRawMessage {
     let textRange = NSMakeRange(0, message.text.utf16.count)
     var customFileId: Int64?
     for entity in message.textEntities?.entities ?? [] {
@@ -447,7 +416,7 @@ private func applyingAnimatedEmoji(to message: Message, animatedEmojiStickers: [
     let original = message.text.withoutColorizer
     guard original.isSingleEmoji else { return message }
     if let fileId = customFileId {
-        guard let file = message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile else { return message }
+        guard let file = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile else { return message }
         let attributes = file.attributes + [.FileName(fileName: "telegram-animoji.tgs"), .Sticker(displayText: original, packReference: nil, maskData: nil)]
         return message.withUpdatedMedia([file.withUpdatedAttributes(attributes)]).withUpdatedText(original)
     }
@@ -467,7 +436,7 @@ private func applyingAnimatedEmoji(to message: Message, animatedEmojiStickers: [
     return message.withUpdatedMedia([file.withUpdatedAttributes(attributes)])
 }
 
-private func applyingUpdatingMedia(_ updating: ChatUpdatingMessageMedia, to message: Message) -> Message {
+private func applyingUpdatingMedia(_ updating: ChatUpdatingMessageMedia, to message: EngineRawMessage) -> EngineRawMessage {
     var message = message.withUpdatedText(updating.text)
     var attributes = message.attributes
     if let entities = updating.entities {
@@ -492,7 +461,7 @@ private func applyingUpdatingMedia(_ updating: ChatUpdatingMessageMedia, to mess
     return message
 }
 
-private func resolveMessageRank(for message: Message, ranks: CachedChannelAdminRanks?, topicCreatorId: PeerId?) -> (String?, AdminBadgeType) {
+private func resolveMessageRank(for message: EngineRawMessage, ranks: CachedChannelAdminRanks?, topicCreatorId: EnginePeer.Id?) -> (String?, AdminBadgeType) {
     var rank: String?
     var rankType: AdminBadgeType = .none
     if let rawRank = message.author.flatMap({ ranks?.ranks[$0.id] }) {
@@ -511,7 +480,7 @@ private func resolveMessageRank(for message: Message, ranks: CachedChannelAdminR
     return (rank, rankType)
 }
 
-private func resolveForwardType(for message: Message, itemType: inout ChatItemType, rank: String?, rankType: AdminBadgeType, renderType: ChatItemRenderType, prev: MessageHistoryEntry?, next: MessageHistoryEntry?) -> ForwardItemType? {
+private func resolveForwardType(for message: EngineRawMessage, itemType: inout ChatItemType, rank: String?, rankType: AdminBadgeType, renderType: ChatItemRenderType, prev: EngineRawMessageHistoryEntry?, next: EngineRawMessageHistoryEntry?) -> ForwardItemType? {
     var fwdType: ForwardItemType?
     if case .Short = itemType {
         if let prev {
@@ -537,7 +506,7 @@ private func resolveForwardType(for message: Message, itemType: inout ChatItemTy
     return fwdType
 }
 
-private func applyingChannelDiscussionReadState(_ readState: MessageId, to message: Message) -> Message {
+private func applyingChannelDiscussionReadState(_ readState: EngineMessage.Id, to message: EngineRawMessage) -> EngineRawMessage {
     for (i, attr) in message.attributes.enumerated() {
         if let attribute = attr as? ReplyThreadMessageAttribute {
             if let maxReadMessageId = attribute.maxReadMessageId, maxReadMessageId < readState.id {
@@ -574,7 +543,7 @@ func sortedHistoryEntries(_ entries: [ChatHistoryEntry]) -> [ChatHistoryEntry] {
     return order.map { entries[$0] }
 }
 
-public func animatedEmojiStickerCandidateKey(_ message: Message) -> String? {
+public func animatedEmojiStickerCandidateKey(_ message: EngineRawMessage) -> String? {
     let message = message.withAppliedEphemeralReplacementMessage()
     guard message.media.isEmpty, mayBeSingleEmojiText(message.text) else { return nil }
     let original = message.text.withoutColorizer
@@ -586,22 +555,22 @@ private func mayBeSingleEmojiText(_ text: String) -> Bool {
     return utf16Count > 0 && utf16Count <= 7 && text.utf8.contains { $0 >= 0x80 }
 }
 
-public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: ChatLocation? = nil, maxReadIndex: MessageIndex? = nil, dayGrouping: Bool = false, renderType: ChatItemRenderType = .list, includeBottom: Bool = false, timeDifference: TimeInterval = 0, ranks: CachedChannelAdminRanks? = nil, pollAnswersLoading: [MessageId: ChatPollStateData] = [:], threadLoading: MessageId? = nil, groupingPhotos: Bool = false, autoplayMedia: AutoplayMediaPreferences? = nil, searchState: SearchMessagesResultState? = nil, animatedEmojiStickers: [String: StickerPackItem] = [:], topFixedMessages: [Message]? = nil, customChannelDiscussionReadState: MessageId? = nil, customThreadOutgoingReadState: MessageId? = nil, addRepliesHeader: Bool = false, addWelcomeMessagesHeader: Bool = false, addTopThreadInset: CGFloat? = nil, updatingMedia: [MessageId: ChatUpdatingMessageMedia] = [:], adMessage: Message? = nil, dynamicAdMessages: [Message] = [], chatTheme: TelegramPresentationTheme = theme, reactions: AvailableReactions? = nil, transribeState: [MessageId: TranscribeAudioState] = [:], useLocalVoiceTranscription: Bool = false, prefersLocalVoiceTranscription: Bool = false, localVoiceTranscriptions: [MessageId: LocalVoiceTranscriptionState] = [:], topicCreatorId: PeerId? = nil, mediaRevealed: Set<MessageId> = Set(), translate: ChatLiveTranslateContext.State? = nil, storyReadId: Int32? = nil, peerStoryStats: [PeerId: PeerStoryStats] = [:], cachedData: MessageEntryAdditionalData.CachedDataProjection? = nil, isNotAccessible: Bool = false, invitedOn: Int32? = nil, peer: Peer? = nil, recommendedChannels: RecommendedChannels? = nil, includeJoin: Bool = false, laterId: MessageIndex? = nil, automaticDownload: AutomaticMediaDownloadSettings = .defaultSettings, savedMessageTags: SavedMessageTags? = nil, contentSettings: ContentSettings? = nil, codeSyntaxData: [CodeSyntaxKey: CodeSyntaxResult] = [:], messageEffects: AvailableMessageEffects? = nil, factCheckRevealed: Set<MessageId> = Set(), solutionRevealed: Set<MessageId> = Set(), quoteRevealed: Set<QuoteMessageIndex> = Set(), detailsExpanded: Set<DetailsMessageIndex> = Set(), peerStatus: PeerStatusSettings? = nil, commonGroups: GroupsInCommonState? = nil, monoforumState: MonoforumUIState? = nil, accountPeerId: PeerId? = nil, contentConfig: ContentSettingsConfiguration = .default, walletFiatRate: WalletFiatRateProjection? = nil, bubbleRuns: BubbleRunRule = .standard, spoilersRevealed: Set<MessageId> = Set()) -> [ChatHistoryEntry] {
+public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], location: ChatLocation? = nil, maxReadIndex: EngineMessage.Index? = nil, dayGrouping: Bool = false, renderType: ChatItemRenderType = .list, includeBottom: Bool = false, timeDifference: TimeInterval = 0, ranks: CachedChannelAdminRanks? = nil, pollAnswersLoading: [EngineMessage.Id: ChatPollStateData] = [:], threadLoading: EngineMessage.Id? = nil, groupingPhotos: Bool = false, autoplayMedia: AutoplayMediaPreferences? = nil, searchState: SearchMessagesResultState? = nil, animatedEmojiStickers: [String: StickerPackItem] = [:], topFixedMessages: [EngineRawMessage]? = nil, customChannelDiscussionReadState: EngineMessage.Id? = nil, customThreadOutgoingReadState: EngineMessage.Id? = nil, addRepliesHeader: Bool = false, addWelcomeMessagesHeader: Bool = false, addTopThreadInset: CGFloat? = nil, updatingMedia: [EngineMessage.Id: ChatUpdatingMessageMedia] = [:], adMessage: EngineRawMessage? = nil, dynamicAdMessages: [EngineRawMessage] = [], chatTheme: TelegramPresentationTheme = theme, reactions: AvailableReactions? = nil, transribeState: [EngineMessage.Id: TranscribeAudioState] = [:], useLocalVoiceTranscription: Bool = false, prefersLocalVoiceTranscription: Bool = false, localVoiceTranscriptions: [EngineMessage.Id: LocalVoiceTranscriptionState] = [:], topicCreatorId: EnginePeer.Id? = nil, mediaRevealed: Set<EngineMessage.Id> = Set(), translate: ChatLiveTranslateContext.State? = nil, storyReadId: Int32? = nil, peerStoryStats: [EnginePeer.Id: EnginePeerStoryStats] = [:], cachedData: MessageEntryAdditionalData.CachedDataProjection? = nil, isNotAccessible: Bool = false, invitedOn: Int32? = nil, peer: EngineRawPeer? = nil, recommendedChannels: RecommendedChannels? = nil, includeJoin: Bool = false, laterId: EngineMessage.Index? = nil, automaticDownload: AutomaticMediaDownloadSettings = .defaultSettings, savedMessageTags: SavedMessageTags? = nil, contentSettings: ContentSettings? = nil, codeSyntaxData: [CodeSyntaxKey: CodeSyntaxResult] = [:], messageEffects: AvailableMessageEffects? = nil, factCheckRevealed: Set<EngineMessage.Id> = Set(), solutionRevealed: Set<EngineMessage.Id> = Set(), quoteRevealed: Set<QuoteMessageIndex> = Set(), detailsExpanded: Set<DetailsMessageIndex> = Set(), peerStatus: PeerStatusSettings? = nil, commonGroups: GroupsInCommonState? = nil, monoforumState: MonoforumUIState? = nil, accountPeerId: EnginePeer.Id? = nil, contentConfig: ContentSettingsConfiguration = .default, walletFiatRate: WalletFiatRateProjection? = nil, bubbleRuns: BubbleRunRule = .standard, spoilersRevealed: Set<EngineMessage.Id> = Set()) -> [ChatHistoryEntry] {
     if peer?.restrictionText(contentSettings) != nil { return [] }
 
     var entries: [ChatHistoryEntry] = []
     let entryAutoplayMedia = LockdownContentPolicy.restrictsAutomaticMedia ? LockdownContentPolicy.stillAutoplay : autoplayMedia
     var groupedPhotos: [ChatHistoryEntry] = []
-    var groupInfo: MessageGroupInfo?
+    var groupInfo: EngineMessage.GroupInfo?
     var messagesEntries = isNotAccessible ? [] : messagesEntries
 
     var topMessageIndex: Int?
     if let topMessages = topFixedMessages, !topMessages.isEmpty {
-        messagesEntries.insert(contentsOf: topMessages.map { MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false)) }, at: 0)
+        messagesEntries.insert(contentsOf: topMessages.map { EngineRawMessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false)) }, at: 0)
         topMessageIndex = topMessages.count - 1
     }
 
-    let joinMessage: Message? = {
+    let joinMessage: EngineRawMessage? = {
         guard includeJoin, let channelPeer = peer else { return nil }
         if case let .peer(peerId) = location, let invitedOn {
             return syntheticServiceMessage(stableId: UInt32.max - 1000, peerId: peerId, localId: 0, timestamp: invitedOn, author: channelPeer, action: .joinedByRequest)
@@ -613,7 +582,7 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
     }()
 
     let isNewThread = messagesEntries.last?.message.threadId == EngineMessage.newTopicThreadId
-    func includesEntry(_ entry: MessageHistoryEntry) -> Bool {
+    func includesEntry(_ entry: EngineRawMessageHistoryEntry) -> Bool {
         if isNewThread, entry.message.threadId != EngineMessage.newTopicThreadId { return false }
         if chatHistoryMessageIsUndisplayedForumRoot(entry.message, location: location, peer: peer) { return false }
         if let action = entry.message.media.first as? TelegramMediaAction {
@@ -645,13 +614,13 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
     func displayedTimestamp(_ timestamp: Int32) -> Int32 {
         Int32(max(TimeInterval(Int32.min), min(TimeInterval(timestamp) - timeDifference, TimeInterval(Int32.max))))
     }
-    func displayedIndex(_ message: Message) -> MessageIndex {
-        MessageIndex(id: message.id, timestamp: displayedTimestamp(message.timestamp))
+    func displayedIndex(_ message: EngineRawMessage) -> EngineMessage.Index {
+        EngineMessage.Index(id: message.id, timestamp: displayedTimestamp(message.timestamp))
     }
 
     let plainFull: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
 
-    func appendNotice(for message: Message, text: String, notice: HistoryNoticeId.Kind, stableIdOffset: UInt32 = UInt32(Int32.max), index: MessageIndex? = nil, clearContent: Bool = false, timestamp: Int32? = nil, data: MessageEntryAdditionalData = .init()) {
+    func appendNotice(for message: EngineRawMessage, text: String, notice: HistoryNoticeId.Kind, stableIdOffset: UInt32 = UInt32(Int32.max), index: EngineMessage.Index? = nil, clearContent: Bool = false, timestamp: Int32? = nil, data: MessageEntryAdditionalData = .init()) {
         let action = TelegramMediaAction(action: .customText(text: text, entities: [], additionalAttributes: nil))
         var service = (clearContent ? message.withUpdatedText("").withUpdatedAttributes([]) : message)
             .withUpdatedMedia([action]).withUpdatedStableId(message.stableId &+ stableIdOffset)
@@ -678,16 +647,14 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
             }
         }
         for case let dice as TelegramMediaDice in message.media {
-            if let gameOutcome = dice.gameOutcome {
-                if gameOutcome.tonAmount > 0 {
-                    let ton = String(format: "%.2f", Double(gameOutcome.tonAmount) / 1_000_000_000)
-                    let text = (message.author.map { $0.id != accountPeerId } ?? false)
-                        ? L.chatHistory.diceWonOther(message.author!.compactDisplayTitle, ton)
-                        : L.chatHistory.diceWonYou(ton)
-                    appendNotice(for: message, text: text, notice: .diceOutcome, stableIdOffset: UInt32(Int32.max - 1))
-                }
-                break
-            }
+            guard let outcome = dice.gameOutcome else { continue }
+            guard outcome.tonAmount > 0 else { break }
+            let ton = String(format: "%.2f", locale: SystemLanguage.formats, Double(outcome.tonAmount) / 1_000_000_000)
+            let text = message.author.flatMap { author in
+                author.id != accountPeerId ? L.chatHistory.diceWonOther(author.compactDisplayTitle, ton) : nil
+            } ?? L.chatHistory.diceWonYou(ton)
+            appendNotice(for: message, text: text, notice: .diceOutcome, stableIdOffset: UInt32(Int32.max - 1))
+            break
         }
         if !message.attributes.isEmpty, let attr = message.suggestPostAttribute {
             let text = "post_suggest:\(attr.amount?.amount.value ?? 0):\(attr.timestamp ?? 0):\(attr.amount?.currency.stringValue ?? XTR)"
@@ -695,18 +662,18 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
         }
     }
 
-    func dateIndex(for day: Int64, peerId: PeerId) -> MessageIndex {
-        MessageIndex.lowerBound(peerId: peerId, namespace: Namespaces.Message.Cloud).withUpdatedTimestamp(Int32(clamping: day))
+    func dateIndex(for day: Int64, peerId: EnginePeer.Id) -> EngineMessage.Index {
+        EngineMessage.Index.lowerBound(peerId: peerId, namespace: Namespaces.Message.Cloud).withUpdatedTimestamp(Int32(clamping: day))
     }
 
-    func topicSeparatorType(after message: Message, before next: Message) -> ChatHistoryEntry.TopicType? {
+    func topicSeparatorType(after message: EngineRawMessage, before next: EngineRawMessage) -> ChatHistoryEntry.TopicType? {
         guard let nextId = next.threadId, nextId != message.threadId, location?.threadId == nil else { return nil }
         if let accountPeerId, (location?.peerId ?? message.id.peerId).isRepliesOrSavedMessages(accountPeerId: accountPeerId) { return nil }
-        if let peer = next.peers[PeerId(nextId)] { return .peer(.init(peer)) }
+        if let peer = next.peers[EnginePeer.Id(nextId)] { return .peer(.init(peer)) }
         return next.associatedThreadInfo.map { .topic(nextId, $0) }
     }
 
-    func insertTopicSeparator(_ entry: ChatHistoryEntry, _ next: MessageHistoryEntry?) {
+    func insertTopicSeparator(_ entry: ChatHistoryEntry, _ next: EngineRawMessageHistoryEntry?) {
         guard let message = entry.firstMessage, let next = next?.message,
               let type = topicSeparatorType(after: message, before: next) else { return }
         entries.append(.topicSeparator(displayedIndex(next), type, renderType, ChatHistoryEntryData(nil, entry.additionalData)))
@@ -715,13 +682,13 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
     let sharedReactionsProjection = MessageEntryAdditionalData.ReactionsProjection(from: reactions)
     let sharedAutoDownloadProjection = MessageEntryAdditionalData.AutoDownloadProjection(automaticDownload)
 
-    var codeSyntaxByMessage: [MessageId: [CodeSyntaxKey: CodeSyntaxResult]] = [:]
+    var codeSyntaxByMessage: [EngineMessage.Id: [CodeSyntaxKey: CodeSyntaxResult]] = [:]
     for (key, value) in codeSyntaxData { codeSyntaxByMessage[key.messageId, default: [:]][key] = value }
 
-    var quoteRevealedByMessage: [MessageId: Set<Int>] = [:]
+    var quoteRevealedByMessage: [EngineMessage.Id: Set<Int>] = [:]
     for q in quoteRevealed { quoteRevealedByMessage[q.messageId, default: []].insert(q.index) }
 
-    var detailsExpandedByMessage: [MessageId: Set<Int>] = [:]
+    var detailsExpandedByMessage: [EngineMessage.Id: Set<Int>] = [:]
     for d in detailsExpanded { detailsExpandedByMessage[d.messageId, default: []].insert(d.index) }
 
     let canHighlightLinksDefault = peer?.isUser == false || (peerStatus?.flags.isDisjoint(with: .suspiciousPeer) ?? true)
@@ -754,10 +721,10 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
     var days = ChatHistoryDayLookup()
     var lastVisibleDay: Int64?
     var pendingDateIndex: Int?
-    var previousBubblePair: (upper: Message, lower: Message, merged: Bool)?
-    var cachedGroupRun: (groupInfo: MessageGroupInfo, endIndex: Int, prev: MessageHistoryEntry?, next: MessageHistoryEntry?)?
+    var previousBubblePair: (upper: EngineRawMessage, lower: EngineRawMessage, merged: Bool)?
+    var cachedGroupRun: (groupInfo: EngineMessage.GroupInfo, endIndex: Int, prev: EngineRawMessageHistoryEntry?, next: EngineRawMessageHistoryEntry?)?
 
-    func isSameBubbleGroup(_ upper: Message, _ lower: Message) -> Bool {
+    func isSameBubbleGroup(_ upper: EngineRawMessage, _ lower: EngineRawMessage) -> Bool {
         guard let accountPeerId else { return false }
         let isWelcome = Namespaces.Message.allWelcomeMessages.contains(upper.id.namespace) && Namespaces.Message.allWelcomeMessages.contains(lower.id.namespace)
         if !isWelcome {
@@ -771,7 +738,7 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
         return shouldMergeBubbles(upper: upper, lower: lower, accountPeerId: accountPeerId, rule: bubbleRuns)
     }
 
-    func resolveAdditionalData(for message: Message) -> MessageEntryAdditionalData {
+    func resolveAdditionalData(for message: EngineRawMessage) -> MessageEntryAdditionalData {
         guard hasAnyPerMessageOverride else { return baseAdditionalData }
         let highlightFoundText = (searchState != nil && (!message.text.isEmpty || message.audioTranscription != nil) && searchState!.containsMessage(message)) ? HighlightFoundText(query: searchState!.query, isMessage: true) : nil
         let entryPollData = pollAnswersLoading.isEmpty ? nil : pollAnswersLoading[message.id]
@@ -822,8 +789,8 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
             continue
         }
 
-        let prev: MessageHistoryEntry?
-        let next: MessageHistoryEntry?
+        let prev: EngineRawMessageHistoryEntry?
+        let next: EngineRawMessageHistoryEntry?
         if let messageGroupInfo = message.groupInfo {
             if let run = cachedGroupRun, run.groupInfo == messageGroupInfo, i <= run.endIndex, entry.message.groupInfo == messageGroupInfo {
                 (prev, next) = (run.prev, run.next)
@@ -888,7 +855,7 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
             message = applyingChannelDiscussionReadState(customChannelDiscussionReadState, to: message)
         }
 
-        let historyEntry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(id: message.id, timestamp: timestamp), isRead, renderType, itemType, fwdType, data)
+        let historyEntry: ChatHistoryEntry = .MessageEntry(message, EngineMessage.Index(id: message.id, timestamp: timestamp), isRead, renderType, itemType, fwdType, data)
         let dateId = dayGrouping ? days.id(for: timestamp) : 0
         if dayGrouping, lastVisibleDay != dateId && pendingDateIndex == nil {
             entries.append(.DateEntry(dateIndex(for: dateId, peerId: message.id.peerId), renderType, chatTheme, .init(nil, additionalData)))
@@ -922,7 +889,7 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
             }
         }
         if topMessageIndex == i {
-            entries.append(.commentsHeader(i == messagesEntries.count - 1, MessageIndex(id: message.id, timestamp: timestamp).peerLocalSuccessor(), renderType))
+            entries.append(.commentsHeader(i == messagesEntries.count - 1, EngineMessage.Index(id: message.id, timestamp: timestamp).peerLocalSuccessor(), renderType))
         }
     }
 
@@ -952,27 +919,27 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
 
     flushGroupedPhotos()
     if includeBottom, laterId == nil { entries.append(.bottom(chatTheme)) }
-    if addRepliesHeader { entries.insert(.repliesHeader(true, MessageIndex.absoluteLowerBound().globalSuccessor(), renderType), at: 0) }
+    if addRepliesHeader { entries.insert(.repliesHeader(true, EngineMessage.Index.absoluteLowerBound().globalSuccessor(), renderType), at: 0) }
 
     if addWelcomeMessagesHeader, let peer {
         for (i, text) in [L.welcomeMessage.serviceInfo, L.welcomeMessage.serviceDelete].enumerated().reversed() {
             let message = syntheticServiceMessage(stableId: UInt32.max - 2000 - UInt32(i), peerId: peer.id, localId: 2000 + Int32(i), timestamp: 1, author: peer, action: .customText(text: text, entities: [], additionalAttributes: nil))
-            entries.insert(.MessageEntry(message, MessageIndex(message), true, renderType, plainFull, nil, .init(nil, .init(), autoplayMedia)), at: 0)
+            entries.insert(.MessageEntry(message, EngineMessage.Index(message), true, renderType, plainFull, nil, .init(nil, .init(), autoplayMedia)), at: 0)
         }
     }
-    if let addTopThreadInset { entries.insert(.topThreadInset(addTopThreadInset, MessageIndex.absoluteLowerBound(), renderType), at: 0) }
+    if let addTopThreadInset { entries.insert(.topThreadInset(addTopThreadInset, EngineMessage.Index.absoluteLowerBound(), renderType), at: 0) }
     for message in dynamicAdMessages {
         entries.append(.MessageEntry(message, displayedIndex(message), true, renderType, plainFull, nil, .init(nil, .init(), autoplayMedia)))
     }
     if let peerStatus, peerStatus.phoneCountry != nil, let message = messagesEntries.first, let peer = message.message.peers[message.message.id.peerId] {
-        insertEntryInOrder(.userInfo(peerStatus, .init(peer), commonGroups, MessageIndex.absoluteLowerBound(), renderType, chatTheme))
+        insertEntryInOrder(.userInfo(peerStatus, .init(peer), commonGroups, EngineMessage.Index.absoluteLowerBound(), renderType, chatTheme))
     }
 
     if let adMessage, let lastMessage = entries.last(where: { $0.message != nil })?.message {
-        entries.append(.empty(MessageIndex(id: .init(peerId: lastMessage.id.peerId, namespace: lastMessage.id.namespace, id: Int32.max - 150), timestamp: Int32.max - 150), chatTheme))
-        let updatedMessage = Message(
+        entries.append(.empty(EngineMessage.Index(id: .init(peerId: lastMessage.id.peerId, namespace: lastMessage.id.namespace, id: Int32.max - 150), timestamp: Int32.max - 150), chatTheme))
+        let updatedMessage = EngineRawMessage(
             stableId: UInt32.max - 5000, stableVersion: adMessage.stableVersion,
-            id: MessageId(peerId: adMessage.id.peerId, namespace: adMessage.id.namespace, id: 2),
+            id: EngineMessage.Id(peerId: adMessage.id.peerId, namespace: adMessage.id.namespace, id: 2),
             globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
             timestamp: Int32.max - 98, flags: adMessage.flags, tags: adMessage.tags,
             globalTags: adMessage.globalTags, localTags: adMessage.localTags, customTags: adMessage.customTags,
@@ -981,11 +948,11 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
             associatedMessages: adMessage.associatedMessages, associatedMessageIds: adMessage.associatedMessageIds,
             associatedMedia: [:], associatedThreadInfo: adMessage.associatedThreadInfo, associatedStories: adMessage.associatedStories
         )
-        entries.append(.MessageEntry(updatedMessage, MessageIndex(updatedMessage), true, renderType, plainFull, nil, .init(nil, .init(), autoplayMedia)))
+        entries.append(.MessageEntry(updatedMessage, EngineMessage.Index(updatedMessage), true, renderType, plainFull, nil, .init(nil, .init(), autoplayMedia)))
     }
 
     if let botInfo = peer?.botInfo, botInfo.flags.contains(.hasForum), botInfo.flags.contains(.forumManagedByUser), let location, location.threadId == nil, !isNewThread {
-        entries.append(.newThread(MessageIndex.absoluteUpperBound(), renderType, .init(nil, .init(monoforumState: monoforumState))))
+        entries.append(.newThread(EngineMessage.Index.absoluteUpperBound(), renderType, .init(nil, .init(monoforumState: monoforumState))))
     }
 
     var sorted = sortedHistoryEntries(entries)
@@ -1010,7 +977,7 @@ extension MessageEntryAdditionalData {
 }
 
 extension ChatHistoryEntry {
-    public func withUpdatedMessageData(for ids: Set<MessageId>, _ update: (MessageId, MessageEntryAdditionalData) -> MessageEntryAdditionalData) -> ChatHistoryEntry? {
+    public func withUpdatedMessageData(for ids: Set<EngineMessage.Id>, _ update: (EngineMessage.Id, MessageEntryAdditionalData) -> MessageEntryAdditionalData) -> ChatHistoryEntry? {
         switch self {
         case let .MessageEntry(message, index, read, renderType, itemType, forwardType, data):
             guard ids.contains(message.id) else { return nil }

@@ -6,7 +6,6 @@ import InputView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -40,7 +39,7 @@ final class ChatLoomDrawnChromeAvatars: ChatLoomFallbackImages {
     private let themed = ThemedImages()
 
     static let messagePrefix = "chatpeer:"
-    private var entries: [String: (peer: Peer, message: Message, use: Int)] = [:]
+    private var entries: [String: (peer: EngineRawPeer, message: EngineRawMessage, use: Int)] = [:]
     private var use = 0
     static let entryLimit = 4096
 
@@ -48,12 +47,12 @@ final class ChatLoomDrawnChromeAvatars: ChatLoomFallbackImages {
         name.hasPrefix("peer:") || name.hasPrefix(Self.messagePrefix)
     }
 
-    static func name(_ peer: Peer, message: Message?) -> String {
+    static func name(_ peer: EngineRawPeer, message: EngineRawMessage?) -> String {
         guard let message, !((peer as? TelegramUser).map { $0.firstName == nil && $0.lastName == nil } ?? false) else { return LoomPeerAvatars.name(peer.id) }
         return "\(messagePrefix)\(peer.id.toInt64()):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"
     }
 
-    func register(_ peers: [Peer], account: Account) {
+    func register(_ peers: [EngineRawPeer], account: Account) {
         if source == nil || self.account !== account {
             source = LoomPeerAvatars.make(account: account, fallback: nil, placeholderFont: ChatLoomDrawnRowChrome.avatarFont)
             self.account = account
@@ -96,11 +95,11 @@ final class ChatLoomDrawnChromeAvatars: ChatLoomFallbackImages {
 }
 
 struct ChatLoomDrawnRowChrome {
-    static func statusImage(_ peer: Peer, color: PlatformColor) -> LoomPixelImage? {
+    static func statusImage(_ peer: EngineRawPeer, color: PlatformColor) -> LoomPixelImage? {
         PremiumStatusControl.badge(peer)?.image(color)
     }
 
-    typealias Avatar = (peer: Peer, message: Message?, name: String, frame: CGRect)
+    typealias Avatar = (peer: EngineRawPeer, message: EngineRawMessage?, name: String, frame: CGRect)
     typealias Clock = (frame: CGRect, face: LoomPixelImage, hour: LoomPixelImage, minute: LoomPixelImage)
     typealias Button = (frame: CGRect, icon: LoomPixelImage, fill: PlatformColor?, blur: PlatformColor?, radius: CGFloat)
 
@@ -245,7 +244,7 @@ struct ChatLoomDrawnRowChrome {
         families.insert(.share)
     }
 
-    typealias Comments = (widths: [CGFloat], titleSize: CGSize, peers: [Peer], hasUnread: Bool, isLoading: Bool,
+    typealias Comments = (widths: [CGFloat], titleSize: CGSize, peers: [EngineRawPeer], hasUnread: Bool, isLoading: Bool,
                                  drawBorder: Bool, bubbleMode: Bool, text: String, width: CGFloat)
 
     mutating func addComments(_ data: Comments, content: CGRect, rowHeight: CGFloat) -> Bool {
@@ -435,14 +434,14 @@ struct ChatLoomDrawnRowChrome {
         return Admitted(value: published, registrations: admitted.registrations, cost: admitted.cost, links: texts.links)
     }
 
-    mutating func addVerification(_ peer: Peer, message: Message?, color: PlatformColor, frame: CGRect) {
+    mutating func addVerification(_ peer: EngineRawPeer, message: EngineRawMessage?, color: PlatformColor, frame: CGRect) {
         guard let fileId = peer.verificationIconFileId else { return }
         let file = Self.statusFile(fileId, message: message)
         badges.append(.init(region: .verification, frame: frame, artwork: .status(fileId: fileId, file: file, color: color)))
     }
 
-    static func statusFile(_ fileId: Int64, message: Message?) -> TelegramMediaFile? {
-        message?.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+    static func statusFile(_ fileId: Int64, message: EngineRawMessage?) -> TelegramMediaFile? {
+        message?.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
     }
 
     mutating func addEffectBadge(_ effect: AvailableMessageEffects.MessageEffect, row: any ChatHistoryMessageRow, frame: CGRect) {
@@ -466,7 +465,7 @@ struct ChatLoomDrawnRowChrome {
 }
 
 protocol ChatCompactVerifiedRow: ChatHistoryMessageRow {
-    var compactVerification: Peer? { get }
+    var compactVerification: EngineRawPeer? { get }
 }
 
 extension ChatCompactVerifiedRow {

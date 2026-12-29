@@ -4,7 +4,6 @@ import ChatHistoryModel
 import LoomCore
 import LoomUI
 import ChatModeTypes
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -26,7 +25,7 @@ extension ChatCompactChrome {
     struct List {
         static let selectionInset: CGFloat = 44
         let chat: Chat
-        let peer: Peer
+        let peer: EngineRawPeer
         let date: ChatHostSelectableText
         let state: LoomPixelImage?
         let read: LoomPixelImage?
@@ -59,7 +58,7 @@ extension ChatCompactChrome {
         var forwardInset: CGFloat { forward == nil ? 0 : ChatCompactForward.contentInset }
         var forwardTrailingInset: CGFloat { forward != nil && forwardTrailing ? ChatCompactForward.contentInset : 0 }
 
-        mutating func attach(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, showsForward: Bool = true) -> Bool {
+        mutating func attach(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, showsForward: Bool = true) -> Bool {
             leadingInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: true)
             if message.forwardInfo != nil, showsForward {
                 guard let source = ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming) else { return false }
@@ -85,9 +84,9 @@ extension ChatCompactChrome {
 
         var rightSize: CGSize { right.size }
 
-        init?(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+        init?(_ message: EngineRawMessage, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
               entry: ChatHistoryEntry, incoming: Bool, read: Bool, delivery: (sending: Bool, failed: Bool) = (false, false),
-              group: [Message] = [], pins: Bool = false) {
+              group: [EngineRawMessage] = [], pins: Bool = false) {
             let context = interaction.interactionContext
             guard let chat = ChatCompactChrome.chat(message, interaction: interaction),
                   let peer = message.chatPeer(context.peerId) else { return nil }

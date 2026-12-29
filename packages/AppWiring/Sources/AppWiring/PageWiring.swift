@@ -21,7 +21,6 @@ import LottiePlayer
 import PeerModerationUI
 import PlatformServices
 import PollResultsUI
-import Postbox
 import PremiumUI
 import PreviewSenderUI
 import QrStudioUI

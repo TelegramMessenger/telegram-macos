@@ -240,7 +240,7 @@ component StarsAmountPlate(width, tail, tint, height) {
     Rect().gradient(colors: tint == nil ? ["#ffac04", "#ffca35"] : [tint, tint], angle: -17)
         .frame(width: width, height: height)
         .mask { Path(outline).contentMode("original").fill("#ffffff").frame(width: width, height: height) }
-        .value(tail).hitThrough().accessibility(role: "none")
+        .flipsForRightToLeft().value(tail).hitThrough().accessibility(role: "none")
 }
 component StarsAmountBubble(width, tail, tint, inset, badgeId) {
     ZStack {
@@ -1494,7 +1494,7 @@ component AffiliateLinkHero(participants) {
         if participants > 0 {
             HStack(spacing: 4) {
                 Icon(name: "theme:Icon_Affiliate_PersonSmall:accentText")
-                Label(text: str(participants), role: .headline, tone: .onAccent).padding(top: 1, bottom: 1)
+                Label(text: formatNumber(participants), role: .headline, tone: .onAccent).padding(top: 1, bottom: 1)
             }.padding(h: 6).frame(height: 20).pixelCenter("round").background(.green)
                 .cornerRadius(10, curve: "continuous").border(.card, 2).offsetY(70).id("participants")
         }

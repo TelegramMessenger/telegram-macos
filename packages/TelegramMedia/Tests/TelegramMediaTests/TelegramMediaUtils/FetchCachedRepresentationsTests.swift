@@ -1,5 +1,7 @@
+import ImageDecodeXPC
 import LoomCore
 import LottiePlayer
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages
@@ -8,10 +10,28 @@ import XCTest
 @testable import TelegramMedia
 
 final class FetchCachedRepresentationsTests: XCTestCase {
-    private func makeTestImage() -> LoomPixelImage { makeSolidImage(width: 4, height: 4) }
+    func testStaticStickerRecoversAndStopsOnBadInputOrRepeatedOverload() {
+        let reply = ImageDecodeReply(width: 16, height: 16, type: "public.png").withPixels(Data(repeating: 255, count: 1024), width: 16, height: 16)
+        let busy = HeadlessIsolatedHelpers.Answer.failure(.resourceLimit)
+        for (answers, expected) in [([.crash, .crash, .message(reply.message)], [16]), ([.failure(.malformedInput)], []), ([busy, busy, busy], [])] {
+            let helpers = HeadlessIsolatedHelpers(), calls = Atomic(value: 0)
+            helpers.handle("ImageDecodeService") { _, send in
+                send(answers[min(answers.count, calls.modify { $0 + 1 }) - 1])
+            }
+            let service = IsolatedTransport(helper: .imageDecode, backend: helpers)
+            let done = expectation(description: "Sticker decoded or rejected")
+            var widths: [Int] = []
+            let result = staticStickerImage(Data([1]), client: ImageDecodeClient { service }) |> deliverOnMainQueue
+            let request = result.start(next: { widths.append($0.width) }, completed: { done.fulfill() })
+            wait(for: [done], timeout: 5)
+            request.dispose()
+            XCTAssertEqual(widths, expected)
+            XCTAssertEqual(calls.with { $0 }, answers.count)
+        }
+    }
 
     func testDecodeStickerScaledDataAndLottieSizeGuard() throws {
-        let frame = makeTestImage(); var webp = 0, isolated = 0, fallback = 0
+        let frame = makeSolidImage(width: 4, height: 4); var webp = 0, isolated = 0, fallback = 0
         let result = decodeNonCompressedAnimatedSticker(Data([0x52, 0x49, 0x46, 0x46]), decodeWebPFrame: { _ in webp += 1; return frame }, decodeIsolatedWebP: { _ in isolated += 1; return frame }, decodeFallback: { _ in fallback += 1; return frame })
         XCTAssertTrue(result === frame); XCTAssertEqual([webp, isolated, fallback], [1, 0, 0])
 
@@ -42,7 +62,7 @@ final class FetchCachedRepresentationsTests: XCTestCase {
     }
 
     func testWriteCachedImageAndVideoRenderUploadState() throws {
-        let image = makeTestImage(), okURL = FileManager.default.temporaryDirectory.appendingPathComponent("write-ok-\(UUID().uuidString).png")
+        let image = makeSolidImage(width: 4, height: 4), okURL = FileManager.default.temporaryDirectory.appendingPathComponent("write-ok-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: okURL) }
         XCTAssertTrue(writeCachedImage(image, to: okURL, type: "public.png", quality: 0.4))
         XCTAssertTrue(FileManager.default.fileExists(atPath: okURL.path))

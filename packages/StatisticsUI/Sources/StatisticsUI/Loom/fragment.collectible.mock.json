@@ -13,7 +13,8 @@
     "peers.peer": {"value": {"id": "1", "kind": "user", "title": "Pavel Durov", "firstName": "Pavel", "lastName": "Durov", "avatar": "", "deleted": false}},
     "app.now": {"value": 1800000000},
     "app.locale": {"value": {"language": "en", "dates": {"h12": true, "monthFirst": true, "separator": "/"}}},
-    "app.formatPhone": {"value": "+888 1234 5678"}
+    "app.formatPhone": {"value": "+888 1234 5678"},
+    "format.currency": {"value": "1,000.000190000"}
   },
   "scenarios": {
     "username": {},

@@ -6,7 +6,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,7 +15,7 @@ import TelegramUtils
 
 public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
-    private let id: PeerId
+    private let id: EnginePeer.Id
     private var snapshot: CommunityViewSnapshot?
     private let requests = DisposableSet()
     private var rowMenu: ChatListRowMenu?
@@ -29,7 +28,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     private var filter = ""
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let id = arguments.state["communityId"].flatMap(PeerId.init(loomArgument:)) else { return nil }
+        guard let context = arguments.context, let id = arguments.state["communityId"].flatMap(EnginePeer.Id.init(loomArgument:)) else { return nil }
         (self.context, self.id) = (context, id)
     }
 
@@ -60,11 +59,11 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         case let .collapseCommunity(collapsed):
             context.sayIfRefused(peers.toggleCommunityCollapsedInDialogs(communityId: id, collapsed: collapsed))
         case let .changeCommunityLink(peerId, visible):
-            guard !context.isFrozen, admin, let target = PeerId(loomArgument: .string(peerId)), peer(target) != nil else { break }
+            guard !context.isFrozen, admin, let target = EnginePeer.Id(loomArgument: .string(peerId)), peer(target) != nil else { break }
             _ = (peers.toggleCommunityPeerLink(communityId: id, peerId: target, action: visible.map { .link(visible: $0) } ?? .unlink) |> deliverOnMainQueue)
                 .startStandalone(error: { _ in call.send("communityViewFailed", []) })
         case let .rememberCommunityPeer(peerId, window):
-            guard let target = PeerId(loomArgument: .string(peerId)), let peer = peer(target) else { break }
+            guard let target = EnginePeer.Id(loomArgument: .string(peerId)), let peer = peer(target) else { break }
             _ = peers.addRecentlySearchedPeer(peerId: target).startStandalone()
             _ = (context.engine.storeSearchPeer(peer._asPeer()) |> deliverOnMainQueue).startStandalone(completed: { [context] in
                 if window == true { AppActions.perform(.chatListOpenPeerInNewWindow, context, target) }
@@ -113,7 +112,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                 ])
             }
             let community = snapshot.community, links = snapshot.cachedData?.linkedPeers ?? []
-            var avatars: [Peer] = []
+            var avatars: [EngineRawPeer] = []
             let chats = links.compactMap { link -> Value? in
                 let canUnhide = hidden.privatePeerIds?.contains(link.peerId) == true
                 guard canUnhide || !hidden.hiddenPeerIds.contains(link.peerId), let peer = snapshot.peers[link.peerId] else { return nil }
@@ -142,7 +141,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         case "channels": .channels
         default: .everywhere
         }
-        let tags: [String: MessageTags] = ["photos": .photo, "videos": .video, "links": .webPage, "music": .music, "voice": .voiceOrInstantVideo, "gif": .gif, "files": .file]
+        let tags: [String: EngineMessage.Tags] = ["photos": .photo, "videos": .video, "links": .webPage, "music": .music, "voice": .voiceOrInstantVideo, "gif": .gif, "files": .file]
         let tag = tags[filter], previous = previous([.string(query), .string(peer), .bool(tagged), .string(filter), .string(source)], query, tagged, filter), engine = context.engine, id = id
         let peers: Signal<[EnginePeer], NoError>
         if tagged || tag != nil { peers = .single([]) } else {
@@ -164,7 +163,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                 request = engine.messages.searchHashtagPosts(hashtag: hashtag, state: previous?.1, limit: 100)
             } else {
                 let location: SearchMessagesLocation
-                if let peer = PeerId(loomArgument: .string(peer)), !tagged || filter == "thisChat" || filter == "chats" {
+                if let peer = EnginePeer.Id(loomArgument: .string(peer)), !tagged || filter == "thisChat" || filter == "chats" {
                     location = .peer(peerId: peer, fromId: nil, tags: tag, reactions: nil, threadId: nil, minDate: nil, maxDate: nil)
                 } else { location = .general(scope: scope, groupId: nil, tags: tag, minDate: nil, maxDate: nil, folderId: nil, communityId: tagged ? nil : id) }
                 request = engine.messages.searchMessages(location: location, query: query, state: previous?.1)
@@ -193,7 +192,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             && (admin || snapshot?.community?.defaultBannedRights?.flags.contains(.banManageLinkedPeers) != true)
     }
 
-    private func peer(_ id: PeerId) -> EnginePeer? { snapshot?.peers[id] }
+    private func peer(_ id: EnginePeer.Id) -> EnginePeer? { snapshot?.peers[id] }
 
     public func openRequests() {
         guard admin, (snapshot?.cachedData?.pendingRequests ?? 0) > 0 else { return }
@@ -213,7 +212,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         }))
     }
 
-    public func add(_ peer: PeerId) {
+    public func add(_ peer: EnginePeer.Id) {
         guard canAdd, snapshot?.cachedData?.linkedPeers.contains(where: { $0.peerId == peer }) != true else { return }
         let context = self.context
         let community = id
@@ -222,7 +221,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         })
     }
 
-    public func open(_ peer: PeerId, message: MessageId?, thread: Int64?) {
+    public func open(_ peer: EnginePeer.Id, message: EngineMessage.Id?, thread: Int64?) {
         if let message, filter == "publicPosts" || filter == "myMessages",
            let match = searchMessages?.result.messages.first(where: { $0.id == message }),
            AppActions.perform(.chatFocusHashtagSearchMessage, context, (hashtag, filter == "myMessages", .message(match))) == true { return }
@@ -242,7 +241,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         AppActions.perform(.chatShowHashtagSearchMessages, context, (hashtag, mine, searchMessages.map { ($0.result, $0.state) }))
     }
 
-    public func menu(_ peerId: PeerId, search: Bool, call: LoomCall) {
+    public func menu(_ peerId: EnginePeer.Id, search: Bool, call: LoomCall) {
         guard !context.isFrozen, let peer = peer(peerId), let view = call.origin as? LoomView else { return }
         let context = self.context
         let show: (ChatListRowMenu?) -> Void = { [weak self] menu in
@@ -317,7 +316,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         searchPage = page
     }
 
-    private func message(_ message: Message) -> Value {
+    private func message(_ message: EngineRawMessage) -> Value {
         let id = message.id
         let peer = message.peers[id.peerId]
         let rendered = EngineRenderedPeer(peerId: id.peerId, peers: peer.map { [id.peerId: EnginePeer($0)] } ?? [:], associatedMedia: [:])

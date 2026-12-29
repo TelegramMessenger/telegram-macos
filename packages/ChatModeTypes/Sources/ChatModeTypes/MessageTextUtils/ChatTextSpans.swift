@@ -6,7 +6,6 @@ import LoomUI
 #if canImport(PlatformTextMac)
 import PlatformTextMac
 #endif
-import Postbox
 import TelegramCore
 import TelegramRust
 
@@ -55,7 +54,7 @@ public struct ChatTextSpans {
     }
 
     public enum EmojiSource {
-        case embedded([MediaId: Media])
+        case embedded([EngineMedia.Id: EngineRawMedia])
         case dropped
     }
 
@@ -70,7 +69,7 @@ public struct ChatTextSpans {
         case strikethrough
         case underline
         case textUrl(String)
-        case textMention(PeerId)
+        case textMention(EnginePeer.Id)
         case monospace
         case spoiler
         case quote(collapsable: Bool)
@@ -180,7 +179,7 @@ public struct ChatTextSpans {
         for index in 0..<Int(mapped[0]) {
             let item = placed[Int(mapped[1 + 3 * index])]
             string += text.substring(with: NSRange(location: cursor, length: item.lower - cursor))
-            let file = media[MediaId(namespace: Namespaces.Media.CloudFile, id: item.fileId)] as? TelegramMediaFile
+            let file = media[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: item.fileId)] as? TelegramMediaFile
             emojis.append(Emoji(range: NSRange(location: Int(mapped[2 + 3 * index]), length: width), fileId: item.fileId, file: file,
                                 text: text.substring(with: NSRange(location: item.lower, length: item.upper - item.lower))))
             string += clown

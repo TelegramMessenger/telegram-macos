@@ -50,13 +50,10 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     func attach(_ screen: LoomScreenController) {
         self.screen = screen
         let wallpapers = screen.hostObject("avatar.wallpapers") { ValuePromise<[TelegramWallpaper]>(ignoreRepeated: true) }
-        wallpapersDisposable.set((wallpapers.get() |> deliverOnMainQueue).start(next: { [weak self] wallpapers in
-            guard let self else { return }
+        wallpapersDisposable.set((wallpapers.get() |> deliverOnMainQueue).start(next: { [images] wallpapers in
             for raw in wallpapers {
-                guard case let .file(file) = raw, file.isPattern else { continue }
-                let wallpaper = Wallpaper(raw)
-                guard case let .file(slug, mediaFile, settings, _, _) = wallpaper, !settings.colors.isEmpty else { continue }
-                self.images.patterns["p\(mediaFile.fileId.id)-\(slug)"] = wallpaper
+                guard case let .file(file) = raw, file.isPattern, !file.settings.colors.isEmpty else { continue }
+                images.patterns["p\(file.file.fileId.id)-\(file.slug)"] = Wallpaper(raw)
             }
         }))
     }

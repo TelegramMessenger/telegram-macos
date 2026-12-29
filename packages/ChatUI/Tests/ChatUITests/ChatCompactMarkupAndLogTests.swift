@@ -14,11 +14,11 @@ final class ChatCompactMarkupSupportTests: ChatUITestCase {
         }
         let styled = ReplyMarkupButton(title: "Tonplay", titleWhenForwarded: nil, action: .url("https://telegram.me/tonplay/dapp"), style: .init(color: .primary, iconFileId: 5_368_324_170_671_202_286))
         let (msg, entry) = makeEntry(styled)
-        XCTAssertTrue(ChatCompactChrome.markupSupported(msg))
-        let rebuilt = ChatCompactChrome.markupSource(msg, entry: entry, presentation: theme, isIncoming: false)
+        XCTAssertTrue(ChatCompactChrome.markupSupported(EngineMessage(msg)))
+        let rebuilt = ChatCompactChrome.markupSource(EngineMessage(msg), entry: entry, presentation: theme, isIncoming: false)
         XCTAssertTrue(rebuilt.supported && rebuilt.source?.rows.first?.first?.title.string == clown_space + "Tonplay")
         XCTAssertEqual(try XCTUnwrap(rebuilt.source.flatMap { ChatCompactChrome.markup($0, width: 280, scale: 2) }).rows.first?.count, 1)
-        XCTAssertFalse(ChatCompactChrome.markupSupported(makeEntry(.init(title: "Approve", titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)).0))
+        XCTAssertFalse(ChatCompactChrome.markupSupported(EngineMessage(makeEntry(.init(title: "Approve", titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)).0)))
     }
 }
 

@@ -1,6 +1,6 @@
 import Foundation
 import LoomCore; import PlatformServices
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import LottiePlayer
 import TelegramTheme

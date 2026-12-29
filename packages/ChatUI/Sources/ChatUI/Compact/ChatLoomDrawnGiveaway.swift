@@ -4,7 +4,7 @@ import InlineStickerLayer
 import LoomUI
 import Foundation; import InputTextView
 import LoomCore
-import Postbox
+import TelegramCore
 
 extension ChatLoomDrawnGiveaway {
     static let giftCornerRadius: CGFloat = 10
@@ -53,7 +53,7 @@ extension ChatLoomDrawnGiveaway {
     }
 
     struct Channel {
-        let peer: Peer
+        let peer: EnginePeer
         let text: ChatDrawnSelectableText
         let plan: LoomRecord
         let color: PlatformColor
@@ -94,7 +94,7 @@ extension ChatLoomDrawnGiveaway {
             guard ChatLoomDrawnChrome.valid(chip),
                   chrome.element(.rect("gwChip\(index)", chip, color: channel.color.withAlphaComponent(0.2), radius: chip.height / 2)) else { return nil }
             let photo = channel.peer.smallProfileImage?.resource.id.stringRepresentation ?? ""
-            let avatar = ChatLoomDrawnRichImages.avatar(channel.peer, token: "gw_\(channel.peer.id.toInt64())_\(photo)", font: .avatar(7))
+            let avatar = ChatLoomDrawnRichImages.avatar(channel.peer._asPeer(), token: "gw_\(channel.peer.id.toInt64())_\(photo)", font: .avatar(7))
             guard chrome.element(.source("gwChipAvatar\(index)", avatar, part("avatar"), mode: "stretch")),
                   chrome.add("gwc\(index)", channel.text, at: part("label").origin) != nil else { return nil }
             chrome.anchor("giveaway:peer:\(channel.peer.id.toInt64())", chip)

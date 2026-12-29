@@ -24,8 +24,6 @@ final class SharedMediaRowTests: XCTestCase {
             image: nil, file: nil, story: nil, attributes: [], instantPage: blocks.map { InstantPage(blocks: $0, media: [:], isComplete: true, rtl: false, url: url, views: nil) })))
     }
 
-    private func link(_ url: String, _ type: MessageTextEntityType = .Url) -> [String: Value] { linkFields(shown(url, [(0 ..< url.utf16.count, type)]), nil) }
-
     func testAMessageKeepsEveryLinkWithItsLabel() {
         let shared = shown("🙂 www.example.org/a, here and me@example.org", [(3 ..< 20, .Url), (22 ..< 26, .TextUrl(url: "https://example.com")), (31 ..< 45, .Email), (0 ..< 2, .Bold)])
         XCTAssertEqual(linkFields(shared, nil, webURL: { $0.hasPrefix("https") ? $0 : nil })["links"], [
@@ -46,10 +44,9 @@ final class SharedMediaRowTests: XCTestCase {
 
     func testADateInFrontOfALinkShowsTheTimeOfTheReader() {
         let format = MessageTextEntityType.DateTimeFormat.full(timeFormat: .short, dateFormat: nil, dayOfWeek: false)
-        let shared = shown("At noon: example.org", [(3 ..< 7, .FormattedDate(format: format, date: 1_700_000_000)), (9 ..< 20, .Url)])
+        let fields = linkFields(shown("At noon: example.org", [(3 ..< 7, .FormattedDate(format: format, date: 1_700_000_000)), (9 ..< 20, .Url)]), nil)
         let text = Value.string("At \(formatDateTimeEntity(format: format, date: 1_700_000_000)): example.org")
-        let fields = linkFields(shared, nil)
-        XCTAssertEqual([fields["subtitle"], fields["message"], fields["title"]], [text, text, "example.org"])
+        XCTAssertEqual([fields["message"], fields["host"], try LoomRecordFields(fields["links"]?.asList?.first)["url"]], [text, "example.org", "example.org"])
     }
 
     func testAMarkOutsideTheTextIsNoLink() {
@@ -60,17 +57,20 @@ final class SharedMediaRowTests: XCTestCase {
     func testALinkIsNamedByItsHostAndWithoutOneStaysWhole() {
         for (url, host) in [("me@example.org", nil), ("mailto:me@example.org", nil), ("tel:+123456789", nil), ("/a", nil), ("https://example.org/a?b", "example.org"), ("https://www.example.org/a", "example.org"), ("www.example.org/a", "example.org"), ("example.org/a?b", "example.org"), ("example.org", "example.org"), ("example.org:8080/a", "example.org"), ("web.example.org/save/https://example.com", "web.example.org"),
                             ("пример.рф/путь", "пример.рф")] {
-            XCTAssertEqual([link(url)["title"], link(url)["initial"], link(url)["subtitle"]], [.string(host ?? url), .string(host.map { String($0.prefix(1)) } ?? "L"), ""], url)
+            let row = linkFields(shown(url, [(0 ..< url.utf16.count, .Url)]), nil)
+            XCTAssertEqual([row["message"], try LoomRecordFields(row["links"]?.asList?.first)["url"], row["host"], row["hasPage"]], [.string(url), .string(url), host.map(Value.string) ?? .null, false], url)
+            if url == "me@example.org" { XCTAssertEqual(linkFields(shown(url, [(0 ..< url.utf16.count, .Email)]), nil), row) }
         }
-        XCTAssertEqual([link("me@example.org", .Email)["title"], link("me@example.org", .Email)["initial"]], ["me@example.org", "L"])
     }
 
     func testAPageNamesTheLink() {
         let shared = shown("see example.org/knots", [(4 ..< 21, .Url)])
-        let named = linkFields(shared, page("https://example.org/knots", site: "Example", text: "How to tie"))
-        XCTAssertEqual([named["title"], named["subtitle"], named["initial"], named["pageURL"], named["hasPage"]], ["Example", "How to tie", "e", "https://example.org/knots", true])
-        XCTAssertEqual([page("https://example.org/knots", site: "Example", title: "Knots"), page("https://example.org/knots")].map { linkFields(shared, $0)["title"] }, ["Knots", "example.org"])
-        XCTAssertEqual(linkFields(shared, nil)["subtitle"], "see example.org/knots")
+        for (title, site, text) in [(nil, "Example", "How to tie"), ("Knots", "Example", nil), (nil, nil, nil)] as [(String?, String?, String?)] {
+            let row = linkFields(shared, page("https://example.org/knots", site: site, title: title, text: text))
+            XCTAssertEqual([row["pageTitle"], row["site"], row["pageText"]], [title.map(Value.string) ?? .null, site.map(Value.string) ?? .null, text.map(Value.string) ?? .null])
+            XCTAssertEqual([row["host"], row["pageURL"], row["hasPage"]], ["example.org", "https://example.org/knots", true])
+        }
+        XCTAssertEqual(linkFields(shared, nil)["message"], "see example.org/knots")
     }
 
     func testAnAlbumWithoutWordsIsNoArticle() {

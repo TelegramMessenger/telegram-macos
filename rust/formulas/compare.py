@@ -454,25 +454,34 @@ def write_cases(path, cases):
     path.write_bytes(b"".join(struct.pack("<I", len(case)) + case for case in cases))
 
 
-def read_cases(path):
+def read_cases(path, count=None):
     data, cases, at = path.read_bytes(), [], 0
     while at < len(data):
+        if len(data) - at < 4:
+            raise SystemExit(f"{path}: incomplete length at byte {at}")
         end = at + 4 + struct.unpack_from("<I", data, at)[0]
+        if end > len(data):
+            raise SystemExit(f"{path}: incomplete case at byte {at}")
         cases.append(data[at + 4:end])
         at = end
+    if count is not None and len(cases) != count:
+        raise SystemExit(f"{path}: expected {count} cases, got {len(cases)}")
     return cases
 
 
 def answer(program, mode, cases):
     answers = cases.with_suffix("." + program.stem + "." + mode)
+    answers.write_bytes(b"")
     start = time.perf_counter()
     subprocess.run([str(program), mode, str(cases), str(answers), str(program.parent / "swift")], check=True)
     return answers, time.perf_counter() - start
 
 
-def numbers(path):
+def numbers(path, count):
     data = path.read_bytes()
-    return struct.unpack(f"<{len(data) // 8}Q", data)
+    if len(data) != 8 * count:
+        raise SystemExit(f"{path}: expected {count} 64-bit values ({8 * count} bytes), got {len(data)} bytes")
+    return struct.unpack(f"<{count}Q", data)
 
 
 def has_letters_outside_ascii(case):
@@ -482,8 +491,7 @@ def has_letters_outside_ascii(case):
 def compare(swift, rust, part, path, is_same_unicode):
     cases = read_cases(path)
     (expected, swift_time), (found, rust_time) = (answer(program, part + "hash", path) for program in (swift, rust))
-    expected, found = numbers(expected), numbers(found)
-    assert len(expected) == len(found) == len(cases)
+    expected, found = numbers(expected, len(cases)), numbers(found, len(cases))
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
     newer = [case for case in different if added.search(case)]
     different = [case for case in different if not added.search(case)]
@@ -497,9 +505,10 @@ def compare(swift, rust, part, path, is_same_unicode):
         print(f"{name}: {len(older)} more differ in letters whose Unicode data is older in this Swift")
     if faults:
         short = path.with_name("different.bin")
-        write_cases(short, sorted(faults, key=len)[:10])
-        answers = [read_cases(answer(program, part + "dump", short)[0]) for program in (swift, rust)]
-        for case, left, right in zip(read_cases(short), *answers):
+        samples = sorted(faults, key=len)[:10]
+        write_cases(short, samples)
+        answers = [read_cases(answer(program, part + "dump", short)[0], len(samples)) for program in (swift, rust)]
+        for case, left, right in zip(samples, *answers):
             print(f"formula {case[:300]!r}\n  Swift {left[:600]!r}\n  Rust  {right[:600]!r}")
     return len(faults)
 
@@ -509,22 +518,24 @@ def short_formulas():
     return [line.replace("\\\\", "\\").encode() for line in lines if line.replace("\\\\", "").count("\\") == 0]
 
 
-def record(swift, part, path, samples):
+def recording(swift, part, path, samples):
     name = "layout" if part else "reading"
-    fingerprints = numbers(answer(swift, part + "hash", path)[0])
-    (crate / f"tests/{name}.hashes").write_bytes(b"".join(struct.pack("<I", value & 0xFFFFFFFF) for value in fingerprints))
+    count = len(read_cases(path))
+    fingerprints = numbers(answer(swift, part + "hash", path)[0], count)
+    hashes = b"".join(struct.pack("<I", value & 0xFFFFFFFF) for value in fingerprints)
     short = path.with_name("samples.bin")
     write_cases(short, samples)
-    answers = read_cases(answer(swift, part + "dump", short)[0])
+    answers = read_cases(answer(swift, part + "dump", short)[0], len(samples))
     text = b"".join(formula + b"\n" + result + b"\n" for formula, result in zip(samples, answers))
-    (crate / f"tests/{name}.txt").write_bytes(text)
+    return {crate / f"tests/{name}.hashes": hashes, crate / f"tests/{name}.txt": text}
 
 
 def print_times(swift, rust, out):
     path = out / "timed.bin"
-    write_cases(path, [formula.encode() for _, formula in timed] + [formula.encode() for formula in message])
+    cases = [formula.encode() for _, formula in timed] + [formula.encode() for formula in message]
+    write_cases(path, cases)
     for title, mode in (("reading", "time"), ("reading and layout", "layout-time")):
-        left, right = (numbers(answer(program, mode, path)[0]) for program in (swift, rust))
+        left, right = (numbers(answer(program, mode, path)[0], len(cases)) for program in (swift, rust))
         rows = [(name, left[index], right[index]) for index, (name, _) in enumerate(timed)]
         rows.append(("message with 100 formulas", 5 * sum(left[len(timed):]), 5 * sum(right[len(timed):])))
         for name, before, after in rows:
@@ -550,10 +561,13 @@ def main():
         subprocess.run([str(rust), name, str(paths[name])], check=True)
     subprocess.run([str(rust), "random", str(arguments.seed), str(arguments.count), str(paths["random"])], check=True)
     if arguments.record:
-        record(swift, "", paths["recorded"], short_formulas())
-        return record(swift, "layout-", paths["laid-out"], [formula.encode() for formula in sampled])
+        files = recording(swift, "", paths["recorded"], short_formulas())
+        files.update(recording(swift, "layout-", paths["laid-out"], [formula.encode() for formula in sampled]))
+        for path, data in files.items():
+            path.write_bytes(data)
+        return
     write_cases(paths["empty"], [])
-    version = numbers(answer(swift, "unicode", paths["empty"])[0])[0]
+    version = numbers(answer(swift, "unicode", paths["empty"])[0], 1)[0]
     print(f"Unicode of this Swift: {version / 100:.1f}, of the crate: {unicode_version / 100:.1f}")
     parts = [("", "recorded"), ("", "random"), ("layout-", "laid-out"), ("layout-", "random")]
     faults = sum(compare(swift, rust, part, paths[name], version == unicode_version) for part, name in parts)

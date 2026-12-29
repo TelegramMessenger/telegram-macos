@@ -25,7 +25,20 @@ enum GalleryAppActions {
 
 public enum GalleryHooks {
     public static var savedGifs: (TelegramEngine) -> Signal<[RecentMediaItem], NoError> = { _ in .single([]) }
-    public static var previewLoomFile: (any AccountContextProtocol, TelegramMediaFile) -> Bool = { _, _ in false }
+    #if DEBUG
+    public static var openLoomSource: ((String, String) -> Void)?
+    private static let preview = MetaDisposable()
+
+    static func previewLoomFile(_ context: any AccountContextProtocol, _ file: TelegramMediaFile) -> Bool {
+        guard let openLoomSource, let name = file.fileName, LoomFile.canOpen(fileName: name) else { return false }
+        let data = context.engine.resources.data(resource: EngineMediaResource(file.resource))
+        preview.set((data |> filter(\.isComplete) |> take(1) |> deliverOnMainQueue).start(next: { data in
+            guard let bytes = data.read(), let source = try? LoomFile.source(bytes, fileName: name) else { return }
+            openLoomSource(source, name)
+        }))
+        return true
+    }
+    #endif
 
     public static func install() {
         AppActions.register(.galleryOpen) { openGallery(context: $0, $1.0, from: $1.1, $1.2) }

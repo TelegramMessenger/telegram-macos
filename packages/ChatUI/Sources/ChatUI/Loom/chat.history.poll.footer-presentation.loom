@@ -1,6 +1,8 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+import counts from "telegram:counts"
+
 state output = nil
 
 func pollFooterControls(facts) = [
@@ -9,8 +11,9 @@ func pollFooterControls(facts) = [
     "actionAlpha": facts.enabled ? nil : 0.5
 ]
 
-func pollFooterVotes(facts) = facts.public && (facts.count ?? 0) != 0 ? l10n("ChatPoll.ViewVotes_other", facts.count ?? 0) : nil
-func pollFooterActionLabel(facts) = facts.botQuiz ? nil : facts.closed ? pollFooterVotes(facts) : facts.multiple && !facts.selected ? l10n("Chat.Poll.SubmitVote") : facts.selected && facts.public ? l10n("ChatPoll.ViewVotes_other", facts.count ?? 0) : nil
+func votesLabel(n) = counts.grouped(l10n("ChatPoll.ViewVotes_other", n), n)
+func pollFooterVotes(facts) = facts.public && (facts.count ?? 0) != 0 ? votesLabel(facts.count ?? 0) : nil
+func pollFooterActionLabel(facts) = facts.botQuiz ? nil : facts.closed ? pollFooterVotes(facts) : facts.multiple && !facts.selected ? l10n("Chat.Poll.SubmitVote") : facts.selected && facts.public ? votesLabel(facts.count ?? 0) : nil
 
 func pollFooterPixel(value, scale) = floor(value * scale) / scale
 

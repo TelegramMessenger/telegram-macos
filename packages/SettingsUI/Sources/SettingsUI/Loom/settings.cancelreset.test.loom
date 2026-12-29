@@ -51,3 +51,33 @@ test "an unknown fault is not blamed on the code" {
     advance(10)
     expect(state("error") == "An error occurred, please try again later.")
 }
+
+test "a call that Telegram refused is not said to be made, and can be asked for again" {
+    scenario("noCall")
+    set(info: ["hash": "h", "length": 5, "type": "sms", "next": 1, "timeout": 0, "receivedAt": 1])
+    handle("change", args: ["info"])
+    advance(1)
+    expect(state("asking") && option() == "")
+    advance(10)
+    expectCall("account.nextResetCode", args: ["12025550123", "h"], count: 1)
+    expect(option() == "")
+    expect(state("error") == "An error occurred, please try again later.")
+    tap("askCode")
+    tap("askCode")
+    expectCall("account.nextResetCode", count: 2)
+    advance(500)
+    expect(state("info").hash == "h2" && state("error") == "" && !element("askCode").exists)
+    expect(option() == l10n("Login.PhoneDialed"))
+    handle("input", args: ["code", 5])
+    advance(10)
+    expectCall("account.cancelReset", args: ["h2", "accountReset.code"], count: 1)
+}
+
+test "a call that was made leaves no question behind" {
+    scenario("called")
+    set(info: ["hash": "h", "length": 5, "type": "sms", "next": 1, "timeout": 0, "receivedAt": 1])
+    handle("change", args: ["info"])
+    advance(10)
+    expectCall("account.nextResetCode", count: 1)
+    expect(state("info").hash == "h2" && state("error") == "" && !element("askCode").exists)
+}

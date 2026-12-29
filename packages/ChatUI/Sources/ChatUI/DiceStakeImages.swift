@@ -1,13 +1,16 @@
 import InlineStickerLayer
 import InputDataUI
 import InputView
+import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramUtils
 
-final class DiceStakeImages: LoomBoundLibrary {
+final class DiceStakeImages: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
     private weak var chatInteraction: ChatInteraction?
     private var files: [TelegramMediaFile] = []
@@ -31,6 +34,14 @@ final class DiceStakeImages: LoomBoundLibrary {
 
     deinit {
         disposable.dispose()
+    }
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case .emojiGame = read.fields else { return nil }
+        return (backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.EmojiGame()) |> deliverOnMainQueue).start(next: { game in
+            guard case let .available(info) = game else { return emit(LoomAppDataUpdate(["parameters": [], "previousStake": .null])) }
+            emit(LoomAppDataUpdate(["parameters": .list(info.parameters.map(Value.integer)), "previousStake": .integer(info.previousStake)]))
+        }).dispose
     }
 
     func attach(_ screen: LoomScreenController) {

@@ -2,14 +2,11 @@ import Foundation
 import PlatformServices
 
 public enum LinuxThumbnailFlavor: String, CaseIterable {
-    case normal
-    case large
+    case normal, large
     case extraLarge = "x-large"
     case doubleExtraLarge = "xx-large"
 
-    static func isReduced(_ pixels: Int) -> Bool {
-        allCases.contains { $0.pixels == pixels }
-    }
+    static func isReduced(_ pixels: Int) -> Bool { allCases.contains { $0.pixels == pixels } }
 
     public var pixels: Int {
         switch self {
@@ -153,14 +150,12 @@ final class LinuxFileThumbnails {
     }
 
     private func mimeType(_ path: String) -> String? {
-        guard let type = bus.mimeType(forFileName: (path as NSString).lastPathComponent)?.lowercased(), type.utf8.count <= 255,
+        guard let type = bus.mimeType(forFileName: path.pathWithSingleSlashes.lastPathComponent)?.lowercased(), type.utf8.count <= 255,
               type != "application/octet-stream" else { return nil }
         return type
     }
 
-    private static func seconds(_ text: String) -> Int? {
-        Int(text.prefix { $0 != "." })
-    }
+    private static func seconds(_ text: String) -> Int? { Int(text.prefix { $0 != "." }) }
 
     private struct FileVersion: Hashable {
         let modified: Date

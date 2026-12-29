@@ -18,6 +18,20 @@ test "a new link counts as unsaved until it is created" {
     expect(!hasDraft())
 }
 
+test "an oversized link name stays editable and the exact limit is accepted" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    type("title", "abcdefghijklmnopqrstuvwxyz0123𐐀Z")
+    expect(name == "abcdefghijklmnopqrstuvwxyz0123𐐀Z" && hasDraft())
+    handle("submit", args: ["title"])
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("peers.createInviteLink", count: 0)
+    expect(name == "abcdefghijklmnopqrstuvwxyz0123𐐀Z" && hasDraft() && !saving)
+    set(name: "abcdefghijklmnopqrstuvwxyz0123𐐀")
+    handle("primary")
+    expectCall("peers.createInviteLink", args: ["100", ["title": "abcdefghijklmnopqrstuvwxyz0123𐐀", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
+}
+
 test "an opened link counts as unsaved once it is changed, also when it has expired" {
     set(clock: 1000000, invite: ["url": "t.me/+a", "title": "Friends", "approval": false, "expires": 900000, "limit": 10, "joined": 3])
     handle("appear")
@@ -69,12 +83,27 @@ test "the monthly fee survives switching it off and back on" {
     expectCall("peers.createInviteLink", args: ["100", ["title": "Friends", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": feeAmount()]], count: 1)
 }
 
-test "approval hides the limits and saves unlimited uses" {
+test "a fee with a fraction is refused and not taken for ten times as much" {
+    scenario("retry")
+    handle("appear")
+    tap("subscription")
+    handle("input", args: ["fee", "12,5"])
+    expect(fee == "12,5" && feeAmount() == 0)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 0)
+    expectCall("ui.info", args: ["Enter a whole number from 1 to 2,500."], count: 1)
+    handle("input", args: ["fee", "1 250"])
+    expect(feeAmount() == 1250)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+}
+
+test "approval hides the usage limit and saves unlimited uses" {
     set(chat: ["id": "100", "username": ""])
     expect(element("expiry").exists)
     expect(element("count").exists)
     tap("approval")
-    expect(!element("expiry").exists)
+    expect(element("expiry").exists)
     expect(!element("count").exists)
     handle("primary")
     expectCall("ui.done", count: 1)
@@ -111,6 +140,7 @@ test "an existing link starts from its record and saves only what changed" {
     handle("prepare")
     expect(isEditing)
     expect(expires == 86399)
+    expect(expiresAt() == 1765886400)
     expect(uses == 6)
     expect(name == "VIP")
     expect(edits(false, 6) == ["title": nil, "expireDate": nil, "usageLimit": nil, "requestNeeded": nil])
@@ -231,7 +261,8 @@ test "the expiry counts from the press and not from the last tick of the clock" 
     expectCall("peers.createInviteLink", args: ["100", ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
     set(clock: 1765799950)
     handle("datePicked", args: [1765807200])
-    expect(expires == 7200)
+    expect(tempDate == 7200)
+    expect(expiresAt() == 1765807200)
 }
 
 test "a custom expiry stays at the chosen time until the link is saved" {
@@ -250,8 +281,10 @@ test "the saved expiry stays fixed and reselecting it is not an edit" {
     set(clock: 1765800300.4)
     expect(expiresAt() == 1765886400)
     handle("datePicked", args: [1765886400])
+    expect(!hasDraft())
     expect(edits(false, never()).expireDate == nil)
     handle("datePicked", args: [1765886700])
+    expect(hasDraft())
     expect(edits(false, never()).expireDate == 1765886700)
 }
 
@@ -293,9 +326,9 @@ test "a day that is running out leaves the hour and the week on the slider" {
 test "an own date and an own count get a step and take none away" {
     set(clock: 1765800000)
     handle("datePicked", args: [1766664000])
-    expect(periodSteps() == [3600, 86400, 604800, 864000, never()] && periodTitle(864000) == "10 days")
+    expect(periodSteps() == [3600, 86400, week(), "custom", never()] && expiresAt() == 1766664000)
     handle("select", args: ["period", 0])
-    expect(periodSteps() == [3600, 86400, 604800, 864000, never()])
+    expect(periodSteps() == [3600, 86400, week(), "custom", never()])
     handle("countPicked", args: [97])
     expect(countSteps() == [1, 10, 50, 97, 100, never()])
     handle("select", args: ["uses", 2])
@@ -309,4 +342,94 @@ test "the row shows a typed number of users in full" {
     expect(countText(uses) == formatNumber(2500))
     handle("countPicked", args: [nil])
     expect(countText(uses) == l10n("EditInvitation.Unlimited"))
+}
+
+test "an exact expiry near one week leaves the relative week selectable" {
+    set(clock: 1765800000)
+    handle("datePicked", args: [1766406000])
+    expect(periodSteps()[2] == week())
+    expect(periodTitle(periodSteps()[3]) == "Custom")
+    handle("select", args: ["period", 2])
+    expect(expiresAt() == 1766404800)
+    handle("select", args: ["period", 3])
+    expect(expiresAt() == 1766406000)
+}
+
+test "an approved link keeps its exact expiry editable and omits its usage limit" {
+    set(chat: ["id": "100", "username": ""], name: "")
+    handle("datePicked", args: [1766406000])
+    handle("countPicked", args: [7])
+    tap("approval")
+    expect(element("expiry").exists && !element("count").exists)
+    tap("expiry")
+    expectCall("ui.pickDate", args: ["datePicked", 1766406000, "Expiry Date", "Save"], count: 1)
+    handle("datePicked", args: [1766406600])
+    handle("primary")
+    expectCall("peers.createInviteLink", args: [peerId, ["title": nil, "expireDate": 1766406600, "usageLimit": nil, "requestNeeded": true, "stars": nil]], count: 1)
+}
+
+test "a date exactly one week ahead does not pin the relative week" {
+    handle("datePicked", args: [1766404800])
+    expect(periodSteps() == [3600, 86400, week(), "custom", never()])
+    set(clock: 1765800300)
+    handle("select", args: ["period", 2])
+    expect(creation(false, never()).expireDate == 1766405100)
+    handle("select", args: ["period", 3])
+    expect(creation(false, never()).expireDate == 1766404800)
+}
+
+test "the monthly fee in dollars follows the rate of the server" {
+    expect(usdText(1000) == "~$13/month")
+    set(withdrawRate: 1000)
+    expect(usdText(1000) == "~$10/month")
+}
+
+test "an invite edit with no reply releases Save after 30 seconds" {
+    scenario("editTimeout")
+    handle("prepare")
+    type("title", " Fest")
+    handle("primary")
+    advance(29999)
+    expect(saving && button.loading && hasDraft())
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !button.loading && !saved && hasDraft() && name == "Friends Fest")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(0)
+    expectCall("peers.editInviteLink", args: ["100", "test-url", ["title": "Friends Fest", "expireDate": nil, "usageLimit": nil, "requestNeeded": nil]], count: 2)
+    expectCall("peers.createInviteLink", count: 0)
+    expectCall("ui.done", args: [true], count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "creating a new link still waits for its only reply" {
+    scenario("slowCreation")
+    handle("primary")
+    advance(30000)
+    expect(saving && button.loading)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+    advance(15000)
+    expectCall("ui.done", args: ["test-url"], count: 1)
+}
+
+
+test "a late invite edit reply cannot close the timed-out page" {
+    scenario("editTimeout")
+    handle("prepare")
+    type("title", " Fest")
+    handle("primary")
+    advance(30000)
+    expect(!saving && !saved)
+    type("title", " 2")
+    advance(15000)
+    expect(!saving && !saved && hasDraft() && name == "Friends Fest 2")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
 }

@@ -85,6 +85,11 @@ def animation():
     return gzip.compress(json.dumps(dict(v="5.5.2", fr=30, ip=0, op=60, w=512, h=512, layers=layers)).encode(), mtime=0)
 
 
+MEDIA_ASSETS = ("photo.jpg", "photo.png", *(f"face{n}.jpg" for n in range(12)),
+                "video.mp4", "animation.mp4", "round.mp4", "sticker.webm", "sticker.webp",
+                "voice.ogg", "audio.m4a", "sticker.tgs", "readings.csv")
+
+
 def media(folder):
     folder.mkdir(parents=True, exist_ok=True)
     manifest = folder / "stress-v2"
@@ -92,8 +97,10 @@ def media(folder):
         expected = json.loads(manifest.read_bytes())
     except (FileNotFoundError, ValueError):
         expected = None
-    if isinstance(expected, dict) and expected and all(
-        (folder / item).is_file() and (folder / item).stat().st_size == size for item, size in expected.items()
+    if isinstance(expected, dict) and all(
+        type(expected.get(item)) is int and expected[item] > 0 and
+        (folder / item).is_file() and (folder / item).stat().st_size == expected[item]
+        for item in MEDIA_ASSETS
     ):
         return
     if not shutil.which("ffmpeg"):
@@ -127,7 +134,9 @@ def media(folder):
     with (folder / "readings.csv").open("w", newline="") as readings:
         readings.write("sample,reading\n")
         readings.writelines(f"{n},{n * 41 % 997}\n" for n in range(230000))
-    sizes = {p.name: p.stat().st_size for p in folder.iterdir() if p.is_file() and p.suffix not in ("", ".json")}
+    sizes = {name: (folder / name).stat().st_size for name in MEDIA_ASSETS}
+    if any(size <= 0 for size in sizes.values()):
+        raise ValueError("Stress-chat media generation produced an empty asset")
     with tempfile.TemporaryDirectory(dir=folder) as temp:
         pending = Path(temp) / manifest.name
         pending.write_text(json.dumps(sizes))

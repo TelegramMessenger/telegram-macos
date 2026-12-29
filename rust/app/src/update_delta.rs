@@ -1,23 +1,12 @@
-use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
-use std::sync::Mutex;
+use loom_bridge::{LoomBridgeAnswer, border, bytes};
 use update_delta::{
-    BinaryPatch, Bzip2Decoder, Bzip2Error, DeltaArchive, DeltaLimits, Encoding, Kind, Style, expand_bzip2_exact,
-    is_valid_table,
+    BinaryPatch, DeltaArchive, DeltaLimits, Encoding, Kind, Style, expand_bzip2_exact,
 };
 
 border! {
-    answer telegram_update_delta_check_table = check_table;
     answer telegram_update_delta_open = open_table;
     answer telegram_update_delta_expand_bzip2 = expand_bzip2;
-    answer telegram_update_delta_bzip2_open = bzip2_open;
-    answer telegram_update_delta_bzip2_step = bzip2_step;
     answer telegram_update_delta_patch = run_patch;
-}
-
-fn read_u8(rest: &mut &[u8]) -> Option<u8> {
-    let (&byte, tail) = rest.split_first()?;
-    *rest = tail;
-    Some(byte)
 }
 
 fn read_u32(rest: &mut &[u8]) -> Option<u32> {
@@ -44,10 +33,6 @@ fn push_style(style: Style) -> u8 {
         Style::Sha256 => 2,
         Style::Sha512 => 3,
     }
-}
-
-pub fn check_table(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| Some(vec![u8::from(is_valid_table(input))]))
 }
 
 pub fn open_table(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
@@ -143,49 +128,6 @@ pub fn expand_bzip2(size: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn bzip2_open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || Some(Mutex::new(Some(Bzip2Decoder::new_owned(input.to_vec()).ok()?))))
-}
-
-fn error_code(err: Bzip2Error) -> u8 {
-    match err {
-        Bzip2Error::Damaged => 1,
-        Bzip2Error::Truncated => 2,
-    }
-}
-
-pub fn bzip2_step(handle: u64, mut input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let cell = find::<Mutex<Option<Bzip2Decoder<'static>>>>(handle)?;
-        let mut guard = cell.lock().ok()?;
-        match read_u8(&mut input)? {
-            0 => {
-                let count = usize::try_from(read_u32(&mut input)?).ok()?;
-                if !input.is_empty() || count > (1 << 30) {
-                    return None;
-                }
-                let decoder = guard.as_mut()?;
-                let mut out = vec![0u8; 1 + count];
-                match decoder.read_exact(&mut out[1..]) {
-                    Ok(()) => Some(out),
-                    Err(err) => Some(vec![error_code(err)]),
-                }
-            }
-            1 => {
-                if !input.is_empty() {
-                    return None;
-                }
-                let decoder = guard.take()?;
-                match decoder.finish() {
-                    Ok(()) => Some(vec![0]),
-                    Err(err) => Some(vec![error_code(err)]),
-                }
-            }
-            _ => None,
-        }
-    })
-}
-
 pub fn run_patch(op: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| match op {
         0 => {
@@ -221,9 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn validates_tables_and_bzip2_border() {
-        assert_eq!(bytes_of(check_table(0, b"<xar/>")), Some(vec![1]));
-        assert_eq!(bytes_of(check_table(0, b"<xar>")), Some(vec![0]));
+    fn expands_bzip2_to_the_exact_size() {
         let hello: Vec<u8> = "425a6839314159265359c1c080e2000001410000100244a00030cd00c3462997177245385090c1c080e2"
             .as_bytes()
             .chunks_exact(2)

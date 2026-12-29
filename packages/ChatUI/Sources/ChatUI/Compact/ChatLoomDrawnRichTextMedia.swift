@@ -2,7 +2,6 @@ import ChatModeTypes
 import ChatCore; import FeatureNavigation
 import PlatformServices
 import InstantPageRendering
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
@@ -16,10 +15,10 @@ enum ChatLoomDrawnRichTextSlides {
     }
 
     private final class InteractionState {
-        var messages: [MessageId: MediaState] = [:]
-        var order: [MessageId] = []
+        var messages: [EngineMessage.Id: MediaState] = [:]
+        var order: [EngineMessage.Id] = []
 
-        func update(_ id: MessageId, _ change: (inout MediaState) -> Void) {
+        func update(_ id: EngineMessage.Id, _ change: (inout MediaState) -> Void) {
             order.removeAll { $0 == id }
             order.append(id)
             change(&messages[id, default: MediaState()])
@@ -64,7 +63,7 @@ enum ChatLoomDrawnRichTextSlides {
 }
 
 extension ChatLoomDrawnRichText {
-    static func draggableFile(in item: ChatCompactTextItem, anchors: [(id: String, frame: CGRect)], at point: CGPoint) -> (Media, Message, CGRect)? {
+    static func draggableFile(in item: ChatCompactTextItem, anchors: [(id: String, frame: CGRect)], at point: CGPoint) -> (EngineRawMedia, EngineRawMessage, CGRect)? {
         guard let anchor = anchors.last(where: {
             ($0.id.hasPrefix("richtext:file:") || $0.id.hasPrefix("richtext:media:")) && $0.frame.contains(point)
         }), let index = anchor.id.split(separator: ":").last.flatMap({ Int($0) }),
@@ -83,7 +82,7 @@ extension ChatLoomDrawnRichText {
         let slot = "rt\(index)"
         _ = parameters.makeLabelsForWidth(frame.width)
         if let music = parameters as? ChatMediaMusicLayoutParameters {
-            let token = "\(ChatLoomDrawnWebpage.messageToken(parent))_\(slot)"
+            let token = "\(ChatLoomDrawnWebpage.messageToken(parent.id))_\(slot)"
             return ChatLoomDrawnWebpageMedia.addMusic(file, parameters: music, parent: parent, account: host.context.account, rect: frame,
                                                        token: token, slot: slot, id: element.id, to: &chrome)
         }
@@ -122,7 +121,7 @@ extension ChatLoomDrawnRichText {
         let nameFrame = CGRect(origin: CGPoint(x: rect.minX + (thumb == nil ? 50 : 80),
                                                y: rect.minY + (thumb == nil ? 1 : center - name.size.height - 2)),
                                size: name.size)
-        let token = "rtName:\(ChatLoomDrawnWebpage.messageToken(parent)):\(index):\(host.presentation.scaleFactor):\(name.size.width):\(parameters.presentation.text.argb)"
+        let token = "rtName:\(ChatLoomDrawnWebpage.messageToken(parent.id)):\(index):\(host.presentation.scaleFactor):\(name.size.width):\(parameters.presentation.text.argb)"
         let nameSource = ChatLoomDrawnWebpageMedia.textNodeName(name, token: token)
         guard chrome.element(.source(id + ".name", nameSource, nameFrame)) else { return false }
         guard ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: "rt\(index)",
@@ -181,7 +180,7 @@ extension ChatLoomDrawnRichText {
         return MapSnapshotMediaResource(map: map, width: Int32(pw), height: Int32(ph), zoom: 15)
     }
 
-    static func mediaConfig(_ item: ChatCompactTextItem, _ media: Media, _ size: CGSize, _ mediaIndex: Int, isFile: Bool = false) -> (parent: Message, parameters: ChatMediaLayoutParameters)? {
+    static func mediaConfig(_ item: ChatCompactTextItem, _ media: EngineRawMedia, _ size: CGSize, _ mediaIndex: Int, isFile: Bool = false) -> (parent: EngineRawMessage, parameters: ChatMediaLayoutParameters)? {
         guard let message = item.message else { return nil }
         let context = item.context
         let interaction = item.chatInteraction

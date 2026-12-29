@@ -225,17 +225,17 @@ extension LoomScreenController {
         guard let window else { return }
         if keyHandlerWindow !== window { removeKeyHandlers() }
         keyHandlerWindow = window
-        if !takesKeys, document.hasKeyFields {
-            for key in Self.keyFieldKeys {
-                window.set(key, nil, with: self, priority: .modal) { [weak self] _ in self?.passToKeyField(key) ?? .rejected }
-            }
+        for (key, name) in installedNavigationKeys {
+            window.set(key, nil, with: self, priority: .modal, LoomModals.pageKey(in: window, of: self) { [weak self] _ in
+                guard let self, let view = self.loomView else { return .rejected }
+                if view.reservesNavigationKey(name) { return .invokeNext }
+                if self.runKey(name) { return .invoked }
+                return view.keyFieldTakes(key.rawValue) ? .invokeNext : .rejected
+            })
         }
         guard takesKeys else { return }
         window.set(.Delete, nil, with: self, priority: .medium, LoomModals.pageKey(in: window, of: self) { [weak self] _ in self?.runKey("delete") == true ? .invoked : .rejected })
         window.set(shortcut: "search_in_chat", with: self, priority: .medium, handler: LoomModals.pageKey(in: window, of: self) { [weak self] _ in self?.runKey("search") == true ? .invoked : .rejected })
-        for (key, name) in Self.navigationKeys {
-            window.set(key, nil, with: self, priority: .modal, LoomModals.pageKey(in: window, of: self) { [weak self] _ in guard let self else { return .rejected }; return self.runKey(name) ? .invoked : self.passToKeyField(key) })
-        }
         for (key, name) in Self.commandKeys {
             window.set(key, [.command], with: self, priority: .modal, LoomModals.pageKey(in: window, of: self) { [weak self] _ in self?.runKey(name) == true ? .invoked : .rejected })
         }
@@ -243,17 +243,14 @@ extension LoomScreenController {
     func removeKeyHandlers() {
         guard let window = keyHandlerWindow ?? window else { return }
         keyHandlerWindow = nil
-        if !takesKeys, document.hasKeyFields {
-            for key in Self.keyFieldKeys { window.remove(key, nil, of: self) }
-        }
+        for (key, _) in installedNavigationKeys { window.remove(key, nil, of: self) }
         guard takesKeys else { return }
         window.remove(.Delete, nil, of: self)
         window.remove(shortcut: "search_in_chat", object: self)
-        for (key, _) in Self.navigationKeys { window.remove(key, nil, of: self) }
         for (key, _) in Self.commandKeys { window.remove(key, [.command], of: self) }
     }
-    private func passToKeyField(_ key: KeyboardKey) -> KeyHandlerResult { loomView?.keyFieldTakes(key.rawValue) == true ? .invokeNext : .rejected }
-    private static let keyFieldKeys: [KeyboardKey] = LoomView.keyFieldKeyCodes.compactMap(KeyboardKey.init(rawValue:))
+    private var installedNavigationKeys: [(KeyboardKey, String)] { takesKeys ? Self.navigationKeys : Self.focusKeys }
+    private static let focusKeys = navigationKeys.filter { [.Tab, .UpArrow, .DownArrow, .LeftArrow, .RightArrow].contains($0.0) }
     private static let navigationKeys: [(KeyboardKey, String)] = [(.UpArrow, "up"), (.DownArrow, "down"), (.LeftArrow, "left"), (.RightArrow, "right"), (.Tab, "tab"), (.PageUp, "pageUp"), (.PageDown, "pageDown"), (.Home, "home"), (.End, "end")]
     private static let commandKeys: [(KeyboardKey, String)] = [KeyboardKey.Zero, .One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine].enumerated().map { ($1, "cmd\($0)") } + [(.R, "cmdR"), (.T, "cmdT")]
 }

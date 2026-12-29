@@ -32,9 +32,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         Platform.current.notifications.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
     }
 
-    public func deliver(_ notification: PlatformNotificationRequest) {
-        whenAuthorized { [weak self] in self?.post(notification) }
-    }
+    public func deliver(_ notification: PlatformNotificationRequest) { whenAuthorized { [weak self] in self?.post(notification) } }
 
     public func whenAuthorized(_ deliver: @escaping () -> Void) {
         Platform.current.notifications.authorizationStatus { [weak self, locks = DeliveredNotifications.locks] status in
@@ -48,16 +46,19 @@ public final class AppNotifications: PlatformNotificationsDelegate {
     }
 
     public func post(_ notification: PlatformNotificationRequest) {
-        DeliveredNotifications.posted.putNext(notification.userInfo)
         let notifications = Platform.current.notifications
+        func send(_ request: PlatformNotificationRequest) {
+            DeliveredNotifications.posted.putNext((request.identifier, request.userInfo, false))
+            notifications.post(request, completion: nil)
+        }
         guard let sound = notification.soundName, sound != PlatformNotificationRequest.defaultSoundName, notifications.isSupported else {
-            return notifications.post(notification, completion: nil)
+            return send(notification)
         }
         notifications.soundsEnabled { [host, locks = DeliveredNotifications.locks] enabled in
             guard locks == DeliveredNotifications.locks else { return }
             var notification = notification
             notification.soundName = enabled ? host.sound(sound) : nil
-            notifications.post(notification, completion: nil)
+            send(notification)
         }
     }
 
@@ -113,8 +114,8 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         let target = source ?? messageId, peerId = target.peerId
         let send: (String) -> Void = { [host] text in
             guard !host.isLocked() else { return }
-            _ = (account.postbox.transaction { transaction in
-                notificationReplyDestination(for: target, peer: transaction.getPeer(peerId).map(EnginePeer.init), threadId: transaction.getMessage(target)?.threadId)
+            _ = (TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Messages.Message(id: target)) |> map { peer, message in
+                notificationReplyDestination(for: target, peer: peer, threadId: message?.threadId)
             } |> mapToSignal { destination in
                 enqueueMessages(account: account, peerId: peerId, messages: [.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
             }).start()

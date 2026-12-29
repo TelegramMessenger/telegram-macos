@@ -223,7 +223,7 @@ final class VideoAvatarFlowTests: XCTestCase {
 
     private final class Flow {
         let document: Document
-        private(set) var runtime: LoomRuntime!
+        private(set) var runtime: LoomRustSession!
         private(set) var calls: [Call] = []
         var updatePosition: ((Value) -> Void)?
         var updateFilmstrip: ((Value) -> Void)?
@@ -241,7 +241,7 @@ final class VideoAvatarFlowTests: XCTestCase {
             libraries.implementAction("ui.done") { [weak self] arguments, _ in
                 self?.calls.append(Call(name: "done", arguments: arguments))
             }
-            runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
             updatePosition = { [weak runtime] in runtime?.set("playhead", $0) }
             updateFilmstrip = { [weak runtime] in runtime?.set("filmstrip", $0) }
             runtime.set("videoDuration", .double(duration))

@@ -186,7 +186,7 @@ func headerKind(f) {
 func headerTitleText(kind, f) {
     return kind == "link" ? (f.name != "" ? f.name : f.status) :
         kind == "custom" || kind == "topic" ? f.name :
-        kind == "pinned" ? l10nPlural("Chat.Title.PinnedMessages", f.pins) :
+        kind == "pinned" ? headerCounted("Chat.Title.PinnedMessages", f.pins) :
         kind == "scheduled" ? (f.own ? l10n("Chat.Title.Reminders") : l10n("Chat.Title.ScheduledMessages")) :
         kind == "comments" || kind == "replies" ? l10n("Chat.Title.Discussion") :
         kind == "saved" ? (f.notes ? l10n("Peer.MyNotes") : f.peer) :
@@ -196,20 +196,21 @@ func headerTitleText(kind, f) {
 func headerStatusText(kind, f) {
     let replies = f.replies ?? 0
     return f.connection != "" ? lower(l10n("Chat.ConnectingStatus." + f.connection)) :
-        kind == "monoforum" ? (f.chats > 0 ? l10nPlural("Chat.Title.Chats", f.chats) : l10nPlural("Chat.Title.Topic", replies)) :
+        kind == "monoforum" ? (f.chats > 0 ? headerCounted("Chat.Title.Chats", f.chats) : headerCounted("Chat.Title.Topic", replies)) :
         kind == "link" ? (f.name != "" ? f.status : "") :
         kind == "custom" ? f.status :
-        kind == "topic" ? (replies > 0 ? l10nPlural("Chat.Title.Topic", replies) : l10n("PeerInfo.TopicStatus.In", f.peer)) :
-        kind == "comments" ? l10nPlural("Chat.Title.Comments", replies) :
-        kind == "replies" ? l10nPlural("Chat.Title.Replies", replies) :
-        kind == "saved" ? (f.replies == nil ? "" : l10nPlural("SharedMedia.SavedCount", replies)) :
+        kind == "topic" ? (replies > 0 ? headerCounted("Chat.Title.Topic", replies) : l10n("PeerInfo.TopicStatus.In", f.peer)) :
+        kind == "comments" ? headerCounted("Chat.Title.Comments", replies) :
+        kind == "replies" ? headerCounted("Chat.Title.Replies", replies) :
+        kind == "saved" ? (f.replies == nil ? "" : headerCounted("SharedMedia.SavedCount", replies)) :
         kind == "pinned" || kind == "scheduled" || kind == "self" ? "" : nil
 }
 
 let headerServicePhones = ["42777", "42470", "4240004"]
 
+func headerCounted(key, n) = replace(l10nPlural(key, n), str(n), format.number(n))
 func headerNumbered(key, n) = replace(l10n(key, n), str(n), format.number(n))
-func headerWithOnline(label, online) = online > 1 ? label + ", " + l10n("Peer.Status.Member.Online_other", online) : label
+func headerWithOnline(label, online) = online > 1 ? label + ", " + headerNumbered("Peer.Status.Member.Online_other", online) : label
 func headerUserPlain(s) = s.phone != nil && contains(headerServicePhones, s.phone) || s.replies == true || s.support == true || s.bot == true
 func headerUserOnline(s, f) = s.kind == "user" && !headerUserPlain(s) && dates.userOnline(s.presence, f.now, f.timeDifference)
 func headerGroupOnline(s, f) = count(filter(s.presences ?? [], p => dates.userOnline(p, f.now, f.timeDifference)))

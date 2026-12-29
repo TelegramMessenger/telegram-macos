@@ -1,3 +1,14 @@
+test "accepting the original album name closes without renaming" {
+    scenario("renaming")
+    handle("appear")
+    type("name", "!")
+    set(name: "Summer 2026")
+    handle("submit", args: ["name"])
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+    expect(!saving)
+}
+
 test "a new album title counts as unsaved until cleared, also while it is submitted" {
     handle("appear")
     expect(!hasDraft())
@@ -87,4 +98,39 @@ test "a blank title does not start a story album save" {
     expectCall("ui.shake", args: ["name"], count: 1)
     expectCall("ui.publish", count: 0)
     expect(!state("saving"))
+}
+
+test "cancel asks about the pending album title until the server accepts it" {
+    scenario("renaming")
+    handle("appear")
+    expect(!hasDraft())
+    type("name", "!")
+    tap("primary")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    tap("secondary")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("saving"))
+    handle("saved")
+    expect(!hasDraft())
+    handle("discarded")
+    expectCall("ui.done", args: ["Summer 2026!"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "discarding a pending album title ignores late replies" {
+    handle("appear")
+    type("name", "Trips")
+    tap("primary")
+    tap("secondary")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("discarded")
+    handle("saved")
+    handle("failed")
+    expect(!hasDraft())
+    expectCall("ui.done", args: [], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 0)
 }

@@ -23,8 +23,8 @@ public extension PlatformRegularFiles {
         let descriptor = inotify_init1(Int32(IN_NONBLOCK | IN_CLOEXEC))
         guard descriptor >= 0 else { return nil }
         let entries = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO, itself = IN_DELETE_SELF | IN_MOVE_SELF
-        let name = Array((path as NSString).lastPathComponent.utf8)
-        let parent = includingItself ? inotify_add_watch(descriptor, (path as NSString).deletingLastPathComponent, UInt32(IN_ONLYDIR | IN_DELETE)) : -1
+        let name = Array(path.pathWithSingleSlashes.lastPathComponent.utf8)
+        let parent = includingItself ? inotify_add_watch(descriptor, path.pathWithSingleSlashes.deletingLastPathComponent, UInt32(IN_ONLYDIR | IN_DELETE)) : -1
         let directory = inotify_add_watch(descriptor, path, UInt32(IN_ONLYDIR | entries | (includingItself ? itself : 0) | (includingFileWrites ? IN_CLOSE_WRITE : 0)))
         guard directory >= 0 else {
             close(descriptor)

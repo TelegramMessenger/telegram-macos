@@ -64,7 +64,9 @@ func durationOptions() = map(unique(map(premium.options, "months")), value => du
 func durationTitle(value) = value == 12 ? l10n("Giveaway.PaymentOptions.Year") : l10n("Giveaway.PaymentOptions.Months", value)
 func countryText() = count(countries) == 0 ? l10n("Giveaway.ReceiverType.Countries_ZeroValueHolder") : l10n("Giveaway.ReceiverType.Countries_other", count(countries))
 func canAddChannel() = count(channels) < setup.peerLimit
-func hasDraft() = setup.ready && (count(recipients) + count(countries) > 0 || count(channels) > 1 || endDate != setup.date || (additionalPrizes && trim(prize) != ""))
+func hasDraft() = setup.ready && (showWinners || receiver != "all" || mode == "stars" ||
+    (mode != "prepaid" && (quantity != 10 || months != 12)) ||
+    count(recipients) + count(countries) > 0 || count(channels) > 1 || endDate != setup.date || (additionalPrizes && trim(prize) != ""))
 func draft() = [
     "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
     "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": map(countries, "id"),
@@ -82,6 +84,7 @@ func purchaseMessage(status) = [
 ][status]
 
 on change(slot) {
+    if buying { return }
     if slot == "setup" {
         channels = setup.peer == nil ? [] : [setup.peer]
         endDate = setup.date
@@ -102,14 +105,15 @@ on change(slot) {
 }
 
 on open(id) {
-    if id == "premium" && !buying {
+    if buying { return }
+    if id == "premium" {
         if mode == "stars" {
             mode = count(recipients) == 0 ? "random" : "specific"
         } else {
             giveaway.pickRecipients("recipientsPicked", map(recipients, "id"), count(recipients) > 0)
         }
     }
-    if id == "stars" && !buying { mode = "stars" }
+    if id == "stars" { mode = "stars" }
     if id == "star-more" { revealStars = true }
     if id == "add-channel" && canAddChannel() { giveaway.pickChannel("channelPicked", map(channels, "id")) }
     if id == "all" || id == "new" {
@@ -119,10 +123,12 @@ on open(id) {
     if id == "date" { ui.pickDate("datePicked", endDate, l10n("Giveaway.Date.SelectDate"), l10n("Giveaway.Date.SelectDate.OK")) }
 }
 on recipientsPicked(values) {
+    if buying { return }
     recipients = values
     mode = count(values) == 0 ? "random" : "specific"
 }
 on channelPicked(peer) {
+    if buying { return }
     if canAddChannel() && !any(channels, p => p.id == peer.id) {
         if peer.private {
             pendingChannel = peer
@@ -134,29 +140,34 @@ on channelPicked(peer) {
     }
 }
 on channelConfirmed() {
-    if pendingChannel != nil && canAddChannel() && !any(channels, p => p.id == pendingChannel.id) {
+    if !buying && pendingChannel != nil && canAddChannel() && !any(channels, p => p.id == pendingChannel.id) {
         channels.append(pendingChannel)
     }
     pendingChannel = nil
 }
 on menu(id) {
+    if buying { return }
     if id != setup.peer.id && any(channels, p => p.id == id) {
         ui.menu("removeChannel", [featureMenuDanger(l10n("Giveaway.Channels.Context.Remove"), id, "menu_delete")])
     }
 }
 on removeChannel(id) {
+    if buying { return }
     if id != setup.peer.id { channels = filter(channels, p => p.id != id) }
 }
-on countriesPicked(values) { countries = values }
+on countriesPicked(values) { if !buying { countries = values } }
 on datePicked(value) {
+    if buying { return }
     endDate = min(value, setup.maximumDate)
     if value > setup.maximumDate { ui.alert(l10n("Giveaway.TooLongDate")) }
 }
 on select(id, index) {
+    if buying { return }
     if id == "premium-quantity" && premiumSizes()[index] != nil { quantity = premiumSizes()[index] }
     if id == "star-winners" && starOption().winners[index] != nil { selectedWinners = starOption().winners[index].users }
 }
 on toggle(id) {
+    if buying { return }
     if id == "show-winners" { showWinners = !showWinners }
     if id == "additional-prizes" { additionalPrizes = !additionalPrizes }
 }
@@ -183,7 +194,7 @@ on primary() {
         }
     }
 }
-on reduceQuantity() { quantity = 25 }
+on reduceQuantity() { if !buying { quantity = 25 } }
 on launch() {
     if !buying {
         buying = true
@@ -381,11 +392,11 @@ Screen {
             SectionGap()
             Header(text: l10n("Giveaway.ReceiverType.Title"))
             Card {
-                Choice(id: "all", title: l10n("Giveaway.ReceiverType.All"), detail: countryText(), selected: receiver == "all")
+                Choice(id: "all", title: l10n(setup.group ? "Giveaway.ReceiverType.All.Group" : "Giveaway.ReceiverType.All"), detail: countryText(), selected: receiver == "all")
                 RowSeparator(inset: 38)
-                Choice(id: "new", title: l10n("Giveaway.ReceiverType.New"), detail: countryText(), selected: receiver == "new")
+                Choice(id: "new", title: l10n(setup.group ? "Giveaway.ReceiverType.New.Group" : "Giveaway.ReceiverType.New"), detail: countryText(), selected: receiver == "new")
             }
-            Footer(text: l10n("Giveaway.ReceiverType.Info"))
+            Footer(text: l10n(setup.group ? "Giveaway.ReceiverType.Info.Group" : "Giveaway.ReceiverType.Info")).id("receivers")
 
             SectionGap()
             Header(text: l10n("Giveaway.Date.Title"))
@@ -443,4 +454,4 @@ Screen {
             Footer(text: l10n("Giveaway.PaymentOptions.Info"))
         }
     }
-}
+}.busy(buying)

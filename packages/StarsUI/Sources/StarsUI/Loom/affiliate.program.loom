@@ -23,7 +23,7 @@ func isTrimChar(c) = c == ":" || c == "#" || c == "*" || trim(c) == ""
 func trimTitle(s) = count(s) == 0 ? "" : isTrimChar(substring(s, 0, 1)) ? trimTitle(substring(s, 1)) : isTrimChar(substring(s, count(s) - 1)) ? trimTitle(substring(s, 0, count(s) - 1)) : s
 func cutAt(s, i) = i >= 0 ? substring(s, 0, i) : s
 func revenueTitle(raw) = trimTitle(trim(cutAt(raw, findIndex(range(count(raw)), i => substring(raw, i, i + 1) == "\n"))))
-func subtitleText(p) = l10n("AffiliateProgram.JoinSubtitle", affiliateBotTitle(p.bot), amounts.percent(p.commission / 1000.0, 1), affiliateDuration(p.months))
+func subtitleText(p) = l10n("AffiliateProgram.JoinSubtitle", affiliateBotTitle(p.bot), amounts.permille(p.commission), affiliateDuration(p.months))
 on join() {
     if preview != nil && !joining {
         joining = true

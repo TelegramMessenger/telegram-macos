@@ -1,19 +1,45 @@
-import AccountTestSupport
+@testable import AccountTestSupport
 import Foundation
-import InAppSettings
+@testable import InAppSettings
 import Postbox
 import SwiftSignalKit
-import TelegramCore
+@testable import TelegramCore
 import XCTest
 @testable import TelegramContext
 
 final class SavedMediaLimitTests: XCTestCase {
     private let gifs = Namespaces.OrderedItemList.CloudRecentGifs, stickers = Namespaces.OrderedItemList.CloudSavedStickers
+    private let limits = PremiumLimitConfig(appConfiguration: AppConfiguration(data: .dictionary([:]), hash: 0))
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+    private func value<T>(_ signal: Signal<T, NoError>) throws -> T { try OfflineAccount.first(signal, timeout: 10) }
+    override func tearDown() { OfflineAccount.removeAccountDirectory(root) }
+
+    func testFolderAndStickerSettingsKeepTheOtherPreferences() throws {
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
+        let read = { (key: ValueBoxKey) in try self.value(engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key))) }
+        var other = [ApplicationSpecificPreferencesKeys.instantViewAppearance: EnginePreferencesEntry(InstantViewAppearance.defaultSettings.with(\.fontSerif, true)),
+                     ApplicationSpecificPreferencesKeys.someSettings: EnginePreferencesEntry(SomeAccountSettings(lastChatReindexTime: nil, appVersion: "12", focusIntentStatusFallback: nil, focusIntentStatusActive: nil, focusIntentStatusEnabled: true))]
+        for (key, entry) in other { try value(engine.preferences.update(id: key) { _ in entry } |> map { _ in } |> then(.single(()))) }
+        func check<S: Codable, T>(_ key: ValueBoxKey, _ initial: S, _ first: @escaping (S) -> S, _ second: @escaping (S) -> S, _ update: (TelegramEngine, @escaping (S) -> S) -> Signal<T, NoError>, emissions: Int) throws {
+            XCTAssertNil(try read(key))
+            for (change, expected) in [({ $0 }, initial), (first, first(initial)), (second, second(first(initial)))] as [((S) -> S, S)] {
+                XCTAssertEqual(try value(update(engine, change) |> map { _ in 1 } |> reduceLeft(value: 0, f: +)), emissions)
+                XCTAssertEqual(try read(key), EnginePreferencesEntry(expected))
+            }
+            XCTAssertNotEqual(try read(key), EnginePreferencesEntry(second(initial)))
+            other[key] = EnginePreferencesEntry(second(first(initial)))
+        }
+        try check(ApplicationSpecificPreferencesKeys.chatListSettings, .defaultValue, { $0.with(\.sidebar, true) }, { $0.with(\.interacted, true) }, updateChatListFolderSettings, emissions: 0)
+        try check(ApplicationSpecificPreferencesKeys.stickerSettings, .defaultSettings, { $0.with(\.dynamicPackOrder, false) }, { $0.with(\.emojiStickerSuggestionMode, .none) }, updateStickerSettingsInteractively, emissions: 1)
+        for (key, entry) in other { XCTAssertEqual(try read(key), try XCTUnwrap(entry)) }
+    }
 
     func testAGifIsSavedAtTheLimitAndTheOldestLeaves() throws {
-        let postbox = try openStorage(), open = limits(["premium_purchase_blocked": .bool(false)])
+        let postbox = try OfflineAccount.database(at: root.path)
+        let open = PremiumLimitConfig(appConfiguration: AppConfiguration(data: .dictionary(["premium_purchase_blocked": .bool(false)]), hash: 0))
         for (config, premium, count, kept, offered) in [
-            (open, false, 199, 200, false), (open, false, 200, 200, true), (open, true, 200, 201, false), (open, true, 400, 400, false), (limits([:]), false, 200, 200, false),
+            (open, false, 199, 200, false), (open, false, 200, 200, true), (open, true, 200, 201, false), (open, true, 400, 400, false), (limits, false, 200, 200, false),
         ] {
             try fill(postbox, gifs, count)
             XCTAssertEqual(config.saveGif(.standalone(media: file(1000)), postbox: postbox, count: count, isPremium: premium), offered, "\(premium) \(count)")
@@ -22,7 +48,7 @@ final class SavedMediaLimitTests: XCTestCase {
     }
 
     func testAStickerIsSavedWithinTheLimitOfTheAccount() throws {
-        let postbox = try openStorage(), limits = limits([:])
+        let postbox = try OfflineAccount.database(at: root.path)
         for (premium, count, kept) in [(false, 4, 5), (false, 5, 5), (true, 5, 6), (true, 9, 10), (true, 10, 10)] {
             try fill(postbox, stickers, count)
             let before = try value(saveFavoriteSticker(file(1000), postbox: postbox, limit: limits.value(.favoriteStickers, premium: premium)) { _ in .never() })
@@ -32,7 +58,7 @@ final class SavedMediaLimitTests: XCTestCase {
     }
 
     func testAStickerOfAPackKeepsItsWords() throws {
-        let postbox = try openStorage(), reference = StickerPackReference.id(id: 7, accessHash: 8), sticker = file(1000, pack: reference)
+        let postbox = try OfflineAccount.database(at: root.path), reference = StickerPackReference.id(id: 7, accessHash: 8), sticker = file(1000, pack: reference)
         let info = StickerPackCollectionInfo.Accessor(StickerPackCollectionInfo(id: ItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: 7), flags: [], accessHash: 8, title: "Cats", shortName: "cats",
             thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 2))
         let items = [file(999), sticker].enumerated().map { StickerPackItem(index: .init(index: Int32($0), id: $1.fileId.id), file: $1, indexKeys: [ValueBoxKey($0 == 0 ? "a" : "b").toMemoryBuffer()]) }
@@ -51,7 +77,7 @@ final class SavedMediaLimitTests: XCTestCase {
     }
 
     func testOnlyMediaWhoseMessagesHaveAllExpiredLeavesTheDisk() throws {
-        let postbox = try openStorage(), box = postbox.mediaBox, user = Namespaces.Peer.CloudUser, expired = TelegramMediaExpiredContent(data: .voiceMessage), kept = ["shared", "waiting", "failed", "playing", "secret-file-1-2"]
+        let postbox = try OfflineAccount.database(at: root.path), box = postbox.mediaBox, user = Namespaces.Peer.CloudUser, expired = TelegramMediaExpiredContent(data: .voiceMessage), kept = ["shared", "waiting", "failed", "playing", "secret-file-1-2"]
         let messages: [(String, PeerId.Namespace, Int32, Media)] = (0 ..< 250).map { ("once\($0)", user, 0, expired) } + [("shared", user, 0, expired), ("shared", user, 0, file(1)), ("waiting", user, 0, file(2)), ("failed", user, 1, file(3)),
             ("playing", user, 0, expired), ("secret-file-1-2", Namespaces.Peer.SecretChat, 1, file(4))]
         let stored = messages.enumerated().map { index, item in
@@ -76,12 +102,6 @@ final class SavedMediaLimitTests: XCTestCase {
         XCTAssertEqual(try left(), [Set(kept).subtracting(["playing"]), Set(kept).subtracting(["playing"])])
     }
 
-    private func limits(_ served: [String: JSON]) -> PremiumLimitConfig {
-        var configuration = AppConfiguration.defaultValue
-        configuration.data = .dictionary(served)
-        return PremiumLimitConfig(appConfiguration: configuration)
-    }
-
     private func file(_ id: Int64, pack: StickerPackReference? = nil) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
             resource: CloudDocumentMediaResource(datacenterId: 2, fileId: id, accessHash: id, size: 1, fileReference: nil, fileName: nil), previewRepresentations: [], videoThumbnails: [],
@@ -98,20 +118,5 @@ final class SavedMediaLimitTests: XCTestCase {
 
     private func ids(_ postbox: Postbox, _ list: Int32) throws -> [Int64] {
         try value(postbox.transaction { $0.getOrderedListItemIds(collectionId: list).map { RecentMediaItemId($0).mediaId.id } })
-    }
-
-    @discardableResult private func value<T>(_ signal: Signal<T, NoError>) throws -> T {
-        let done = expectation(description: "Read the storage")
-        var value: T?
-        let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0; done.fulfill() })
-        defer { disposable.dispose() }
-        wait(for: [done], timeout: 10)
-        return try XCTUnwrap(value)
-    }
-
-    private func openStorage() throws -> Postbox {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
-        return try OfflineAccount.database(at: root.path)
     }
 }

@@ -141,10 +141,10 @@ def mirror(source, target, kept=()):
                 shutil.copyfile(new, old)
 
 
-def listed(folder):
+def listed(folder, *, onerror=None):
     folder = extended(folder)
     found = set()
-    for parent, folders, names in os.walk(folder):
+    for parent, folders, names in os.walk(folder, onerror=onerror):
         folders[:] = [name for name in folders if name not in BUILT]
         relative = Path(parent).relative_to(folder)
         found.update((relative / name).as_posix() for name in names if name not in BUILT)

@@ -60,7 +60,7 @@ public final class LinuxTimeZone {
         self.deliver = deliver
         signature = LinuxFileSignature(zoneFile)
         if let observation = bus?.onZoneChange({ [weak self] in self?.changed() }) { observations.append(observation) }
-        let directory = (zoneFile as NSString).deletingLastPathComponent
+        let directory = zoneFile.pathWithSingleSlashes.deletingLastPathComponent
         if let observation = watch?(directory.isEmpty ? "/" : directory, { [weak self] in self?.changed() }) { observations.append(observation) }
     }
 

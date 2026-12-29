@@ -7,7 +7,6 @@ public enum HiddenSpaceError: Error, Equatable {
     case noFreeSlot
     case slotChanged
     case headerUnavailable
-    case randomUnavailable
     case cipherFailed
     case kdfFailed
 }

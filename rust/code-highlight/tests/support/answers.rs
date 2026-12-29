@@ -1,4 +1,4 @@
-use code_highlight::{Recovery, Request, Tokenizer, decode, normalized_language};
+use code_highlight::{Recovery, Request, Tokenizer, check_reply, decode, normalized_language};
 
 struct Input<'a>(&'a [u8]);
 
@@ -42,7 +42,9 @@ fn answer(input: &mut Input, tokenizer: &mut Option<Tokenizer>) -> Option<Vec<u8
         5 => {
             let (reply, code) = (input.data(), input.text());
             let mut result = Vec::new();
-            for span in decode(reply, code)? {
+            let spans = decode(reply, code);
+            assert_eq!(check_reply(reply, code), spans.is_some());
+            for span in spans? {
                 for value in [span.range.start, span.range.len(), span.kind as usize] {
                     result.extend_from_slice(&(value as u32).to_le_bytes());
                 }

@@ -391,7 +391,7 @@ enum ChatLoomDrawnWebpageMedia {
             guard chrome.element(.media(id + ".player", kind: "wp", argument: player, rect)) else { return false }
         }
         let resourceKey = file.resource.id.stringRepresentation
-        let snapshot = ChatLoomDrawnRichStatus.snapshot("video:\(ChatLoomDrawnWebpage.messageToken(parent)):\(slot):\(resourceKey)",
+        let snapshot = ChatLoomDrawnRichStatus.snapshot("video:\(ChatLoomDrawnWebpage.messageToken(parent.id)):\(slot):\(resourceKey)",
                                                       item: item, updatesVideoProgress: true) {
             Signal { subscriber in
                 let disposables = DisposableSet()
@@ -589,7 +589,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
             fetchDisposable.set(automatic ? messageMediaFileInteractiveFetched(context: context, messageId: parent.id, messageReference: MessageReference(parent),
                                                                               file: video, userInitiated: false).start() : nil)
         }
-        statusDisposable.set((chatMessageFileStatus(context: context, message: parent, file: video) |> deliverOnMainQueue).start(next: { [weak self] status in
+        statusDisposable.set((chatMessageFileStatus(context: context, messageId: parent.id, file: video) |> deliverOnMainQueue).start(next: { [weak self] status in
             if case .Local = status {
                 self?.makePlayer(reference, context: context)
             }

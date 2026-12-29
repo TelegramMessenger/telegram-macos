@@ -304,9 +304,6 @@ def dictator_changed_files(base):
 
 
 def changed_files(base):
-    if base != "HEAD":
-        fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
-        base = fork or base
     names = set(git_swift_paths(ROOT, base))
     names.update(dictator_changed_files(base))
     return sorted(names)
@@ -326,6 +323,22 @@ def sources(target):
             if name.endswith(".swift") and full not in excluded and any(full == r or full.startswith(r + os.sep) for r in roots):
                 files.append(full)
     return sorted(files)
+
+
+def add_linked_targets(targets, changes, get_targets):
+    packages = {}
+    find_package = functools.cache(package_dir_of)
+    for change in changes:
+        path = os.path.normpath(os.path.join(ROOT, change))
+        package = find_package(os.path.dirname(path))
+        if package:
+            packages.setdefault(package, set()).add(path)
+    for package, paths in packages.items():
+        for target in get_targets(package):
+            if target["path"] in targets:
+                continue
+            if any(os.path.islink(f) and os.path.realpath(f) in paths for f in sources(target)):
+                targets[target["path"]] = target
 
 
 def module_map_flags(build):
@@ -706,11 +719,15 @@ def main(argv):
         print(problem)
         return 2
     if changed:
+        if base != "HEAD":
+            fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+            base = fork or base
         layout = subprocess.run([sys.executable, "-B", os.path.join(HERE, "loom", "layout_gate.py"), "--budgets", "--base", base], cwd=ROOT)
         if layout.returncode:
             return layout.returncode
         try:
-            arguments += changed_files(base)
+            changes = changed_files(base)
+            arguments += changes
         except subprocess.CalledProcessError as error:
             print("tgcheck: cannot list changed Swift files: %s" % error, file=sys.stderr)
             return 1
@@ -739,6 +756,8 @@ def main(argv):
             continue
         for target in owning:
             targets[target["path"]] = target
+    if changed:
+        add_linked_targets(targets, changes, get_targets)
     for target in targets.values():
         for flavour in package_flavours:
             code, lines = typecheck(target, explicit, warnings, verbose, scratch, flavour)

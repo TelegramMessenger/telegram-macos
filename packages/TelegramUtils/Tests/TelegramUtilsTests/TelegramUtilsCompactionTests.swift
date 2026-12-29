@@ -2,7 +2,6 @@ import Foundation
 import FoundationUtils
 import Localization
 import LocalizedDateFormatting
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramUtils
@@ -10,18 +9,18 @@ import XCTest
 
 final class TelegramUtilsCompactionTests: XCTestCase {
     private func makeUser(_ id: Int64, first: String? = "A", last: String? = nil, username: String? = nil, flags: UserInfoFlags = [], bot: Bool = false) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: last, username: username, phone: nil, photo: [],
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: last, username: username, phone: nil, photo: [],
                      botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil,
                      backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private func makeFile(_ id: Int64, mime: String = "video/webm", attrs: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [],
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [],
                           videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil, attributes: attrs, alternativeRepresentations: [])
     }
 
-    private func makeMessage(_ id: Int32, peerId: PeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1)), namespace: MessageId.Namespace = Namespaces.Message.Cloud, stableVersion: UInt32 = 1, text: String = "hi", attrs: [MessageAttribute] = [], media: [Media] = [], peers: SimpleDictionary<PeerId, Peer> = SimpleDictionary(), assoc: SimpleDictionary<MessageId, Message> = SimpleDictionary()) -> Message {
-        Message(stableId: UInt32(id), stableVersion: stableVersion, id: MessageId(peerId: peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+    private func makeMessage(_ id: Int32, peerId: EnginePeer.Id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(1)), namespace: EngineMessage.Id.Namespace = Namespaces.Message.Cloud, stableVersion: UInt32 = 1, text: String = "hi", attrs: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], peers: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer> = EngineSimpleDictionary(), assoc: EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage> = EngineSimpleDictionary()) -> EngineRawMessage {
+        EngineRawMessage(stableId: UInt32(id), stableVersion: stableVersion, id: EngineMessage.Id(peerId: peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
                 timestamp: 100, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: attrs, media: media, peers: peers,
                 associatedMessages: assoc, associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
@@ -52,7 +51,7 @@ final class TelegramUtilsCompactionTests: XCTestCase {
     func testCachedResourceRepresentations() {
         let sizeA = CGSize(width: 40, height: 60), sizeB = CGSize(width: 80, height: 60), f1 = makeFile(11), f2 = makeFile(22), slot = SlotMachineValue(rawValue: 1)
 
-        let reps: [(CachedMediaResourceRepresentation, CachedMediaResourceRepresentation, CachedMediaResourceRepresentation, String)] = [
+        let reps: [(EngineRawCachedMediaResourceRepresentation, EngineRawCachedMediaResourceRepresentation, EngineRawCachedMediaResourceRepresentation, String)] = [
             (CachedStickerAJpegRepresentation(size: nil), CachedStickerAJpegRepresentation(size: nil), CachedStickerAJpegRepresentation(size: sizeA), "sticker-v3-png"),
             (CachedStickerAJpegRepresentation(size: sizeA), CachedStickerAJpegRepresentation(size: sizeA), CachedStickerAJpegRepresentation(size: sizeB), "sticker-v3-png-40x60"),
             (CachedScaledImageRepresentation(size: sizeA), CachedScaledImageRepresentation(size: sizeA), CachedScaledImageRepresentation(size: sizeB), "scaled-image-40x60"),
@@ -89,7 +88,7 @@ final class TelegramUtilsCompactionTests: XCTestCase {
     }
 
     func testCoreExtensionsModelsAndAccessors() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(42))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(42))
         XCTAssertEqual(CachedChannelData.LinkedDiscussionPeerId.known(peerId).peerId, peerId)
         XCTAssertNil(CachedChannelData.LinkedDiscussionPeerId.unknown.peerId)
         XCTAssertEqual(CachedPeerAutoremoveTimeout.known(.init(peerValue: 60)).timeout, .init(peerValue: 60))
@@ -107,11 +106,11 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         let emojiFile = makeFile(10, mime: "video/webm", attrs: [.CustomEmoji(isPremium: false, isSingleColor: true, alt: "😀", packReference: .iconStatusEmoji)])
         XCTAssertTrue(emojiFile.paintToText)
         XCTAssertEqual(emojiFile.emojiReference, .iconStatusEmoji)
-        XCTAssertTrue((emojiFile as Media).isWebm)
-        XCTAssertFalse((makeFile(11, mime: "image/webp") as Media).isWebm)
+        XCTAssertTrue((emojiFile as EngineRawMedia).isWebm)
+        XCTAssertFalse((makeFile(11, mime: "image/webp") as EngineRawMedia).isWebm)
 
         let emptyResults = TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false)
-        let pollClosed = TelegramMediaPoll(pollId: MediaId(namespace: 0, id: 1), publicity: .anonymous, kind: .quiz(multipleAnswers: true), text: "Q", textEntities: [], options: [], correctAnswers: nil, results: emptyResults, isClosed: true, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        let pollClosed = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: 0, id: 1), publicity: .anonymous, kind: .quiz(multipleAnswers: true), text: "Q", textEntities: [], options: [], correctAnswers: nil, results: emptyResults, isClosed: true, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         let pollEntries: [LocalizationEntry] = [
             .string(key: "Chat.Poll.Type.Closed", value: "Closed"),
             .string(key: "Chat.Poll.Type.AnonymousQuiz", value: "AnonQuiz"),
@@ -131,7 +130,7 @@ final class TelegramUtilsCompactionTests: XCTestCase {
             (.anonymous, .poll(multipleAnswers: false), "Anon"),
             (.public, .poll(multipleAnswers: true), "Public"),
         ] {
-            let p = TelegramMediaPoll(pollId: MediaId(namespace: 0, id: 1), publicity: pub, kind: kind, text: "Q", textEntities: [], options: [], correctAnswers: nil, results: emptyResults, isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+            let p = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: 0, id: 1), publicity: pub, kind: kind, text: "Q", textEntities: [], options: [], correctAnswers: nil, results: emptyResults, isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
             XCTAssertEqual(p.title, expected)
         }
 
@@ -142,7 +141,7 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         let slowTimed = slow.withUpdatedTimeout(65)
         XCTAssertTrue(slowTimed.hasLocked)
         XCTAssertEqual(slowTimed.errorText, slowModeTooltipText(65))
-        let mid = MessageId(peerId: u1.id, namespace: 0, id: 5)
+        let mid = EngineMessage.Id(peerId: u1.id, namespace: 0, id: 5)
         let slowSending = SlowMode(validUntil: 100, sendingIds: [mid])
         XCTAssertTrue(slowSending.hasLocked)
         XCTAssertEqual(slowSending.errorText, "SlowMulti")
@@ -198,12 +197,12 @@ final class TelegramUtilsCompactionTests: XCTestCase {
     }
 
     func testCombinedPeersFollowReplacedAndRenamedPeers() {
-        let recent = Promise<[Peer]>([makeUser(1), makeUser(2)])
-        let frequent = Promise<[Peer]>([makeUser(2), makeUser(3)])
-        var received: [[Peer]] = []
+        let recent = Promise<[EngineRawPeer]>([makeUser(1), makeUser(2)])
+        let frequent = Promise<[EngineRawPeer]>([makeUser(2), makeUser(3)])
+        var received: [[EngineRawPeer]] = []
         let disposable = combinedPeers(recent.get(), frequent.get()).start(next: { received.append($0) })
         defer { disposable.dispose() }
-        func ids(_ peers: [Peer]?) -> [Int64]? { peers?.map { $0.id.id._internalGetInt64Value() } }
+        func ids(_ peers: [EngineRawPeer]?) -> [Int64]? { peers?.map { $0.id.id._internalGetInt64Value() } }
 
         XCTAssertEqual(ids(received.last), [1, 2, 3])
         recent.set(.single([makeUser(4), makeUser(1)]))
@@ -242,14 +241,14 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         let u1 = makeUser(1, first: "Alice"), u1Renamed = makeUser(1, first: "Bob")
         let assocA = makeMessage(10, text: "a")
         let assocB = makeMessage(10, stableVersion: 2, text: "b")
-        let m1 = makeMessage(1, peers: SimpleDictionary([u1.id: u1]), assoc: SimpleDictionary([assocA.id: assocA]))
+        let m1 = makeMessage(1, peers: EngineSimpleDictionary([u1.id: u1]), assoc: EngineSimpleDictionary([assocA.id: assocA]))
         let other = makeUser(2, first: "Alice")
         XCTAssertTrue(isEqualMessages(m1, m1))
-        XCTAssertTrue(isEqualMessages(m1, makeMessage(1, peers: m1.peers, assoc: SimpleDictionary([assocA.id: makeMessage(10, text: "a")]))))
-        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: SimpleDictionary([u1.id: u1Renamed]), assoc: m1.associatedMessages)))
-        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: m1.peers, assoc: SimpleDictionary([assocB.id: assocB]))))
+        XCTAssertTrue(isEqualMessages(m1, makeMessage(1, peers: m1.peers, assoc: EngineSimpleDictionary([assocA.id: makeMessage(10, text: "a")]))))
+        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: EngineSimpleDictionary([u1.id: u1Renamed]), assoc: m1.associatedMessages)))
+        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: m1.peers, assoc: EngineSimpleDictionary([assocB.id: assocB]))))
         XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: m1.peers)))
-        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: SimpleDictionary([other.id: other]), assoc: m1.associatedMessages)))
+        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: EngineSimpleDictionary([other.id: other]), assoc: m1.associatedMessages)))
 
         let updateMsg = makeMessage(1, peerId: servicePeerId, namespace: Namespaces.Message.Local, text: "11.2 (260000)\nNotes", attrs: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 13, type: .Bold)])])
         XCTAssertEqual(AppUpdateMessage.text(of: updateMsg), "11.2 (260000)\nNotes")

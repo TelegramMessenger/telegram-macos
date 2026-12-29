@@ -25,6 +25,13 @@
     ]
   },
   "scenarios": {
+    "saveTimeout": {
+      "libraries": {
+        "business.setHours": {
+          "sequence": [{"value": null, "delayMs": 45000}, {"value": null}]
+        }
+      }
+    },
     "refused": {
       "libraries": {
         "business.setHours": {

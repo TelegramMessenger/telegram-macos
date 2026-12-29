@@ -11,7 +11,7 @@ final class LoomSecretInputAgentScreenTests: XCTestCase {
     private func makeControl(secretField: String) throws -> (LoomInputControl, Element) {
         UITestBootstrap.install()
         let props = [Prop(.placeholder, .constant("Secret"))] + (secretField.isEmpty ? [] : [Prop(.secretField, .constant(.string(secretField)))])
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
         let control = LoomInputControl(element, changed: { _ in })
         control.update(element, theme: .light, animated: false)
         return (control, element)
@@ -48,14 +48,14 @@ final class LoomSecretInputAgentScreenTests: XCTestCase {
         control.native?.selection = NSRange(location: 2, length: 3)
 
         let props = [Prop(.secretField, .constant("proxy.secret")), Prop(.secure, .constant(.bool(true)))]
-        let runtime = LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)]))
+        let runtime = LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)]))
         control.update(runtime.root, theme: .light, animated: false)
         control.view.frame = control.frame(for: frame)
         let masked = try XCTUnwrap(control.responder as? NSSecureTextField)
         XCTAssertTrue(window.firstResponder === masked.currentEditor() || window.firstResponder === masked)
         XCTAssertEqual(control.secretText, secret)
 
-        let revealed = LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: Array(props.prefix(1)))]))
+        let revealed = LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: Array(props.prefix(1)))]))
         control.update(revealed.root, theme: .light, animated: false)
         control.view.frame = control.frame(for: frame)
         let editor = try XCTUnwrap(control.responder as? LoomView)
@@ -72,7 +72,7 @@ final class LoomSecretInputAgentScreenTests: XCTestCase {
             Prop(.rich, .constant(.record(["plainGrowing": .bool(true)]))),
             Prop(.secretField, .constant(.string("auth.word"))),
         ]
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
         let control = LoomRichInputControl(element, changed: { _ in })
         control.update(element, theme: .light, animated: false)
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))

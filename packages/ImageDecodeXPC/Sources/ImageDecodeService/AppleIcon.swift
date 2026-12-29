@@ -3,6 +3,7 @@ import ImageDecodeCore
 import ImageDecodeTransport
 import ImageDecodeValidation
 import PlatformServices
+import TelegramRust
 
 struct AppleIcon {
     static let type = "com.apple.icns"
@@ -117,47 +118,22 @@ struct AppleIcon {
 
     private func pixels(of picture: Picture, isCancelled: () -> Bool) -> [UInt8]? {
         let count = picture.width * picture.height
-        var planes: [UInt8]
+        guard !isCancelled(), picture.range.count <= count * 8 else { return nil }
+        let coding: UInt64
+        var mask = byteMasks[picture.width] ?? bitMasks[picture.width]
         switch picture.coding {
         case .png: return nil
-        case .plainRGB: planes = (1 ... 3).flatMap { plane in stride(from: picture.range.lowerBound + plane, to: picture.range.upperBound, by: 4).map { data[$0] } }
-        case .packedRGB, .packedARGB:
-            let hasAlpha = if case .packedARGB = picture.coding { true } else { false }
-            guard let unpacked = unpacked(picture.range, planes: hasAlpha ? 4 : 3, count: count, isCancelled: isCancelled) else { return nil }
-            planes = unpacked
+        case .plainRGB: coding = 0
+        case .packedRGB: coding = 1
+        case .packedARGB:
+            coding = 2
+            mask = nil
         }
-        if planes.count == count * 3 { planes = mask(picture.width) + planes }
+        var input = Array(data[picture.range])
+        let format = UInt64(input.count) << 8 | coding
+        if let mask { input.append(contentsOf: data[mask]) }
         var pixels = [UInt8](repeating: 0, count: count * 4)
-        for index in 0 ..< count {
-            let alpha = Int(planes[index])
-            for channel in 0 ..< 3 { pixels[index * 4 + channel] = UInt8((Int(planes[count * (channel + 1) + index]) * alpha + 127) / 255) }
-            pixels[index * 4 + 3] = planes[index]
-        }
-        return isCancelled() ? nil : pixels
-    }
-
-    private func mask(_ side: Int) -> [UInt8] {
-        if let range = byteMasks[side] { return Array(data[range]) }
-        guard let range = bitMasks[side] else { return Array(repeating: 255, count: side * side) }
-        return (0 ..< side * side).map { (index: Int) -> UInt8 in
-            let byte: UInt8 = data[range.lowerBound + index / 8], bit: UInt8 = 0x80 >> UInt8(index % 8)
-            return byte & bit == 0 ? 0 : 255
-        }
-    }
-
-    private func unpacked(_ range: Range<Int>, planes: Int, count: Int, isCancelled: () -> Bool) -> [UInt8]? {
-        var output: [UInt8] = [], cursor = range.lowerBound
-        output.reserveCapacity(planes * count)
-        for plane in 1 ... planes {
-            while output.count < plane * count {
-                guard !isCancelled(), cursor < range.upperBound else { return nil }
-                let control = Int(data[cursor]), isRun = control >= 128, length = isRun ? control - 125 : control + 1
-                cursor += 1
-                guard output.count + length <= plane * count, (isRun ? 1 : length) <= range.upperBound - cursor else { return nil }
-                if isRun { output.append(contentsOf: repeatElement(data[cursor], count: length)) } else { output.append(contentsOf: data[cursor ..< cursor + length]) }
-                cursor += isRun ? 1 : length
-            }
-        }
-        return cursor == range.upperBound ? output : nil
+        guard telegram_images_icns_pixels(format, input, input.count, &pixels, pixels.count) == TELEGRAM_RUST_DONE, !isCancelled() else { return nil }
+        return pixels
     }
 }

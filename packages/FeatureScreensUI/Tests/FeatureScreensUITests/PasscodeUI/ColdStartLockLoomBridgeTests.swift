@@ -40,7 +40,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         var ran: [String] = []
         var calls: [String] = []
         var started = 0
-        private(set) var runtime: LoomRuntime!
+        private(set) var runtime: LoomRustSession!
         private(set) var loomView: LoomView!
         private(set) var input: PasscodeTestInput?
         private var window: FeatureTestWindow?

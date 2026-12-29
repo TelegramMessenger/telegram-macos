@@ -11,3 +11,8 @@ test "copying the password publishes and shows a toast" {
     expectCall("ui.publish", args: ["copyPassword"], count: 1)
     expectCall("ui.toast", count: 1)
 }
+
+test "a large chat is counted with the separator of the region" {
+    expect(messagesWithTotal(["processed": 12345, "total": 23456]) == formatNumber(12345) + " of " + formatNumber(23456) + " messages")
+    expect(messagesWithoutTotal(["processed": 12345]) == formatNumber(12345) + " messages")
+}

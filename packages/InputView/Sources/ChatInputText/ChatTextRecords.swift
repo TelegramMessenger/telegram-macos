@@ -1,12 +1,11 @@
 import Foundation
 import LoomCore
-import Postbox
 import TelegramCore
 
 public enum ChatTextRecords {
     public static func records(_ attributes: [ChatTextInputAttribute]) -> Value { .list(attributes.sorted().compactMap(record)) }
 
-    public static func records(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media] = [:]) -> Value {
+    public static func records(_ entities: [MessageTextEntity], associatedMedia: [EngineMedia.Id: EngineRawMedia] = [:]) -> Value {
         records(chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities)))
     }
 

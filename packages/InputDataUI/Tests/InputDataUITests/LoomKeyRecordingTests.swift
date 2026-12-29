@@ -23,6 +23,8 @@ final class LoomKeyRecordingTests: XCTestCase {
         sections.appear(false, on: page); XCTAssertEqual(tab(), 1); XCTAssertTrue(window.makeFirstResponder(band.view)); XCTAssertEqual(tab(), 1, "a control outside the page keeps Tab")
         XCTAssertFalse(LoomModals.recordsKey(key(other), for: view))
         band.focus(); XCTAssertEqual(tab(), 1)
+        XCTAssertTrue(LoomInterfaceActions.leavesRecorder(key(window), in: window, view: view))
+        XCTAssertTrue(LoomInterfaceActions.leavesRecorder(UITestBootstrap.event(.mouseDown, in: window, at: CGPoint(x: -1, y: -1)), in: window, view: view))
         page.view.addSubview(band.view); band.focus(); XCTAssertEqual(tab(), 2)
         XCTAssertTrue(LoomScreens.present(Notice(screens[2]), for: window, style: .overlay.animated(false))); XCTAssertEqual(tab(), 3)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(screen), for: window, style: .overlay.animated(false)))

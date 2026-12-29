@@ -20,34 +20,47 @@ pub struct Film<'a> {
     pub frames: Vec<Frame<'a>>,
 }
 
-impl<'a> Film<'a> {
-    pub fn read(bytes: &'a [u8]) -> Option<Self> {
-        let mut r = Reader(bytes);
-        let codec = r.byte()?;
-        let width = u16::from_be_bytes(r.take()?);
-        let height = u16::from_be_bytes(r.take()?);
-        let count = r.count(512)?;
-        if !(1..=5).contains(&codec)
-            || !(1..=4096).contains(&width)
-            || !(1..=4096).contains(&height)
-            || count == 0
-            || count > r.0.len() / 9
-        {
+fn read_film<'a, T>(
+    bytes: &'a [u8],
+    start: impl FnOnce(usize) -> T,
+    mut frame: impl FnMut(&mut T, Frame<'a>),
+) -> Option<(u8, u16, u16, T)> {
+    let mut r = Reader(bytes);
+    let codec = r.byte()?;
+    let width = u16::from_be_bytes(r.take()?);
+    let height = u16::from_be_bytes(r.take()?);
+    let count = r.count(512)?;
+    if !(1..=5).contains(&codec)
+        || !(1..=4096).contains(&width)
+        || !(1..=4096).contains(&height)
+        || count == 0
+        || count > r.0.len() / 9
+    {
+        return None;
+    }
+    let mut frames = start(count);
+    for _ in 0..count {
+        let microseconds = u32::from_be_bytes(r.take()?);
+        if microseconds > 60_000_000 {
             return None;
         }
-        let mut frames = Vec::with_capacity(count);
-        for _ in 0..count {
-            let microseconds = u32::from_be_bytes(r.take()?);
-            if microseconds > 60_000_000 {
-                return None;
-            }
-            frames.push(Frame {
-                microseconds,
-                is_key: r.flag()?,
-                bytes: r.bytes(8 << 20)?,
-            });
-        }
-        r.end(Self { codec, width, height, frames })
+        frame(&mut frames, Frame {
+            microseconds,
+            is_key: r.flag()?,
+            bytes: r.bytes(8 << 20)?,
+        });
+    }
+    r.end((codec, width, height, frames))
+}
+
+impl<'a> Film<'a> {
+    pub fn read(bytes: &'a [u8]) -> Option<Self> {
+        let (codec, width, height, frames) = read_film(bytes, Vec::with_capacity, Vec::push)?;
+        Some(Self { codec, width, height, frames })
+    }
+
+    pub fn validates(bytes: &[u8]) -> bool {
+        read_film(bytes, |_| (), |_, _| {}).is_some()
     }
 }
 

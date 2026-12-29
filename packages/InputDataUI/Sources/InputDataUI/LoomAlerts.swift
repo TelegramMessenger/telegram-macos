@@ -102,7 +102,10 @@ public struct ModalAlertRequest {
 
 public enum AlertsLoomScreens {
     public static var environment: (TelegramPresentationTheme) -> LoomUIEnvironment? = { InputDataUIHooks.loomEnvironment($0) }
-    public static var loomBundle: Bundle { .module }
+    public static func startup(title: String, info: String, buttons: [String], theme: TelegramPresentationTheme, environment: LoomUIEnvironment, frame: CGRect, automaticallyUpdatesAppearance: Bool = true) -> LoomEmbeddedScreen? {
+        let message: Value = ["title": .string(title), "info": .string(info), "infoColor": .string(theme.colors.darkGrayText.loomSRGBHex(uppercase: false)), "buttons": .list(buttons.map(Value.string))]
+        return LoomEmbeddedScreen(.bundled(id: "alerts.startup", bundle: .module), environment: environment, account: nil, frame: frame, state: ["m": message], automaticallyUpdatesAppearance: automaticallyUpdatesAppearance)
+    }
     public static var makeAlert: (ModalAlertRequest) -> LoomScreenLibrary? = { ModalAlertHostBackend.Session($0) }
 }
 
@@ -132,23 +135,21 @@ public struct ToastRequest {
 
 public enum LoomToast {
     public static var presentProvider: ((ToastRequest, PlatformWindow) -> (() -> Void)?)? = LoomAlertsBackend.presentToast
-    public static var dropsWaiting = false
-    public static var isLocked = false {
-        didSet {
-            guard oldValue, !isLocked else { return }
-            waiting?(!dropsWaiting)
-            dropsWaiting = false
-        }
+    public static var waitingScope: (PlatformWindow) -> AnyObject? = { _ in nil }
+    public static var isLocked = false { didSet { if oldValue && !isLocked { waiting?.resolve(true) } } }
+    private static var waiting: (scope: ObjectIdentifier?, resolve: (Bool) -> Void)?
+    public static func discardWaiting(in scope: AnyObject) {
+        if waiting?.scope == ObjectIdentifier(scope) { waiting?.resolve(false) }
     }
-    private static var waiting: ((_ isShown: Bool) -> Void)?
     public static func present(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
         guard isLocked else { return presentProvider?(request, window) }
-        waiting?(false)
-        var close: (() -> Void)? = { waiting?(false) }
-        waiting = { [weak window] isShown in
+        waiting?.resolve(false)
+        var close: (() -> Void)? = { waiting?.resolve(false) }
+        let scope = waitingScope(window).map(ObjectIdentifier.init)
+        waiting = (scope, { [weak window] isShown in
             (waiting, close) = (nil, nil)
-            if isShown, let window { close = present(request, for: window) } else { request.closed?() }
-        }
+            if isShown, let window, scope == waitingScope(window).map(ObjectIdentifier.init) { close = present(request, for: window) } else { request.closed?() }
+        })
         return { close?() }
     }
     public static func presentSuccess(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? { LoomAlertsBackend.presentSuccessToast(for: window, icon: icon, seconds: seconds) }

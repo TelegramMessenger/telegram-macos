@@ -2,7 +2,7 @@ import Colors
 import Foundation
 import FoundationUtils
 import InAppSettings
-import InputDataUI
+@testable import InputDataUI
 import InputView
 import LoomCore
 import LoomNavigation
@@ -240,12 +240,12 @@ final class MessageFieldTests: XCTestCase {
         session.typeText("one two")
         point(.rightMouseDown, before: 2)
         XCTAssertEqual(session.selectedRange, NSRange(location: 2, length: 0))
-        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         rows.first?.handler?()
         XCTAssertEqual(session.selectedRange, NSRange(location: 0, length: 7))
         point(.rightMouseDown, before: 2)
         XCTAssertEqual(session.selectedRange, NSRange(location: 0, length: 7))
-        XCTAssertEqual(rows.prefix(2).map(\.title), [L.richTextEditor.menuCut, L.richTextEditor.menuCopy])
+        XCTAssertEqual(rows.prefix(2).map(\.title), [InputDataUI.L.richTextEditor.menuCut, InputDataUI.L.richTextEditor.menuCopy])
         let published = expectation(description: "selection")
         DispatchQueue.main.async { published.fulfill() }
         wait(for: [published], timeout: 1)
@@ -277,14 +277,14 @@ final class MessageFieldTests: XCTestCase {
         speller.onChange = LoomTypesetEditor.checkSpellingAgain
         func shown(_ title: String) -> String { ContextMenuItem(title).title }
         func choice(_ title: String) -> ContextMenuItem? { rows.first { $0.title == shown(title) } }
-        func checkWhileTyping() -> ContextMenuItem? { choice(L.generalSettings.spellingCheckWhileTyping) }
+        func checkWhileTyping() -> ContextMenuItem? { choice(InputDataUI.L.generalSettings.spellingCheckWhileTyping) }
         session.typeText("wrold ")
         point(.rightMouseDown, before: 2)
         XCTAssertNil(checkWhileTyping())
 
         LoomTypesetEditor.speller = speller
         point(.rightMouseDown, before: 2)
-        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         XCTAssertEqual(checkWhileTyping()?.state, .off)
         checkWhileTyping()?.handler?()
         point(.rightMouseDown, before: 2)
@@ -300,26 +300,26 @@ final class MessageFieldTests: XCTestCase {
         waits = false
         late.forEach { $0() }
         XCTAssertEqual(menus, 1)
-        XCTAssertEqual(rows.prefix(5).map(\.title), ["world", "", shown(L.richTextEditor.menuIgnoreSpelling), shown(L.richTextEditor.menuLearnSpelling), ""])
+        XCTAssertEqual(rows.prefix(5).map(\.title), ["world", "", shown(InputDataUI.L.richTextEditor.menuIgnoreSpelling), shown(InputDataUI.L.richTextEditor.menuLearnSpelling), ""])
         rows[0].handler?()
         XCTAssertEqual(session.interactions.presentation.string, "world teh thx ")
         point(.rightMouseDown, before: 2)
-        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         point(.rightMouseDown, before: 8)
-        choice(L.richTextEditor.menuIgnoreSpelling)?.handler?()
+        choice(InputDataUI.L.richTextEditor.menuIgnoreSpelling)?.handler?()
         point(.rightMouseDown, before: 12)
         XCTAssertEqual(rows.first?.title, "the")
-        choice(L.richTextEditor.menuLearnSpelling)?.handler?()
+        choice(InputDataUI.L.richTextEditor.menuLearnSpelling)?.handler?()
         XCTAssertEqual(learned, ["thx"])
         for index in [8, 12] {
             point(.rightMouseDown, before: index)
-            XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+            XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         }
         session.select(NSRange(location: 14, length: 0))
         session.typeText("wrold ")
         session.isEditable = false
         point(.rightMouseDown, before: 16)
-        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         XCTAssertNil(checkWhileTyping())
         session.isEditable = true
         point(.rightMouseDown, before: 16)
@@ -353,13 +353,13 @@ final class MessageFieldTests: XCTestCase {
         board.writeFileURLs([FileManager.default.temporaryDirectory.appendingPathComponent("copy.png")])
         board.setData(Data([1]), forType: .png)
         point(.rightMouseDown, before: 1)
-        XCTAssertTrue(menu.contains { $0.title == L.richTextEditor.menuSelectAll })
-        XCTAssertFalse(menu.contains { $0.title == L.richTextEditor.menuPaste })
+        XCTAssertTrue(menu.contains { $0.title == InputDataUI.L.richTextEditor.menuSelectAll })
+        XCTAssertFalse(menu.contains { $0.title == InputDataUI.L.richTextEditor.menuPaste })
         XCTAssertTrue(input.performCommand("paste:"))
         XCTAssertEqual(session.string(), "a")
         board.setString(" caption", forType: .string)
         point(.rightMouseDown, before: 1)
-        XCTAssertTrue(menu.contains { $0.title == L.richTextEditor.menuPaste })
+        XCTAssertTrue(menu.contains { $0.title == InputDataUI.L.richTextEditor.menuPaste })
         XCTAssertTrue(input.performCommand("paste:"))
         XCTAssertEqual(session.interactions.presentation.string, "a caption")
     }
@@ -370,7 +370,7 @@ final class MessageFieldTests: XCTestCase {
         defer { Platform.install(services) }
         func field(_ reactions: Bool) throws -> Element {
             let options = Prop(.rich, .constant(.record(["reactions": .bool(reactions)])))
-            return try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [options])])).root)
+            return try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [options])])).root)
         }
         let element = try field(true)
         let control = LoomRichInputControl(element, changed: { _ in })

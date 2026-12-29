@@ -1,5 +1,4 @@
 import Localization
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -9,7 +8,7 @@ final class CallServiceTextTests: XCTestCase {
     private let author = user(id: 2, firstName: "Carol")
     private let ada = user(id: 3, firstName: "Ada")
     private let bob = user(id: 4, firstName: "Bob")
-    private let missing = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+    private let missing = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
 
     override func setUp() {
         super.setUp()
@@ -42,8 +41,8 @@ final class CallServiceTextTests: XCTestCase {
         XCTAssertEqual(inviteText(from: account, to: [ada.id, bob.id]), "You invited Ada, Bob to the voice chat")
     }
 
-    private func inviteText(from author: TelegramUser, to peerIds: [PeerId]) -> String {
-        var peers = SimpleDictionary<PeerId, Peer>()
+    private func inviteText(from author: TelegramUser, to peerIds: [EnginePeer.Id]) -> String {
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         for peer in [account, self.author, ada, bob] {
             peers[peer.id] = peer
         }

@@ -37,9 +37,10 @@ let deps: [(String, String)] = [
 ]
 
 let engineDependencies: [Package.Dependency] = [
+    .package(name: "LoomAppKit", path: "../LoomAppKit"),
     .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
 ] + deps.map { .package(name: $0.0, path: $0.1) }
-let macDependencies: [Package.Dependency] = [.package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")]
+let macDependencies: [Package.Dependency] = [.package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")]
 let shared: [Target.Dependency] = deps.map { .product(name: $0.0, package: $0.0) }
 let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []
 let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC")]
@@ -71,6 +72,7 @@ let screens: [Target] = [
     .testTarget(
         name: "PeerInfoUITests",
         dependencies: [
+            .product(name: "WindowChrome", package: "LoomAppKit"),
             "PeerInfoUI",
             "PeerInfoRules",
             "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"),

@@ -1,5 +1,4 @@
 import Localization
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -16,14 +15,14 @@ final class TodoServiceTextTests: XCTestCase {
 
     func testAddedTaskEntitiesStayOnTheirTaskInUTF16() {
         apply(["Chat.Service.Todo.Added.Multi": "{author} added new tasks {values} to {task}."])
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let peer = MessageTextTestFixtures.user(peerId: peerId, firstName: "Ada")
-        func message(_ id: Int32, attributes: [MessageAttribute] = [], media: [Media] = [], associated: [Message] = []) -> Message {
+        func message(_ id: Int32, attributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], associated: [EngineRawMessage] = []) -> EngineRawMessage {
             MessageTextTestFixtures.message(peerId: peerId, id: id, flags: [.Incoming], author: peer, attributes: attributes, media: media, associated: associated)
         }
         let todo = message(1, media: [TelegramMediaTodo(flags: [], text: "Shopping list", textEntities: [], items: [], completions: [])])
         let reply = ReplyMessageAttribute(messageId: todo.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
-        let context = ServiceTextContext(message: message(2, attributes: [reply], associated: [todo]), peer: peer, accountPeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), authorId: peerId, authorName: "Ada", isReplied: false)
+        let context = ServiceTextContext(message: message(2, attributes: [reply], associated: [todo]), peer: peer, accountPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), authorId: peerId, authorName: "Ada", isReplied: false)
 
         let (text, entities) = context.todoText(.todoAppendTasks([
             .init(text: "\u{1F34E}", entities: [], id: 1),

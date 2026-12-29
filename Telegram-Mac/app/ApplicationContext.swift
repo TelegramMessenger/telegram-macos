@@ -237,7 +237,7 @@ final class AuthorizedApplicationContext: NSObject {
         let wanted = pane.flatMap { $0.key == endedPluginEmptyKey ? nil : $0 }
         guard wanted?.key != pluginEmptyKey else { return }
         let previous = currentEmptyController
-        if let wanted, let controller = LoomScreens.controller("plugin.mount", context: context, native: ["mount": PluginMount(context, item: wanted.item)]) as? LoomScreenController {
+        if let wanted, let controller = PluginMount.controller(context, item: wanted.item) {
             controller._frameRect = rightController.view.bounds
             let key = wanted.key
             PluginMount.binding(controller)?.onEnded = { [weak self, weak controller] in

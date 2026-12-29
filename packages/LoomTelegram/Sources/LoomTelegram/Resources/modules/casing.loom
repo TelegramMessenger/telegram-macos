@@ -1,0 +1,3 @@
+func dotted(language) = startsWith(language ?? "", "tr") || startsWith(language ?? "", "az")
+func small(text, language) = startsWith(language ?? "", "de") ? text
+    : lower(dotted(language) ? replace(replace(text, "I", "ı"), "İ", "i") : text)

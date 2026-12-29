@@ -125,11 +125,8 @@ public enum GalleryEntry: Comparable {
         (peer?.id ?? message?.id.peerId).map(MediaResourceUserLocation.peer) ?? .other
     }
 
-    public func peerPhotoResource() -> MediaResourceReference {
-        guard case let .photo(_, _, image, _, peer, message, _, _, _) = self,
-              let resource = image.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource else {
-            preconditionFailure()
-        }
+    func peerPhotoResource(_ resource: TelegramMediaResource) -> MediaResourceReference {
+        guard case let .photo(_, _, image, _, peer, message, _, _, _) = self else { preconditionFailure() }
         if let message { return .media(media: .message(message: MessageReference(message), media: image), resource: resource) }
         if let reference = PeerReference(peer) { return .avatar(peer: reference, resource: resource) }
         return .standalone(resource: resource)
@@ -353,7 +350,7 @@ public class MGalleryItem {
     }
 
     final func resourceFileStatus(_ file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {
-        entry.message.map { chatMessageFileStatus(context: context, message: $0, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
+        entry.message.map { chatMessageFileStatus(context: context, messageId: $0.id, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
     }
 
     final func publishVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) {

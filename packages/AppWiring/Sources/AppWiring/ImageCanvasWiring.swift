@@ -6,7 +6,6 @@ import ImageCanvasUI
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -28,7 +27,7 @@ private final class ImageCanvasEntertainment {
 
     private init(context: any AccountContextProtocol) {
         self.context = context
-        self.chatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
+        self.chatInteraction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
         self.entertainment = EntertainmentPanel.screen(context: context, presentation: darkAppearance)
         EntertainmentPanel.binding(self.entertainment)?.update(with: chatInteraction)
     }

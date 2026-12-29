@@ -1,3 +1,17 @@
+test "restoring an all day schedule does not rewrite its last minute" {
+    set(hours: ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil])
+    set(loaded: ["enabled": true, "timezone": "UTC", "intervals": [[0, 1439]]])
+    handle("change", args: ["loaded"])
+    handle("daySwitch", args: [0])
+    expect(changed)
+    handle("daySwitch", args: [0])
+    handle("done")
+    expectCall("business.setHours", count: 0)
+    expect(!changed)
+    handle("daySwitch", args: [1])
+    expect(changed)
+}
+
 test "schedule disabled and empty timezone save nil" {
     set(changed: true)
     set(hours: ["ready": true, "enabled": false, "timezone": "Asia/Tashkent", "days": [["open": true, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": ["timezone": "Asia/Tashkent", "intervals": [[0, 1440]]]])
@@ -216,6 +230,28 @@ test "an empty time range is not uploaded and does not shorten the range around 
     handle("dayChanged", args: [0, ["open": true, "hours": [["id": 0, "from": 540, "to": 540]]]])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [[1980, 2520]], "timezone": "UTC"]], count: 1)
+}
+
+test "a save with no answer gives Done back and can be retried" {
+    scenario("saveTimeout")
+    expect(hours.ready)
+    handle("toggle", args: ["enabled"])
+    expect(changed)
+    handle("done")
+    advance(29999)
+    expect(saving.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving.loading && changed && !hours.enabled)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(1)
+    expectCall("business.setHours", count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
 }
 
 test "the page waits for the server and keeps a refused change" {

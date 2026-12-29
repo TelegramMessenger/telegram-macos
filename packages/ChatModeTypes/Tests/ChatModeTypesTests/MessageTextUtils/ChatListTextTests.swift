@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -37,11 +36,24 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertTrue(preview.marks.isEmpty)
     }
 
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
-    private func message(_ text: String = "", _ entities: [MessageTextEntity] = [], attributes: [MessageAttribute] = [], media: [Media] = [], from title: String = "Ada") -> Message {
+    private func message(_ text: String = "", _ entities: [MessageTextEntity] = [], attributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], group: Int64? = nil, from title: String = "Ada") -> EngineRawMessage {
         let peer = TelegramUser(id: peerId, accessHash: nil, firstName: title, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: group, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: EngineSimpleDictionary([peerId: peer]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
+    func testAlbumPreviewShowsTheCommentFromAnyOfItsMessages() {
+        func file(_ name: String) -> EngineRawMedia {
+            TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 1), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: 7, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+        }
+        func preview(_ album: [EngineRawMessage]) -> String {
+            chatListPreviewText(accountPeerId: peerId, for: album.first, album: album).text
+        }
+        let first = message(media: [file("doc11.txt")], group: 7)
+        XCTAssertEqual(preview([first, message("my comment", media: [file("doc12.txt")], group: 7)]), "📎 my comment")
+        XCTAssertEqual(preview([first, message(media: [file("doc12.txt")], group: 7)]), "doc11.txt")
+        XCTAssertEqual(preview([first, message("another send", group: 8)]), "doc11.txt")
     }
 
     func testMessageAttributesKeepTheFirstMatchOfEachType() {
@@ -76,13 +88,13 @@ final class ChatListTextTests: XCTestCase {
 
     func testChatPeerUsesTheFirstSourceReference() throws {
         let sender = try XCTUnwrap(message().author)
-        let account = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+        let account = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
         let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Source", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-        let forward = MessageForwardInfo(author: sender, source: nil, sourceMessageId: nil, date: 1, authorSignature: nil, psaType: nil, flags: [])
-        let value = message().withUpdatedForwardInfo(forward).withUpdatedAuthor(nil).withUpdatedPeers(SimpleDictionary([sender.id: sender, channel.id: channel]))
-        let source = SourceReferenceMessageAttribute(messageId: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 1))
-        let other = SourceReferenceMessageAttribute(messageId: MessageId(peerId: account, namespace: Namespaces.Message.Cloud, id: 2))
+        let forward = EngineMessage.ForwardInfo(author: sender, source: nil, sourceMessageId: nil, date: 1, authorSignature: nil, psaType: nil, flags: [])
+        let value = message().withUpdatedForwardInfo(forward).withUpdatedAuthor(nil).withUpdatedPeers(EngineSimpleDictionary([sender.id: sender, channel.id: channel]))
+        let source = SourceReferenceMessageAttribute(messageId: EngineMessage.Id(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 1))
+        let other = SourceReferenceMessageAttribute(messageId: EngineMessage.Id(peerId: account, namespace: Namespaces.Message.Cloud, id: 2))
         let post = value.withUpdatedAttributes([source, other])
         XCTAssertEqual(post.chatPeer(account)?.id, channelId)
         XCTAssertEqual(post.chatPeer(peerId)?.id, sender.id)
@@ -92,13 +104,13 @@ final class ChatListTextTests: XCTestCase {
     func testAPollOrChecklistPreviewShowsTheEmojiOfTheQuotedLine() {
         func emoji(_ location: Int, _ id: Int64) -> [MessageTextEntity] { [.init(range: location..<location + 2, type: .CustomEmoji(stickerPack: nil, fileId: id))] }
         let option = Data([1])
-        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch 😀?", textEntities: emoji(6, 1),
+        let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch 😀?", textEntities: emoji(6, 1),
                                      options: [TelegramMediaPollOption(text: "🍎 Apple", entities: emoji(0, 2), opaqueIdentifier: option, date: nil, addedBy: nil)],
                                      correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
                                      isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         let todo = TelegramMediaTodo(flags: [], text: "Shop 😀", textEntities: emoji(5, 3), items: [.init(text: "a 🍎", entities: emoji(2, 4), id: 1), .init(text: "🍎 b", entities: emoji(0, 5), id: 2)],
                                      completions: [.init(id: 1, date: 1, completedBy: peerId)])
-        func check(_ media: Media, _ subject: EngineMessageReplyInnerSubject?, folder: Bool = false, _ text: String, _ id: Int64, _ original: String, line: UInt = #line) {
+        func check(_ media: EngineRawMedia, _ subject: EngineMessageReplyInnerSubject?, folder: Bool = false, _ text: String, _ id: Int64, _ original: String, line: UInt = #line) {
             let preview = chatListPreviewText(accountPeerId: peerId, for: message(media: [media]), folder: folder, isReplied: !folder, innerSubject: subject)
             XCTAssertEqual(preview.text, text, line: line)
             let marks = preview.marks.filter { if case .emoji = $0.style { return true } else { return false } }
@@ -194,28 +206,28 @@ final class ChatListTextTests: XCTestCase {
     }
 
     func testAnAlbumOfPhotosAndVideosIsCalledMedia() {
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 1, size: .init(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
-        func label(_ media: [Media], _ caption: String = "") -> String {
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 1, size: .init(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        func label(_ media: [EngineRawMedia], _ caption: String = "") -> String {
             pullText(from: message(caption, media: [media[0]]), album: media.map { message(caption, media: [$0]) }).string as String
         }
-        func paid(_ durations: Int32?...) -> Media { TelegramMediaPaidContent(amount: 1, extendedMedia: durations.map { .preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: $0) }) }
+        func paid(_ durations: Int32?...) -> EngineRawMedia { TelegramMediaPaidContent(amount: 1, extendedMedia: durations.map { .preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: $0) }) }
         XCTAssertEqual([label([photo, photo]), label([video, video]), label([photo, photo, video, video]), label([video, photo])], [ChatModeTypes.L.chat.listPhoto1(2), ChatModeTypes.L.chat.listVideo1(2), ChatModeTypes.L.sharedMedia.mediaCount(4), ChatModeTypes.L.sharedMedia.mediaCount(2)])
         XCTAssertEqual([label([photo, video], "Hi"), label([paid(nil, nil)]), label([paid(1, 1)]), label([paid(nil, 1)])], ["\u{1F5BC} Hi", ChatModeTypes.L.chat.listPhoto1(2), ChatModeTypes.L.chat.listVideo1(2), ChatModeTypes.L.sharedMedia.mediaCount(2)])
     }
 
     func testAVanishingPictureIsCalledThatWithoutItsText() {
         let timer = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         func file(_ flags: TelegramMediaVideoFlags) -> TelegramMediaFile {
-            TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
+            TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                               attributes: [.Video(duration: 1, size: .init(width: 10, height: 10), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
         }
-        func texts(_ message: Message) -> [String] {
+        func texts(_ message: EngineRawMessage) -> [String] {
             [chatListPreviewText(accountPeerId: peerId, for: message).text, chatListPreviewText(accountPeerId: peerId, for: message, applyUserName: true, notifications: true).text, pullText(from: message).string as String]
         }
         let opened: [(TelegramMediaExpiredContentData, String)] = [(.image, L.serviceMessage.expiredPhoto), (.file, L.serviceMessage.expiredVideo), (.voiceMessage, L.serviceMessage.expiredVoiceMessage), (.videoMessage, L.serviceMessage.expiredVideoMessage)]
-        let waiting: [(Media, String)] = [(photo, L.chatList.serviceDestructingPhoto), (file([]), L.chatList.serviceDestructingVideo)]
+        let waiting: [(EngineRawMedia, String)] = [(photo, L.chatList.serviceDestructingPhoto), (file([]), L.chatList.serviceDestructingVideo)]
         for (media, line) in waiting + opened.map({ (TelegramMediaExpiredContent(data: $0.0), $0.1) }) {
             XCTAssertEqual(texts(message("Hello", [.init(range: 0 ..< 5, type: .Italic)], attributes: [timer], media: [media])), Array(repeating: line, count: 3))
         }
@@ -249,7 +261,7 @@ final class ChatListTextTests: XCTestCase {
     func testEmojiAndDatesOfTheMessageLeaveTheChatTitleAndTheSongTitleAlone() {
         let preview = chatListPreviewText(accountPeerId: peerId, for: message("\u{1F525}", [.init(range: 0..<2, type: .CustomEmoji(stickerPack: nil, fileId: 1))], from: "\u{1F525} Deals"), folder: true)
         XCTAssertEqual(preview.text, "\u{1F525} Deals\r\(ChatListPreviewText.clown)")
-        let song = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 10,
+        let song = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 10,
                                      attributes: [.Audio(isVoice: false, duration: 180, title: "now playing", performer: nil, waveform: nil)], alternativeRepresentations: [])
         let caption = message("now", [.init(range: 0..<3, type: .FormattedDate(format: .relative, date: 1_700_000_000))], media: [song])
         XCTAssertEqual(chatListPreviewText(accountPeerId: peerId, for: caption).text, "\u{1F3B5} now playing")

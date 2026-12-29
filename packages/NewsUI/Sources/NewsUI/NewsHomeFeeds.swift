@@ -4,7 +4,6 @@ import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import TelegramCore
 import TelegramUtils
 import LoomUI
@@ -15,7 +14,7 @@ import PlatformServices; import FoundationUtils
 
 public final class NewsHomeFeeds {
     private static var live: [() -> NewsHomeFeeds?] = []
-    public static func dropTarget(in window: PlatformWindow, atWindowPoint point: NSPoint) -> (message: Message, chat: Peer, rect: NSRect)? {
+    public static func dropTarget(in window: PlatformWindow, atWindowPoint point: NSPoint) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
         guard let hit = window.host(at: point) else { return nil }
         return sequence(first: hit, next: \.parentHost).compactMap { view in
             (view as? LoomView).flatMap { loom in live.compactMap({ $0() }).first { $0.surface.view === loom }.flatMap { NewsFeedRows.peerDropTarget(in: loom, atWindowPoint: point, rows: $0.rows(forKey:)) } }

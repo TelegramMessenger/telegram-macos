@@ -6,20 +6,29 @@ import XCTest
 final class IsolatedChannelTests: XCTestCase {
     private static let limits = IsolatedMessageLimits.channels(maximumMessageBytes: 1024, surfaces: 1)
     private static let helper = IsolatedHelper(name: "channels", operations: [.echo], messages: limits)
+    private static let oversizedBody = Data(count: limits.maximumChannelMessageBytes + 1)
+
+    private final class StubService: IsolatedService {
+        let held = Locked<[Bool]>([]), leases = Locked<Int>(0), sent = Locked<[IsolatedChannelEnvelope]>([])
+        func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
+                    progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle { .init(id: 0, onCancel: { _ in }) }
+        func lease(onLoss: @escaping () -> Void) -> IsolatedLease {
+            leases.change { $0 += 1 }
+            return IsolatedLease(onPost: { [sent] message in IsolatedChannelEnvelope.decode(message.data).map { sent.add($0) } }, onEnd: {})
+        }
+        func endIfIdle() {}
+        func holdPriority(_ value: Bool) { held.add(value) }
+    }
 
     private final class Rig {
         let helpers = HeadlessIsolatedHelpers()
         let service: IsolatedTransport
         let channels: IsolatedChannels
-        let opened = Locked<[(channel: IsolatedChannel, kind: UInt16, body: Data)]>([])
-        let received = Locked<[[UInt8]]>([])
-        let ends = Locked<[UInt64]>([])
-        let hosts = Locked<[IsolatedChannelHost]>([])
-        let posts = Locked<[(IsolatedMessage) -> Void]>([])
+        let opened = Locked<[(channel: IsolatedChannel, kind: UInt16, body: Data)]>([]), received = Locked<[[UInt8]]>([])
+        let ends = Locked<[UInt64]>([]), hosts = Locked<[IsolatedChannelHost]>([])
 
         init(maximumChannels: Int = 8, callbacks: DispatchQueue? = nil, onMessage: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void = { _, _ in }) {
-            var limits = IsolatedLimits()
-            limits.relaunchDelay = 0.01
+            var limits = IsolatedLimits(); limits.relaunchDelay = 0.01
             service = IsolatedTransport(helper: IsolatedChannelTests.helper, backend: helpers, limits: limits, callbackQueue: callbacks)
             channels = IsolatedChannels(limits: IsolatedChannelTests.limits) { [service] in service }
             helpers.handleChannels("channels") { [opened, received, ends, hosts] in
@@ -31,8 +40,7 @@ final class IsolatedChannelTests: XCTestCase {
                         onMessage(channel, message)
                     }, onEnd: { ends.add(channel.id) })
                 }
-                hosts.add(host)
-                return host
+                hosts.add(host); return host
             }
             helpers.handle("channels") { request, answer in answer(request.payload == Data([9]) ? .crash : .reply(request.payload)) }
         }
@@ -41,10 +49,8 @@ final class IsolatedChannelTests: XCTestCase {
     }
 
     private final class Client {
-        let messages = Locked<[IsolatedChannel.Message]>([])
-        let ends = Locked<[Void]>([])
+        let messages = Locked<[IsolatedChannel.Message]>([]), ends = Locked<[Void]>([])
         private(set) var channel: IsolatedChannel!
-
         init(_ channels: IsolatedChannels, _ kind: UInt16 = 1, _ body: Data = Data(), onMessage: @escaping (IsolatedChannel.Message) -> Void = { _ in }) {
             channel = channels.open(kind, body, onMessage: { [messages] in messages.add($0); onMessage($0) }, onEnd: { [ends] in ends.add(()) })
         }
@@ -85,6 +91,23 @@ final class IsolatedChannelTests: XCTestCase {
         XCTAssertNil(client.channel.callAndWait(2, timeout: 0.05))
     }
 
+    private func makeTable() -> (IsolatedChannelTable, IsolatedChannel, Locked<[IsolatedMessage]>) {
+        let sent = Locked<[IsolatedMessage]>([]), table = IsolatedChannelTable(epoch: 1, maximumMessageBytes: 1024) { sent.add($0) }
+        return (table, table.add(1), sent)
+    }
+
+    private func hostedChannels(_ answer: @escaping (IsolatedHelperRequest, @escaping (HeadlessIsolatedHelpers.Answer) -> Void) -> Void) -> (IsolatedTransport, IsolatedChannels) {
+        let helpers = HeadlessIsolatedHelpers(), service = IsolatedTransport(helper: Self.helper, backend: helpers)
+        helpers.handleChannels("channels") { IsolatedChannelHost(limits: Self.limits, maximumChannels: 4) { _, _, _ in .init(onMessage: { _ in }, onEnd: {}) } }
+        helpers.handle("channels", answer)
+        return (service, IsolatedChannels(limits: Self.limits) { service })
+    }
+
+    private func assertEnded(_ client: Client, _ message: String = "oversized open ends", line: UInt = #line) {
+        XCTAssertFalse(client.channel.isOpen, line: line)
+        expect(message, { client.ends.value.count == 1 }, line: line)
+    }
+
     private func answeringTheSecondKind() -> (IsolatedChannelTable, IsolatedChannel, Locked<[IsolatedChannelEnvelope]>) {
         var channel: IsolatedChannel!
         let sent = Locked<[IsolatedChannelEnvelope]>([])
@@ -92,8 +115,8 @@ final class IsolatedChannelTests: XCTestCase {
             guard let envelope = IsolatedChannelEnvelope.decode(message.data) else { return }
             sent.add(envelope)
             if envelope.kind == 2 {
-                channel.receive(IsolatedChannelEnvelope(epoch: envelope.epoch, channel: envelope.channel, event: .reply,
-                                                        kind: envelope.kind, call: envelope.call, body: Data([2])), IsolatedAttachments())
+                channel.receive(.init(epoch: envelope.epoch, channel: envelope.channel, event: .reply,
+                                      kind: envelope.kind, call: envelope.call, body: Data([2])), IsolatedAttachments())
             }
         }
         channel = table.add(1)
@@ -103,11 +126,7 @@ final class IsolatedChannelTests: XCTestCase {
     func testTimedOutCallsReleasePendingCapacityForASuccessfulRequest() {
         let (table, channel, sent) = answeringTheSecondKind()
         defer { withExtendedLifetime(table) {} }
-
-        for _ in 0 ..< IsolatedChannel.maximumBacklogMessages {
-            XCTAssertNil(channel.callAndWait(1, timeout: 0))
-        }
-
+        for _ in 0 ..< IsolatedChannel.maximumBacklogMessages { XCTAssertNil(channel.callAndWait(1, timeout: 0)) }
         XCTAssertEqual(channel.callAndWait(2, timeout: 0), Data([2]))
         XCTAssertEqual(sent.value.filter { $0.event == .call }.count, IsolatedChannel.maximumBacklogMessages + 1)
     }
@@ -115,23 +134,17 @@ final class IsolatedChannelTests: XCTestCase {
     func testLateReplyAfterTimeoutDoesNotPreventTheNextRequest() {
         let (table, channel, sent) = answeringTheSecondKind()
         defer { withExtendedLifetime(table) {} }
-
         XCTAssertNil(channel.callAndWait(1, timeout: 0))
         let late = sent.value[0]
-        XCTAssertTrue(channel.receive(IsolatedChannelEnvelope(epoch: late.epoch, channel: late.channel, event: .reply,
-                                                              kind: late.kind, call: late.call, body: Data([1])), IsolatedAttachments()))
-
+        XCTAssertTrue(channel.receive(.init(epoch: late.epoch, channel: late.channel, event: .reply,
+                                            kind: late.kind, call: late.call, body: Data([1])), IsolatedAttachments()))
         XCTAssertEqual(channel.callAndWait(2, timeout: 0), Data([2]))
     }
 
     func testChannelClosesAfterTimedOutCalls() {
-        let sent = Locked<[IsolatedMessage]>([])
-        let table = IsolatedChannelTable(epoch: 1, maximumMessageBytes: 1024) { sent.add($0) }
-        let channel = table.add(1)
-
+        let (table, channel, sent) = makeTable()
         XCTAssertNil(channel.callAndWait(1, timeout: 0))
         channel.close()
-
         XCTAssertFalse(channel.isOpen)
         XCTAssertTrue(table.isEmpty)
         XCTAssertEqual(sent.value.count, 2)
@@ -225,10 +238,7 @@ final class IsolatedChannelTests: XCTestCase {
 
     func testMessagesSentBeforeTheEndStillArrive() {
         for _ in 0 ..< 50 {
-            let rig = Rig { channel, _ in
-                channel.send(2)
-                channel.close()
-            }
+            let rig = Rig { channel, _ in channel.send(2); channel.close() }
             let first = Client(rig.channels)
             first.channel.send(1)
             expect("the last message, then the end") { first.ends.value.count == 1 }
@@ -290,23 +300,20 @@ final class IsolatedChannelTests: XCTestCase {
                        envelope(.message, call: 1), envelope(.reply), envelope(.close), Data(valid.prefix(16)) + [9] + valid.dropFirst(17)]
         for bytes in hostile {
             let frame = IsolatedFrame(IsolatedFrame.Header(kind: .message, generation: 1), payload: Data(bytes)).encoded
-            let helpers = HeadlessIsolatedHelpers(), service = IsolatedTransport(helper: Self.helper, backend: helpers)
-            helpers.handleChannels("channels") { IsolatedChannelHost(limits: Self.limits, maximumChannels: 4) { _, _, _ in .init(onMessage: { _ in }, onEnd: {}) } }
-            helpers.handle("channels") { _, answer in answer(.bytes(frame)) }
-            let channels = IsolatedChannels(limits: Self.limits) { service }, client = Client(channels), results = Locked<[Result<Data, IsolatedServiceError>]>([])
+            let (service, channels) = hostedChannels { _, answer in answer(.bytes(frame)) }
+            let client = Client(channels), results = Locked<[Result<Data, IsolatedServiceError>]>([])
             service.submit(.echo, payload: Data([1]), timeout: 5) { results.add($0) }
             expect("the helper is stopped") { client.ends.value.count == 1 && results.value.count == 1 }
             XCTAssertEqual(results.value, [.failure(.connectionLost)])
             XCTAssertEqual(client.messages.value.count, 0)
         }
         for bytes in [valid, envelope(.reply, call: 4)] {
-            let helpers = HeadlessIsolatedHelpers(), service = IsolatedTransport(helper: Self.helper, backend: helpers), results = Locked<[Result<Data, IsolatedServiceError>]>([])
-            helpers.handleChannels("channels") { IsolatedChannelHost(limits: Self.limits, maximumChannels: 4) { _, _, _ in .init(onMessage: { _ in }, onEnd: {}) } }
-            helpers.handle("channels") { request, answer in
+            let results = Locked<[Result<Data, IsolatedServiceError>]>([])
+            let (service, channels) = hostedChannels { request, answer in
                 answer(.bytes(IsolatedFrame(IsolatedFrame.Header(kind: .message, generation: 1), payload: bytes).encoded))
                 answer(.reply(request.payload))
             }
-            let channels = IsolatedChannels(limits: Self.limits) { service }, client = Client(channels)
+            let client = Client(channels)
             service.submit(.echo, payload: Data([1]), timeout: 5) { results.add($0) }
             expect("a well-formed message is fine") { results.value.count == 1 }
             XCTAssertEqual(results.value, [.success(Data([1]))])
@@ -319,18 +326,11 @@ final class IsolatedChannelTests: XCTestCase {
         func message(_ event: IsolatedChannelEnvelope.Event, _ channel: UInt64, epoch: UInt64 = 1) -> IsolatedMessage {
             IsolatedMessage(IsolatedChannelEnvelope(epoch: epoch, channel: channel, event: event).encoded)
         }
-        let ends = Locked<[UInt64]>([]), host = IsolatedChannelHost(limits: Self.limits, maximumChannels: 4) { channel, _, _ in
-            .init(onMessage: { _ in }, onEnd: { ends.add(channel.id) })
+        let ends = Locked<[UInt64]>([]), host = IsolatedChannelHost(limits: Self.limits, maximumChannels: 4) { channel, _, _ in .init(onMessage: { _ in }, onEnd: { ends.add(channel.id) }) }
+        for (step, accepted) in [(IsolatedMessage(Data([1])), false), (message(.message, 1), false), (message(.open, 1), true), (message(.open, 1), false),
+                                  (message(.close, 1), true), (message(.message, 1), true), (message(.message, 2), false), (message(.open, 2), true), (message(.open, 3, epoch: 2), true)] {
+            XCTAssertEqual(host.receive(step), accepted)
         }
-        XCTAssertFalse(host.receive(IsolatedMessage(Data([1]))))
-        XCTAssertFalse(host.receive(message(.message, 1)))
-        XCTAssertTrue(host.receive(message(.open, 1)))
-        XCTAssertFalse(host.receive(message(.open, 1)))
-        XCTAssertTrue(host.receive(message(.close, 1)))
-        XCTAssertTrue(host.receive(message(.message, 1)))
-        XCTAssertFalse(host.receive(message(.message, 2)))
-        XCTAssertTrue(host.receive(message(.open, 2)))
-        XCTAssertTrue(host.receive(message(.open, 3, epoch: 2)))
         expect("an older app side ends") { Set(ends.value) == [1, 2] }
         XCTAssertTrue(host.receive(message(.message, 2)))
         host.end()
@@ -348,26 +348,58 @@ final class IsolatedChannelTests: XCTestCase {
     }
 
     func testPriorityIsHeldWhileAnyChannelNeedsIt() {
-        final class Service: IsolatedService {
-            let held = Locked<[Bool]>([])
-            func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
-                        progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
-                IsolatedRequestHandle(id: 0, onCancel: { _ in })
-            }
-            func lease(onLoss: @escaping () -> Void) -> IsolatedLease { IsolatedLease(onEnd: {}) }
-            func endIfIdle() {}
-            func holdPriority(_ value: Bool) { held.add(value) }
-        }
-        let service = Service(), channels = IsolatedChannels(limits: Self.limits) { service }
-        let first = Client(channels), second = Client(channels)
-        channels.holdPriority(true, for: first.channel)
-        channels.holdPriority(true, for: first.channel)
-        channels.holdPriority(true, for: second.channel)
-        channels.holdPriority(false, for: first.channel)
+        let service = StubService(), channels = IsolatedChannels(limits: Self.limits) { service }, first = Client(channels), second = Client(channels)
+        for (channel, held): (IsolatedChannel, Bool) in [(first.channel, true), (first.channel, true), (second.channel, true), (first.channel, false)] { channels.holdPriority(held, for: channel) }
         XCTAssertEqual(service.held.value, [true])
         second.channel.close()
         XCTAssertEqual(service.held.value, [true, false])
         channels.holdPriority(true, for: second.channel)
         XCTAssertEqual(service.held.value, [true, false])
+    }
+
+    func testOversizedOpenLeavesHealthyChannelAndHelperRunning() {
+        let rig = Rig(), first = Client(rig.channels)
+        first.channel.send(1, Data([1]))
+        expect("first message arrives") { rig.received.value == [[1, 1]] }
+        let host = rig.hosts.value.first, oversized = Client(rig.channels, 1, Self.oversizedBody)
+        assertEnded(oversized)
+        XCTAssertFalse(oversized.channel.hasLostService)
+        XCTAssertNil(oversized.channel.callAndWait(1, timeout: 0.1))
+        first.channel.send(2, Data([2]))
+        expect("first keeps working") { rig.received.value == [[1, 1], [2, 2]] }
+        XCTAssertEqual(first.ends.value.count, 0)
+        XCTAssertTrue(first.channel.isOpen && rig.helpers.isRunning("channels") && rig.hosts.value.first === host)
+        XCTAssertEqual(rig.opened.value.count, 1)
+        XCTAssertEqual(rig.helpers.launchCount(of: "channels"), 1)
+        let second = Client(rig.channels); second.channel.send(3, Data([3]))
+        expect("second shares the helper") { rig.received.value == [[1, 1], [2, 2], [3, 3]] }
+        XCTAssertEqual(rig.helpers.launchCount(of: "channels"), 1)
+        XCTAssertTrue(rig.hosts.value.first === host)
+    }
+
+    func testOversizedOpenDoesNotLaunchHelperOrPostEnvelope() {
+        let service = StubService(), channels = IsolatedChannels(limits: Self.limits) { service }
+        assertEnded(Client(channels, 1, Self.oversizedBody))
+        XCTAssertEqual(service.leases.value, 0)
+        XCTAssertTrue(service.sent.value.isEmpty)
+        XCTAssertEqual(channels.openCount, 0)
+        let first = Client(channels)
+        XCTAssertEqual(service.leases.value, 1)
+        XCTAssertEqual(service.sent.value.map(\.event), [.open])
+        assertEnded(Client(channels, 1, Self.oversizedBody), "second oversized open ends")
+        XCTAssertEqual(service.sent.value.map(\.event), [.open])
+        XCTAssertEqual(service.sent.value.map(\.channel), [first.channel.id])
+        XCTAssertEqual(channels.openCount, 1)
+    }
+
+    func testOversizedTableOpenSkipsCloseEnvelope() {
+        let (table, channel, sent) = makeTable(), ends = Locked<[Void]>([])
+        channel.begin { .init(onMessage: { _ in }, onEnd: { ends.add(()) }) }
+        XCTAssertFalse(table.post(.open, channel, kind: 1, body: Self.oversizedBody))
+        XCTAssertFalse(channel.isOpen)
+        XCTAssertTrue(table.isEmpty && sent.value.isEmpty)
+        expect("ended") { ends.value.count == 1 }
+        channel.close()
+        XCTAssertTrue(sent.value.isEmpty)
     }
 }

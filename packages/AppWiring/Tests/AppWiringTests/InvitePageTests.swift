@@ -3,14 +3,13 @@ import InputDataUI
 @testable import InviteLinksUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import XCTest
 
 final class InvitePageTests: WiringTestCase {
-    private let me = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let me = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
     private func link(_ date: Int32, start: Int32? = nil, permanent: Bool = false, revoked: Bool = false) -> ExportedInvitation {
         .link(link: "https://t.me/+\(date)", title: permanent ? nil : "Friends", isPermanent: permanent, requestApproval: false, isRevoked: revoked, adminId: me, date: date, startDate: start, expireDate: nil, usageLimit: nil, count: 3, requestedCount: nil, pricing: nil)
@@ -26,7 +25,7 @@ final class InvitePageTests: WiringTestCase {
     }
 
     func testThePagesOfAGroupAnswerForItsLinks() throws {
-        let context = try account(), group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Climbers", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        let context = try account(), group = TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Climbers", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         AppHooks.install { nil }
         let permanent = link(8, permanent: true), id = Value.string("\(group.id.toInt64())")
         _ = context.account.postbox.transaction {

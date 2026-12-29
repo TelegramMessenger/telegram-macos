@@ -9,6 +9,13 @@
     }
   },
   "scenarios": {
+    "saveTimeout": {
+      "libraries": {
+        "business.setLocation": {
+          "sequence": [{"value": null, "delayMs": 45000}, {"value": null}]
+        }
+      }
+    },
     "refused": {
       "libraries": {
         "business.setLocation": {

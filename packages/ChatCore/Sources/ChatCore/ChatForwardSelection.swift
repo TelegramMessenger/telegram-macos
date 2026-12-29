@@ -1,11 +1,11 @@
 import AppAnalytics
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 
 final class ChatForwardSelection {
     private let disposable = MetaDisposable()
     private var generation: UInt64 = 0
-    private var selectedIds: Set<MessageId>?
+    private var selectedIds: Set<EngineMessage.Id>?
     private var journey: AnalyticsForwardPickerJourney?
 
     func reset() {
@@ -22,13 +22,13 @@ final class ChatForwardSelection {
         return true
     }
 
-    private func sourceCoverage(_ messages: [Message], requested: Set<MessageId>) -> AnalyticsForwardPickerJourney.Spec.SourceCoverage {
+    private func sourceCoverage(_ messages: [EngineRawMessage], requested: Set<EngineMessage.Id>) -> AnalyticsForwardPickerJourney.Spec.SourceCoverage {
         let returned = Set(messages.map { $0.id })
         guard returned.count == messages.count, returned.isSubset(of: requested) else { return .unexpected }
         return returned == requested ? .complete : .partial
     }
 
-    func load(ids: Set<MessageId>, analyticsContext: AnalyticsContext, trackForwarding: Bool, request: () -> Signal<[Message], NoError>, completion: @escaping ([Message], AnalyticsForwardPickerJourney?) -> Void) {
+    func load(ids: Set<EngineMessage.Id>, analyticsContext: AnalyticsContext, trackForwarding: Bool, request: () -> Signal<[EngineRawMessage], NoError>, completion: @escaping ([EngineRawMessage], AnalyticsForwardPickerJourney?) -> Void) {
         guard !ids.isEmpty, selectedIds != ids else { return }
         let expectedGeneration = generation &+ 1
         reset()

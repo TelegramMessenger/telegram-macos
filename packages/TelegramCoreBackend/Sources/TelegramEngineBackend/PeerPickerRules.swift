@@ -1,6 +1,6 @@
 import Foundation
 import HiddenChats
-import LoomCore
+import LoomCore; import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -105,10 +105,7 @@ package enum PeerPickerRules {
             peers = peers.filter { !seen.contains($0.id) }
             if !peers.isEmpty { rows.append(.section(.contacts)) }
         }
-        for peer in peers where !peer.isEqual(account) && !seen.contains(peer.id) {
-            seen.insert(peer.id)
-            if PickerPeerKind(peer).worksWithGroups { add(peer) }
-        }
+        for peer in peers where !peer.isEqual(account) && seen.insert(peer.id).inserted && PickerPeerKind(peer).worksWithGroups { add(peer) }
         return rows
     }
 
@@ -130,9 +127,7 @@ package enum PeerPickerRules {
             + sections([(.globalPeers, matches.global.map { .peer($0, presence: nil, enabled: !excluded.contains($0.id)) })])
     }
 
-    private static func sections(_ found: [(PeerPickerSection, [PeerPickerRow])]) -> [PeerPickerRow] {
-        found.flatMap { section, rows in rows.isEmpty ? [] : [.section(section)] + rows }
-    }
+    private static func sections(_ found: [(PeerPickerSection, [PeerPickerRow])]) -> [PeerPickerRow] { found.flatMap { section, rows in rows.isEmpty ? [] : [.section(section)] + rows } }
 
     package static func communityChats(_ peers: [Peer], query: String, excluded: Set<PeerId>, title: (Peer) -> String) -> [Peer] {
         let lower = query.lowercased(), typed = TypedPeerName(query)
@@ -222,17 +217,14 @@ package enum PeerPickerRules {
     }
 
     private static func isPeerLess(_ lhs: Peer, _ rhs: Peer) -> Bool {
-        let cmp: ComparisonResult
         switch (lhs.indexName, rhs.indexName) {
-        case let (.title(a, _), .title(b, _)): cmp = a.compare(b)
-        case let (.title(a, _), .personName(_, b, _, _)): let r = a.compare(b); cmp = r == .orderedSame ? .orderedAscending : r
-        case let (.personName(a, _, _, _), .title(b, _)): let r = a.compare(b); cmp = r == .orderedSame ? .orderedDescending : r
+        case let (.title(a, _), .title(b, _)), let (.personName(_, a, _, _), .title(b, _)): return SystemLanguage.compare(a, b) == .orderedAscending
+        case let (.title(a, _), .personName(_, b, _, _)): return SystemLanguage.compare(a, b) != .orderedDescending
         case let (.personName(af, al, _, _), .personName(bf, bl, _, _)):
-            let r = al.compare(bl)
-            if r != .orderedSame { cmp = r }
-            else if let c = af.first, let s = String(c).unicodeScalars.first, !CharacterSet.letters.contains(s) { cmp = .orderedDescending }
-            else { cmp = af.compare(bf) }
+            let order = SystemLanguage.compare(al, bl)
+            if order != .orderedSame { return order == .orderedAscending }
+            let a = af.first?.isLetter != false, b = bf.first?.isLetter != false
+            return a == b ? SystemLanguage.compare(af, bf) == .orderedAscending : a
         }
-        return cmp == .orderedAscending
     }
 }

@@ -9,12 +9,13 @@ test "hides native share, font, substitutions, and layout submenus in original i
     expect(plan.remove == [0, 2, 3])
     expect(plan.nativeFormats == [["index": 4, "count": 2]])
     expect(!plan.separateFormats && !plan.translate)
+    expect(count(plan.formats) == 5)
 }
 
 test "offers the simple menu in the existing order and keeps shortcuts" {
     handle("configure", args: [[], 7, true, true, false, "Translate", [true, true, true, true]])
     expect(plan.separateFormats)
-    expect(count(plan.formats) == 5 && plan.formats[0].action == "removeAll:" && plan.formats[1].separator)
+    expect(count(plan.formats) == 9 && plan.formats[0].action == "removeAll:" && plan.formats[1].separator)
     expect(plan.formats[2].action == "makeItalic:" && plan.formats[3].action == "makeBold:" && plan.formats[4].action == "makeUrl:")
     expect(plan.formats[0].shortcut == "markdown_remove_formatting" && plan.formats[1].separator)
     expect(plan.formats[2].shortcut == "markdown_italic" && plan.formats[3].shortcut == "markdown_bold")
@@ -22,16 +23,24 @@ test "offers the simple menu in the existing order and keeps shortcuts" {
 
 test "keeps the complete transform order for rich input" {
     handle("configure", args: [[], 2, true, false, false, "Translate", [true, true, true, true]])
-    expect(count(plan.formats) == 11 && plan.formats[0].action == "removeAll:" && plan.formats[1].separator)
+    expect(count(plan.formats) == 15 && plan.formats[0].action == "removeAll:" && plan.formats[1].separator)
     expect(plan.formats[2].action == "makeStrikethrough:" && plan.formats[3].action == "makeUnderline:")
     expect(plan.formats[4].action == "makeSpoiler:" && plan.formats[5].action == "makeCode:")
     expect(plan.formats[6].action == "makeItalic:" && plan.formats[7].action == "makeBold:" && plan.formats[8].action == "makeUrl:")
     expect(plan.formats[9].action == "makeDate:" && plan.formats[10].action == "makeQuote:")
     expect(plan.formats[9].shortcut == nil && plan.formats[10].shortcut == "markdown_quote")
+    expect(plan.formats[11].separator && plan.formats[12].action == "uppercaseWord:")
+    expect(plan.formats[13].action == "lowercaseWord:" && plan.formats[14].action == "capitalizeWord:")
+}
+
+test "offers only case changes for a word at the caret without a selection" {
+    handle("configure", args: [[], 0, true, false, false, "Translate", [false, false, false, false]])
+    expect(plan.separateFormats && count(plan.formats) == 3)
+    expect(plan.formats[0].action == "uppercaseWord:" && plan.formats[1].action == "lowercaseWord:" && plan.formats[2].action == "capitalizeWord:")
 }
 
 test "keeps formatting and translation eligibility independent of selection length" {
-    handle("configure", args: [[], 0, true, false, true, "Translate", [false, false, false, false]])
+    handle("configure", args: [[], 0, false, false, true, "Translate", [false, false, false, false]])
     expect(plan.formats == [] && !plan.separateFormats && !plan.translate)
     handle("configure", args: [[], 4, false, false, true, "Translate", [false, false, false, false]])
     expect(plan.formats == [] && !plan.separateFormats && plan.translate && plan.replaceTranslate == nil)

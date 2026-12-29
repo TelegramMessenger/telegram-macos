@@ -25,6 +25,7 @@ state navStatus = nil
 state width = 600
 state now = 0 from time.now(1000, hasCountdown())
 state busy = ""
+state deleteRequest = nil
 
 func publicURL() = !data.isAdmin && data.username != nil && data.username != "" ? (urlPrefix ?? "https://t.me/") + data.username : nil
 func activeLinks() = data.active == nil ? nil : filter(data.active, link => link != nil && link.url != nil && (data.primary == nil || link.url != data.primary.url))
@@ -163,8 +164,23 @@ on revoke(url) {
     }
 }
 
+on askDeleteAll() {
+    let urls = map(revokedLinks(), "url")
+    if busy == "" && count(urls) > 0 {
+        deleteRequest = ["peer": peerId, "admin": adminId, "urls": groupBy(urls, url => url)]
+        ui.confirm("deleteAllConfirmed", l10n("ManageLinks.DeleteAll"), l10n("ManageLinks.DeleteAll.Confirm"), l10n("ManageLinks.DeleteAll"), true, l10n("Modal.Cancel"))
+    }
+}
+
 on deleteAllConfirmed() {
-    if count(revokedLinks()) > 0 && busy == "" {
+    let request = deleteRequest
+    deleteRequest = nil
+    let links = revokedLinks()
+    if request != nil && request.peer == peerId && request.admin == adminId && count(links) > 0 && busy == "" {
+        if any(links, link => request.urls[link.url] == nil) {
+            emit("askDeleteAll")
+            return
+        }
         busy = "deleteAll"
         try {
             await peers.deleteRevokedInviteLinks(peerId, adminId)
@@ -233,7 +249,7 @@ SettingsPage(ready: data.ready, sections: [
                                     if i < count(active) - 1 { RowSeparator(inset: 42) }
                                 }.fillWidth()
                             }
-                        }.frame(height: count(active) * 54)
+                        }
                     }
                 }
             }
@@ -242,7 +258,7 @@ SettingsPage(ready: data.ready, sections: [
             ZStack(alignment: .trailing) {
                 Header(text: l10n("ManageLinks.RevokedLinks")).fillWidth().id("revoked_header")
                 TextButton(title: l10n("ChatToolsActions.DeleteAll"), enabled: busy == "", loading: busy == "deleteAll").margin(trailing: headerInset).priority(1).id("delete_all")
-                    .onTap { if busy == "" { ui.confirm("deleteAllConfirmed", l10n("ManageLinks.DeleteAll"), l10n("ManageLinks.DeleteAll.Confirm"), l10n("ManageLinks.DeleteAll"), true, l10n("Modal.Cancel")) } }
+                    .onTap { emit("askDeleteAll") }
             }.fillWidth()
             Card(trailing: 0) {
                 List(spacing: 0) {
@@ -252,7 +268,7 @@ SettingsPage(ready: data.ready, sections: [
                             if i < count(revoked) - 1 { RowSeparator(inset: 42) }
                         }.fillWidth()
                     }
-                }.frame(height: count(revoked) * 54)
+                }
             }
         } else {
             Card {

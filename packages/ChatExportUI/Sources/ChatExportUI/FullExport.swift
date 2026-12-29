@@ -45,7 +45,7 @@ extension ChatExportContext {
                 return .single(view)
             }
         }, status: { message, file in
-            chatMessageFileStatus(context: context, message: message._asMessage(), file: file)
+            chatMessageFileStatus(context: context, messageId: message.id, file: file)
         }, saved: { _ in })
     }
 }

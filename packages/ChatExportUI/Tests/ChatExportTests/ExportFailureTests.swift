@@ -13,7 +13,7 @@ final class ExportFailureTests: XCTestCase {
             (io(ENOSPC), .diskFull),
             (io(EACCES), .permissionDenied), (io(EPERM), .permissionDenied), (io(EROFS), .permissionDenied),
             (.notADirectory("/export"), .folderUnavailable), (io(ENOENT), .folderUnavailable),
-            (io(EIO), .creation), (.invalidPassword, .creation), (.crypto(-1), .creation), (.sizeChanged("a"), .creation),
+            (io(EIO), .creation), (.invalidPassword, .creation), (.sizeChanged("a"), .creation),
         ]
         #if !os(Windows)
         kinds.append((io(EDQUOT), .diskFull))

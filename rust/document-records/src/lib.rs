@@ -34,4 +34,5 @@ pub use messages::{Format, Labels, Reply, Request, needs_pdf_service};
 pub use pages::{NaturalFrame, Page, RasterFrame, SurfaceLayout};
 pub use pictures::{Favicon, Preview};
 pub use records::{Record, Records};
+pub use units::utf16_marks;
 pub use wallpaper::{Metadata, Wallpaper, WallpaperResult};

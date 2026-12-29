@@ -2,6 +2,7 @@ requires account
 meta host = "FeatureScreensUI.FolderSettingsPage"
 title "ChatList.Filter.List.Title"
 meta analytics = "settings.folders"
+meta ready = "ready"
 meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
@@ -14,10 +15,13 @@ import account
 import actions from "./sidebar.folder.actions.loom"
 import ui
 import folders
+import counts from "telegram:counts"
 
-state data = ["ready": false, "sidebar": false, "showTags": false, "filters": [], "suggested": []] from folders.list()
-state appearance = "default" from settings.get("app.folder_tabs")
+state data = nil from folders.list()
+state appearance = nil from settings.get("app.folder_tabs")
 state limits = nil from account.limits()
+state focus = ""
+state ready = nil
 state removing = ""
 state viewportWidth = 360
 state compact = nil
@@ -25,6 +29,20 @@ state compact = nil
 func hasRoom() = folderCount() < (limits.current.folders ?? 0)
 func maxLimit() = limits.max.folders ?? 0
 func folderCount() = count(filter(data.filters, f => !f.all))
+func loaded() = data.ready == true && appearance != nil && limits != nil
+
+func revealFocus() {
+    if ready == true && focus != "" {
+        ui.reveal(focus)
+        focus = ""
+    }
+}
+
+on appear() { revealFocus() }
+on change(name) {
+    if ready == nil && loaded() { ready = true }
+    revealFocus()
+}
 
 on ignoreReturn() {}
 
@@ -108,7 +126,7 @@ component FolderSkeletonRow(titleWidth, last, index) {
 }
 
 component FolderEntry(f) {
-    let countText = f.count == 0 ? l10n("Folders.List.Empty") : f.count == 1 ? l10n("Folders.List.One") : l10n("SharedMedia.SavedMessagesCount_other", f.count)
+    let countText = f.count == 0 ? l10n("Folders.List.Empty") : f.count == 1 ? l10n("Folders.List.One") : counts.grouped(l10n("SharedMedia.SavedMessagesCount_other", f.count), f.count)
     let status = f.shared ? countText + " • " + l10n("Folders.List.Shared") : countText
     Row(id: f.id, height: 56) {
         Icon(f.icon, size: 24).margin(trailing: 14)
@@ -142,11 +160,11 @@ component FolderRow(f, last) {
                         if dot { ColorFill(color: f.tagColor, shape: .capsule) {}.frame(width: 20, height: 20).id("tag." + f.id) }
                     }.margin(bottom: 4).accessibility(role: "none")
                 } else if f.count > 0 {
-                    RowValue(text: "\(f.count)")
+                    RowValue(text: formatNumber(f.count))
                 }
                 RowNext().margin(bottom: 2)
             }
-        }.accessibility(folderLabel(title, f.shared), role: "button", value: f.count > 0 ? "\(f.count)" : "")
+        }.accessibility(folderLabel(title, f.shared), role: "button", value: f.count > 0 ? formatNumber(f.count) : "")
         if !last { RowSeparator(inset: f.iconWidth + 10) }
     }
 }
@@ -190,7 +208,7 @@ SettingsPage(sections: [
     ["id": "folders", "header": l10n(folderSettingsLayout == 1 ? "Folders.List.Title" : "ChatList.Filter.List.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.List.Desc")],
     ["id": "recommended", "hidden": count(data.suggested) == 0 || !hasRoom(), "header": l10n("ChatList.Filter.Recommended.Header")],
     ["footer": l10n("ChatList.Folder.Tags.Info"), "rows": [
-        ["kind": "switch", "id": "tags", "title": l10n("ChatList.Folder.Tags"), "on": data.showTags, "enabled": data.ready, "controlled": true]]],
+        ["kind": "switch", "id": "tags", "title": l10n("ChatList.Folder.Tags"), "on": data.showTags == true, "enabled": data.ready == true, "controlled": true]]],
     ["id": "tabs", "hidden": count(data.filters) == 0, "header": l10n("ChatList.Filter.TabBar.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.TabBar.Desc")],
     ["id": "appearance", "hidden": folderSettingsLayout != 1, "header": l10n("Folders.Layout.Title")]
 ]) {
@@ -242,8 +260,8 @@ SettingsPage(sections: [
             }
         } else if folderSettingsLayout == 1 {
             Card(trailing: 0) {
-                ChoiceRow(id: "left", title: l10n("ChatList.Filter.TabBar.OnTheLeft"), on: data.sidebar)
-                ChoiceRow(id: "top", title: l10n("ChatList.Filter.TabBar.OnTheTop"), on: !data.sidebar)
+                ChoiceRow(id: "left", title: l10n("ChatList.Filter.TabBar.OnTheLeft"), on: data.sidebar == true)
+                ChoiceRow(id: "top", title: l10n("ChatList.Filter.TabBar.OnTheTop"), on: data.sidebar != true)
             }
         } else {
             Card(trailing: 0) {

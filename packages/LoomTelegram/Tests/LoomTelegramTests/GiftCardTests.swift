@@ -19,7 +19,7 @@ final class GiftCardTests: XCTestCase {
         return .record(r)
     }
 
-    private func layout(_ gifts: [Value], width: CGFloat, extra: String = "") throws -> (LoomRuntime, [String: Element]) {
+    private func layout(_ gifts: [Value], width: CGFloat, extra: String = "") throws -> (LoomRustSession, [String: Element]) {
         let source = """
         state gifts = []
         state width = 0
@@ -27,7 +27,7 @@ final class GiftCardTests: XCTestCase {
         VStack(spacing: 0, alignment: .leading) { GiftRow(gifts: gifts, width: width, selected: picked\(extra)) }.onTap { }
         """
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let rt = LoomRuntime(document: doc, initialState: ["gifts": .list(gifts), "width": .int(Int(width))])
+        let rt = LoomRustSession(document: doc, initialState: ["gifts": .list(gifts), "width": .int(Int(width))])
         _ = rt.flush()
         FixedMeasurer().layout(rt, in: CGSize(width: width, height: 600))
         var byId: [String: Element] = [:]
@@ -142,8 +142,8 @@ final class GiftCardTests: XCTestCase {
         XCTAssertEqual(borders.count, 1)
         final class Sink: LoomRuntimeDelegate {
             var emitted: [(String, [Value])] = []
-            func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { emitted.append((name, args)) }
-            func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+            func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { emitted.append((name, args)) }
+            func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
         }
         let sink = Sink()
         rt.delegate = sink

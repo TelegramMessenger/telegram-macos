@@ -1,11 +1,10 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import CallRules
 
 final class ConferenceInvitationTests: XCTestCase {
-    private func id(_ value: Int64) -> PeerId {
-        PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(value))
+    private func id(_ value: Int64) -> EnginePeer.Id {
+        EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(value))
     }
 
     func testEachPeerIsInvitedOnceInOrder() {

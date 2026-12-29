@@ -8,6 +8,7 @@ import business
 import navigate
 import ui
 import entities from "telegram:entities"
+import counts from "telegram:counts"
 import "./business.shared.loom"
 
 state source = nil from business.links()
@@ -123,7 +124,7 @@ SettingsPage(sections: [
                                 HStack(spacing: 0, alignment: .top) {
                                     Label(text: l.name != "" ? l.name : l.link, role: .headline).lineLimit(1)
                                     Spacer().frame(minWidth: 10)
-                                    Label(text: l10n("Business.Links.Item.Clicks_other", l.clicks), role: .small, tone: .secondary).lineLimit(1)
+                                    Label(text: counts.grouped(l10n("Business.Links.Item.Clicks_other", l.clicks), l.clicks), role: .small, tone: .secondary).lineLimit(1).id("clicks:\(l.link)")
                                 }
                                 Spacer()
                                 if l.text == "" {

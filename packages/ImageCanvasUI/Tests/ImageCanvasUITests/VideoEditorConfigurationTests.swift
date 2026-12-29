@@ -48,7 +48,7 @@ final class VideoEditorConfigurationTests: XCTestCase {
         let libraries = try XCTUnwrap(screen.libraries)
         libraries.declare(LoomTelegramLibraries.ui)
         libraries.implementAction("ui.done") { args, _ in session.finish(args.first ?? .null) }
-        let runtime = LoomRuntime(document: document, initialState: screen.state, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, initialState: screen.state, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         for _ in 0..<2 { XCTAssertTrue(runtime.handle("discard")) }

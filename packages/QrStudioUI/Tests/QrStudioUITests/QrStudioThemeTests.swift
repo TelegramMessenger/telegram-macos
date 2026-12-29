@@ -24,6 +24,6 @@ final class QrStudioThemeTests: XCTestCase {
 
     func testBrightWallpaperUsesDarkInk() {
         let light = self.theme("a", [0xd6e4ef, 0xbcd7ea])
-        XCTAssertLessThan(light.ink.luminance, 0.4)
+        XCTAssertEqual(light.ink.hex, "#55819e")
     }
 }

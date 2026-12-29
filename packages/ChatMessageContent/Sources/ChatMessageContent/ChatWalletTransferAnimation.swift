@@ -6,7 +6,7 @@ import SceneEffects
 import TelegramCore
 
 @available(macOS 10.15, *)
-public final class ChatWalletTransferAnimation {
+public final class ChatWalletTransferAnimation: DiamondFlightReceiver {
     private static let dismissal = LoomKeyframePlayer(bundled: "chat.wallet.transfer.presentation", bundle: .module)
     private let findTransferViews: (PlatformHost, Bool) -> [ChatWalletTransferSurface]
     enum ArrivalState {

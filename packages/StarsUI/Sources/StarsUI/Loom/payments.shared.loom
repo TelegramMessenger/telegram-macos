@@ -13,6 +13,7 @@ func paymentDetails(fields, info, methodTitle, hasShipping, shippingTitle, ids) 
 func previewLine(text, weight, color) = map(app.linkRuns(text) ?? [["text": text]], run => run.link == nil ? ["text": run.text, "weight": weight, "color": color] : ["text": run.text, "weight": weight, "color": "link", "link": run.link])
 func invoicePreviewSpans(title, description, merchant) = previewLine(title, "medium", "text") + previewLine("\n" + description + "\n", nil, "text") + previewLine(merchant ?? "", nil, "secondary")
 func countryTitle(countries, id) = minBy(filter(countries, item => item.id == id), "title").title
+func orderedCountries(countries) = map(app.localizedOrder(map(countries, "title"), false), i => countries[i])
 func hasCountryId(countries, id) = any(countries, item => item.id == id)
 
 component InvoicePreviewCard(photo, side, clipPhoto = false) {

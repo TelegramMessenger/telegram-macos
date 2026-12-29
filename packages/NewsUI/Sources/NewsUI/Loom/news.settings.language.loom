@@ -10,6 +10,8 @@ state selected = []
 state multiple = false
 state excluded = []
 state picked = nil
+state settings = nil from newsSettings.state()
+state revision = 0
 state query = ""
 state mark = nil
 
@@ -17,24 +19,44 @@ func languages() = filter(newsSettings.languages(), l => !contains(excluded, l.c
 
 func chosen() = filter(picked ?? selected, code => !contains(excluded, code))
 
+on change(slot) {
+    if slot == "settings" && multiple && settings != nil {
+        let target = newsSettingsLanguage(settings)
+        if (target ?? "") != (excluded[0] ?? "") {
+            revision = revision + 1
+            picked = nil
+            excluded = (target ?? "") == "" ? [] : [target]
+            if count(excluded) == 0 { ui.done() }
+        }
+        selected = newsSettingsExceptions(settings) ?? []
+    }
+}
+
 on open(id) {
     let match = filter(languages(), l => "lang_\(l.code)" == id)
     if count(match) > 0 {
-        if multiple { emit("save", newsSettingsToggle(chosen(), match[0].code)) } else { ui.done([match[0].code]) }
+        if multiple {
+            let next = newsSettingsToggle(chosen(), match[0].code)
+            if count(excluded) == 0 && settings == nil { selected = next }
+            else { emit("save", next) }
+        } else { ui.done([match[0].code]) }
     }
 }
 
 on save(codes) {
-    picked = codes
+    let target = excluded[0]
+    if !multiple || (target ?? "") == "" { return }
+    revision = revision + 1
+    let request = revision
+    let next = filter(codes, code => !contains(excluded, code))
+    picked = next
     try {
-        await newsSettings.setTranslation(excluded[0], codes)
-        selected = codes
+        await newsSettings.setTranslation(target, next)
+        if request == revision { selected = next }
     } catch err {
-        if err != "cancelled" {
-            picked = nil
-            ui.info(l10n("UnknownError"))
-        }
+        if request == revision && err != "cancelled" { ui.info(l10n("UnknownError")) }
     }
+    if request == revision { picked = nil }
 }
 
 func rows() = map(languages(), l => ["id": "lang_\(l.code)", "title": l.title, "code": l.code, "check": contains(chosen(), l.code)])

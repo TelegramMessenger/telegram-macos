@@ -74,7 +74,8 @@ func blockGap(upper, lower) {
         : contains(["header", "subheader", "heading"], lower) ? 32
         : 20
 }
-func markerWidths() = map(doc.lists, numbers => reduce(listNumbers(numbers), 0, (w, n) => max(w, ceil(text.drawingSize(n, ["size": doc.fonts.paragraph.size, "weight": "regular"])[0]))))
+func markerFont() = ["size": doc.fonts.paragraph.size, "weight": "regular", "design": fontDesign(doc.fonts.paragraph, false)]
+func markerWidths() = map(doc.lists, numbers => reduce(listNumbers(numbers), 0, (w, n) => max(w, ceil(text.drawingSize(n, markerFont())[0]))))
 func blockEdges(b, frame) {
     let first = b.index == 0
     let inner = frame.kind == "item" || frame.kind == "quote"

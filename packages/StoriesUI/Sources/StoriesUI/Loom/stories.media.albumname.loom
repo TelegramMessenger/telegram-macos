@@ -24,7 +24,7 @@ state saving = false
 state submitted = ""
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = opened != nil && name != opened
+func hasDraft() = !finished && opened != nil && name != opened
 
 on input(id, text) {
     if saving { name = submitted }
@@ -50,11 +50,13 @@ on submit(id) {
 }
 
 on primary() {
-    if !finished {
+    if !finished && !saving {
         if trim(name) == "" {
             ui.shake("name")
-        } else {
+        } else if renaming && name == opened {
             finished = true
+            ui.done()
+        } else {
             submitted = name
             saving = true
             ui.publish(name)
@@ -63,19 +65,28 @@ on primary() {
 }
 
 on saved() {
-    if saving { ui.done(name) }
+    if saving {
+        saving = false
+        finished = true
+        ui.done(submitted)
+    }
 }
 
 on failed() {
     if saving {
-        finished = false
         saving = false
         ui.info(l10n("UnknownError"))
     }
 }
 
 on secondary() {
-    if !finished || saving {
+    if hasDraft() {
+        ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+    } else { emit("discarded") }
+}
+
+on discarded() {
+    if !finished {
         saving = false
         finished = true
         ui.done()

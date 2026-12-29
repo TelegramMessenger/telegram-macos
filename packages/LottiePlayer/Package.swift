@@ -35,6 +35,7 @@ let package = Package(
             name: "LottiePlayer",
             dependencies: [
                 "LottieFrameStorage",
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),

@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import ColorPalette
 import Colors
 import ThemeSettings
@@ -50,7 +49,7 @@ public extension Wallpaper {
             let last = representations.last!
             let id = (last.resource as? LocalFileMediaResource)?.fileId ?? 0
             let file = TelegramMediaFile(
-                fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: last.resource,
+                fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: last.resource,
                 previewRepresentations: representations, videoThumbnails: [], immediateThumbnailData: nil,
                 mimeType: "image/jpeg", size: nil, attributes: [.ImageSize(size: last.dimensions)], alternativeRepresentations: []
             )

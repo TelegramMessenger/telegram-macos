@@ -50,13 +50,12 @@ state searchAnimated = true
 state searchFade = true
 state hasResponder = false
 state searchEscapeHandled = false
-state folders = nil
 state backingScale = 0
 state settingsOffset = 0
 state bottomInset = 0
 state navigation = ["back": false, "focus": false]
 state hasAppeared = false
-state searchInput = nil from account.settingsCatalog(!searching ? "off" : query == "" ? "recent" : "all")
+state searchInput = nil from account.settingsCatalog(searchCatalogMode())
 state results = nil
 state resultRounds = 0
 state recentOrder = []
@@ -199,6 +198,8 @@ func icon(name) = rowIcon(name) ?? (name == "money" ? toned("icon.settingsMoney"
     : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
 
+func searchCatalogMode() = !searching || features == nil ? "off" : query == "" ? "recent" : "all"
+
 func updateRecentOrder(previous, stored) {
     let ids = unique(stored)
     return filter(ids, id => !contains(previous, id)) + filter(previous, id => contains(ids, id))
@@ -300,7 +301,7 @@ on open(id) {
     } else if id == "faq" {
         if opening == "" {
             opening = id
-            try { await settingsRoot.openHelp("faq", false) } catch err { }
+            try { await settingsRoot.openHelp("faq", false) } catch err { showOpenError(err) }
             opening = ""
         }
     } else if id == "ask" {
@@ -371,11 +372,14 @@ on key(name, modifiers, repeated) {
         emit("searchOpen", ids[max(0, i)])
     }
 }
+func showOpenError(err) {
+    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+}
 on searchOpen(id) {
     if opening == "" {
         opening = id
         var next = nil
-        try { next = await account.openSetting(id, searchTarget(id)) } catch err { }
+        try { next = await account.openSetting(id, searchTarget(id)) } catch err { showOpenError(err) }
         opening = ""
         if next == "ask" { emit("ask", id, true) }
     }
@@ -385,7 +389,7 @@ on ask(anchor, fromSearch) {
         let choice = await ui.choose(l10n("Account.Confirm.AskQuestion"), l10n("Account.Confirm.GoToFaq"))
         if choice != nil && opening == "" {
             opening = anchor
-            try { await settingsRoot.openHelp(choice == 1 ? "faq" : "support", fromSearch) } catch err { }
+            try { await settingsRoot.openHelp(choice == 1 ? "faq" : "support", fromSearch) } catch err { showOpenError(err) }
             opening = ""
         }
     }
@@ -843,7 +847,7 @@ component AdditionalPreferences() {
 }
 
 component SettingsHeader() {
-    let sidebar = folders.sidebar && folders.count > 0 && !(folders.count == 1 && folders.firstIsAllChats)
+    let sidebar = data.folders.sidebar && data.folders.count > 0 && !(data.folders.count == 1 && data.folders.firstIsAllChats)
     SettingsRootHeader(title: l10n("AccountViewController.Title"), hasCover: data.header != nil, modal: data.modal, sidebar: sidebar, smooth: backingScale == 1, searching: searching || query != "", scrolled: settingsOffset > 0) {
         BorderedSearchInput(text: $query)
             .frame(height: 30).fillWidth().id("search")

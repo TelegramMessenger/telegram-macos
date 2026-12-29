@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import TelegramContext
 import ChatCore
@@ -7,17 +6,17 @@ import ChatCore
 @testable import ChatUI
 
 final class ChatHistoryAwaitsMessagesTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(100))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(100))
 
     private func location(forum: Bool = true) -> ChatLocation {
         return .thread(ChatReplyThreadMessage(peerId: peerId, threadId: 1, channelMessageId: nil, isChannelPost: false, isForumPost: forum, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false))
     }
 
-    private func message(_ action: TelegramMediaActionType? = nil, replyingTo target: Message? = nil, in peerId: PeerId? = nil, threadId: Int64 = 1) -> Message {
-        var associated = SimpleDictionary<MessageId, Message>()
+    private func message(_ action: TelegramMediaActionType? = nil, replyingTo target: EngineRawMessage? = nil, in peerId: EnginePeer.Id? = nil, threadId: Int64 = 1) -> EngineRawMessage {
+        var associated = EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>()
         if let target { associated[target.id] = target }
         let id: Int32 = target == nil ? 1 : 2
-        return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: action == nil ? "Message" : "", attributes: [], media: action.map { [TelegramMediaAction(action: $0)] } ?? [], peers: SimpleDictionary(), associatedMessages: associated, associatedMessageIds: target.map { [$0.id] } ?? [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: action == nil ? "Message" : "", attributes: [], media: action.map { [TelegramMediaAction(action: $0)] } ?? [], peers: EngineSimpleDictionary(), associatedMessages: associated, associatedMessageIds: target.map { [$0.id] } ?? [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testOverviewHidesImplicitTopicCreationRepliesAndPreservesQuotes() {
@@ -30,12 +29,12 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
         XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message(replyingTo: message())), threadId: nil))
         XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message()), threadId: nil))
         XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message(replyingTo: root, threadId: 3)), threadId: nil))
-        let otherChat = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(200))
+        let otherChat = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(200))
         XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message(replyingTo: root, in: otherChat)), threadId: nil))
     }
 
-    private func view(_ messages: [Message], loading: Bool = false, earlier: Bool = false, later: Bool = false) -> MessageHistoryView {
-        return MessageHistoryView(tag: nil, namespaces: .all, entries: messages.map { MessageHistoryEntry(message: $0, isRead: false, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false)) }, holeEarlier: earlier, holeLater: later, isLoading: loading)
+    private func view(_ messages: [EngineRawMessage], loading: Bool = false, earlier: Bool = false, later: Bool = false) -> EngineRawMessageHistoryView {
+        return EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: messages.map { EngineRawMessageHistoryEntry(message: $0, isRead: false, location: nil, monthLocation: nil, attributes: EngineRawMutableMessageHistoryEntryAttributes(authorIsContact: false)) }, holeEarlier: earlier, holeLater: later, isLoading: loading)
     }
 
     private func channel(mono: Bool) -> TelegramChannel {
@@ -43,7 +42,7 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
     }
 
     private func bot(forum: Bool) -> TelegramUser {
-        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(200)), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: BotUserInfo(flags: forum ? [.hasForum] : [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        return TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(200)), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: BotUserInfo(flags: forum ? [.hasForum] : [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     func testColdForumRootWaitsOnlyWhileHoleRemains() {
@@ -57,7 +56,7 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
 
     func testMonoforumAndForumBotGroupCreatedRootsUseSameFilter() {
         let root = message(.groupCreated(title: "Topic"))
-        for (peer, matches) in [(channel(mono: true) as Peer, true), (bot(forum: true) as Peer, true), (channel(mono: false) as Peer, false), (bot(forum: false) as Peer, false)] {
+        for (peer, matches) in [(channel(mono: true) as EngineRawPeer, true), (bot(forum: true) as EngineRawPeer, true), (channel(mono: false) as EngineRawPeer, false), (bot(forum: false) as EngineRawPeer, false)] {
             XCTAssertEqual(chatHistoryMessageIsUndisplayedForumRoot(root, location: location(), peer: peer), matches)
             XCTAssertEqual(chatHistoryViewAwaitsMessages(view([root], later: true), location: location(), peer: peer), matches)
         }
@@ -65,7 +64,7 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
 
     func testDustRequiresACompleteClear() {
         let input = ChatHistoryLocationInput(content: .Initial(count: 1, scrollPosition: nil), chatLocation: location(), tag: nil, id: 0)
-        let wrap: (MessageHistoryView) -> ChatHistoryView = { ChatHistoryView(originalView: $0, filteredEntries: [], theme: theme, locationInput: input) }
+        let wrap: (EngineRawMessageHistoryView) -> ChatHistoryView = { ChatHistoryView(originalView: $0, filteredEntries: [], theme: theme, locationInput: input) }
         XCTAssertTrue([view([]), view([message(.historyCleared)])].map(wrap).allSatisfy(ChatReadingHelpers.isCleared))
         XCTAssertFalse([view([], loading: true), view([], earlier: true), view([], later: true), view([message()]), view([message(.historyCleared), message()])].map(wrap).contains(where: ChatReadingHelpers.isCleared))
     }

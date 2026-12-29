@@ -2,7 +2,6 @@ import Foundation
 import LoomUI; import PlatformServices
 import ChatCore
 import ChatModeTypes
-import Postbox
 import Strings
 import TelegramCore
 import TelegramTheme
@@ -21,28 +20,28 @@ extension ChatCompactChrome {
 
     private static let nonprintingSignatureCharacters = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
 
-    static func hasProfiles(_ message: Message) -> Bool {
+    static func hasProfiles(_ message: EngineRawMessage) -> Bool {
         guard let channel = message.peers[message.id.peerId] as? TelegramChannel, case let .broadcast(info) = channel.info else { return false }
         return info.flags.contains(.messagesShouldHaveProfiles)
     }
 
-    static func namesPosts(_ message: Message) -> Bool {
+    static func namesPosts(_ message: EngineRawMessage) -> Bool {
         guard ChatHistoryMetrics.current.channelPostName, let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info else { return false }
         return !hasProfiles(message)
     }
 
-    static func views(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool) -> Channel?? {
+    static func views(_ message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool) -> Channel?? {
         guard message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) else { return .some(nil) }
         guard var channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: isList) else { return nil }
         channel.share = false
         return channel
     }
 
-    static func isChannelMetadata(_ attribute: MessageAttribute) -> Bool {
+    static func isChannelMetadata(_ attribute: EngineMessage.Attribute) -> Bool {
         attribute is ViewCountMessageAttribute || attribute is AuthorSignatureMessageAttribute || attribute is ForwardCountMessageAttribute
     }
 
-    static func channel(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, overlay: Bool = false, interactiveMedia: Bool = false, isList: Bool = false, profiles: Bool = false, showsAuthor: Bool = false) -> Channel? {
+    static func channel(_ message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, overlay: Bool = false, interactiveMedia: Bool = false, isList: Bool = false, profiles: Bool = false, showsAuthor: Bool = false) -> Channel? {
         guard let viewCount = message.attributes.compactMap({ $0 as? ViewCountMessageAttribute }).first?.count else { return nil }
         let signed = message.attributes.compactMap { $0 as? AuthorSignatureMessageAttribute }.first?.signature
         let name = signed.flatMap { $0.trimmingCharacters(in: nonprintingSignatureCharacters).isEmpty ? nil : $0 }

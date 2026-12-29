@@ -179,6 +179,26 @@ impl Layout {
     }
 }
 
+pub fn mirror_frame_rows(source: &[u8], output: &mut [u8], width: usize, stride: usize) -> bool {
+    if width == 0
+        || width > stride / 4
+        || source.is_empty()
+        || source.len() != output.len()
+        || !source.len().is_multiple_of(stride)
+    {
+        return false;
+    }
+    for (row, result) in source.chunks_exact(stride).zip(output.chunks_exact_mut(stride)) {
+        let (pixels, padding) = row.split_at(width * 4);
+        let (target, spare) = result.split_at_mut(width * 4);
+        for (to, from) in target.as_chunks_mut::<4>().0.iter_mut().zip(pixels.as_chunks::<4>().0.iter().rev()) {
+            *to = *from;
+        }
+        spare.copy_from_slice(padding);
+    }
+    true
+}
+
 fn product(x: u8, y: u8) -> u8 {
     ((u16::from(x) * u16::from(y) + 127) / 255) as u8
 }

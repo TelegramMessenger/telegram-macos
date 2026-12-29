@@ -8,10 +8,11 @@
                 {"id": "AF", "name": "Afghanistan", "localizedName": "Afghanistan", "flag": "🇦🇫", "hidden": false, "countryCodes": ["93"]},
                 {"id": "XX", "name": "Hidden Land", "localizedName": "Hidden Land", "flag": "", "hidden": true, "countryCodes": ["999"]},
                 {"id": "AL", "name": "Albania", "localizedName": "Albania", "flag": "🇦🇱", "hidden": false, "countryCodes": ["355"]},
-                {"id": "YL", "name": "Saint Helena, Ascension and Tristan da Cunha and a very long name", "localizedName": "Long", "flag": "", "hidden": false, "countryCodes": ["290"]},
+                {"id": "YL", "name": "Long", "localizedName": "Saint Helena, Ascension and Tristan da Cunha and a very long name", "flag": "", "hidden": false, "countryCodes": ["290"]},
                 {"id": "DZ", "name": "Algeria", "localizedName": "Algeria", "flag": "🇩🇿", "hidden": false, "countryCodes": ["213"]}
             ]
-        }
+        },
+        "app.localizedOrder": {"value": [1, 2, 4, 3, 0]}
     },
     "scenarios": {
         "selected": {"actions": [{"tap": "AF"}, {"tap": "YL"}]},

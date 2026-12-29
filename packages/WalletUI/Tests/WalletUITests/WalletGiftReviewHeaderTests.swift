@@ -8,8 +8,8 @@ import LoomUI
 final class WalletGiftReviewHeaderTests: WalletUITestCase {
     private final class Sink: LoomRuntimeDelegate {
         var events: [(name: String, args: [Value])] = []
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { events.append((name, args)) }
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { events.append((name, args)) }
+        func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
     }
 
     private func header(_ overrides: [String: Value] = [:]) -> Value {
@@ -27,34 +27,34 @@ final class WalletGiftReviewHeaderTests: WalletUITestCase {
         return .record(fields)
     }
 
-    private func runtime(giftHeader: Value?) throws -> (LoomRuntime, Sink) {
+    private func runtime(giftHeader: Value?) throws -> (LoomRustSession, Sink) {
         var state: [String: Value] = ["compact": .bool(false), "summary": .string("Sell the gift")]
         state["giftHeader"] = giftHeader
         return try runtime(state: state)
     }
 
-    private func runtime(state: [String: Value]) throws -> (LoomRuntime, Sink) {
+    private func runtime(state: [String: Value]) throws -> (LoomRustSession, Sink) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("Sources/WalletUI/Loom/wallet.giftReview.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomModules.fileResolver(root: root.appendingPathComponent("Sources/WalletUI/Loom"))).encoded())
         let sink = Sink()
-        let runtime = LoomRuntime(document: document, initialState: state, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, initialState: state, libraries: libraries, trust: .app)
         runtime.delegate = sink
         runtime.activateSources()
         _ = runtime.flush()
         return (runtime, sink)
     }
 
-    private func elements(_ runtime: LoomRuntime, matching match: (Element) -> Bool) -> [Element] {
+    private func elements(_ runtime: LoomRustSession, matching match: (Element) -> Bool) -> [Element] {
         _ = runtime.flush()
         var found: [Element] = []
         runtime.root.forEachDescendant { if match($0) { found.append($0) } }
         return found
     }
 
-    private func element(_ runtime: LoomRuntime, _ id: String) -> Element? {
+    private func element(_ runtime: LoomRustSession, _ id: String) -> Element? {
         elements(runtime, matching: { $0.style.id == id }).first
     }
 

@@ -3,7 +3,6 @@ import Localization
 import LoomCore
 import Strings
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramRust
 
@@ -22,7 +21,7 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
     case code(Range<Int>)
     case uid(Range<Int>, Int64)
     case url(Range<Int>, String)
-    case animated(Range<Int>, String, Int64, TelegramMediaFile?, ItemCollectionId?)
+    case animated(Range<Int>, String, Int64, TelegramMediaFile?, EngineItemCollectionId?)
     case quote(Range<Int>, Bool)
     case date(Range<Int>, Int32, format: MessageTextEntityType.DateTimeFormat? = .dateAndTime)
     case analyticsExcluded(Range<Int>)
@@ -54,7 +53,7 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
         case 8:
             self = .underline(range)
         case 9:
-            self = .animated(range, try container.decode(String.self, forKey: "id"), try container.decode(Int64.self, forKey: "fileId"), try container.decodeIfPresent(TelegramMediaFile.self, forKey: "file"), try container.decodeIfPresent(ItemCollectionId.self, forKey: "info"))
+            self = .animated(range, try container.decode(String.self, forKey: "id"), try container.decode(Int64.self, forKey: "fileId"), try container.decodeIfPresent(TelegramMediaFile.self, forKey: "file"), try container.decodeIfPresent(EngineItemCollectionId.self, forKey: "info"))
         case 10:
             self = .quote(range, try container.decodeIfPresent(Bool.self, forKey: "collapsed") ?? false)
         case 11:
@@ -355,13 +354,13 @@ public final class ChatTextInputState: Codable, ValueEquatable {
 
 
 
-    public var inlineMedia: [MediaId: Media] {
+    public var inlineMedia: [EngineMedia.Id: EngineRawMedia] {
         attributes.reduce(into: [:]) { media, attribute in
-            if case let .animated(_, _, fileId, file?, _) = attribute { media[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] = file }
+            if case let .animated(_, _, fileId, file?, _) = attribute { media[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] = file }
         }
     }
 
-    public var upstairCollections: [ItemCollectionId] {
+    public var upstairCollections: [EngineItemCollectionId] {
         attributes.reduce(into: []) { collections, attribute in
             if case let .animated(_, _, _, _, collection?) = attribute, !collections.contains(collection) { collections.append(collection) }
         }
@@ -558,7 +557,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
             case let .code(range):
                 entities.append(.init(range: range, type: .Code))
             case let .uid(range, uid):
-                entities.append(.init(range: range, type: .TextMention(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(uid)))))
+                entities.append(.init(range: range, type: .TextMention(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(uid)))))
             case let .url(range, url):
                 entities.append(.init(range: range, type: .TextUrl(url: url)))
             case let .animated(range, _, fileId, _, _):
@@ -636,7 +635,7 @@ package func chatInputStateText(_ inputText: String, attributes: [ChatTextInputA
         case let .pre(_, language):
             result.addAttribute(TextInputAttributes.code, value: language ?? "", range: range)
         case let .uid(_, id):
-            result.addAttribute(TextInputAttributes.textMention, value: comparableValue(ChatTextInputTextMentionAttribute(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)))), range: range)
+            result.addAttribute(TextInputAttributes.textMention, value: comparableValue(ChatTextInputTextMentionAttribute(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(id)))), range: range)
         case let .url(_, url):
             result.addAttribute(TextInputAttributes.textUrl, value: comparableValue(TextInputTextUrlAttribute(url: url)), range: range)
         case let .animated(_, emoji, fileId, file, collectionId):

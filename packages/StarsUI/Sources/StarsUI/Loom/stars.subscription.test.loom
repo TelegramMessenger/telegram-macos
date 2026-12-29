@@ -1,3 +1,17 @@
+test "a subscription refresh keeps Join busy and refusal respects the new expiry" {
+    scenario("joinRefused")
+    set(subscription: [...subscription, "refulfil": true])
+    handle("primary")
+    expect(button.loading && !button.enabled)
+    set(subscription: [...subscription, "status": "expired", "inviteHash": nil, "refulfil": false])
+    handle("change", args: ["subscription"])
+    expect(button.loading && !button.enabled)
+    advance(25)
+    expect(!button.loading && button.hidden && !button.enabled && !finished)
+    expectCall("ui.info", count: 1)
+    expectCall("navigate.chat", count: 0)
+}
+
 test "subscription label widths choose the widest shaped label and preserve peer avatar space" {
     expect(subscriptionLabelWidth(340) == 340 / 1.5 - 40)
     expect(subscriptionLabelWidth(40) == 1)

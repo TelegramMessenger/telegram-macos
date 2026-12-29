@@ -549,26 +549,28 @@ public extension ModalPresentable {
 }
 
 public extension AccountContextProtocol {
-    var openChatLocation: ChatLocation? { bindings.rootNavigation().openChatLocation }
+    var openChatSession: NavigationChat? {
+        let navigation = bindings.rootNavigation(), stack = navigation.stack
+        guard let top = stack.lastIndex(of: navigation.controller) else { return nil }
+        for case let page as LoomScreenController in stack[...top].reversed() {
+            if let owner = page.account, owner !== self { return nil }
+            if let chat = page.pageSession as? NavigationChat, chat.navigationChat != nil { return page.account === self ? chat : nil }
+        }
+        return nil
+    }
+    var openChatLocation: ChatLocation? { openChatSession?.navigationChat?.location }
     var openChatLocations: Signal<ChatLocation?, NoError> {
-        deferred { [weak self] in self?.bindings.rootNavigation().openChatLocations ?? .single(nil) } |> runOn(.mainQueue())
+        deferred { [weak self] () -> Signal<ChatLocation?, NoError> in
+            guard let self else { return .single(nil) }
+            return (.single(()) |> then(self.bindings.rootNavigation().controllerChanges)) |> mapToSignal { [weak self] _ -> Signal<ChatLocation?, NoError> in
+                guard let chat = self?.openChatSession?.navigationChat else { return .single(nil) }
+                return chat.updates |> map { Optional($0) }
+            } |> distinctUntilChanged
+        } |> runOn(.mainQueue())
     }
 }
 
 public extension LoomNavigationHost {
-    var openChatSession: NavigationChat? {
-        guard let top = stack.lastIndex(of: controller) else { return nil }
-        return stack[...top].reversed().lazy.compactMap { ($0 as? LoomScreenController)?.pageSession as? NavigationChat }.first { $0.navigationChat != nil }
-    }
-
-    var openChatLocation: ChatLocation? { openChatSession?.navigationChat?.location }
-    var openChatLocations: Signal<ChatLocation?, NoError> {
-        (.single(()) |> then(controllerChanges)) |> mapToSignal { [weak self] _ -> Signal<ChatLocation?, NoError> in
-            guard let chat = self?.openChatSession?.navigationChat else { return .single(nil) }
-            return chat.updates |> map { Optional($0) }
-        } |> distinctUntilChanged
-    }
-
     private var askingPage: LoomScreenController? { stack.reversed().lazy.compactMap { $0 as? LoomScreenController }.first { $0.asksWhenReplaced } }
     var asksWhenReplaced: Bool { askingPage != nil }
     func restoreOnRefusal(_ restore: @escaping () -> Void) {

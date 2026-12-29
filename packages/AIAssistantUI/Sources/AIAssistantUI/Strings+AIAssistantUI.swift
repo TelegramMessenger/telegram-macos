@@ -173,6 +173,15 @@ enum L {
         static var assistantStopWorkingWithApp: String { Localization.translate(key: "AIFloating.Assistant.StopWorkingWithApp", hash: 0x0ce2418a1625be75) }
     }
 
+    enum localAgent {
+        static func hooksInstallScriptThrew(_ p1: String) -> String { Localization.translate(key: "LocalAgent.HooksInstall.ScriptThrew", hash: 0xad2ccd4363ef0b32, [p1]) }
+        static var hooksInstallSecretChat: String { Localization.translate(key: "LocalAgent.HooksInstall.SecretChat", hash: 0xa8af67440ebca11f) }
+        static var hooksInstallSwitchingAccounts: String { Localization.translate(key: "LocalAgent.HooksInstall.SwitchingAccounts", hash: 0xa88d83ce2d19c8f3) }
+        static var hooksInstallWidgetInvalidJSON: String { Localization.translate(key: "LocalAgent.HooksInstall.WidgetInvalidJSON", hash: 0x6f4dfcb4959aa9ef) }
+        static var hooksInstallWidgetNotLoaded: String { Localization.translate(key: "LocalAgent.HooksInstall.WidgetNotLoaded", hash: 0xc008950e9c04af1a) }
+        static var hooksInstallWidgetStopped: String { Localization.translate(key: "LocalAgent.HooksInstall.WidgetStopped", hash: 0x0e892b7b6c44ff65) }
+    }
+
     enum lockdown {
         static var assistantReadOnlyInfo: String { Localization.translate(key: "Lockdown.Assistant.ReadOnlyInfo", hash: 0xeeddcd5e88faa8f2) }
         static var blockedAssistant: String { Localization.translate(key: "Lockdown.Blocked.Assistant", hash: 0xa284c7dd4d3ffb22) }

@@ -1,6 +1,5 @@
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import TelegramCore
 @testable import TelegramEngineBackend
 import XCTest
@@ -9,7 +8,7 @@ final class PickerAdminRightsTests: XCTestCase {
     func testABotRequestWantsTheRightsOfOrdinaryGroupsAndOwnersToo() {
         let ask = TelegramChatAdminRights(rights: [.canPinMessages, .canBanUsers])
         let request = ReplyMarkupButtonRequestPeerType.group(.init(isCreator: false, hasUsername: nil, isForum: nil, botParticipant: false, userAdminRights: ask, botAdminRights: nil))
-        func matches(_ peer: Peer) -> Bool { PeerPickerRules.matchesBotRequest(peer, request) }
+        func matches(_ peer: EngineRawPeer) -> Bool { PeerPickerRules.matchesBotRequest(peer, request) }
         XCTAssertTrue(matches(PickerPeers.group(1, "G", role: .creator(rank: nil))))
         XCTAssertTrue(matches(PickerPeers.group(1, "G", role: .admin(.init(rights: [.canPinMessages, .canBanUsers, .canChangeInfo]), rank: nil))))
         XCTAssertFalse(matches(PickerPeers.group(1, "G", role: .admin(.init(rights: [.canBanUsers]), rank: nil))))

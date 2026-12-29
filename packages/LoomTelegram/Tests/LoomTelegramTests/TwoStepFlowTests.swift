@@ -57,7 +57,7 @@ final class TwoStepFlowTests: XCTestCase {
     }
     private var confirm: (() -> Void)?
 
-    private func runtime(_ file: String, _ state: [String: Value], _ libraries: LoomLibraries) throws -> LoomRuntime {
+    private func runtime(_ file: String, _ state: [String: Value], _ libraries: LoomLibraries) throws -> LoomRustSession {
         let url = featureLoomFile("SettingsUI/Sources/SettingsUI/Loom/\(file).loom")
         XCTAssertThrowsError(try compileFeatureLoom(url, libraries: libraries, trust: .user), "twoStep needs app trust")
         let doc = try Document(data: compileFeatureLoom(url, libraries: libraries).encoded())
@@ -67,12 +67,12 @@ final class TwoStepFlowTests: XCTestCase {
         if file == "settings.twostep" {
             XCTAssertEqual(doc.meta["analytics"]?.asString, "settings.privacy.two_step")
         }
-        return LoomRuntime(document: doc, initialState: state, libraries: libraries, trust: .app)
+        return LoomRustSession(document: doc, initialState: state, libraries: libraries, trust: .app)
     }
 
     private func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 
-    private func bar(_ runtime: LoomRuntime) -> String {
+    private func bar(_ runtime: LoomRustSession) -> String {
         guard case let .record(r)? = runtime.value(of: "bar") else { return "-" }
         if r["hidden"]?.isTruthy == true { return "hidden" }
         if r["loading"]?.isTruthy == true { return "loading" }

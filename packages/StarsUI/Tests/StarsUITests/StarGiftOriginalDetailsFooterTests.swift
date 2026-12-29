@@ -6,7 +6,7 @@ import XCTest
 final class StarGiftOriginalDetailsFooterTests: XCTestCase {
     func testBundledFooterMeasuresTheMessageAtTheAlertWidth() throws {
         let environment = DefaultEnvironment(strings: ["Gift.Unique.OriginalInfoWithText": "Gifted to %@ on %@ with comment %@."])
-        let runtime = LoomRuntime(document: try StarGiftOriginalDetailsFooter.source.bundledDocument(), environment: environment, libraries: .standard, trust: .app)
+        let runtime = LoomRustSession(document: try StarGiftOriginalDetailsFooter.source.bundledDocument(), environment: environment, libraries: .standard, trust: .app)
         let details = Value.record([
             "recipient": .string("ليلى"), "recipientId": .int(2), "date": .int(1700000000), "now": .int(1800000000),
             "dates": .record(["h12": .bool(true), "monthFirst": .bool(true), "separator": .string("/")]),

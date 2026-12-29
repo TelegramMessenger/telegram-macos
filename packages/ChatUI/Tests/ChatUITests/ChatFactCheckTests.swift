@@ -3,7 +3,6 @@ import ChatCore
 import ChatModeTypes
 import LoomCompiler
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import LoomCore; import PlatformServices; import LoomSignalBridge; import Colors
@@ -14,10 +13,10 @@ extension ChatHistoryMediaModeTests {
     private func factCheck(_ text: String, entities: [MessageTextEntity] = [], revealed: Bool = false) throws -> FactCheckMessageLayout {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let peer = user(peerId, name: "Channel")
         let attr = FactCheckMessageAttribute(content: .Loaded(text: text, entities: entities, country: "US"), hash: 1)
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: "Claim", attributes: [attr], peers: SimpleDictionary([peerId: peer]))
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: "Claim", attributes: [attr], peers: EngineSimpleDictionary([peerId: peer]))
         let bubble = theme.chat.bubble(true, true)
         return FactCheckMessageLayout(EngineMessage(msg), factCheck: attr, context: context, presentation: WPLayoutPresentation(text: bubble.text, activity: .init(main: PlatformColor(0x007aff)), link: bubble.link, selectText: bubble.selectText, renderType: .bubble, pattern: nil), chatInteraction: ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history), revealed: revealed)
     }
@@ -58,7 +57,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(body.lines.count == 3 && body.origins.map(\.y) == [13, 29, 45] && body.spoilers.count == 1 && body.emojis.count == 1)
         }
 
-        var clicks: [MessageId] = []
+        var clicks: [EngineMessage.Id] = []
         folded.chatInteraction.revealFactCheck = { clicks.append($0) }
         let frame = CGRect(origin: CGPoint(x: 40, y: 60), size: folded.size)
         let root = LoomView(document: try LoomCompiler.compile("ZStack {}"), rendersInitially: false)
@@ -72,12 +71,12 @@ extension ChatHistoryMediaModeTests {
     func testEditAndFactCheckShareMediaExclusions() throws {
         let chat = try resizeConversation(id: 4186, title: "Eligibility", forwardName: "Origin"), context = chat.interaction.interactionContext
         let now = context.account.network.getApproximateRemoteTimestamp()
-        func edits(_ message: Message, ignorePoll: Bool = false) -> Bool { canEditMessage(message, chatInteraction: chat.interaction, context: context, ignorePoll: ignorePoll) }
+        func edits(_ message: EngineRawMessage, ignorePoll: Bool = false) -> Bool { canEditMessage(message, chatInteraction: chat.interaction, context: context, ignorePoll: ignorePoll) }
         let label = TelegramMediaFileAttribute.Sticker(displayText: "😀", packReference: nil, maskData: nil), size = PixelDimensions(width: 240, height: 240)
         func video(_ flags: TelegramMediaVideoFlags) -> TelegramMediaFileAttribute { .Video(duration: 5, size: size, flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil) }
         func file(_ mime: String, _ attributes: TelegramMediaFileAttribute...) -> TelegramMediaFile { localTestFile(1, mime: mime, attributes: attributes) }
-        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Q", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
-        let cases: [(name: String, media: Media?, edit: Bool, editIgnoringPoll: Bool, factCheck: Bool)] = [
+        let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Q", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        let cases: [(name: String, media: EngineRawMedia?, edit: Bool, editIgnoringPoll: Bool, factCheck: Bool)] = [
             ("text", nil, true, true, true), ("photo", localTestPhoto(1), true, true, true), ("poll", poll, false, true, false),
             ("contact", TelegramMediaContact(firstName: "Ada", lastName: "", phoneNumber: "+15550100", peerId: nil, vCardData: nil), false, false, false),
             ("action", TelegramMediaAction(action: .groupCreated(title: "Team")), false, false, false), ("dice", TelegramMediaDice(emoji: "🎲", value: 4, gameOutcome: nil), false, false, false),

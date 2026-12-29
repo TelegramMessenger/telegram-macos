@@ -1,3 +1,16 @@
+test "undoing giveaway terms releases the draft" {
+    handle("change", args: ["setup"])
+    expect(!hasDraft())
+    handle("toggle", args: ["show-winners"])
+    expect(hasDraft())
+    handle("toggle", args: ["show-winners"])
+    expect(!hasDraft())
+    handle("select", args: ["premium-quantity", 1])
+    expect(hasDraft())
+    handle("select", args: ["premium-quantity", 4])
+    expect(!hasDraft())
+}
+
 test "additional prizes footer omits duplicate quantity without custom prize" {
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
@@ -63,7 +76,21 @@ test "a prepaid launch spins in the button and keeps the modal open until it ans
     expectCall("giveaway.purchase", count: 1)
     expect(button.loading == true)
     expect(closable == false)
+    handle("open", args: ["new"])
+    handle("toggle", args: ["show-winners"])
+    handle("toggle", args: ["additional-prizes"])
+    handle("countriesPicked", args: [[["id": "DE"]]])
+    handle("datePicked", args: [1500])
+    handle("channelPicked", args: [["id": "2", "private": false]])
+    handle("recipientsPicked", args: [[["id": "3"]]])
+    expect(mode == "prepaid" && receiver == "all" && !showWinners && !additionalPrizes)
+    expect(draft().countries == [] && draft().channels == ["1"] && draft().recipients == [] && endDate == 1000)
     handle("purchaseResult", args: ["failed"])
+    handle("open", args: ["new"])
+    handle("toggle", args: ["show-winners"])
+    handle("countriesPicked", args: [[["id": "DE"]]])
+    handle("datePicked", args: [1500])
+    expect(receiver == "new" && showWinners && draft().countries == ["DE"] && endDate == 1500)
     expect(button.loading == false)
     expect(closable == true)
     expectCall("ui.alert", count: 1)
@@ -170,4 +197,15 @@ test "a giveaway that was being put together counts as unsaved, one just opened 
     expect(!hasDraft())
     handle("toggle", args: ["additional-prizes"])
     expect(hasDraft())
+}
+
+test "the giveaway of a group speaks of members and the group" {
+    set(setup: [...setup, "group": true])
+    expect(contains(element("all").text, "All members"))
+    expect(contains(element("new").text, "Only new members"))
+    expect(contains(element("receivers").text, "joined the group after"))
+    set(setup: [...setup, "group": false])
+    expect(contains(element("all").text, "All subscribers"))
+    expect(contains(element("new").text, "Only new subscribers"))
+    expect(contains(element("receivers").text, "joined the channel after"))
 }

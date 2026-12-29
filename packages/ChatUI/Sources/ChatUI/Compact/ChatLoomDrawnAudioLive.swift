@@ -210,7 +210,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         case .music:
             signal = chatMusicFetchStatus(context: context, message: message, file: file)
         case .round:
-            signal = chatMessageFileStatus(context: context, message: message, file: file)
+            signal = chatMessageFileStatus(context: context, messageId: message.id, file: file)
         case .voice, .file:
             signal = messageMediaFileStatus(context: context, messageId: message.id, fileReference: .message(message: .init(message), media: file))
         }
@@ -1019,7 +1019,7 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
             }))
             return
         }
-        let signal = chatMessageFileStatus(context: context, message: message, file: file)
+        let signal = chatMessageFileStatus(context: context, messageId: message.id, file: file)
         statusDisposable.set((combineLatest(signal, context.engine.resources.data(resource: EngineMediaResource(file.resource))) |> deliverOnResourceQueue |> map { status, resource -> AVGifData? in
             if resource.isComplete { return AVGifData.dataFrom(resource.storagePath) }
             return status == .Local ? AVGifData.dataFrom((file.resource as? LocalFileReferenceMediaResource)?.localFilePath) : nil

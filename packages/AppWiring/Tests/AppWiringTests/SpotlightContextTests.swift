@@ -3,7 +3,6 @@ import AccountTestSupport
 import Foundation
 import HiddenChats
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -47,7 +46,7 @@ final class SpotlightContextTests: WiringTestCase {
     }
 
     private func user(_ id: Int64, _ name: String) -> TelegramUser {
-        wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name)
+        wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name)
     }
 
     private func finish(_ signal: Signal<Never, NoError>) {
@@ -81,6 +80,8 @@ final class SpotlightContextTests: WiringTestCase {
         let found = index.ids.compactMap(parseSpotlightIdentifier)
         XCTAssertEqual(Set(found), [SpotlightIdentifier(recordId: first.id, peerId: user(11, "").id), SpotlightIdentifier(recordId: first.id, peerId: user(12, "").id),
                                     SpotlightIdentifier(recordId: second.id, peerId: user(11, "").id)])
+        finish(first.postbox.transaction { $0.updatePeersInternal([self.user(1, "Anna")], update: { $1 }) } |> ignoreValues)
+        waitForTitles(["Bob → Anna", "Bob → Dora", "Carl → Anna"])
         spotlights.show([second], thumbnail: nil)
         waitForTitles(["Bob → Dora"])
         spotlights.show([], thumbnail: nil)

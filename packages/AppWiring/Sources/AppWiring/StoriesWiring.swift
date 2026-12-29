@@ -1,7 +1,6 @@
 import ChatCore
 import Foundation
 import AppAnalytics
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import StoriesUI

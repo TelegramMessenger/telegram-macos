@@ -2,6 +2,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools/loom/fixtures-to-test"
+sys.path.insert(0, str(ROOT / "tools"))
+from native_bash import bridge_bash
 loader = importlib.machinery.SourceFileLoader("fixtures_to_test", str(SCRIPT))
 spec = importlib.util.spec_from_loader("fixtures_to_test", loader)
 converter = importlib.util.module_from_spec(spec)
@@ -31,6 +34,47 @@ class LiteralTests(unittest.TestCase):
         self.assertEqual(self.value("a\ń"), 'jsonParse("\\"a\\\\n\\\\u0301\\"")')
         self.assertTrue(self.value("cr\r").startswith("jsonParse("))
         self.assertTrue(self.value("\x01").startswith("jsonParse("))
+
+    def test_prepend_does_not_swallow_escapes_or_the_closing_quote(self):
+        for marker in ("\u0600", "\u06dd", "\u070f", "\u0d4e", "\U00011f02"):
+            for suffix in ("\n", "\t", '"', "\\", ""):
+                text = marker + suffix
+                with self.subTest(text=text):
+                    self.assertEqual(self.value(text), "jsonParse(" + json.dumps(json.dumps(text)) + ")")
+        self.assertEqual(self.value("\u0600123"), '"\u0600123"')
+
+    def test_marks_after_a_newline_or_tab_keep_the_control_character(self):
+        for text in ("\n\u0e33", "\t\u0eb3", "\n\uff9e", "\t\U000e0020", "\n\u0897"):
+            self.assertTrue(self.value(text).startswith("jsonParse("))
+        self.assertEqual(self.value({"\U0001fae9": [3.0]}), '["\U0001fae9": [3.0]]')
+
+    def test_record_keys_that_require_expressions_round_trip_as_json(self):
+        for key in ("\u0600\n", "\u0301x", "line 1\r\nline 2", "\x00", "\u200d", "\ufeff\r"):
+            record = {key: {"values": [True, None, 3.25, 2 ** 63 - 1]}}
+            with self.subTest(key=key):
+                expression = self.value(record)
+                self.assertTrue(expression.startswith("jsonParse("), expression)
+                self.assertEqual(json.loads(json.loads(expression.removeprefix("jsonParse(")[:-1])), record)
+
+    def test_exceptional_keys_keep_sibling_literals_and_leading_bom(self):
+        record = {"\r": 1, "\u0301": 2, "ordinary": [3.0]}
+        self.assertEqual(self.value(record), r'[...jsonParse("{\"\\r\":1,\"\\u0301\":2}"), "ordinary": [3.0]]')
+        for record in ({"\r": 1, "\ufeffa": 2}, {"\r": {"title": "\ufeffa"}, "ok": 2}):
+            self.assertTrue(self.value(record).startswith("jsonParse("))
+
+    def test_json_fallback_respects_loom_limits(self):
+        for value in ({"\r": [0] * 8190}, "\r" + "a" * 65532):
+            self.assertTrue(self.value(value).startswith("jsonParse("))
+        nested = 1
+        for _ in range(24):
+            nested = [nested]
+        for value in ({"\r": nested}, {"\r": [0] * 8191}, "\r" + "a" * 65533):
+            with self.assertRaisesRegex(converter.FixtureError, "case:.*jsonParse"):
+                self.value(value)
+        wide = {"\r": 1, **{str(i): i for i in range(255)}}
+        self.assertTrue(self.value(wide).startswith("[...jsonParse("))
+        wide["extra"] = 2
+        self.assertTrue(self.value(wide).startswith("jsonParse("))
 
     def test_numbers(self):
         self.assertEqual(self.value(3), "3")
@@ -212,6 +256,17 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("\U0001f600", path.read_text(encoding="utf-8"))
 
+    def test_lossy_record_fallback_keeps_the_existing_tests(self):
+        path = self.output_file("original\n")
+        for record in ({"\r": [3.0]}, {"\r": -0.0}, {"\r": 2 ** 63}, {"\r": {"\ud800": 1}},
+                       {"\r": "\udfff"}, {"\r": "\ufeffa", "ordinary": [3.0]}, {"é\r": 1, "e\u0301\r": 2}):
+            with self.subTest(record=record):
+                data = '{"fn":"f","result":1}\n' + json.dumps({"fn": "f", "result": record})
+                result = self.run_script("--out", path, stdin=data)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("stdin:2", result.stderr)
+                self.assertEqual(Path(path).read_text(encoding="utf-8"), "original\n")
+
     def test_reads_cases_among_other_lines(self):
         lines = "Test Case started\n" + json.dumps({"fn": "f", "args": [1], "result": "1"}) + "\n{\"other\": 1}\n"
         result = self.run_script("-", stdin=lines)
@@ -280,6 +335,74 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(converter.check("demo", path, "f", lines, "loom", 1), 1)
         self.assertIn("FAIL A (demo.test.loom:2): oops", out.getvalue())
         self.assertNotIn("A, B", out.getvalue())
+
+
+class NativeWrapperTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="fixture checkout ")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.script = self.root / "tools/loom/fixtures-to-test"
+        self.script.parent.mkdir(parents=True)
+        shutil.copyfile(SCRIPT, self.script)
+        shutil.copyfile(ROOT / "tools/native_bash.py", self.root / "tools/native_bash.py")
+        self.wrapper = self.script.with_name("loom")
+        self.wrapper.write_bytes(b'''#!/bin/bash
+set -eu
+[[ "$#" = 5 && "$1" = test && "$2" = demo && "$3" = --filter && "$4" = "f fixtures" && "$5" = --json ]]
+grep -Fq 'expect(f(2) == 4)' "$FIXTURE_OUTPUT"
+printf '%s\\n' "$FIXTURE_REPORT"
+''')
+        self.wrapper.chmod(0o755)
+        self.output = self.root / "generated tests.test.loom"
+
+    def check(self, *override, reported=None, **extra_env):
+        env = dict(os.environ, FIXTURE_OUTPUT=self.output.as_posix(), FIXTURE_REPORT=json.dumps({
+            "tests": [{"name": "f fixtures 1", "file": str(reported or self.output)}]}, ensure_ascii=True))
+        env.update(extra_env)
+        return subprocess.run([sys.executable, "-B", str(self.script), "--out", str(self.output),
+                               "--check", "demo", *override], cwd=self.root, env=env,
+                              input=b'{"fn":"f","args":[2],"result":4}\n', capture_output=True, timeout=30)
+
+    def assert_passed(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"1 passed, 0 failed (1 cases)", result.stdout)
+        self.assertIn("expect(f(2) == 4)", self.output.read_text(encoding="utf-8"))
+
+    def test_default_and_explicit_repository_wrapper(self):
+        if not bridge_bash():
+            self.skipTest("native Bash is needed for the shell fixture")
+        stale = self.root / "other.test.loom"
+        stale.touch()
+        for override in ((), ("--loom", str(self.wrapper))):
+            with self.subTest(override=override):
+                self.assert_passed(self.check(*override))
+                rejected = self.check(*override, reported=stale)
+                self.assertEqual(rejected.returncode, 2, rejected.stderr)
+                self.assertIn(b"other.test.loom", rejected.stderr)
+                self.assertNotIn(b"passed", rejected.stdout)
+
+    def test_explicit_native_binary_and_bash_overrides_remain_direct(self):
+        entry = self.root / "test"
+        entry.write_text('import os,sys\nassert sys.argv[1:] == ["demo", "--filter", "f fixtures", "--json"]\nprint(os.environ["FIXTURE_REPORT"])\n', encoding="utf-8")
+        self.assert_passed(self.check("--loom", sys.executable))
+        bash = bridge_bash()
+        if bash:
+            entry.write_bytes(b'''#!/bin/bash
+set -eu
+[[ "$#" = 4 && "$1" = demo && "$2" = --filter && "$3" = "f fixtures" && "$4" = --json ]]
+printf '%s\\n' "$FIXTURE_REPORT"
+''')
+            self.assert_passed(self.check("--loom", bash))
+
+    @unittest.skipUnless(sys.platform == "win32", "native Windows shell lookup")
+    def test_missing_native_bash_reports_a_clear_error(self):
+        empty = self.root / "empty PATH"
+        empty.mkdir()
+        result = self.check(PATH=str(empty))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(b"native Git Bash or MSYS2 Bash was not found", result.stderr)
+        self.assertNotIn(b"Traceback", result.stderr)
 
 
 if __name__ == "__main__":

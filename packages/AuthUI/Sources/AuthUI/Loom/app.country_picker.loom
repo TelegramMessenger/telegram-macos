@@ -25,11 +25,16 @@ func picksChanged() = opened != nil && (count(selected) != count(opened) || any(
 
 func found() {
     let typed = names.typed(query)
-    return filter(countries, country => names.fits(country.name + " " + country.localizedName, typed))
+    return filter(countries, country => names.fits(country.name + " " + country.englishName, typed))
+}
+
+func shownCountries(list) {
+    let visible = map(filterEq(list, "hidden", false), country => [...country, "name": country.localizedName ?? country.name, "englishName": country.name])
+    return map(app.localizedOrder(map(visible, "name"), false), i => visible[i])
 }
 
 on change(slot) {
-    if slot == "countryData" { countries = filterEq(countryData ?? [], "hidden", false) }
+    if slot == "countryData" { countries = shownCountries(countryData ?? []) }
 }
 
 on open(id) {

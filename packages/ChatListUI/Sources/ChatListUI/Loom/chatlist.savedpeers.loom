@@ -19,7 +19,6 @@ import people from "telegram:people"
 state data = ["ready": false, "items": []] from savedMessages.list()
 state search = ["active": false, "query": "", "responder": false]
 state freezeSince = 0 from account.config("freeze_since_date")
-state me = nil from account.me()
 state matches = ["query": "", "items": []] from savedMessages.search(search.query)
 state marks = [] from peers.get(map(matches.items, "id"))
 state menuId = ""
@@ -76,18 +75,18 @@ on picked(action) {
         if action == "delete" {
             deleteId = chat.id
             app.chatListMenu("chat.saved_chats", "delete")
-            ui.confirm("deleteConfirmed", nil, l10n("Chat.Context.DeleteSaved"), l10n("Confirm.Delete"))
+            ui.confirm("deleteConfirmed", savedPeerTitle(chat), l10n("Chat.Context.DeleteSaved"), l10n("Confirm.Delete"))
         }
     }
 }
 
 on deleteConfirmed() {
     let id = deleteId
+    let chat = find(data.items, chat => chat.id == id)
     deleteId = ""
-    if id != "" && (freezeSince ?? 0) == 0 {
+    if chat != nil && (freezeSince ?? 0) == 0 {
         let title = l10n("Confirm.Delete")
-        let name = me.firstName != "" ? me.firstName : me.lastName
-        let info = join(filter([name, l10n("Chat.Context.DeleteSaved")], text => text != nil && text != ""), "\n\n")
+        let info = join(filter([savedPeerTitle(chat), l10n("Chat.Context.DeleteSaved")], text => text != ""), "\n\n")
         try {
             let confirmed = await ui.confirmDestructive(title, info, title)
             if confirmed { savedMessages.delete(id) }

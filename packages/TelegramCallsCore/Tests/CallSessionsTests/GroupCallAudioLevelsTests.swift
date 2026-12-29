@@ -1,15 +1,14 @@
 import CallEngine
 import CallRules
-import Postbox
 import TelegramCore
 import XCTest
 @testable import CallSessions
 
 final class GroupCallAudioLevelsTests: XCTestCase {
     func testMapAudioLevels() {
-        let me = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))
-        let alice = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2))
-        let bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(3))
+        let me = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(1))
+        let alice = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(2))
+        let bob = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(3))
         let mapping: [UInt32: GroupCallSsrcMapping] = [
             10: GroupCallSsrcMapping(peerId: alice, isPresentation: false),
             20: GroupCallSsrcMapping(peerId: bob, isPresentation: true),

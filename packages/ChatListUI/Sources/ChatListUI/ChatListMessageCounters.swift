@@ -59,7 +59,7 @@ final class ChatListMessageCounters {
 
     static func visibleThreads(in view: LoomView, item: (String) -> EngineChatList.Item?) -> Set<PeerAndThreadId> {
         var result = Set<PeerAndThreadId>()
-        for row in view.visibleRows() {
+        for row in view.visibleRows(within: ChatListLoomBody.rowScope) {
             guard let key = row.key.asString, let chat = item(key) else { continue }
             let peerId = chat.renderedPeer.peerId
             guard peerId.namespace != Namespaces.Peer.SecretChat else { continue }

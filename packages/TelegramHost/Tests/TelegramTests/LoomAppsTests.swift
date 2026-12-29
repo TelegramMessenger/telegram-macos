@@ -69,7 +69,7 @@ final class LoomAppsTests: XCTestCase {
         TelegramLoomApps.activate(context, passcode: passcode.get(), question: question) { [weak self] in self?.changes += 1 }
     }
 
-    private func finish(_ signal: Signal<Never, NoError>) {
+    private func finish<Failure>(_ signal: Signal<Never, Failure>) {
         var isDone = false
         let subscription = (signal |> deliverOnMainQueue).start(completed: { isDone = true })
         XCTAssertTrue(Self.wait { isDone })

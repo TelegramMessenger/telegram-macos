@@ -1,20 +1,19 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 public protocol QueuedChatEditor: AnyObject {
     var history: QueuedChatHistory { get }
-    func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError>
-    func deleteMessages(_ ids: [MessageId])
+    func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError>
+    func deleteMessages(_ ids: [EngineMessage.Id])
 }
 
 public final class QueuedChatHistory {
-    public private(set) var view: MessageHistoryView?
-    fileprivate let updates = ValuePipe<(MessageHistoryView, ViewUpdateType)>()
+    public private(set) var view: EngineRawMessageHistoryView?
+    fileprivate let updates = ValuePipe<(EngineRawMessageHistoryView, EngineViewUpdateType)>()
 
     public init() {}
 
-    public func publish(_ view: MessageHistoryView, _ type: ViewUpdateType) {
+    public func publish(_ view: EngineRawMessageHistoryView, _ type: EngineViewUpdateType) {
         self.view = view
         updates.putNext((view, type))
     }
@@ -32,14 +31,14 @@ public final class QueuedChatContents<Editor: QueuedChatEditor>: ChatCustomConte
         self.editor = QueueLocalObject(queue: queue) { editor(queue) }
     }
 
-    public var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> {
+    public var historyView: Signal<(EngineRawMessageHistoryView, EngineViewUpdateType), NoError> {
         editor.signalWith { editor, subscriber in
             if let view = editor.history.view { subscriber.putNext((view, .Initial)) }
             return editor.history.updates.signal().start(next: subscriber.putNext)
         }
     }
 
-    public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+    public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> {
         editor.signalWith { editor, subscriber in
             editor.enqueueMessages(messages).startStandalone(next: { ids in
                 subscriber.putNext(ids)
@@ -50,7 +49,7 @@ public final class QueuedChatContents<Editor: QueuedChatEditor>: ChatCustomConte
 
     public func deleteMessages(ids: [EngineMessage.Id]) { editor.with { $0.deleteMessages(ids) } }
 
-    public func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
+    public func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> {
         editor.signalWith { editor, subscriber in
             subscriber.putNext(customChatMessages(editor.history.view?.entries.map(\.message) ?? [], ids: ids, album: album, id: \.id, grouping: \.groupingKey))
             subscriber.putCompletion()

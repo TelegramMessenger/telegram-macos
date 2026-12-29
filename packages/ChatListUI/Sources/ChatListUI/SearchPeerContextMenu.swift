@@ -165,6 +165,7 @@ func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, targe
                 "profile": .bool(peer.id != context.peerId),
                 "user": .bool(peer._asPeer() is TelegramUser),
                 "pinned": .bool(isPinned),
+                "direct": .bool(savedPeerId != context.peerId),
             ]
             return ChatListRowMenu(record: .record(LoomRecord(record)), perform: { id in
                 switch ChatListRowMenu.action(id) {
@@ -212,19 +213,12 @@ func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, targe
                 openInWindow?()
             case "profile":
                 openProfile()
-            case "read":
-                ChatListRowItem.markAsRead(context: context, peerId: peerId)
-            case "unread":
-                ChatListRowItem.markAsUnread(context: context, peerId: peerId)
+            case let action where action == "read" || action == "unread":
+                ChatListRowItem.setUnread(action == "unread", context: context, peerIds: [peerId])
             case "mute":
                 ChatListRowItem.toggleMuted(context: context, peerId: notificationPeerId, isMuted: state.isMuted, threadId: nil, threadData: nil)
-            case "muteFor":
-                guard let interval = ChatListRowMenu.argument(id)?.asInt else { return }
-                _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: PeerMuteRules.Change(seconds: interval).muteInterval).start()
-            case "muteUntil":
-                presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in
-                    _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
-                })
+            case "muteFor", "muteUntil":
+                ChatListRowMenu.mute(id, context: context, peerId: notificationPeerId, threadId: nil)
             case "pin":
                 _ = (storePeer |> mapToSignal { _ in snapshotSignal } |> deliverOnMainQueue).start(next: { current in
                     ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: .chat, filter: .allChats, associatedGroupId: EngineChatList.Group(current.folders.pinGroupId))

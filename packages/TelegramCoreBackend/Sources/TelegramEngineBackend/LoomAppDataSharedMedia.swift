@@ -70,6 +70,15 @@ extension LoomAppDataAccountBackend {
     }
 }
 
+public extension TelegramEngine.Messages {
+    func loadChatMessage(_ id: MessageId) -> Signal<Message?, GetMessagesError> {
+        getMessagesLoadIfNecessary([id]) |> mapToSignal { result -> Signal<Message?, GetMessagesError> in
+            guard case let .result(messages) = result else { return .complete() }
+            return .single(messages.first)
+        } |> take(1)
+    }
+}
+
 public extension TelegramEngine {
     func observeSharedMedia(_ id: MessageId, _ resource: MediaResourceId, _ pending: Bool, _ initial: Signal<MediaResourceStatus, NoError>) -> Signal<(MediaResourceStatus, Bool, String), NoError> {
         var status = initial
@@ -81,6 +90,10 @@ public extension TelegramEngine {
         return combineLatest(status, resources.data(id: .init(resource))) |> map { ($0, $1.isComplete, $1.storagePath) }
     }
     func mediaDownloadSettings() -> Signal<AutomaticMediaDownloadSettings, NoError> { automaticDownloadSettings(engine: self) }
+    package func stickerPreferences() -> Signal<StickerSettings, NoError> { stickerSettings(engine: self) }
+    package func updateStickerPreferences(_ change: @escaping (StickerSettings) -> StickerSettings) -> Signal<Void, NoError> {
+        updateStickerSettingsInteractively(engine: self, change)
+    }
     func discardUnsentMedia(_ id: MessageId) {
         _ = account.postbox.transaction { [messages] in messages.deleteMessages(transaction: $0, ids: [id]) }.start()
     }

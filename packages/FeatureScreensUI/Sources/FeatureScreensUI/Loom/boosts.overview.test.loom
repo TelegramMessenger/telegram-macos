@@ -120,3 +120,8 @@ test "a group is called a group" {
     set(status: [...status, "count": 4])
     expect(description() == "This group reached **Level 1** and can now post stories.")
 }
+
+test "the number of missing boosts has its thousands separator" {
+    set(status: ["level": 1, "count": 1, "floor": 0, "next": 1235, "boosted": false, "slots": []])
+    expect(contains(more(), formatNumber(1234)) && count(formatNumber(1234)) > 4)
+}

@@ -119,7 +119,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     override var menuText: ChatDrawnSelectableText? { emoji }
 
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = ChatCompactReactions.layout(
-        parent, entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: !isBubbled,
+        EngineMessage(parent), entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: !isBubbled,
         isOutOfBounds: true,
         canApply: { [weak self] in self != nil })
 

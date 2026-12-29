@@ -24,7 +24,7 @@ final class ChatLoomHistoryTierBFlowTests: XCTestCase {
         var source = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 3 { source.deleteLastPathComponent() }
         source.appendPathComponent("Sources/ChatUI/Loom/chat.history.list.drawn.loomb")
-        let runtime = LoomRuntime(document: try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram)), trust: .app)
+        let runtime = LoomRustSession(document: try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram)), trust: .app)
         let row: (Int) -> Value = { .record(LoomRecord(["k": .int($0), "h": .double(40)])) }
         let original = (0 ..< (VM.collectionLimit - 1)).map(row)
         let inserted = [row(-2), row(-1)]

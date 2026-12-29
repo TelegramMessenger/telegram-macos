@@ -55,7 +55,7 @@ final class StartLibrariesTests: XCTestCase {
     func testTheScreensWriteDatesInTheRegionOfTheSystem() throws {
         StartTheme.install()
         let document = try LoomCompiler.compile("state date = \"\"\non written(time) { date = formatDate(time, \"dateTimeSeconds\") }\nRect()", trust: .app)
-        let runtime = LoomRuntime(document: document, environment: StartLibraries.context(libraries).makeEnvironment(), trust: .app), time = 1_766_574_000
+        let runtime = LoomRustSession(document: document, environment: StartLibraries.context(libraries).makeEnvironment(), trust: .app), time = 1_766_574_000
         XCTAssertTrue(runtime.handle("written", [.int(time)]))
         XCTAssertEqual(runtime.value(of: "date")?.asString?.replacingOccurrences(of: "\u{00A0}", with: "\u{202F}"), DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(time))).replacingOccurrences(of: "\u{00A0}", with: "\u{202F}"))
     }

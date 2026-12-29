@@ -60,16 +60,24 @@ func stickerLayout(f) {
         "timer": f.live ? box(cx + content.w - f.timer - (f.bubbled ? 7 : 0) - 3, labelY + 5, f.timer, f.timer) : nil]
 }
 
+func liveProgress(timer, now, ahead) = timer == nil ? 1
+    : timer.duration <= 0 || now >= timer.deadline ? nil
+    : max(0, min(1, (timer.deadline - now - ahead) / timer.duration))
+
 func liveLocation(f) {
-    let age = f.now - f.offset - f.timestamp
+    let timer = f.timeout == 2147483647 ? nil : ["deadline": f.timestamp + f.timeout - f.offset, "duration": f.timeout]
     let elapsed = floor(f.now + f.offset) - f.updated
-    return f.timeout != 2147483647 && age >= f.timeout ? nil : [
+    let minutes = max(0, floor(elapsed / 60))
+    let next = f.updated + (minutes + 1) * 60 - f.offset
+    return liveProgress(timer, f.now, 0) == nil ? nil : [
         "title": l10n("Chat.LiveLocation"),
-        "updated": elapsed < 60 ? l10n("Chat.LiveLocation.UpdatedNow") : l10nPlural("Chat.LiveLocation.Updated", floor(elapsed / 60)),
-        "start": 100 - age / f.timeout * 100]
+        "updated": minutes == 0 ? l10n("Chat.LiveLocation.UpdatedNow") : l10nPlural("Chat.LiveLocation.Updated", minutes),
+        "refresh": timer == nil || next < timer.deadline ? next : nil,
+        "timer": timer]
 }
 
 on live(f) { plan = liveLocation(f) }
+on progress(timer, now, ahead) { plan = liveProgress(timer, now, ahead) }
 on measure(f) { plan = stickerLayout(f) }
 
 Spacer()

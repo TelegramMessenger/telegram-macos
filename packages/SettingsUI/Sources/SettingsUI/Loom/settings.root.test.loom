@@ -392,23 +392,31 @@ test "the header menu offers eligible actions and opens logout options" {
 }
 
 test "keeps the QR button working in every folder sidebar layout" {
-    set(folders: ["sidebar": true, "count": 0, "firstIsAllChats": false])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 0, "firstIsAllChats": false]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 1, "firstIsAllChats": true]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": false, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": false, "count": 2, "firstIsAllChats": true]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": false])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 1, "firstIsAllChats": false]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true]])
     tap("account-qr-code")
     expectCall("settingsRoot.open", args: ["headerQr"])
 }
 
 test "Edit and the QR button beside the title stand level with it" {
     expect(abs(element("account-edit").frame.y + element("account-edit").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
-    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true]])
     expect(element("settings-search-toggle").exists || abs(element("account-qr-code").frame.y + element("account-qr-code").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+}
+
+test "first ready data carries folder sidebar state so the QR button starts in the top bar" {
+    set(data: ["ready": true, "g": 1, "accounts": [], "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true], "language": "English"])
+    expect(element("general").exists)
+    expect(element("settings-search-toggle").exists || abs(element("account-qr-code").frame.y + element("account-qr-code").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+    set(data: ["ready": true, "g": 1, "accounts": [], "folders": ["sidebar": false, "count": 2, "firstIsAllChats": true], "language": "English"])
+    expect(element("settings-search-toggle").exists || element("account-qr-code").frame.y > element("title").frame.y + element("title").frame.height)
 }
 
 test "opens the Passport notice when the account has Passport settings" {
@@ -948,4 +956,85 @@ test "the row of an account tells a screen reader how much is unread" {
     expect(accountLabel("Work", "", 5) == "Work, Unread: 5")
     expect(accountLabel("Work", "", 0) == "Work")
     expect(accountLabel("Work", "verified", 5) == "Work, verified, Unread: 5")
+}
+
+test "Return opens the Close Button match at its catalog position" {
+    set(data: ["ready": true], features: ["autostart": true], hasResponder: true, searching: true, query: "close button", results: [
+        "query": "close button", "recentIds": nil, "faq": [], "items": [
+            ["id": "68719476757", "at": 42, "title": ["key": "GeneralSettings.CloseAction"], "icon": "general", "breadcrumbs": []]
+        ]
+    ])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476757", 42], count: 1)
+}
+
+test "recent startup links resolve by stored id" {
+    set(data: ["ready": true], features: ["autostart": true], hasResponder: true, searching: true, searchInput: [
+        "recentIds": ["68719476756", "68719476757"], "faq": [], "items": [
+            ["id": "68719476757", "title": ["key": "GeneralSettings.CloseAction"], "icon": "general", "breadcrumbs": []],
+            ["id": "68719476756", "title": ["key": "GeneralSettings.Autostart"], "icon": "general", "breadcrumbs": []]
+        ]
+    ])
+    handle("change", args: ["searchInput"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476756", nil], count: 1)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476757", nil], count: 1)
+}
+
+test "recent startup links missing from the catalog leave the next result reachable" {
+    set(data: ["ready": true], features: ["autostart": false], hasResponder: true, searching: true, searchInput: [
+        "recentIds": ["68719476756", "68719476757", "68719476755"], "faq": [], "items": [
+            ["id": "68719476755", "title": ["key": "GeneralSettings.ShowProfileId.Text"], "icon": "general", "breadcrumbs": []]
+        ]
+    ])
+    handle("change", args: ["searchInput"])
+    expect(count(searchRows()) == 1)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476755", nil], count: 1)
+}
+
+test "search waits for features before requesting either catalog" {
+    set(searching: true, features: nil)
+    expect(searchCatalogMode() == "off")
+    set(features: ["autostart": false])
+    expect(searchCatalogMode() == "recent")
+    set(query: "close")
+    expect(searchCatalogMode() == "all")
+    set(features: ["autostart": true])
+    expect(searchCatalogMode() == "all")
+    set(query: "")
+    expect(searchCatalogMode() == "recent")
+    set(searching: false)
+    expect(searchCatalogMode() == "off")
+}
+
+test "help that gets no answer from Telegram says so and can be asked for again" {
+    scenario("help-unanswered")
+    tap("faq")
+    expectCall("settingsRoot.openHelp", args: ["faq", false], count: 1)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+    expect(opening == "")
+    tap("ask")
+    expectCall("settingsRoot.openHelp", args: ["support", false], count: 1)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 2)
+    expect(opening == "")
+}
+
+test "a found setting that gets no answer from Telegram says so" {
+    scenario("help-unanswered")
+    handle("searchOpen", args: ["7"])
+    expectCall("account.openSetting", count: 1)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+    expect(opening == "")
+}
+
+test "help that was cancelled says nothing" {
+    scenario("help-cancelled")
+    tap("faq")
+    expectCall("settingsRoot.openHelp", args: ["faq", false], count: 1)
+    expectCall("ui.info", count: 0)
 }

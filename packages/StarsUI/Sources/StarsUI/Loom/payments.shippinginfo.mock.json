@@ -1,4 +1,9 @@
 {
+  "libraries": {
+    "app.localizedOrder": {
+      "value": [1, 0]
+    }
+  },
   "state": {
     "countries": [
       {

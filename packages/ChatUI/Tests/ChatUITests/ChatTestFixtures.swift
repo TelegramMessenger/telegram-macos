@@ -1,18 +1,17 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramUtils
 @testable import ChatUI
 
 func makeChatTestMessage(
-    stableId: UInt32, stableVersion: UInt32 = 0, id: MessageId, groupingKey: Int64? = nil, groupInfo: MessageGroupInfo? = nil,
-    threadId: Int64? = nil, timestamp: Int32, flags: MessageFlags = [], tags: MessageTags = [],
-    forwardInfo: MessageForwardInfo? = nil, author: Peer? = nil, text: String = "", attributes: [MessageAttribute] = [],
-    media: [Media] = [], peers: SimpleDictionary<PeerId, Peer> = SimpleDictionary(),
-    associatedMessages: SimpleDictionary<MessageId, Message> = SimpleDictionary(), associatedMessageIds: [MessageId] = [],
-    associatedThreadInfo: Message.AssociatedThreadInfo? = nil, associatedStories: [StoryId: CodableEntry] = [:]
-) -> Message {
-    Message(
+    stableId: UInt32, stableVersion: UInt32 = 0, id: EngineMessage.Id, groupingKey: Int64? = nil, groupInfo: EngineMessage.GroupInfo? = nil,
+    threadId: Int64? = nil, timestamp: Int32, flags: EngineMessage.Flags = [], tags: EngineMessage.Tags = [],
+    forwardInfo: EngineMessage.ForwardInfo? = nil, author: EngineRawPeer? = nil, text: String = "", attributes: [EngineMessage.Attribute] = [],
+    media: [EngineRawMedia] = [], peers: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer> = EngineSimpleDictionary(),
+    associatedMessages: EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage> = EngineSimpleDictionary(), associatedMessageIds: [EngineMessage.Id] = [],
+    associatedThreadInfo: EngineRawMessage.AssociatedThreadInfo? = nil, associatedStories: [EngineStoryId: EngineCodableEntry] = [:]
+) -> EngineRawMessage {
+    EngineRawMessage(
         stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: nil, groupingKey: groupingKey,
         groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: [],
         localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes,
@@ -22,7 +21,7 @@ func makeChatTestMessage(
 }
 
 func makeChatTestUser(
-    id: PeerId, accessHash: TelegramPeerAccessHash? = nil, firstName: String?, lastName: String? = nil,
+    id: EnginePeer.Id, accessHash: TelegramPeerAccessHash? = nil, firstName: String?, lastName: String? = nil,
     username: String? = nil, photo: [TelegramMediaImageRepresentation] = [], botInfo: BotUserInfo? = nil,
     flags: UserInfoFlags = [], verificationIconFileId: Int64? = nil
 ) -> TelegramUser {
@@ -35,7 +34,7 @@ func makeChatTestUser(
 }
 
 func makeChatTestMediaFile(
-    fileId: MediaId, resource: TelegramMediaResource, previewRepresentations: [TelegramMediaImageRepresentation] = [],
+    fileId: EngineMedia.Id, resource: TelegramMediaResource, previewRepresentations: [TelegramMediaImageRepresentation] = [],
     mimeType: String, size: Int64?, attributes: [TelegramMediaFileAttribute]
 ) -> TelegramMediaFile {
     TelegramMediaFile(
@@ -55,13 +54,13 @@ func makeChatTestUniqueGift(_ file: TelegramMediaFile) -> StarGift.UniqueGift {
 }
 
 func makeChatTestChannel(
-    id: PeerId, accessHash: TelegramPeerAccessHash? = nil, title: String, username: String? = nil,
+    id: EnginePeer.Id, accessHash: TelegramPeerAccessHash? = nil, title: String, username: String? = nil,
     photo: [TelegramMediaImageRepresentation] = [], creationDate: Int32 = 0,
     participationStatus: TelegramChannelParticipationStatus = .member, info: TelegramChannelInfo,
     flags: TelegramChannelFlags = [], adminRights: TelegramChatAdminRights? = nil,
     bannedRights: TelegramChatBannedRights? = nil, defaultBannedRights: TelegramChatBannedRights? = nil,
     nameColor: PeerNameColor? = nil, approximateBoostLevel: Int32? = nil, verificationIconFileId: Int64? = nil,
-    sendPaidMessageStars: StarsAmount? = nil, linkedMonoforumId: PeerId? = nil
+    sendPaidMessageStars: StarsAmount? = nil, linkedMonoforumId: EnginePeer.Id? = nil
 ) -> TelegramChannel {
     TelegramChannel(
         id: id, accessHash: accessHash, title: title, username: username, photo: photo, creationDate: creationDate,
@@ -75,9 +74,9 @@ func makeChatTestChannel(
 }
 
 func makeChatTestGroup(
-    id: PeerId, title: String, photo: [TelegramMediaImageRepresentation] = [], participantCount: Int,
+    id: EnginePeer.Id, title: String, photo: [TelegramMediaImageRepresentation] = [], participantCount: Int,
     role: TelegramGroupRole = .member, membership: TelegramGroupMembership = .Member,
-    defaultBannedRights: TelegramChatBannedRights? = nil, supergroup: PeerId? = nil
+    defaultBannedRights: TelegramChatBannedRights? = nil, supergroup: EnginePeer.Id? = nil
 ) -> TelegramGroup {
     TelegramGroup(
         id: id, title: title, photo: photo, participantCount: participantCount, role: role, membership: membership, flags: [],
@@ -87,19 +86,19 @@ func makeChatTestGroup(
 
 struct ChatResizeTestConversation {
     let interaction: ChatInteraction
-    let groupId: PeerId
+    let groupId: EnginePeer.Id
     let friend: TelegramUser
     let me: TelegramUser
-    let peers: SimpleDictionary<PeerId, Peer>
-    let forward: MessageForwardInfo?
+    let peers: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>
+    let forward: EngineMessage.ForwardInfo?
 
     func message(
-        _ id: Int32, incoming: Bool, text: String = "", media: [Media] = [], attributes: [MessageAttribute] = [],
-        forward: MessageForwardInfo? = nil, groupInfo: MessageGroupInfo? = nil, timestamp: Int32? = nil,
-        associatedMessages: SimpleDictionary<MessageId, Message> = .init(), associatedIds: [MessageId] = []
-    ) -> Message {
+        _ id: Int32, incoming: Bool, text: String = "", media: [EngineRawMedia] = [], attributes: [EngineMessage.Attribute] = [],
+        forward: EngineMessage.ForwardInfo? = nil, groupInfo: EngineMessage.GroupInfo? = nil, timestamp: Int32? = nil,
+        associatedMessages: EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage> = .init(), associatedIds: [EngineMessage.Id] = []
+    ) -> EngineRawMessage {
         makeChatTestMessage(
-            stableId: UInt32(id), id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id),
+            stableId: UInt32(id), id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id),
             groupingKey: groupInfo.map { Int64($0.stableId) }, groupInfo: groupInfo, timestamp: timestamp ?? (1_800_000_000 + id * 30),
             flags: incoming ? [.Incoming] : [], forwardInfo: forward, author: incoming ? friend : me,
             text: text, attributes: attributes, media: media, peers: peers,
@@ -111,19 +110,19 @@ struct ChatResizeTestConversation {
 extension ChatHistoryMediaModeTests {
     func resizeConversation(id: Int64, title: String, forwardName: String? = nil) throws -> ChatResizeTestConversation {
         let context = try sharedCardAccount()
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id))
+        let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id))
         let group = makeChatTestGroup(id: groupId, title: title, participantCount: 6)
-        let friend = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id + 1)), name: "Alice")
+        let friend = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id + 1)), name: "Alice")
         let me = user(context.peerId, name: "Me")
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
-        var peers = SimpleDictionary<PeerId, Peer>()
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[groupId] = group
         peers[friend.id] = friend
         peers[me.id] = me
         let forward = forwardName.map { name in
-            let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id + 2)), name: name)
+            let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id + 2)), name: name)
             peers[author.id] = author
-            return MessageForwardInfo(author: author, source: nil, sourceMessageId: nil, date: 1_799_000_000,
+            return EngineMessage.ForwardInfo(author: author, source: nil, sourceMessageId: nil, date: 1_799_000_000,
                                       authorSignature: nil, psaType: nil, flags: [])
         }
         return ChatResizeTestConversation(interaction: interaction, groupId: groupId, friend: friend, me: me, peers: peers, forward: forward)
@@ -140,6 +139,6 @@ func resizeReactions() -> ReactionsMessageAttribute {
 func resizeMarkup(actionTitle: String, inline: Bool) -> ReplyMarkupMessageAttribute {
     ReplyMarkupMessageAttribute(rows: [ReplyMarkupRow(buttons: [
         ReplyMarkupButton(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com"), style: nil),
-        ReplyMarkupButton(title: actionTitle, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([1, 2]))), style: nil)
+        ReplyMarkupButton(title: actionTitle, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: EngineMemoryBuffer(data: Data([1, 2]))), style: nil)
     ])], flags: inline ? [.inline] : [], placeholder: nil)
 }

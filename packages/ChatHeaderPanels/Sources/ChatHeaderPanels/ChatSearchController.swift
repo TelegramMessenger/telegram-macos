@@ -175,8 +175,7 @@ final class ChatSearchController {
         disposable.set(apply.start(next: { [weak self] messages in
             guard let self else { return }
             self.parentInteractions.updateSearchRequest(SearchMessagesResultState(messages.2, messages.0))
-            let previous = self.inputInteraction.state
-            let previousMessages = previous.messages.0
+            let previous = self.inputInteraction.state, previousMessages = previous.messages.0
             let prefixMatches = zip(previousMessages, messages.0).allSatisfy { $0.id == $1.id }
             let result = self.searchView.searchPolicy("page", [.int(previousMessages.count), .int(messages.0.count), .bool(prefixMatches), .int(previous.selectedIndex)])
             let page: LoomRecord? = if case let .record(fields)? = result { fields } else { nil }
@@ -188,7 +187,7 @@ final class ChatSearchController {
             if page?["jump"]?.isTruthy == true, let first = messages.0.first {
                 self.interactions.jump(EngineMessage(first), nil)
             }
-            self.parentInteractions.loadingMessage.set(.single(false))
+            self.parentInteractions.loadingMessage.set(.single(messages.1 == nil && !messages.0.isEmpty))
         }))
 
         rowLoom = ChatHeaderLoomPanels.make(HeaderInputSlot.self, chatInteraction, document: document)
@@ -320,13 +319,9 @@ final class ChatSearchController {
         parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))
     }
 
-    func prevAction() {
-        stepSearchResult(previous: true)
-    }
+    func prevAction() { stepSearchResult(previous: true) }
 
-    func nextAction() {
-        stepSearchResult(previous: false)
-    }
+    func nextAction() { stepSearchResult(previous: false) }
 
     private func stepSearchResult(previous: Bool) {
         let state = inputInteraction.state

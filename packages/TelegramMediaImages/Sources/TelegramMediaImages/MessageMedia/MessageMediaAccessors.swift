@@ -1,8 +1,7 @@
 import TelegramCore
-import Postbox
 
-public extension Message {
-    var anyMedia: Media? {
+public extension EngineRawMessage {
+    var anyMedia: EngineRawMedia? {
         switch media.first {
         case let invoice as TelegramMediaInvoice:
             if case let .full(media)? = invoice.extendedMedia { return media }

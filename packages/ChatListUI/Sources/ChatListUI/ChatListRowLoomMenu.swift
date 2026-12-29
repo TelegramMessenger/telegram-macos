@@ -1,4 +1,4 @@
-import LocalAnimations; import Foundation; import PlatformServices
+import LocalAnimations; import Foundation; import PlatformServices; import InAppSettings; import FeatureNavigation
 import InlineStickerLayer
 import LoomCore
 import LoomUI
@@ -117,6 +117,14 @@ struct ChatListRowMenu {
     static func action(_ id: Value) -> String { id.asList?.first?.text ?? "" }
 
     static func argument(_ id: Value) -> Value? { id.asList?.dropFirst().first }
+
+    static func mute(_ id: Value, context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64?) {
+        let mute: (PeerMuteRules.Change) -> Void = { change in
+            _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: change.muteInterval).start()
+        }
+        if let seconds = argument(id)?.asInt { return mute(PeerMuteRules.Change(seconds: seconds)) }
+        presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in mute(.until(date)) })
+    }
 
     static func soundId(_ sound: PeerMessageSound) -> String {
         switch sound {

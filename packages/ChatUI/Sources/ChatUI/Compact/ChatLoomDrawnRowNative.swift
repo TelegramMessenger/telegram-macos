@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import InAppSettings
 import InputTextView
@@ -648,7 +647,7 @@ final class ChatLoomDrawnRowNative {
               let host, let root = host.drawnRoot, let owner = host.drawnOwner,
               let target = host.drawnTarget(key: press.key), press.row.matches(target.forceRow),
               target.item.chatInteraction.presentation.selectionState == nil else { return false }
-        let candidate: (Media, Message, CGRect)
+        let candidate: (EngineRawMedia, EngineRawMessage, CGRect)
         if let visual = press.visual, let current = host.drawnVisualRegion(key: press.key, local: press.local),
            visual.hasSameTarget(as: current),
            let (media, message) = ChatLoomDrawnRowActions.draggableVisual(current, item: target.item, owner: owner) {
@@ -972,7 +971,8 @@ final class ChatLoomDrawnRowNative {
             let selectedIds = presentation.selectionState?.selectedIds ?? []
             guard item.messages.contains(where: { selectedIds.contains($0.id) }) else { return }
         } else if let frame = target.regions.last(where: { $0.region == .reactions && $0.frame.contains(local) })?.frame,
-                  let reaction = ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local), ChatLoomDrawnReactions.showMenu(reaction, event: event, root: root) {
+                  let reaction = ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local), ChatLoomDrawnReactions.showMenu(reaction, event: event, root: root,
+                      source: (target.key, target.rootRect(reaction.rect.offsetBy(dx: frame.minX, dy: frame.minY)))) {
             return
         } else if ChatLoomDrawnRegionActions.showMenu(target: target, local: local, event: event, root: root) {
             return
@@ -1221,7 +1221,7 @@ final class ChatLoomDrawnRowNative {
 
     var hasReveals: Bool { !reveals.isEmpty }
 
-    func focus(key: Int, text: String?, range: NSRange? = nil, messageId: MessageId? = nil) {
+    func focus(key: Int, text: String?, range: NSRange? = nil, messageId: EngineMessage.Id? = nil) {
         guard let item = host?.drawnRowItem(for: key) else { return }
         let quoted = text.map { !$0.isEmpty && highlightQuote(key: key, item: item, text: $0, range: range, messageId: messageId) } ?? false
         focusNonce += 1
@@ -1235,7 +1235,7 @@ final class ChatLoomDrawnRowNative {
         }
     }
 
-    func focus(_ item: HostedRowItem, text: String?, range: NSRange? = nil, messageId: MessageId? = nil) -> Bool {
+    func focus(_ item: HostedRowItem, text: String?, range: NSRange? = nil, messageId: EngineMessage.Id? = nil) -> Bool {
         guard let host, let key = host.drawnKey(for: item), let root = host.drawnRoot,
               let row = root.renderedRows().first(where: { $0.key == .int(key) }) else { return false }
         let visible = row.rect.intersection(root.bounds)
@@ -1324,7 +1324,7 @@ final class ChatLoomDrawnRowNative {
         for span in previous.spans { host?.drawnReleaseImage(span.name) }
     }
 
-    private func highlightQuote(key: Int, item: any ChatHistoryMessageRow, text: String, range: NSRange?, messageId: MessageId?) -> Bool {
+    private func highlightQuote(key: Int, item: any ChatHistoryMessageRow, text: String, range: NSRange?, messageId: EngineMessage.Id?) -> Bool {
         releaseQuote(key: key)
         guard let host, let lookup = ChatLoomQuoteLayout.lookup(item, messageId: messageId) else { return false }
         let color = item.presentation.colors.focusAnimationColor

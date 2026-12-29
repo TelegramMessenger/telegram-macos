@@ -22,7 +22,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
             Prop(.limit, .constant(.int(limit))),
             Prop(.rich, .constant(.record(["counter": .bool(true), "emoji": .bool(emoji)]))),
         ])])
-        return LoomRuntime(document: document).root
+        return LoomRustSession(document: document).root
     }
 
     private func mount(_ element: Element, changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomRichInputControl, EditorWindow, LoomView) {
@@ -55,7 +55,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
                 "placeholderTint": .string("#ffffff"), "surface": .string("#00000000")
             ])))
         ])
-        let (control, window, editor) = try mount(LoomRuntime(document: Document(nodes: [node])).root)
+        let (control, window, editor) = try mount(LoomRustSession(document: Document(nodes: [node])).root)
         defer { withExtendedLifetime(window) {} }
         let input = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
         XCTAssertEqual(input.inputTheme.textColor.sRGB.redComponent ?? 0, 1, accuracy: 0.01)
@@ -183,7 +183,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
     func testCommittedTextAndPasteFollowTheCurrentRichFieldFilter() throws {
         func filtered(_ option: String) -> Element {
             let rich = Prop(.rich, .constant(.record([option: .bool(true)])))
-            return LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [rich])])).root
+            return LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [rich])])).root
         }
         let reactions = filtered("reactions")
         let (control, window, editor) = try mount(reactions)
@@ -256,7 +256,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
             Prop(.text, .constant(.string(""))),
             Prop(.rich, .constant(.record(["plainGrowing": .bool(true)]))),
         ]
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
         let (control, window, editor) = try mount(element)
         let surface = try XCTUnwrap(control.view as? LoomView)
         let scroll = try XCTUnwrap(ChatInputTextView.owner(of: editor)).scrollView

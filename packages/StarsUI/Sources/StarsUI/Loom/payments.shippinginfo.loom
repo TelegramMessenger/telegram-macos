@@ -116,7 +116,7 @@ on input(id, value) {
 
 on select(id) {
     if id == "country" && address1 != nil && !finished && count(countries) > 0 {
-        ui.pickValue("countryPicked", l10n("CheckoutInfo.ShippingInfoCountry"), country, sortBy(countries, "title"))
+        ui.pickValue("countryPicked", l10n("CheckoutInfo.ShippingInfoCountry"), country, orderedCountries(countries))
     }
 }
 

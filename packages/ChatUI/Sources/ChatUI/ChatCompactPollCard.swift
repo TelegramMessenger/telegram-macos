@@ -6,7 +6,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette
 import FoundationUtils
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import Postbox
 import TelegramContext
@@ -172,7 +172,7 @@ struct ChatCompactPollCard {
             let text: String
             if totalCount > 0 {
                 let format = poll.isQuiz ? L.chat.quizTotalVotes(Int(totalCount)) : L.chat.pollTotalVotes1(Int(totalCount))
-                text = format.replacingOccurrences(of: "\(totalCount)", with: Int(totalCount).separatedNumber)
+                text = format.replacingOccurrences(of: "\(totalCount)", with: totalCount.formattedWithSeparator)
             } else {
                 text = poll.isQuiz
                     ? (isClosed ? L.chat.quizTotalVotesResultEmpty : L.chat.quizTotalVotesEmpty)
@@ -388,7 +388,7 @@ struct ChatCompactPollCard {
             guard let (name, nameShimmer) = translatable(option.name, maxWidth: nameWidth) else { return nil }
             var voteCount: ChatHostSelectableText?
             if option.percent != nil, option.voteCount > 0 {
-                let string = ChatTextSpans(Int(option.voteCount).separatedNumber, color: source.grayColor, font: .normal(.small))
+                let string = ChatTextSpans(option.voteCount.formattedWithSeparator, color: source.grayColor, font: .normal(.small))
                 guard let layout = ChatHostSelectableText(string, width: 10_000, lines: 1) else { return nil }
                 voteCount = layout
             }

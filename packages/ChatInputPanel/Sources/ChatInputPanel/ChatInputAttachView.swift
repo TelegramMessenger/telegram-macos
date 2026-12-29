@@ -8,7 +8,6 @@ import InputView
 import FoundationUtils
 import TelegramCore
 import OnDeviceSpeech
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -23,7 +22,7 @@ enum ChatInputAttachMenu {
     static let buttonSize: CGFloat = 40
     static let collapsedHeight: CGFloat = buttonSize
 
-    static func pollFacts(peer: Peer, mainPeer: Peer?, accountPeerId: PeerId, cachedData: CachedPeerData?) -> LoomRecord {
+    static func pollFacts(peer: EngineRawPeer, mainPeer: EngineRawPeer?, accountPeerId: EnginePeer.Id, cachedData: EngineCachedPeerData?) -> LoomRecord {
         LoomRecord([
             "saved": .bool(peer.id == accountPeerId), "group": .bool(peer.isGroup),
             "supergroup": .bool(peer.isSupergroup), "monoforum": .bool(peer.isMonoForum),
@@ -109,10 +108,7 @@ enum ChatInputAttachMenu {
 
         func guarded(_ kind: ChatAttachmentPicker, _ action: @escaping () -> Void) -> () -> Void {
             {
-                if let text = chatInteraction.presentation.attachRestrictionText(kind) {
-                    LoomAppUI.toast(text, for: context.window)
-                    return
-                }
+                guard chatInteraction.checkAttachmentPermission(kind, in: context.window) else { return }
                 action()
             }
         }
@@ -145,7 +141,9 @@ enum ChatInputAttachMenu {
                 }
             case "money":
                 guard #available(macOS 10.15, *), let user = peer as? TelegramUser else { return nil }
-                action = { AppActions.perform(.chatInputPresentWalletSend, context, (chatInteraction, .peer(user), true, morphRegion)) }
+                action = {
+                    ChatHistoryUIHooks.walletHooks.walletContext(context)?.presentSend(context: context, chat: chatInteraction, recipient: .peer(user), flyIntoChat: true, region: morphRegion)
+                }
             case "bot":
                 guard let index = row["index"]?.asInt, bots.indices.contains(index) else { return nil }
                 let bot = bots[index]
@@ -163,7 +161,7 @@ enum ChatInputAttachMenu {
                 action = guarded(.polls) {
                     chatInteraction.showPoll(.new, morphRegion: morphRegion)
                 }
-            case "audio": action = { chatInteraction.attachAudio(morphRegion) }
+            case "audio": action = guarded(.music) { LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": chatInteraction]), for: context.window, morphRegion: morphRegion) }
             case "checklist":
                 action = guarded(.polls) {
                     let picked = ChatInputRootPlanner.shared.resolve("attachmentChecklistPick", [.bool(context.isPremium)], document: nil)
@@ -175,7 +173,7 @@ enum ChatInputAttachMenu {
                     default: break
                     }
                 }
-            case "location": action = guarded(.location) { chatInteraction.attachLocation(morphRegion) }
+            case "location": action = guarded(.location) { chatInteraction.showLocationPicker(morphRegion: morphRegion) }
             case "article":
                 guard #available(macOS 12, *) else { return nil }
                 action = { ChatInputPanelHooks.showRichTextEditor(chatInteraction, .empty, morphRegion) }

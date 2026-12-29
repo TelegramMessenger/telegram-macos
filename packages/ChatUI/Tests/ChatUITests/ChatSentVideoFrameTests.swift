@@ -8,7 +8,6 @@ import LoomSignalBridge
 import PlatformServices
 import LoomTelegramAPI
 @_spi(LoomBench) import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
@@ -23,7 +22,7 @@ extension ChatHistoryMediaModeTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 5 { root.deleteLastPathComponent() }
         let path = root.appendingPathComponent("tools/tests/video-playback/fixtures/h264-rotated.mp4").path
-        var sent: Media?
+        var sent: EngineRawMedia?
         let finished = expectation(description: "generated"), account = try sharedCardAccount().account
         let sending = Sender.generateMedia(for: MediaSenderContainer(path: path), account: account, isSecretRelated: false).start(next: { sent = $0.0 }, completed: { finished.fulfill() })
         wait(for: [finished], timeout: 10)

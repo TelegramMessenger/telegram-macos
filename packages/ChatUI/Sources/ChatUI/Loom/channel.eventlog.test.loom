@@ -96,6 +96,26 @@ test "older page merges with an open group and live events retain the original i
     expect(state("messages") == ["42", "46"])
 }
 
+test "a log of a few lines goes on asking while older actions arrive" {
+    scenario("history")
+    expectCall("recentActions.loadMore", count: 1)
+    set(data: ["complete": true, "more": true, "events": [[...state("data").events[0], "id": "7"]] + state("data").events])
+    handle("change", args: ["data"])
+    expectCall("recentActions.loadMore", count: 2)
+}
+
+test "a long log waits for the scroll to the top" {
+    scenario("long")
+    expectCall("recentActions.loadMore", count: 0)
+}
+
+test "an older part that adds no line asks for the next one" {
+    scenario("long")
+    set(cursor: "200")
+    handle("change", args: ["data"])
+    expectCall("recentActions.loadMore", count: 1)
+}
+
 test "the moderation effect is emitted once with one entry per distinct author" {
     scenario("history")
     expect(count(moderationRows(last(state("groups")))) == 2)

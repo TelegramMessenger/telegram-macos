@@ -8,6 +8,7 @@ requires account
 
 import giftValue
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 import dates from "telegram:dates"
 import format
 import navigate
@@ -59,7 +60,7 @@ func priceIncrease() = integrated() && data.initialSalePrice > 0 ? changeBadge()
 func prices() = (data.initialSaleDate > 0 ? [
     ["id": "initial_sale", "label": l10n("StarGift.Value.InitialSale"), "value": saleDate(data.initialSaleDate)]
 ] : []) + [
-    ["id": "initial_price", "label": l10n("StarGift.Value.InitialPrice"), "value": "\(grouped(data.initialSaleStars)) (~\(money(data.initialSalePrice)))", "stars": true]
+    ["id": "initial_price", "label": l10n("StarGift.Value.InitialPrice"), "value": "\(integrated() ? grouped(data.initialSaleStars) : formatNumber(data.initialSaleStars)) (~\(money(data.initialSalePrice)))", "stars": true]
 ] + (data.lastSaleDate > 0 ? [
     ["id": "last_sale", "label": l10n("Star.Transaction.LastSale"), "value": saleDate(data.lastSaleDate)]
 ] : []) + (data.lastSalePrice > 0 && (integrated() || !data.valueIsAverage) ? [
@@ -106,11 +107,11 @@ component PriceContent() {
         }.padding(h: integrated() ? 26 : infoInset).fillWidth()
         if integrated() { Spacer().frame(height: 12) } else { SectionGap() }
         if data.listedCount != nil {
-            Listing(label: l10n("StarGift.Value.Listing.Telegram", data.listedCount, "🤡"), target: "telegram", id: "telegram_listing")
+            Listing(label: counts.grouped(l10n("StarGift.Value.Listing.Telegram", data.listedCount, "🤡"), data.listedCount), target: "telegram", id: "telegram_listing")
         }
         if !data.restrictGiftResaleToStars && data.fragmentListedCount != nil && data.fragmentListedUrl != nil {
             if !integrated() && data.listedCount != nil { Spacer().frame(height: 10) }
-            Listing(label: l10n("StarGift.Value.Listing.Fragment", data.fragmentListedCount, "🤡"), target: data.fragmentListedUrl, id: "fragment_listing")
+            Listing(label: counts.grouped(l10n("StarGift.Value.Listing.Fragment", data.fragmentListedCount, "🤡"), data.fragmentListedCount), target: data.fragmentListedUrl, id: "fragment_listing")
         }
     }
 }

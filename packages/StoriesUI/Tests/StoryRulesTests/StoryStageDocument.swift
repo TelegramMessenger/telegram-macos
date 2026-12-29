@@ -10,11 +10,15 @@ struct StoryStageDocument {
         try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
     }
 
-    private let runtime: LoomRuntime
+    private let runtime: LoomRustSession
 
     init() throws {
         let rules = try Self.source("stories.creation.policy.loom"), text = try Self.source("stories.creation.scroll.loom")
-        runtime = LoomRuntime(document: try LoomCompiler.compile(text.replacingOccurrences(of: "import \"./stories.creation.policy.loom\"\n", with: rules)), trust: .app)
+        let source = text.replacingOccurrences(of: "import \"./stories.creation.policy.loom\"\n", with: rules)
+        runtime = LoomRustSession(document: try LoomCompiler.compile(source, trust: .app, modules: { path, _ in
+            let name = path.replacingOccurrences(of: "telegram:", with: "")
+            return LoomModuleSource(id: path, text: try Self.source("../../../../LoomTelegram/Sources/LoomTelegram/Resources/modules/\(name).loom"))
+        }), trust: .app)
     }
 
     func publish(_ event: String, _ value: Value) { XCTAssertTrue(runtime.handle(event, [value]), event) }

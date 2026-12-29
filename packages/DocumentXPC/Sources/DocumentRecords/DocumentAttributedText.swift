@@ -72,7 +72,7 @@ public struct DocumentAttributedText: Codable {
 
     private static func validate(text: String, runs: [DocumentTextRun]) -> Bool {
         guard runs.count <= DocumentLimits.maximumRuns else { return false }
-        guard let utf16 = DocumentUTF16(text, maximum: DocumentLimits.maximumTextUnits, needsUnits: runs.contains { $0.attachment != nil }) else { return false }
+        guard let utf16 = DocumentUTF16(text, maximum: DocumentLimits.maximumTextUnits, hasAttachments: runs.contains { $0.attachment != nil }) else { return false }
         func color(_ value: [Double]?) -> Bool {
             guard let value else { return true }
             return value.count == 4 &&
@@ -91,7 +91,7 @@ public struct DocumentAttributedText: Codable {
             if let underline = run.underline, underline < 0 || underline > 0xffff { return false }
             if let strikethrough = run.strikethrough, strikethrough < 0 || strikethrough > 0xffff { return false }
             if let attachment = run.attachment {
-                guard attachment.isValid, run.length == 1, utf16.units[run.location] == 0xfffc, attachment.data.count <= DocumentTextAttachment.maximumBytes - attachmentBytes else { return false }
+                guard attachment.isValid, run.length == 1, utf16.attachment(run.location), attachment.data.count <= DocumentTextAttachment.maximumBytes - attachmentBytes else { return false }
                 attachmentBytes += attachment.data.count
                 guard (attachment.preview?.data.count ?? 0) <= DocumentTextAttachment.maximumBytes - attachmentBytes else { return false }
                 attachmentBytes += attachment.preview?.data.count ?? 0

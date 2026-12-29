@@ -35,7 +35,8 @@ state highlightedQuery = nil
 state returned = nil
 state topicHighlighted = ""
 
-func selectable(item) = item.kind == "peer" || item.kind == "addAccount"
+func rowKind(item) = item.kind ?? "peer"
+func selectable(item) = rowKind(item) == "peer" || rowKind(item) == "addAccount"
 func savedMatch(text) = text != "" && (indexOf(lower(l10n("Peer.SavedMessages")), lower(text)) == 0 || indexOf("saved messages", lower(text)) == 0)
 func distinctPeers(peers) {
     let places = groupBy(range(count(peers)), i => peers[i].peerId ?? "nil")
@@ -47,19 +48,19 @@ func listed() = list.ready && list.query == usernames.searched(query)
 func answered() = list.complete && listed()
 func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()
 func accountsRoom() = list.premiumBlocked ? list.accountsLimit : list.accountsLimit + 1
-func peerItem(p, separator) {
+func peerItem(p) {
+    let separator = count(list.recent) == 0 || p.peerId != last(list.recent).peerId
     let saved = mode == "quick" && p.isSelf
     let mark = saved ? [:] : nameMark.row(p, p.peerId)
-    return [...p, "kind": "peer", "separator": separator, "saved": saved, "avatar": saved ? p.savedAvatar : p.avatar,
+    return [...p, "separator": separator, "saved": saved, "avatar": saved ? p.savedAvatar : p.avatar,
         "mark": mark.status ?? "", "markWidth": mark.statusWidth ?? 16, "leftMark": mark.leftMark ?? ""]
 }
 func itemLabel(item) = item.saved ? l10n("Peer.SavedMessages") : nameMark.spokenName(item.title, item)
 func listItems() {
     let recent = distinctPeers(list.recent)
-    let lastRecent = count(list.recent) > 0 ? last(list.recent).peerId : ""
-    let others = filter(distinctPeers(listedPeers()), p => !any(list.recent, r => r.peerId == p.peerId))
-    let rows = (count(recent) > 0 ? [["kind": "header", "id": "recently"]] : []) + map(recent, p => peerItem(p, p.peerId != lastRecent))
-        + (count(recent) > 0 ? [["kind": "header", "id": "popular"]] : []) + map(others, p => peerItem(p, true))
+    let matches = distinctPeers(listedPeers())
+    let rows = count(recent) == 0 ? matches : [["kind": "header", "id": "recently"]] + recent
+        + [["kind": "header", "id": "popular"]] + filter(matches, p => !any(recent, r => r.peerId == p.peerId))
     let tail = count(rows) == 0 ? [["kind": "empty", "id": "empty"]] : (mode == "accounts" && accountsRoom() > count(list.peers) ? [["kind": "addAccount", "id": "addAccount"]] : [])
     return rows + tail
 }
@@ -81,6 +82,7 @@ on change(name) {
         let items = filter(peerItems(), item => selectable(item))
         if list.query != highlightedQuery || !any(items, item => item.id == highlighted) {
             highlighted = firstId(items)
+            if highlightedQuery != nil && highlighted != "" && !inForum() { ui.scrollTop(false) }
         }
         highlightedQuery = list.query
         if returned == query && listed() { emit("activate", highlighted) }
@@ -99,6 +101,9 @@ on queryChanged(text) {
     if inForum() {
         topicItems = visibleTopics()
         topicHighlighted = firstId(topicItems)
+    } else if forum != "" && text != "" {
+        forum = ""
+        slide = "parked"
     }
 }
 
@@ -123,14 +128,18 @@ on key(name, modifiers) {
     }
 }
 
+func nextId(delta) {
+    let items = rows()
+    let n = count(items)
+    let id = current()
+    let i = findIndex(items, x => x.id == id)
+    let start = i < 0 ? (delta > 0 ? -1 : 0) : i
+    return n == 0 ? nil : items[(start + delta + n) % n].id
+}
+
 on move(delta) {
-    let ids = map(rows(), r => r.id)
-    let n = count(ids)
-    if n > 0 {
-        let i = findIndex(ids, x => x == current())
-        let next = i < 0 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n
-        emit("highlight", ids[next], delta > 0 ? "top" : "bottom")
-    }
+    let id = nextId(delta)
+    if id != nil { emit("highlight", id, delta > 0 ? "top" : "bottom") }
 }
 
 func setHighlighted(id) {
@@ -210,7 +219,8 @@ component PeerMarkSlot(mark, width, selected) {
     }.frame(width: width, height: 16)
 }
 
-component PeerItem(item, selected) {
+component PeerItem(peer, selected) {
+    let item = peerItem(peer)
     let title = item.saved ? l10n("Peer.SavedMessages") : item.title
     QuickSwitcherRow(selected: selected, alignment: "bottom") {
         HStack(spacing: 0) {
@@ -278,8 +288,8 @@ Surface(role: .card) {
                         for item in peerItems() key item.id {
                             if item.kind == "header" {
                                 HeaderItem(item: item)
-                            } else if item.kind == "peer" {
-                                PeerItem(item: item, selected: item.id == highlighted)
+                            } else if rowKind(item) == "peer" {
+                                PeerItem(peer: item, selected: item.id == highlighted)
                             } else if item.kind == "addAccount" {
                                 AddAccountItem(item: item, selected: item.id == highlighted)
                             } else if item.kind == "empty" {

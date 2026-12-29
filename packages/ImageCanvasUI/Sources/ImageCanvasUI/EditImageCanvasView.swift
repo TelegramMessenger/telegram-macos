@@ -244,10 +244,10 @@ final class EditImageCanvasTextEditor: PlatformTextEditorHost {
     }()
     var responder: LoomFocusTarget? { input.surface as? LoomFocusTarget }
     var attributesKey: EditImageCanvasEntity.Text?
-    var onChange: ((String) -> Void)?
-    var onCommit: (() -> Void)?
+    private weak var area: EditImageCanvasArea?
 
-    init() {
+    init(_ area: EditImageCanvasArea) {
+        self.area = area
         input.host = self
         input.keepTextAsTyped()
         input.showsFocusRing = false
@@ -255,11 +255,18 @@ final class EditImageCanvasTextEditor: PlatformTextEditorHost {
 
     func handleEditorKey(_ event: PlatformInputEvent, insertNewline: () -> Void) -> Bool {
         guard event.isReturn(withCommand: true) else { return false }
-        onCommit?()
+        area?.session?.finishTextEditing(commit: true)
         return true
     }
 
-    func editorTextChanged() { onChange?(input.string) }
+    func editorTextChanged() { area?.session?.updateEditorText(input.string) }
+
+    func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
+        let edits = commands.filter { $0.kind != .paste || Platform.current.pasteboard.hasString }
+        guard !edits.isEmpty, let view = input.surface as? LoomView else { return false }
+        view.showMenu(LoomMenuHost.editingItems(edits), event: event)
+        return true
+    }
 }
 
 private enum EditImageCanvasDragMode {
@@ -379,34 +386,22 @@ final class EditImageCanvasArea {
         selectedEntity = state.editingEntityId == nil ? state.selectedEntity : nil
         publishedSize = size
         if let editingId = state.editingEntityId, let entity = state.entity(editingId), let text = entity.text {
-            if textEditor == nil {
-                startEditor(entity: entity, text: text)
-            } else {
-                applyEditor(entity: entity, text: text, resetString: false)
+            let starting = textEditor == nil
+            if starting, Platform.textEditors != nil {
+                let editor = EditImageCanvasTextEditor(self)
+                host?.attachSlot(editor.input.surface, below: nil)
+                textEditor = editor
+            }
+            if let editor = textEditor {
+                applyEditor(editor, entity: entity, text: text, resetString: starting)
+                if starting { host?.window?.makeFirstResponder(editor.responder) }
             }
         } else if textEditor != nil {
             stopEditor()
         }
     }
 
-    private func startEditor(entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text) {
-        guard Platform.textEditors != nil else { return }
-        let editor = EditImageCanvasTextEditor()
-        editor.onChange = { [weak self] string in
-            self?.session?.updateEditorText(string)
-        }
-        editor.onCommit = { [weak self] in
-            self?.session?.finishTextEditing(commit: true)
-        }
-        host?.attachSlot(editor.input.surface, below: nil)
-        textEditor = editor
-
-        applyEditor(entity: entity, text: text, resetString: true)
-        host?.window?.makeFirstResponder(editor.responder)
-    }
-
-    private func applyEditor(entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text, resetString: Bool) {
-        guard let editor = textEditor else { return }
+    private func applyEditor(_ editor: EditImageCanvasTextEditor, entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text, resetString: Bool) {
         let input = editor.input, content = input.layout
         let unit = EditImageCanvasMetrics.unit(entity.referenceSize)
         let layout = drawView.cache.layout(for: entity.id, text: text, referenceSize: entity.referenceSize)
@@ -446,7 +441,7 @@ final class EditImageCanvasArea {
             layer.position = rect.origin
             (captions.nativeContent as? LoomPlatformLayer)?.addSublayer(layer)
         }
-        input.redraw()
+        input.redraw(afterEdit: false)
     }
 
     private func stopEditor() {

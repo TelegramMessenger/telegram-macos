@@ -5,7 +5,6 @@ import XCTest
 import ChatCore
 import ColorPalette
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCompiler

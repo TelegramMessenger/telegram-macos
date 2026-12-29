@@ -2,7 +2,6 @@ import LoomCore
 import Foundation
 import ChatCore
 import InputTextView
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -15,7 +14,7 @@ enum ChatCardText {
     case emoji(ChatTextSpans)
 
     init(_ text: String, color: PlatformColor, font: LoomFont, entities: [MessageTextEntity] = [],
-                associatedMedia: [MediaId: Media] = [:], strike: Bool = false) {
+                associatedMedia: [EngineMedia.Id: EngineRawMedia] = [:], strike: Bool = false) {
         let source = text as NSString
         let emoji = entities.compactMap { entity -> (range: NSRange, fileId: Int64)? in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
@@ -36,7 +35,7 @@ enum ChatCardText {
                 result = result.appending(ChatTextSpans(segments: [.init(source.substring(with: NSRange(location: cursor, length: item.range.location - cursor)), strike: strike)],
                                                         color: color, font: font))
             }
-            let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: item.fileId)] as? TelegramMediaFile
+            let file = associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: item.fileId)] as? TelegramMediaFile
             result = result.appending(ChatTextSpans.customEmoji(item.fileId, file: file, color: color, font: font, text: source.substring(with: item.range)))
             cursor = NSMaxRange(item.range)
         }
@@ -88,16 +87,16 @@ struct ChatCompactTodoCard {
     let options: [Option]
     let contentSize: CGSize
 
-    static func canFinish(_ todo: TelegramMediaTodo, message: Message, context: any AccountContextProtocol) -> Bool {
+    static func canFinish(_ todo: TelegramMediaTodo, message: EngineRawMessage, context: any AccountContextProtocol) -> Bool {
         todo.flags.contains(.othersCanComplete) || message.author?.id == context.peerId
     }
 
-    static func handles(_ message: Message) -> Bool {
+    static func handles(_ message: EngineRawMessage) -> Bool {
         guard let todo = message.media.first as? TelegramMediaTodo, !todo.items.isEmpty, !todo.text.isEmpty else { return false }
         return todo.items.allSatisfy { !$0.text.isEmpty }
     }
 
-    static func source(_ message: Message, context: any AccountContextProtocol, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
+    static func source(_ message: EngineRawMessage, context: any AccountContextProtocol, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
         guard handles(message), let todo = message.media.first as? TelegramMediaTodo else { return nil }
         let chat = presentation.chat
         let textColor = chat.bubble(isIncoming, isBubbled).text

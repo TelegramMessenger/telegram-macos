@@ -22,6 +22,7 @@ test "a refused question sends no links and adds nobody" {
 
 test "the invitation sends speaker links while the box is checked" {
     handle("sendLinks", args: [])
+    expectCall("ui.ask", args: [["title": "Live Stream", "text": "Send the Invite Link to selected chats?", "ok": "Send", "cancel": "Cancel", "option": "Send Speaker Link", "checked": true, "palette": "call"]], count: 1)
     expectCall("ui.done", args: ["speaker"], count: 1)
 }
 

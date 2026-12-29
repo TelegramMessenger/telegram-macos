@@ -5,11 +5,6 @@ public struct HiddenChatsArchiveState: Equatable {
     public let hiddenUnread: Int
     public let hasVisibleChats: Bool
 
-    public init(hiddenUnread: Int, hasVisibleChats: Bool) {
-        self.hiddenUnread = hiddenUnread
-        self.hasVisibleChats = hasVisibleChats
-    }
-
     public static let unaffected = HiddenChatsArchiveState(hiddenUnread: 0, hasVisibleChats: true)
 }
 

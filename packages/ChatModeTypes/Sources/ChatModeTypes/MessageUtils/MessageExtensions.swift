@@ -1,11 +1,10 @@
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramMediaImages
 import TelegramUtils
 
-public extension Message {
-    private func firstAttribute<Attribute: MessageAttribute>() -> Attribute? {
+public extension EngineRawMessage {
+    private func firstAttribute<Attribute: EngineMessage.Attribute>() -> Attribute? {
         for case let attribute as Attribute in attributes { return attribute }
         return nil
     }
@@ -122,12 +121,12 @@ public extension Message {
     }
 
     var threadAttr: ReplyThreadMessageAttribute? { firstAttribute() }
-    var extendedMedia: Media? {
+    var extendedMedia: EngineRawMedia? {
         if case let .full(media)? = (media.first as? TelegramMediaInvoice)?.extendedMedia { return media }
         return media.first
     }
 
-    func effectiveReactions(_: PeerId, isTags: Bool) -> ReactionsMessageAttribute? {
+    func effectiveReactions(_: EnginePeer.Id, isTags: Bool) -> ReactionsMessageAttribute? {
         return mergedMessageReactions(attributes: self.attributes, isTags: isTags)
     }
     
@@ -147,7 +146,7 @@ public extension Message {
         return replyMarkup?.flags.contains(.inline) ?? false
     }
 
-    func chatPeer(_ accountPeerId: PeerId) -> Peer? {
+    func chatPeer(_ accountPeerId: EnginePeer.Id) -> EngineRawPeer? {
         if adAttribute != nil { return author }
         if id.peerId == verifyCodePeerId { return forwardInfo?.author ?? author }
 
@@ -181,7 +180,7 @@ public extension Message {
         attributes.contains { $0 is InlineBotMessageAttribute }
     }
     
-    var inlinePeer:Peer? {
+    var inlinePeer:EngineRawPeer? {
         for attribute in attributes {
             if let attribute = attribute as? InlineBotMessageAttribute, let peerId = attribute.peerId {
                 return peers[peerId]
@@ -193,11 +192,11 @@ public extension Message {
         return nil
     }
     
-    func withUpdatedGroupingKey(_ groupingKey:Int64?) -> Message {
-        return Message(stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
+    func withUpdatedGroupingKey(_ groupingKey:Int64?) -> EngineRawMessage {
+        return EngineRawMessage(stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
     }
 
-    convenience init(_ media: Media, stableId: UInt32, messageId: MessageId, timestamp: Int32 = 0) {
-        self.init(stableId: stableId, stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    convenience init(_ media: EngineRawMedia, stableId: UInt32, messageId: EngineMessage.Id, timestamp: Int32 = 0) {
+        self.init(stableId: stableId, stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [media], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 }

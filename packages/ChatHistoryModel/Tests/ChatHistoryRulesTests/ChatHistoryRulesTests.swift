@@ -2,19 +2,18 @@ import Colors
 import Foundation
 import LoomCore
 import XCTest
-import Postbox
 import SwiftSignalKit
 @testable import TelegramCore
 @testable import ChatHistoryRules
 
 final class ChatHistoryRulesTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
-    private let groupId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
 
-    private func msgId(_ id: Int32) -> MessageId { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id) }
+    private func msgId(_ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id) }
 
     func testSyntaxKeyIncludesContentAndEveryColor() {
-        let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
+        let id = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
         func key(code: String = "x", keyword: PlatformColor = .black, number: PlatformColor = .black) -> CodeSyntaxKey {
             CodeSyntaxKey(messageId: id, range: NSRange(location: 0, length: 1), language: "swift", code: code, colors: ["keyword": keyword, "number": number])
         }
@@ -41,10 +40,10 @@ final class ChatHistoryRulesTests: XCTestCase {
     }
 
     func testListAuthorsDifferByTheSignatureOfAnAnonymousAdmin() {
-        let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10))
+        let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10))
         let groupPeer = TelegramChannel(id: groupId, accessHash: nil, title: "G", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-        func message(_ id: Int32, signature: String) -> Message {
-            Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: groupPeer, text: "comment", attributes: [AuthorSignatureMessageAttribute(signature: signature)], media: [], peers: SimpleDictionary([groupId: groupPeer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        func message(_ id: Int32, signature: String) -> EngineRawMessage {
+            EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: groupPeer, text: "comment", attributes: [AuthorSignatureMessageAttribute(signature: signature)], media: [], peers: EngineSimpleDictionary([groupId: groupPeer]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
         let a1 = message(1, signature: "One")
         let a2 = message(2, signature: "One")
@@ -80,8 +79,8 @@ final class ChatHistoryRulesTests: XCTestCase {
 
     func testPendingRemovalCanBeUndoneUntilTheNextOne() {
         let removals = PendingChatRemovals()
-        var committed: [PeerId] = []
-        var hidden: Set<PeerId> = []
+        var committed: [EnginePeer.Id] = []
+        var hidden: Set<EnginePeer.Id> = []
         let disp = removals.hiddenPeerIds.start(next: { hidden = $0 })
         removals.schedule(peerId: peerId, text: "Deleting") { committed.append(self.peerId); return .complete() }
         XCTAssertEqual(hidden, [peerId])

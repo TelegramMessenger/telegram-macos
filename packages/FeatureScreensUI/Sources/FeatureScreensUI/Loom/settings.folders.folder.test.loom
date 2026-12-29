@@ -287,3 +287,26 @@ test "the page closes when its folder is deleted, but not while it is being save
     handle("change", args: ["data"])
     expectCall("ui.done", count: 1)
 }
+
+test "a missing reply unlocks an existing folder after 30 seconds" {
+    scenario("slowReply")
+    handle("input", args: ["name", "Team", []])
+    set(title: "Team", data: [...data, "title": "Team", "changed": true])
+    handle("done")
+    advance(29999)
+    expect(saving && doneBar.loading && element("name").text == "Team")
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !doneBar.loading && doneBar.enabled && hasDraft())
+    expect(element("name").text == "Team")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    expectCall("folderEditor.save", count: 2)
+    advance(15000)
+    expect(saving && doneBar.loading && element("name").text == "Team")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
+    advance(1000)
+    expectCall("ui.done", count: 1)
+}

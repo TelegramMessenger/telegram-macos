@@ -51,8 +51,14 @@ class ComposerMeasurementTests: XCTestCase {
         check(width)
         storage.addAttribute(.font, value: LoomFont.systemFont(ofSize: 35), range: NSRange(location: 0, length: 5))
         check(width)
+        #if !os(macOS)
+        let before = input.measurementStorageVersion
+        #endif
         storage.append(NSAttributedString(string: "\n", attributes: [.font: LoomFont.systemFont(ofSize: 30)]))
         check(width)
+        #if !os(macOS)
+        XCTAssertEqual(input.measurementStorageVersion, before)
+        #endif
         storage.deleteCharacters(in: NSRange(location: 0, length: storage.length))
         check(width)
     }
@@ -98,15 +104,8 @@ class ComposerMeasurementTests: XCTestCase {
             XCTAssertEqual(lines, refLines)
         }
         XCTAssertEqual(input.textHeightForWidth(width), input.textHeightForWidth(width))
-        XCTAssertEqual(input.textHeightForWidth(95), ChatInputTextView(frame: NSMakeRect(0, 0, 95, 80)).also {
-            $0.attributedText = input.attributedText
-        }.textHeightForWidth(95))
-    }
-}
-
-private extension ChatInputTextView {
-    func also(_ configure: (ChatInputTextView) -> Void) -> ChatInputTextView {
-        configure(self)
-        return self
+        let narrow = ChatInputTextView(frame: NSMakeRect(0, 0, 95, 80))
+        narrow.attributedText = input.attributedText
+        XCTAssertEqual(input.textHeightForWidth(95), narrow.textHeightForWidth(95))
     }
 }

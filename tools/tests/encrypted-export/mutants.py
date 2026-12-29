@@ -26,16 +26,14 @@ let package = Package(
 """
 
 MUTANTS = [
-    ("modulo bias in the sampling Swift tests", "ExportPassword.swift", "where filled < length && Int(byte) < limit", "where filled < length", "testPasswordSamplingRejectsBiasedBytes"),
     ("modulo bias instead of rejection sampling", "password.rs", ".filter(|&byte| byte < limit)", ".filter(|&byte| byte < limit.max(256))", "passwords_are_drawn_evenly"),
     ("password classes not enforced", "password.rs", "if CLASSES.iter().all(|class| password.iter().any(|letter| class.contains(letter))) {", "if password.iter().any(|&letter| letter != 0) {", "testPasswordShapeClassesAndEntropy"),
     ("fixed salt", "export.rs", "host.fill_random(&mut salt)?;", "salt.fill(7);", "testTwoExportsAreIndependent"),
     ("weaker default iterations", "EncryptedWebExport.swift", "public static let defaultIterations = 600_000", "public static let defaultIterations = 10_000", "testDefaultParametersAndLargeFileChunking"),
     ("plaintext index written next to the data", "writer.rs", "let text = index(&files).into_bytes();", "let text = index(&files).into_bytes();\n        write_file(&self.export.root.join(\"index.json\"), &text, self.export.settings)?;", "testNoNamesOrContentLeakIntoTheOutput"),
     ("partial folder kept after failure", "temporary.rs", "            self.lock.discard(&self.path);\n", "", "testJobFailureAndCancelCleanUp"),
-    ("locked partial folders swept", "temporary.rs", "Ok(info) => info.kind == Kind::File && Lock::is_free(&lock),", "Ok(info) => info.kind == Kind::File,", "testLeftoverPartialsAreRemovedOnlyWhenStale"),
+    ("locked partial folders swept", "temporary.rs", "Ok(info) => info.kind == Kind::File && Lock::is_free(&lock),", "Ok(info) => info.kind == Kind::File,", "only_stale_leftovers_are_removed"),
     ("plain rename may replace folders", "files.rs", "        DirBuilder::new().mode(0o700).create(to)?;\n        fs::rename(from, to)", "        let _ = DirBuilder::new().mode(0o700).create(to);\n        fs::rename(from, to)", "testNeutralNamesAndNoOverwrite"),
-    ("fallback rename without reserving the name", "ExportFiles.swift", "guard mkdir(destination, 0o700) == 0 else { return errno }", "_ = mkdir(destination, 0o700)", "testPublishFallbackNeverReplacesAFolder"),
     ("no free space check up front", "export.rs", "if available < required {", "if available < required.min(i64::MIN) {", "testFreeSpaceCountsTheWholeExport"),
     ("no free space check while writing", "writer.rs", "Some(available) if available < SAFETY_MARGIN =>", "Some(available) if available < SAFETY_MARGIN.min(i64::MIN) =>", "testWritingStopsWhenFreeSpaceRunsLow"),
     ("staged plaintext kept", "writer.rs", "            let _ = files::remove(&path);\n", "            let _ = path;\n", "testSourceFilesAreRemovedAsTheyAreEncrypted"),
@@ -63,7 +61,7 @@ class Workspace:
         shutil.copytree(os.path.join(PACKAGE, "Sources", "ExportArchive"), os.path.join(self.package, "Sources", "ExportArchive"))
         with open(os.path.join(self.package, "Package.swift"), "w") as handle:
             handle.write(MANIFEST)
-        for name in ("TelegramRust",):
+        for name in ("TelegramRust", "ChatExportUI"):
             shutil.copytree(os.path.join(ROOT, "packages", name), os.path.join(packages, name), ignore=shutil.ignore_patterns(".build"))
         os.symlink(os.path.join(ROOT, "packages", "Loom"), os.path.join(packages, "Loom"))
         shutil.copytree(ROOT_RUST, self.rust, ignore=skipped)
@@ -143,14 +141,13 @@ def run_viewer_mutant(workspace, file_name, original, replacement, check):
     build = os.path.join(work, "viewer-build")
     program = os.path.join(build, "tgx-fixture")
     make = [os.path.join(HERE, "fixture", "build.sh"), build]
-    is_template = file_name == "script.js"
-    if is_template:
-        subprocess.run(make, check=True, env=workspace.environment, stdout=subprocess.DEVNULL)
-    path = os.path.join(build, "Templates", file_name) if is_template else workspace.path(file_name)
+    templates = os.path.join(work, "packages", "ChatExportUI", "Sources", "ChatExport", "Templates")
+    path = os.path.join(templates, file_name) if file_name == "script.js" else workspace.path(file_name)
 
     def body():
-        if not is_template:
-            subprocess.run(make, check=True, env=workspace.environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        status, output = workspace.run(make, work)
+        if status != 0:
+            sys.exit("the sample export doesn't build\n" + output)
         fixture = os.path.join(work, "viewer-fixture.json")
         with open(fixture, "w") as handle:
             subprocess.run([program, os.path.join(work, "viewer-out"), PASSWORD], stdout=handle, check=True)

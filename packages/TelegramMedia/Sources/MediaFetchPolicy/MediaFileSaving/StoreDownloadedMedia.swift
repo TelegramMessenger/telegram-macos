@@ -24,7 +24,7 @@ public final class DownloadedMediaStoreManagerImpl: DownloadedMediaStoreManager 
         queue.async { [weak self] in
             guard let self else { return }
             let engine = self.engine
-            let data = engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter { $0.isComplete } |> take(1) |> mapToSignal { _ in engine.account.postbox.isCopyProtected(media) } |> deliverOn(self.queue)
+            let data = engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter { $0.isComplete } |> take(1) |> mapToSignal { _ in engine.isCopyProtected(media) } |> deliverOn(self.queue)
             let download = MetaDisposable()
             self.waiting.updateValue(download, forKey: file.fileId)?.dispose()
             download.set(data.start(next: { [weak self] isCopyProtected in

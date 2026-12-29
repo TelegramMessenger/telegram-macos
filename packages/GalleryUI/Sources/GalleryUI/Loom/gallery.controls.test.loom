@@ -248,6 +248,14 @@ test "the viewer heading counts the photos of the chat that are not loaded yet" 
     expect(author().heading == "400 of 400")
 }
 
+test "a large position in the chat has the separators of the region" {
+    set(data: [...data, "entry": ["kind": "message", "media": ["kind": "image"]]])
+    set(strip: ["items": [], "index": 1, "total": 2, "ends": [["skipped": 0, "index": 12343, "count": 56789, "newer": false], ["skipped": 0, "index": 12344, "count": 56789, "newer": true]]])
+    expect(place() == ["index": 12344, "total": 56789])
+    expect(count(author().heading) == count("12,345 of 56,789"))
+    expect(count(thumbName(12344, 56789)) == count("12,345 of 56,789"))
+}
+
 test "a history without known positions keeps counting what is loaded" {
     set(data: [...data, "entry": ["kind": "message", "media": ["kind": "image"]]])
     set(strip: ["items": [], "index": 1, "total": 4, "ends": [nil, nil]])

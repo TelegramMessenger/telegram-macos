@@ -5,6 +5,11 @@ test "the first searchable viewer count reserves space for the field" {
     expect(showSearch() && bodyHeight() == 410)
 }
 
+test "the title counts the views with the separator of the region" {
+    set(story: [...story, "channel": false, "audience": 1, "views": ["seen": 12345]], isPremium: true)
+    expect(titleText() == formatNumber(12345) + " views")
+}
+
 test "a viewer search waits for the server before it says nothing was found" {
     scenario("search")
     set(query: "harbour", page: ["rows": [], "loaded": 0, "total": 0, "pending": true])

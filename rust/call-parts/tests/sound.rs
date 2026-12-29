@@ -40,3 +40,21 @@ fn rejects_limits_trimming_and_invalid_text() {
     let b=sound(0,&[],&[(1,0,&samples)]);
     assert_eq!(Sound::read(&b).unwrap().voices[0].samples,samples);
 }
+
+#[test]
+fn validation_does_not_depend_on_dictionary_materialization() {
+    for channels in [vec![("a",1),("a",2)],vec![("é",1),("e\u{301}",2)],vec![("a",0)],vec![("a",32)]] {
+        for samples in [&b""[..],&b"a"[..],&b"ab"[..]] {
+            let b=sound(1,&channels,&[(7,47_999,samples)]);
+            assert_eq!(Sound::validates(&b),Sound::read(&b).is_some());
+            for n in 0..b.len() {
+                assert_eq!(Sound::validates(&b[..n]),Sound::read(&b[..n]).is_some());
+            }
+        }
+    }
+    let b=sound(1,&[],&[(7,0,&[0;96_000][..]);3]);
+    assert!(Sound::validates(&b));
+    let mut bad=b;
+    bad.push(0);
+    assert!(!Sound::validates(&bad));
+}

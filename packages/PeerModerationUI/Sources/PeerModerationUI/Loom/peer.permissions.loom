@@ -9,14 +9,19 @@ import amounts from "telegram:amounts"
 import "telegram:rights"
 import "./peer.moderation.shared.loom"
 import peerInfo from "./peer.presence.loom"
+import account
 import navigate
 import peers
 import ui
+import time
+import "telegram:refusals"
 import timer from "telegram:timer"
+import counts from "telegram:counts"
 
 state peerId = ""
 state chat = nil from peers.moderation(peerId)
 state limit = 100
+state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state restricted = nil from peers.restricted(peerId, limit)
 state editingException = nil
 state data = ["ready": false]
@@ -73,9 +78,9 @@ func canConvert() = data.kind == "channel" && data.memberCount != nil && (data.m
 func paidAvailable() = data.kind == "channel" && data.gigagroup != true && data.paidMessagesAvailable == true
 func slowAfterBoosts() = data.kind == "group" || (deferChanges && data.kind == "channel" && data.gigagroup != true)
 func boostsVisible() = sendRestricted(deferChanges ? slowSeconds() : data.kind == "channel" ? data.slowMode ?? 0 : 0)
-func kickedText() = (data.kickedCount ?? 0) > 0 ? str(data.kickedCount) : ""
+func kickedText() = (data.kickedCount ?? 0) > 0 ? counts.grouped(str(data.kickedCount), data.kickedCount) : ""
 func commissionText() = amounts.percentArgument(l10n("ChannelPermission.PaidMessages.Setup.Info"), (data.commissionPermille ?? 850) / 10)
-func paidMessageUsd(stars) = amounts.dollars((stars ?? 0) * 0.013 * (data.commissionPermille ?? 850) / 1000)
+func paidMessageUsd(stars) = amounts.starsInDollars((stars ?? 0) * (data.commissionPermille ?? 850) / 1000, withdrawRate)
 func restrictionText(banFlags) = join(map(bannedKinds(banFlags, data.defaultFlags), kind => restrictionTitle(kind)), ", ")
 func exception(id) = find(data.exceptions ?? [], e => e.id == id)
 func exceptionRow(m) = ["id": m.peer.id, "title": peerInfo.title(m.peer), "banFlags": m.ban == nil ? 0 : m.ban.flags, "ban": m.ban]
@@ -193,7 +198,13 @@ on select(id, index) {
             slowBusy = true
             if data.kind == "group" { upgrading = true }
             try {
-                let upgradedId = await peers.setSlowMode(peerId, seconds)
+                let upgradedId = data.kind == "group" ? await peers.setSlowMode(peerId, seconds) : await race(peers.setSlowMode(peerId, seconds), time.sleep(saveReplyTimeout))
+                if upgradedId == true {
+                    slowShown = nil
+                    slowBusy = false
+                    ui.info(l10n("UnknownError"))
+                    return
+                }
                 if (data.slowMode ?? 0) == seconds { slowShown = nil }
                 emit("upgraded", upgradedId)
             } catch err {
@@ -220,11 +231,23 @@ on primary() {
         let boosts = sendRestricted(seconds) ? boosters : nil
         var upgraded = nil
         try {
-            if seconds != (data.slowMode ?? 0) { upgraded = await peers.setSlowMode(peerId, seconds) }
+            if seconds != (data.slowMode ?? 0) {
+                upgraded = data.kind == "group" ? await peers.setSlowMode(peerId, seconds) : await race(peers.setSlowMode(peerId, seconds), time.sleep(saveReplyTimeout))
+                if upgraded == true { saveDeadlineExpired(); return }
+            }
             let target = upgraded ?? peerId
-            if rights != nil { await peers.setDefaultRights(target, rights) }
-            if boosts != data.boosters { await peers.setBoostsToUnrestrict(target, boosts) }
-            if paidAvailable() && price != data.price { await peers.setPaidMessagePrice(target, price) }
+            if rights != nil {
+                let reply = upgraded != nil ? await peers.setDefaultRights(target, rights) : await race(peers.setDefaultRights(target, rights), time.sleep(saveReplyTimeout))
+                if !saveReplyOutcome(reply).saved { saveDeadlineExpired(); return }
+            }
+            if boosts != data.boosters {
+                let reply = upgraded != nil ? await peers.setBoostsToUnrestrict(target, boosts) : await race(peers.setBoostsToUnrestrict(target, boosts), time.sleep(saveReplyTimeout))
+                if !saveReplyOutcome(reply).saved { saveDeadlineExpired(); return }
+            }
+            if paidAvailable() && price != data.price {
+                let reply = upgraded != nil ? await peers.setPaidMessagePrice(target, price) : await race(peers.setPaidMessagePrice(target, price), time.sleep(saveReplyTimeout))
+                if !saveReplyOutcome(reply).saved { saveDeadlineExpired(); return }
+            }
             saved = true
             if upgraded != nil { emit("upgraded", upgraded) } else { navigate.back() }
         } catch err {
@@ -233,6 +256,11 @@ on primary() {
             if upgraded != nil { emit("upgraded", upgraded) }
         }
     }
+}
+
+func saveDeadlineExpired() {
+    slowBusy = false
+    ui.info(l10n("UnknownError"))
 }
 
 on update(id, value) {

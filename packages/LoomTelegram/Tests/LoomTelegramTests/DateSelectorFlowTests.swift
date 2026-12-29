@@ -62,7 +62,7 @@ final class DateSelectorFlowTests: XCTestCase {
         "Time.PreciseMediumDate_m1": "Jan %@ at %@",
     ]
 
-    private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int?, period: Value = .null, info: String = "", action: String = "", doneTitleKey: String = "") throws -> LoomRuntime {
+    private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int?, period: Value = .null, info: String = "", action: String = "", doneTitleKey: String = "") throws -> LoomRustSession {
         let file = featureLoomFile("FeatureScreensUI/Sources/FeatureScreensUI/Loom/app.date_picker.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("app.dateMoment") { args in fixture.moment(args[0].asInt ?? Int(args[0].asDouble ?? 0)) }
@@ -88,7 +88,7 @@ final class DateSelectorFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["ready"], "online")
         XCTAssertEqual(document.meta["returnKey"], "primary")
         XCTAssertEqual(document.meta["buttonState"], "button")
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: Self.strings), initialState: [
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: Self.strings), initialState: [
             "mode": .string(mode), "peerId": .string(mode == "schedule" ? "2" : ""), "start": start.map { .int($0) } ?? .null, "period": period,
             "info": .string(info), "action": .string(action), "doneTitleKey": .string(doneTitleKey),
         ], libraries: libraries, trust: .app)
@@ -97,7 +97,7 @@ final class DateSelectorFlowTests: XCTestCase {
         return runtime
     }
 
-    private func element(_ id: String, in runtime: LoomRuntime) -> Element? {
+    private func element(_ id: String, in runtime: LoomRustSession) -> Element? {
         var match: Element?
         runtime.root.forEachDescendant { element in
             if match == nil, element.style.id == id { match = element }
@@ -105,7 +105,7 @@ final class DateSelectorFlowTests: XCTestCase {
         return match
     }
 
-    private func texts(_ runtime: LoomRuntime) -> [String] {
+    private func texts(_ runtime: LoomRustSession) -> [String] {
         var found: [String] = []
         runtime.root.forEachDescendant { element in
             if element.kind == .text, !element.style.text.isEmpty { found.append(element.style.text) }
@@ -113,13 +113,13 @@ final class DateSelectorFlowTests: XCTestCase {
         return found
     }
 
-    private func tap(_ id: String, in runtime: LoomRuntime) throws {
+    private func tap(_ id: String, in runtime: LoomRustSession) throws {
         let target = try XCTUnwrap(element(id, in: runtime), id)
         runtime.perform(action: try XCTUnwrap(target.style.onTap, id), on: target)
         _ = runtime.flush()
     }
 
-    private func pickTime(_ value: Value, in runtime: LoomRuntime) throws {
+    private func pickTime(_ value: Value, in runtime: LoomRustSession) throws {
         let picker = try XCTUnwrap(element("time.picker", in: runtime))
         runtime.perform(action: try XCTUnwrap(picker.style.onChange), on: picker, arguments: [value])
         _ = runtime.flush()
@@ -198,7 +198,7 @@ final class DateSelectorFlowTests: XCTestCase {
         XCTAssertTrue(texts(schedule).contains("Send today at 18:45"))
 
         let action = try screen(fixture, mode: "dateAction", start: fixture.today + 12 * 3600, action: "Publish Now", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm")
-        func buttonTitle(_ rt: LoomRuntime) -> String { if case let .record(r)? = rt.value(of: "button") { return r["title"]?.asString ?? "" }; return "" }
+        func buttonTitle(_ rt: LoomRustSession) -> String { if case let .record(r)? = rt.value(of: "button") { return r["title"]?.asString ?? "" }; return "" }
         let firstTitle = buttonTitle(action)
         try pickTime(time(13, 0, 30), in: action)
         let secondTitle = buttonTitle(action)

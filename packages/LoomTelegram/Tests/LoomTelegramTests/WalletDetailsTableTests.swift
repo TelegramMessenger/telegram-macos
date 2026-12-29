@@ -6,8 +6,8 @@ import XCTest
 final class WalletDetailsTableTests: XCTestCase {
     private final class Sink: LoomRuntimeDelegate {
         var events: [String] = []
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { events.append("\(name):\(args.map(\.text).joined(separator: ","))") }
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { events.append("\(name):\(args.map(\.text).joined(separator: ","))") }
+        func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
     }
 
     private func row(_ id: String, _ fields: [String: Value]) -> Value {
@@ -20,7 +20,7 @@ final class WalletDetailsTableTests: XCTestCase {
         return .record(base)
     }
 
-    private func screen(receipt: Bool = false) throws -> (LoomRuntime, Sink) {
+    private func screen(receipt: Bool = false) throws -> (LoomRustSession, Sink) {
         let source = """
         state table = ["column": 80, "spoken": "", "rows": []]
         Screen { WalletDetailsTable(table: table, receipt: \(receipt), label: "Details") }
@@ -37,7 +37,7 @@ final class WalletDetailsTableTests: XCTestCase {
             ]),
         ])
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         let sink = Sink()
         runtime.delegate = sink
         runtime.set("table", measured)
@@ -46,7 +46,7 @@ final class WalletDetailsTableTests: XCTestCase {
         return (runtime, sink)
     }
 
-    private func texts(_ runtime: LoomRuntime) -> [Element] {
+    private func texts(_ runtime: LoomRustSession) -> [Element] {
         var found: [Element] = []
         runtime.root.forEachDescendant { if $0.kind == .text { found.append($0) } }
         return found

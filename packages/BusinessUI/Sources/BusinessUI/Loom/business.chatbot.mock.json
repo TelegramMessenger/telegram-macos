@@ -19,6 +19,13 @@
     "peers.get": []
   },
   "scenarios": {
+    "saveTimeout": {
+      "libraries": {
+        "business.setChatbot": {
+          "sequence": [{"value": null, "delayMs": 45000}, {"value": null}]
+        }
+      }
+    },
     "refused": {
       "libraries": {
         "business.setChatbot": {

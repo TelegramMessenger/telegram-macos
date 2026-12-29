@@ -6,6 +6,7 @@ meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 meta autoFocus = false
 
+import app
 import time
 import language
 import navigate
@@ -23,6 +24,7 @@ state focus = ""
 state downloading = ""
 state applied = nil
 state removing = ""
+state menuIgnored = nil
 state mark = nil
 
 func matches(pack, typed) = names.fits(pack.title + "\n" + pack.localized, typed)
@@ -49,9 +51,12 @@ func ignoredTranslations() {
     return map(data.ignoredCodes, code => byCode[code] == nil ? findTranslationLanguage(code) : first(byCode[code]))
 }
 
+func translatedName(language) = l10n(language.localizationKey)
+func alphabetical() = map(app.localizedOrder(map(data.translationLanguages, language => translatedName(language)), false), i => data.translationLanguages[i])
+
 func ignoredLanguages() {
-    let ignored = filter(ignoredTranslations(), language => language != nil)
-    return count(ignored) > 0 ? sortBy(ignored, "language") : baseTranslationLanguage()
+    let ignored = map(filter(ignoredTranslations(), language => language != nil), "language")
+    return count(ignored) > 0 ? filter(alphabetical(), language => contains(ignored, language.language)) : baseTranslationLanguage()
 }
 
 // With nothing saved the interface language is only shown as ignored: there is nothing to uncheck
@@ -60,15 +65,15 @@ func impliedCode() = any(ignoredTranslations(), language => language != nil) ? n
 func ignoreMenu() {
     let implied = impliedCode()
     let ignoredNames = map(ignoredLanguages(), "language")
-    let alphabetical = sortBy(data.translationLanguages, "language")
-    let checked = filter(alphabetical, language => contains(ignoredNames, language.language))
-    let unchecked = filter(alphabetical, language => !contains(ignoredNames, language.language))
+    let languages = alphabetical()
+    let checked = filter(languages, language => contains(ignoredNames, language.language))
+    let unchecked = filter(languages, language => !contains(ignoredNames, language.language))
     let ordered = checked + unchecked
     let baseLanguage = findTranslationLanguage(data.baseLanguage)
     let base = findIndex(ordered, language => language == baseLanguage)
-    let languages = base == -1 ? ordered : [ordered[base]] + removeAt(ordered, base)
-    return map(filter(languages, language => first(language.codes) != nil), language =>
-        ["title": language.language, "id": first(language.codes), "enabled": first(language.codes) != implied, "icon": contains(ignoredNames, language.language) ? "menu_check_selected" : ""])
+    let shown = base == -1 ? ordered : [ordered[base]] + removeAt(ordered, base)
+    return map(filter(shown, language => first(language.codes) != nil), language =>
+        ["title": translatedName(language), "id": first(language.codes), "enabled": first(language.codes) != implied, "icon": contains(ignoredNames, language.language) ? "menu_check_selected" : ""])
 }
 
 func firstPacksByCode(groups, codes) = map(codes, code => first(groups[code]))
@@ -119,13 +124,17 @@ on key(name, modifiers, repeated) {
     }
 }
 on select(id) {
-    if id == "doNotTranslate" { ui.menu("ignore", ignoreMenu()) }
+    if id == "doNotTranslate" {
+        menuIgnored = map(ignoredLanguages(), language => first(language.codes))
+        ui.menu("ignore", ignoreMenu())
+    }
 }
-on menu(id) {
-    if id == "doNotTranslate" { ui.menu("ignore", ignoreMenu()) }
-}
+on menu(id) { emit("select", id) }
 on ignore(code) {
+    let shown = menuIgnored
+    menuIgnored = nil
     if code == impliedCode() { return }
+    if shown != nil && contains(shown, code) != any(ignoredLanguages(), language => first(language.codes) == code) { return }
     let stored = zip(data.ignoredCodes, ignoredTranslations())
     let matches = filter(stored, pair => first(pair[1].codes) == code)
     if count(matches) == 0 {
@@ -146,7 +155,10 @@ on link(url) { navigate.premium("translations", true) }
 func currentPack() = applied.code ?? data.current
 
 on apply(code) {
-    if code != currentPack() && code != downloading {
+    if code == currentPack() && downloading != "" && downloading != code {
+        downloading = ""
+        time.cancelAwaits()
+    } else if code != currentPack() && code != downloading {
         if downloading != "" { time.cancelAwaits() }
         downloading = code
         try {
@@ -188,7 +200,7 @@ component PackRow(pack, current, loading, layout, saved = false) {
                 RowTitleDesc(title: pack.title, desc: pack.localized, descColor: "secondary")
             }
         }.onTap {
-            if current != pack.code { emit("apply", pack.code) }
+            emit("apply", pack.code)
         }.onMenu {
             if saved { emit("packMenu", pack.code) }
         }

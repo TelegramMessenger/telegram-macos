@@ -29,7 +29,7 @@ public func accountBadgeCount(_ account: Account, sharedContext: any SharedAccou
 
 func chatsBadgeCount(_ account: Account, sharedContext: any SharedAccountContextProtocol) -> Signal<Int32, NoError> {
     let count = accountBadgeCount(account, sharedContext: sharedContext)
-    return combineLatest(count, chatListFolderSettings(account.postbox)) |> deliverOnMainQueue |> map { total, settings in
+    return combineLatest(count, chatListFolderSettings(TelegramEngine(account: account))) |> deliverOnMainQueue |> map { total, settings in
         let label = total > 0 ? String(total) : nil
         let application = Platform.current.application
         if application.dockBadgeLabel != label {

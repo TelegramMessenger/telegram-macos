@@ -108,14 +108,11 @@ class PostboxTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(lint.main(["--ci"], root), 1)
 
-            # A build may replace a tracked source link with a copy. Scan its confirmed materialized content.
             (root / linked).write_text("import Postbox\n", encoding="utf-8")
             self.assertEqual(lint.importing(root), expected)
 
-            # Missing/ambiguous/cyclic links cannot justify a lower baseline or a successful audit.
             (root / linked).write_text("import Postbox\nstruct TestAlias {}\n", encoding="utf-8")
             self.assertEqual(lint.importing(root), expected)
-            # The shared helper's non-Postbox callers still treat a changed materialized source as partial.
             default_links = lint.checkout_links(root, include_submodules=True, recognize_materialized=True)
             self.assertIsNone(default_links[str(root / linked)])
             self.assertIsNone(default_links[str(root / chain)])

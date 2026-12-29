@@ -39,12 +39,8 @@ public final class HiddenChatsCoordinator {
 
     public static func replaceEmptyPage(_ previous: LoomScreenHost, with next: LoomScreenHost, in pages: LoomNavigationHost, context: any AppAccountContext) {
         context.cancelGlobalSearch.set(true)
-        if pages.defaultEmpty === previous {
-            pages.defaultEmpty = next
-        }
-        if pages.empty === previous {
-            pages.empty = next
-        }
+        if pages.defaultEmpty === previous { pages.defaultEmpty = next }
+        if pages.empty === previous { pages.empty = next }
         pages.gotoEmpty(false)
     }
 
@@ -54,9 +50,7 @@ public final class HiddenChatsCoordinator {
 
     public func install(rootPath: String, accountManager: AccountManager<TelegramAccountManagerTypes>, isPasscodeLocked: Signal<Bool, NoError>, context: @escaping () -> (any AppAccountContext)?,
                         showEmptyPage: @escaping (Bool) -> Void, closeWindows: @escaping (Set<PeerId>, AccountRecordId) -> Void = { _, _ in }) {
-        guard !self.installed else {
-            return
-        }
+        guard !self.installed else { return }
         self.installed = true
         self.currentContext = context
         self.showEmptyPage = showEmptyPage
@@ -91,12 +85,11 @@ public final class HiddenChatsCoordinator {
     }
 
     private func enter(account: Account, slot: any HiddenChatsSpaceSlot, origin: PlatformHost) {
-        guard let context = self.context(of: account.id), let window = origin.hostWindow else {
-            return
-        }
+        guard let context = self.context(of: account.id), let window = origin.hostWindow else { return }
         let hidden = HiddenChatsContext.context(for: account)
         if hidden.isPrivate {
             if hidden.activeSlotIndex != slot.index {
+                LoomToast.discardWaiting(in: hidden)
                 self.closeWindows(hidden.current.hiddenPeerIds, account.id)
                 closeHiddenOverlays(context: context, peerIds: hidden.current.hiddenPeerIds)
                 LoomModals.closeAll(in: context.window)
@@ -133,11 +126,14 @@ public final class HiddenChatsCoordinator {
         let hidden = HiddenChatsContext.context(for: context.account)
         let excluded = Array(hidden.current.hiddenPeerIds) + [context.peerId]
         let signal = LoomPeerPicker.present(window: context.window, context: context, title: L.hiddenChats.hideChats, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots], excludePeerIds: excluded), limit: 100)
-        |> mapToSignal { peerIds -> Signal<Never, NoError> in
-            scrubHiddenChatTraces(context: context, peerIds: Set(peerIds))
-            return hidden.hide(peerIds) |> then(unpinHiddenChats(context: context, peerIds: Set(peerIds)))
+        |> castError(HiddenChatsError.self)
+        |> mapToSignal { peerIds -> Signal<Never, HiddenChatsError> in
+            return peerIds.isEmpty || !hidden.isPrivate ? .complete() : hidden.hide(peerIds) |> deliverOnMainQueue |> then(deferred { () -> Signal<Never, HiddenChatsError> in
+                scrubHiddenChatTraces(context: context, peerIds: Set(peerIds))
+                return unpinHiddenChats(context: context, peerIds: Set(peerIds)) |> castError(HiddenChatsError.self)
+            })
         }
-        self.hideDisposable.set(signal.start())
+        self.hideDisposable.set(context.sayIfRefused(signal))
     }
 
     public func reconcilePins(context: any AppAccountContext) {
@@ -181,9 +177,7 @@ public final class HiddenChatsCoordinator {
     }
 
     private func leave(context hidden: HiddenChatsContext, animated: Bool = false) {
-        guard hidden.isPrivate else {
-            return
-        }
+        guard hidden.isPrivate else { return }
         self.transition?.cancel()
         var leaveTransition: HiddenSpaceRevealTransition?
         if animated, let context = self.context(of: hidden.accountId) {
@@ -193,7 +187,7 @@ public final class HiddenChatsCoordinator {
         }
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
-        LoomToast.dropsWaiting = true
+        LoomToast.discardWaiting(in: hidden)
         DeliveredNotifications.clear(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         self.closeWindows(hiddenPeerIds, hidden.accountId)
         if let context = self.context(of: hidden.accountId) {

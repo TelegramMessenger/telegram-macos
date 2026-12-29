@@ -33,13 +33,13 @@ public final class ShareFilesObject: ShareChatPicker {
             guard read.contains(where: { AppActions.perform(.featureFileSizeLimitExceed, context, $0.size) != false }) else {
                 return .fail(translate(key: "App.MaxFileSizeNew", [String.prettySized(with: context.limit(.uploadBytes), afterDot: 0, round: true)]))
             }
-            context.openChat(.peer(peerId), action: .files(list: urls.map(\.path), behavior: .automatic))
-            return .complete()
+            var busy = false
+            context.openChat(.peer(peerId), action: .files(list: urls.map(\.path), behavior: .automatic), onBusy: { busy = true })
+            return busy ? .fail(translate(key: "Share.ChatBusy", [])) : .complete()
         }
     }
 
-    @discardableResult
-    public static func present(_ urls: [URL], in context: any AccountContextProtocol, window: PlatformWindow? = nil) -> Bool {
+    @discardableResult public static func present(_ urls: [URL], in context: any AccountContextProtocol, window: PlatformWindow? = nil) -> Bool {
         guard !urls.isEmpty else { return false }
         return LoomScreens.present("share.modal", context: context, native: ["share": ShareFilesObject(context, urls: urls)], window: window ?? context.window) != nil
     }

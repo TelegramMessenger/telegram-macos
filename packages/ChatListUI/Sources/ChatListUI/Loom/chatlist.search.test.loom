@@ -187,6 +187,15 @@ test "cyrillic keyboard transform and arabic queries match community peers and f
     expect(state("results")[1].id == "topic.2" && state("results")[1].title == "ghbdtn topic")
     expect(state("results")[2].section == "messages")
     expect(state("results")[3].id == "message.50.0.2")
+    expect(capitals(sectionTitle("topics"), "en") == "TOPICS")
+    expect(element("separator.20000").text == "MESSAGES" || element("separator.20000").text == "Messages")
+    expect(element("separator.0").text == (element("separator.20000").text == "MESSAGES" ? "TOPICS" : "Topics"))
+    set(appLocale: ["language": "tr"])
+    expect(capitals(sectionTitle("topics"), state("appLocale").language) == "TOPİCS")
+    expect(element("separator.0").text == (element("separator.20000").text == "MESSAGES" ? "TOPİCS" : "Topics"))
+    set(appLocale: ["language": "az-raw"])
+    expect(capitals(sectionTitle("topics"), state("appLocale").language) == "TOPİCS")
+    expect(element("separator.0").text == (element("separator.20000").text == "MESSAGES" ? "TOPİCS" : "Topics"))
 }
 
 test "listType filters local peers to channels or webApp bots" {
@@ -894,4 +903,25 @@ test "a loading story ring turns only on the pressed row when results share a to
     expect(ringLoading(state("results")[0]) && !ringLoading(state("results")[1]))
     set(storyLoading: "")
     expect(!ringLoading(state("results")[0]) && !ringLoading(state("results")[1]))
+}
+
+test "local messages stay above the connection notice until the search gets a reply" {
+    set(connection: ["state": "waitingForNetwork"], viewportHeight: 600)
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "album", "accountPeerId": "1", "loading": true,
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]]])
+    expect(results[1].id == "message.10.0.1" && !element("empty").exists)
+    expect(contains(element("loading").text, "Waiting For Network"))
+    set(connection: ["state": "connecting", "proxy": true])
+    expect(contains(element("loading").text, "Connecting To Proxy"))
+    set(connection: nil)
+    expect(results[1].id == "message.10.0.1" && element("loading").exists && !element("empty").exists)
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "album", "accountPeerId": "1", "loading": false]])
+    expect(!element("loading").exists && contains(element("empty").text, "No Results Found"))
+}
+
+test "local messages from a previous query disappear while the next search waits" {
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "album", "accountPeerId": "1", "loading": true,
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], true])
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "needle", "accountPeerId": "1", "loading": true], true])
+    expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]])
 }

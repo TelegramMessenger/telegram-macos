@@ -1,6 +1,5 @@
 import Foundation
 import HTMLBubblePolicy
-import Postbox
 import TelegramCore
 
 public struct HTMLDemoCommand {
@@ -19,11 +18,11 @@ public final class HTMLDemoChat {
     public let id: String
     public let title: String
     public let status: String
-    public let peer: Peer
+    public let peer: TelegramUser
     public let engine: HTMLRenderEngine
     public let preset: HTMLDemoPreset?
 
-    init(id: String, title: String, status: String, peer: Peer, engine: HTMLRenderEngine, preset: HTMLDemoPreset? = nil) {
+    init(id: String, title: String, status: String, peer: TelegramUser, engine: HTMLRenderEngine, preset: HTMLDemoPreset? = nil) {
         self.id = id
         self.title = title
         self.status = status
@@ -242,10 +241,10 @@ public enum HTMLDemoCatalog {
     private static let peerIdBase: Int64 = 4_000_000_000_000
 
     static func makeUser(index: Int, name: String, isBot: Bool) -> TelegramUser {
-        return makeUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(peerIdBase + Int64(index) * 100 + 7)), name: name, isBot: isBot)
+        return makeUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(peerIdBase + Int64(index) * 100 + 7)), name: name, isBot: isBot)
     }
 
-    static func makeUser(id: PeerId, name: String, isBot: Bool) -> TelegramUser {
+    static func makeUser(id: EnginePeer.Id, name: String, isBot: Bool) -> TelegramUser {
         let parts = name.components(separatedBy: " ")
         let first = parts.first ?? name
         let last = parts.dropFirst().joined(separator: " ")

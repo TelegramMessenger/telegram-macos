@@ -2,8 +2,14 @@ import PlatformServices
 import Foundation
 import Postbox
 import TelegramCore
+import TelegramCoreBackend
 import SwiftSignalKit
 import ChatModeTypes
+import ChatCore
+import ChatTranslation
+import InAppSettings
+import TelegramMedia
+import TelegramMediaResources
 import TelegramContext
 import TelegramTheme
 import LocalAgent
@@ -19,10 +25,8 @@ public final class AIAssistantChats {
     private static var instances: [AccountRecordId: AIAssistantChats] = [:]
 
     public static var open: ((any AccountContextProtocol, AIAssistantChatContents, Bool, String?) -> Void)?
-    public static var editImage: ((any AccountContextProtocol, URL, @escaping (URL) -> Void) -> Void)?
     public static var updateSidebar: ((any AccountContextProtocol, Bool) -> Void)?
     public static var notify: ((any AccountContextProtocol, Int32, String, String) -> Void)?
-    public static var markdownPage: ((any AccountContextProtocol, String, URL) -> Signal<InstantPage?, NoError>)?
     public static var installProject: ((any AccountContextProtocol, [String: String]) -> Void)?
     static let storeFullText = L.aiAssistant.chatsChatLimitReached
     static let storageUnavailableText = L.aiAssistant.chatsHistoryUnavailable
@@ -47,6 +51,135 @@ public final class AIAssistantChats {
         }
     }
 
+    private static var downloadFetches: [MessageId: Disposable] = [:]
+
+    private static func downloadFile(_ context: any AccountContextProtocol, _ id: MessageId) -> Signal<(Message, TelegramMediaFile, Bool)?, NoError> {
+        context.engine.messages.loadChatMessage(id) |> `catch` { _ in .single(nil) } |> deliverOnMainQueue |> map { message in
+            guard let message, let file = message.effectiveMedia.compactMap({ $0 as? TelegramMediaFile }).first else { return nil }
+            return (message, file, context.engine.resources.completedResourceStoragePath(id: .init(file.resource.id)) != nil)
+        }
+    }
+
+    private static func installChatEvents() {
+        AppActions.register(.chatAgentPairedInlineBot) { context, _ in LocalAgentPairedInlineBot.shared.peer(context: context) }
+        ChatAgentHooks.transformInAccount = { account, peerId, event, text in
+            let hookEvent: LocalAgentAppHook.Event
+            switch event {
+            case .send: hookEvent = .beforeSend
+            case .edit: hookEvent = .beforeEdit
+            case .caption: hookEvent = .beforeCaption
+            case .poll: hookEvent = .beforePollSend
+            case .story: hookEvent = .beforeStoryPost
+            }
+            guard !AIAssistantProtectedChat.isProtected(peerId) else { return nil }
+            let service = AIAssistantService.shared
+            let chat = peerId.toInt64()
+            guard !service.appHooks(hookEvent, chat: chat, account: account).isEmpty else { return nil }
+            return service.runAppHooks(hookEvent, chat: chat, text: text, account: account)
+                |> map { $0.text }
+                |> `catch` { _ -> Signal<String, NoError> in .single(text) }
+                |> timeout(Double(LocalAgentAppHook.timeout) - 1, queue: .concurrentDefaultQueue(), alternate: .single(text))
+        }
+        ChatAgentHooks.observeInAccount = { account, peerId, title, event in
+            if let peerId, AIAssistantProtectedChat.isProtected(peerId) { return }
+            let service = AIAssistantService.shared
+            guard service.hasAppHooks else { return }
+            let chat = peerId?.toInt64() ?? 0
+            let (hookEvent, payload): (LocalAgentAppHook.Event, [String: Any])
+            switch event {
+            case .chatOpened: (hookEvent, payload) = (.chatOpened, [:])
+            case let .messageSent(text): (hookEvent, payload) = (.messageSent, ["from": "me", "text": String(text.prefix(2_000))])
+            case let .linkOpened(url): (hookEvent, payload) = (.linkOpened, ["url": String(url.prefix(2_000))])
+            }
+            guard !service.appHooks(hookEvent, chat: chat, account: account).isEmpty else { return }
+            let kind: String
+            switch peerId?.namespace {
+            case Namespaces.Peer.CloudUser?: kind = "private"
+            case Namespaces.Peer.CloudChannel?, Namespaces.Peer.CloudGroup?: kind = "group"
+            default: kind = "app"
+            }
+            service.postAppHookEvent(hookEvent, chat: chat, kind: kind, title: title.isEmpty ? "Telegram" : title, messages: [payload], account: account)
+        }
+        ChatAgentHooks.messageShortcuts = AIFloatingAssistant.messageShortcuts
+    }
+
+    public static func installChatActions<Context: AccountContextProtocol>(for _: Context.Type) {
+        installChatEvents()
+        AppActions.register(.localAgentSendFile) { context, input in
+            let (peerId, path, kind, caption, entities, threadId) = input
+            return AIAssistantForwardObject.enqueueFile(context, peerId: peerId, path: path, kind: kind, caption: caption, entities: entities, threadId: threadId) |> map { !$0.compactMap { $0 }.isEmpty }
+        }
+        AppActions.register(.localAgentChatTranslation) { context, peerId in
+            let hidden = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.TranslationHidden(id: peerId))
+            let premium = context.isPremium
+            let combined = combineLatest(storedChatTranslationState(engine: context.engine, peerId: peerId), hidden, baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1))
+            return combined |> map { state, hidden, settings -> LocalAgentChatTranslation? in
+                guard let state, !state.fromLang.isEmpty else { return nil }
+                return LocalAgentChatTranslation(from: state.fromLang, to: state.toLang ?? appAppearance.languageCode, enabled: premium && (state.isEnabled ?? settings.translateChats), tone: (state.tone ?? .neutral).rawValue, barHidden: hidden, premium: premium)
+            }
+        }
+        AppActions.register(.localAgentSetChatTranslation) { context, input in
+            let (peerId, enabled, to, tone, hideBar) = input
+            var update: Signal<Never, NoError> = updateChatTranslationStateInteractively(engine: context.engine, peerId: peerId) { current in
+                var current = current
+                if let enabled { current.isEnabled = enabled }
+                if let to { current.toLang = to }
+                if let tone { current.tone = TranslationTone(rawValue: tone) ?? current.tone }
+                return current
+            } |> take(1)
+            if let hidden = hideBar ?? (enabled == true ? false : nil) {
+                update = update |> then(context.engine.messages.togglePeerMessagesTranslationHidden(peerId: peerId, hidden: hidden))
+            }
+            return storedChatTranslationState(engine: context.engine, peerId: peerId) |> mapToSignal { state -> Signal<Bool, NoError> in
+                guard state != nil else { return .single(false) }
+                return Signal<Bool, NoError> { subscriber in
+                    update.start(completed: {
+                        subscriber.putNext(true)
+                        subscriber.putCompletion()
+                    })
+                }
+            }
+        }
+        AppActions.register(.localAgentStartDownload) { context, id in
+            guard let context = context as? Context else { return .single(.noFile) }
+            return downloadFile(context, id) |> map { item -> LocalAgentDownloadStart in
+                guard let (message, file, complete) = item else { return .noFile }
+                let name = file.fileName ?? "file"
+                if complete { return .alreadyDownloaded(name: name) }
+                downloadFetches[id]?.dispose()
+                downloadFetches[id] = messageMediaFileInteractiveFetched(context: context, messageId: id, messageReference: .init(message), file: file, userInitiated: true).start(completed: {
+                    DispatchQueue.main.async { downloadFetches.removeValue(forKey: id) }
+                })
+                return .started(name: name, size: file.size)
+            }
+        }
+        AppActions.register(.localAgentRevealDownload) { context, id in
+            guard let context = context as? Context else { return .single(false) }
+            return downloadFile(context, id) |> map { item in
+                guard let (_, file, complete) = item, complete else { return false }
+                showInFinder(file, account: context.account)
+                return true
+            }
+        }
+        AppActions.register(.localAgentActiveDownloads) { context, _ in
+            guard let fetchManager = accountFetchManager(for: context) as? FetchManagerImpl else { return .single([]) }
+            return (fetchManager.entriesSummary |> take(1)) |> map { entries in
+                entries.compactMap { entry -> LocalAgentActiveDownloadEntry? in
+                    guard case let .messageId(messageId) = entry.id.locationKey else { return nil }
+                    return LocalAgentActiveDownloadEntry(messageId: messageId, resourceId: entry.resourceReference.resource.id.stringRepresentation, isPaused: entry.isPaused)
+                }
+            }
+        }
+        AppActions.register(.localAgentDownloadControl) { context, input in
+            guard let fetchManager = accountFetchManager(for: context) else { return }
+            switch input.1 {
+            case .pause: fetchManager.toggleInteractiveFetchPaused(resourceId: input.0, isPaused: true)
+            case .resume: fetchManager.toggleInteractiveFetchPaused(resourceId: input.0, isPaused: false)
+            case .cancel: fetchManager.cancelInteractiveFetches(resourceId: input.0)
+            }
+        }
+    }
+
     public static func shared(context: any AccountContextProtocol) -> AIAssistantChats {
         assert(Thread.isMainThread)
         if removalObserver == nil {
@@ -66,6 +199,35 @@ public final class AIAssistantChats {
         guard (chats.context as AnyObject) !== (context as AnyObject) else { return }
         Logger.shared.log("AIAssistant", "account \(context.account.id.int64) is active again with a new context; AI chats follow it")
         chats.context = context
+    }
+
+    private static let chatUsage = MetaDisposable()
+
+    public static func observeUsage(context: any AccountContextProtocol) {
+        LocalAgentUsageCollector.shared.start()
+        let account = context.peerId
+        let opened = context.openChatLocations |> map { $0?.peerId } |> distinctUntilChanged
+        |> mapToSignal { [engine = context.engine] id -> Signal<EnginePeer?, NoError> in
+            guard let id, id != AIAssistantChatContents.peerId, id.namespace != Namespaces.Peer.SecretChat else { return .single(nil) }
+            return engine.data.storedPeer(id)
+        }
+        chatUsage.set((opened |> deliverOnMainQueue).start(next: { peer in
+            guard let peer else { return }
+            let type: LocalAgentUsageEvent.ChatType
+            if peer.id == account {
+                type = .saved
+            } else {
+                switch peer {
+                case let .user(user): type = user.botInfo == nil ? .private : .bot
+                case .legacyGroup: type = .group
+                case let .channel(channel):
+                    if case .broadcast = channel.info { type = .channel } else { type = .group }
+                case .secretChat, .community: return
+                }
+            }
+            let name = type == .saved ? "Saved Messages" : peer._asPeer().displayTitle
+            LocalAgentUsageCollector.shared.recordChat(name: name, type: type, account: account.toInt64())
+        }))
     }
 
     static func existing(_ account: AccountRecordId) -> AIAssistantChats? { instances[account] }

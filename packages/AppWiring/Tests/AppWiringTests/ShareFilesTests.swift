@@ -2,14 +2,13 @@ import AppWiring
 import ChatModeTypes
 import FeatureNavigation
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import XCTest
 
 final class ShareFilesTests: WiringTestCase {
-    private let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private let chat = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
     private var openings: [ChatOpening] = [], folderOfFiles: URL!
 
     override func setUpWithError() throws {
@@ -54,7 +53,7 @@ final class ShareFilesTests: WiringTestCase {
     func testChoosingAChatOpensItWithTheFilesWaitingForTheSendButton() throws {
         let files = [try file("a.txt"), folderOfFiles.appendingPathComponent("gone.png")], share = try shareWindow(files)
         var finished = false
-        _ = share.perform(to: [chat, PeerId(7)], threadId: nil).start(completed: { finished = true })
+        _ = share.perform(to: [chat, EnginePeer.Id(7)], threadId: nil).start(completed: { finished = true })
         waitUntil("The chat opens") { finished && openings.count == 1 }
         XCTAssertEqual(openings[0].location, .peer(chat))
         XCTAssertEqual(openings[0].action, .files(list: files.map(\.path), behavior: .automatic))
@@ -72,13 +71,13 @@ final class ShareFilesTests: WiringTestCase {
     }
     func testOnlyChatsThatTakeFilesAreOffered() throws {
         func channel(flags: TelegramChannelFlags = [], banned: TelegramChatBannedRightsFlags = []) -> TelegramChannel {
-            TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member,
+            TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member,
                             info: .group(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil,
                             defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: Int32.max), usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil,
                             approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         }
         let share = try shareWindow([try file("a.txt")])
-        XCTAssertTrue(share.possibilityPerformTo(wiringUser(PeerId(7), "Person")))
+        XCTAssertTrue(share.possibilityPerformTo(wiringUser(EnginePeer.Id(7), "Person")))
         XCTAssertTrue(share.possibilityPerformTo(channel()))
         XCTAssertFalse(share.possibilityPerformTo(channel(flags: [.isForum])))
         XCTAssertFalse(share.possibilityPerformTo(channel(banned: .banSendText)))

@@ -9,7 +9,7 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
         return try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
     }
 
-    private func element(_ runtime: LoomRuntime, _ id: String) throws -> Element {
+    private func element(_ runtime: LoomRustSession, _ id: String) throws -> Element {
         _ = runtime.flush()
         var match: Element?
         runtime.root.forEachDescendant { if $0.style.id == id { match = $0 } }
@@ -42,7 +42,7 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
             "NewSessionReview.Modal.Button": "Got It",
             "NewSessionReview.Modal.Text": "We have terminated the login attempt from %1$@, %2$@.",
         ])
-        var runtime: LoomRuntime? = LoomRuntime(document: document, environment: environment,
+        var runtime: LoomRustSession? = LoomRustSession(document: document, environment: environment,
                                                 initialState: ["location": .string("Berlin, Germany"), "device": .string("Telegram Desktop")],
                                                 libraries: libraries, trust: .app)
         runtime?.activateSources()
@@ -84,7 +84,7 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
 
     func testNoticeUsesLegacyInsetsAndCentersTheHandInItsBadge() throws {
         let libraries = LoomTelegramLibraries.registry()
-        let runtime = LoomRuntime(document: try document(libraries), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: try document(libraries), libraries: libraries, trust: .app)
         for width: CGFloat in [280, 340] {
             FixedMeasurer().layout(runtime, in: CGSize(width: width, height: 500))
             let warning = frameInScreen(try element(runtime, "warning"))
