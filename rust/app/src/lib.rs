@@ -249,8 +249,6 @@ loom_bridge::border! {
     answer telegram_zip_writer_create = zip_archive::writer_create;
     answer telegram_export_new_password = export_archive::make_password;
     answer telegram_export_viewer_html = export_archive::viewer_html;
-    answer telegram_export_lock_open = export_archive::lock_open;
-    answer telegram_export_lock_status = export_archive::lock_status;
     answer telegram_export_staging_create = export_archive::staging_create;
     answer telegram_export_staging_info = export_archive::staging_info;
     answer telegram_export_sweep = export_archive::sweep;
@@ -353,8 +351,6 @@ loom_bridge::border! {
     fill telegram_zip_writer_finish = zip_archive::writer_finish;
     fill telegram_export_required_space = export_archive::calc_required_space;
     fill telegram_export_name_check = export_archive::name_check;
-    fill telegram_export_lock_is_free = export_archive::lock_is_free;
-    fill telegram_export_lock_discard = export_archive::lock_discard;
     fill telegram_export_staging_remove = export_archive::staging_remove;
 
     fill telegram_call_paint = call_pixels::paint;

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 use telegram_export_archive::{
-    Error, Host, LARGEST_CHUNK_SIZE, Lock, Outcome, Settings, SyncFile, Temporary, create_file, create_staging, error_code, is_partial_name, is_staging_name, make_folder, new_password, open_file, page_html,
+    Error, Host, LARGEST_CHUNK_SIZE, Outcome, Settings, SyncFile, Temporary, create_file, create_staging, error_code, is_partial_name, is_staging_name, make_folder, new_password, open_file, page_html,
     regular_size, remove_leftover_partials, remove_partial_if_stale,
     required_space, run, scan, sweep_staging, write_noting,
 };
@@ -193,58 +193,6 @@ pub fn name_check(kind: u64, input: &[u8], out: &mut [u8]) -> bool {
         _ => return false,
     };
     out[0] = u8::from(matched);
-    true
-}
-
-struct StoredLock(Mutex<Result<Option<Lock>, Error>>);
-
-pub fn lock_open(creates: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 64, || {
-        let path = std::str::from_utf8(input).ok()?;
-        let result = if creates != 0 {
-            Lock::create(Path::new(path))
-        } else {
-            Lock::open(Path::new(path))
-        };
-        Some(StoredLock(Mutex::new(result.map(Some))))
-    })
-}
-
-pub fn lock_status(handle: u64, _: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let stored = find::<StoredLock>(handle)?;
-        let guard = stored.0.lock().ok()?;
-        let mut out = Vec::new();
-        match &*guard {
-            Ok(_) => out.push(0),
-            Err(error) => encode_error(error, &mut out),
-        }
-        Some(out)
-    })
-}
-
-pub fn lock_is_free(_: u64, input: &[u8], out: &mut [u8]) -> bool {
-    if out.is_empty() {
-        return false;
-    }
-    let Ok(path) = std::str::from_utf8(input) else { return false };
-    out[0] = u8::from(Lock::is_free(Path::new(path)));
-    true
-}
-
-pub fn lock_discard(handle: u64, input: &[u8], out: &mut [u8]) -> bool {
-    if out.is_empty() {
-        return false;
-    }
-    let Ok(folder) = std::str::from_utf8(input) else { return false };
-    let Some(stored) = find::<StoredLock>(handle) else { return false };
-    if let Ok(mut guard) = stored.0.lock()
-        && let Ok(slot) = guard.as_mut()
-        && let Some(mut lock) = slot.take()
-    {
-        lock.discard(Path::new(folder));
-    }
-    out[0] = 1;
     true
 }
 
