@@ -11,7 +11,7 @@ final class DesktopFilePanelsTests: XCTestCase {
 
     private func makeRegistry() -> DesktopFilePanelRegistry {
         DesktopFilePanelRegistry(deliver: { $0() }) { window, cancel in
-            (window as? FakeCloseableWindow)?.observeClose(cancel)
+            (window as? Listeners<() -> Void>)?.add(cancel)
         }
     }
 
@@ -20,15 +20,16 @@ final class DesktopFilePanelsTests: XCTestCase {
     }
 
     func testCancelWhilePresentingSkipsStart() {
-        let registry = makeRegistry()
-        _ = registry.present(host: .modal, willPresent: { $0.cancel() }, completion: record()) { _ in started += 1 }
+        _ = makeRegistry().present(host: .modal, willPresent: { $0.cancel() }, completion: record()) { _ in
+            started += 1
+        }
         XCTAssertEqual(results, ["cancelled"])
         XCTAssertEqual(started, 0)
     }
 
     func testTeardownAndSheetCloseCancelOnlyMatchingPanels() {
         var registry: DesktopFilePanelRegistry? = makeRegistry()
-        let window = FakeCloseableWindow()
+        let window = Listeners<() -> Void>()
         var modalPanel: DesktopFilePanel<String>?
         _ = registry?.present(host: .sheet(window: window), willPresent: nil, completion: record("sheet:")) { panel in
             panel.setCancelHandler { [self] in cancelled += 1 }
@@ -37,11 +38,11 @@ final class DesktopFilePanelsTests: XCTestCase {
             modalPanel = panel
             panel.setCancelHandler { [self] in cancelled += 1 }
         }
-        window.close()
-        window.close()
+        window.all.forEach { $0() }
+        window.all.forEach { $0() }
         XCTAssertEqual(results, ["sheet:cancelled"])
         XCTAssertEqual(cancelled, 1)
-        XCTAssertEqual(window.observers, 0)
+        XCTAssertEqual(window.count, 0)
         registry = nil
         modalPanel?.complete(.chosen("late"))
         XCTAssertEqual(results, ["sheet:cancelled", "modal:cancelled"])
@@ -112,11 +113,4 @@ final class DesktopFilePanelsTests: XCTestCase {
             XCTAssertEqual(cancelCalls, outcomes == ["cancelled"] ? 1 : 0)
         }
     }
-}
-
-private final class FakeCloseableWindow {
-    private let closes = Listeners<() -> Void>()
-    var observers: Int { closes.count }
-    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { closes.add(handler) }
-    func close() { closes.all.forEach { $0() } }
 }
