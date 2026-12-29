@@ -2,7 +2,6 @@ import Foundation
 import InputDataUI
 import Localization
 import LoomUI
-import SwiftSignalKit
 import XCTest
 @testable import AppAnalytics
 @testable import FeatureScreensUI

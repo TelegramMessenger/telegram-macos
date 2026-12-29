@@ -1,6 +1,4 @@
 import ColorPalette
-import LoomCore
-import LoomUI
 import SwiftSignalKit
 import XCTest
 @testable import FeatureScreensUI
