@@ -43,9 +43,7 @@ enum WallpaperUploadRendering {
     static func cropWallpaperIfNeeded(_ wallpaper: Wallpaper, account: Account, rect: NSRect) -> Signal<Wallpaper, NoError> {
         Signal { subscriber in
             let resources = TelegramEngine(account: account).resources
-            func image(_ path: String) -> LoomPixelImage? {
-                EngineMediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0, displayColorSpace: .displayP3) }
-            }
+            let image: (String) -> LoomPixelImage? = { EngineMediaBoxContent.read(path: $0).flatMap { isolatedCGImage(data: $0, displayColorSpace: .displayP3) } }
             func save(_ image: LoomPixelImage, size: CGSize) -> Disposable {
                 putToTemp(image: image, compress: false).start(next: { path in
                     guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }

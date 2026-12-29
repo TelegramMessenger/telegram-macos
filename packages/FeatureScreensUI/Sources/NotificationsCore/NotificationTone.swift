@@ -13,13 +13,10 @@ func getNotificationToneFile(account: Account, sound: PeerMessageSound) -> Signa
     }
 }
 
-private func notificationToneFilePath(_ path: String) -> String? {
+func notificationToneFilePath(_ path: String, container: @autoclosure () -> URL? = ApiEnvironment.containerURL) -> String? {
     if !EngineMediaBoxContent.isProtected(path: path) { return path }
-    guard let container = ApiEnvironment.containerURL else { return nil }
-    let directory = container.appendingPathComponent("notification-sounds", isDirectory: true).path
-    let destination = (directory as NSString).appendingPathComponent((path as NSString).lastPathComponent)
-    if FileManager.default.fileExists(atPath: destination) { return destination }
-    try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: nil)
-    if (try? EngineMediaBoxContent.copyItem(atPath: path, toPath: destination)) != nil { return destination }
-    return nil
+    guard let destination = container()?.appendingPathComponent("notification-sounds", isDirectory: true).appendingPathComponent((path as NSString).lastPathComponent) else { return nil }
+    if FileManager.default.fileExists(atPath: destination.path) { return destination.path }
+    try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: nil)
+    return (try? EngineMediaBoxContent.copyItem(atPath: path, toPath: destination.path)) != nil ? destination.path : nil
 }
