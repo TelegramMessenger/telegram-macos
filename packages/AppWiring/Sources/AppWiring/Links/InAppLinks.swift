@@ -745,7 +745,7 @@ private extension LinkResolver {
                 guard result == "join" else { return }
                 if auctionContext.gift.generic?.upgradeVariantsCount != nil {
                     _ = pending(context.engine.payments.getStarGiftUpgradeAttributes(giftId: auctionContext.gift.giftId)).startStandalone(next: { attributes in
-                        guard let attributes else { return LoomAppUI.toast(L.unscoped.unknownError, for: window) }
+                        guard let attributes else { return LoomAppUI.info(L.unscoped.unknownError, for: window) }
                         if let modal = giftSelfAuction(auctionContext.gift, attributes, context: context) { LoomScreens.present(modal, for: window) }
                     })
                 } else if let gift = auctionContext.gift.generic, let peer = context.myPeer {
