@@ -119,6 +119,17 @@ test "only incoming private requests can be answered through their deadline" {
     expect(output.request == nil)
 }
 
+test "an open sharing request lists what it covers in the chat and stays short elsewhere" {
+    handle("copyProtection", args: [["author": "Ada", "privateChat": true, "incoming": true, "previous": false, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
+    expect(output.details == "Ada would like to disable sharing in this chat, which includes:\nForwarding messages\nSaving photos and videos\nCopying messages\nTaking screenshots" && output.text == "Ada would like to disable sharing")
+    handle("copyProtection", args: [["byAccount": true, "privateChat": true, "incoming": false, "previous": true, "disabled": false, "expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
+    expect(output.details == "You would like to enable sharing in this chat, which includes:\nForwarding messages\nSaving photos and videos\nCopying messages\nTaking screenshots" && output.text == "You would like to enable sharing")
+    handle("copyProtection", args: [["author": "Ada", "privateChat": true, "incoming": true, "previous": false, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1201]])
+    expect(output.details == nil && output.text == "Sharing request has expired")
+    handle("copyProtection", args: [["author": "Ada", "disabled": true]])
+    expect(output.details == nil && output.text == "Ada disabled sharing in this chat")
+}
+
 test "a finished call has no join action and scheduled calls keep the author marker" {
     handle("groupCall", args: [["seconds": 120, "channel": true, "date": "tomorrow", "byAccount": true]])
     expect(state("output").text == "Live stream ended (2 minutes)" && !state("output").join)

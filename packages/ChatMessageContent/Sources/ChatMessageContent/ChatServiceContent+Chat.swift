@@ -147,7 +147,7 @@ extension ChatServiceContent {
             }
         case .copyProtectionToggle, .copyProtectionRequest:
             guard let plan = ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == context.peerId, context: context),
-                  let text = plan["text"]?.asString else { return }
+                  let text = (plan["details"]?.asString ?? plan["text"]?.asString) else { return }
             if case let .bool(disables)? = plan["request"] { sharingRequest = disables }
             composer.append(string: text, color: grayTextColor, font: font)
             if let authorId, let name = plan["name"]?.asString { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }

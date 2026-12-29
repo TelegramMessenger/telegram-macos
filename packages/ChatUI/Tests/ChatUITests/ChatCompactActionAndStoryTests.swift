@@ -183,7 +183,7 @@ extension ChatHistoryMediaModeTests {
                 let item = try XCTUnwrap(request(disables)), refused = expectation(description: "\(disables) \(region)")
                 XCTAssertEqual(try XCTUnwrap(item.drawnCard(width: 460)).regions.map(\.name), ["reject", "accept"])
                 XCTAssertEqual(item.buttonTitles, ["reject": "Reject", "accept": "Accept"])
-                XCTAssertEqual(item.pill?.label.value.string, "Alice would like to \(disables ? "disable" : "enable") sharing")
+                XCTAssertEqual(item.pill?.label.value.string, "Alice would like to \(disables ? "disable" : "enable") sharing in this chat, which includes:\nForwarding messages\nSaving photos and videos\nCopying messages\nTaking screenshots")
                 LoomAsk.presentProvider = { _, _, _, _, _, _, _, _ in refused.fulfill() }
                 OfflineRequests.received = { sent in
                     guard String(describing: sent.metadata).contains("toggleNoForwards") else { return }

@@ -129,6 +129,13 @@ func copyRequestExpiry(f) = f.expired || f.timestamp + f.period < f.now ? l10n("
 
 on copyRequest(f) { output = copyRequestExpiry(f) }
 
+func sharingRequestDetails(f, name) =
+    (f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisableIncludes", name) : l10n("ChatService.CopyProtection.WouldLikeEnableIncludes", name))
+    + "\n" + l10n("ChatService.CopyProtection.ForwardingMessages")
+    + "\n" + l10n("ChatService.CopyProtection.SavingPhotosVideos")
+    + "\n" + l10n("ChatService.CopyProtection.CopyingMessages")
+    + "\n" + l10n("ChatService.CopyProtection.TakingScreenshots")
+
 on copyProtection(f) {
     let name = f.byAccount ? l10n("Chat.Service.You") : f.author
     let pending = f.expired != nil
@@ -137,7 +144,7 @@ on copyProtection(f) {
         ? f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisable", name) : l10n("ChatService.CopyProtection.WouldLikeEnable", name)
         : f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", name) : l10n("ChatService.CopyProtection.SharingEnabled", name)
     let canAnswer = pending && f.privateChat && f.incoming && !f.byAccount
-    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name,
+    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name, "details": pending ? sharingRequestDetails(f, name) : nil,
         "request": canAnswer ? f.disabled : nil, "accept": canAnswer ? f.disabled : nil, "reject": canAnswer ? f.previous : nil]
 }
 
