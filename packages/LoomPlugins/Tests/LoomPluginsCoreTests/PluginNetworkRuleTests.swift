@@ -193,7 +193,7 @@ final class PluginNetworkRuleTests: XCTestCase {
     func testASocketStaysOnItsHostAndScheme() throws {
         for (initial, final, accepted) in [
             ("wss://127.0.0.1/room", "https://127.0.0.1/room", true), ("wss://127.0.0.1/room", "wss://127.0.0.1/room", true),
-            ("WSS://Chat.Example.Com/room", "https://chat.example.com/room", true), ("wss://chat.example.com/room", "HTTPS://Chat.Example.Com/room", true),
+            ("WSS://LocalHost/room", "https://localhost/room", true), ("wss://localhost/room", "HTTPS://LocalHost/room", true),
             ("wss://127.0.0.1/room", "https://127.0.0.2/room", false), ("wss://127.0.0.1/room", "http://127.0.0.1/room", false), ("wss://127.0.0.1/room", "ws://127.0.0.1/room", false)
         ] {
             let events = try socketEvents(initial) { $0.open(URLRequest(url: URL(string: final)!)) }
