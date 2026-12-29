@@ -251,12 +251,19 @@ final class InputModelRoundTripTests: InputEditorTestCase {
             MessageTextEntity(range: 0 ..< 4, type: .Underline), MessageTextEntity(range: 12 ..< 16, type: .Underline),
             MessageTextEntity(range: 4 ..< 12, type: .TextUrl(url: "https://core.telegram.org"))
         ]))
-        var selectedLink = linked
-        selectedLink.selectionRange = 4 ..< 12
-        let unlinked = chatTextInputClearFormattingAttributes(selectedLink, style: .url)
-        XCTAssertEqual(entities(unlinked), key([
+        let editor = TextView_Interactions(presentation: linked)
+        let label = linked.fragment(in: linked.selectionRange)
+        editor.applyLink(nil, text: label.string, in: linked.selectionRange, original: label)
+        XCTAssertEqual(entities(editor.presentation), key([
             MessageTextEntity(range: 0 ..< 4, type: .Underline), MessageTextEntity(range: 12 ..< 16, type: .Underline)
         ]))
+
+        for draft in [editor.presentation, linked.adding(.bold(4 ..< 7))] {
+            let field = TextView_Interactions(presentation: draft)
+            field.applyLink(nil, text: "the guide", in: linked.selectionRange, original: draft.fragment(in: linked.selectionRange))
+            XCTAssertEqual(field.presentation.string, "see the guide now")
+            XCTAssertTrue(field.presentation.fragment(in: 4 ..< 13).attributes.isEmpty)
+        }
 
         let dated = chatTextInputAddDateAttribute(state, selectionRange: docs, date: 1_700_000_000)
         let redated = chatTextInputAddDateAttribute(dated, selectionRange: docs, date: 1_700_000_000)

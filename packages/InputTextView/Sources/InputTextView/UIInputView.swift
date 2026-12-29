@@ -88,6 +88,16 @@ public final class TextView_Interactions {
         setPresentation(f(presentation))
     }
 
+    func applyLink(_ url: String?, text: String, in range: Range<Int>, original: Updated_ChatTextInputState) {
+        update { current in
+            if let url {
+                return chatTextInputAddLinkAttribute(current, selectionRange: range, url: url, text: text, inheritedAnalyticsExclusion: original.hasExcludedAnalytics)
+            }
+            if original.string.utf8.elementsEqual(text.utf8) { return current.removing(.url, in: range) }
+            return chatTextInputReplaceSelectedText(current, selectionRange: range, text: .init(string: text), inheritedAnalyticsExclusion: original.hasExcludedAnalytics)
+        }
+    }
+
     fileprivate func setPresentation(_ presentation: Updated_ChatTextInputState) {
         let oldValue = self.presentation
         self.presentation = presentation
@@ -318,16 +328,11 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         }
 
         let range = self.interactions.presentation.selectionRange
-        let textRange = NSMakeRange(range.lowerBound, range.upperBound - range.lowerBound)
-        guard textRange.length > 0 else { return }
+        guard !range.isEmpty else { return }
 
-        let selected = self.interactions.presentation.fragment(in: range)
-        let selectedText = selected.string
-        let selectedDraft = selected.textInputState()
-
+        let selectedDraft = self.interactions.presentation.fragment(in: range).textInputState()
         let inheritedAnalyticsExclusion = selectedDraft.hasExcludedAnalytics
-
-        let language = Translate.detectLanguage(for: selectedText)
+        let language = Translate.detectLanguage(for: selectedDraft.inputText)
 
         InputTextViewAppActions.showTranslateObserved(context, window, language, selectedDraft, analyticsContext: analyticsContext, onUse: { [weak self] translated in
             guard let self else { return }
@@ -336,7 +341,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             defer { presentation.end() }
             let excludeResult = inheritedAnalyticsExclusion || currentOrigin.isExcluded || currentOrigin.scope?.isValid != true
             self.interactions.update { current in
-                return chatTextInputReplaceSelectedText(current, selectionRange: textRange.min..<textRange.max, text: translated.textInputState(), inheritedAnalyticsExclusion: excludeResult)
+                return chatTextInputReplaceSelectedText(current, selectionRange: range, text: translated.textInputState(), inheritedAnalyticsExclusion: excludeResult)
             }
         })
     }
@@ -347,20 +352,18 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             return
         }
         publishInput()
+        let range = interactions.presentation.selectionRange
         switch reason {
         case let .attribute(attribute):
             self.interactions.update({ current in
                 return chatTextInputAddFormattingAttribute(current, style: attribute)
             })
         case .url:
-            let range = self.interactions.presentation.selectionRange
-            let textRange = NSMakeRange(range.lowerBound, range.upperBound - range.lowerBound)
-            guard textRange.min != textRange.max, let window = inputWindow else {
+            guard !range.isEmpty, let window = inputWindow else {
                 return
             }
-            
+
             let text = self.interactions.presentation.fragment(in: range)
-            let inheritedAnalyticsExclusion = text.hasExcludedAnalytics
             let link = text.attributes.compactMap { attribute -> (Int, String)? in
                 if case let .url(range, url) = attribute { return (range.lowerBound, url) }
                 return nil
@@ -378,24 +381,13 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
                       ],
                       onResult: { [weak self] result in
                           guard case let .record(fields) = result, let formattedText = fields["text"]?.asString else { return }
-                          let formattedUrl = fields["url"]?.asString
-                          self?.interactions.update { current in
-                              var current = current
-                              if let url = formattedUrl {
-                                  current = chatTextInputAddLinkAttribute(current, selectionRange: textRange.min ..< textRange.max, url: url, text: formattedText, inheritedAnalyticsExclusion: inheritedAnalyticsExclusion)
-                              } else {
-                                  current = chatTextInputClearFormattingAttributes(current, style: .url)
-                              }
-                              return current
-                          }
+                          self?.interactions.applyLink(fields["url"]?.asString, text: formattedText, in: range, original: text)
                       }
                   ) as? ModalPresentable else { return }
             LoomScreens.present(modal, for: window)
             
         case .date:
-            let range = self.interactions.presentation.selectionRange
-            let textRange = NSMakeRange(range.lowerBound, range.upperBound - range.lowerBound)
-            guard textRange.min != textRange.max, let window = inputWindow, let context = self.context else {
+            guard !range.isEmpty, let window = inputWindow, let context = self.context else {
                 return
             }
 
@@ -404,15 +396,11 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
                 return nil
             }.max { $0.0 < $1.0 }?.1
 
-            let defaultDate: Date
-            if let existingDate = existingDate {
-                defaultDate = Date(timeIntervalSince1970: TimeInterval(existingDate))
-            } else {
-                defaultDate = Date(timeIntervalSince1970: Date().timeIntervalSince1970 + 60 * 60)
-            }
+            let defaultDate = existingDate.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+                ?? Date(timeIntervalSinceNow: 3600)
             presentDateSelector(context: context, window: window, defaultDate: defaultDate, request: .date(title: L.edit.postSuggestionDateTitle, doneTitle: L.modal.done), selectedAt: { [weak self] date, _ in
                 self?.interactions.update { current in
-                    return chatTextInputAddDateAttribute(current, selectionRange: textRange.min ..< textRange.max, date: Int32(date.timeIntervalSince1970))
+                    return chatTextInputAddDateAttribute(current, selectionRange: range, date: Int32(date.timeIntervalSince1970))
                 }
             })
         case .clear:
