@@ -42,6 +42,8 @@ state saved = nil from audioPlaylist.savedIds()
 state scrubbed = nil
 state stepping = false
 state menuTrack = ""
+state menuSaveId = ""
+state profileChange = nil
 state reorderedItems = nil
 state scrollY = 0
 state anchored = false
@@ -120,6 +122,10 @@ on change(name) {
             stepping = false
             emit("steppedToTrack", current.trackId)
         }
+    }
+    if name == "saved" && saved != nil && profileChange != nil && contains(saved, profileChange.id) == profileChange.add {
+        ui.toast(l10n(profileChange.add ? "Audio.Playlist.Alert.AddedToProfile" : "Audio.Playlist.Alert.RemovedFromProfile"))
+        profileChange = nil
     }
     if name == "queueData" {
         tracks = trackQueue(queueData)
@@ -203,6 +209,7 @@ on scrollEnd() {
 
 on trackMenu(id, saveId) {
     menuTrack = id
+    menuSaveId = saveId
     let isSaved = contains(saved ?? [], saveId)
     ui.menu("trackPicked", [
         ["id": "send", "title": l10n("Audio.Playlist.Context.SaveToSavedMessages")],
@@ -216,6 +223,7 @@ on trackPicked(choice) {
             audioPlaylist.sendToSelf(menuTrack)
             ui.toast(l10n("Audio.Playlist.Alert.SavedSuccess"))
         } else if choice == "add" || choice == "remove" {
+            profileChange = ["id": menuSaveId, "add": choice == "add"]
             audioPlaylist.setSaved(menuTrack, choice == "add", true)
         }
     }
