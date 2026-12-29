@@ -72,7 +72,7 @@ def call_library():
 
 def calls_ready():
     library = call_library()
-    return library.is_file() and (SYSTEM != "Linux" or load(CALLS).libraries_present(library.parents[1]))
+    return library.is_file() and load(CALLS).libraries_present(library.parents[1])
 
 
 def default_jobs():
