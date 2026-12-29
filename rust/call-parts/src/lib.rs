@@ -2,6 +2,9 @@
 
 use telegram_isolated_payload::Reader;
 
+mod sound;
+pub use sound::{Sound, Voice};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Frame<'a> {
     pub microseconds: u32,
