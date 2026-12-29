@@ -176,6 +176,14 @@ def _inspector(owner):
     return info
 
 
+def session_home():
+    owner = _owner.get()
+    if owner is None:
+        raise ValueError("No managed stress chat session")
+    _inspector(owner)
+    return CACHE / "sessions" / owner
+
+
 def dev(*args, timeout=130):
     owner = _owner.get()
     info = _inspector(owner)

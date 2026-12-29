@@ -275,6 +275,93 @@ class LauncherTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Mac Xcode Debug"):
                     launcher.dev("fling")
 
+    def test_mac_check_cannot_drive_or_stop_a_replacement(self):
+        import live
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            replacement = dict(session="stress-1234567890", pid=43, native=True, marker="stress-1234567890",
+                               inspector=str(cache / "replacement.json"))
+            home = cache / "sessions" / replacement["session"]
+            home.mkdir(parents=True)
+
+            def opened(args, rate, profile, rows=None):
+                state.write_text(json.dumps(dict(session=profile, pid=42, native=True, marker=profile,
+                                                 inspector=str(cache / "old.json"))))
+                return 42
+
+            with patch.multiple(launcher, CACHE=cache, STATE=state, FARM=None, _launch=opened), \
+                 patch.object(launcher.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "{}", "")) as inspect, \
+                 patch.object(launcher.os, "kill") as kill:
+                d = live.Mac(None, cache)
+                d.start(0, [])
+                old = json.loads(state.read_text())
+                self.assertEqual(d.home, cache / "sessions" / old["session"])
+                d.tree()
+                self.assertEqual(inspect.call_args.kwargs["env"]["TGDEV_INFO"], str(cache / "old.json"))
+                inspect.reset_mock()
+                state.write_text(json.dumps(replacement))
+                try:
+                    with self.assertRaisesRegex(ValueError, "stopped or replaced"):
+                        d.tree()
+                    inspect.assert_not_called()
+                finally:
+                    d.stop()
+                self.assertEqual(json.loads(state.read_text()), replacement)
+                self.assertTrue(home.is_dir())
+                kill.assert_not_called()
+                self.assertIsNone(launcher._owner.get())
+
+    def test_mac_check_uses_its_owner_for_commands_and_cleanup(self):
+        import live
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            def opened(args, rate, profile, rows=None):
+                state.write_text(json.dumps(dict(session=profile, pid=42, native=True, marker=profile,
+                                                 inspector=str(cache / "old.json"))))
+                (cache / "sessions" / profile).mkdir(parents=True)
+                return 42
+
+            with patch.multiple(launcher, CACHE=cache, STATE=state, FARM=None, _launch=opened), \
+                 patch.object(launcher.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "{}", "")) as inspect, \
+                 patch.object(launcher, "process_command", return_value=""):
+                d = live.Mac(None, cache)
+                d.start(0, [])
+                try:
+                    d.tree()
+                    self.assertEqual(inspect.call_args.kwargs["env"]["TGDEV_EXPECT_PID"], "42")
+                    home = d.home
+                    self.assertTrue(home.is_dir())
+                finally:
+                    d.stop()
+                self.assertFalse(state.exists())
+                self.assertFalse(home.exists())
+                self.assertIsNone(launcher._owner.get())
+
+    def test_mac_check_replaced_while_opening_keeps_its_own_home(self):
+        import live
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            replacement = dict(session="stress-1234567890", pid=43, native=True, marker="stress-1234567890",
+                               inspector=str(cache / "replacement.json"))
+            def opened(args, rate, profile, rows=None):
+                state.write_text(json.dumps(replacement))
+                return 42
+
+            with patch.multiple(launcher, CACHE=cache, STATE=state, FARM=None, _launch=opened), \
+                 patch.object(launcher.os, "kill") as kill:
+                d = live.Mac(None, cache)
+                try:
+                    with self.assertRaisesRegex(ValueError, "stopped or replaced"):
+                        d.start(0, [])
+                finally:
+                    d.stop()
+                self.assertEqual(json.loads(state.read_text()), replacement)
+                kill.assert_not_called()
+                self.assertIsNone(launcher._owner.get())
+
     def test_inspector_replaced_after_reading_the_session(self):
         with tempfile.TemporaryDirectory() as folder:
             cache = Path(folder)
