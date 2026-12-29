@@ -59,6 +59,9 @@ func outputValue() {
     return find(devices.output, d => d.id == selected).title ?? l10n("CallSettings.Device.Default")
 }
 func peerStatus(p) = p.subscribers != nil ? (p.kind == "channel" ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers) : (p.kind == "group" ? counts.grouped(l10n("VoiceChat.JoinAs.Group_other", p.subscribers), p.subscribers) : "")) : ""
+func ofChannel() = call.callPeer.isChannel == true
+func shortcutNote() = l10n(ofChannel() ? "VoiceChat.Settings.PushToTalk.Desc.Channel" : "VoiceChat.Settings.PushToTalk.Desc")
+func endTitle() = l10n(ofChannel() ? "VoiceChat.Settings.End.Channel" : "VoiceChat.Settings.End")
 func canRecord() = call.canManage && call.scheduledAt == nil && call.peer != nil && call.callPeer != nil
 func recordTitle() = (call.callPeer.isChannel || call.callPeer.isGigagroup) ? l10n("VoiecChat.Settings.Record.Live.Title") : (call.hasActiveVideo ? l10n("VoiecChat.Settings.Record.Video.Title") : l10n("VoiecChat.Settings.Record.Title"))
 func longRecordingDuration(seconds) {
@@ -150,7 +153,7 @@ on open(id) {
         }
     }
     if pending == "" && id == "revokeKey" { if (await ui.ask(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
-    if pending == "" && id == "end" { if (await ui.ask(["title": l10n("VoiceChat.Settings.End.Confirm.Title"), "text": l10n("VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }
+    if pending == "" && id == "end" { if (await ui.ask(["title": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Title.Channel" : "VoiceChat.Settings.End.Confirm.Title"), "text": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Channel" : "VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }
     if id == "recording" {
         if call.recordingStart == nil {
             if (await ui.ask(["title": l10n("VoiceChat.Recording.Start.Title"), "text": l10n("VoiceChat.Recording.Start.Text1"), "ok": l10n("VoiceChat.Recording.Start.OK"), "palette": "call"])).ok { emit("startRecording") }
@@ -316,13 +319,13 @@ FormPage(ready: call.ready, sections: [
         ["kind": "switch", "id": "noise", "title": l10n("VoiceChat.Settings.NoiseSuppression"), "on": call.noise]]],
     ["hidden": !isCreator() || call.isStream, "rows": [
         ["kind": "action", "id": "resetLink", "pending": pending == "resetLink", "title": l10n("VoiceChat.Settings.ResetLink")],
-        ["kind": "action", "id": "end", "pending": pending == "end", "title": l10n("VoiceChat.Settings.End"), "color": "red"]]],
+        ["kind": "action", "id": "end", "pending": pending == "end", "title": endTitle(), "color": "red"]]],
     ["hidden": !isCreator() || !call.isStream || credentials == nil, "header": l10n("VoiceChat.Settings.RTMP"), "footer": l10n("VoiceChat.RTMP.Info"), "rows": [
         ["kind": "credential", "id": "server-url", "title": l10n("VoiceChat.RTMP.ServerURL")],
         ["kind": "credential", "id": "stream-key", "title": l10n("VoiceChat.RTMP.StreamKey")],
         ["kind": "action", "id": "revokeKey", "pending": pending == "revokeKey", "title": l10n("VoiceChat.RTMP.Revoke"), "color": "red"]]],
     ["hidden": !isCreator() || !call.isStream, "rows": [
-        ["kind": "action", "id": "end", "pending": pending == "end", "title": l10n("VoiceChat.Settings.End"), "color": "red"]]],
+        ["kind": "action", "id": "end", "pending": pending == "end", "title": endTitle(), "color": "red"]]],
     ["hidden": !captions.available, "rows": [
         ["kind": "switch", "id": "captions", "title": l10n("GroupCall.TitleView.LiveCaptions"), "on": captions.enabled]]]
 ]) {
@@ -371,7 +374,7 @@ FormPage(ready: call.ready, sections: [
             if call.permission == false {
                 Label(l10n("VoiceChat.Settings.PushToTalk.Access"), role: "caption", tone: "destructive").accessibility(role: "").markdown().onLink { emit("link", url) }.padding(leading: 36, top: 4, bottom: 7, trailing: 20)
             } else if call.permission == true {
-                Desc(text: l10n("VoiceChat.Settings.PushToTalk.Desc"))
+                Desc(text: shortcutNote())
             }
         }
     }

@@ -312,6 +312,14 @@ test "the video limit shows an in-context placeholder and guards both share butt
     expectCall("ui.publish", args: [["shareScreencast", false]], count: 0)
 }
 
+test "replacing a presentation in a channel asks about the live stream" {
+    fixture("video-confirm-share")
+    set(data: mergeRecord(state("data"), ["peer": ["isChannel": true]]))
+    tap("screen-btn")
+    advance(25)
+    expectCall("ui.ask", args: [["title": "Live Stream", "palette": "call", "text": "Ada is sharing their screen. This action will pin your screen for all participants instead.", "ok": "Continue"]], count: 1)
+}
+
 test "replacing an existing presentation waits for confirmation" {
     fixture("video-confirm-share")
     tap("screen-btn")
@@ -413,6 +421,17 @@ test "recording stops and organizer leave choices dispatch only after mock respo
     tap("leave-btn")
     advance(25)
     expectCall("calls.leave", args: [true])
+}
+
+test "an admin who leaves is asked about the live stream in a channel and about the video chat in a group" {
+    fixture("recording-organizer")
+    set(data: mergeRecord(state("data"), ["peer": ["isChannel": true]]))
+    tap("leave-btn")
+    expectCall("ui.ask", args: [["title": "Leave live stream", "text": "Are you sure you want to leave this live stream?", "ok": "Leave", "option": "End Live Stream", "palette": "call"]], count: 1)
+    advance(25)
+    set(data: mergeRecord(state("data"), ["peer": ["isChannel": false]]))
+    tap("leave-btn")
+    expectCall("ui.ask", args: [["title": "Leave video chat", "text": "Are you sure you want to leave this video chat?", "ok": "Leave", "option": "End Video Chat", "palette": "call"]], count: 1)
 }
 
 test "a voice conference places its encryption key above participants and invitation actions below them" {
@@ -2777,6 +2796,8 @@ test "the conference key card is as wide as the legacy NSAttributedString size o
 
 test "the call title prefers the scheduled title, then the custom title, then the chat title" {
     expect(callTitle(["scheduleTimestamp": 100, "title": "Design Sync", "peerTitle": "Team"]) == "Video Chat")
+    expect(callTitle(["scheduleTimestamp": 100, "title": "Design Sync", "peer": ["isChannel": false]]) == "Video Chat")
+    expect(callTitle(["scheduleTimestamp": 100, "title": "Design Sync", "peer": ["isChannel": true]]) == "Live Stream")
     expect(callTitle(["scheduleTimestamp": nil, "title": "Design Sync", "peerTitle": "Team"]) == "Design Sync")
     expect(callTitle(["scheduleTimestamp": nil, "title": "", "peerTitle": "Team"]) == "Team")
     expect(callTitle(["scheduleTimestamp": nil, "title": nil, "peerTitle": "Team"]) == "Team")

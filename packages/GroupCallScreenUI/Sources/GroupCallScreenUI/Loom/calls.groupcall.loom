@@ -239,7 +239,8 @@ func peerMenuSection(rows) = count(rows) > 0 ? [["separator": true]] + rows : []
 func peerMenu(m) = peerMenuProfile(m) + peerMenuSection(peerMenuControls(m)) + peerMenuSection(peerMenuRemoval(m))
 
 func isScheduled() = data.scheduleTimestamp != nil
-func callTitle(call) = call.scheduleTimestamp != nil ? l10n("VoiceChat.Title.Scheduled")
+func ofChannel(call) = call.peer.isChannel == true
+func callTitle(call) = call.scheduleTimestamp != nil ? l10n(ofChannel(call) ? "VoiceChat.Title.Scheduled.Channel" : "VoiceChat.Title.Scheduled")
     : (call.title ?? "") != "" ? call.title : call.peerTitle ?? l10n("Call.GroupCall")
 func conferenceKeyTitle(call) = (call.isStream || call.isFullScreen) && call.hasMainVideo && !call.hideParticipants ? l10n("GroupCall.EndToEnd.TitleShort") : l10n("GroupCall.EndToEnd.Title")
 func conferenceKeyWidth(call) = call.isConference && call.showConferenceKey ? floor((text.size(conferenceKeyTitle(call), 13)[0] + 104) * 1.2) : floor(104 * 1.2)
@@ -527,8 +528,9 @@ on change(name) {
 
 on leaveTap() {
     if data.canManageCall || data.isCreator {
-        let answer = await ui.ask(["title": l10n("VoiceChat.End.Title"), "text": l10n("VoiceChat.End.Text"),
-            "ok": l10n("VoiceChat.End.OK"), "option": l10n("VoiceChat.End.Third"), "palette": "call"])
+        let answer = await ui.ask(["title": l10n(ofChannel(data) ? "VoiceChat.End.Title.Channel" : "VoiceChat.End.Title"),
+            "text": l10n(ofChannel(data) ? "VoiceChat.End.Text.Channel" : "VoiceChat.End.Text"), "ok": l10n("VoiceChat.End.OK"),
+            "option": l10n(ofChannel(data) ? "VoiceChat.End.Third.Channel" : "VoiceChat.End.Third"), "palette": "call"])
         if answer.ok { calls.leave(answer.checked) }
     } else {
         calls.leave(false)
@@ -588,7 +590,7 @@ on screenTap() {
     } else {
         if presentingPeerName(data) != "" && !ui.hasScreencastPicker() {
             ui.publish(["hideSharePicker"])
-            let answer = await ui.ask(["title": l10n("VoiceChat.Screencast.Confirm.Header"), "palette": "call",
+            let answer = await ui.ask(["title": l10n(ofChannel(data) ? "VoiceChat.Screencast.Confirm.Header.Channel" : "VoiceChat.Screencast.Confirm.Header"), "palette": "call",
                 "text": l10n("VoiceChat.Screencast.Confirm.Text", presentingPeerName(data)), "ok": l10n("VoiceChat.Screencast.Confirm.OK")])
             if answer.ok { ui.publish(["shareScreencast", false]) }
         } else {
