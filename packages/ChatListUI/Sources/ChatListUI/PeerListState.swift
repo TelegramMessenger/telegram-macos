@@ -88,16 +88,11 @@ public struct PeerListState : Equatable {
         }
     }
     public struct ForumData : Equatable {
-        public static func == (lhs: PeerListState.ForumData, rhs: PeerListState.ForumData) -> Bool {
-            guard lhs.peer == rhs.peer, lhs.online == rhs.online else { return false }
-            guard let cached = lhs.peerView.cachedData else { return rhs.peerView.cachedData == nil }
-            return rhs.peerView.cachedData.map { cached.isEqual(to: $0) } ?? false
-        }
-
         public var peer: TelegramChannel
-        public var peerView: PeerView
+        public var memberCount: Int32?
+        public var activeCall: CachedChannelData.ActiveCall?
+        public var callJoinPeerId: EnginePeer.Id?
         public var online: Int32
-
     }
 
     public var proxySettings: ProxySettings

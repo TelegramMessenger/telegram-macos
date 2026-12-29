@@ -300,7 +300,7 @@ public final class PeerListPane: LoomScreenLibrary {
 
         if panels["forumTitle"], let forumData = state.forumPeer {
             forum = (forumData.peer.id, .record(["title": .string(forumData.peer.displayTitle),
-                                                 "status": .string(stringStatus(for: forumData.peerView, context: arguments.context).status),
+                                                 "status": .string(stringStatus(peer: .channel(forumData.peer), memberCount: forumData.memberCount, timeDifference: arguments.context.timeDifference).status),
                                                  "controlsInset": .double(Double(Hosts.current.controlsInset))]))
         } else {
             forum = nil
