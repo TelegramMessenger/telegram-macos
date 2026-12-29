@@ -4,8 +4,8 @@ import TelegramContext
 
 public enum ReportAppActions {
     public static func install() {
-        AppActions.register(.featureParticipantModerationMenuItems) { channelParticipantModerationMenuItems(context: $0, channel: $1.0, member: $1.1, participant: $1.2) }
-        AppActions.register(.featureParticipantPromoteMenuItems) { channelParticipantPromoteMenuItems(context: $0, channel: $1.0, member: $1.1) }
+        AppActions.register(.featureParticipantModerationMenuItems) { channelParticipantModerationMenuItems(context: $0, channel: $1.0, member: $1.1._asPeer(), participant: $1.2) }
+        AppActions.register(.featureParticipantPromoteMenuItems) { channelParticipantPromoteMenuItems(context: $0, channel: $1.0, member: $1.1._asPeer()) }
         AppActions.register(.featureReportContent) { context, input in
             reportComplicated(context: context, subject: input.0, title: input.1)
         }

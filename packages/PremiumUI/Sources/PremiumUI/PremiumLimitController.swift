@@ -47,7 +47,7 @@ public enum PremiumLimitController {
 
 func premiumLimitState(_ type: PremiumLimitController.LimitType, context: any AccountContextProtocol) -> Value {
     let group: Int
-    if case let .pinInFolders(id) = type { group = Int(id.rawValue) } else { group = 0 }
+    if case let .pinInFolders(id) = type { group = Int(id) } else { group = 0 }
     let limits = context.premiumLimits
     let raw = type.rawLimits(limits)
     return [

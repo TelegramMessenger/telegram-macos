@@ -54,7 +54,7 @@ private func communityViewSnapshot(context: any AccountContextProtocol, communit
                 PeerMuteRules.isMuted(PeerMuteRules.state(chat.1.muteState), inherited: defaults.isMuted(chat.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
             }
             return combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
-                |> map { CommunityViewPreview(messages: $0, readCounters: $1, isMuted: $2, unseen: $3) }
+                |> map { CommunityViewPreview(messages: $0.map(EngineMessage.init), readCounters: $1, isMuted: $2, unseen: $3) }
         }) |> map { Dictionary(zip(ids, $0), uniquingKeysWith: { first, _ in first }) }
         return combineLatest(peers, data, previews) |> map { ($0.compactMapValues { $0 }, $1.compactMapValues { communityMemberCount($0) }, $2) }
     }
@@ -248,7 +248,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         links = data.cachedData?.linkedPeers.map(\.peerId) ?? []
         let chats: [Value] = (data.cachedData?.linkedPeers ?? []).map { link in
             guard let peer = data.peers[link.peerId] else { return .null }
-            let preview = data.previews[link.peerId], messages = preview?.messages ?? []
+            let preview = data.previews[link.peerId], messages = (preview?.messages ?? []).map { $0._asMessage() }
             let timestamp = messages.first?.timestamp
             let date = timestamp.map { DateUtils.string(forMessageListDate: Int32(clamping: Int64(Double($0) - context.timeDifference))) }
             var participation: Int32?

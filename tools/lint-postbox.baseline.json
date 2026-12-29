@@ -36,8 +36,6 @@
  "packages/EmojiCatalog:tests": 1,
  "packages/EntertainmentUI": 11,
  "packages/EntertainmentUI:tests": 2,
- "packages/FeatureNavigation": 6,
- "packages/FeatureNavigation:tests": 1,
  "packages/FeatureScreensUI": 45,
  "packages/FeatureScreensUI:tests": 26,
  "packages/GalleryUI": 21,

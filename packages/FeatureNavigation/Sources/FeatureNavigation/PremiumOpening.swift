@@ -1,7 +1,6 @@
 import AppAnalytics
 import InputDataUI
 import PlatformServices
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -30,10 +29,10 @@ public enum PremiumLogEventsSource: Equatable {
     case settings
     case double_limits(Subsource)
     case more_upload, infinite_reactions, premium_stickers, premium_emoji
-    case profile(PeerId)
-    case gift(from: PeerId, to: PeerId, months: Int32, slug: String?, unclaimed: Bool)
+    case profile(EnginePeer.Id)
+    case gift(from: EnginePeer.Id, to: EnginePeer.Id, months: Int32, slug: String?, unclaimed: Bool)
     case story_viewers, stories_quality, send_as, translations, stories__stealth_mode, stories__save_to_gallery
-    case channel_boost(PeerId)
+    case channel_boost(EnginePeer.Id)
     case no_ads, recommended_channels, last_seen, message_privacy, noforwards, saved_tags, message_effects
     case business, business_intro, business_standalone, folder_tags, upload_limit, grace_period, emoji_status
     case todo, ai_compose, rich_formatting
@@ -92,7 +91,7 @@ public enum PremiumLogEventsSource: Equatable {
 
     public init(loomName: String) {
         if loomName.hasPrefix("doubleLimits:"), let subsource = Subsource(rawValue: String(loomName.dropFirst("doubleLimits:".count))) { self = .double_limits(subsource) }
-        else if loomName.hasPrefix("channelBoost:"), let id = Int64(loomName.dropFirst("channelBoost:".count)) { self = .channel_boost(PeerId(id)) }
+        else if loomName.hasPrefix("channelBoost:"), let id = Int64(loomName.dropFirst("channelBoost:".count)) { self = .channel_boost(EnginePeer.Id(id)) }
         else { self = PremiumLogEventsSource.loomNames[loomName] ?? .settings }
     }
 }

@@ -10,6 +10,7 @@ import Colors
 import LoomUI
 import Postbox
 import SwiftSignalKit
+import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -38,8 +39,8 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
         .MessageEntry(message, MessageIndex(message), true, bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), .defaultSettings))
     }
 
-    public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
-        update(entries: messages.map { Self.entry($0, bubbled: bubbled) }, presentation: presentation)
+    public func update(messages: [EngineMessage], bubbled: Bool, presentation: TelegramPresentationTheme) {
+        update(entries: messages.map { Self.entry($0._asMessage(), bubbled: bubbled) }, presentation: presentation)
     }
 
     func update(entries: [ChatHistoryEntry], presentation: TelegramPresentationTheme) {

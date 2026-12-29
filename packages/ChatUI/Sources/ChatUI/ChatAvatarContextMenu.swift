@@ -170,11 +170,11 @@ enum ChatAvatarContextMenu {
                 }
                 let log = facts.log
                 custom["moderation"] = {
-                    let items = AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, peer, nil)) ?? []
+                    let items = AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, EnginePeer(peer), nil)) ?? []
                     return log ? items : Array(items.prefix(1))
                 }
                 custom["promote"] = {
-                    AppActions.perform(.featureParticipantPromoteMenuItems, context, (channel, peer)) ?? []
+                    AppActions.perform(.featureParticipantPromoteMenuItems, context, (channel, EnginePeer(peer))) ?? []
                 }
             }
             let items = LoomMenuHost.items("chat.avatar.menu", bundle: .module, data: facts.loomValue, custom: { fields in

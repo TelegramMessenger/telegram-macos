@@ -577,7 +577,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
               let view = originView,
               let event = view.menuInput ?? Platform.current.input.currentEvent else { return }
         let context = data.call.accountContext
-        let items = LoomMenuHost.items(rows, custom: { _ in (AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil).map { [$0] } ?? [] }) { [weak self] id in
+        let items = LoomMenuHost.items(rows, custom: { _ in (AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, EnginePeer(peer)) ?? nil).map { [$0] } ?? [] }) { [weak self] id in
             self?.handle("peerMenuPicked", [id, .string("\(peerId.toInt64())")])
         }
         guard !items.isEmpty else { return }

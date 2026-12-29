@@ -39,7 +39,7 @@ public enum PeerInfoUIHooks {
         MediaPlayerAudioFeatureHooks.install { MediaPlayerAudioFeatureTap() }
         AppActions.register(.featureOpenProfile) { openProfile($0, $1) }
         AppActions.register(.featureOpenProfileGifts) { openProfileGifts($0, $1) }
-        AppActions.register(.featureForumAction) { performForumAction(context: $0, peerId: $1.0, view: $1.1, action: $1.2) }
+        AppActions.register(.featureForumAction) { performForumAction(context: $0, peerId: $1.0, call: $1.1, action: $1.2) }
         AppActions.register(.featurePushMyStories) { context, _ in pushPeerMediaLoomMyStories(context: context) }
     }
 

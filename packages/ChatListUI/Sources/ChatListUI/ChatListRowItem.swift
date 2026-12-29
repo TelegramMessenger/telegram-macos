@@ -1154,7 +1154,7 @@ extension ChatListRowItem {
 }
 
 func chatListPinLimit(filter: ChatListFilter, group: EngineChatList.Group) -> PremiumLimitKind {
-    if case .filter = filter { return .pinInFolders(.group(filter.folderId)) }
+    if case .filter = filter { return .pinInFolders(filter.folderId) }
     if case .archive = group { return .pinInArchive }
     return .pin
 }

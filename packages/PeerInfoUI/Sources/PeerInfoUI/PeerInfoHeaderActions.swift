@@ -197,7 +197,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     guard case let .record(result)? = runtime.run("buttons", [.record(input)], reading: "result") else { return .empty }
     var buttons: [LoomRecord] = []
     for case let .record(button) in result["buttons"]?.asList ?? [] { buttons.append(button) }
-    let folderSignal: Signal<[PeerFolderChoice], NoError>? = contactMenu ? user.flatMap { AppActions.perform(.featurePeerFolders, context, $0) } : nil
+    let folderSignal: Signal<[PeerFolderChoice], NoError>? = contactMenu ? user.flatMap { AppActions.perform(.featurePeerFolders, context, EnginePeer($0)) } : nil
     let folders: ((@escaping ([PeerInfoHeaderFolder]) -> Void) -> Void)? = folderSignal.map { signal in
         { reply in _ = (signal |> deliverOnMainQueue).start(next: reply) }
     }

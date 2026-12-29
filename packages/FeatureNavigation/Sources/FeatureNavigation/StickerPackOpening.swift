@@ -1,7 +1,6 @@
 import AppAnalytics
 import InputDataUI
 import PlatformServices
-import Postbox
 import TelegramContext
 import TelegramCore
 
@@ -22,7 +21,7 @@ public enum StickerPackPreviewMode: String {
 
 public extension AccountContextProtocol {
     @discardableResult
-    func showStickerPacks(_ packs: [StickerPackPreviewSource], peerId: PeerId? = nil, mode: StickerPackPreviewMode = .install, in window: PlatformWindow? = nil, analyticsContext: AnalyticsContext? = nil, confirmed: (() -> Void)? = nil) -> Bool {
+    func showStickerPacks(_ packs: [StickerPackPreviewSource], peerId: EnginePeer.Id? = nil, mode: StickerPackPreviewMode = .install, in window: PlatformWindow? = nil, analyticsContext: AnalyticsContext? = nil, confirmed: (() -> Void)? = nil) -> Bool {
         let origin = analyticsContext.map { Analytics.shared.captureContext(engine: engine, peerId: peerId ?? self.peerId, inherited: $0) }
         let presentation = origin?.beginPresentation()
         let shown = LoomScreens.open("stickers.set", context: self, state: ["mode": .string(mode.rawValue)], native: ["packs": packs, "peerId": peerId as Any, "analyticsContext": origin as Any],

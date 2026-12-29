@@ -185,7 +185,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
 
     func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ event: String, _ call: LoomCall) {
         guard let view = call.origin as? LoomView else { return }
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
+        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) {
             call.send(event, [.string(String(peer.id.toInt64()))])
         }

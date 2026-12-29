@@ -1605,7 +1605,7 @@ public enum StoryViewerLoomLibrary {
                     ])]), let rows = pageClient.value(of: "avatarMenuRows") else { return }
                     let items = LoomMenuHost.items(rows, custom: { fields in
                         guard fields["custom"]?.text == "avatar",
-                              let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil else { return [] }
+                              let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil else { return [] }
                         return [item]
                     }) { action in
                         if action.text == "chat" { openChatAction(peerId, nil, nil) } else { openForce() }

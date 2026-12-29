@@ -58,6 +58,6 @@ enum PeerInfoAppActions {
     }
 
     static func peerColors(_ peer: Peer?, context: any AccountContextProtocol) -> Value {
-        AppActions.perform(.featurePeerColors, context, peer) ?? .list([])
+        AppActions.perform(.featurePeerColors, context, peer.map(EnginePeer.init)) ?? .list([])
     }
 }

@@ -97,7 +97,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                 let preview = snapshot.previews[peer.id]
                 let space = PeerActivitySpace(peerId: peer.id, category: .global)
                 let activity = ChatListLoomRows.activityRecord(activities.activities[space] ?? [], peerId: peer.id)
-                let messages = preview?.messages ?? []
+                let messages = (preview?.messages ?? []).map { $0._asMessage() }
                 let rendered = peer._asPeer()
                 let sender = messages.first.flatMap { ChatListMessageSender.previewSender($0, in: rendered) }
                 let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.isMuted == true, context: context)
@@ -258,7 +258,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             requests.add((menu |> deliverOnMainQueue).start(next: show))
         } else {
             let preview = snapshot?.previews[peerId]
-            let item = ChatListRowItem(view.bounds.size, context: context, stableId: .chatId(.chatList(peer.id), peer.id, -1), mode: .chat, messages: preview?.messages ?? [], readState: preview?.readCounters, renderedPeer: EngineRenderedPeer(peer: peer), isMuted: preview?.isMuted == true)
+            let item = ChatListRowItem(view.bounds.size, context: context, stableId: .chatId(.chatList(peer.id), peer.id, -1), mode: .chat, messages: (preview?.messages ?? []).map { $0._asMessage() }, readState: preview?.readCounters, renderedPeer: EngineRenderedPeer(peer: peer), isMuted: preview?.isMuted == true)
             requests.add((item.loomMenu() |> take(1) |> deliverOnMainQueue).start(next: show))
         }
     }

@@ -114,7 +114,7 @@ enum ChatListAppActions {
 }
 
 public func installChatListActions() {
-    AppActions.register(.featurePeerFolders, searchPeerFolderChoices)
+    AppActions.register(.featurePeerFolders) { searchPeerFolderChoices(context: $0, peer: $1._asPeer()) }
     AppActions.register(.featureAccountUnreadCount) { .single(0) |> then(accountBadgeCount($1, sharedContext: $0.sharedContext)) |> runOn(.mainQueue()) }
     AppActions.register(.chatOpenTopic) { context, topic in
         guard let action = topic.2 else { return ForumUI.open(topic.0, addition: true, context: context, threadId: topic.1) }
