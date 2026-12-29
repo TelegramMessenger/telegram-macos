@@ -3,7 +3,6 @@ import AppAnalytics
 import FeatureNavigation
 import InputDataUI
 import InputView
-import LoomCore
 import PlatformServices
 import TelegramContext
 import TelegramTheme
