@@ -265,3 +265,9 @@ test "a stake of a thousand and more goes into the field without its grouping co
     handle("change", args: ["game"])
     expect(state("stake") == "1250" && amount() == 1250000000000)
 }
+
+test "the balance shows its amount on the second line" {
+    scenario("stake-actions")
+    expect(element("balance").text == "Balance\n🤡 3")
+    expect(element("balance").frame.height > 1.5 * element("usd").frame.height)
+}
