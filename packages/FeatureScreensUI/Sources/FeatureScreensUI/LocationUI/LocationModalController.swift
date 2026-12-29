@@ -19,7 +19,9 @@ public enum SelectLocationDestination: Equatable {
     }
 }
 
-protocol AnalyticsOriginPage: LoomBoundLibrary { var origin: AnalyticsContext { get } }
+protocol AnalyticsOriginPage: LoomBoundLibrary {
+    var origin: AnalyticsContext { get }
+}
 extension AnalyticsOriginPage {
     func attach(_ screen: LoomScreenController) {
         _ = screen.hostObject("page") { self }

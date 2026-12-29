@@ -51,16 +51,18 @@ final class SharePriceTests: OfflinePageTestCase {
     private func items(_ host: ShareHost, _ arguments: [Value]) throws -> LoomRecord {
         let request = try XCTUnwrap(LoomReadRequest(.shareItems, arguments))
         var answer: LoomRecord?
-        let stop = try XCTUnwrap(host.observe(request, LoomCall { _, _ in }, backend) { if case let .record(fields) = $0.value { answer = fields } })
+        let stop = try XCTUnwrap(host.observe(request, LoomCall { _, _ in }, backend) { update in
+            if case let .record(fields) = update.value, fields["rows"]?.asList != nil { answer = fields }
+        })
         defer { stop() }
         try wait { answer != nil }
-        return answer ?? [:]
+        return try XCTUnwrap(answer)
     }
 
     private func offeredRows(_ share: ShareObject, focused: Bool) throws -> [LoomRecord] {
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
         defer { host.close() }
-        guard case let .list(rows)? = try items(host, ["", .bool(focused), 0, "", "", false, false, 50])["rows"] else { return [] }
+        let rows = try XCTUnwrap(items(host, ["", .bool(focused), 0, "", "", false, false, 50])["rows"]?.asList)
         return rows.compactMap { if case let .record(row) = $0 { return row }; return nil }
     }
 
