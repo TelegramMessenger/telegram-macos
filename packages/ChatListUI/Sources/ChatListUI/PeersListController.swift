@@ -614,7 +614,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             previousAIChat = aiChat
             listChangeSelection(location.map { selection($0, aiChat: aiChat) })
         }
-        if location == nil { installKeyboardSelectionHandlers() }
+        if location == nil, window != nil { installKeyboardSelectionHandlers() }
         updateHighlight(globalForumId ?? (location?.threadId != nil ? location?.peerId : nil))
     }
 
