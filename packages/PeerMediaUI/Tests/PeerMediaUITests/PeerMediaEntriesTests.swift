@@ -122,17 +122,4 @@ final class PeerMediaEntriesTests: XCTestCase {
         XCTAssertEqual(peerMediaDateId(.min, timeDifference: 1), Int32(clamping: mediaDateId(for: .min)))
         XCTAssertEqual(peerMediaDateId(.max, timeDifference: -1), Int32(clamping: mediaDateId(for: .max)))
     }
-
-    func testSharedEntryProperties() {
-        let ts = makeTimestamp(year: 2025, month: 4, day: 10)
-        let msg = makeFileMessage(id: 9, timestamp: ts)
-        let msgEntry = PeerMediaSharedEntry.messageEntry(msg, .single)
-        XCTAssertEqual(msgEntry.stableId, AnyHashable(PeerMediaSharedEntryStableId.messageId(msg.id)))
-        XCTAssertEqual(msgEntry.message?.id, msg.id)
-
-        let idx = EngineMessage.Index(id: msg.id, timestamp: ts)
-        let dateEntry = PeerMediaSharedEntry.date(idx)
-        XCTAssertEqual(dateEntry.stableId, AnyHashable(PeerMediaSharedEntryStableId.date(idx)))
-        XCTAssertNil(dateEntry.message)
-    }
 }

@@ -11,9 +11,6 @@ private final class Upload: VoiceUpload {
 }
 
 final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
-    private func ramp(_ count: Int) -> [Int16] { (0 ..< count).map { Int16(truncatingIfNeeded: $0) } }
-    private func bytes(_ samples: [Int16]) -> [UInt8] { [UInt8](recorderPCM16Data(samples)) }
-
     func testEverySampleIsWrittenOnceWithoutPadding() throws {
         for count in [1, 959, 960, 961, 1919, 1920, 1921] {
             let voice = recorder("\(count)"), id = UUID()
@@ -57,6 +54,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         XCTAssertEqual(states.last, .paused(duration: 0.15))
         next.consumePCM(bytes([-5]))
         XCTAssertEqual(codec.samples(try XCTUnwrap(next.takeData()).path), [Int16](repeating: 100, count: 2400) + [Int16](repeating: 9000, count: 4800) + [-5])
+        XCTAssertNotNil(next.finished(nil))
         XCTAssertNil(recorder("empty").finished(nil))
     }
 

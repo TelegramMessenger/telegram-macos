@@ -301,7 +301,7 @@ private extension ChatLoomDrawnStickerPlayer {
         private func setStill(_ file: TelegramMediaFile, baseSymbol: String, side: String, context: any AccountContextProtocol) {
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
             let scale = System.backingScale
-            still.display(chatMessageDiceSticker(postbox: context.account.postbox, file: file, emoji: baseSymbol, value: side, scale: scale, size: size), arguments: arguments, cached: cachedMedia(media: file, arguments: arguments, scale: scale), cacheImage: { result in
+            still.display(chatMessageDiceSticker(account: context.account, file: file, emoji: baseSymbol, value: side, scale: scale, size: size), arguments: arguments, cached: cachedMedia(media: file, arguments: arguments, scale: scale), cacheImage: { result in
                 cacheMedia(result, media: file, arguments: arguments, scale: scale)
             })
         }
@@ -448,22 +448,12 @@ private extension ChatLoomDrawnStickerPlayer {
             }))
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
             let scale = System.backingScale
-            still.display(chatMessageSlotSticker(postbox: context.account.postbox, value: value, scale: scale, size: size), arguments: arguments, cached: cachedSlot(value: value, arguments: arguments, scale: scale), cacheImage: { result in
+            still.display(chatMessageSlotSticker(account: context.account, value: value, scale: scale, size: size), arguments: arguments, cached: cachedSlot(value: value, arguments: arguments, scale: scale), cacheImage: { result in
                 cacheSlot(result, value: value, arguments: arguments, scale: scale)
             })
             states.set(spins[0].state.start(next: { [weak self] state in
-                guard let self else { return }
-                switch state {
-                case .playing:
-                    self.still.layer.isHidden = true
-                case .stoped:
-                    if case .onceEnd = spinPolicy {
-                        self.still.layer.isHidden = true
-                    } else {
-                        self.still.layer.isHidden = false
-                    }
-                default:
-                    break
+                if state == .playing || state == .stoped {
+                    self?.still.layer.isHidden = state == .playing || spinPolicy == .onceEnd
                 }
             }))
         }

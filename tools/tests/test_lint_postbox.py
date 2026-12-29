@@ -52,6 +52,45 @@ class PostboxTests(unittest.TestCase):
             expected = sorted(f"packages/A/Tests/ATests/case{i}.swift" for i in range(len(imports)))
             self.assertEqual(lint.importing(root), {"packages/A:tests": expected})
 
+    def test_swift_horizontal_whitespace_does_not_hide_imports(self):
+        for space in ("\v", "\f", "\u00a0"):
+            for text in (
+                f"{space}import Postbox",
+                f"@_exported{space}import Postbox",
+                f"@_spi(Test){space}import struct Postbox.PeerId",
+                f"public{space}import Postbox",
+                f"import Postbox{space}; import Foundation",
+            ) + ((f"import struct Postbox{space}.PeerId",) if space != "\u00a0" else ()):
+                with self.subTest(text=repr(text)):
+                    self.assertTrue(lint.imports_postbox(text))
+            for text in (
+                f"//{space}import Postbox",
+                f'let example = "{space}import Postbox"',
+                f"import PostboxTests{space}",
+                f"{space}import TelegramCore",
+            ):
+                with self.subTest(text=repr(text)):
+                    self.assertFalse(lint.imports_postbox(text))
+
+    def test_ci_counts_swift_imports_with_nonstandard_horizontal_whitespace(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            folder = root / "packages/A/Sources/A"
+            folder.mkdir(parents=True)
+            for name, text in (
+                ("Vertical.swift", "\vimport Postbox\n"),
+                ("Form.swift", "@_exported\fimport Postbox\n"),
+                ("Space.swift", "import Postbox\u00a0;\n"),
+            ):
+                (folder / name).write_text(text, encoding="utf-8")
+            baseline = root / "tools/lint-postbox.baseline.json"
+            baseline.parent.mkdir()
+            baseline.write_text("{}", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(lint.main(["--ci"], root), 1)
+            self.assertIn("packages/A: 3 files import Postbox, 0 are recorded", output.getvalue())
+
     def test_every_form_of_the_import_counts_and_other_modules_do_not(self):
         for text in ("import Postbox", "import Foundation; import Postbox", "@testable import Postbox", "import struct Postbox.PeerId", "  internal import Postbox"):
             self.assertTrue(lint.imports_postbox("import A\n" + text + "\n"), text)

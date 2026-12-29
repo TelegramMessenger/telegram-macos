@@ -54,7 +54,7 @@ extension TranslateHost {
         _ = origin.preservingPresentation(saving).startStandalone(error: { [weak self] _ in
             if self?.saveRevision == revision { call.send("alwaysUseFailed", []) }
         }, completed: { [weak self] in
-            if let self { ChatAIEditorSettings.save(nil, postbox: context.account.postbox, peerId: settingsPeerId) }
+            if let self { ChatAIEditorSettings.save(nil, engine: context.engine, peerId: settingsPeerId) }
         })
     }
 

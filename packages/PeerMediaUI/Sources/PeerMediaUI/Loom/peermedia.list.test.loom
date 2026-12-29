@@ -1,3 +1,25 @@
+test "a shared file needs delete permission and cannot be an expanded media item" {
+    set(data: ["id": "file", "canForward": true, "canDelete": true, "rich": false, "fileProtected": true])
+    expect(count(menuItems(data)) == 5 && menuItems(data)[4].id == "delete")
+    expect(menuItems(data)[0].id == "select" && menuItems(data)[1].id == "forward" && menuItems(data)[2].id == "goto")
+    expect(count(menuItems([...data, "rich": true])) == 3)
+    expect(count(menuItems([...data, "canDelete": false])) == 3)
+    expect(count(menuItems([...data, "canForward": false])) == 4)
+    set(data: [...data, "fileProtected": false, "complete": true])
+    expect(menuItems(data)[0].id == "save" && menuItems(data)[1].id == "finder")
+    expect(menuItems([...data, "complete": false])[1].separator)
+}
+
+test "the list menu enters selection and uses the list message destination" {
+    set(menuRow: "clip")
+    handle("rowMenu", args: ["select"])
+    handle("rowMenu", args: ["goto"])
+    handle("rowMenu", args: ["showMessage"])
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "clip", "choice": "select"]], count: 1)
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "clip", "choice": "goto"]], count: 1)
+    expectCall("ui.publish", count: 2)
+}
+
 test "row corners and border match Swift PeerMediaRowPosition.edges fixtures 1" {
     expect(rowTop("first", false) == true)
     expect(rowBottom("first", false) == false)
@@ -498,6 +520,51 @@ test "paging follows the query when a search is cleared" {
     set(data: [...data, "query": ""])
     expect(element("historyEmpty").exists)
     expectCall("media.page", args: ["list", "history"], count: 1)
+}
+
+test "a page carries its own index for equal times, expanded messages and month boundaries" {
+    set(mediaIndex: ["old": ["messageId": 99, "month": 2]], data: [
+        "index": ["old": ["messageId": 99, "month": 1], "a": ["messageId": 1, "month": 2],
+            "b": ["messageId": 1, "month": 2], "c": ["messageId": 2, "month": 2]],
+        "ready": true, "rows": [
+            ["kind": "unsupported", "id": "old", "postedAt": 99],
+            ["kind": "unsupported", "id": "a", "postedAt": 100],
+            ["kind": "unsupported", "id": "b", "postedAt": 100],
+            ["kind": "unsupported", "id": "c", "postedAt": 100]
+        ]])
+    expect(count(listRows(data.rows)) == 5)
+    expect(listRows(data.rows)[0].id == "c" && listRows(data.rows)[1].id == "a" && listRows(data.rows)[2].id == "b")
+    expect(listRows(data.rows)[2].position == "last" && !listRows(data.rows)[2].hasNext)
+    expect(listRows(data.rows)[3].id == "date_old" && listRows(data.rows)[3].timestamp == 1)
+    expect(listRows(data.rows)[4].id == "old" && listRows(data.rows)[4].position == "single")
+    set(data: [...data, "index": [:]])
+    expect(listRows(data.rows) == data.rows)
+}
+
+test "an empty selection still intercepts file taps and a checked row follows its full key" {
+    set(data: ["ready": true, "selected": [:], "rows": [
+        ["id": "doc", "kind": "file", "title": "Plan", "postedAt": 100, "thumb": "", "status": "local", "selected": true]
+    ]])
+    expect(listSelecting() && !listSelected(data.rows[0]))
+    tap("doc")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "doc", "choice": "select"]], count: 1)
+    set(data: [...data, "selected": ["doc": true]])
+    expect(listSelected(data.rows[0]) && !listSelected(["id": "doc_1"]))
+    set(data: [...data, "selected": nil])
+    expect(!listSelecting())
+    tap("doc")
+    expectCall("ui.publish", args: [["action": "preview", "id": "doc"]], count: 1)
+    set(data: [...data, "selecting": true])
+    expect(listSelecting() && listSelected(data.rows[0]))
+}
+
+test "profile colors tint the list unless the supplied row theme overrides them" {
+    set(data: ["rows": []])
+    expect(!listTinted())
+    set(data: [...data, "colors": ["background": "#101010"]])
+    expect(listTinted())
+    set(data: [...data, "tinted": false])
+    expect(!listTinted())
 }
 
 test "equal-time expanded items retain separate stable keys" {

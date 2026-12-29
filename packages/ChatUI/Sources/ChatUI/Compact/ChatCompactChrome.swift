@@ -492,7 +492,7 @@ extension ChatCompactChrome {
         let bubble = presentation.chat.bubble(incoming, bubbled)
         if presentation.colors.parent.isMonochrome { return bubble.text }
         if psa { return presentation.colors.greenUI }
-        guard let name = peer.namePeerColor else { return bubble.link }
+        guard let name = EnginePeer(peer).namePeerColor else { return bubble.link }
         if LoomSkinHost.token("groupNamePalette", screen: "chat.screen") == 1,
            let role = PeerNameColors.groupNameRoles[name.rawValue] {
             return presentation.colors[role]

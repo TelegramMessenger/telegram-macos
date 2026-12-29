@@ -30,15 +30,13 @@ struct PDFLexer {
 
     let bytes: [UInt8]
     let end: Int
-    let hasReferences: Bool
     var at: Int
     private(set) var made = 0
     private var most = 0
 
-    init(_ bytes: [UInt8], at start: Int = 0, end: Int? = nil, hasReferences: Bool = false) {
+    init(_ bytes: [UInt8], at start: Int = 0, end: Int? = nil) {
         self.bytes = bytes
         self.end = min(end ?? bytes.count, bytes.count)
-        self.hasReferences = hasReferences
         at = max(0, start)
     }
 
@@ -72,15 +70,9 @@ struct PDFLexer {
         }
     }
 
-    func starts(with word: StaticString, at place: Int) -> Bool {
-        let count = word.utf8CodeUnitCount
-        guard place >= 0, place + count <= end else { return false }
-        return "\(word)".utf8.enumerated().allSatisfy { bytes[place + $0.offset] == $0.element }
-    }
-
     mutating func next(_ depth: Int = 0) -> PDFObject? {
         skipSpace()
-        if depth == 0 { most = min(hasReferences ? Self.mostItems * 2 : Self.mostMade, made + Self.mostItems * 2) }
+        if depth == 0 { most = min(Self.mostMade, made + Self.mostItems * 2) }
         guard at < end, depth < Self.deepest, made < most else { return nil }
         made += 1
         let byte = bytes[at]
@@ -115,18 +107,6 @@ struct PDFLexer {
         }
     }
 
-    mutating func integer() -> Int? {
-        skipSpace()
-        let start = at
-        var value = 0
-        while at < end, (0x30 ... 0x39).contains(bytes[at]) {
-            guard value < 1 << 36 else { return nil }
-            value = value * 10 + Int(bytes[at] - 0x30)
-            at += 1
-        }
-        return at > start ? value : nil
-    }
-
     private mutating func readNumber() -> PDFObject {
         let start = at
         var value = 0.0, scale = 0.0, isNegative = false, isPlain = true
@@ -150,17 +130,6 @@ struct PDFLexer {
         if at < end, !Self.isSpace(bytes[at]), !Self.isDelimiter(bytes[at]), at - start < 2, !isPlain {
             while at < end, !Self.isSpace(bytes[at]), !Self.isDelimiter(bytes[at]) { at += 1 }
             return .word(String(decoding: bytes[start ..< min(at, start + 64)], as: UTF8.self))
-        }
-        if hasReferences, isPlain, value < 1e9 {
-            let saved = at
-            if let generation = integer(), at > saved, generation < 65536 {
-                skipSpace()
-                if at < end, bytes[at] == 0x52, at + 1 == end || Self.isSpace(bytes[at + 1]) || Self.isDelimiter(bytes[at + 1]) {
-                    at += 1
-                    return .reference(PDFReference(number: Int(value), generation: generation))
-                }
-            }
-            at = saved
         }
         return .number(isNegative ? -value : value)
     }

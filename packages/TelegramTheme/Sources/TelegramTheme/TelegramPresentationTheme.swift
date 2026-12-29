@@ -5,7 +5,6 @@ import LoomCore; import LoomUI; import PlatformServices; import Colors; import F
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit
-import Postbox
 import TelegramIconsTheme
 import ColorPalette
 import ThemeSettings
@@ -148,7 +147,7 @@ func decodedBackgroundMode(_ wallpaper: Wallpaper, palette: ColorPalette, maxSiz
     func loadImage(_ resource: TelegramMediaResource, settings: WallpaperSettings, gift: StarGift.UniqueGift? = nil) -> LoomImage? {
         let path = wallpaperPath(resource, palette: forThumbnail ? theme.colors : palette, settings: settings, gift: gift)
         let limit = max(maxSize.width, maxSize.height) * (forThumbnail ? System.backingScale : scaleFactor)
-        guard (1...CGFloat(ImageDecodeLimits.maximumSide)).contains(limit), let data = MediaBoxContent.read(path: path),
+        guard (1...CGFloat(ImageDecodeLimits.maximumSide)).contains(limit), let data = EngineMediaBoxContent.read(path: path),
               let image = isolatedCGImage(data: data, maxPixelSize: Int(limit), preservingSourceColorSpace: true, preservingSourceBitDepth: true) else { return nil }
         return LoomImage(image, size: image.size)
     }

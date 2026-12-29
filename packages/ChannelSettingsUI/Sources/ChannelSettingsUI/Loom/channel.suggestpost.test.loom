@@ -76,6 +76,18 @@ test "done waits for the direct messages chat" {
     expectCall("chats.setDirectMessages", count: 0)
 }
 
+test "a restored switch cannot undo a later disable" {
+    set(data: ["directMessages": true, "monoforumId": "43"], monoforum: ["paidMessageStars": 500])
+    handle("toggle", args: ["toggle"])
+    handle("toggle", args: ["toggle"])
+    expect(!hasDraft())
+    set(data: ["directMessages": false])
+    handle("change", args: ["data"])
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 0)
+    expect(!enabled())
+}
+
 test "turning messages off saves them off" {
     set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"])
     set(monoforum: ["paidMessageStars": 0])

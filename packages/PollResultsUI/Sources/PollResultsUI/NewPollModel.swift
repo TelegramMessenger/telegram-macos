@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import InputView
 import LoomCore
 import Strings
@@ -10,7 +9,7 @@ private let maxRewriteQuestionLength = 255
 private let maxRewriteOptionLength = 100
 
 struct NewPollMedia: Equatable {
-    let media: Media
+    let media: EngineRawMedia
     var hasThumbnail = false
 
     static func == (lhs: NewPollMedia, rhs: NewPollMedia) -> Bool {
@@ -31,12 +30,12 @@ struct KeptPoll {
     ]
 
     let fields: LoomRecord
-    let media: [String: Media]
+    let media: [String: EngineRawMedia]
     let files: [String: PickedFile]
 
     var encoded: Data? {
         guard let object = LoomJSON.boundedObject(.record(fields)), let json = try? JSONSerialization.data(withJSONObject: object) else { return nil }
-        let encoder = PostboxEncoder()
+        let encoder = EnginePostboxEncoder()
         encoder.encodeData(json, forKey: "fields")
         encoder.encodeCodable(files, forKey: "files")
         encoder.encodeStringArray(Array(media.keys), forKey: "slots")
@@ -47,10 +46,10 @@ struct KeptPoll {
 
 extension KeptPoll {
     init?(_ data: Data) {
-        let decoder = PostboxDecoder(buffer: MemoryBuffer(data: data))
+        let decoder = EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: data))
         guard let json = decoder.decodeDataForKey("fields"),
               case let .record(fields)? = LoomJSON.decodeUTF8(json, maxBytes: 1 << 20, maxNodes: 1 << 16) else { return nil }
-        let slots = decoder.decodeStringArrayForKey("slots").map { ($0, decoder.decodeObjectForKey("media_" + $0) as? Media) }
+        let slots = decoder.decodeStringArrayForKey("slots").map { ($0, decoder.decodeObjectForKey("media_" + $0) as? EngineRawMedia) }
         self.fields = fields
         media = Dictionary(uniqueKeysWithValues: slots).compactMapValues { $0 }
         files = decoder.decodeCodable([String: PickedFile].self, forKey: "files") ?? [:]
@@ -63,7 +62,7 @@ struct NewPollOption: Equatable {
     let selected: Bool
     private(set) var media: NewPollMedia?
 
-    func outgoing(index: Int, date: Int32? = nil, addedBy: PeerId) -> TelegramMediaPollOption? {
+    func outgoing(index: Int, date: Int32? = nil, addedBy: EnginePeer.Id) -> TelegramMediaPollOption? {
         let input = textState.trimmed.textInputState()
         guard let identifier = PollDraftOptionRules.optionIdentifier(forPreparedText: input.inputText, index: index) else { return nil }
         return TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: identifier, media: media?.media, date: date, addedBy: addedBy)
@@ -97,7 +96,7 @@ struct NewPollState: Equatable {
         return state
     }
 
-    func addedOption(existingOptionCount: Int, accountPeerId: PeerId, timestamp: Int32, isPremium: Bool) -> TelegramMediaPollOption? {
+    func addedOption(existingOptionCount: Int, accountPeerId: EnginePeer.Id, timestamp: Int32, isPremium: Bool) -> TelegramMediaPollOption? {
         forSending(isPremium: isPremium).options.first?.outgoing(index: existingOptionCount, date: timestamp, addedBy: accountPeerId)
     }
 
@@ -110,7 +109,7 @@ struct NewPollState: Equatable {
         return PollAgentPayload(kind: isQuiz ? "quiz" : "poll", question: textState.string.trimmed, options: filled.map { $0.textState.string.trimmed }, questionLimit: maxRewriteQuestionLength, optionLimit: maxRewriteOptionLength)
     }
 
-    func media(accountPeerId: PeerId) -> TelegramMediaPoll {
+    func media(accountPeerId: EnginePeer.Id) -> TelegramMediaPoll {
         var pollOptions: [TelegramMediaPollOption] = []
         var answers: [Data]?
         for (i, option) in self.options.enumerated() {
@@ -137,7 +136,7 @@ struct NewPollState: Equatable {
 
         let question = textState.trimmed.textInputState()
         return TelegramMediaPoll(
-            pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: .min ... .max)),
+            pollId: EngineMedia.Id(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: .min ... .max)),
             publicity: isAnonymous ? .anonymous : .public,
             kind: isQuiz ? .quiz(multipleAnswers: false) : .poll(multipleAnswers: fields["mode"]?.asString == "multiple"),
             text: question.inputText,

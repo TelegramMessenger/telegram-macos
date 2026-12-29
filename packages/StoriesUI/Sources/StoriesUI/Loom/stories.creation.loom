@@ -57,7 +57,7 @@ state s = [
     "viewWidth": 420.0,
     "viewHeight": 700.0,
     "busy": false,
-    "showSpinner": false,
+    "withLoomSpinner": false,
     "choosing": false,
     "closing": false,
     "confirmingClose": false,
@@ -633,7 +633,7 @@ func creatorArtwork(name, tint) = creatorIcon("Icon_StoryEditor" + name, tint)
 
 func creatorMode() = s.mode ?? (s.editorActive ? (s.adjustmentsOpen ? "adjustments" : "editor") : (s.editingCollageTile ? "collageEdit" : (s.hasCollage ? "collage" : "camera")))
 func creatorIsVideo() = s.isVideo ?? (s.editorActive && s.sourceIsVideo)
-func creatorShowsProgress() = s.showSpinner ?? (s.busy && s.inlineProgress)
+func creatorShowsProgress() = s.withLoomSpinner ?? (s.busy && s.inlineProgress)
 func creatorCollageReady() = s.collageReady ?? (s.hasCollage && s.collageTotalCount == s.collageTileCount)
 func creatorCanFlip() = s.canSwitchCamera ?? (s.cameraReady && s.cameraControls.flip)
 func creatorCanUseDual() = s.canUseDualCamera ?? (s.cameraReady && s.cameraControls.alternate && !s.hasCollage)
@@ -1370,7 +1370,7 @@ ZStack(alignment: .topLeading) {
         GlassIconButton(
             img: creatorArtwork("SaveIcon", "white"),
             w: iconSize, h: iconSize, radius: 18.0, enabled: canEdit,
-            label: l10n("Story.CreationView.SaveMedia"), pending: s.busy && s.inlineProgress == false
+            label: l10n("Story.CreationView.SaveMedia"), pending: s.busy && !creatorShowsProgress()
         ).margin(leading: saveX, top: top).id("saveButton").onTap {
             if canEdit { ui.publish(["saveMedia"]) }
         }

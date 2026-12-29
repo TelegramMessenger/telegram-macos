@@ -24,7 +24,6 @@ state submitting = false
 state desktop = accountInfoLayout == 1
 
 func rangeDateTitle(seconds) = formatDate(seconds, "medium", appLocale.language)
-// Telegram Desktop shows the box of one chat flat: checkboxes, a size slider and two lines of links.
 func sizeStep() = max(0, findIndex(sizes, mb => mb == size))
 func dateMenu(label, day) = [
     ["title": l10n(label), "id": "clear", "checked": day == nil],

@@ -96,7 +96,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     let queue: Queue = .init(name: "messagesViewQueue", qos: .userInitiated)
     private(set) var loader: ChatHistoryLoader?
-    var commentsOpeningView: ChatHistoryLoader.OpeningView?
+    var commentsOpeningView: ChatHistoryViewSignal?
 
     static var initialHistoryCount: Int { 50 }
 
@@ -628,8 +628,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                 $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds, options: unsent.forwardOptions)
             } }
         }
+        let keepsRecording = !AppQuit.isAgreed && chatInteraction.storesDraft
+        let recording = keepsRecording ? chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context) : nil
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
-        if !AppQuit.isAgreed, chatInteraction.storesDraft { chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context, until: deadline) }
+        _ = recording?.wait(timeout: deadline)
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {

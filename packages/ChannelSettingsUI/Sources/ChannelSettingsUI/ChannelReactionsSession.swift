@@ -65,12 +65,27 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        guard case let .channelBoosts(key) = read.fields, opening.id == "channel.reactions",
-              context.account === backend.engine.account, key == String(peerId.toInt64()) else { return nil }
-        let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { LoomAppDataUpdate(["status": $0?.loomBoostStatus ?? .null]) }
-        let request = (backend.visible(peerId, status) |> deliverOnMainQueue).start(next: emit)
-        boostRequest.set(request)
-        return request.dispose
+        switch read.fields {
+        case .availableReactions:
+            let updates = backend.engine.stickers.availableReactions() |> map { available -> LoomAppDataUpdate in
+                guard let available else { return LoomAppDataUpdate(.null) }
+                var files: [TelegramMediaFile] = []
+                let items = available.reactions.map { item in
+                    files.append(item.activateAnimation._parse())
+                    let (id, reaction) = item.value.loomReaction
+                    return LoomAppData.availableReaction(id: id, title: item.title, isEnabled: item.isEnabled,
+                        isPremium: item.isPremium, fileId: String(item.activateAnimation.fileId.id), reaction: reaction)
+                }
+                return LoomAppDataUpdate(.list(items), native: files)
+            }
+            return (updates |> deliverOnMainQueue).start(next: emit).dispose
+        case let .channelBoosts(key) where opening.id == "channel.reactions" && context.account === backend.engine.account && key == String(peerId.toInt64()):
+            let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { LoomAppDataUpdate(["status": $0?.loomBoostStatus ?? .null]) }
+            let request = (backend.visible(peerId, status) |> deliverOnMainQueue).start(next: emit)
+            boostRequest.set(request)
+            return request.dispose
+        default: return nil
+        }
     }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {

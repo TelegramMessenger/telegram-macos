@@ -62,11 +62,10 @@ final class LinuxRestartTests: XCTestCase {
         assertRestartFails(.featureUnsupported)
         try files.removeItem(atPath: app.flatpakInfo)
         try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: program)
-        assertRestartFails(.executableNotLoadable)
-        app.program = root.path + "/missing"
-        assertRestartFails(.executableNotLoadable)
-        app.program = nil
-        assertRestartFails(.executableNotLoadable)
+        for path in [program, root.path + "/missing", root.path, nil] {
+            app.program = path
+            assertRestartFails(.executableNotLoadable)
+        }
         XCTAssertEqual(started.count, 0)
         app.program = program
         try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program)

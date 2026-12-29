@@ -286,7 +286,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSo
         if let u = peer as? TelegramUser, u.firstName == nil && u.lastName == nil { return .single((deletedImage(peer, size: size, scale: scale), false)) }
         let isForum = !roundsForumAvatars && (peer.isForumOrMonoForum || peer is TelegramCommunity)
         let look = main ?? peer, rep = look.smallProfileImage
-        let photo: PeerPhoto = .peer(peer, rep, look.namePeerColor, peerDisplayLetters(look), nil, nil)
+        let photo: PeerPhoto = .peer(peer, rep, EnginePeer(look).namePeerColor, peerDisplayLetters(look), nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: font, genCap: genCap, synchronousLoad: syncPlaceholder && rep == nil, disableForum: !isForum && !forceForum, forceForum: forceForum)
     }
 }

@@ -26,6 +26,7 @@ state picked = ""
 state hovered = ""
 state customEdited = false
 state importedCustom = nil
+state importCancelled = false
 state canApply = false
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -65,7 +66,13 @@ on close() {
     channelWallpapers.cancelImport()
     ui.done()
 }
+func selectWallpaper(id) {
+    importCancelled = true
+    channelWallpapers.cancelImport()
+    picked = id
+}
 on imported(status, tile) {
+    if importCancelled { return }
     if status == "invalid" {
         ui.info(l10n("Appearance.CustomBackground.ImageError"))
     } else {
@@ -90,7 +97,7 @@ component WallpaperTile(tile, selected) {
             Media(tile.sticker + (hovered == tile.id ? ":play" : ":still")).frame(width: 30, height: 30).offset(x: 35, y: 100)
         }
         Overlay()
-            .onTap { picked = tile.id }
+            .onTap { selectWallpaper(tile.id) }
             .onHover { hovered = hovering ? tile.id : "" }
             .id(tile.id)
             .accessibility(label, role: "button", value: selected ? l10n("VoiceOver.Common.Selected") : "")
@@ -116,7 +123,10 @@ FillScreen(bottom: 0) {
                     }.offset(y: 1).id("boostBadge")
                 }
                 Spacer()
-            }.onTap { channelWallpapers.importFile(selection, "imported") }
+            }.onTap {
+                importCancelled = false
+                channelWallpapers.importFile(selection, "imported")
+            }
             if canRemove {
                 RowSeparator(inset: data.iconWidth + 10)
                 Row(id: "remove") {
@@ -126,7 +136,7 @@ FillScreen(bottom: 0) {
                 }.onTap {
                     customEdited = true
                     importedCustom = nil
-                    picked = "none"
+                    selectWallpaper("none")
                 }
             }
         }

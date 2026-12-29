@@ -160,16 +160,14 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         for (slot, pollMedia) in mediaBySlot {
             let media = pollMedia.media
             let file = media as? TelegramMediaFile
-            let type: String
-            var image = LoomMediaImages.name(imageKey(slot))
-            if let file, isSticker(file) {
-                type = "sticker"
-                image = loomView.flatMap { LoomStickerFiles.owner(of: $0) }?.register(file) ?? ""
-            } else {
-                type = file.map { $0.isVideo ? "video" : "file" } ?? "other"
-            }
+            let sticker = file.flatMap { isSticker($0) ? $0 : nil }
+            let image = sticker.map { file in
+                loomView.flatMap { LoomStickerFiles.owner(of: $0) }?.register(file) ?? ""
+            } ?? LoomMediaImages.name(imageKey(slot))
             fields[slot] = .record([
-                "type": .string(type),
+                "isSticker": .bool(sticker != nil),
+                "isVideo": .bool(file?.isVideo == true),
+                "isFile": .bool(file != nil),
                 "hasFilePreview": .bool(file.map(hasPreview) ?? false),
                 "isLocation": .bool(media is TelegramMediaMap),
                 "hasThumbnail": .bool(pollMedia.hasThumbnail),

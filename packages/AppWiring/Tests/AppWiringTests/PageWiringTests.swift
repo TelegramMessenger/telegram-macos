@@ -637,7 +637,7 @@ final class PageWiringTests: WiringTestCase {
                 guard case let .record(entry)? = found[slot] else { return nil }
                 return entry[name]
             }
-            XCTAssertEqual(["description", "opt_1", "opt_2", "solution"].map { of($0, "type") }, ["other", "sticker", "other", "file"], "launch \(launch)")
+            XCTAssertEqual(["description", "opt_1", "opt_2", "solution"].map { of($0, "isFile") }, [false, true, false, true], "launch \(launch)")
             XCTAssertEqual(["description", "opt_1", "opt_2", "solution"].map { of($0, "isLocation") }, [false, false, true, false])
             XCTAssertEqual(["description", "opt_1", "opt_2", "solution"].map { of($0, "uploading") }, [false, false, false, false])
             for (name, value) in fields { XCTAssertEqual(page.slotValue(name), value, name) }

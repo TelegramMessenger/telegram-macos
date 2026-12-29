@@ -1303,6 +1303,17 @@ class PageSelectionTests(unittest.TestCase):
             folder.mkdir(parents=True)
             self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
 
+    def test_a_program_that_cannot_start_is_refused_in_one_sentence(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(pages, "documents", return_value={}), \
+                patch.object(pages, "registry", return_value=({"chat.screen": {"id": "chat.screen"}}, {})):
+            program = Path(temporary).resolve() / "Telegram"
+            for prepare in (lambda: None, program.mkdir):
+                prepare()
+                with self.subTest(exists=program.exists()):
+                    message = self.refuse(program)
+                    self.assertTrue(message.startswith("The program didn't start: "), message)
+                    self.assertTrue(message.endswith(". Pass --program with the path printed by build.py."), message)
+
     def test_only_refuses_every_unknown_request_before_launching_pages(self):
         for click in (False, True):
             for ids in (["chat.screen", "removed.page"], ["removed.page"], ["typo.page", "removed.page"]):

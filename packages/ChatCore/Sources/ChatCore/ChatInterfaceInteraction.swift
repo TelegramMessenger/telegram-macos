@@ -538,7 +538,7 @@ public final class ChatInteraction {
         if !chatHasSameDeferredSendState(oldValue, presentation) {
             invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
         }
-        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.account.postbox) }
+        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.engine) }
         if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
             || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
             forwardSelection.reset()
@@ -762,10 +762,15 @@ public final class ChatInteraction {
     public var showRestrictionToast:(String)->Void = { _ in }
     public var removeToaster:()->Void = {}
     public var clearReactions:()->Void = {}
+    public func checkAttachmentPermission(_ kind: ChatAttachmentPicker, in window: PlatformWindow, journey: AnalyticsMediaJourney? = nil) -> Bool {
+        if presentation.canAttach(kind) { return true }
+        journey?.fail(.permission)
+        if let text = presentation.attachRestrictionText(kind) { LoomAppUI.toast(text, for: window) }
+        return false
+    }
+
     public var attachFiles:(ChatAttachmentPicker)->Void = { _ in }
     public var attachPicture:()->Void = {}
-    public var attachLocation:((() -> ModalMorphRegion?)?)->Void = { _ in }
-    public var attachAudio:((() -> ModalMorphRegion?)?)->Void = { _ in }
     public var updateEditingMessageMedia:([String]?, Bool) -> Void = { _, _ in}
     public var editEditingMessagePhoto:(TelegramMediaImage) -> Void = { _ in}
     public var updateSearchRequest: (SearchMessagesResultState)->Void = { _ in }
@@ -1388,25 +1393,35 @@ public final class ChatInteraction {
             let callbackTargetMessageId = keyboardMessage.callbackTargetMessageId
             return ReplyMarkupInteractions(proccess: { [weak self] (button, progress) in
                 guard let strongSelf = self, !flags.contains(.inline) || strongSelf.allowMessageButtonAction(keyboardMessage) else { return }
+                let closeOneTimeKeyboard = { [weak strongSelf] in
+                    guard flags.contains(.once) else { return }
+                    strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
+                }
+                let send = { [weak strongSelf] (text: String, media: AnyMediaReference?) in
+                    guard let strongSelf else { return }
+                    let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
+                    let attributes: [EngineMessage.Attribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
+                    _ = (Sender.enqueue(messages: [EnqueueMessage.message(text: text, attributes: attributes, inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: strongSelf.context, peerId: strongSelf.peerId) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
+                        strongSelf?.scrollToLatest(true)
+                    })
+                }
                 switch button.action {
                 case let .url(url):
                     strongSelf.open(url, confirm: true)
                 case .text:
                     let count = chatPaidMessageTextCount(ChatTextInputState(inputText: button.title))
-                    confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { [weak strongSelf] in
-                        guard let strongSelf else { return }
-                        let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
-                        let attributes: [EngineMessage.Attribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
-                        _ = (Sender.enqueue(messages: [EnqueueMessage.message(text: button.title, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: strongSelf.context, peerId: strongSelf.peerId) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
-                            strongSelf?.scrollToLatest(true)
-                        })
-                    })
+                    confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { send(button.title, nil) })
                 case .requestPhone:
                     FastSettings.requstPermission(with: .contact, in: strongSelf.context, success: { [weak strongSelf] in
                         strongSelf?.shareSelfContact(nil)
-                        if flags.contains(.once) {
-                            strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
-                        }
+                        closeOneTimeKeyboard()
+                    })
+                    return
+                case .requestMap:
+                    guard strongSelf.checkAttachmentPermission(.location, in: context.window) else { return }
+                    strongSelf.showLocationPicker(select: { map in
+                        send("", .standalone(media: map))
+                        closeOneTimeKeyboard()
                     })
                     return
                 case .openWebApp:
@@ -1454,9 +1469,7 @@ public final class ChatInteraction {
                 default:
                     break
                 }
-                if flags.contains(.once) {
-                    strongSelf.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
-                }
+                closeOneTimeKeyboard()
             })
         } else if let attribute = keyboardMessage.suggestPostAttribute, !isLogInteraction {
             let schedulingAnalyticsContext = captureAnalyticsContext().restricting(peerId: keyboardMessage.id.peerId)

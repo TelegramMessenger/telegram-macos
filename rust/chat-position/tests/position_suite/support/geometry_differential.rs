@@ -239,10 +239,13 @@ impl GeometryDifferential {
             if let Some(hit) = hit {
                 let exp_next = self.reference.row_at_index(i + 1);
                 let exp_prev = if i > 0 { self.reference.row_at_index(i - 1) } else { None };
-                if let Some(f) = Self::same(self.geometry.next(&hit), exp_next, "next")
-                    .or_else(|| Self::same(self.geometry.previous(&hit), exp_prev, "prev"))
-                {
-                    return Some(f);
+                let by_key = RowHit::new(hit.key(), 0, 0, 0, RowFlags::EMPTY, HistoryOrder::default());
+                for hit in [hit, by_key] {
+                    if let Some(f) = Self::same(self.geometry.next(&hit), exp_next, "next")
+                        .or_else(|| Self::same(self.geometry.previous(&hit), exp_prev, "prev"))
+                    {
+                        return Some(f);
+                    }
                 }
             }
         }

@@ -12,8 +12,8 @@ public struct DesktopMapTileServer {
 
     public init?(_ address: String, decode: @escaping Decode) {
         let sample = Self.filled(address, .standard, isDark: false, DesktopMapTile(zoom: 0, x: 0, y: 0))
-        guard ["{z}", "{x}", "{y}"].allSatisfy(address.contains), !sample.contains("{"), !sample.contains("}"), let url = URL(string: sample), let host = url.host, !host.isEmpty,
-              url.scheme == "https" || url.scheme == "http" && Self.ownHosts.contains(host) else { return nil }
+        guard ["{z}", "{x}", "{y}"].allSatisfy(address.contains), !sample.contains("{"), !sample.contains("}"), let url = URL(string: sample), let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty,
+              scheme == "https" || scheme == "http" && Self.ownHosts.contains(host) else { return nil }
         (self.address, self.decode) = (address, decode)
     }
 

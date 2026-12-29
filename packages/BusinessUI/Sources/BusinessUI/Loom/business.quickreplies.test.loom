@@ -1,3 +1,25 @@
+test "quick reply capacity appears only when the effective limit is full" {
+    expect(capacityFooter() == nil)
+    set(replies: ["ready": true, "configured": 3, "items": [["id": "_hello"], ["id": "_away"], ["id": "hours"]]])
+    expect(capacityFooter() == "Limit Reached · 3 / 3")
+    set(replies: ["ready": true, "configured": 3, "items": [["id": "_hello"], ["id": "_away"]]])
+    expect(capacityFooter() == nil)
+}
+
+test "quick reply capacity blocks stale add requests and allows rename" {
+    set(replies: ["ready": true, "configured": 4, "items": [["id": "hours"]]])
+    handle("askName", args: [nil])
+    expectCall("ui.modal", count: 1)
+    set(replies: ["ready": true, "configured": 4, "items": [["id": "hours"], ["id": "price"]]])
+    handle("named", args: ["summer"])
+    handle("askName", args: [nil])
+    expectCall("navigate.quickReply", count: 0)
+    expectCall("ui.toast", args: ["Limit Reached"], count: 2)
+    expectCall("ui.modal", count: 1)
+    handle("askName", args: ["hours"])
+    expectCall("ui.modal", count: 2)
+}
+
 test "the add row follows the old Swift shortcut limit" {
     set(replies: ["ready": true, "configured": 4, "avatar": "peer:1", "items": [["id": "a", "preview": ["text": "Hi", "marks": []], "total": 1], ["id": "b", "preview": ["text": "Hi", "marks": []], "total": 1]]])
     expect(!element("add").exists)

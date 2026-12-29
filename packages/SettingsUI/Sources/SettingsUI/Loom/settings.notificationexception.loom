@@ -65,6 +65,10 @@ func selected() {
 func hasDraft() = (mute != "" && mute != savedMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
     (sound != "" && sound != savedTone())
 func canAdd() = count(settings.cloud) < settings.maxSaved
+func tonesFull() = settings.ready && settings.cloud != nil && settings.maxSaved != nil && !canAdd()
+func tonesFooter() = tonesFull()
+    ? l10n("Premium.Limit.Reached") + " · \(count(settings.cloud)) / \(settings.maxSaved)"
+    : l10n("NotificationSound.Tones.Info")
 
 on change(slot) {
     if slot == "settings" && settings.ready {
@@ -90,7 +94,9 @@ on pick(id) {
 }
 
 on upload() {
-    if busy == "" {
+    if busy == "" && tonesFull() {
+        ui.toast(l10n("Premium.Limit.Reached"))
+    } else if busy == "" {
         busy = "upload"
         canSave = false
         try {
@@ -162,7 +168,7 @@ FillPage(bottom: 0, ready: settings.ready, sections: [
         ["kind": "check", "id": "previewOn", "title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "on": previewsOn(), "event": "select"],
         ["kind": "check", "id": "previewOff", "title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "on": !previewsOn(), "event": "select"]
     ]],
-    ["id": "cloud", "hidden": !tonesShown(), "header": upper(l10n("NotificationSound.Tones.Title")), "footer": l10n("NotificationSound.Tones.Info")],
+    ["id": "cloud", "hidden": !tonesShown(), "header": upper(l10n("NotificationSound.Tones.Title")), "footer": tonesFooter(), "footerId": tonesFull() ? "capacity" : nil],
     ["id": "alert", "hidden": !tonesShown(), "header": l10n("NotificationSettings.Exception.AlertTonesHeader")],
     ["id": "classic", "hidden": !tonesShown(), "header": l10n("NotificationSettings.Exception.ClassicTonesHeader")]
 ]) {

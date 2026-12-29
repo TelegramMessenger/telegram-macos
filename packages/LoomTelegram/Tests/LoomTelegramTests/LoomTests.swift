@@ -412,7 +412,7 @@ final class EditorSupportTests: TelegramLoomTestCase {
 
         let awaitUI = "import ui\nButton(\"Go\") { let ok = await ui."
         let uiAsyncItems = LoomCompletion.complete(awaitUI, cursor: (awaitUI as NSString).length, data: d).items
-        XCTAssertEqual(Set(uiAsyncItems.map(\.label)), ["confirm", "choose", "ask", "menu", "confirmDestructive", "confirmOption", "checkSecret", "request", "pickStorageExceptions"])
+        XCTAssertEqual(Set(uiAsyncItems.map(\.label)), ["confirm", "choose", "ask", "menu", "confirmDestructive", "confirmOption", "checkSecret", "request", "pickChats"])
         XCTAssertTrue(uiAsyncItems.allSatisfy { $0.kind == .async })
 
         let awaitTimeoutUI = "import ui\nButton(\"Go\") { let ok = await(timeout: max(2, 5)) ui.con"

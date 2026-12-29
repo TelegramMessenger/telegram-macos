@@ -19,7 +19,6 @@ struct PositionFuzzRNG {
     }
 
     mutating func int(_ r: ClosedRange<Int>) -> Int { int(r.lowerBound..<(r.upperBound + 1)) }
-    mutating func px(_ r: ClosedRange<Px>) -> Px { r.lowerBound + Px(next() % UInt64(r.upperBound - r.lowerBound + 1)) }
     mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
     mutating func chance(_ p: Double) -> Bool { unit() < p }
     mutating func pick<T>(_ a: [T]) -> T { a[int(0..<a.count)] }

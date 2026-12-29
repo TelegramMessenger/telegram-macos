@@ -1,5 +1,4 @@
 import ChatHistoryModel
-import ChatModeTypes
 import ChatUI
 import EntertainmentUI
 import Foundation
@@ -15,9 +14,8 @@ import TelegramUtils
 
 public extension AccountContextProtocol {
     var isUnavailable: Signal<Bool, NoError> {
-        let id = account.id, isOpen = sharedContext.activeAccounts |> map { _, accounts, _ in accounts.contains { $0.0 == id } }
-        return combineLatest(isOpen, engine.accountData.simBindState())
-            |> map { isOpen, state in !isOpen || state?.restricted == true } |> filter { $0 } |> take(1)
+        combineLatest(sharedContext.activeAccounts, engine.accountData.simBindState())
+            |> map { [id = account.id] active, state in state?.restricted == true || !active.accounts.contains { $0.0 == id } } |> filter { $0 } |> take(1)
     }
 }
 
@@ -115,7 +113,6 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         windows[key] = chat
         show(chat)
         chat.split.add(pane: chat.navigation, proportion: LoomSplitProportion(min: chat.split.bounds.width, max: .greatestFiniteMagnitude))
-        chat.split.needsLayout = true
         chat.split.layoutSubtreeIfNeeded()
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
@@ -178,8 +175,15 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.subscriptions.dispose()
         let window = chat.context.window
         window.closeInterceptor = nil
+        #if os(Linux)
+        (Platform.current.filePanels as? DesktopFilePanels)?.cancel(over: window)
+        #endif
         window.removeAllHandlers(for: chat.navigation)
+        #if os(Windows)
+        window.performClose(nil)
+        #else
         window.orderOut(nil)
+        #endif
         chat.split.view.removeFromSuperview()
     }
 }

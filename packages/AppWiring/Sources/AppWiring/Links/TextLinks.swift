@@ -28,7 +28,7 @@ private final class HoverLinkAvatar: LoomImageSource {
 
     func loadImage(_ _: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let signal: Signal<LoomPixelImage?, NoError> = if let peer = peer?._asPeer() {
-            peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), displayDimensions: CGSize(width: size.width * scale, height: size.height * scale), font: .avatar(13), genCap: true, synchronousLoad: false) |> map { $0.0 }
+            peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil), displayDimensions: CGSize(width: size.width * scale, height: size.height * scale), font: .avatar(13), genCap: true, synchronousLoad: false) |> map { $0.0 }
         } else {
             .single(emptyAvatarImage(size, type: .peer(colors: (theme.colors.peerColors(0).top.cgColor, theme.colors.peerColors(0).bottom.cgColor), letter: title.prefix(2).map(String.init), font: .avatar(13), cornerRadius: nil), bubble: false))
         }
