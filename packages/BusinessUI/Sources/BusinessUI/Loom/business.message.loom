@@ -234,7 +234,7 @@ component ShortcutPreview(reply) {
                     Avatar(image: reply.avatar == "" ? "" : reply.avatar + ":letters:15", size: 50, shape: .circle)
                     VStack(spacing: 6, alignment: .leading) {
                         Label(text: reply.title, role: .title).lineLimit(1)
-                        RichLabel(spans: previews.spans(reply.preview, false), role: .secondary).lineLimit(4).disabled(true)
+                        RichLabel(spans: previews.spans(reply.preview, false), role: .secondary).lineLimit(2).disabled(true).id("message-preview")
                     }.fillWidth()
                 }.padding(trailing: 22).fillWidth()
                 HStack(spacing: 0) { Spacer(); Label(text: str(reply.count), role: .secondary) }.fillWidth()
