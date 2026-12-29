@@ -521,6 +521,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-digests"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-display-layout"
 version = "0.1.0"
 
@@ -602,6 +606,9 @@ dependencies = [
 [[package]]
 name = "telegram-export-archive"
 version = "0.1.0"
+dependencies = [
+ "telegram-digests",
+]
 
 [[package]]
 name = "telegram-export-text"
@@ -1080,6 +1087,7 @@ dependencies = [
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
+ "telegram-digests",
  "telegram-document-records",
  "telegram-document-text",
  "telegram-draft-blocks",

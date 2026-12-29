@@ -1,5 +1,5 @@
-use crate::wipe::wipe;
 use std::array::from_fn;
+use telegram_digests::wipe;
 
 pub const BLOCK: usize = 64;
 pub const DIGEST: usize = 32;

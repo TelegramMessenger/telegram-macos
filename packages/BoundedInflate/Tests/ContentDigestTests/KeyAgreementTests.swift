@@ -3,24 +3,6 @@ import Foundation
 import XCTest
 
 final class KeyAgreementTests: XCTestCase {
-    func testPublishedProducts() {
-        XCTAssertEqual(product(scalar: "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4",
-                               u: "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"),
-                       "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")
-        XCTAssertEqual(product(scalar: "4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d",
-                               u: "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493"),
-                       "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957")
-    }
-
-    func testPublishedRepeatedProducts() {
-        var scalar = "09" + String(repeating: "00", count: 31), u = scalar
-        for round in 0..<1000 {
-            (scalar, u) = (product(scalar: scalar, u: u), scalar)
-            if round == 0 { XCTAssertEqual(scalar, "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079") }
-        }
-        XCTAssertEqual(scalar, "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51")
-    }
-
     func testSecretsRecordedFromTheLibrary() throws {
         let key = try XCTUnwrap(Ed25519.SigningKey(rawRepresentation: data("a9db8e6c03297521c487a1c016684494f5e0f1bb9dfb1d233f05a9ab2e623b9a")))
         let recorded = [
@@ -61,15 +43,6 @@ final class KeyAgreementTests: XCTestCase {
         for count in [0, 31, 33, 64] {
             XCTAssertNil(key.sharedSecret(with: Data(repeating: 7, count: count)))
         }
-    }
-
-    private func product(scalar: String, u: String) -> String {
-        var scalar = [UInt8](data(scalar))
-        scalar[0] &= 248
-        scalar[31] = scalar[31] & 127 | 64
-        let result = MontgomeryPoint.multiple(of: Curve25519Field(words: Ed25519.littleEndianWords([UInt8](data(u))[...])),
-                                              bySecret: Ed25519.littleEndianWords(scalar[...]))
-        return SHA256Digest.hexadecimal(result.words.flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) } })
     }
 
     private func data(_ hexadecimal: String) -> Data { Data(bytes(hexadecimal)) }

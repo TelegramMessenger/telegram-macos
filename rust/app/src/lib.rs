@@ -139,6 +139,7 @@ mod album_grid;
 mod music_beats;
 mod passcode_strength;
 mod password_key;
+mod digests;
 mod animation_catalog;
 mod rich_reveal;
 mod theme_design;

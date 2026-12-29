@@ -145,6 +145,7 @@ telegram-update-feed = { path = "../update-feed" }
 telegram-news-reader-plan = { path = "../news-reader-plan" }
 telegram-h264-units = { path = "../h264-units" }
 telegram-password-key = { path = "../password-key" }
+telegram-digests = { path = "../digests" }
 
 telegram-studio-lookup = { path = "../studio-lookup" }
 
