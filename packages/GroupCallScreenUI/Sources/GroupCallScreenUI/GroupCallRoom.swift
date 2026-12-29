@@ -4,7 +4,6 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -62,16 +61,16 @@ public class GroupCallRoom: LoomPageBackend {
     func present(_ facts: GroupCallFacts) {}
     func makePicture(_ request: GroupCallVideoRequest, _ mode: GroupCallActiveVideo.Mode, beside other: GroupCallPicture?) -> GroupCallPicture? { nil }
     func place(_ rect: CGRect) -> CGRect { rect }
-    func pickPeople(excluding: Set<PeerId>, limit: Int, _ done: @escaping ([PeerId]) -> Void) {}
+    func pickPeople(excluding: Set<EnginePeer.Id>, limit: Int, _ done: @escaping ([EnginePeer.Id]) -> Void) {}
     func ask(_ notice: String, _ arguments: [Value], _ done: @escaping (Value) -> Void) {}
 
     func leave(terminate: Bool) { _ = session.leave(terminateIfPossible: terminate).start() }
     func toggleSpeaker() { session.toggleIsMuted() }
-    func ban(_ peer: PeerId, _ member: PeerId) -> Signal<Void, RemovePeerMemberError> {
+    func ban(_ peer: EnginePeer.Id, _ member: EnginePeer.Id) -> Signal<Void, RemovePeerMemberError> {
         session.engine.peers.removeChannelMember(peerId: peer, memberId: member, rights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)) |> map { _ in }
     }
 
-    func peer(_ id: String) -> PeerId? { Int64(id).map { PeerId($0) } }
+    func peer(_ id: String) -> EnginePeer.Id? { Int64(id).map { EnginePeer.Id($0) } }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         let update: Update = { emit(LoomAppDataUpdate($0)) }
@@ -156,7 +155,7 @@ public class GroupCallRoom: LoomPageBackend {
         }))
     }
 
-    func invite(_ peers: [PeerId], isVideo: Bool = false) {
+    func invite(_ peers: [EnginePeer.Id], isVideo: Bool = false) {
         let ids = conferenceInvitationPeerIds(peers), people = session.guests.called(among: ids) { $0.namespace == Namespaces.Peer.CloudUser }
         switch session.audience.outcome(picked: ids.count, invited: people.filter { session.invitePeer($0, isVideo: isVideo) }.count) {
         case .invited: handle("membersInvited", [.bool(session.isConference)])
@@ -170,9 +169,10 @@ public class GroupCallRoom: LoomPageBackend {
     func use(_ reactions: AvailableReactions?) { self.reactions = reactions?.reactions ?? [] }
 
     func offerReactions(cell: Double, _ done: @escaping () -> Void) -> Disposable {
-        let account = session.account, top = account.postbox.transaction { transaction in
-            (transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudTopReactions).compactMap { $0.contents.get(RecentReactionItem.self) }, transaction.getPeer(account.peerId)?.isPremium == true)
-        }
+        let top = session.engine.data.get(
+            TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudTopReactions),
+            TelegramEngine.EngineData.Item.Peer.Peer(id: session.account.peerId)
+        ) |> map { ($0.0.compactMap { $0.contents.get(RecentReactionItem.self) }, $0.1?._asPeer().isPremium == true) }
         return (combineLatest(queue: .mainQueue(), session.engine.stickers.availableReactions(), top) |> take(1)).start(next: { [weak self] known, top in
             guard let self else { return }
             use(known)
@@ -331,7 +331,7 @@ public class GroupCallRoom: LoomPageBackend {
             |> mapToThrottled { .single($0) |> delay(0.1, queue: .mainQueue()) }
             |> distinctUntilChanged |> deliverOnMainQueue
         let levels = combineLatest(isVisible, session.audioLevels)
-            |> map { visible, values -> [PeerId: Float] in visible ? Dictionary(values.map { ($0.0, $0.2) }, uniquingKeysWith: { _, last in last }) : [:] }
+            |> map { visible, values -> [EnginePeer.Id: Float] in visible ? Dictionary(values.map { ($0.0, $0.2) }, uniquingKeysWith: { _, last in last }) : [:] }
             |> mapToThrottled { .single($0) |> delay(0.1, queue: .mainQueue()) }
             |> deliverOnMainQueue
         actions.add(combineLatest(queue: .mainQueue(), ownLevel, levels).start(next: { [weak self] own, others in
@@ -348,7 +348,7 @@ public class GroupCallRoom: LoomPageBackend {
                 return .single((EnginePeer(peer), (view.cachedData as? CachedChannelData)?.about ?? (view.cachedData as? CachedUserData)?.about))
             }
         }
-        let chat: Signal<PeerView?, NoError> = session.peerId.map { engine.loomProfileView(peerId: $0) |> map(Optional.init) } ?? .single(nil)
+        let chat: Signal<EngineRawPeerView?, NoError> = session.peerId.map { engine.loomProfileView(peerId: $0) |> map(Optional.init) } ?? .single(nil)
         let screen = combineLatest(queue: .mainQueue(), isFullScreen, shownVideos.get(), messages.get(), session.e2eEncryptionKeyHash)
         let facts = combineLatest(queue: .mainQueue(), session.state, session.isMuted, session.members, invited, session.summaryState, chat, account, screen) |> map { state, isMuted, members, invited, summary, chat, account, screen in
             GroupCallFacts(
@@ -394,7 +394,7 @@ public class GroupCallRoom: LoomPageBackend {
 }
 
 extension PresentationGroupCallMembers {
-    var peerIds: [PeerId] { participants.compactMap { if case let .peer(id) = $0.id { id } else { nil } } }
+    var peerIds: [EnginePeer.Id] { participants.compactMap { if case let .peer(id) = $0.id { id } else { nil } } }
 }
 
 private extension GroupCallAdmission.Refusal {
@@ -412,7 +412,7 @@ private extension GroupCallAdmission.Refusal {
 
 extension GroupCallSession {
     var audience: GroupCallAudience { GroupCallAudience(isConference: isConference, isChannel: peer.map(EnginePeer.init)?.isBroadcast == true) }
-    var guests: GroupCallGuests<PeerId> { GroupCallGuests(audience: audience, account: account.peerId) }
+    var guests: GroupCallGuests<EnginePeer.Id> { GroupCallGuests(audience: audience, account: account.peerId) }
 
     public var invitationCapacity: Signal<Int, NoError> {
         combineLatest(queue: .mainQueue(), members, invitedPeers) |> take(1) |> map { [configuration] members, invited in
@@ -422,10 +422,7 @@ extension GroupCallSession {
 
     func inviteLink(_ link: GroupCallInviteLink) -> Signal<String?, NoError> {
         guard link == .chat, let peerId else { return inviteLinks |> take(1) |> map { link == .speaker ? $0?.speakerLink : $0?.listenerLink } }
-        let kept = account.postbox.transaction { transaction -> ExportedInvitation? in
-            let cached = transaction.getPeerCachedData(peerId: peerId)
-            return (cached as? CachedChannelData)?.exportedInvitation ?? (cached as? CachedGroupData)?.exportedInvitation
-        }
+        let kept = engine.data.get(TelegramEngine.EngineData.Item.Peer.ExportedInvitation(id: peerId))
         return kept |> mapToSignal { [engine] in $0.map(Signal.single) ?? engine.peers.revokePersistentPeerExportedInvitation(peerId: peerId) } |> map { $0?.link }
     }
 
@@ -436,12 +433,12 @@ extension GroupCallSession {
         }
     }
 
-    func admit(_ member: PeerId, ask: @escaping (Peer, Peer) -> Signal<Bool, NoError>) -> Signal<GroupCallAdmission, NoError> {
+    func admit(_ member: EnginePeer.Id, ask: @escaping (EngineRawPeer, EngineRawPeer) -> Signal<Bool, NoError>) -> Signal<GroupCallAdmission, NoError> {
         guard let chat = peerId else { return .single(.admitted) }
         let peers = engine.peers, isChannel = chat.namespace == Namespaces.Peer.CloudChannel
         let isIn: Signal<Bool, NoError> = isChannel ? peers.fetchChannelParticipant(peerId: chat, participantId: member) |> map { if case let .member(_, _, _, ban, _, _)? = $0 { ban?.isMember != false } else { $0 != nil } }
-            : account.postbox.peerView(id: chat) |> take(1) |> map { ($0.cachedData as? CachedGroupData)?.participants?.participants.contains { $0.peerId == member } == true }
-        let names = account.postbox.transaction { ($0.getPeer(member), $0.getPeer(chat)) }
+            : engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: chat)) |> map { ($0 as? CachedGroupData)?.participants?.participants.contains { $0.peerId == member } == true }
+        let names = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: member), TelegramEngine.EngineData.Item.Peer.Peer(id: chat)) |> map { ($0?._asPeer(), $1?._asPeer()) }
         return combineLatest(queue: .mainQueue(), isIn, names) |> mapToSignal { isIn, names in
             if let known = GroupCallAdmission(isMember: isIn, mayAdd: names.1?.groupAccess.canAddMembers == true) { return .single(known) }
             guard let person = names.0, let group = names.1 else { return .single(.refused(.generic)) }
@@ -455,7 +452,7 @@ extension GroupCallSession {
 
     public var barFacts: Signal<LoomRecord, NoError> {
         let summary = summaryState |> filter { $0 != nil } |> map { $0! }
-        return combineLatest(queue: .mainQueue(), state, isMuted, summary, Signal<Peer?, NoError>.single(peer), members) |> map { state, isMuted, summary, peer, members -> LoomRecord in
+        return combineLatest(queue: .mainQueue(), state, isMuted, summary, Signal<EngineRawPeer?, NoError>.single(peer), members) |> map { state, isMuted, summary, peer, members -> LoomRecord in
             let top: [Value] = summary.topParticipants.compactMap(\.peer).map { peer in
                 .record(["name": .string(peer._asPeer().compactDisplayTitle), "speaking": .bool(members?.speakingParticipants.contains(peer.id) ?? false)])
             }

@@ -5,7 +5,6 @@ import LoomCore
 import Colors; import FoundationUtils
 import LoomTelegram
 import LoomUI
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
@@ -299,13 +298,13 @@ public enum LoomAppUI {
     }
 }
 
-public func showProtectedCopyAlert(_ message: Message, for window: PlatformWindow) {
+public func showProtectedCopyAlert(_ message: EngineRawMessage, for window: PlatformWindow) {
     if let peer = message.peers[message.id.peerId] {
         LoomAppUI.toast(message.paidContent != nil ? translate(key: "Context.CopyPaidMedia.Restricted", []) : protectedCopyText(peer), for: window)
     }
 }
-public func showProtectedCopyAlert(_ peer: Peer, for window: PlatformWindow) { LoomAppUI.toast(protectedCopyText(peer), for: window) }
-private func protectedCopyText(_ peer: Peer) -> String {
+public func showProtectedCopyAlert(_ peer: EngineRawPeer, for window: PlatformWindow) { LoomAppUI.toast(protectedCopyText(peer), for: window) }
+private func protectedCopyText(_ peer: EngineRawPeer) -> String {
     if peer.isGroup || peer.isSupergroup { return translate(key: "CopyRestricted.Group", []) }
     return translate(key: peer is TelegramUser ? "CopyRestricted.Chat" : "CopyRestricted.Channel", [])
 }

@@ -10,7 +10,6 @@ import InputView
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -91,7 +90,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         else if let request: ShareRequest = arguments.native("request") { share = shareObject(request, context: context, origin: arguments.native("analyticsContext")) }
         else if let picture: ShareImage = arguments.native("image") { share = ShareImageObject(context, image: picture.data, link: picture.link) }
         else if let link = arguments.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: arguments.state["linkText"]?.asString, defaultSelectedIds: arguments.native("defaultSelectedIds") ?? []) }
-        else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, options: arguments.native("forwardOptions") ?? .init(), chosen: arguments.native("forwarded")) }
+        else if let messages: [EngineRawMessage] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, options: arguments.native("forwardOptions") ?? .init(), chosen: arguments.native("forwarded")) }
         else if let user: TelegramUser = arguments.native("contact") { share = ShareContactObject(context, user: user) }
         else if let prepared: PreparedInlineMessage = arguments.native("prepared") { share = ShareChatContextResult(context, preparedMessage: prepared) }
         else { return nil }
@@ -190,16 +189,16 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     private func outgoingMessageCount(comment: ChatTextInputState) -> Int { (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + commentCount(comment)) }
     private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }
 
-    func display(_ peer: Peer, rendered: RenderedPeer? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil) -> (title: String, tokenTitle: String, status: String, statusActive: Bool, isForum: Bool, countsTowardLimit: Bool) {
-        let title = peer.isMonoForum ? (rendered?.chatOrMonoforumMainPeer?.displayTitle ?? peer.displayTitle) : peer.displayTitle
+    func display(_ peer: EngineRawPeer, monoforumTitle: String? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil) -> (title: String, tokenTitle: String, status: String, statusActive: Bool, isForum: Bool, countsTowardLimit: Bool) {
+        let title = peer.isMonoForum ? (monoforumTitle ?? peer.displayTitle) : peer.displayTitle
         let active = share.showsPresence && presence?.status.isEmpty == false && presence?.statusColor == activeTheme.colors.accent
         let isForum = peerIsChannelForum(peer) || (peer.groupAccess.canManageDirect && peer.isMonoForum)
         return (title, peer.compactDisplayTitle, share.statusString(peer, presence: presence, autoDeletion: autoDeletion) ?? "", active, isForum, peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace)
     }
 
-    func strangers(_ remote: [RenderedPeer], query: String) -> [RenderedPeer] {
+    func strangers(_ remote: [EngineRenderedPeer], query: String) -> [EngineRenderedPeer] {
         let hidden = HiddenChatsContext.context(for: context.account).current
-        return remote.filter { $0.peer.map { hidden.showsAsStranger($0.id, addressName: $0.addressName, query: query) && canDisplaySharePeer(($0 as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? $0, share: share) } ?? false }
+        return remote.filter { ($0.peer?._asPeer()).map { hidden.showsAsStranger($0.id, addressName: $0.addressName, query: query) && canDisplaySharePeer(($0 as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? $0, share: share) } ?? false }
     }
 
     private func requirePremium(_ peerId: EnginePeer.Id, _ text: String, _ button: String) {

@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
+import TelegramCore
 import TelegramTheme
 
 public enum PremiumStatusBadge: String {
@@ -72,12 +72,12 @@ struct PremiumStatusPresentation {
         table.prefetch()
     }
 
-    static func mask(_ peer: Peer, left: Bool) -> Int {
+    static func mask(_ peer: EngineRawPeer, left: Bool) -> Int {
         (peer.isVerified ? 1 : 0) | (peer.isScam ? 2 : 0) | (peer.isFake ? 4 : 0) | (peer.isPremium ? 8 : 0)
             | (peer.emojiStatus == nil ? 0 : 16) | (peer.verificationIconFileId == nil ? 0 : 32) | (left ? 64 : 0)
     }
 
-    static func forPeer(_ peer: Peer, left: Bool) -> Self {
+    static func forPeer(_ peer: EngineRawPeer, left: Bool) -> Self {
         let mask = mask(peer, left: left)
         let presentations = table.value
         return presentations.indices.contains(mask) ? presentations[mask] : Self()

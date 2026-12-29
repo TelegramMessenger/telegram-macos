@@ -3,7 +3,6 @@ import LoomCore
 import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramCore
-import Postbox
 import Foundation
 import TelegramUtils
 import TelegramTheme
@@ -106,7 +105,7 @@ public final class PremiumStatusLayer {
 
     public var size: CGSize { layer.bounds.size }
 
-    public func set(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: PlatformColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
+    public func set(_ peer: EngineRawPeer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: PlatformColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
         lite = isLite
         presentation = PremiumStatusPresentation.forPeer(peer, left: left)
         if let host {
@@ -210,7 +209,7 @@ public final class PremiumStatusLayer {
         updatePlayback()
     }
 
-    public static func layer(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, isSelected: Bool, isBig: Bool = false, playTwice: Bool = false, color: PlatformColor? = nil, cached: PremiumStatusLayer?, animated: Bool, autoupdate: Bool = true) -> PremiumStatusLayer? {
+    public static func layer(_ peer: EngineRawPeer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, isSelected: Bool, isBig: Bool = false, playTwice: Bool = false, color: PlatformColor? = nil, cached: PremiumStatusLayer?, animated: Bool, autoupdate: Bool = true) -> PremiumStatusLayer? {
         guard PremiumStatusControl.hasControl(peer, left: left) else {
             return nil
         }
@@ -223,22 +222,22 @@ public final class PremiumStatusLayer {
 public final class PremiumStatusControl {
     public static func prefetch() { PremiumStatusPresentation.prefetch() }
 
-    public static func accessibilityTrustLabel(_ peer: Peer) -> String? {
+    public static func accessibilityTrustLabel(_ peer: EngineRawPeer) -> String? {
         PremiumStatusPresentation.forPeer(peer, left: false).trust.localized
     }
 
-    public static func accessibilityLabel(_ peer: Peer, left: Bool) -> String? {
+    public static func accessibilityLabel(_ peer: EngineRawPeer, left: Bool) -> String? {
         PremiumStatusPresentation.forPeer(peer, left: left).label.localized
     }
 
-    public static func badge(_ peer: Peer) -> PremiumStatusBadge? {
+    public static func badge(_ peer: EngineRawPeer) -> PremiumStatusBadge? {
         PremiumStatusPresentation.forPeer(peer, left: false).badge
     }
 
-    public static func hasControl(_ peer: Peer, left: Bool) -> Bool {
+    public static func hasControl(_ peer: EngineRawPeer, left: Bool) -> Bool {
         PremiumStatusPresentation.forPeer(peer, left: left).shown
     }
-    public static func controlSize(_ peer: Peer, _ isBig: Bool, left: Bool) -> CGSize? {
+    public static func controlSize(_ peer: EngineRawPeer, _ isBig: Bool, left: Bool) -> CGSize? {
         PremiumStatusPresentation.forPeer(peer, left: left).size(big: isBig)
     }
 }

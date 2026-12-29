@@ -37,7 +37,7 @@ private final class ProgressiveEmissionState {
     }
 }
 
-public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, tryAdditionalRepresentations: Bool = false, synchronousLoad: Bool = false, peer: Peer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
+public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, tryAdditionalRepresentations: Bool = false, synchronousLoad: Bool = false, peer: EngineRawPeer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
     
     if let progressiveRepresentation = progressiveImageRepresentation(imageReference.media.representations), progressiveRepresentation.progressiveSizes.count > 1, !onlyThumbnail {
         enum SizeSource {
@@ -258,7 +258,7 @@ func drawGalleryPhoto(_ image: LoomPixelImage?, size: CGSize, drawChessboard: Bo
     return drawing.render()?.displayImage(target: .viewer)
 }
 
-public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize: NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale: CGFloat, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> LoomPixelImage?, NoError> {
+public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize: NSSize = NSMakeSize(1280, 1280), peer: EngineRawPeer? = nil, scale: CGFloat, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> LoomPixelImage?, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, synchronousLoad: synchronousLoad, peer: peer)
     return signal |> map { data in
         return { arguments in
@@ -294,7 +294,7 @@ func prefetchMediaImages(_ data: ImageRenderData, fittedSize: CGSize, scale: CGF
     client.prefetchBatch(requests, completion: completion)
 }
 
-public func chatMessagePhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale:CGFloat, synchronousLoad: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+public func chatMessagePhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: EngineRawPeer? = nil, scale:CGFloat, synchronousLoad: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
     let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
@@ -453,10 +453,10 @@ func drawConcealedMedia(_ image: LoomPixelImage?, size: CGSize, arguments: Trans
 private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: ImageMediaReference) -> Signal<ImageRenderData, NoError> {
     guard let small = firstImageRepresentation(imageReference.media.representations)?.resource,
           let large = imageReference.media.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource else { return .never() }
-    let mediaBox = account.postbox.mediaBox, scaled = CachedScaledImageRepresentation(size: CGSize(width: 160, height: 160))
-    let fullSize = large is EncryptedMediaResource ? mediaBox.resourceData(large) : mediaBox.cachedResourceRepresentation(large, representation: scaled, complete: false)
-    let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: imageReference.resourceReference(small), statsCategory: .image)
-    let thumbnail = mediaBox.resourceData(small) |> whileFetching(fetch) |> map { $0.complete ? $0.content(of: small) : (nil, nil) }
+    let resources = TelegramEngine(account: account).resources, scaled = CachedScaledImageRepresentation(size: CGSize(width: 160, height: 160))
+    let fullSize = (large is EncryptedMediaResource ? resources.data(resource: EngineMediaResource(large)) : resources.cachedRepresentation(resource: EngineMediaResource(large), representation: scaled, complete: false)) |> map(\.mediaResourceData)
+    let fetch = resources.fetch(reference: imageReference.resourceReference(small), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, statsCategory: .image)
+    let thumbnail = resources.data(resource: EngineMediaResource(small)) |> whileFetching(fetch) |> map { $0.isComplete ? $0.mediaResourceData.content(of: small) : (nil, nil) }
     return pictureData(fullSize, of: large, as: scaled, fetching: Signal<Void, NoError>?.none, thumbnail: thumbnail) |> filter { $0.thumbnailData != nil || $0.fullSizeData != nil }
 }
 

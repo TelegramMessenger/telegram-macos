@@ -6,7 +6,6 @@ import ThemeSettings
 import TelegramTheme
 import TelegramContext
 import TelegramCore
-import Postbox
 import TelegramMedia
 
 public struct SettingsAgentAccent: Equatable {
@@ -329,9 +328,9 @@ extension SettingsAgentAppearance {
         return updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.with(\.theme, DefaultTheme(local: local.palette.parent, cloud: nil)) }) |> map { _ in nil }
     }
 
-    private static func mimeType(_ engine: TelegramEngine, _ resource: MediaResource) -> String {
+    private static func mimeType(_ engine: TelegramEngine, _ resource: EngineRawMediaResource) -> String {
         guard let path = engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(resource.id)) else { return "image/jpeg" }
-        return MediaBoxContent.read(path: path, offset: 0, count: 4) == Data([0x89, 0x50, 0x4E, 0x47]) ? "image/png" : "image/jpeg"
+        return EngineMediaBoxContent.read(path: path, offset: 0, count: 4) == Data([0x89, 0x50, 0x4E, 0x47]) ? "image/png" : "image/jpeg"
     }
 
     public static func createTheme<Context: AccountContextProtocol>(context: Context, spec: SettingsAgentNewTheme) -> Signal<(theme: SettingsAgentTheme?, error: String?), NoError> {

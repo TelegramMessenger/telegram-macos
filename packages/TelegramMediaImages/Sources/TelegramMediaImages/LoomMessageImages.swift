@@ -50,18 +50,18 @@ public enum LoomMessageImages {
     public static let filePrefix = "file:"
     public static let emojiPrefix = "emoji:"
 
-    public static func name(photo id: MessageId) -> String { photoPrefix + key(id) }
+    public static func name(photo id: EngineMessage.Id) -> String { photoPrefix + key(id) }
     public static func name(emoji fileId: Int64) -> String { emojiPrefix + String(fileId) }
 
-    private static func key(_ id: MessageId) -> String {
+    private static func key(_ id: EngineMessage.Id) -> String {
         "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
     }
 
-    public static func messageId(_ name: String, prefix: String) -> MessageId? {
+    public static func messageId(_ name: String, prefix: String) -> EngineMessage.Id? {
         guard name.hasPrefix(prefix) else { return nil }
         let parts = name.dropFirst(prefix.count).split(separator: "_")
         guard parts.count == 3, let peer = Int64(parts[0]), let namespace = Int32(parts[1]), let id = Int32(parts[2]) else { return nil }
-        return MessageId(peerId: PeerId(peer), namespace: namespace, id: id)
+        return EngineMessage.Id(peerId: EnginePeer.Id(peer), namespace: namespace, id: id)
     }
 
     private static let queues: [Queue] = (0 ..< 3).map { Queue(name: "org.telegram.loom.media.\($0)", qos: .userInitiated) }
@@ -180,23 +180,23 @@ public enum LoomMessageImages {
         return Source(signal: signal, dimensions: dimensions, fitsBox: fits)
     }
 
-    private static func message(_ postbox: Postbox, _ name: String, prefix: String) -> Signal<Message?, NoError> {
+    private static func message(_ account: Account, _ name: String, prefix: String) -> Signal<EngineMessage?, NoError> {
         guard let id = messageId(name, prefix: prefix) else { return .single(nil) }
-        return postbox.transaction { $0.getMessage(id) }
+        return TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))
     }
 
     public static func pipeline(account: Account, emoji: @escaping (Int64) -> Signal<TelegramMediaFile?, NoError>) -> LoomImagePipeline {
         let pipeline = LoomImagePipeline()
         register(pipeline, prefix: photoPrefix) { [weak account] name, scale in
             guard let account = account else { return .single(nil) }
-            return message(account.postbox, name, prefix: photoPrefix) |> map { message in
+            return message(account, name, prefix: photoPrefix) |> map { message in
                 guard let message = message else { return nil }
                 for media in message.media {
                     if let image = media as? TelegramMediaImage {
-                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message), media: image), scale: scale)
+                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message._asMessage()), media: image), scale: scale)
                     }
                     if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let image = content.image {
-                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message), media: image), scale: scale)
+                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message._asMessage()), media: image), scale: scale)
                     }
                 }
                 return nil
@@ -204,14 +204,14 @@ public enum LoomMessageImages {
         }
         register(pipeline, prefix: filePrefix) { [weak account] name, scale in
             guard let account = account else { return .single(nil) }
-            return message(account.postbox, name, prefix: filePrefix) |> map { message in
+            return message(account, name, prefix: filePrefix) |> map { message in
                 guard let message = message else { return nil }
                 for media in message.media {
                     if let file = media as? TelegramMediaFile {
-                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message), media: file), scale: scale)
+                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message._asMessage()), media: file), scale: scale)
                     }
                     if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let file = content.file {
-                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message), media: file), scale: scale)
+                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message._asMessage()), media: file), scale: scale)
                     }
                 }
                 return nil

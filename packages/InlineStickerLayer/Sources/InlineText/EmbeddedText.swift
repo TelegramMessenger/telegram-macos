@@ -2,7 +2,6 @@ import Colors
 import TelegramUtils
 import FoundationUtils
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramMediaResources
 
