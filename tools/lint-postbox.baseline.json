@@ -41,7 +41,7 @@
  "packages/OnDeviceSpeech:tests": 1,
  "packages/PeerInfoUI": 7,
  "packages/PeerInfoUI:tests": 1,
- "packages/PollResultsUI": 3,
+ "packages/PollResultsUI": 1,
  "packages/SettingsUI": 4,
  "packages/StoriesUI": 3,
  "packages/StoriesUI:tests": 2,
