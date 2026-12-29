@@ -42,3 +42,17 @@ test "an emoji pack counts emoji, not stickers" {
     set(installed: [["id": "71", "title": "Lab Emoji", "shortName": "labemoji", "count": 7, "stored": 7, "thumbnail": ""]])
     expect(contains(element("71").text, "7 Emoji"))
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    handle("rightButton")
+    expect(searching)
+    handle("search", args: ["cat"])
+    set(results: ["query": "cat", "items": [["id": "1", "title": "Cats"], ["id": "2", "title": "Catnip"]]])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "2")
+    handle("search", args: [""])
+    handle("search", args: ["cat"])
+    handle("key", args: ["return"])
+    expectCall("stickers.previewEmojiPack", args: ["1", false], count: 1)
+}

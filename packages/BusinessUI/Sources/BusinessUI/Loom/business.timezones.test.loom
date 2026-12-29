@@ -88,3 +88,20 @@ test "the arrows mark a zone and return takes it" {
     key("return")
     expectCall("ui.done", args: [["id": "Asia/Kathmandu", "offset": 20700, "title": "Kathmandu", "utc": "UTC+5.75"]], count: 1)
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    scenario("keyboardSearch")
+    type("search", "al")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "Asia/Almaty")
+    set(query: "")
+    expect(query == "" && mark == nil)
+    type("search", "al")
+    expect(query == "al" && mark == nil)
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [result(found()[0])], count: 1)
+    type("search", "Atlantis")
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [["id": "Europe/London", "title": "London", "offset": 0, "utc": "UTC+0"]], count: 1)
+}
