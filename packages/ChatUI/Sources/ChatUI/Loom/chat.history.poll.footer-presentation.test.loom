@@ -51,6 +51,8 @@ test "Anonymous and public results use the vote count for the view-votes label" 
     expect(state("output") == "View Votes (1)")
     handle("label", args: [["closed": true, "multiple": false, "selected": true, "botQuiz": false, "public": true, "count": 12]])
     expect(state("output") == "View Votes (12)")
+    handle("label", args: [["closed": true, "multiple": false, "selected": true, "botQuiz": false, "public": true, "count": 12345]])
+    expect(state("output") == "View Votes (" + formatNumber(12345) + ")" && count(formatNumber(12345)) > 5)
     handle("label", args: [["closed": false, "multiple": false, "selected": true, "botQuiz": false, "public": true, "count": 0]])
     expect(state("output") == "View Votes (0)")
     handle("label", args: [["closed": false, "multiple": false, "selected": true, "botQuiz": false, "public": false, "count": 12]])

@@ -375,19 +375,7 @@ extension ChatLoomDrawnPoll {
         Int32(Date().timeIntervalSince1970 + timeDifference)
     }
 
-    private static let footerDocument = try? LoomScreenSource.bundled(id: "chat.history.poll.footer-presentation", bundle: .module).bundledDocument()
-
-    private final class FooterLanguage: LoomEnvironment {
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ args: [Value]) -> String? {
-            if key == "ChatPoll.ViewVotes_other", let count = args.first?.asInt { return L.chatPoll.viewVotes(count) }
-            return args.first?.asString.map { translate(key: key, [$0]) }
-        }
-    }
-
-    private static let footerEvaluator = LoomDocumentEvaluator(id: "chat.history.poll.footer-presentation",
-        document: footerDocument, environment: { FooterLanguage() }, trust: .app)
+    private static let footerEvaluator = ChatPresentationDocument("chat.history.poll.footer-presentation", bundle: .module)
 
     private static func footerOutput(_ handler: String, _ arguments: [Value]) -> LoomRecord? {
         guard case let .record(output)? = footerEvaluator.value(handler, arguments, slot: "output") else { return nil }
