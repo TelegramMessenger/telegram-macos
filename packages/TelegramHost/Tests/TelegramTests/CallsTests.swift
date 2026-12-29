@@ -311,14 +311,13 @@ extension AccountMediaTests {
         defer { _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([id], forEachMedia: nil) }) }
         let page = try XCTUnwrap(LoomScreens.controller("calls.recent", context: stage.context) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 600))
-        var title: Value?
+        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)"
         XCTAssertTrue(Self.wait {
-            guard case let .record(data)? = page.loomView?.runtime.value(of: "data"), case let .record(call)? = data["calls"]?.asList?.first else { return false }
-            title = call["title"]
-            return true
+            var labels: [String] = []
+            page.loomView?.element(id: row)?.forEachDescendant { labels.append($0.style.text) }
+            return labels.contains("Alice Cooper")
         })
-        XCTAssertEqual(title, "Alice Cooper")
-        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)", call = try startsACall { page.handle("open", [.string(row)]); return EmptyDisposable }
+        let call = try startsACall { page.handle("open", [.string(row)]); return EmptyDisposable }
         XCTAssertTrue(call.peerId == Self.friend && call.isVideo)
         end(call)
     }

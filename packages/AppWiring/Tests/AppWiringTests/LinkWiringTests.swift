@@ -73,7 +73,8 @@ final class LinkWiringTests: WiringTestCase {
         let links = [("Read more", "https://other.example/a"), ("example.org", "https://example.org/a"), ("example.org", "https://other.example/b")]
         let page = InstantPage(blocks: links.map { .paragraph(.url(text: .plain($0.0), url: $0.1, webpageId: nil)) }, media: [:], isComplete: true, rtl: false, url: "", views: nil)
         let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let article = InstantPageArticle(context: try account(), url: "", webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content)))
+        let server = PendingPageServer("getWebPagePreview")
+        let article = InstantPageArticle(context: try account(server: server), url: "", webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content)))
         let stop = article.session.subscribeDocument { _ in }
         defer { stop() }
         let asked = links.map { link in
@@ -82,6 +83,9 @@ final class LinkWiringTests: WiringTestCase {
             return notices
         }
         XCTAssertEqual(asked, [0, 0, 1])
+        article.publish(["openUrl", .string(links[2].1), "0:1", ""])
+        refuse(server, "WEBPAGE_NOT_FOUND", after: "The page of the link is asked for") { $0 > 0 }
+        waitUntil("Without its page the link opens the site") { notices == 2 }
     }
 
     func testALinkToASettingSaysWhatTheServerRefuses() throws {
@@ -98,8 +102,7 @@ final class LinkWiringTests: WiringTestCase {
         for (section, code, words) in refusals {
             said = []
             execute(inapp: .route(.settings(link: "", section: section), context))
-            waitUntil("The server is asked") { server.requestCount > 0 }
-            server.refuse("REFUSED", code: code)
+            refuse(server, "REFUSED", code: code, after: "The server is asked") { $0 > 0 }
             waitUntil("The person hears it: \(section)") { said == words.map { .string(localizedString($0)) } }
         }
         XCTAssertTrue(OpenedScreen.opened.isEmpty)
@@ -109,8 +112,7 @@ final class LinkWiringTests: WiringTestCase {
         let server = PendingPageServer("resolveUsername"), context = try account(server: server)
         for (index, action) in ["startgroup", "startchannel"].enumerated() {
             AppLinks.open("https://t.me/nobodybot?" + action, startsInteractively: true, in: context)
-            waitUntil("The bot is looked for") { server.requestCount > 0 }
-            server.refuse("USERNAME_NOT_OCCUPIED")
+            refuse(server, "USERNAME_NOT_OCCUPIED", after: "The bot is looked for") { $0 > 0 }
             waitUntil("The person hears it: \(action)") { notices == index + 1 }
         }
     }
@@ -186,8 +188,7 @@ final class LinkWiringTests: WiringTestCase {
         _ = (context.account.postbox.transaction { $0.updatePeersInternal([room(forum, "forum", .group(.init(flags: [])), [.isForum])]) { $1 } } |> deliverOnMainQueue).start(completed: { stored = true })
         waitUntil("The forum is stored") { stored }
         AppLinks.open("https://t.me/c/15/7", startsInteractively: true, in: context)
-        waitUntil("The message is asked for") { server.requestCount > 0 }
-        server.refuse("CHANNEL_PRIVATE")
+        refuse(server, "CHANNEL_PRIVATE", after: "The message is asked for") { $0 > 0 }
         waitUntil("The person hears it") { toasts == [localizedString("Alert.PrivateChannel.AccessError")] }
     }
 

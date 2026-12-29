@@ -193,6 +193,8 @@ def swift_program(folder):
 
 def answers(program, cases):
     result = subprocess.run([str(program)], input="\n".join(cases) + "\n", capture_output=True, text=True, check=True)
+    if not result.stdout.endswith("\n"):
+        raise SystemExit(f"{program}: missing final newline in comparison replies")
     return result.stdout.split("\n")[:-1]
 
 
@@ -204,6 +206,8 @@ def main():
         record = int(arguments[place + 1])
         del arguments[place : place + 2]
     count = int(arguments[0]) if arguments else 20000
+    if count <= 0 or record < 0:
+        raise SystemExit("case count must be positive and record count non-negative")
     subprocess.run(["cargo", "build", "-q", "--release", "-p", "telegram-canvas-editing", "--example", "compare"], cwd=CRATE.parent, check=True)
     metadata = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=CRATE.parent, capture_output=True, text=True, check=True)
     import json

@@ -12,7 +12,7 @@ public func selectVideoAvatar(context: any AccountContextProtocol, path: String,
         signal(.single(.error))
         return
     }
-    let session = VideoAvatarSession(video: video, confirm: confirm)
+    let session = VideoAvatarSession(video: video, confirm: confirm, approved: signal)
     guard let modal = LoomScreens.modal("avatar.video", context: context, state: [
         "windowWidth": .double(contentSize.width), "windowHeight": .double(contentSize.height), "backingScale": .double(context.window.backingScaleFactor),
         "renderWidth": .double(video.renderSize.width), "renderHeight": .double(video.renderSize.height),
@@ -22,7 +22,6 @@ public func selectVideoAvatar(context: any AccountContextProtocol, path: String,
         return
     }
     LoomScreens.present(modal, for: context.window)
-    signal(session.result.get())
 }
 
 extension Value: VideoAvatarArgument {
@@ -32,8 +31,19 @@ extension Value: VideoAvatarArgument {
     }
 }
 
+struct VideoAvatarApproval {
+    let approved: (Signal<VideoAvatarState, NoError>) -> Void
+    var pending: (request: Int, signal: Promise<VideoAvatarState>)?
+
+    mutating func complete(_ request: Int?) {
+        if let pending, pending.request == request {
+            approved(pending.signal.get())
+        }
+        pending = nil
+    }
+}
+
 private final class VideoAvatarSession: LoomScreenLibrary {
-    let result = Promise<VideoAvatarState>()
     let images = VideoAvatarLoomImages()
     weak var screen: LoomScreenController?
     private let video: EditedAvatarVideo
@@ -41,11 +51,12 @@ private final class VideoAvatarSession: LoomScreenLibrary {
     private let thumbnailDisposable = MetaDisposable()
     private let previewDisposable = MetaDisposable()
     private var requests = VideoAvatarRequests()
-    private var pendingExport: (request: Int, signal: Promise<VideoAvatarState>)?
+    private var approval: VideoAvatarApproval
 
-    init(video: EditedAvatarVideo, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) {
+    init(video: EditedAvatarVideo, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?, approved: @escaping (Signal<VideoAvatarState, NoError>) -> Void) {
         self.video = video
         self.confirm = confirm
+        approval = VideoAvatarApproval(approved: approved)
     }
 
     deinit {
@@ -138,7 +149,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         guard let states = video.export(crop: crop, trim: trim, frame: frame) else { return }
         let export = Promise<VideoAvatarState>()
         export.set(states)
-        pendingExport = (request, export)
+        approval.pending = (request, export)
         guard let confirm else {
             approve()
             return
@@ -151,10 +162,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
     }
 
     func complete(_ value: Value) {
-        if let pendingExport, pendingExport.request == value.asInt {
-            result.set(pendingExport.signal.get())
-        }
-        pendingExport = nil
+        approval.complete(value.asInt)
     }
 }
 

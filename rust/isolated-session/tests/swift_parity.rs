@@ -1,8 +1,10 @@
 use std::fmt::Write as _;
-use telegram_isolated_session::{
-    AttachmentCounts, Attachments, Effect, FailureCode, Limits, Message, MessageLimits, Operation, Priority,
-    ProtocolError, ServiceError, Session,
-};
+use telegram_isolated_frame::FrameError as ProtocolError;
+use telegram_isolated_session::{FailureCode, Limits, Operation, Priority, ServiceError};
+
+#[allow(dead_code)]
+mod framed;
+use framed::{AttachmentCounts, Attachments, Effect, Message, MessageLimits, Session};
 
 #[derive(Clone)]
 struct TestAttachments(AttachmentCounts);
@@ -53,7 +55,7 @@ fn frame_error(error: ProtocolError) -> String {
     }
 }
 
-fn error(value: ServiceError) -> String {
+fn error(session: &Session<TestAttachments>, value: ServiceError) -> String {
     match value {
         ServiceError::Unavailable => "unavailable".into(),
         ServiceError::UnsupportedOperation => "unsupportedOperation".into(),
@@ -64,7 +66,7 @@ fn error(value: ServiceError) -> String {
         ServiceError::TimeLimitExceeded => "timeLimitExceeded".into(),
         ServiceError::ConnectionLost => "connectionLost".into(),
         ServiceError::Crashed => "crashed".into(),
-        ServiceError::ProtocolViolation(error) => format!("protocolViolation(main.IsolatedFrameError.{})", frame_error(error)),
+        ServiceError::ProtocolViolation(index) => format!("protocolViolation(main.IsolatedFrameError.{})", frame_error(session.violation(index))),
         ServiceError::InvalidReply => "invalidReply".into(),
         ServiceError::Rejected(code) => {
             let code = match code {
@@ -79,7 +81,7 @@ fn error(value: ServiceError) -> String {
     }
 }
 
-fn effect(value: Effect<TestAttachments>) -> String {
+fn effect(session: &Session<TestAttachments>, value: Effect<TestAttachments>) -> String {
     match value {
         Effect::Launch(g) => format!("launch:{g}"),
         Effect::Send(data, g) => format!("send:{g}:{}", message(&data)),
@@ -87,7 +89,7 @@ fn effect(value: Effect<TestAttachments>) -> String {
         Effect::Progress(id, value) => format!("progress:{id}:{}", bits(value)),
         Effect::Message(data) => format!("message:{}", message(&data)),
         Effect::Complete(id, Ok(data)) => format!("ok:{id}:{}", message(&data)),
-        Effect::Complete(id, Err(failure)) => format!("error:{id}:{}", error(failure)),
+        Effect::Complete(id, Err(failure)) => format!("error:{id}:{}", error(session, failure)),
         Effect::Lost(id) => format!("lost:{id}"),
     }
 }
@@ -108,25 +110,25 @@ fn exercise(session: &mut Session<TestAttachments>, input: &str, now: f64) -> Op
             let surfaces = int(2).try_into().unwrap();
             session.receive(bytes(fields[3]), Some(TestAttachments(AttachmentCounts { surfaces, files: 0 })), generation, now);
             while let Some(candidate) = session.next_candidate(generation, now) {
-                let valid = candidate.reply().bytes() == candidate.request().bytes()
-                    && candidate.reply().counts().is_empty()
-                    && candidate.request().counts().is_empty();
+                let valid = candidate.reply.bytes() == candidate.request.bytes()
+                    && candidate.reply.counts() == AttachmentCounts::default()
+                    && candidate.request.counts() == AttachmentCounts::default();
                 session.settle(candidate, valid, now);
             }
         }
-        "cancel" => session.cancel(int(1), fields[2] == "1", now),
-        "tick" => session.tick(now),
+        "cancel" => session.scheduler().cancel(int(1), fields[2] == "1", now),
+        "tick" => session.scheduler().tick(now),
         "disconnect" => {
             let culprits: Vec<u64> = fields[2].split(',').filter(|v| !v.is_empty()).map(|v| v.parse().unwrap()).collect();
-            session.disconnect(int(1), &culprits, now);
+            session.scheduler().disconnect(int(1), &culprits, now);
         }
-        "lease" => return Some(session.lease(now)),
-        "release" => session.release(int(1), now),
+        "lease" => return Some(session.scheduler().lease(now)),
+        "release" => session.scheduler().release(int(1), now),
         "post" => session.post(Message::new(bytes(fields[2]), None), int(1), now),
-        "give-up" => session.give_up(int(1), now),
-        "invalidate" => session.invalidate(),
-        "end-if-idle" => session.end_if_idle(now),
-        "refuse-message" => session.refuse_message(now),
+        "give-up" => session.scheduler().give_up(int(1), now),
+        "invalidate" => session.scheduler().invalidate(),
+        "end-if-idle" => session.scheduler().end_if_idle(now),
+        "refuse-message" => session.scheduler().refuse_message(now),
         other => panic!("unknown trace operation: {other}"),
     }
     None
@@ -168,16 +170,18 @@ fn replay(source: &str, expected_cases: usize, expected_events: usize) {
         let session = state.as_mut().expect("case header before event");
         let result = exercise(session, fields[3], number(fields[2]));
         let result = result.map_or("-".to_owned(), |id| id.to_string());
-        let next_wake = session.next_wake().map_or("-".to_owned(), bits);
-        let (used_count, used_bytes) = session.usage();
+        let next_wake = session.scheduler().next_wake().map_or("-".to_owned(), bits);
+        let (used_count, used_bytes) = session.scheduler().usage();
+        let effects = session.take_effects();
+        let effects = effects.into_iter().map(|value| effect(session, value)).collect::<Vec<_>>().join("|");
         let actual = [
             result,
-            session.generation().to_string(),
-            u8::from(session.is_ready()).to_string(),
+            session.scheduler().generation().to_string(),
+            u8::from(session.scheduler().is_ready()).to_string(),
             used_count.to_string(),
             used_bytes.to_string(),
             next_wake,
-            session.drain_effects().map(effect).collect::<Vec<_>>().join("|"),
+            effects,
         ];
         let mut expected = fields[4..].to_vec();
         if expected[6] == "-" { expected[6] = ""; }

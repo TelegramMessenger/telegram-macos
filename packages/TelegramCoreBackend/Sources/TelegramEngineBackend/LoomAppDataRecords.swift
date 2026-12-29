@@ -70,8 +70,6 @@ public struct LoomAppDataRecords {
         return .record(LoomRecord(fields))
     }
 
-    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: peer.id.avatarName, fields: fields) }
-    static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
     public func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
         var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, deleted = false, directMessages = false, paidMessageStars: Value = .null
         var monoforumId: Value = .null

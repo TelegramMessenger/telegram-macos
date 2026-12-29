@@ -11,6 +11,13 @@ test "creation carries the selected chat and visibility once" {
     expectCall("peers.createCommunity", args: ["5", "Makers", false], count: 1)
 }
 
+test "Hiding the chat makes a draft before typing" {
+    handle("open", args: ["hidden"])
+    expect(hasDraft())
+    handle("open", args: ["visible"])
+    expect(!hasDraft())
+}
+
 test "the number of members is grouped" {
     set(memberCount: 12345)
     expect(memberStatus() == "12,345 members")

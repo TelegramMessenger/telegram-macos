@@ -659,18 +659,22 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             LoomAppUI.toast(L.share.linkCopied, for: context.window)
         }
         actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(EngineMessage(message), taskId: taskId)) }
-        actions["todoDelete"] = {
-            let items = todo.items.filter { $0.id != taskId }
-            if items.isEmpty {
-                data.chatInteraction.deleteMessages([data.message.id], nil)
-            } else {
-                let mediaUpdated = TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId })
-                LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
-                    guard answer.ok else { return }
-                    context.editChecklist(EngineMessage(message), to: mediaUpdated)
+        func deleteTask(confirmed: Bool) {
+            context.withChecklist(messageId) { message, todo in
+                let items = todo.items.filter { $0.id != taskId }
+                guard items.count < todo.items.count else { return }
+                if items.isEmpty {
+                    return data.chatInteraction.deleteMessages([message.id], nil)
                 }
+                guard confirmed else {
+                    return LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
+                        if answer.ok { deleteTask(confirmed: true) }
+                    }
+                }
+                context.editChecklist(message, to: TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId }))
             }
         }
+        actions["todoDelete"] = { deleteTask(confirmed: false) }
     }
 
     if data.canViewAuthor {

@@ -73,6 +73,17 @@ test "Down and Return open a found viewer from the search field" {
     expectCall("ui.done", args: ["2"], count: 1)
 }
 
+test "Return waits while a previous viewer page is still visible" {
+    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "views": ["seen": 50, "reacted": 1]], query: "Ben", page: ["total": 1, "loaded": 1, "pending": true, "rows": [["id": "v1", "peerId": "1", "kind": "view", "name": "Ann", "timestamp": 100]]])
+    focus("search")
+    handle("key", args: ["return", [], false])
+    expectCall("ui.done", count: 0)
+    expect(element("v1").exists)
+    set(page: ["total": 1, "loaded": 1, "pending": false, "rows": [["id": "v2", "peerId": "2", "kind": "view", "name": "Ben", "timestamp": 100]]])
+    handle("key", args: ["return", [], false])
+    expectCall("ui.done", args: ["2"], count: 1)
+}
+
 test "searching a large channel story list shows only matching people and empties on an absent name" {
     set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 250, "reacted": 101, "forwarded": 0]],
         page: ["total": 101, "loaded": 101, "pending": false, "rows": [

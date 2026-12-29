@@ -498,14 +498,20 @@ def check_package(output, programs):
     for program in programs:
         checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
         lines = checked.stdout.splitlines()
-        for line in (*lines, *checked.stderr.splitlines()):
-            if re.fullmatch(r"(?:undefined symbol: .+\s+\(.+\)|.+: version [`'][^']+' not found \(required by .+\))", line.strip()):
-                sys.exit(f"{program} has unresolved library symbols: {line.strip()}")
+        resolved = []
         for line in lines:
             name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
             if not arrow:
                 found = name
-            if found == "not found" or found.startswith("/") and not Path(found).resolve().is_relative_to(output) and not system_library(name):
+            if found == "not found":
+                sys.exit(f"{program} needs {name}, which was not found")
+            if found.startswith("/"):
+                resolved.append((name, found))
+        for line in (*lines, *checked.stderr.splitlines()):
+            if re.fullmatch(r"(?:undefined symbol: .+\s+\(.+\)|.+: version [`'][^']+' not found \(required by .+\))", line.strip()):
+                sys.exit(f"{program} has unresolved library symbols: {line.strip()}")
+        for name, found in resolved:
+            if not Path(found).resolve().is_relative_to(output) and not system_library(name):
                 sys.exit(f"{program} would load {name} from {found}, which is outside the package")
 
 
@@ -532,7 +538,11 @@ def named_files(tree, pattern):
 
 def licence_text(tree, source):
     pattern, _, marker = source.partition("#")
-    data = named_files(tree, pattern)[0].read_bytes()
+    path = named_files(tree, pattern)[0]
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        sys.exit(f"cannot read licence {path}: {error.strerror}")
     if not marker:
         return data
     place = data.find(marker.encode())
@@ -561,6 +571,8 @@ def data_files(tree, pattern):
     for source in sources:
         if not source.exists():
             sys.exit(f"{pattern} in package.json points to a missing resource: {source}")
+        if source.parent.suffix == ".lproj" and source.name == "Localizable.strings" and not source.is_file():
+            sys.exit(f"{pattern} in package.json needs a regular localization file: {source}")
     return sources
 
 
@@ -1264,6 +1276,11 @@ class App:
     def check_source_data(self):
         for pattern in self.source_data:
             data_files(self.tree, pattern)
+        if SYSTEM == "Linux" and self.desktop:
+            for kind in ("entry", "icon"):
+                path = self.tree / self.desktop[kind]
+                if not path.is_file():
+                    sys.exit(f"desktop {kind} is not a file: {path}")
 
     def collect(self, output, products, window):
         symbols = output.with_name(f"{output.name}-symbols")
@@ -1420,7 +1437,10 @@ def main():
         if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
     check_output_name_lengths(output.parent, [path for path in (output, symbols, *related) if path is not None])
-    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        sys.exit(f"cannot prepare output directory {output.parent}: {error.strerror}")
     if sys.platform == "linux":
         try:
             with tempfile.TemporaryDirectory(prefix="package-publish-", dir=output.parent) as scratch:

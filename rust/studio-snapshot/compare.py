@@ -10,6 +10,8 @@ parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="number of random inputs")
 parser.add_argument("--seed", type=int, default=1)
 args = parser.parse_args()
+if args.count < 0:
+    parser.error("--count must be nonnegative")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
@@ -168,10 +170,16 @@ def answers(data):
     at = 0
     while at < len(data):
         start = at
+        if len(data) - at < 4:
+            raise SystemExit("incomplete snapshot reply header")
         count = struct.unpack_from("<I", data, at)[0]
         at += 4
         for _ in range(0 if count == 0xffffffff else count * 2):
+            if len(data) - at < 4:
+                raise SystemExit("incomplete snapshot field header")
             at += 4 + struct.unpack_from("<I", data, at)[0]
+            if at > len(data):
+                raise SystemExit("incomplete snapshot field body")
         yield data[start:at]
 
 
@@ -188,16 +196,22 @@ written = run(out / "swift", framed(cases[:20_000]), "write")
 at = 0
 rewritten = 0
 while at < len(written):
+    if len(written) - at < 4:
+        raise SystemExit("incomplete Swift writer frame header")
     length = struct.unpack_from("<I", written, at)[0]
-    cases.append(written[at + 4: at + 4 + length])
-    at += 4 + length
+    end = at + 4 + length
+    if end > len(written):
+        raise SystemExit("incomplete Swift writer frame body")
+    cases.append(written[at + 4:end])
+    at = end
     rewritten += 1
 stream = framed(cases)
 results = []
 for binary in [out / "swift", out / "target/release/examples/decode"]:
     results.append(list(answers(run(binary, stream))))
 swift, rust = results
-assert len(swift) == len(cases) == len(rust), (len(cases), len(swift), len(rust))
+if len(swift) != len(cases) or len(rust) != len(cases):
+    raise SystemExit(f"expected {len(cases)} replies, got Swift {len(swift)} and Rust {len(rust)}")
 differing = [index for index, (a, b) in enumerate(zip(swift, rust)) if a != b]
 accepted = sum(not answer.startswith(b"\xff\xff\xff\xff") for answer in swift)
 print(f"seed {args.seed}: {len(cases)} inputs, {accepted} accepted, {len(cases) - accepted} refused, "

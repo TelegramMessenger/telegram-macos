@@ -30,6 +30,19 @@ test "pinned previews preserve whole graphemes and supply the linked snippet" {
     expect(state("output").snippet == "Unavailable")
 }
 
+test "a pinned message that is gone leaves no empty quotes" {
+    handle("pinned", args: [["text": "", "restricted": nil, "author": "Ada"]])
+    expect(state("output") == ["text": "Ada pinned message", "snippet": ""])
+    handle("pinned", args: [["text": " \n", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned message")
+    handle("pinned", args: [["text": "Rig", "restricted": "", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned message")
+    handle("pinned", args: [["text": "", "restricted": "Unavailable", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned \"Unavailable\"")
+    handle("pinned", args: [["text": "0", "author": "Ada"]])
+    expect(state("output") == ["text": "Ada pinned \"0\"", "snippet": "0"])
+}
+
 test "missing authors suppress timers and the current account takes priority over group mode" {
     handle("timer", args: [["hasAuthor": false, "seconds": 60, "channel": true]])
     expect(state("output") == nil)
@@ -232,6 +245,22 @@ test "checklist completions preserve item order and offsets with multiple marked
     expect(state("output").text == "You marked 'Read' as not done.")
     handle("todo", args: [["author": "Ada", "byAccount": true, "append": false, "completed": [], "incompleted": [], "items": []]])
     expect(state("output") == nil)
+}
+
+test "a completion line names a task that was removed from the checklist" {
+    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2], "incompleted": [],
+        "items": [["index": 0, "id": 1, "text": "Read"]]
+    ]])
+    expect(state("output").text == "Ada marked 'Task...' as done.")
+    expect(state("output").valuesStart == 11 && state("output").valuesLength == 9)
+    expect(first(state("output").positions).index == nil)
+    handle("todo", args: [["author": "Ada", "byAccount": true, "append": false, "completed": [], "incompleted": [2, 3], "items": []]])
+    expect(state("output").text == "You marked 'Task...' as not done.")
+    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2, 1], "incompleted": [],
+        "items": [["index": 0, "id": 1, "text": "Read"]]
+    ]])
+    expect(state("output").text == "Ada marked 'Read' as done.")
+    expect(state("output").positions == [["index": 0, "offset": 12]])
 }
 
 test "checklist template order preserves its native link range and entities" {

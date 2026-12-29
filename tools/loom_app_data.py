@@ -224,8 +224,9 @@ def generate(catalog, output, swift_name, swift_type):
         optional_string_attribute(out, functions, "host", "hostKey")
         if group in ("Read", "Action"):
             handlers = sorted({f["handler"] for f in functions if "handler" in f})
-            out.append("    public enum Handler { case direct, " + ", ".join(handlers) + " }")
-            attribute(out, functions, "handler", "handler", "Handler", "direct")
+            if handlers:
+                out.append("    public enum Handler { case direct, " + ", ".join(handlers) + " }")
+                attribute(out, functions, "handler", "handler", "Handler", "direct")
         if group == "Read":
             out.append("    public enum Route { case shared, scoped, native, credentials, setting }")
             attribute(out, functions, "route", "route", "Route", "shared")

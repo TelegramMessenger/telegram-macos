@@ -487,6 +487,44 @@ class ScriptTests(unittest.TestCase):
             for name in packages:
                 self.assertEqual(f"SKIPPED in {name}:" in output, not whole)
 
+    def test_named_helpers_require_each_service_and_its_tests(self):
+        shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
+        captions = ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsCoreTests"]
+        calls = ["CCallMedia", "CallMediaServer", "CallAudioService", "CallVideoService"]
+        parts = ["CCallParts", "CallPartsServer", "CallPartsService", "CallPartsProcessTests"]
+        images = ["LoomMediaNative", "ImageDecodeService", "ImageDecodeProcessTests"]
+        tiles = ["ImageDecodeHEIFNative", "ImageDecodeHEIFTiles", "ImageDecodeHEIFTilesTests"]
+
+        def check(name, targets, whole=False):
+            with self.subTest(platform=tool.PLATFORM, package=name, targets=targets):
+                self.write_manifest(name, {"targets": [{"name": target} for target in targets]})
+                code, output = self.run_tool(name)
+                self.assertEqual(code, 0)
+                self.assertIn("1 of 1 packages build whole." if whole else "0 of 1 packages build whole.", output)
+                self.assertEqual(f"SKIPPED in {name}:" in output, not whole)
+                self.assertEqual("built in part, the rest SKIPPED" in output, not whole)
+
+        for name in ("LiveCaptions", "CallsMediaIsolation", "ImageDecodeXPC"):
+            folder = self.root / "packages" / name
+            folder.mkdir()
+            (folder / "Package.swift").touch()
+        for system in ("linux", "windows"):
+            with mock.patch.object(tool, "PLATFORM", system):
+                check("LiveCaptions", ["LiveCaptions", "CaptionResamplerTests"])
+                check("LiveCaptions", ["LiveCaptions", *captions[:-1]])
+                check("LiveCaptions", ["LiveCaptions", *captions], whole=True)
+                for name, client, first, second in (
+                    ("CallsMediaIsolation", ["CallParts"], calls, parts),
+                    ("ImageDecodeXPC", ["ImageDecodeXPC", "ImageDecodeHEIF", "ImageDecodeHEIFTests"], images, tiles),
+                ):
+                    check(name, client)
+                    check(name, client + first)
+                    check(name, client + second)
+                    complete = client + first + second
+                    for missing in (first[-1], second[-1]):
+                        check(name, [target for target in complete if target != missing])
+                    check(name, complete, whole=True)
+
     def test_named_telegram_xpc_requires_the_widget_client_and_its_tests(self):
         listed = json.loads((TOOLS.parent / tool.LIST).read_text(encoding="utf-8"))
         (self.root / tool.LIST).write_text(json.dumps(listed))

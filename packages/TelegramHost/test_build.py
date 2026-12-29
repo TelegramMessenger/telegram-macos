@@ -1322,6 +1322,25 @@ class BuildTests(unittest.TestCase):
         for name in names:
             self.assertEqual((self.output / "zoneinfo" / name).read_text(), name)
 
+    def test_windows_release_stages_time_zone_data_beside_the_app(self):
+        self.shared_windows_build()
+        source = self.root / "packages/Loom/Devkit/desktop/zoneinfo"
+        for file in source.iterdir():
+            file.write_text(file.name)
+        self.build_program("--configuration", "release")
+        for file in source.iterdir():
+            self.assertEqual((self.output / "zoneinfo" / file.name).read_text(), file.name)
+        (self.output / "zoneinfo/windowsZones.res").unlink()
+        self.build_program("--configuration", "release", "--only-app")
+        self.assertEqual((self.output / "zoneinfo/windowsZones.res").read_text(), "windowsZones.res")
+
+    def test_windows_release_rejects_incomplete_time_zone_data(self):
+        self.shared_windows_build()
+        (self.root / "packages/Loom/Devkit/desktop/zoneinfo/metaZones.res").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "metaZones.res"):
+            self.build_program("--configuration", "release")
+        self.assertFalse((self.output / "zoneinfo").exists())
+
     def test_linux_preserves_cached_bundles_while_warned_helper_rebuilds(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
         self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
@@ -1515,6 +1534,52 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / bundle / "new.txt").read_text(), "one")
         self.assertEqual(extra.read_text(), "app")
         self.assertEqual((self.output / "Films_FilmService.bundle/asset.txt").read_text(), "film")
+
+    def test_windows_replaces_a_helper_file_with_a_directory(self):
+        self.shared_windows_build()
+        asset = Path("Photos_PhotoCore.resources/asset.txt")
+        for file in (self.root / "packages/Photos/Sources/PhotoCore/asset.txt", self.root / "shared/bin" / asset):
+            file.unlink()
+            self.write(file / "data", "nested")
+        self.assertEqual(self.helpers(), ["PhotoService"])
+        self.assertEqual((self.output / asset / "data").read_text(), "nested")
+        self.assertEqual(self.helpers(), [])
+
+    def test_windows_replaces_a_helper_directory_only_when_its_files_are_still_ours(self):
+        self.shared_windows_build()
+        asset = Path("Films_FilmService.bundle/art")
+        source, target = self.ready / "bundles" / asset, self.output / asset
+        self.write(source / "images/cover", "one")
+        build.place_helpers(self.output, self.ready)
+        (source / "images/cover").unlink()
+        (source / "images").rmdir()
+        source.rmdir()
+        source.write_text("two")
+        self.write(target / "app.txt", "local")
+        with self.assertRaises(OSError):
+            build.place_helpers(self.output, self.ready)
+        self.assertEqual((target / "app.txt").read_text(), "local")
+        self.assertEqual((target / "images/cover").read_text(), "one")
+        self.assertFalse((target / "art").exists())
+        (target / "app.txt").unlink()
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(target.read_text(), "two")
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(target.read_text(), "two")
+
+    def test_windows_keeps_edited_resources_when_a_directory_becomes_a_file(self):
+        self.shared_windows_build()
+        asset = Path("Photos_PhotoCore.resources/art")
+        source, target = self.ready / "bundles" / asset, self.output / asset
+        self.write(source / "cover", "one")
+        build.place_helpers(self.output, self.ready)
+        (source / "cover").unlink()
+        source.rmdir()
+        source.write_text("two")
+        (target / "cover").write_text("edited")
+        with self.assertRaises(OSError):
+            build.place_helpers(self.output, self.ready)
+        self.assertEqual((target / "cover").read_text(), "edited")
 
     def test_windows_tracks_helper_copies_per_output_and_keeps_replaced_files(self):
         self.shared_windows_build()
@@ -1868,6 +1933,24 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual(target.readlink(), source)
             self.assertEqual(other.readlink(), target)
             self.assertEqual(source.read_text(), "source")
+
+    def test_windows_reuses_host_dlls_but_repairs_same_size_edits(self):
+        window, engine = self.root / "loom_gpui.dll", self.root / "engine.DLL"
+        window.write_bytes(b"window")
+        engine.write_bytes(b"data")
+        target = self.output / engine.name
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [window, engine], resources=lambda: []):
+            build.place_resources(None, None, self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                self.assertEqual(build.package_files(self.output), [self.output / window.name, target])
+                before = engine.stat()
+                engine.write_bytes(b"edit")
+                os.utime(engine, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(engine, target)
+            self.assertEqual(target.read_bytes(), b"edit")
 
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")
@@ -2953,6 +3036,43 @@ class LinkedSourcesTests(unittest.TestCase):
         self.assertEqual(dep_resolves, 1)
         self.assertEqual(len(folders), 101)
         self.assertEqual(manifests, sorted([root.resolve() / "Package.swift", dep.resolve() / "Package.swift"]))
+
+
+class SwiftTempDirectoryTests(unittest.TestCase):
+    def test_scoped_fallback_and_cleanup(self):
+        real = tempfile.TemporaryDirectory
+        used = []
+        def temporary(*args, **kwargs):
+            used.append(kwargs["dir"])
+            if kwargs["dir"] == "/tmp":
+                raise PermissionError("unavailable")
+            return real(*args, **kwargs)
+        captured = []
+        def run(command, **kwargs):
+            captured.append(kwargs["env"]["TMPDIR"])
+            self.assertTrue(Path(captured[-1]).is_dir())
+            return subprocess.CompletedProcess(command, 0, stdout="ok")
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
+            self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
+        self.assertEqual(used, ["/tmp", "/var/tmp"])
+        self.assertTrue(captured[0].startswith("/var/tmp/"))
+        self.assertFalse(Path(captured[0]).exists())
+
+    def test_no_ascii_directory_reports_failure(self):
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=PermissionError), patch.object(build.subprocess, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "neither /tmp nor /var/tmp"):
+                build.run("swift", "--version", TMPDIR="/путь")
+            run.assert_not_called()
+
+    def test_ascii_tmpdir_and_other_commands_are_preserved(self):
+        captured = []
+        def run(command, **kwargs):
+            captured.append(kwargs["env"]["TMPDIR"])
+            return subprocess.CompletedProcess(command, 0, stdout="ok")
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.subprocess, "run", side_effect=run):
+            build.run("swift", "--version", TMPDIR="/var/tmp")
+            build.run("python", "--version", TMPDIR="/путь")
+        self.assertEqual(captured, ["/var/tmp", "/путь"])
 
 
 if __name__ == "__main__":

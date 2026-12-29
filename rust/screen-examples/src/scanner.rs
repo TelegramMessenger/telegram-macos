@@ -1,4 +1,5 @@
 use crate::words;
+use std::collections::HashSet;
 
 pub enum Matched<'a> {
     Component(&'a str),
@@ -65,6 +66,24 @@ fn word_end(text: &[u8], from: usize) -> usize {
         end += 1;
     }
     end
+}
+
+pub fn prelude_components(prelude: &str) -> HashSet<&str> {
+    prelude
+        .split([
+            '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+        ])
+        .filter_map(|line| {
+            let tail = line
+                .trim_start_matches([' ', '\t'])
+                .strip_prefix("component ")?;
+            let bytes = tail.as_bytes();
+            bytes
+                .first()?
+                .is_ascii_uppercase()
+                .then(|| &tail[..word_end(bytes, 1)])
+        })
+        .collect()
 }
 
 fn word_start(text: &[u8], end: usize) -> usize {

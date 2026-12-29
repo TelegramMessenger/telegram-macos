@@ -47,6 +47,15 @@ test "a docked update above Undo stays clear of the connection sign" {
     expect(state("updateRect").y == 428)
     expect(pillTop() == 428)
 }
+test "the connection sign stands above Update Telegram on a tab without a chat list" {
+    set(width: 274, height: 600)
+    handle("overlays", args: [0, 0, true, ["width": 274, "height": 46, "screen": 400, "gap": 0], nil, true])
+    expect(updateRect.y == 554 && pillTop() == 512)
+    set(width: 240)
+    handle("overlays", args: [64, 0, true, ["width": 155, "height": 40, "screen": 400, "gap": 12], nil])
+    expect(updateRect.x == 42 && updateRect.y == 484)
+    expect(pillTop() == 432 && settingsInset == 180)
+}
 test "a skin that docks the bars keeps the connection sign 2 px from the corner of the chat list" {
     set(width: 274, height: 600)
     handle("overlays", args: [0, 0, true, nil, nil, true])

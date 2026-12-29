@@ -276,7 +276,16 @@ def interrupted_builds(folders, system):
     arch = windows_arch()
     def remove(path):
         return f'rmdir /s /q "{path}"' if system == "Windows" else f"rm -r {shlex.quote(path)}"
-    return [f"{folder / arch} is left from a build that stopped before its end, remove it: {remove(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
+    problems = []
+    for folder in folders:
+        output = folder / arch
+        if not output.exists():
+            continue
+        if system == "Linux" and (output / "stamp").is_file() and not (output / "unfinished").exists():
+            problems.append(f"{output} has a completed build stamp but is missing required outputs; inspect the cache before rebuilding")
+        else:
+            problems.append(f"{output} is left from a build that stopped before its end, remove it: {remove(str(output))}")
+    return problems
 
 
 def windows_sdk_problems():

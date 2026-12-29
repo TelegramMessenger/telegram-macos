@@ -8,15 +8,18 @@ import TelegramCore
 public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
     let engine: TelegramEngine
     public init(engine: TelegramEngine) { self.engine = engine }
-    private func cachedPeerValue<T>(_ id: TelegramReadPeerID, fallback: T, _ project: @escaping (EnginePeer?) -> T) -> T {
+    private func syncRead<T>(_ signal: Signal<T, NoError>, fallback: T) -> T {
         let semaphore = DispatchSemaphore(value: 0), result = Atomic(value: fallback)
-        let disposable = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerID(id))) |> map(project)).startStandalone(next: { value in
+        let disposable = signal.startStandalone(next: { value in
             _ = result.swap(value)
             semaphore.signal()
         })
         defer { disposable.dispose() }
         guard semaphore.wait(timeout: .now() + 0.05) == .success else { return fallback }
         return result.with { $0 }
+    }
+    private func cachedPeerValue<T>(_ id: TelegramReadPeerID, fallback: T, _ project: @escaping (EnginePeer?) -> T) -> T {
+        syncRead(engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerID(id))) |> map(project), fallback: fallback)
     }
     public func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String? { cachedPeerValue(peerId, fallback: nil) { $0?.debugDisplayTitle } }
     static func canPin(_ peer: EnginePeer?) -> Bool {
@@ -50,21 +53,15 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         return "(media without text)"
     }
     public func ownMessageTexts(_ ids: [TelegramReadMessageID]) -> [String]? {
-        let targets = ids.map(messageID), semaphore = DispatchSemaphore(value: 0), result = Atomic<[String]?>(value: nil)
-        let disposable = (engine.data.get(EngineDataList(targets.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) |> map { messages -> [String]? in
+        let targets = ids.map(messageID)
+        return syncRead(engine.data.get(EngineDataList(targets.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) |> map { messages -> [String]? in
             var texts: [String] = []
             for message in messages {
                 guard let message, !message.flags.contains(.Incoming) else { return nil }
                 texts.append(Self.ownMessageSummary(message))
             }
             return texts
-        }).startStandalone(next: { value in
-            _ = result.swap(value)
-            semaphore.signal()
-        })
-        defer { disposable.dispose() }
-        guard semaphore.wait(timeout: .now() + 0.05) == .success else { return nil }
-        return result.with { $0 }
+        }, fallback: nil)
     }
 
     enum GeneratedWriteFailure { case rejected }
@@ -134,18 +131,26 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             }
         }
     }
-    func setChatInFolder(_ folderId: Int32, peerId: EnginePeer.Id, included: Bool) -> Signal<Bool, GeneratedWriteFailure> {
-        let previous = Atomic<Bool?>(value: nil)
-        return engine.peers.updateChatListFiltersInteractively { filters in
+    private func updateFolderMembership(_ folderId: Int32, peerId: EnginePeer.Id, included: Bool, previous: Atomic<Bool?>? = nil) -> Signal<[ChatListFilter], NoError> {
+        engine.peers.updateChatListFiltersInteractively { filters in
             filters.map { item in
                 guard case let .filter(id, title, emoticon, data) = item, id == folderId else { return item }
                 var updated = data
                 let contains = updated.includePeers.peers.contains(peerId)
-                _ = previous.swap(contains)
-                if included && !contains { updated.includePeers.setPeers(updated.includePeers.peers + [peerId]) } else if !included && contains { updated.includePeers.setPeers(updated.includePeers.peers.filter { $0 != peerId }) }
+                _ = previous?.swap(contains)
+                if included && !contains {
+                    updated.includePeers.setPeers(updated.includePeers.peers + [peerId])
+                } else if !included && contains {
+                    updated.includePeers.setPeers(updated.includePeers.peers.filter { $0 != peerId })
+                }
                 return .filter(id: id, title: title, emoticon: emoticon, data: updated)
             }
-        } |> castError(GeneratedWriteFailure.self) |> mapToSignal { _ -> Signal<Bool, GeneratedWriteFailure> in
+        }
+    }
+    func setChatInFolder(_ folderId: Int32, peerId: EnginePeer.Id, included: Bool) -> Signal<Bool, GeneratedWriteFailure> {
+        let previous = Atomic<Bool?>(value: nil)
+        return updateFolderMembership(folderId, peerId: peerId, included: included, previous: previous)
+        |> castError(GeneratedWriteFailure.self) |> mapToSignal { _ -> Signal<Bool, GeneratedWriteFailure> in
             guard let value = previous.with({ $0 }) else { return .fail(.rejected) }
             return .single(value)
         }
@@ -211,11 +216,9 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             _ = update.startStandalone(completed: { finish(["messageId": .string(id.string), "reaction": .string(raw), "removed": .bool(remove)]) })
         case .markRead:
             guard let peer = arguments.peerId(0) else { return fail(.invalidArguments) }
-            if let maxMsg = arguments.messageId(1) {
-                _ = engine.messages.applyMaxReadMessageIdInteractively(messageId: messageID(maxMsg)).startStandalone(next: { _ in finish(["peerId": .string(peer.string), "markedRead": .bool(true)]) })
-            } else {
-                _ = engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerID(peer)], setToValue: false).startStandalone(completed: { finish(["peerId": .string(peer.string), "markedRead": .bool(true)]) })
-            }
+            let markRead = arguments.messageId(1).map { engine.messages.applyMaxReadMessageIdInteractively(messageId: messageID($0)) |> ignoreValues }
+                ?? engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerID(peer)], setToValue: false)
+            _ = markRead.startStandalone(completed: { finish(["peerId": .string(peer.string), "markedRead": .bool(true)]) })
         case .saveDraft:
             guard let peer = arguments.peerId(0), let text = arguments.string(1) else { return fail(.invalidArguments) }
             let target = peerID(peer), threadId = arguments.int64(3)
@@ -239,15 +242,9 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             }, completed: { finish(["peerId": .string(peer.string), "messageId": .string(msg.string), "isPinned": .bool(operation == .pin)]) })
         case .addToFolder:
             guard let folderId = arguments.int32(0), let peer = arguments.peerId(1) else { return fail(.invalidArguments) }
-            let target = peerID(peer)
-            _ = engine.peers.updateChatListFiltersInteractively { filters in
-                filters.map { item in
-                    guard case let .filter(id, title, emoticon, previousData) = item, id == folderId else { return item }
-                    var data = previousData
-                    if !data.includePeers.peers.contains(target) { data.includePeers.setPeers(data.includePeers.peers + [target]) }
-                    return .filter(id: id, title: title, emoticon: emoticon, data: data)
-                }
-            }.startStandalone(next: { _ in finish(["folderId": .int(Int(folderId)), "peerId": .string(peer.string)]) })
+            _ = updateFolderMembership(folderId, peerId: peerID(peer), included: true).startStandalone(next: { _ in
+                finish(["folderId": .int(Int(folderId)), "peerId": .string(peer.string)])
+            })
         case .mute, .unmute:
             guard let peer = arguments.peerId(0) else { return fail(.invalidArguments) }
             let change: PeerMuteRules.Change = operation == .unmute ? .unmute : (arguments.int32(1).map { .seconds($0) } ?? .forever)
@@ -277,23 +274,14 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         }
     }
     public func executeUndo(originalOperation: TelegramWriteOperation, undoPayload: Value, completion: @escaping (Result<Value, TelegramAPIError>) -> Void) {
+        func failUndo() { completion(.failure(TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue))) }
         if originalOperation.isGenerated {
-            guard let restored = TelegramWriteUndoPayload.restore(originalOperation, from: undoPayload) else {
-                completion(.failure(TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue)))
-                return
-            }
-            executeGeneratedUndo(originalOperation, arguments: restored.arguments, previous: restored.previous, completion: completion)
-            return
+            guard let restored = TelegramWriteUndoPayload.restore(originalOperation, from: undoPayload) else { return failUndo() }
+            return executeGeneratedUndo(originalOperation, arguments: restored.arguments, previous: restored.previous, completion: completion)
         }
-        guard supportsUndo(originalOperation), case let .record(payload) = undoPayload, case let .list(rawIds)? = payload["messageIds"] else {
-            completion(.failure(TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue)))
-            return
-        }
+        guard supportsUndo(originalOperation), case let .record(payload) = undoPayload, case let .list(rawIds)? = payload["messageIds"] else { return failUndo() }
         let ids = rawIds.compactMap { $0.asString.flatMap(TelegramReadMessageID.init).map(messageID) }
-        guard !ids.isEmpty, ids.count == rawIds.count else {
-            completion(.failure(TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue)))
-            return
-        }
+        guard !ids.isEmpty, ids.count == rawIds.count else { return failUndo() }
         _ = engine.messages.deleteMessagesInteractively(messageIds: ids, type: .forEveryone).startStandalone(completed: {
             completion(.success(.record(["reverted": .string(originalOperation.rawValue)])))
         })

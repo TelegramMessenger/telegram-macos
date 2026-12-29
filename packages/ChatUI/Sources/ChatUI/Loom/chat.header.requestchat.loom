@@ -7,6 +7,6 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 380
-state panel = ["spans": [], "text": "", "dismissWidth": 0, "dismissY": 0, "overflowY": 0]
+state panel = ["spans": [], "text": "", "dismissWidth": 0, "dismissY": 0]
 
 HeaderRequestChat(p: panel, width: width, ns: "")

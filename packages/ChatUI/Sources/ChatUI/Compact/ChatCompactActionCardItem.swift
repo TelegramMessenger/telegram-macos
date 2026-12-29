@@ -7,7 +7,6 @@ import HostedRows
 import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -22,7 +21,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case suggestPhoto(ChatServicePayloads.SuggestPhotoData)
         case wallpaper(ChatServicePayloads.WallpaperData, telegram: TelegramWallpaper, forBoth: Bool)
         case setTheme(ChatServicePayloads.SetThemeData)
-        case community(ChatServicePayloads.CommunityChangedData, peer: Peer)
+        case community(ChatServicePayloads.CommunityChangedData, peer: EngineRawPeer)
         case offer(StarGift.UniqueGift, facts: (Int32) -> [String: Value])
         case sharing
         case suggestedPost(String)
@@ -100,7 +99,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
                                          pillText: text.length > 0 ? text.spans(color: presentation.chatServiceItemTextColor) : nil, channelCommentButton: channelCommentButton)
     }
 
-    private init?(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    private init?(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
                  content: Content, pillText: ChatTextSpans?, channelCommentButton: Bool?) {
         guard let details = Self.details(content, context: interaction.interactionContext, presentation: presentation) else { return nil }
         self.content = content
@@ -159,7 +158,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         return Details(kind: kind, plan: plan, text: text.flatMap { ChatHostSelectableText($0, width: plan.dimension("width"), alignment: .center, mode: .textView) }, buttons: buttons)
     }
 
-    private static func offer(_ action: TelegramMediaActionType, message: Message, context: any AccountContextProtocol) -> Content? {
+    private static func offer(_ action: TelegramMediaActionType, message: EngineRawMessage, context: any AccountContextProtocol) -> Content? {
         let configuration = context.appConfiguration
         switch action {
         case let .starGiftPurchaseOffer(.unique(gift), amount, expireDate, isAccepted, isDeclined):
@@ -435,7 +434,7 @@ final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
     private let item: () -> HostedRowItem?
     private var surface: MediaPlayerSurface?
     private var player: MediaPlayer?
-    private var videoId: MediaResourceId?
+    private var videoId: EngineRawMediaResourceId?
     private var wantsPlaying = false
 
     init(item: @escaping () -> HostedRowItem?) {

@@ -55,7 +55,7 @@ extension ChatController {
             "selecting": .bool(state.isSelecting),
             "editing": .bool(state.state == .editing), "requestEmpty": requestEmpty,
             "search": .bool(state.searchMode.inSearch), "recording": .bool(state.recordingState != nil),
-            "reply": .bool(state.interfaceState.replyMessageId != nil), "empty": .bool(state.interfaceState.inputState.inputText.isEmpty)
+            "reply": .bool(chatInteraction.forSending.interfaceState.replyMessageId != nil), "empty": .bool(state.interfaceState.inputState.inputText.isEmpty)
         ])?.asString {
         case "textSelection": selectManager.removeAll()
         case "sidebar":

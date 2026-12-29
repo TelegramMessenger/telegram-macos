@@ -109,40 +109,17 @@ public enum WindowsClipboardCodec {
     public static func encodeUnicodeText(_ text: String) -> Data {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(text.utf16.count * 2 + 2)
-        var units = text.utf16.makeIterator()
-        var pendingCR = false
-        func appendUnit(_ unit: UInt16) {
-            bytes.append(UInt8(unit & 0xFF))
-            bytes.append(UInt8(unit >> 8))
-        }
-        while let unit = units.next() {
-            if unit == 0 {
-                continue
+        var previous: UInt16 = 0
+        for unit in text.utf16 where unit != 0 {
+            if unit != 0x000A && unit != 0x000D {
+                bytes.append(UInt8(unit & 0xFF))
+                bytes.append(UInt8(unit >> 8))
+            } else if unit == 0x000D || previous != 0x000D {
+                bytes.append(contentsOf: [0x0D, 0, 0x0A, 0])
             }
-            if pendingCR {
-                pendingCR = false
-                if unit == 0x000A {
-                    appendUnit(0x000D)
-                    appendUnit(0x000A)
-                    continue
-                }
-                appendUnit(0x000D)
-                appendUnit(0x000A)
-            }
-            if unit == 0x000D {
-                pendingCR = true
-            } else if unit == 0x000A {
-                appendUnit(0x000D)
-                appendUnit(0x000A)
-            } else {
-                appendUnit(unit)
-            }
+            previous = unit
         }
-        if pendingCR {
-            appendUnit(0x000D)
-            appendUnit(0x000A)
-        }
-        appendUnit(0)
+        bytes.append(contentsOf: [0, 0])
         return Data(bytes)
     }
 

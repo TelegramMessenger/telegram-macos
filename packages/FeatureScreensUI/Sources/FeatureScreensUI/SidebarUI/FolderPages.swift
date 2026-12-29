@@ -8,6 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
+import TelegramUtils
 
 func movingFolder(in filters: [ChatListFilter], from: Int, to: Int, showsAllChats: Bool = true) -> [ChatListFilter] {
     let slots = filters.indices.filter { showsAllChats || !filters[$0].isAllChats }
@@ -37,8 +38,8 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard request.operation == .foldersList else { return editor?.observe(update) ?? {} }
         let featuredKey = PreferencesKeys.chatListFiltersFeaturedState, engine = context.engine
-        let counted = combineLatest(chatListFilterPreferences(engine: engine) |> distinctUntilChanged, visibleFolderPredicates(environment, account: context.account))
-            |> mapToSignal { folders, predicate in engine.loomReadFolderCounts(folders.list, predicate: predicate) |> map { ($0, folders.sidebar) } }
+        let counted = combineLatest(chatListFilterPreferences(engine: engine) |> distinctUntilChanged, visibleFolders(environment, account: context.account))
+            |> mapToSignal { folders, visible in engine.loomReadFolderCounts(folders.list, predicate: { chatListFilterPredicate(for: visible.shown($0), communityCategories: visible.categories) }) |> map { ($0, folders.sidebar) } }
         let suggested = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: featuredKey)) |> map { $0?.get(ChatListFiltersFeaturedState.self)?.filters ?? [] }
         let tags = engine.data.subscribe(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
         return combineLatest(queue: .mainQueue(), appearanceSignal, counted, suggested, tags).start(next: { [weak self] _, counted, suggested, tags in

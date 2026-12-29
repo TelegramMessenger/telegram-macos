@@ -6,6 +6,10 @@
   ]}},
   "height": 520,
   "scenarios": {
+    "narrowLong": {"width": 380, "state": {"data": {"ready": true, "loading": false, "count": 2, "items": [
+      {"id": "1", "title": "Konstantinopolsky Rozhdestvensky Customer Support", "avatar": "", "domain": "support.konstantinopolsky-example.org", "browser": "Microsoft Edge 143.0", "platform": "Windows 10", "ip": "2a00:1370:4010:c0b:8a2e:370:7334:65", "region": "Saint Petersburg, Russia", "dateActive": 1765800000},
+      {"id": "2", "title": "Shop Bot", "avatar": "", "domain": "shop.example.com", "browser": "Chrome", "platform": "macOS", "ip": "5.6.7.8", "region": "Germany", "dateActive": 1765717200}
+    ]}}},
     "pending": {"state": {"pending": ["1"]}, "actions": [{"advance": 500}]},
     "logoutAllPending": {"theme": "dark", "state": {"pending": ["logoutAll"]}, "actions": [{"advance": 500}]},
     "removeFails": {"libraries": {"webSessions.remove": {"error": "failed"}}}

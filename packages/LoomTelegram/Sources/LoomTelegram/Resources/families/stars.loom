@@ -71,8 +71,7 @@ component GiftTransferHeader(h) {
             }
         }.pixelCenter("round").frame(height: h.height).fillWidth().accessibility(title, role: "groupWithChildren", value: h.label).id("header")
         if h.close {
-            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
-                .glass(radius: 18, interactive: true).margin(top: 10, leading: 10)
+            SheetIconButton(image: "icon.glassClose").margin(top: 10, leading: 10)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
                 .onTap { emit("close") }
                 .id("header.close")
