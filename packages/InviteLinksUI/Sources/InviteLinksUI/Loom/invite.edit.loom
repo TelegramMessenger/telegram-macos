@@ -53,6 +53,8 @@ state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
+let titleLimit = 32
+
 func isFixedExpiry() = pickedDate ? expires == "custom" : expires == tempDate
 func choices() = [name, approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
 func hasDraft() = !saved && opened != nil && choices() != opened
@@ -208,7 +210,9 @@ on editSaveDeadline() {
 
 on primary() {
     if visible && chat != nil && !saved && !saving {
-        if feeOn && !isEditing && feeAmount() <= 0 {
+        if utf16(name) > titleLimit && (!isEditing || name != (initial.title ?? "")) {
+            ui.shake("title")
+        } else if feeOn && !isEditing && feeAmount() <= 0 {
             ui.shake("fee")
             if amounts.isFraction(fee) { ui.info(wholeFeeNote()) }
         } else {
@@ -240,7 +244,7 @@ on primary() {
 
 FormPage(sections: [
     ["footer": l10n("EditInvitation.TitleDesc"), "rows": [
-        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": 32]]],
+        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": titleLimit, "counter": true]]],
     ["hidden": chat.kind != "channel", "footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
         ["kind": "switch", "id": "subscription", "title": l10n("InviteLink.Sub.Text"), "on": feeOn, "enabled": !isEditing],
         ["kind": "fee", "id": "fee", "hidden": !feeOn]]],
