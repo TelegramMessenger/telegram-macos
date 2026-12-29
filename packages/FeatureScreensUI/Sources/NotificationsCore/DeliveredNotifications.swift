@@ -50,9 +50,7 @@ public enum DeliveredNotifications {
         }
     }
 
-    static func clear(_ messageIds: [EngineMessage.Id], accountId: AccountRecordId) {
-        remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 && getNotificationMessageId(userInfo: $0.userInfo, for: "reply").map(messageIds.contains) ?? false }
-    }
+    static func clear(_ messageIds: [EngineMessage.Id], accountId: AccountRecordId) { remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 && getNotificationMessageId(userInfo: $0.userInfo, for: "reply").map(messageIds.contains) ?? false } }
 
     static func clear(accountId: AccountRecordId) { remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 } }
 
@@ -60,7 +58,7 @@ public enum DeliveredNotifications {
         let subscriptions = DisposableSet(), id = account.id, postbox = account.postbox
         subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { clear($0, accountId: id) }))
         subscriptions.add(account.stateManager.deletedMessages.start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
-        subscriptions.add(postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
+        subscriptions.add(NotificationReadHooks.counts(TelegramEngine(account: account)).start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
         let reactions = DisposableDict<EngineMessage.Id>(), follow = { (messageId: EngineMessage.Id) -> Void in
             let seen = TelegramEngine(account: account).data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0?._asMessage().reactionsAttribute?.hasUnseen != true } |> take(1)
             reactions.set(seen.start(next: { _ in clearRead(accountId: id, postbox: postbox) }), forKey: messageId)
@@ -95,17 +93,13 @@ public enum DeliveredNotifications {
     }
 
     private static func clearRead(accountId: AccountRecordId, postbox: Postbox) {
-        queue.async {
-            Platform.current.notifications.delivered { notifications in
-                let read = postbox.transaction { readNotifications(notifications, accountId: accountId, transaction: $0) }
-                _ = read.start(next: { read in if !read.isEmpty { remove { shown in read.contains { $0.identifier == shown.identifier && $0.userInfo["reaction"] as? String == shown.userInfo["reaction"] as? String } } } })
-            }
-        }
+        queue.async { Platform.current.notifications.delivered { notifications in
+            let read = postbox.transaction { readNotifications(notifications, accountId: accountId, transaction: $0) }
+            _ = read.start(next: { read in if !read.isEmpty { remove { shown in read.contains { $0.identifier == shown.identifier && $0.userInfo["reaction"] as? String == shown.userInfo["reaction"] as? String } } } })
+        } }
     }
 
-    public static func clear(peerIds: Set<EnginePeer.Id>, accountId: AccountRecordId) {
-        if !peerIds.isEmpty { remove { notificationBelongs($0.userInfo, to: peerIds, accountId: accountId) } }
-    }
+    public static func clear(peerIds: Set<EnginePeer.Id>, accountId: AccountRecordId) { if !peerIds.isEmpty { remove { notificationBelongs($0.userInfo, to: peerIds, accountId: accountId) } } }
 
     private static func remove(where matches: @escaping (PlatformDeliveredNotification) -> Bool) {
         let notifications = Platform.current.notifications

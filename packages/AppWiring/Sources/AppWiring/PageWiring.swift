@@ -36,6 +36,8 @@ import WebAppUI
 
 public extension AppHooks {
     internal static func installPages() {
+        NotificationReadHooks.message = { $0.loomReadNotificationMessage($1) }
+        NotificationReadHooks.counts = { $0.loomReadNotificationCounts() }
         sweepExportStaging()
         LottiePlayerView.registerAnimationSlot()
         LockdownDialogsHooks.peerAndContact = { $0.data.peerAndContact($1) }
