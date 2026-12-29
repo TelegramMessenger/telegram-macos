@@ -32,7 +32,7 @@
  "packages/InAppSettings:tests": 1,
  "packages/InlineStickerLayer": 12,
  "packages/InlineStickerLayer:tests": 3,
- "packages/InputDataUI": 4,
+ "packages/InputDataUI": 3,
  "packages/InstantPageRendering": 3,
  "packages/LottiePlayer": 3,
  "packages/MediaPlayerCore": 2,
