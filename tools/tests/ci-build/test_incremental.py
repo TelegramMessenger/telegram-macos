@@ -276,14 +276,15 @@ class SyncTests(TemporaryTest):
         run(["sh", str(ROOT / "buildbox/sync-source.sh"), str(source), str(target)])
         built = (target / "Sources/Unchanged.swift").stat().st_mtime
         edited.write_text("after!")
+        stamp = int(built) + 60
         for path in (unchanged, edited):
-            os.utime(path, (built + 60, built + 60))
+            os.utime(path, (stamp, stamp))
         result = run(["sh", str(ROOT / "buildbox/sync-source.sh"), str(source), str(target)])
         self.assertIn("source-sync: 1 files", result.stdout)
         self.assertEqual((target / "Sources/Unchanged.swift").stat().st_mtime, built)
         self.assertEqual(unchanged.stat().st_mtime, built)
         self.assertEqual((target / "Sources/Edited.swift").read_text(), "after!")
-        self.assertEqual((target / "Sources/Edited.swift").stat().st_mtime, built + 60)
+        self.assertEqual((target / "Sources/Edited.swift").stat().st_mtime, stamp)
 
     def test_timing_preserves_failure_status(self):
         timing = self.root / "timings.tsv"
@@ -586,13 +587,16 @@ cat "$2" "$3" > "$5"
         write(self.root / "submodules/tlottie/Cargo.toml", "fixture")
         uname = write(self.root / "bin/uname", "#!/bin/sh\necho Linux\n")
         cargo = write(self.root / "home/.cargo/bin/cargo", '''#!/bin/sh
-mkdir -p "$CARGO_TARGET_DIR/release"
-printf library > "$CARGO_TARGET_DIR/release/libtlottie.a"
+if [ "$1" = "-vV" ]; then echo "host: x86_64-unknown-linux-gnu"; exit 0; fi
+while [ "$1" != "--target" ]; do shift; done
+shift
+mkdir -p "$CARGO_TARGET_DIR/$1/release"
+printf library > "$CARGO_TARGET_DIR/$1/release/libtlottie.a"
 ''')
         rustup = write(self.root / "home/.cargo/bin/rustup", "#!/bin/sh\n")
         for executable in [uname, cargo, rustup]:
             executable.chmod(0o755)
-        for name in ["dirname", "mkdir", "cp"]:
+        for name in ["dirname", "mkdir", "cp", "sed"]:
             (uname.parent / name).symlink_to(shutil.which(name))
         environment = {"HOME": str(self.root / "home"), "PATH": str(uname.parent)}
         run(["/bin/sh", str(script)], env=environment)
