@@ -517,8 +517,8 @@ public final class LoomPluginInterface {
     }
 
     public func openLink(_ url: String) -> Bool {
-        if url.hasPrefix("tg://plugins") { return openCatalogLink(url) }
-        guard url.hasPrefix("tg://plugin?"), let (item, context) = runtime.link(url),
+        if openCatalogLink(url) { return true }
+        guard let (item, context) = runtime.link(url),
               let plugin = runtime.registry.record(item.pluginID) else { return false }
         confirm(heading: format("OpenTitle", plugin.manifest.name), detail: item.title, primary: localize("Plugins.Open")) { [weak self] answer in
             if answer { self?.present(item, context: context) }
@@ -986,8 +986,7 @@ public final class LoomPluginInterface {
     public static let officialPrefix = "org.telegram.loom."
 
     public static func catalogID(fromLink text: String) -> String? {
-        guard text.utf8.count <= 512, let parts = URLComponents(string: text), parts.scheme == "tg", parts.host == "plugins",
-              parts.path.isEmpty || parts.path == "/", parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
+        guard let parts = LoomPluginLinks.telegramLink(text, host: "plugins", allowSlashPath: true, maxBytes: 512),
               let query = parts.queryItems, query.count == 1, let item = query.first else { return nil }
         let id: String
         switch (item.name, item.value) {
@@ -1012,8 +1011,7 @@ public final class LoomPluginInterface {
         working = true
         showProgress(name: String(id.dropFirst(id.hasPrefix(Self.officialPrefix) ? Self.officialPrefix.count : 0)), publisher: "",
                      downloads: true, stage: "download")
-        let generation = loadGeneration
-        requestCatalog(repository.index, generation: generation) { owner, result in
+        requestCatalog(repository.index, generation: loadGeneration) { owner, result in
             owner.working = false
             switch result {
             case let .success(entries):

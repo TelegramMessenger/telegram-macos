@@ -19,6 +19,14 @@ package enum LoomPluginLinks {
         ["t.me", "telegram.me", "telegram.dog"].contains(host)
     }
 
+    package static func telegramLink(_ text: String, host: String, allowSlashPath: Bool = false, maxBytes: Int) -> URLComponents? {
+        guard text.utf8.count <= maxBytes, let parts = URLComponents(string: text),
+              parts.scheme?.lowercased() == "tg", parts.host?.lowercased() == host,
+              parts.path.isEmpty || (allowSlashPath && parts.path == "/"),
+              parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil else { return nil }
+        return parts
+    }
+
     package static func validatedExternalURL(_ raw: String) -> URL? {
         guard raw.utf8.count <= 2048,
               raw.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && $0.value != 92 }),
