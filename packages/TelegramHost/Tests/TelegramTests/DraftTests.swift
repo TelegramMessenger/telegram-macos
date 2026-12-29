@@ -8,6 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import XCTest
 @testable import MediaRecorder
 @testable import TelegramStart
@@ -85,11 +86,11 @@ final class DraftTests: XCTestCase {
         func edit(_ text: String) { change { $0.withEditMessage(message).updatedEditState { $0?.withUpdated(state: .init(inputText: text)) } } }
         func offered(over field: String) -> String? {
             let edits = RefusedEdits(), place = SubmittedEdit.Place(account: context.peerId, location: .peer(friend), mode: .history)
-            edits.restore(context.peerId, from: context.account.postbox)
+            edits.restore(context.peerId, from: context.engine.loomWriteRestoredEdits)
             _ = read(context.account.postbox.transaction { _ in })
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             guard edits.next(in: place, over: .init().withUpdatedInputState(.init(inputText: field))) != nil else { return nil }
-            edits.forget(message.id, in: context.account.postbox)
+            edits.forget(message.id, in: context.engine)
             return edits.take(message.id, account: context.peerId)?.reopened(in: .init()).editState?.inputState.inputText
         }
         type("typed before the edit")

@@ -154,7 +154,7 @@ extension ChatController {
         guard let stored = data.initialData else { return }
         let context = self.context, mode = self.mode
         let state = chatInteraction.hiddenChatsFloor == nil ? stored.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
-        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, in: chatInteraction.hiddenChatsFloor == nil ? chatInteraction.editPlace : nil, of: context.account.postbox)
+        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, in: chatInteraction.hiddenChatsFloor == nil ? chatInteraction.editPlace : nil, of: context.engine)
         chatInteraction.update(animated: false) { current in
             let present = current.updatedInterfaceState { mode == .pinned ? $0 : interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
             guard mode == .history || mode == .preview || mode.threadMode != nil else { return present }
@@ -275,7 +275,7 @@ extension ChatController {
         let context = self.context, holder = chatLocationContextHolder, hiddenChats = HiddenChatsContext.context(for: context.account)
         func pins(_ location: ChatLocation, count: Int) -> Signal<ChatHistoryViewUpdate, NoError> {
             preloadedChatHistoryViewForLocation(.Initial(count: count, scrollPosition: nil), context: context, chatLocation: location,
-                                                chatLocationContextHolder: holder, tag: .tag(.pinned), additionalData: [])
+                                                chatLocationContextHolder: holder, tag: .tag(.pinned))
         }
         func pinned(_ messages: [Message], at index: Int) -> ChatPinnedMessage {
             let newer = messages.count - 1 - index

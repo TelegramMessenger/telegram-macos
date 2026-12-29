@@ -12,7 +12,6 @@
  "packages/ChatExportUI": 1,
  "packages/ChatExportUI:tests": 1,
  "packages/ChatHeaderPanels": 2,
- "packages/ChatHistoryModel": 3,
  "packages/ChatHistoryModel:tests": 1,
  "packages/ChatListUI": 22,
  "packages/ChatListUI:tests": 8,

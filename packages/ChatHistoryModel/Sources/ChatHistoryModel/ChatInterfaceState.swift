@@ -1,24 +1,22 @@
 import Foundation
 import Strings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import ChatInputText
 import ChatModeTypes
-import TelegramContext
 import TelegramUtils
 import TelegramMediaImages
 
 public struct ChatInterfaceSelectionState: Equatable {
-    public let selectedIds: Set<MessageId>
-    public let lastSelectedId: MessageId?
+    public let selectedIds: Set<EngineMessage.Id>
+    public let lastSelectedId: EngineMessage.Id?
 
-    public init(selectedIds: Set<MessageId>, lastSelectedId: MessageId?) {
+    public init(selectedIds: Set<EngineMessage.Id>, lastSelectedId: EngineMessage.Id?) {
         self.selectedIds = selectedIds
         self.lastSelectedId = lastSelectedId
     }
 
-    public func withUpdatedSelectedIds(_ ids: Set<MessageId>) -> ChatInterfaceSelectionState {
+    public func withUpdatedSelectedIds(_ ids: Set<EngineMessage.Id>) -> ChatInterfaceSelectionState {
         ChatInterfaceSelectionState(selectedIds: ids, lastSelectedId: lastSelectedId)
     }
 }
@@ -33,87 +31,78 @@ public struct ChatInterfaceMessageEffect: Equatable, Codable {
     }
 }
 
+private typealias MessageIdKeys = (peer: StringCodingKey, namespace: StringCodingKey, id: StringCodingKey)
+
+private func decodeMessageId(from c: KeyedDecodingContainer<StringCodingKey>, keys: MessageIdKeys) throws -> EngineMessage.Id {
+    EngineMessage.Id(peerId: EnginePeer.Id(try c.decode(Int64.self, forKey: keys.peer)),
+                     namespace: try c.decode(Int32.self, forKey: keys.namespace), id: try c.decode(Int32.self, forKey: keys.id))
+}
+
+private func encodeMessageId(_ id: EngineMessage.Id?, to c: inout KeyedEncodingContainer<StringCodingKey>, keys: MessageIdKeys) throws {
+    guard let id else {
+        for key in [keys.peer, keys.namespace, keys.id] { try c.encodeNil(forKey: key) }
+        return
+    }
+    try c.encode(id.peerId.toInt64(), forKey: keys.peer)
+    try c.encode(id.namespace, forKey: keys.namespace)
+    try c.encode(id.id, forKey: keys.id)
+}
+
 public struct ChatInterfaceMessageActionsState: Codable, Equatable {
-    private typealias MessageIdKeys = (peer: StringCodingKey, namespace: StringCodingKey, id: StringCodingKey)
     private static let closedKeyboardKeys: MessageIdKeys = ("cb.p", "cb.n", "cb.i")
     private static let processedReplyKeys: MessageIdKeys = ("pb.p", "pb.n", "pb.i")
 
-    public let closedButtonKeyboardMessageId: MessageId?
-    public let processedSetupReplyMessageId: MessageId?
+    public let closedButtonKeyboardMessageId: EngineMessage.Id?
+    public let processedSetupReplyMessageId: EngineMessage.Id?
 
     public var isEmpty: Bool { closedButtonKeyboardMessageId == nil && processedSetupReplyMessageId == nil }
 
-    public init(closedButtonKeyboardMessageId: MessageId? = nil, processedSetupReplyMessageId: MessageId? = nil) {
+    public init(closedButtonKeyboardMessageId: EngineMessage.Id? = nil, processedSetupReplyMessageId: EngineMessage.Id? = nil) {
         self.closedButtonKeyboardMessageId = closedButtonKeyboardMessageId
         self.processedSetupReplyMessageId = processedSetupReplyMessageId
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        closedButtonKeyboardMessageId = Self.decodeMessageId(from: container, keys: Self.closedKeyboardKeys)
-        processedSetupReplyMessageId = Self.decodeMessageId(from: container, keys: Self.processedReplyKeys)
+        closedButtonKeyboardMessageId = try? decodeMessageId(from: container, keys: Self.closedKeyboardKeys)
+        processedSetupReplyMessageId = try? decodeMessageId(from: container, keys: Self.processedReplyKeys)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
-        try Self.encodeMessageId(closedButtonKeyboardMessageId, to: &container, keys: Self.closedKeyboardKeys)
-        try Self.encodeMessageId(processedSetupReplyMessageId, to: &container, keys: Self.processedReplyKeys)
+        try encodeMessageId(closedButtonKeyboardMessageId, to: &container, keys: Self.closedKeyboardKeys)
+        try encodeMessageId(processedSetupReplyMessageId, to: &container, keys: Self.processedReplyKeys)
     }
 
-    private static func decodeMessageId(from container: KeyedDecodingContainer<StringCodingKey>, keys: MessageIdKeys) -> MessageId? {
-        guard let peerId = try? container.decodeIfPresent(Int64.self, forKey: keys.peer),
-              let namespace = try? container.decodeIfPresent(Int32.self, forKey: keys.namespace),
-              let id = try? container.decodeIfPresent(Int32.self, forKey: keys.id) else { return nil }
-        return MessageId(peerId: PeerId(peerId), namespace: namespace, id: id)
-    }
-
-    private static func encodeMessageId(_ id: MessageId?, to container: inout KeyedEncodingContainer<StringCodingKey>, keys: MessageIdKeys) throws {
-        if let id {
-            try container.encode(id.peerId.toInt64(), forKey: keys.peer)
-            try container.encode(id.namespace, forKey: keys.namespace)
-            try container.encode(id.id, forKey: keys.id)
-        } else {
-            try container.encodeNil(forKey: keys.peer)
-            try container.encodeNil(forKey: keys.namespace)
-            try container.encodeNil(forKey: keys.id)
-        }
-    }
-
-    public func withUpdatedClosedButtonKeyboardMessageId(_ id: MessageId?) -> ChatInterfaceMessageActionsState {
+    public func withUpdatedClosedButtonKeyboardMessageId(_ id: EngineMessage.Id?) -> ChatInterfaceMessageActionsState {
         ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: id, processedSetupReplyMessageId: processedSetupReplyMessageId)
     }
 
-    public func withUpdatedProcessedSetupReplyMessageId(_ id: MessageId?) -> ChatInterfaceMessageActionsState {
+    public func withUpdatedProcessedSetupReplyMessageId(_ id: EngineMessage.Id?) -> ChatInterfaceMessageActionsState {
         ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: closedButtonKeyboardMessageId, processedSetupReplyMessageId: id)
     }
 }
 
 public struct ChatInterfaceHistoryScrollState: Codable, Equatable {
-    public let messageIndex: MessageIndex
+    public let messageIndex: EngineMessage.Index
     public let relativeOffset: Double
 
-    public init(messageIndex: MessageIndex, relativeOffset: Double) {
+    public init(messageIndex: EngineMessage.Index, relativeOffset: Double) {
         self.messageIndex = messageIndex
         self.relativeOffset = relativeOffset
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        let messageId = MessageId(
-            peerId: PeerId(try container.decode(Int64.self, forKey: "m.p")),
-            namespace: try container.decode(Int32.self, forKey: "m.n"),
-            id: try container.decode(Int32.self, forKey: "m.i")
-        )
-        self.messageIndex = MessageIndex(id: messageId, timestamp: try container.decode(Int32.self, forKey: "m.t"))
+        let messageId = try decodeMessageId(from: container, keys: ("m.p", "m.n", "m.i"))
+        self.messageIndex = EngineMessage.Index(id: messageId, timestamp: try container.decode(Int32.self, forKey: "m.t"))
         self.relativeOffset = try container.decode(Double.self, forKey: "ro")
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encode(messageIndex.timestamp, forKey: "m.t")
-        try container.encode(messageIndex.id.peerId.toInt64(), forKey: "m.p")
-        try container.encode(messageIndex.id.namespace, forKey: "m.n")
-        try container.encode(messageIndex.id.id, forKey: "m.i")
+        try encodeMessageId(messageIndex.id, to: &container, keys: ("m.p", "m.n", "m.i"))
         try container.encode(relativeOffset, forKey: "ro")
     }
 }
@@ -139,8 +128,8 @@ public struct OpaqueEditedImageData: ValueEquatable {
 
 public final class ChatEditState: ValueEquatable {
     public let inputState: ChatTextInputState
-    public let originalMedia: Media?
-    public let message: Message
+    public let originalMedia: EngineRawMedia?
+    public let message: EngineRawMessage
     public let editMedia: RequestEditMessageMedia
     public let loadingState: EditStateLoading
     public let editedData: OpaqueEditedImageData?
@@ -150,7 +139,7 @@ public final class ChatEditState: ValueEquatable {
     public let linkBelowMessage: Bool
     public let largeMedia: Bool?
 
-    public init(message: Message, originalMedia: Media? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool? = nil) {
+    public init(message: EngineRawMessage, originalMedia: EngineRawMedia? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool? = nil) {
         self.message = message
         self.originalMedia = originalMedia ?? message.anyMedia
         if let state {
@@ -186,7 +175,7 @@ public final class ChatEditState: ValueEquatable {
         !message.media.isEmpty && (message.media[0] is TelegramMediaImage || message.media[0] is TelegramMediaFile) && message.pendingProcessingAttribute == nil
     }
 
-    private func copy(message: Message? = nil, originalMedia: Media?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil) -> ChatEditState {
+    private func copy(message: EngineRawMessage? = nil, originalMedia: EngineRawMedia?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil) -> ChatEditState {
         ChatEditState(
             message: message ?? self.message, originalMedia: originalMedia ?? self.originalMedia,
             state: state ?? self.inputState, loadingState: loadingState ?? self.loadingState,
@@ -204,7 +193,7 @@ public final class ChatEditState: ValueEquatable {
     }
     public var hasUnsavedChanges: Bool { editMedia != .keep || invertMedia != message.invertMedia || changesDraft }
 
-    public func withUpdatedMedia(_ media: Media, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
+    public func withUpdatedMedia(_ media: EngineRawMedia, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
         if media === originalMedia, self.editedData == nil, editedData == nil { return self }
         return copy(
             message: message.withUpdatedMedia([media]).withUpdatedStableVersion(stableVersion: message.stableVersion + 1),
@@ -234,20 +223,20 @@ public final class ChatEditState: ValueEquatable {
 }
 
 public enum ChatUnfinishedEdits {
-    private struct Kept { let edit: SubmittedEdit; weak var postbox: Postbox? }
+    private struct Kept { let edit: SubmittedEdit; weak var account: Account? }
     private static let all = Atomic<[Kept]>(value: [])
 
-    public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of postbox: Postbox) {
-        let kept = state.map { [Kept(edit: SubmittedEdit(number: 0, edit: $0, place: place, composer: .init()), postbox: postbox)] } ?? []
-        _ = all.modify { $0.filter { $0.postbox != nil && ($0.edit.place != place || $0.postbox !== postbox) } + kept }
+    public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of engine: TelegramEngine) {
+        let kept = state.map { [Kept(edit: SubmittedEdit(number: 0, edit: $0, place: place, composer: .init()), account: engine.account)] } ?? []
+        _ = all.modify { $0.filter { $0.account != nil && ($0.edit.place != place || $0.account?.postbox !== engine.account.postbox) } + kept }
     }
 
-    static func state(in place: SubmittedEdit.Place?, of postbox: Postbox?) -> ChatEditState? {
-        all.with { $0.first { $0.edit.place == place && $0.postbox === postbox }?.edit.edit }
+    static func state(in place: SubmittedEdit.Place?, of engine: TelegramEngine?) -> ChatEditState? {
+        all.with { $0.first { $0.edit.place == place && $0.account?.postbox === engine?.account.postbox }?.edit.edit }
     }
 
     public static func store() {
-        for kept in all.with({ $0 }) where kept.edit.edit.changesDraft { kept.postbox.map { RefusedEdits.shared.keep(kept.edit, in: $0) } }
+        for kept in all.with({ $0 }) where kept.edit.edit.changesDraft { kept.account.map { RefusedEdits.shared.keep(kept.edit, in: TelegramEngine(account: $0)) } }
     }
 }
 
@@ -255,8 +244,8 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     public struct ChannelSuggestPost: Equatable {
         public enum Mode: Equatable {
             case new
-            case suggest(MessageId)
-            case edit(MessageId)
+            case suggest(EngineMessage.Id)
+            case edit(EngineMessage.Id)
         }
         public var amount: CurrencyAmount?
         public var date: Int32?
@@ -278,9 +267,9 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     public private(set) var timestamp: Int32 = 0
     public private(set) var inputState = ChatTextInputState()
     public private(set) var replyMessageId: EngineMessageReplySubject?
-    public private(set) var replyMessage: Message?
+    public private(set) var replyMessage: EngineRawMessage?
     public private(set) var themeEditing = false
-    public private(set) var forwardMessageIds: [MessageId] = []
+    public private(set) var forwardMessageIds: [EngineMessage.Id] = []
     public private(set) var forwardOptions = ChatForwardOptions()
     public var hideSendersName: Bool { forwardOptions.hideNames }
     public var hideCaptions: Bool { forwardOptions.hideCaptions }
@@ -289,16 +278,16 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     private var offerUnderEdit: ChannelSuggestPost?
     public private(set) var linkBelowMessage = true
     public private(set) var largeMedia: Bool?
-    public private(set) var forwardMessages: [Message] = []
-    public private(set) var dismissedPinnedMessageId: [MessageId] = []
+    public private(set) var forwardMessages: [EngineRawMessage] = []
+    public private(set) var dismissedPinnedMessageId: [EngineMessage.Id] = []
     public private(set) var composeDisableUrlPreview: String?
-    public private(set) var dismissedForceReplyId: MessageId?
-    public private(set) var revealedSpoilers: Set<MessageId> = []
+    public private(set) var dismissedForceReplyId: EngineMessage.Id?
+    public private(set) var revealedSpoilers: Set<EngineMessage.Id> = []
     public private(set) var messageActionsState = ChatInterfaceMessageActionsState()
     public private(set) var messageEffect: ChatInterfaceMessageEffect?
 
     public var draftOffer: ChannelSuggestPost? { suggestPost?.mode == .new ? suggestPost : offerUnderEdit }
-    public var historyScrollMessageIndex: MessageIndex? { historyScrollState?.messageIndex }
+    public var historyScrollMessageIndex: EngineMessage.Index? { historyScrollState?.messageIndex }
     public var effectiveComposeDisableUrlPreview: String? { editState != nil ? editState?.disableUrlPreview : composeDisableUrlPreview }
     public var effectiveLinkBelowMessage: Bool { editState?.linkBelowMessage ?? linkBelowMessage }
     public var effectiveLargeMedia: Bool? { editState != nil ? editState?.largeMedia : largeMedia }
@@ -314,8 +303,8 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
             && messageEffect == rhs.messageEffect && suggestPost == rhs.suggestPost
     }
 
-    public static func parse(_ state: OpaqueChatInterfaceState?, in place: SubmittedEdit.Place? = nil, of postbox: Postbox? = nil) -> ChatInterfaceState? {
-        let edit = ChatUnfinishedEdits.state(in: place, of: postbox)
+    public static func parse(_ state: OpaqueChatInterfaceState?, in place: SubmittedEdit.Place? = nil, of engine: TelegramEngine? = nil) -> ChatInterfaceState? {
+        let edit = ChatUnfinishedEdits.state(in: place, of: engine)
         guard state != nil || edit != nil else { return nil }
         return (state?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()).withUpdatedSynchronizeableInputState(state?.synchronizeableInputState).updatedEditState { _ in edit }
     }
@@ -332,7 +321,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         dismissedPinnedMessageId = try c.decodeIfPresent(Data.self, forKey: "dpl").map(EngineMessage.Id.decodeArrayFromData) ?? []
         composeDisableUrlPreview = try c.decodeIfPresent(String.self, forKey: "dup")
         historyScrollState = try c.decodeIfPresent(ChatInterfaceHistoryScrollState.self, forKey: "hss")
-        dismissedForceReplyId = try c.decodeIfPresent(MessageId.self, forKey: "dismissed_force_reply")
+        dismissedForceReplyId = try c.decodeIfPresent(EngineMessage.Id.self, forKey: "dismissed_force_reply")
         forwardOptions.hideNames = try c.decodeIfPresent(Bool.self, forKey: "f.sn") ?? false
         forwardOptions.hideCaptions = try c.decodeIfPresent(Bool.self, forKey: "f.hc") ?? false
         messageEffect = try c.decodeIfPresent(ChatInterfaceMessageEffect.self, forKey: "me")
@@ -392,17 +381,17 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     }
 
     public func withUpdatedDraft(_ draft: ChatTextInputState?) -> ChatInterfaceState { updating { $0.inputState = draft ?? $0.inputState } }
-    public func withAddedDismissedPinnedIds(_ ids: [MessageId]) -> ChatInterfaceState { updating { $0.dismissedPinnedMessageId = ($0.dismissedPinnedMessageId + ids).uniqueElements } }
-    public func withUpdatedDismissedForceReplyId(_ id: MessageId?) -> ChatInterfaceState { updating { $0.dismissedForceReplyId = id } }
+    public func withAddedDismissedPinnedIds(_ ids: [EngineMessage.Id]) -> ChatInterfaceState { updating { $0.dismissedPinnedMessageId = ($0.dismissedPinnedMessageId + ids).uniqueElements } }
+    public func withUpdatedDismissedForceReplyId(_ id: EngineMessage.Id?) -> ChatInterfaceState { updating { $0.dismissedForceReplyId = id } }
     public func updatedEditState(_ f: (ChatEditState?) -> ChatEditState?) -> ChatInterfaceState { updating { $0.editState = f($0.editState) } }
-    public func withEditMessage(_ message: Message) -> ChatInterfaceState { updating { $0.editState = ChatEditState(message: message) } }
+    public func withEditMessage(_ message: EngineRawMessage) -> ChatInterfaceState { updating { $0.editState = ChatEditState(message: message) } }
     public func withoutEditMessage() -> ChatInterfaceState { updating { $0.editState = nil }.withUpdatedSuggestPost(draftOffer) }
     public func withUpdatedReplyMessageId(_ id: EngineMessageReplySubject?) -> ChatInterfaceState { updating { $0.replyMessageId = id; $0.replyMessage = $0.replyMessage?.id == id?.messageId ? $0.replyMessage : nil } }
-    public func withUpdatedReplyMessage(_ message: Message?) -> ChatInterfaceState { updating { $0.replyMessage = message } }
-    public func withUpdatedForwardMessages(_ messages: [Message]) -> ChatInterfaceState { updating { $0.forwardMessages = messages } }
+    public func withUpdatedReplyMessage(_ message: EngineRawMessage?) -> ChatInterfaceState { updating { $0.replyMessage = message } }
+    public func withUpdatedForwardMessages(_ messages: [EngineRawMessage]) -> ChatInterfaceState { updating { $0.forwardMessages = messages } }
     public func withoutForwardMessages() -> ChatInterfaceState { withUpdatedForwardMessageIds([]) }
-    public var composerMessageIds: [MessageId?] { [replyMessageId?.messageId] + forwardMessageIds }
-    public func withComposerMessages(_ messages: [MessageId: EngineMessage], kept: Set<MessageId>) -> ChatInterfaceState {
+    public var composerMessageIds: [EngineMessage.Id?] { [replyMessageId?.messageId] + forwardMessageIds }
+    public func withComposerMessages(_ messages: [EngineMessage.Id: EngineMessage], kept: Set<EngineMessage.Id>) -> ChatInterfaceState {
         let forwards = forwardMessageIds.filter(kept.contains), reply = replyMessageId.flatMap { kept.contains($0.messageId) ? $0 : nil }
         return withUpdatedReplyMessageId(reply).withUpdatedReplyMessage(reply.flatMap { messages[$0.messageId]?._asMessage() }).withUpdatedForwardMessageIds(forwards).withUpdatedForwardMessages(forwards.compactMap { messages[$0]?._asMessage() })
     }
@@ -410,7 +399,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     public func withUpdatedMessageActionsState(_ f: (ChatInterfaceMessageActionsState) -> ChatInterfaceMessageActionsState) -> ChatInterfaceState { updating { $0.messageActionsState = f($0.messageActionsState) } }
     public func withUpdatedHistoryScrollState(_ state: ChatInterfaceHistoryScrollState?) -> ChatInterfaceState { updating { $0.historyScrollState = state } }
     public func withUpdatedThemeEditing(_ editing: Bool) -> ChatInterfaceState { updating { $0.themeEditing = editing } }
-    public func withRevealedSpoiler(_ messageId: MessageId) -> ChatInterfaceState { updating { $0.revealedSpoilers.insert(messageId) } }
+    public func withRevealedSpoiler(_ messageId: EngineMessage.Id) -> ChatInterfaceState { updating { $0.revealedSpoilers.insert(messageId) } }
     public func withUpdatedHideCaption(_ hideCaption: Bool) -> ChatInterfaceState { updating { $0.forwardOptions.hideCaptions = hideCaption } }
     public func withUpdatedLinkBelowMessage(_ value: Bool) -> ChatInterfaceState { editState != nil ? updatedEditState { $0?.withUpdatedLinkBelowMessage(value) } : updating { $0.linkBelowMessage = value } }
     public func withUpdatedLargeMedia(_ value: Bool?) -> ChatInterfaceState { editState != nil ? updatedEditState { $0?.withUpdatedLargeMedia(value) } : updating { $0.largeMedia = value } }
@@ -424,7 +413,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         }
     }
 
-    public func withUpdatedForwardMessageIds(_ ids: [MessageId], options: ChatForwardOptions? = nil) -> ChatInterfaceState {
+    public func withUpdatedForwardMessageIds(_ ids: [EngineMessage.Id], options: ChatForwardOptions? = nil) -> ChatInterfaceState {
         let keep = !ids.isEmpty && !forwardMessageIds.isEmpty
         return updating {
             $0.forwardMessageIds = ids
