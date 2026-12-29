@@ -4,10 +4,9 @@ import PackageDescription
 
 let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
 let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
-let loomUI: Target.Dependency = .product(name: "LoomUI", package: "Loom")
-let textLayout: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), loomUI, platformServices]
+let textLayout: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), platformServices]
 let rules: [Target] = [
-    .target(name: "RichMessageLayout", dependencies: [loomUI, platformServices, .product(name: "TelegramRust", package: "TelegramRust")]),
+    .target(name: "RichMessageLayout", dependencies: [.product(name: "LoomUI", package: "Loom"), platformServices, .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "RichMessageLayoutTests", dependencies: ["RichMessageLayout"] + textLayout),
     .target(name: "BubbleText", dependencies: textLayout),
     .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + textLayout),
