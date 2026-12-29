@@ -3,7 +3,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import FastBlur
-import Postbox
 import LoomCore; import LoomUI; import Colors
 import RangeSet
 import FoundationUtils
@@ -37,7 +36,7 @@ private final class ProgressiveEmissionState {
     }
 }
 
-public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, tryAdditionalRepresentations: Bool = false, synchronousLoad: Bool = false, peer: EngineRawPeer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
+public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, tryAdditionalRepresentations: Bool = false, synchronousLoad: Bool = false, peer: EngineRawPeer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
     
     if let progressiveRepresentation = progressiveImageRepresentation(imageReference.media.representations), progressiveRepresentation.progressiveSizes.count > 1, !onlyThumbnail {
         enum SizeSource {
@@ -76,13 +75,13 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                 case let .miniThumbnail(data):
                     return .single((source, data))
                 case let .image(size):
-                    return postbox.mediaBox.resourceData(progressiveRepresentation.resource, size: Int64(progressiveRepresentation.progressiveSizes.last!), in: 0 ..< size, mode: .incremental, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
+                    return engine.resources.rangeData(resource: EngineMediaResource(progressiveRepresentation.resource), size: Int64(progressiveRepresentation.progressiveSizes.last!), range: 0 ..< size, mode: .incremental, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
                     |> map { (data, _) -> (SizeSource, Data?) in
                         return (source, data)
                     }
                 case let .resource(resource):
                     let size = resource.size ?? 0
-                    return postbox.mediaBox.resourceData(resource, size: size, in: 0 ..< size, mode: .complete, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
+                    return engine.resources.rangeData(resource: EngineMediaResource(resource), size: size, range: 0 ..< size, mode: .complete, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
                     |> map { (data, _) -> (SizeSource, Data?) in
                         return (source, data)
                     }
@@ -130,9 +129,9 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
             })
             var fetchDisposable: Disposable?
             if autoFetchFullSize {
-                fetchDisposable = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: imageReference.resourceReference(progressiveRepresentation.resource), range: (0 ..< largestByteSize, .default), statsCategory: .image).start()
+                fetchDisposable = engine.resources.fetch(reference: imageReference.resourceReference(progressiveRepresentation.resource), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, range: (0 ..< largestByteSize, .default), statsCategory: .image).start()
             } else if useMiniThumbnailIfAvailable {
-                fetchDisposable = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: imageReference.resourceReference(progressiveRepresentation.resource), range: (0 ..< thumbnailByteSize, .default), statsCategory: .image).start()
+                fetchDisposable = engine.resources.fetch(reference: imageReference.resourceReference(progressiveRepresentation.resource), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, range: (0 ..< thumbnailByteSize, .default), statsCategory: .image).start()
             }
             
             return ActionDisposable {
@@ -146,7 +145,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
     if let smallestRepresentation = firstImageRepresentation(imageReference.media.representations), let largestRepresentation = imageReference.media.representationForDisplayAtSize(PixelDimensions(fullRepresentationSize)) {
         
         
-        let maybeFullSize = postbox.mediaBox.resourceData(largestRepresentation.resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad)
+        let maybeFullSize = engine.resources.data(resource: EngineMediaResource(largestRepresentation.resource), waitUntilFetchStatus: false, attemptSynchronously: synchronousLoad) |> map(\.mediaResourceData)
 
         let signal = maybeFullSize
             |> take(1)
@@ -156,19 +155,19 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                     return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: mediaDecodeIdentity(largestRepresentation.resource, data: loadedData)))
                 } else {
                     let decodedThumbnailData = imageReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
-                    func fetched(_ representation: TelegramMediaImageRepresentation) -> Signal<FetchResourceSourceType, FetchResourceError> {
+                    func fetched(_ representation: TelegramMediaImageRepresentation) -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> {
                         let avatar = peer.flatMap { PeerReference($0) }.map { MediaResourceReference.avatar(peer: $0, resource: representation.resource) }
-                        return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: avatar ?? imageReference.resourceReference(representation.resource), statsCategory: .image)
+                        return engine.resources.fetch(reference: avatar ?? imageReference.resourceReference(representation.resource), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, statsCategory: .image)
                     }
 
-                    let anyThumbnail: [Signal<(MediaResourceData, TelegramMediaResource), NoError>]
+                    let anyThumbnail: [Signal<(EngineRawMediaResourceData, TelegramMediaResource), NoError>]
                     if tryAdditionalRepresentations {
                         anyThumbnail = imageReference.media.representations.filter({ representation in
                             return representation != largestRepresentation
-                        }).map({ representation -> Signal<(MediaResourceData, TelegramMediaResource), NoError> in
-                            return postbox.mediaBox.resourceData(representation.resource)
+                        }).map({ representation -> Signal<(EngineRawMediaResourceData, TelegramMediaResource), NoError> in
+                            return engine.resources.data(resource: EngineMediaResource(representation.resource))
                                 |> take(1)
-                                |> map { ($0, representation.resource) }
+                                |> map { ($0.mediaResourceData, representation.resource) }
                         })
                     } else {
                         anyThumbnail = []
@@ -178,10 +177,10 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                     if let decodedThumbnailData {
                         mainThumbnail = .single((decodedThumbnailData, nil))
                     } else {
-                        mainThumbnail = postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad)
+                        mainThumbnail = engine.resources.data(resource: EngineMediaResource(smallestRepresentation.resource), attemptSynchronously: synchronousLoad)
                             |> whileFetching(fetched(smallestRepresentation))
-                            |> filter { $0.complete || !onlyThumbnail }
-                            |> map { $0.complete ? $0.content(of: smallestRepresentation.resource) : (nil, nil) }
+                            |> filter { $0.isComplete || !onlyThumbnail }
+                            |> map { $0.isComplete ? $0.mediaResourceData.content(of: smallestRepresentation.resource) : (nil, nil) }
                     }
 
                     let thumbnail = combineLatest(anyThumbnail)
@@ -259,7 +258,7 @@ func drawGalleryPhoto(_ image: LoomPixelImage?, size: CGSize, drawChessboard: Bo
 }
 
 public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize: NSSize = NSMakeSize(1280, 1280), peer: EngineRawPeer? = nil, scale: CGFloat, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> LoomPixelImage?, NoError> {
-    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, synchronousLoad: synchronousLoad, peer: peer)
+    let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: toRepresentationSize, synchronousLoad: synchronousLoad, peer: peer)
     return signal |> map { data in
         return { arguments in
             let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
@@ -295,7 +294,7 @@ func prefetchMediaImages(_ data: ImageRenderData, fittedSize: CGSize, scale: CGF
 }
 
 public func chatMessagePhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: EngineRawPeer? = nil, scale:CGFloat, synchronousLoad: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
+    let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
     let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
     return signal |> map { data in
@@ -370,7 +369,7 @@ public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMed
 
 public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, small:Bool, synchronousLoad: Bool = false, autoFetchFullSize: Bool = true, applyOrientation: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let fullRepresentationSize = small ? CGSize(width: 240.0, height: 240.0) : CGSize(width: 1280.0, height: 1280.0)
-    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: fullRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad)
+    let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: fullRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad)
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
             prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: applyOrientation, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
@@ -400,7 +399,7 @@ public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaRe
 }
 
 public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaReference, scale: CGFloat, autoFetchFullSize: Bool = true, drawsPlaceholder: Bool) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: CGSize(width: 240, height: 240), autoFetchFullSize: autoFetchFullSize)
+    let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: CGSize(width: 240, height: 240), autoFetchFullSize: autoFetchFullSize)
     let images = drawsPlaceholder ? signal : signal |> filter { $0.fullSizeData != nil || $0.thumbnailData != nil }
 
     return images |> map { data in
@@ -427,7 +426,7 @@ func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRe
 }
 
 public func chatSecretPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, synchronousLoad: Bool = false, onlyThumbnail: Bool = true) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: NSMakeSize(100, 100), synchronousLoad: synchronousLoad, useMiniThumbnailIfAvailable: true, onlyThumbnail: onlyThumbnail)
+    let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: NSMakeSize(100, 100), synchronousLoad: synchronousLoad, useMiniThumbnailIfAvailable: true, onlyThumbnail: onlyThumbnail)
     let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
     return signal |> map { data in

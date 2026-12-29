@@ -1,7 +1,6 @@
 import ChatPermissions
 import Foundation
 import LoomCore
-import Postbox
 import RangeSet
 import Strings
 import SwiftSignalKit
@@ -351,30 +350,6 @@ public final class StorySubscriptionOrder {
 struct StoryDependencies {
     var peers: [EnginePeer.Id: EngineRawPeer] = [:]
     var cachedStories: [EngineStoryId: EngineStoryItem?] = [:]
-
-    @inline(__always)
-    mutating func add(_ item: Stories.Item, transaction: Transaction) {
-        if let views = item.views {
-            for id in views.seenPeerIds {
-                if let peer = transaction.getPeer(id) { peers[peer.id] = peer }
-            }
-        }
-        if case let .known(peerId, id, _) = item.forwardInfo {
-            if let peer = transaction.getPeer(peerId) { peers[peer.id] = peer }
-            let storyId = EngineStoryId(peerId: peerId, id: id)
-            let resolved: EngineStoryItem? = (transaction.getStory(id: storyId)?.get(Stories.StoredItem.self)).flatMap {
-                guard case let .item(story) = $0, let media = story.media else { return nil }
-                return projectStoredStory(from: story, media: media, resolveForward: {
-                    story.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, transaction: transaction) }
-                }, peer: transaction.getPeer)
-            }
-            cachedStories[storyId] = .some(resolved)
-        }
-        if let id = item.authorId, let peer = transaction.getPeer(id) { peers[peer.id] = peer }
-        for area in item.mediaAreas {
-            if case let .channelMessage(_, message) = area, let peer = transaction.getPeer(message.peerId) { peers[peer.id] = peer }
-        }
-    }
 }
 
 func loadStoryDependencies(engine: TelegramEngine, items: [Stories.Item], extraPeerIds: [EnginePeer.Id] = []) -> Signal<StoryDependencies, NoError> {

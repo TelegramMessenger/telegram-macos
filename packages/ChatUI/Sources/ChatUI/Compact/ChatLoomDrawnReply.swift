@@ -180,9 +180,9 @@ enum ChatLoomDrawnReply {
             guard let file else { return .complete() }
             let reference = FileMediaReference.standalone(media: file)
             if file.isAnimatedSticker || file.isVideoSticker {
-                return chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: true, scale: scale, size: size, fetched: true, isVideo: file.isVideoSticker)
+                return chatMessageAnimatedSticker(engine: context.engine, file: reference, small: true, scale: scale, size: size, fetched: true, isVideo: file.isVideoSticker)
             }
-            return chatMessageSticker(postbox: account.postbox, file: reference, small: true, scale: scale, fetched: true)
+            return chatMessageSticker(engine: context.engine, file: reference, small: true, scale: scale, fetched: true)
         }
         let resource = ChatLoomImageResource(signal: signal, arguments: arguments, cached: .single(nil), cache: { _ in }, fetch: nil)
         return images.request(name: name, resource: resource) ? name : nil

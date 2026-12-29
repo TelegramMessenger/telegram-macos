@@ -1,33 +1,34 @@
+import AccountTestSupport
 import Foundation
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramUtils
 import XCTest
 
 final class LaunchSettingsTests: XCTestCase {
-    private func launchSettings(in postbox: Postbox) -> LaunchSettings? {
-        awaitSignal(postbox.transaction { $0.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self) }) ?? nil
+    private func openFixtureEngine() throws -> TelegramEngine {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { OfflineAccount.removeAccountDirectory(root) }
+        return TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
     }
 
-    private func updateMessages(in postbox: Postbox) -> [String?] {
-        let local = Namespaces.Message.Local
-        return awaitSignal(postbox.transaction {
-            $0.getMessages(peerId: servicePeerId, namespace: local, from: .upperBound(peerId: servicePeerId, namespace: local),
-                           includeFrom: true, to: .lowerBound(peerId: servicePeerId, namespace: local), limit: 10).map(AppUpdateMessage.text(of:))
-        }) ?? []
+    private func launchSettings(in engine: TelegramEngine) -> LaunchSettings? {
+        awaitSignal(engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.launchSettings)))?.get(LaunchSettings.self)
     }
 
-    private func install(_ accounts: Signal<[Postbox], NoError>, version: String = "Version 12.4 (280000)", notes: String = "• Fixes", withNotes: Bool = true, timeout: Double = 2.0) {
+    private func updateMessages(in engine: TelegramEngine) -> [String?] {
+        awaitSignal(engine.messages.messagesInIdRange(peerId: servicePeerId, namespaces: [Namespaces.Message.Local], range: 0 ..< Int32.max))?.map { AppUpdateMessage.text(of: $0._asMessage()) } ?? []
+    }
+
+    private func install(_ accounts: Signal<[TelegramEngine], NoError>, version: String = "Version 12.4 (280000)", notes: String = "• Fixes", withNotes: Bool = true, timeout: Double = 2.0) {
         let done = expectation(description: "install")
         installAppUpdate(version: version, notes: notes, withNotes: withNotes, accounts: accounts, timeout: timeout) { done.fulfill() }
         wait(for: [done], timeout: 10)
     }
 
     func testPendingAndPreviousTextRoundTripWithoutPersistingNavigation() throws {
-        let decoder = JSONDecoder()
-        let encoder = JSONEncoder()
+        let decoder = JSONDecoder(), encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let legacy = Data("{\"at\":\"pending\",\"pt\":\"seen\"}".utf8)
         let decoded = try decoder.decode(LaunchSettings.self, from: legacy)
@@ -38,17 +39,16 @@ final class LaunchSettingsTests: XCTestCase {
     }
 
     func testAnUpdateTextKeepsThePreviousText() throws {
-        let postbox = try openFixturePostbox()
-        let key = ApplicationSpecificPreferencesKeys.launchSettings
+        let engine = try openFixtureEngine(), key = ApplicationSpecificPreferencesKeys.launchSettings
         for previous in [nil, "seen"] {
-            if let previous { _ = postbox.transaction { $0.updatePreferencesEntry(key: key) { _ in PreferencesEntry(LaunchSettings(applyText: "old", previousText: previous, navigation: nil)) } }.start() }
-            _ = addAppUpdateText(postbox, applyText: "new").start()
-            XCTAssertEqual(launchSettings(in: postbox), LaunchSettings(applyText: "new", previousText: previous, navigation: nil))
+            if let previous { _ = awaitSignal(engine.updateSetting(key, default: .defaultSettings) { _ in LaunchSettings(applyText: "old", previousText: previous, navigation: nil) }) }
+            _ = addAppUpdateText(engine, applyText: "new").start()
+            XCTAssertEqual(launchSettings(in: engine), LaunchSettings(applyText: "new", previousText: previous, navigation: nil))
         }
     }
 
     func testInstallAppUpdateSavesForEveryAccountAndDeliversOnce() throws {
-        let first = try openFixturePostbox(), second = try openFixturePostbox()
+        let first = try openFixtureEngine(), second = try openFixtureEngine()
         let expected = TelegramUtils.L.appUpdate.updatedTo("version 12.4 (280000)") + "\n\n• Fixes"
         install(.single([first]), withNotes: false)
         install(.single([first]), notes: " \n ")
@@ -57,11 +57,11 @@ final class LaunchSettingsTests: XCTestCase {
         _ = awaitSignal(applyUpdateTextIfNeeded(first))
         XCTAssertEqual(updateMessages(in: first), [])
         install(.single([first, second]))
-        for postbox in [first, second] {
-            XCTAssertEqual(launchSettings(in: postbox)?.applyText, expected)
-            _ = awaitSignal(applyUpdateTextIfNeeded(postbox))
-            _ = awaitSignal(applyUpdateTextIfNeeded(postbox))
-            XCTAssertEqual(updateMessages(in: postbox), [expected])
+        for engine in [first, second] {
+            XCTAssertEqual(launchSettings(in: engine)?.applyText, expected)
+            _ = awaitSignal(applyUpdateTextIfNeeded(engine))
+            _ = awaitSignal(applyUpdateTextIfNeeded(engine))
+            XCTAssertEqual(updateMessages(in: engine), [expected])
         }
         install(.single([first]), version: "Version 12.5 (280001)")
         _ = awaitSignal(applyUpdateTextIfNeeded(first))

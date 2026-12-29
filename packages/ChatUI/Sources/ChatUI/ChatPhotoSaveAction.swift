@@ -44,7 +44,7 @@ enum ChatPhotoSaveAction {
 
     static func path(for item: Item, context: any AccountContextProtocol) -> Signal<String, SaveError> {
         let reference = ImageMediaReference.message(message: MessageReference(item.message), media: item.image)
-        let export = MediaExport(reference.resourceReference(item.representation.resource), location: reference.userLocation, from: context.account.postbox, for: context.window)
+        let export = MediaExport(reference.resourceReference(item.representation.resource), location: reference.userLocation, from: context.engine, for: context.window)
         return export.download() |> mapToSignal(export.unlessForbidden) |> map { $0.storagePath } |> mapError { _ in .download }
     }
 

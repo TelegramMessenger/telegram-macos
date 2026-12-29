@@ -442,7 +442,7 @@ func buildChatMenuItems(
     }
     if let image = data.image {
         actions["copyMedia"] = {
-            MediaExport(.message(message: MessageReference(data.message), media: image), from: context.account.postbox, for: context.hostWindow)?.copy()
+            MediaExport(.message(message: MessageReference(data.message), media: image), from: context.engine, for: context.hostWindow)?.copy()
         }
     }
     if let textLayout = data.textLayout?.0 {

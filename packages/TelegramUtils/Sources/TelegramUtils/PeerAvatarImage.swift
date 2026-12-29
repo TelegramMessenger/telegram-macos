@@ -222,13 +222,13 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             let signal: Signal<ImageDataTransformation, NoError>
             switch file.mimeType {
             case "image/webp":
-                signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, fetched: true)
+                signal = chatMessageSticker(engine: TelegramEngine(account: account), file: reference, small: false, scale: System.backingScale, fetched: true)
             case "bundle/topic":
                 signal = (file.resource as? ForumTopicIconResource).map { makeTopicIcon($0.title, $0.iconColor) } ?? .complete()
             case "bundle/jpeg":
                 signal = (file.resource as? LocalBundleResource).map { makeGeneralTopicIcon($0) } ?? .complete()
             default:
-                signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+                signal = chatMessageAnimatedSticker(engine: TelegramEngine(account: account), file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
             }
             return signal |> deliverOn(graphicsThreadPool) |> map { data in
                 let context = data.execute(arguments, data.data)

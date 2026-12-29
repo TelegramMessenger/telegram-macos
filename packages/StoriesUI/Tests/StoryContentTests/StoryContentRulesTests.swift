@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import SwiftSignalKit
 import TelegramCore
@@ -91,12 +92,8 @@ final class StoryContentRulesTests: StoryTestCase {
 
         let forwarded = fixture(media, forward: .known(peerId: missing.id, storyId: 61, isModified: false))
         let missingId = EngineStoryId(peerId: missing.id, id: 61)
-        let account = try open { $0.updatePeersInternal(Array(peers.values)) { $1 } }
-        let dependencies = try read(account) { transaction in
-            var dependencies = StoryDependencies()
-            dependencies.add(forwarded, transaction: transaction)
-            return dependencies
-        }
+        let account = try OfflineAccount.open(at: root.path, server: server, ownId: Self.ownId) { $0.updatePeersInternal(Array(peers.values)) { $1 } }.account
+        let dependencies = try first(loadStoryDependencies(engine: TelegramEngine(account: account), items: [forwarded]))
         XCTAssertEqual(Set(dependencies.peers.keys), Set(peers.keys))
         XCTAssertTrue(dependencies.cachedStories.keys.contains(missingId))
         XCTAssertNil(dependencies.cachedStories[missingId] ?? nil)

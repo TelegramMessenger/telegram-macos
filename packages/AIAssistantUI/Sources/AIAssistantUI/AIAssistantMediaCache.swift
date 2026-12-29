@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramMediaImages
 import SwiftSignalKit
@@ -55,13 +54,6 @@ enum AIAssistantMediaCache {
         }
     }
 
-    private static func mediaBoxPurge(_ mediaBox: MediaBox) -> Purge {
-        { [weak mediaBox] ids, scan, done in
-            guard let mediaBox else { done(); return }
-            mediaBox.purgeResourceStorage(ids, scanDirectories: scan, completion: done)
-        }
-    }
-
     private static func register(_ id: EngineRawMediaResourceId, owner: AnyObject, purge: @escaping Purge) {
         _ = observers
         entries = entries.filter { $0.value.owner != nil }
@@ -80,24 +72,7 @@ enum AIAssistantMediaCache {
         engine.resources.storeResourceData(id: id, data: data, synchronous: true)
     }
 
-    static func store(_ data: Data, resource: AIAssistantMediaResource, mediaBox: MediaBox, authorized: () -> Bool) {
-        lock.lock(); defer { lock.unlock() }
-        guard authorized(), !LocalAgentPasscodeGate.shared.isLocked else { return }
-        register(resource.id, owner: mediaBox, purge: mediaBoxPurge(mediaBox))
-        mediaBox.trackResourceStorage(resource.id)
-        mediaBox.resumeResourceStorage(resource.id)
-        mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
-    }
-
     static func removeLeftoverCopies(directory: URL, engine: TelegramEngine) {
-        removeLeftoverCopies(directory: directory, owner: engine.account, purge: enginePurge(engine.account))
-    }
-
-    static func removeLeftoverCopies(directory: URL, mediaBox: MediaBox) {
-        removeLeftoverCopies(directory: directory, owner: mediaBox, purge: mediaBoxPurge(mediaBox))
-    }
-
-    private static func removeLeftoverCopies(directory: URL, owner: AnyObject, purge: @escaping Purge) {
         guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) else { return }
         var ids = Set<EngineRawMediaResourceId>()
         for case let file as URL in files {
@@ -112,8 +87,9 @@ enum AIAssistantMediaCache {
             }
         }
         guard !ids.isEmpty else { return }
+        let purge = enginePurge(engine.account)
         lock.lock(); defer { lock.unlock() }
-        for id in ids { register(id, owner: owner, purge: purge) }
+        for id in ids { register(id, owner: engine.account, purge: purge) }
         purge(Array(ids), true, {})
     }
 

@@ -10,7 +10,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -82,7 +81,7 @@ final class PictureSource: LoomImageSource {
     func deliver(_ image: LoomPixelImage?, final: Bool) { update?(image, final) }
 }
 
-func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil, accessHash: TelegramPeerAccessHash? = nil, flags: UserInfoFlags = []) -> TelegramUser {
+func wiringUser(_ id: EnginePeer.Id, _ firstName: String, _ lastName: String? = nil, accessHash: TelegramPeerAccessHash? = nil, flags: UserInfoFlags = []) -> TelegramUser {
     TelegramUser(id: id, accessHash: accessHash, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil,
                  nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 }
@@ -151,10 +150,7 @@ class WiringTestCase: XCTestCase {
     func folder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wiring-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        addTeardownBlock {
-            AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-            Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) }
-        }
+        addTeardownBlock { OfflineAccount.removeAccountDirectory(folder) }
         return folder
     }
 

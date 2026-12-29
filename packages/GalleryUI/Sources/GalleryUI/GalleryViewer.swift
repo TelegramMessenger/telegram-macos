@@ -9,7 +9,6 @@ import TelegramMediaResources
 import TelegramMedia
 import InAppSettings
 import InstantPageRendering
-import Postbox
 import OnDeviceSpeech
 import TelegramTheme
 import TelegramContext
@@ -1115,15 +1114,15 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     }
     if viewer?.window.isPutAway == true { closeGalleryViewer(false) }
     guard viewer == nil else { return }
-    _ = (galleryCachedData(for: opening, of: parent?.id.peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: {
+    _ = (galleryCachedData(for: opening, of: parent?.id.peerId, engine: context.engine) |> deliverOnMainQueue).start(next: {
         if viewer == nil { showGallery(context: context, opening, cachedData: $0, from: source, interactions) }
     })
 }
 
-func galleryCachedData(for opening: GalleryOpening, of chat: EnginePeer.Id?, postbox: Postbox) -> Signal<EngineCachedPeerData?, NoError> {
+func galleryCachedData(for opening: GalleryOpening, of chat: EnginePeer.Id?, engine: TelegramEngine) -> Signal<EngineCachedPeerData?, NoError> {
     if case let .message(_, type, _, _, _, _, cachedData, _) = opening, cachedData != nil || type == .recentDownloaded { return .single(cachedData) }
     guard let chat, chat.namespace == Namespaces.Peer.CloudUser else { return .single(nil) }
-    return getCachedDataView(peerId: chat, postbox: postbox) |> take(1)
+    return engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: chat))
 }
 
 extension TelegramEngine {

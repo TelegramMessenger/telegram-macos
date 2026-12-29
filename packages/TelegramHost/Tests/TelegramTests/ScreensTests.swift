@@ -6,7 +6,6 @@ import LinuxPortal
 import PeerInfoUI
 import InputDataUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -533,7 +532,7 @@ final class ScreensTests: XCTestCase {
             let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                        accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}),
                                                                        encryptionParameters: try XCTUnwrap(DatabaseKey.open(in: root, secrets: Platform.current.secrets) { _ in }.encryption))
-            _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in PreferencesEntry(language) } }.start(completed: { stored.fulfill() })
+            _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in EnginePreferencesEntry(language) } }.start(completed: { stored.fulfill() })
             wait(for: [stored], timeout: 10)
         }
         XCTAssertTrue(try page(shows: title).contains("Log in by phone number"))

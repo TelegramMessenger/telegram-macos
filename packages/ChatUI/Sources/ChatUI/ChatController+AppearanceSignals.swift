@@ -9,7 +9,7 @@ import TelegramTheme
 extension TelegramEngine {
     func cacheMissingChatWallpaper(_ wallpaper: Wallpaper?, for theme: TelegramPresentationTheme) -> Signal<Wallpaper, NoError>? {
         guard let wallpaper, !backgroundExists(wallpaper, palette: theme.colors) else { return nil }
-        return moveWallpaperToCache(postbox: account.postbox, wallpaper: wallpaper)
+        return moveWallpaperToCache(engine: self, wallpaper: wallpaper)
     }
 }
 

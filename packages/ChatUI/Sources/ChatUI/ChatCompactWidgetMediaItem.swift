@@ -117,7 +117,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
         let widgetContext = document != nil ? nil : HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: EngineMessage(message), widget: widget,
                                               locale: appCurrentLanguage.languageCode, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium,
                                               walletAvailable: ChatNavigationHooks.widgetWalletAvailable(context))
-        let state = HTMLWidgetStore.shared.state(mediaBox: context.account.postbox.mediaBox, message: message, widget: widget, context: widgetContext, document: document)
+        let state = HTMLWidgetStore.shared.state(engine: context.engine, message: message, widget: widget, context: widgetContext, document: document)
         guard !state.pageFailed else { return nil }
         let content = ChatCompactWidgetContent(widget: widget, state: state, presentation: presentation, incoming: message.isIncoming(context.account, renderType == .bubble))
         return ChatCompactRowHelpers.prepareMedia {
