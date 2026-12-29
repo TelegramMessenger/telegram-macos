@@ -22,7 +22,8 @@ import LoomNavigation
 @_exported import XCTest
 import InstantPageRendering
 import ThemeTestSupport
-import ChatUI
+@testable import ChatUI
+import HostedRows
 import InAppSettings
 @testable import InputDataUI
 @testable import LockdownMode
