@@ -977,7 +977,7 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
             Text(title).font(.body).fontWeight("medium").lineLimit(1)
             Spacer()
             Text(status).font(size: 12).lineLimit(2)
-        }.padding(leading: 65, top: 9, bottom: 9, trailing: 45).frame(height: 54).fillWidth()
+        }.padding(leading: 65, top: 9, bottom: 9, trailing: 45).frame(minHeight: 54).fillWidth()
         HStack(spacing: 0) {
             Spacer()
             if pending {
@@ -987,7 +987,7 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
                     .id("more:" + id).onTap { emit("linkMenu", url) }
             }
         }.padding(trailing: 15).frame(height: 25).fillWidth().offset(y: 15)
-    }.frame(height: 54).fillWidth().pressScale(1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
+    }.frame(minHeight: 54).fillWidth().pressScale(1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
         .onTap { emit("linkOpen", url, id) }.onMenu { emit("linkMenu", url) }.accessibility(title, value: status).busy(pending)
 }
 component Overlay(hover = "", highlight = "", animated = false, enabled = true) {

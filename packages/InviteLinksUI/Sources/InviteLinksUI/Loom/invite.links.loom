@@ -233,7 +233,7 @@ SettingsPage(ready: data.ready, sections: [
                                     if i < count(active) - 1 { RowSeparator(inset: 42) }
                                 }.fillWidth()
                             }
-                        }.frame(height: count(active) * 54)
+                        }
                     }
                 }
             }
@@ -252,7 +252,7 @@ SettingsPage(ready: data.ready, sections: [
                             if i < count(revoked) - 1 { RowSeparator(inset: 42) }
                         }.fillWidth()
                     }
-                }.frame(height: count(revoked) * 54)
+                }
             }
         } else {
             Card {
