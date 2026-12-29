@@ -382,10 +382,7 @@ private extension LinkResolver {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
         let lookup: Signal<Peer?, NoError>
         if isPrivate {
-            guard let channel = privateChannel(username, context: context) else {
-                LoomAppUI.toast(L.alert.privateChannelAccessError, for: window)
-                return
-            }
+            guard let channel = privateChannel(username, context: context) else { return showResolvedLinkPeerError(.privateAccess, window: window) }
             lookup = channel
         } else {
             lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> mapToSignal { peer -> Signal<Peer?, NoError> in
@@ -394,10 +391,7 @@ private extension LinkResolver {
             }
         }
         _ = origin.preserving(pending(lookup |> take(1))).start(next: { peer in
-            if isPrivate, peer == nil || (peer as? TelegramChannel)?.participationStatus == .kicked {
-                LoomAppUI.toast(L.alert.privateChannelAccessError, for: window)
-                return
-            }
+            if isPrivate, peer == nil || (peer as? TelegramChannel)?.participationStatus == .kicked { return showResolvedLinkPeerError(.privateAccess, window: window) }
             guard let peer else { LoomAppUI.info(L.alert.userDoesntExists, for: window); return }
             let message = postId.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) }
             let open: (Peer, MessageId?, ChatInitialAction?) -> Void = {
@@ -448,7 +442,7 @@ private extension LinkResolver {
                     _ = origin.preserving(ready |> take(1)).start(next: { opened in
                         if !opened { ForumUI.open(peer.id, addition: true, context: context, analyticsContext: origin.context) }
                     })
-                })
+                }, error: { _ in showResolvedLinkPeerError(.privateAccess, window: window) })
             } }
         }
     }
