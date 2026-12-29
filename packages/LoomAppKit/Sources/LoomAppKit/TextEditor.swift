@@ -172,17 +172,11 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
         super.init(editor, contents: editor.textStorage, view: LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true))
         textLayout.editor = self
         view.wantsLayer = true
-        editor.caretBlinkInterval = Self.systemCaretBlinkInterval()
         editor.acceptsTextServices = false
         editor.usesCalibratedTextDrawing = true
         editor.attach(to: view)
         editor.undoManager?.levelsOfUndo = 50
         installHooks()
-    }
-
-    private static func systemCaretBlinkInterval() -> TimeInterval {
-        let milliseconds = UserDefaults.standard.double(forKey: "NSTextInsertionPointBlinkPeriodOn")
-        return milliseconds > 0 ? milliseconds / 1000 : 0.5
     }
 
     private func installHooks() {

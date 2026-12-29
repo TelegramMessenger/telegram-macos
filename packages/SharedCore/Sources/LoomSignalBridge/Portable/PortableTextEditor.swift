@@ -84,6 +84,7 @@ final class PortableTextLayout: PlatformTextLayout {
 final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     private let editor: LoomTypesetEditor
     private let textLayout: PortableTextLayout
+    private var activation: PlatformObservation?
     private var clicks = 0
 
     init(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) {
@@ -121,6 +122,9 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             var isCopied = true
             host.copySelection { isCopied = false }
             return isCopied
+        }
+        activation = NotificationCenter.default.observe([LoomPortableInput.didActivate]) { [weak self] in
+            if let self, view.window?.focusTarget === view { readCaretSpeed() }
         }
         editor.onProcessEditing = { [weak self] in
             self?.host?.editorDidProcessEditing($0)
