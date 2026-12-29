@@ -26,11 +26,8 @@ public final class DesktopTrash {
         var moved: [URL: URL] = [:]
         var failure: Error?
         for url in urls {
-            do {
-                moved[url] = try move(url)
-            } catch {
-                if failure == nil { failure = error }
-            }
+            do { moved[url] = try move(url) }
+            catch { failure = failure ?? error }
         }
         lock.unlock()
         completion?(moved, failure)
@@ -86,17 +83,12 @@ public final class DesktopTrash {
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
         let contents = Data("[Trash Info]\nPath=\(encoded)\nDeletionDate=\(formatter.string(from: Date()))\n".utf8)
 
-        var index = 1
-        while index < 100_000 {
+        for index in 1..<100_000 {
             let candidate = candidateName(name, index: index)
-            index += 1
             let info = URL(fileURLWithPath: infoDirectory).appendingPathComponent(candidate + ".trashinfo")
             let destination = (filesDirectory as NSString).appendingPathComponent(candidate)
-            do {
-                try Data().write(to: info, options: .withoutOverwriting)
-            } catch let error as CocoaError where error.code == .fileWriteFileExists {
-                continue
-            }
+            do { try Data().write(to: info, options: .withoutOverwriting) }
+            catch let error as CocoaError where error.code == .fileWriteFileExists { continue }
             if exists(destination) {
                 try? files.removeItem(at: info)
                 continue
@@ -170,9 +162,7 @@ public final class DesktopTrash {
         return current
     }
 
-    private func exists(_ path: String) -> Bool {
-        (try? files.attributesOfItem(atPath: path)) != nil
-    }
+    private func exists(_ path: String) -> Bool { (try? files.attributesOfItem(atPath: path)) != nil }
 
     private func isInside(_ path: String, _ directory: String) -> Bool {
         path == directory || path.hasPrefix(directory.hasSuffix("/") ? directory : directory + "/")
