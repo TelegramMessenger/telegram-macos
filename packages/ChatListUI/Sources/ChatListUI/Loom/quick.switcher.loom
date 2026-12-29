@@ -8,6 +8,7 @@ meta background = "card"
 meta acceptsFocus = false
 meta analytics = mode == "accounts" ? "macos.account_switcher" : "macos.quick_switcher"
 requires account
+meta host = "ChatListUI.DialogAvatars"
 meta ready = "list"
 
 import ui
