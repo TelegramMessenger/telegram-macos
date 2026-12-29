@@ -389,7 +389,12 @@ private func scanUnreadIncoming(_ transaction: Transaction, chat: LoomUnreadChat
 }
 
 extension TelegramEngine {
-    func storedStoryId(_ id: StoryId) -> Signal<StoryId?, NoError> { data.get(EngineItem.Peer.StoredStory(id: id)) |> map { $0 == nil ? nil : id } }
+    public func resolveStory(_ id: EngineStoryId) -> Signal<EngineStoryId?, NoError> {
+        let stored = data.get(EngineItem.Peer.StoredStory(id: id)) |> map { $0 == nil ? nil : id }
+        return stored |> mapToSignal { [messages] existing in
+            existing.map(Signal.single) ?? (messages.refreshStories(peerId: id.peerId, ids: [id.id]) |> map { _ -> EngineStoryId? in } |> then(stored))
+        }
+    }
     package func loomCachePickerPeers(_ peers: [EngineRawPeer]) -> Signal<Void, NoError> {
         account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers, update: { _, updated in updated }) }
     }

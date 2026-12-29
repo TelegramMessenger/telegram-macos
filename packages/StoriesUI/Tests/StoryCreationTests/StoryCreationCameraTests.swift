@@ -108,10 +108,13 @@ final class StoryCreationCameraTests: XCTestCase {
         }
     }
 
+    private func makeCamera(queue: Queue = .mainQueue()) -> (FakeStoryCamera, FakeRecorder, StoryCreationCamera) {
+        let platform = FakeStoryCamera(), recorder = FakeRecorder()
+        return (platform, recorder, StoryCreationCamera(platformCamera: platform, videoRecorder: recorder, queue: queue))
+    }
+
     func testStartCapabilitiesAndSwitch() throws {
-        let platform = FakeStoryCamera()
-        let recorder = FakeRecorder()
-        let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder)
+        let (platform, recorder, camera) = makeCamera()
         let switched = expectation(description: "switched")
         camera.onSwitchCompleted = { switched.fulfill() }
         let capabilities = try readiness(camera)
@@ -128,8 +131,7 @@ final class StoryCreationCameraTests: XCTestCase {
     }
 
     func testRuntimeErrorReportsNotReady() throws {
-        let platform = FakeStoryCamera()
-        let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: FakeRecorder())
+        let (platform, _, camera) = makeCamera()
         platform.isRunning = false
         try readiness(camera, expected: false) { platform.onRuntimeError?() }
     }
@@ -151,10 +153,7 @@ final class StoryCreationCameraTests: XCTestCase {
     }
 
     func testRecordingSwitchAccumulatesSegmentsAndZoom() throws {
-        let platform = FakeStoryCamera()
-        let recorder = FakeRecorder()
-        let queue = Queue(name: "StoryCreationCameraTests")
-        let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder, queue: queue)
+        let (platform, recorder, camera) = makeCamera(queue: Queue(name: "StoryCreationCameraTests"))
         let started1 = expectation(description: "started1")
         let started2 = expectation(description: "started2")
         let captured = expectation(description: "captured")
@@ -192,10 +191,8 @@ final class StoryCreationCameraTests: XCTestCase {
     }
 
     func testStopRecordingAndStopCancel() throws {
-        let platform = FakeStoryCamera()
-        let recorder = FakeRecorder()
         let queue = Queue(name: "StoryCreationCameraStopTests")
-        let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder, queue: queue)
+        let (platform, recorder, camera) = makeCamera(queue: queue)
         try readiness(camera)
         camera.record()
         camera.stopRecording()

@@ -5,6 +5,11 @@ import XCTest
 @testable import StoriesUI
 
 final class StoryPlaybackAndGlitchTests: XCTestCase {
+    private func isPlaying(_ state: StoryLayoutView.State) -> Bool {
+        if case .playing = state { return true }
+        return false
+    }
+
     func testPausedVideoSeekUpdatesStateTimestamp() {
         let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         view.play()
@@ -15,11 +20,8 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
         XCTAssertEqual(view.state.status?.timestamp ?? 0, view.duration * 0.6, accuracy: 0.05)
 
         view.play()
-        if case let .playing(status) = view.state {
-            XCTAssertEqual(status.timestamp, view.duration * 0.6, accuracy: 0.05)
-        } else {
-            XCTFail("Expected playing state after resume")
-        }
+        XCTAssertTrue(isPlaying(view.state), "Expected playing state after resume")
+        XCTAssertEqual(view.state.status?.timestamp ?? 0, view.duration * 0.6, accuracy: 0.05)
         view.disappear()
     }
 
@@ -35,9 +37,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
         }
         wait(for: [waited], timeout: 1.0)
 
-        if case .finished = view.state {
-            XCTFail("Previous finish timer was not invalidated on seek")
-        }
+        XCTAssertNotEqual(view.state, .finished, "Previous finish timer was not invalidated on seek")
         view.disappear()
     }
 
@@ -79,11 +79,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
 
         view.handleImageCacheResult()
         view.applyMediaStatus(.Local)
-
-        if case .playing = view.state {
-        } else {
-            XCTFail("Photo story remained stuck instead of playing after local status arrived")
-        }
+        XCTAssertTrue(isPlaying(view.state), "Photo story remained stuck instead of playing after local status arrived")
         view.disappear()
     }
 
@@ -93,10 +89,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
         view.play()
         view.pause()
         view.applyMediaStatus(.Local)
-
-        if case .playing = view.state {
-            XCTFail("Paused photo story should not auto-play when local status arrives")
-        }
+        XCTAssertFalse(isPlaying(view.state), "Paused photo story should not auto-play when local status arrives")
         view.disappear()
     }
 
