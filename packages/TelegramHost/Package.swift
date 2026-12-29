@@ -68,7 +68,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "LoomDesktopHost", package: "LoomDesktop"),
     .product(name: "ModelPreviewGLTF", package: "ModelPreviewUI"),
     .product(name: "TelegramApi", package: "TelegramEngine"),
-] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "FeatureNavigation", "GalleryUI", "InstantPageRendering", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
+] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "FeatureNavigation", "GalleryUI", "InstantPageRendering", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
 #endif
 
 let dependencies: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]
@@ -114,7 +114,7 @@ let package = Package(
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "ThemeTestSupport", package: "TelegramTheme"),
-        ] + ["AppWiring", "ChatCore", "FeatureScreensUI", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LoomTelegramAPI", "LottiePlayer", "PeerInfoUI", "PlatformServices", "SceneEffects", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + platform + securityKeys + helperTests, exclude: linuxTests, linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux])), .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+        ] + ["AppWiring", "ChatCore", "ChatUI", "FeatureScreensUI", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LoomTelegramAPI", "LottiePlayer", "PeerInfoUI", "PlatformServices", "SceneEffects", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + platform + securityKeys + helperTests, exclude: linuxTests, linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux])), .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )
 
