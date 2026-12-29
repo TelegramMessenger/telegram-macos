@@ -61,13 +61,6 @@ public enum AppLibrary {
         }
     }
 
-    public static func writePNG(_ image: LoomPixelImage) -> URL? {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("loom-image-\(UUID().uuidString).png")
-        guard let data = Platform.current.pngData(image),
-              (try? data.write(to: file, options: .atomic)) != nil else { return nil }
-        return file
-    }
-
     public static func install(_ libraries: LoomLibraries, walletBalance: @escaping (any AppAccountContext) -> Signal<Int64?, NoError>) {
         let account = AppCall.account, window = AppCall.stageWindow
         func accountAction(_ name: String, _ body: @escaping (any AppAccountContext, [Value], LoomCall) -> Void) {
@@ -226,8 +219,8 @@ public enum AppLibrary {
         libraries.implementAction("app.saveImage") { args, call in
             guard args.count == 4, let window = window(call), let fileName = args[3].asString, !fileName.isEmpty, fileName.utf8.count <= 255 else { return }
             _ = renderImage(args, call) { image in
-                guard let file = image.flatMap(writePNG) else { return }
-                FeatureFilePanelsHooks.savePanel(file: file.path, ext: "png", for: window, defaultName: fileName, completion: { _ in try? FileManager.default.removeItem(at: file) })
+                guard let data = image.flatMap({ Platform.current.pngData($0) }) else { return }
+                FeatureFilePanelsHooks.savePanel(.data(data), as: fileName, for: window)
             }
         }
         let pages: [(String, String, LoomScreenPresentation)] = [("navigate.passcode", "settings.passcode_settings", .push), ("navigate.storage", "storage.usage", .push), ("navigate.quickSwitcher", "quick.switcher", .automatic), ("navigate.changePhone", "settings.phone.intro", .modal)]

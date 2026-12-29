@@ -91,15 +91,6 @@ final class LibraryImagesTests: WiringTestCase {
         XCTAssertEqual(source.cancelled, released)
     }
 
-    func testAPictureIsWrittenAsAPNGOfItsSize() throws {
-        let file = try XCTUnwrap(AppLibrary.writePNG(picture(width: 3, height: 2)))
-        defer { try? FileManager.default.removeItem(at: file) }
-        let data = [UInt8](try Data(contentsOf: file))
-        XCTAssertEqual(file.pathExtension, "png")
-        XCTAssertEqual(Data(data.prefix(8)), png)
-        XCTAssertEqual(Array(data[16 ..< 24]), [0, 0, 0, 3, 0, 0, 0, 2])
-    }
-
     func testSharingWaitsForAPictureAndGivesThePickerItsPNGAndLinkWithoutWritingAFile() throws {
         watch("share.modal")
         let context = try accountWithPictures(), before = temporaryPictures(), link = "https://t.me/+sample"
@@ -151,8 +142,7 @@ final class LibraryImagesTests: WiringTestCase {
 
     func testSavingAPictureSuggestsItsNameAndLeavesNoTemporaryFile() throws {
         let context = try accountWithPictures(), before = temporaryPictures(), target = try folder().appendingPathComponent("code.png")
-        var during: Set<String> = []
-        panels.willSave = { [unowned self] in during = temporaryPictures().subtracting(before) }
+        panels.willSave = { [unowned self] in XCTAssertEqual(temporaryPictures().subtracting(before), []) }
         func save(_ name: String) throws {
             libraries.callAction("app.saveImage", [.string("test:qr"), .int(20), .int(10), .string(name)], try call(from: context))
         }
@@ -162,13 +152,15 @@ final class LibraryImagesTests: WiringTestCase {
         try save("qr-code.png")
         source.deliver(try picture(), final: true)
         waitUntil("The save panel opens") { panels.saved == ["qr-code.png"] }
-        XCTAssertEqual(during.count, 1)
         XCTAssertEqual(temporaryPictures().subtracting(before), [])
 
         panels.answer = target
         try save("again.png")
-        source.deliver(try picture(), final: true)
+        source.deliver(try picture(width: 3, height: 2), final: true)
         waitUntil("The picture is saved") { FileManager.default.fileExists(atPath: target.path) && temporaryPictures().subtracting(before).isEmpty }
-        XCTAssertEqual(try Data(contentsOf: target).prefix(8), png)
+        let data = try Data(contentsOf: target)
+        XCTAssertEqual(target.pathExtension, "png")
+        XCTAssertEqual(data.prefix(8), png)
+        XCTAssertEqual(Array(data.dropFirst(16).prefix(8)), [0, 0, 0, 3, 0, 0, 0, 2])
     }
 }
