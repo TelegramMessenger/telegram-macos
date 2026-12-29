@@ -1,8 +1,6 @@
 #if !os(macOS)
 import Foundation
-import LoomCore
 import LoomNavigation
-import LoomUI
 import XCTest
 @testable import LottiePlayer
 
