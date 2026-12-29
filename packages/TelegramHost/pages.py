@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from fnmatch import fnmatch
 from functools import cache, cached_property
-from itertools import chain, tee
+from itertools import chain, groupby, tee
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
@@ -275,13 +275,18 @@ class Program:
         self.interrupted = interrupted or threading.Event()
 
     def run(self):
-        index = 0
-        while index < len(self.pages):
-            batch = self.pages[index:index + PRESSES] if "click" in self.pages[index] else self.pages[index:]
-            done = self.start(batch)
-            if done == 0:
-                sys.exit(f"The program made no page progress before {self.pages[index]['id']}.")
-            index += done
+        # A worker has one sample account. The extra Message Lab must not depend on
+        # which pages happened to land together at this job count or on a retry.
+        seeded = os.environ.get("TG_OFFLINE_SEED_MESSAGES") == "1"
+        for _, group in groupby(self.pages, key=lambda page: seeded or page["id"] == "poll.results"):
+            pages = list(group)
+            index = 0
+            while index < len(pages):
+                batch = pages[index:index + PRESSES] if "click" in pages[index] else pages[index:]
+                done = self.start(batch)
+                if done == 0:
+                    sys.exit(f"The program made no page progress before {pages[index]['id']}.")
+                index += done
         return self
 
     def start(self, pages):

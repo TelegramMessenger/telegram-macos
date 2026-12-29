@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("pages.py").resolve()
@@ -69,7 +70,12 @@ for page in requests[:1] if case == "partial" or case.startswith("between") else
         while True:
             say("libEGL warning\\n" * 100)
             time.sleep(.001)
-    say('page-shown {"answer":"no controls","controls":[]}')
+    if case == "sample":
+        seeded = os.environ.get("TG_OFFLINE_SEED_MESSAGES") == "1"
+        controls = [] if page["click"] else ["Open"]
+        say("page-shown " + json.dumps({"answer": "Message Lab" if seeded else "ordinary", "controls": controls}))
+    else:
+        say('page-shown {"answer":"no controls","controls":[]}')
     if case == "cut-close" and page["id"] == "second":
         interrupt("page-closed sec")
     say("page-closed " + page["id"])
@@ -125,6 +131,14 @@ class TerminalExitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("second\t-\tcrashes", result.stdout)
         self.assertEqual(result.stdout, previous.stdout)
+
+    def test_a_page_keeps_its_sample_across_job_counts_and_clicks(self):
+        names = ("chatlist.list", "poll.results")
+        for jobs in ("1", "2"):
+            with self.subTest(jobs=jobs), patch.dict(os.environ, {"TG_OFFLINE_SEED_MESSAGES": "0"}):
+                result, _, _ = self.run_survey("sample", names, "--jobs", jobs)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip().splitlines()[1:], ["chatlist.list\tOpen\tordinary", "poll.results\tOpen\tMessage Lab"])
 
     def test_normal_terminal_marker_waits_for_actual_exit(self):
         result, statuses, finished = self.run_survey("normal")

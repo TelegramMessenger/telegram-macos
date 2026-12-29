@@ -896,6 +896,24 @@ final class Host {
                     program.start(batch)
                 self.assertEqual(launch.call_args.kwargs["env"]["TG_OFFLINE_SEED_MESSAGES"], expected)
 
+    def test_sample_boundaries_keep_page_order_and_do_not_restart_an_already_seeded_worker(self):
+        ids = ["chatlist.list", "poll.results", "settings.root", "settings.language"]
+        for setting, expected in (("0", [ids[:1], ids[1:2], ids[2:]]), ("1", [ids])):
+            with self.subTest(setting=setting), patch.dict(pages.os.environ, {"TG_OFFLINE_SEED_MESSAGES": setting}):
+                run = pages.Program("Telegram", "day", [{"id": name} for name in ids], 30)
+                with patch.object(run, "start", side_effect=len) as start:
+                    run.run()
+                self.assertEqual([[page["id"] for page in call.args[0]] for call in start.call_args_list], expected)
+
+    def test_sample_boundaries_survive_a_partial_batch_and_click_limits(self):
+        ids = ["chatlist.list", "chat.screen", "poll.results", "poll.results", "settings.root", "settings.language"]
+        run = pages.Program("Telegram", "day", [{"id": name, "click": [str(i)]} for i, name in enumerate(ids)], 30)
+        with patch.dict(pages.os.environ, {"TG_OFFLINE_SEED_MESSAGES": "0"}), patch.object(pages, "PRESSES", 2):
+            with patch.object(run, "start", side_effect=[1, 1, 2, 1, 1]) as start:
+                run.run()
+        self.assertEqual([[int(page["click"][0]) for page in call.args[0]] for call in start.call_args_list],
+                         [[0, 1], [1], [2, 3], [4, 5], [5]])
+
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
         source = 'state peer = ""'
