@@ -17,8 +17,8 @@ final class ShareBehaviorTests: OfflinePageTestCase {
 
     func testDeliveryStatusFirstResultAndAITargets() {
         let p = testPeerId(Namespaces.Peer.CloudUser, 10)
-        let m1 = MessageId(peerId: p, namespace: Namespaces.Message.Cloud, id: 1), m2 = MessageId(peerId: p, namespace: Namespaces.Message.Cloud, id: 2)
-        for (exp, res, status) in [(0, [], .notAttempted), (1, nil, .unknown), (2, [m1], .unknown), (2, [m1, m2], .accepted), (2, [m1, nil], .partial), (2, [nil, nil], .rejected)] as [(Int, [MessageId?]?, ShareDeliveryStatus)] {
+        let m1 = EngineMessage.Id(peerId: p, namespace: Namespaces.Message.Cloud, id: 1), m2 = EngineMessage.Id(peerId: p, namespace: Namespaces.Message.Cloud, id: 2)
+        for (exp, res, status) in [(0, [], .notAttempted), (1, nil, .unknown), (2, [m1], .unknown), (2, [m1, m2], .accepted), (2, [m1, nil], .partial), (2, [nil, nil], .rejected)] as [(Int, [EngineMessage.Id?]?, ShareDeliveryStatus)] {
             XCTAssertEqual(ShareDeliveryPart(expectedCount: exp, result: res).status, status)
         }
         let acc = ShareDeliveryPart(expectedCount: 1, result: [m1]), rej = ShareDeliveryPart(expectedCount: 1, result: [nil]), unk = ShareDeliveryPart(expectedCount: 1, result: nil), na = ShareDeliveryPart(expectedCount: 0, result: [])
@@ -124,10 +124,10 @@ final class ShareBehaviorTests: OfflinePageTestCase {
 
         let contact = ShareContactObject(context, user: u), media = contact.media as? TelegramMediaContact
         XCTAssertTrue(contact.messagesCount == 1 && media?.firstName == "Alice" && media?.lastName == "Smith" && media?.phoneNumber == "+123")
-        let story = ShareStoryObject(context, media: TelegramMediaStory(storyId: StoryId(peerId: u.id, id: 1), isMention: false), hasLink: true, storyId: StoryId(peerId: u.id, id: 1), additionTopItems: nil, repostAction: {})
+        let story = ShareStoryObject(context, media: TelegramMediaStory(storyId: EngineStoryId(peerId: u.id, id: 1), isMention: false), hasLink: true, storyId: EngineStoryId(peerId: u.id, id: 1), additionTopItems: nil, repostAction: {})
         XCTAssertTrue(story.hasLink && !story.possibilityPerformTo(sc) && story.possibilityPerformTo(u))
 
-        let msg = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: broadcast.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: broadcast, text: "hi", attributes: [], media: [], peers: SimpleDictionary([broadcast.id: broadcast]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let msg = Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: broadcast.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: broadcast, text: "hi", attributes: [], media: [], peers: SimpleDictionary([broadcast.id: broadcast]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let msgObj = ShareMessageObject(context, msg), replyObj = ReplyForwardMessageObject(context, message: msg, subject: EngineMessageReplySubject(messageId: msg.id, quote: nil, innerSubject: nil))
         XCTAssertTrue(msgObj.link == "https://t.me/news/42" && msgObj.hasLink && msgObj.messagesCount == 1 && shareAIContent(msgObj) == .messages([msg.id]))
         XCTAssertTrue(!replyObj.multipleSelection && !replyObj.mutableSelection && replyObj.messagesCount == 1 && !replyObj.possibilityPerformTo(sc) && replyObj.possibilityPerformTo(u))
@@ -139,16 +139,16 @@ final class ShareBehaviorTests: OfflinePageTestCase {
             return banned.filter { share.possibilityPerformTo(testChannel(6, broadcast: false, banned: $0.1)) }.map(\.0)
         }
         let user = testUser(2, first: "Alice"), subject = { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let story = TelegramMediaStory(storyId: StoryId(peerId: user.id, id: 1), isMention: false), checklist = TelegramMediaTodo(flags: [], text: "List", textEntities: [], items: [])
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), checklist = TelegramMediaTodo(flags: [], text: "List", textEntities: [], items: [])
         func message(_ media: [Media]) -> Message {
-            Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: media, peers: SimpleDictionary([user.id: user]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: media, peers: SimpleDictionary([user.id: user]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
         for (media, chats) in [([photo], ["videos", "polls", "text"]), ([story], ["polls", "text"]), ([checklist], ["photos", "videos", "text"]), ([], ["photos", "videos", "polls"])] as [([Media], [String])] {
             XCTAssertEqual(offered(ShareMessageObject(context, message(media))), chats)
             XCTAssertEqual(offered(ReplyForwardMessageObject(context, message: message(media), subject: subject(message(media).id))), ["photos", "videos", "polls", "text"])
         }
-        XCTAssertEqual(offered(ShareStoryObject(context, media: story, hasLink: true, storyId: StoryId(peerId: user.id, id: 1), additionTopItems: nil, repostAction: {})), ["polls", "text"])
+        XCTAssertEqual(offered(ShareStoryObject(context, media: story, hasLink: true, storyId: EngineStoryId(peerId: user.id, id: 1), additionTopItems: nil, repostAction: {})), ["polls", "text"])
         XCTAssertEqual(offered(ShareContactObject(context, user: user)), ["photos", "videos", "polls"])
     }
 
@@ -187,8 +187,8 @@ final class ShareBehaviorTests: OfflinePageTestCase {
             XCTAssertTrue(host.perform(try XCTUnwrap(LoomActionRequest(.shareCopyLink, ["linkCopied"])), LoomCall { if $0 == "linkCopied", case let .bool(ok)? = $1.first { replies.append(ok) } }, backend))
             return (host, { replies })
         }
-        let story = ShareStoryObject(context, media: TelegramMediaStory(storyId: StoryId(peerId: user.id, id: 7), isMention: false), hasLink: true, storyId: StoryId(peerId: user.id, id: 7), additionTopItems: nil, repostAction: {})
-        let msg = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: channel, text: "hi", attributes: [], media: [], peers: SimpleDictionary([channel.id: channel]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let story = ShareStoryObject(context, media: TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 7), isMention: false), hasLink: true, storyId: EngineStoryId(peerId: user.id, id: 7), additionTopItems: nil, repostAction: {})
+        let msg = Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: channel, text: "hi", attributes: [], media: [], peers: SimpleDictionary([channel.id: channel]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let msgShare = ShareMessageObject(context, msg)
         var copiedCallbacks = 0
         msgShare.onCopyLink = { copiedCallbacks += 1 }

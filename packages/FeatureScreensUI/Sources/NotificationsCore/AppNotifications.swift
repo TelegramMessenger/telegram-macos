@@ -1,7 +1,6 @@
 import Foundation
 import NotificationRules
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -11,8 +10,8 @@ public struct NotificationHost {
     public var isLocked: () -> Bool = { false }
     public var whenUnlocked: (@escaping () -> Void) -> Void = { $0() }
     public var sound: (String) -> String? = { $0 }
-    public var rewrite: (PeerId, String) -> Signal<String, NoError>? = { _, _ in nil }
-    public var sent: (PeerId, String) -> Void = { _, _ in }
+    public var rewrite: (EnginePeer.Id, String) -> Signal<String, NoError>? = { _, _ in nil }
+    public var sent: (EnginePeer.Id, String) -> Void = { _, _ in }
 
     public init(account: @escaping (AccountRecordId) -> Account?, isKeyWindow: @escaping (AccountRecordId?) -> Bool?, requestsAttention: @escaping () -> Bool, open: @escaping ([String: Any]) -> Void) {
         (self.account, self.isKeyWindow, self.requestsAttention, self.open) = (account, isKeyWindow, requestsAttention, open)
@@ -84,7 +83,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
     private func markAsRead(_ userInfo: [String: Any]) {
         guard case let .message(accountId, id, _, _)? = NotificationOpening(userInfo), let account = host.account(accountId) else { return }
         let messages = TelegramEngine(account: account).messages
-        _ = (account.postbox.transaction { transaction -> (MessageIndex, [NotificationRead])? in
+        _ = (account.postbox.transaction { transaction -> (EngineMessage.Index, [NotificationRead])? in
             guard let message = transaction.getMessage(id) else { return nil }
             let newest = message.threadId.flatMap { transaction.getMessageHistoryThreadTopMessage(peerId: id.peerId, threadId: $0, namespaces: [id.namespace]) }
             return (message.index, notificationReads(message, isNewestInTopic: newest == message.index))

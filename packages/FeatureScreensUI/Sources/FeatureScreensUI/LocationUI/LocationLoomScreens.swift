@@ -2,7 +2,6 @@ import AppAnalytics; import ChatModeTypes
 import Foundation
 import InputDataUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -22,7 +21,7 @@ enum LocationAppActions {
 }
 
 final class LocationPreviewPage: LoomBoundLibrary {
-    private let context: any AccountContextProtocol, peer: (any Peer)?
+    private let context: any AccountContextProtocol, peer: EnginePeer?
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
         (self.context, peer) = (context, arguments.native("peer"))
@@ -33,8 +32,9 @@ final class LocationPreviewPage: LoomBoundLibrary {
             guard element.style.image.hasPrefix(LocationMapView.prefix) else { return nil }
             let mapView = Platform.current.makePreviewMap(showsPitchControl: peer != nil, showsBuildings: true)
             return LocationMapView(peer: peer, map: mapView, author: { id in
-                context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> map { $0?._asPeer() }
-            }, avatar: { peer, scale in
+                context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
+            }, avatar: { author, scale in
+                let peer = author._asPeer()
                 let photo = PeerPhoto.peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
                 return peerAvatarImage(account: context.account, photo: photo, displayDimensions: CGSize(width: 40, height: 40), scale: scale, font: .avatar(14)) |> map { $0.0 }
             }, changed: changed)

@@ -27,9 +27,9 @@ final class CalendarPage: LoomBoundLibrary, LoomPageBackend {
     }
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
 
-    private func calendar(_ peerId: PeerId) -> SparseMessageCalendar { context.engine.messages.sparseMessageCalendar(peerId: peerId, threadId: nil, tag: .photoOrVideo, displayMedia: true) }
+    private func calendar(_ peerId: EnginePeer.Id) -> SparseMessageCalendar { context.engine.messages.sparseMessageCalendar(peerId: peerId, threadId: nil, tag: .photoOrVideo, displayMedia: true) }
 
-    private func load(_ peerId: PeerId) {
+    private func load(_ peerId: EnginePeer.Id) {
         guard source == nil else { return }
         let source = calendar(peerId)
         self.source = source
@@ -46,13 +46,13 @@ final class CalendarPage: LoomBoundLibrary, LoomPageBackend {
         loading.add((source.isLoadingMore |> distinctUntilChanged |> filter { !$0 } |> deliverOnMainQueue).start(next: { [weak source] _ in source?.loadMore() }))
     }
 
-    private func visible(_ peerId: PeerId) -> Signal<EnginePeer?, NoError> {
+    private func visible(_ peerId: EnginePeer.Id) -> Signal<EnginePeer?, NoError> {
         combineLatest(queue: .mainQueue(), HiddenChatsContext.context(for: context.account).visibility, context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))) |> map { $0.isVisible(peerId) ? $1 : nil }
     }
 
     func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .chatCalendar(peer, month) = read.fields else { return nil }
-        guard let peerId = peer.flatMap(Int64.init).map(PeerId.init) else {
+        guard let peerId = peer.flatMap(Int64.init).map(EnginePeer.Id.init) else {
             emit(LoomAppDataUpdate(["canSelect": false, "previews": [:]]))
             return {}
         }
@@ -69,7 +69,7 @@ final class CalendarPage: LoomBoundLibrary, LoomPageBackend {
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
         let work = MetaDisposable()
         func confirmed(_ peer: String, _ start: Int, _ end: Int, _ body: @escaping (EnginePeer, Range) -> Void) {
-            guard let peerId = Int64(peer).map(PeerId.init), let range = Self.range(start, end) else { return call.reply(.null) }
+            guard let peerId = Int64(peer).map(EnginePeer.Id.init), let range = Self.range(start, end) else { return call.reply(.null) }
             work.set((visible(peerId) |> take(1)).start(next: { peer in
                 if let peer, Self.canClear(peer) { body(peer, range) } else { call.reply(.null) }
             }))
@@ -94,7 +94,7 @@ final class CalendarPage: LoomBoundLibrary, LoomPageBackend {
             call.reply(["outcome": .string(everyone ? "both" : "local"), "count": .int(range.days)])
             return nil
         }
-        var author: PeerId?, type: InteractiveMessagesDeletionType = everyone ? .forEveryone : .forLocalPeer
+        var author: EnginePeer.Id?, type: InteractiveMessagesDeletionType = everyone ? .forEveryone : .forLocalPeer
         if case let .channel(channel) = peer { (author, type) = (channel.hasPermission(.deleteAllMessages) ? nil : context.peerId, .forEveryone) }
         let location: SearchMessagesLocation = .peer(peerId: peer.id, fromId: author, tags: nil, reactions: nil, threadId: nil, minDate: range.min - 1, maxDate: range.max)
         func load(_ state: SearchMessagesState?) -> Signal<[Message], NoError> {
@@ -122,7 +122,7 @@ extension CalendarPage {
         }
     }
 
-    static func confirmation(_ peer: EnginePeer, days: Int, own: PeerId) -> Value {
+    static func confirmation(_ peer: EnginePeer, days: Int, own: EnginePeer.Id) -> Value {
         var plan: LoomRecord = ["scope": "default", "days": .int(days)]
         switch peer {
         case let .user(user): if user.id != own, user.botInfo == nil { plan["peerName"] = .string(user.compactDisplayTitle) }
@@ -140,7 +140,7 @@ extension CalendarPage {
         return (min, max, (calendar.dateComponents([.day], from: start, to: end).day ?? 0) + 1)
     }
 
-    static func previews(_ days: [(start: Int, message: Message)], accountPeerId: PeerId, covers: (Message) -> Bool) -> (Value, LoomAppDataImages) {
+    static func previews(_ days: [(start: Int, message: Message)], accountPeerId: EnginePeer.Id, covers: (Message) -> Bool) -> (Value, LoomAppDataImages) {
         var names: LoomRecord = [:], photos: [Bool: [String: ImageMediaReference]] = [:], videos: [Bool: [String: FileMediaReference]] = [:]
         for (day, message) in days {
             let spoiler = covers(message), name = "calendarPreview:\(day):\(accountPeerId.toInt64()):\(spoiler):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"

@@ -5,6 +5,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 import TelegramTheme
 
 public protocol ShareCommentAssistant: AnyObject {
@@ -16,5 +17,5 @@ public protocol ShareCommentAssistant: AnyObject {
 
 public enum ShareUIHooks {
     public static var makeCommentAssistant: (any AccountContextProtocol, TelegramPresentationTheme?, AnalyticsContext, @escaping (String, [ChatTextInputAttribute]) -> Void) -> (any ShareCommentAssistant)? = { _, _, _, _ in nil }
-    public static var openForumTopic: (Int64, PeerId, any AccountContextProtocol, ChatInitialAction?, Bool, AnalyticsContext?) -> Signal<Bool, NoError> = { _, _, _, _, _, _ in .single(false) }
+    public static var openForumTopic: (Int64, EnginePeer.Id, any AccountContextProtocol, ChatInitialAction?, Bool, AnalyticsContext?) -> Signal<Bool, NoError> = { _, _, _, _, _, _ in .single(false) }
 }

@@ -1,9 +1,8 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import FeatureScreensUI
 
-func folder(_ id: Int32, _ title: String = "", shared: Bool = false, links: Bool = false, include: [PeerId] = [], exclude: [PeerId] = [], muted: Bool = false) -> ChatListFilter {
+func folder(_ id: Int32, _ title: String = "", shared: Bool = false, links: Bool = false, include: [EnginePeer.Id] = [], exclude: [EnginePeer.Id] = [], muted: Bool = false) -> ChatListFilter {
     var peers = ChatListFilterIncludePeers()
     peers.setPeers(include)
     return .filter(id: id, title: ChatFolderTitle(text: title, entities: [], enableAnimations: true), emoticon: nil, data: ChatListFilterData(isShared: shared, hasSharedLinks: links, categories: .groups,
@@ -12,7 +11,7 @@ func folder(_ id: Int32, _ title: String = "", shared: Bool = false, links: Bool
 
 final class FolderEditorSaveTests: XCTestCase {
     func testDoneKeepsWhatHappenedToTheFolderMeanwhile() {
-        let chats = (1 ... 5).map { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }, (a, b, c, d, e) = (chats[0], chats[1], chats[2], chats[3], chats[4])
+        let chats = (1 ... 5).map { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }, (a, b, c, d, e) = (chats[0], chats[1], chats[2], chats[3], chats[4])
         let opened = folder(2, "Work", include: [a, b], exclude: [c]), meanwhile = folder(2, "Work", include: [e, a, b])
         for (edited, known, now, expected) in [
             (folder(2, "Office", include: [d, a], exclude: [c]), opened, [meanwhile], [folder(2, "Office", include: [d, e, a])]), (folder(2, "Office"), opened, [], []),

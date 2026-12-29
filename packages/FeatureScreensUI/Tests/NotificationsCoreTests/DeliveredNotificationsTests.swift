@@ -1,6 +1,5 @@
 @testable import NotificationRules
 import PlatformServices
-import Postbox
 import TelegramContext
 import TelegramCore
 import XCTest
@@ -10,9 +9,9 @@ final class DeliveredNotificationsTests: XCTestCase {
     private let owner = AccountRecordId(rawValue: 1)
     private let chat = testPeerId(Namespaces.Peer.CloudUser, 1), other = testPeerId(Namespaces.Peer.CloudChannel, 2)
 
-    private func id(_ peer: PeerId, _ id: Int32) -> MessageId { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id) }
+    private func id(_ peer: EnginePeer.Id, _ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: id) }
 
-    private func info(_ ids: [String: MessageId], _ extra: [String: Any] = [:]) -> [String: Any] {
+    private func info(_ ids: [String: EngineMessage.Id], _ extra: [String: Any] = [:]) -> [String: Any] {
         var info = extra
         ids.forEach { setNotificationMessageId($1, for: $0, in: &info) }
         return info
@@ -27,7 +26,7 @@ final class DeliveredNotificationsTests: XCTestCase {
         let comments = try XCTUnwrap(NotificationOpening.launch(info(ids, account.merging(["is_thread": true]) { $1 })))
         XCTAssertEqual(comments.action, .thread(id(other, 4), id(chat, 6), nil, necessary: true))
         let topic = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: chat, info: .init(title: "Trips", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-        let withTopic = info(ids, account.merging(["is_thread": true, "thread_data": try XCTUnwrap(CodableEntry(topic)?.data)]) { $1 })
+        let withTopic = info(ids, account.merging(["is_thread": true, "thread_data": try XCTUnwrap(EngineCodableEntry(topic)?.data)]) { $1 })
         guard case let .thread(_, _, data?, _)? = NotificationOpening.launch(withTopic)?.action else { return XCTFail("the topic is lost") }
         XCTAssertEqual(data.info.title, "Trips")
         for refused in [[:], account, info(ids), ["accountId": Int64(1), "ai.conversation": 7]] as [[String: Any]] { XCTAssertNil(NotificationOpening.launch(refused)) }
@@ -51,7 +50,7 @@ final class DeliveredNotificationsTests: XCTestCase {
         Platform.install(Platform.headless(notifications: center))
         defer { Platform.install(previous) }
         let now = Int32(Date().timeIntervalSince1970)
-        func item(_ name: String, _ peer: PeerId, _ message: Int32, account: Int64 = 1, at timestamp: Int32) -> PlatformNotificationRequest {
+        func item(_ name: String, _ peer: EnginePeer.Id, _ message: Int32, account: Int64 = 1, at timestamp: Int32) -> PlatformNotificationRequest {
             PlatformNotificationRequest(identifier: name, title: "", body: "", userInfo: info(["reply": id(peer, message)], ["accountId": account, "timestamp": timestamp]))
         }
         center.posted = [item("read", chat, 4, at: now), item("unread", chat, 6, at: now), item("other chat", other, 4, at: now), item("other account", chat, 4, account: 2, at: now),

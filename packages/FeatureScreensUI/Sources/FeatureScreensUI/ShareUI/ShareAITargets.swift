@@ -19,7 +19,7 @@ public struct ShareAITarget: Equatable {
 }
 
 public enum ShareAIContent: Equatable {
-    case messages([MessageId])
+    case messages([EngineMessage.Id])
     case text(String)
 }
 

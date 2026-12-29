@@ -2,7 +2,6 @@ import TelegramUtils
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -63,10 +62,10 @@ extension LocationPickerHost {
             if let type = venue?.type {
                 let key = "venue:\(type)", resource = HttpReferenceMediaResource(url: "https://ss3.4sqi.net/img/categories_v2/\(type)_88.png", size: nil)
                 let icon = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 60, height: 60), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-                icons[key] = .standalone(media: TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(resource.url.hashValue)), representations: [icon], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []))
+                icons[key] = .standalone(media: TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(resource.url.hashValue)), representations: [icon], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []))
                 record["icon"] = .string("media:\(key)")
                 record["type"] = .string(type)
-                record["colorHash"] = .int(Int(persistentHash32(type)))
+                record["colorHash"] = .int(Int(enginePersistentHash32(type)))
             }
             return .record(record)
         }

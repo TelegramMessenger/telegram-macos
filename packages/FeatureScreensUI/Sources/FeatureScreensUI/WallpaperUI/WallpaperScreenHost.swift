@@ -40,7 +40,7 @@ private extension AccountContextProtocol {
 
 final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLibrary {
     private struct Tile { let id, emoji: String; let wallpaper: TelegramWallpaper?; let presentation: TelegramPresentationTheme; let sticker: StickerPackItem? }
-    let context: any AccountContextProtocol, peerId: PeerId, boostLevel: Int32, selected: (Bool, TelegramWallpaper?)
+    let context: any AccountContextProtocol, peerId: EnginePeer.Id, boostLevel: Int32, selected: (Bool, TelegramWallpaper?)
     private let importer = WallpaperImport()
     private var themeGeneration = 0, wallpapers: [String: TelegramWallpaper] = [:], images: [String: LoomPixelImage] = [:]
     private var importedWallpaper: TelegramWallpaper?, importedImages: [String: LoomPixelImage] = [:]
@@ -48,7 +48,7 @@ final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLi
     private let picked: (TelegramWallpaper?) -> Void
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peerId: PeerId = arguments.native("peerId"), let level: Int32 = arguments.native("level"),
+        guard let context = arguments.context, let peerId: EnginePeer.Id = arguments.native("peerId"), let level: Int32 = arguments.native("level"),
               let selected: (Bool, TelegramWallpaper?) = arguments.native("selected"), let picked: (TelegramWallpaper?) -> Void = arguments.native("callback") else { return nil }
         (self.context, self.peerId, boostLevel, self.selected, self.picked) = (context, peerId, level, selected, picked)
     }
@@ -457,7 +457,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
 
     private func apply(forBoth: Bool) {
         let current = state.wallpaper, context = context, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
-        let messageId: MessageId? = if case let .message(id, _) = source { id } else { nil }
+        let messageId: EngineMessage.Id? = if case let .message(id, _) = source { id } else { nil }
         if case .custom = source {
             _ = cropAndCache(current).start(next: { onComplete?($0.cloudWallpaper) })
         } else if let peerId = chat?.id ?? messageId?.peerId {

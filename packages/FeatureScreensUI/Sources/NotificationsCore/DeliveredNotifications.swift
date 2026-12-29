@@ -7,8 +7,8 @@ import TelegramCore
 
 public enum NotificationOpening: Equatable {
     case assistant(account: Int64, conversation: Int32)
-    case story(AccountRecordId, PeerId)
-    case message(AccountRecordId, MessageId, source: MessageId?, thread: MessageId?)
+    case story(AccountRecordId, EnginePeer.Id)
+    case message(AccountRecordId, EngineMessage.Id, source: EngineMessage.Id?, thread: EngineMessage.Id?)
 
     public init?(_ userInfo: [String: Any]) {
         guard let account = userInfo["accountId"] as? Int64 else { return nil }
@@ -16,7 +16,7 @@ public enum NotificationOpening: Equatable {
         if let conversation = userInfo["ai.conversation"] as? Int {
             self = .assistant(account: account, conversation: Int32(conversation))
         } else if let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32 {
-            self = .story(accountId, PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id)))
+            self = .story(accountId, EnginePeer.Id(namespace: EnginePeer.Id.Namespace._internalFromInt32Value(namespace), id: EnginePeer.Id.Id._internalFromInt64Value(id)))
         } else if let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") {
             let thread = userInfo["is_thread"] as? Bool == true ? getNotificationMessageId(userInfo: userInfo, for: "thread") : nil
             self = .message(accountId, messageId, source: getNotificationMessageId(userInfo: userInfo, for: "source"), thread: thread)
@@ -50,7 +50,7 @@ public enum DeliveredNotifications {
         remove { $0.userInfo["accountId"] != nil }
     }
 
-    public static func clear(_ peerId: PeerId, maxId: MessageId, accountId: AccountRecordId) {
+    public static func clear(_ peerId: EnginePeer.Id, maxId: EngineMessage.Id, accountId: AccountRecordId) {
         remove { notification in
             guard getNotificationMessageId(userInfo: notification.userInfo, for: "reply") != nil else { return false }
             let timestamp = notification.userInfo["timestamp"] as? Int32 ?? 0
@@ -58,7 +58,7 @@ public enum DeliveredNotifications {
         }
     }
 
-    static func clear(_ messageIds: [MessageId], accountId: AccountRecordId) {
+    static func clear(_ messageIds: [EngineMessage.Id], accountId: AccountRecordId) {
         remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 && getNotificationMessageId(userInfo: $0.userInfo, for: "reply").map(messageIds.contains) ?? false }
     }
 
@@ -71,7 +71,7 @@ public enum DeliveredNotifications {
         subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { clear($0, accountId: id) }))
         subscriptions.add(account.stateManager.deletedMessages.start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
         subscriptions.add(postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
-        let reactions = DisposableDict<MessageId>(), follow = { (messageId: MessageId) -> Void in
+        let reactions = DisposableDict<EngineMessage.Id>(), follow = { (messageId: EngineMessage.Id) -> Void in
             let seen = postbox.messageView(messageId) |> filter { $0.message?.reactionsAttribute?.hasUnseen != true } |> take(1)
             reactions.set(seen.start(next: { _ in clearRead(accountId: id, postbox: postbox) }), forKey: messageId)
         }
@@ -106,7 +106,7 @@ public enum DeliveredNotifications {
         }
     }
 
-    public static func clear(peerIds: Set<PeerId>, accountId: AccountRecordId) {
+    public static func clear(peerIds: Set<EnginePeer.Id>, accountId: AccountRecordId) {
         if !peerIds.isEmpty { remove { notificationBelongs($0.userInfo, to: peerIds, accountId: accountId) } }
     }
 

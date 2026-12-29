@@ -5,10 +5,10 @@ import XCTest
 @testable import AdminLogFacts
 
 final class ChannelEventLogMessageTests: XCTestCase {
-    private let admin = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), accessHash: nil, firstName: "Ann", lastName: nil, username: "ann", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    private let admin = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), accessHash: nil, firstName: "Ann", lastName: nil, username: "ann", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
     private func message(_ text: String = "Log event", media: [Media] = []) -> Message {
-        Message(stableId: 3, stableVersion: 4, id: MessageId(peerId: PeerId(1), namespace: 0, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: 5, timestamp: 6, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [MemoryBuffer(data: Data([7]))], forwardInfo: nil, author: admin, text: text, attributes: [], media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        Message(stableId: 3, stableVersion: 4, id: EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: 5, timestamp: 6, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [MemoryBuffer(data: Data([7]))], forwardInfo: nil, author: admin, text: text, attributes: [], media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func item(_ action: AdminLogEventAction) -> AdminLogItem {
@@ -53,7 +53,7 @@ final class ChannelEventLogMessageTests: XCTestCase {
     }
 
     func testAnEditedMessageSaysWhatChanged() throws {
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let edit = try facts(.editMessage(prev: message(media: [photo]), new: message(media: [photo])))
         XCTAssertEqual(["media", "hadMedia", "equalMedia", "hasMessage"].map { edit[$0] as? Bool }, [true, true, true, true])
         XCTAssertNil(try facts(.sendMessage(message()))["media"])
