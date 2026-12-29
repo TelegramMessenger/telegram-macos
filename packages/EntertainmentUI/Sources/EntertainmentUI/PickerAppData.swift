@@ -52,7 +52,7 @@ enum PickerEmojiData {
     static func setFocusIntentStatus(_ fileId: Int64, engine: TelegramEngine) {
         #if DEBUG
         if #available(macOS 13, *) {
-            _ = updateSomeSettingsInteractively(postbox: engine.account.postbox) { settings in
+            _ = updateSomeSettingsInteractively(engine: engine) { settings in
                 var updated = settings
                 updated.focusIntentStatusActive = fileId
                 return updated
