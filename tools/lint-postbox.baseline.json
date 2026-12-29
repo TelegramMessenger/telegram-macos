@@ -51,7 +51,6 @@
  "packages/SettingsUI:tests": 1,
  "packages/StoriesUI": 3,
  "packages/StoriesUI:tests": 2,
- "packages/TelegramCallsCore": 2,
  "packages/TelegramContext": 16,
  "packages/TelegramContext:tests": 2,
  "packages/TelegramCoreBackend": 12,
