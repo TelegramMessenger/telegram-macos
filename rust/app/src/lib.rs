@@ -91,6 +91,7 @@ mod clipboard_latin;
 mod mention_order;
 mod agent_markup;
 mod linux_mime;
+mod xkb_rules;
 mod canvas_strokes;
 mod currency_format;
 mod duck_wire;

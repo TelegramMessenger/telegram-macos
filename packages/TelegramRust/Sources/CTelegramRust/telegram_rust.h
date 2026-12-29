@@ -684,4 +684,6 @@ TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_request);
 TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_reply);
 TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_reply);
 
+TELEGRAM_RUST_ANSWER(telegram_xkb_rules_parse);
+
 #endif

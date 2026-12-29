@@ -1178,6 +1178,7 @@ dependencies = [
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
+ "xkb-rules",
 ]
 
 [[package]]
