@@ -796,25 +796,26 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false, cancelled: @escaping () -> Void = {}) {
-        let navigation = context.bindings.rootNavigation()
-        let selectionStyle: ViewControllerStyle? = (instantSelection || context.layout != .single) ? ViewControllerStyle.none : nil
-
+        let navigation = context.bindings.rootNavigation(), previous = navigationController?.controller
         let tags = currentSearchTags
-        let addition = addition || (tags?.peerTag != nil && tags?.messageTags != nil)
-        let close = close && tags?.isEmpty != false
-
+        let selection = ChatListSlots(commands.decide("openSelection", .bool(context.layout == .single), .bool(instantSelection), .bool(forceAnimated), .bool(addition), .bool(tags?.peerTag != nil && tags?.messageTags != nil), .bool(previous !== page && Self.binding(previous)?.retainsForumRail == true)))
+        let selectionStyle: ViewControllerStyle? = selection["inPlace"] ? ViewControllerStyle.none : nil
         switch entryId {
         case let .chatId(.chatList(peerId), _, _):
-            let wasCurrentPage = navigationController?.controller === page
             if openAsTopics {
                 ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics, navigationStyle: selectionStyle)
             } else if mode.isSavedMessages {
                 _ = (ForumUI.openSavedMessages(peerId.toInt64(), context: context, messageId: messageId, initialAction: initialAction, navigationStyle: selectionStyle) |> take(1)).start()
             } else if messageId.flatMap({ AppActions.perform(.chatFocusMessage, context, (peerId, .init(messageId: $0, string: nil), true, false)) }) != true {
-                let animated = context.layout == .single || (forceAnimated && !instantSelection)
-                context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: addition, animated: animated, style: animated ? .push : ViewControllerStyle.none, instant: instantSelection, cancelled: cancelled)
+                context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: selection["additional"], animated: selection["animated"], style: selection["animated"] ? .push : ViewControllerStyle.none, instant: instantSelection, present: selection["deferRail"] ? { [weak self, weak previous] navigation, controller in
+                    navigation.replacing {
+                        navigation.push(controller, selection["animated"], style: selection["animated"] ? .push : ViewControllerStyle.none)
+                        if let previous, self?.navigationController?.controller === previous { self?.navigationController?.back(animated: !instantSelection) }
+                    }
+                } : nil, cancelled: cancelled)
+                if selection["deferRail"] { break }
             }
-            if !wasCurrentPage { navigationController?.back(animated: !instantSelection) }
+            if previous !== page { navigationController?.back(animated: !instantSelection) }
         case let .chatId(.forum(threadId), peerId, _):
             _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId, analyticsContext: nil, navigationStyle: selectionStyle, cancelled: cancelled) |> take(1)).start()
         case let .groupId(groupId):
@@ -850,7 +851,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         case .systemDeprecated, .sharedFolderUpdated, .empty, .loading, .space, .suspicious, .custom, .auction, .birthdays, .grace:
             break
         }
-        if close { pane.searchView.cancel(!instantSelection) }
+        if close && tags?.isEmpty != false { pane.searchView.cancel(!instantSelection) }
     }
 
     private var activeLoomSearch: ChatListSearchSession<Context>? {
