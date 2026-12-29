@@ -110,7 +110,7 @@ final class PortableNetworkSessionTests: XCTestCase {
             return SessionRedirect.next(from: URL(string: "https://a.test/"), request)?.value(forHTTPHeaderField: "X-Key")
         }
         XCTAssertEqual(try key("https://a.test:443/b"), "made-up")
-        for target in ["https://a.test:444/", "https://b.a.test/", "https://b.test/"] { XCTAssertNil(try key(target), target) }
+        for target in ["https://a.test:444/", "https://b.a.test/", "https://b.test/", "wss://a.test/"] { XCTAssertNil(try key(target), target) }
     }
 }
 #endif
