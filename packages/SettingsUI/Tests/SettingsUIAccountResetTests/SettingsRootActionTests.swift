@@ -1,13 +1,12 @@
 import LoomCore
 import XCTest
-import Postbox
 import TelegramCore
 import TelegramContext
 @testable import SettingsUI
 
 final class SettingsRootActionTests: XCTestCase {
     private func user() -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private func source(premium: Bool = true, dictator: Value? = ["installed": true], wallet: Bool = true, user: TelegramUser? = nil, isPremium: Bool = false, twoStep: TwoStepVeriticationAccessConfiguration? = nil, passwordSetupRequested: Bool = false, support: Bool = false, proxy: (servers: Int, enabled: Bool, status: String) = (0, false, "connecting"), passport: Bool = false, stars: StarsAmount? = nil, ton: StarsAmount? = nil, starsBlocked: Bool = false) -> SettingsRootSource {

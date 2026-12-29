@@ -5,7 +5,6 @@ import TelegramUtils
 import Foundation
 import LoomUI; import PlatformServices; import TelegramTheme
 import TelegramCore
-import Postbox
 import TelegramContext
 import InputDataUI
 import LoomCore
@@ -15,11 +14,11 @@ import TelegramEngineBackend
 
 struct PrivacyExceptions {
     let title: String
-    let initialPeers: [PeerId: SelectivePrivacyPeer]
+    let initialPeers: [EnginePeer.Id: SelectivePrivacyPeer]
     var premiumUsers: Bool?
     var enableForBots: Bool?
     var feeExceptions = false
-    let updated: ([PeerId: SelectivePrivacyPeer]) -> Void
+    let updated: ([EnginePeer.Id: SelectivePrivacyPeer]) -> Void
 
     func open(_ context: any AccountContextProtocol, from call: LoomCall) {
         let visibility = HiddenChatsContext.context(for: context.account).current
@@ -47,7 +46,7 @@ struct PrivacyExceptions {
                                       presentation: .push, navigation: call.ownerScreen?.navigationController, onClose: { picker.dispose() }) as? LoomScreenController else { return }
         screen.onPublish = { [weak screen] value in
             if let keys = value.asList {
-                let ids = Set(keys.compactMap { Int64($0.text).map(PeerId.init) })
+                let ids = Set(keys.compactMap { Int64($0.text).map(EnginePeer.Id.init) })
                 current = current.filter { ids.contains($0.peer.id) }
                 var result = hidden
                 for entry in current { result[entry.peer.id] = entry }

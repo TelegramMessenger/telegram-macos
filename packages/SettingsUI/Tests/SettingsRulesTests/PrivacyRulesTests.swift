@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import SettingsRules
@@ -12,10 +11,10 @@ extension Value {
 }
 
 final class PrivacyRulesTests: XCTestCase {
-    private typealias Listed = [PeerId: SelectivePrivacyPeer]
+    private typealias Listed = [EnginePeer.Id: SelectivePrivacyPeer]
     private let everyone = SelectivePrivacySettings.enableEveryone(disableFor: [:])
 
-    private func id(_ number: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(number)) }
+    private func id(_ number: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(number)) }
 
     private func listed(_ numbers: Int64...) -> Listed {
         Dictionary(uniqueKeysWithValues: numbers.map { number in

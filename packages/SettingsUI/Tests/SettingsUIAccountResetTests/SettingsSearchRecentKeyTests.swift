@@ -1,4 +1,3 @@
-import Postbox
 import XCTest
 @testable import SettingsUI
 

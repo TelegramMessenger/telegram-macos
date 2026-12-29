@@ -118,7 +118,7 @@ extension SettingsRootLoom {
         }
     }
 
-    private func openSupportChat(_ peerId: PeerId, fromSearch: Bool) {
+    private func openSupportChat(_ peerId: EnginePeer.Id, fromSearch: Bool) {
         let context = self.context
         confirmLockdownChatNavigation(context: context, peerId: peerId) { [weak self] in
             guard let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController else { return }

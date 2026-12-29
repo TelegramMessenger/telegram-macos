@@ -272,7 +272,7 @@ private final class AutoremoveChats: ShareChatPicker, ShareAutoDeletionPicker {
 
     override var alwaysEnableDone: Bool { true }
     override var successText: String { refused.isEmpty ? super.successText : "" }
-    override func perform(to peerIds: [PeerId], threadId _: Int64?, comment _: ChatTextInputState? = nil, sendPaidMessageStars _: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
+    override func perform(to peerIds: [EnginePeer.Id], threadId _: Int64?, comment _: ChatTextInputState? = nil, sendPaidMessageStars _: [EnginePeer.Id: StarsAmount] = [:]) -> Signal<Never, String> {
         let answers = peerIds.map { [engine = context.engine, me = context.peerId, autoDeletionTimeout] id -> Signal<String?, NoError> in
             engine.setAutoremove(autoDeletionTimeout, in: id) |> map { _ -> String? in } |> then(.single(nil)) |> `catch` { _ in
                 engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> map { $0?._asPeer().chatTitle(for: me) ?? "" }

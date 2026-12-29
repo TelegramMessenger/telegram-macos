@@ -1,6 +1,5 @@
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramUtils
 import InputDataUI
@@ -73,7 +72,7 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    private static func recordExceptionSteps(_ flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>, before: Set<PeerId>, after: Set<PeerId>) {
+    private static func recordExceptionSteps(_ flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>, before: Set<EnginePeer.Id>, after: Set<EnginePeer.Id>) {
         if !after.isSubset(of: before) { flow.step(.addException) }
         if !before.isSubset(of: after) { flow.step(.removeException) }
     }

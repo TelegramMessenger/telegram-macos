@@ -480,7 +480,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             guard let info = source?.accountPicker.account(id: accountId) else { return nil }
             account = info.account
         }
-        guard let peer = images.avatars(for: account).peer(PeerId(peerId)) else { return nil }
+        guard let peer = images.avatars(for: account).peer(EnginePeer.Id(peerId)) else { return nil }
         return LoomEmojiStatusLayer(peer: peer, account: account, context: context, isBig: parts[3] == "1", selected: parts.last == "selected")
     }
 
@@ -592,7 +592,7 @@ final class SettingsRootImages {
 
     init(fallback: LoomImageSource?) { self.fallback = fallback }
 
-    static func avatarName(account: Int64, peerId: PeerId) -> String {
+    static func avatarName(account: Int64, peerId: EnginePeer.Id) -> String {
         avatarPrefix + "\(account):" + LoomPeerAvatars.name(peerId)
     }
 
