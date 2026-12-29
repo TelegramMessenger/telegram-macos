@@ -336,6 +336,7 @@ loom_bridge::border! {
     fill telegram_call_backdrop_bitmap = call_pixels::backdrop_bitmap;
     fill telegram_frame_bgra = frame_pixels::bgra;
 
+    fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_studio_rank_scores = studio_rank::map;
