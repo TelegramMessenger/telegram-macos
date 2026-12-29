@@ -554,6 +554,33 @@ class TgtestTests(unittest.TestCase):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
 
+    def test_custom_test_directory_respects_the_targets_source_list(self):
+        package = Path(self.root, "packages", "Reports")
+        tests = package / "Benchmarks" / "Layout" / "Tests"
+        tests.mkdir(parents=True)
+        (package / "Package.swift").write_text("""
+        let package = Package(name: "Reports", targets: [
+            .target(name: "Support", path: "Benchmarks/Support"),
+            .testTarget(name: "LayoutTests", dependencies: ["Support"], path: "Benchmarks/Layout/Tests",
+                        exclude: ["Skipped.swift"], sources: ["Cases.swift", "Skipped.swift"])
+        ])
+        """)
+        (tests / "Cases.swift").write_text("final class SizingTests: XCTestCase {}")
+        for name in ("Skipped", "Omitted"):
+            (tests / (name + ".swift")).write_text("final class %s: XCTestCase {}" % name)
+        names = ["SizingTests", "LayoutTests"]
+        missing = ["Support", "Skipped", "Omitted"]
+        self.assertEqual(self.locate(*names, *missing), ({str(package): names}, missing))
+
+    def test_lowercase_tests_directory_survives_an_unsupported_manifest(self):
+        package = Path(self.root, "packages", "Parts")
+        tests = package / "tests" / "PartTests"
+        tests.mkdir(parents=True)
+        (package / "Package.swift").write_text("let package = makePackage()")
+        (tests / "Cases.swift").write_text("final class PlaybackTests: XCTestCase {}")
+        names = ["PlaybackTests", "PartTests"]
+        self.assertEqual(self.locate(*names), ({str(package): names}, []))
+
     def test_multiple_names_share_discovery_and_keep_the_requested_order(self):
         source = 'import Testing\n@Suite struct First {}\nstruct Second {}\nlet text = "class NotATest {}"'
         other = self.add_test("Suites", "SuiteTests", source)
