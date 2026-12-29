@@ -173,7 +173,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         case "shareInviteLinks": shareInviteLinks()
         case "updateSharing": updateSharing(args)
         case "playSound":
-            if let sound = args.first?.asString { SoundEffectPlay.play(postbox: data.call.accountContext.account.postbox, name: sound) }
+            if let sound = args.first?.asString { SoundEffectPlay.play(engine: data.call.accountContext.engine, name: sound) }
         case "showPeerMenu":
             if args.count == 2, let id = args[0].asString.flatMap(peer) { self.showPeerMenu(id, rows: args[1]) }
         case "openPeerInfo":
