@@ -292,6 +292,8 @@ on transferred() {
     ui.done()
 }
 
+on submit(id) { emit("primary") }
+
 on primary() {
     if known() && !updating && busy == "" {
         if !editable() { ui.done() } else if info.kind == "group" { emit("saveGroup") } else if info.kind != "" { emit("saveChannel") }
