@@ -1,3 +1,4 @@
+import text
 import ui
 import "./instantPage.content.loom"
 
@@ -9,19 +10,22 @@ state width = 320
 state page = ["rtl": false, "partial": false, "colors": [:], "fonts": [:], "blocks": [], "lists": []]
 state expanded = [:]
 
-func lineBox(f) {
-    let fontHeight = floor(f.ascender + f.descender)
+func fontMetrics(f, mono) = f.ascender != nil ? f
+    : text.font(mono ? ["size": f.size, "name": "Menlo"] : (f.serif ? ["size": f.size, "name": "Georgia"] : ["size": f.size]))
+
+func lineBox(f, m) {
+    let fontHeight = floor(m.ascender + m.descender)
     let spacing = floor(fontHeight * f.factor)
-    let below = max(0, 0 - f.descender)
-    let inset = max(0, f.ascender - fontHeight)
+    let below = max(0, 0 - m.descender)
+    let inset = max(0, m.ascender - fontHeight)
     let advance = fontHeight + spacing
-    let top = inset + fontHeight - (advance - f.ascender - below) / 2 - f.ascender
+    let top = inset + fontHeight - (advance - m.ascender - below) / 2 - m.ascender
     return [
         "height": advance,
         "top": top,
         "bottom": inset - spacing + below - top,
         "baseline": inset + fontHeight,
-        "overTop": max(0, f.ascender - f.capHeight),
+        "overTop": max(0, m.ascender - m.capHeight),
         "overBottom": below
     ]
 }
@@ -65,7 +69,7 @@ on toggle(index, initial) {
 }
 
 component BodyText(spans, f, color, align) {
-    let box = lineBox(f)
+    let box = lineBox(f, fontMetrics(f, false))
     ArticleRichParagraph(spans: inlineSpans(spans, f), size: f.size, weight: f.weight, design: fontDesign(f, false),
         lineHeight: box.height, ink: color, align: align)
         .fillWidth()
@@ -75,14 +79,15 @@ component BodyText(spans, f, color, align) {
 
 component ListBlock(b) {
     let f = page.fonts.paragraph
-    let box = lineBox(f)
+    let m = fontMetrics(f, false)
+    let box = lineBox(f, m)
     let numbers = listNumbers(page.lists[b.list])
     VStack(spacing: 4, alignment: .leading) {
         for item in filter(page.blocks, x => x.kind == "item" && x.list == b.list) key item.id {
             HStack(spacing: 0, alignment: .top) {
                 ArticleListMarker(checked: item.checked, ordered: b.ordered, number: b.ordered ? numbers[item.item] : "",
-                    size: f.size, design: fontDesign(f, false), ink: f.color, box: box, ascender: f.ascender,
-                    descender: f.descender, xHeight: f.xHeight, accent: page.colors.panelAccent,
+                    size: f.size, design: fontDesign(f, false), ink: f.color, box: box, ascender: m.ascender,
+                    descender: m.descender, xHeight: m.xHeight, accent: page.colors.panelAccent,
                     foreground: page.colors.checkboxForeground, outline: page.colors.checklistBorder)
                 VStack(spacing: 0, alignment: .leading) {
                     BodyText(spans: item.runs, f: f, color: f.color, align: textAlign())
@@ -94,7 +99,7 @@ component ListBlock(b) {
 
 component CodeBlock(b) {
     let f = page.fonts.mono
-    let box = lineBox(f)
+    let box = lineBox(f, fontMetrics(f, true))
     let accent = page.colors.accent
     ArticleCodeFrame(accent: accent) {
         VStack(spacing: 0, alignment: .leading) {
@@ -112,12 +117,12 @@ component CodeBlock(b) {
 
 component QuoteBlock(b) {
     let f = page.fonts.paragraph
-    let box = lineBox(f)
+    let box = lineBox(f, fontMetrics(f, false))
     let accent = page.colors.accent
     let collapsible = b.collapsed
     let open = !collapsible || isOpen(expanded, b.id, false)
     let rtl = containsRTL(plainOf(joinedRuns(b.parts)))
-    let captionFont = mergeRecord(page.fonts.caption, ["size": f.size, "weight": "bold", "ascender": f.ascender, "descender": f.descender, "capHeight": f.capHeight])
+    let captionFont = mergeRecord(page.fonts.caption, ["size": f.size, "weight": "bold", "serif": f.serif, "ascender": f.ascender, "descender": f.descender, "capHeight": f.capHeight])
     let hasCaption = open && count(b.caption) > 0
     ArticleQuoteFrame(accent: accent, rtl: rtl, collapsible: collapsible) {
         VStack(spacing: 0, alignment: .leading) {
@@ -164,7 +169,7 @@ component QuoteBlock(b) {
 
 component PullQuoteBlock(b) {
     let f = page.fonts.pullQuote
-    let box = lineBox(f)
+    let box = lineBox(f, fontMetrics(f, false))
     let accent = page.colors.accent
     let captionFont = mergeRecord(f, ["weight": "bold"])
     HStack(spacing: 0) {

@@ -19,6 +19,9 @@ state hash = ""
 state preview = nil
 state about = nil
 state broadcast = false
+state scam = false
+state fake = false
+state verified = false
 state locale = nil from app.locale()
 state phase = "preview"
 state button = ["loading": false]
@@ -49,6 +52,9 @@ func filterTitle(category) {
     ][str(category)]
     return key == nil ? " " : nonemptyTitle(l10n(key))
 }
+
+func badgeIcon() = scam ? "icon.scam" : fake ? "icon.fake" : verified ? "icon.verifyDialog" : ""
+func badgeLabel() = scam ? l10n("Mark.Scam") : fake ? l10n("Mark.Fake") : verified ? l10n("VoiceOver.Common.Verified") : ""
 
 func participantTitle(peer) =
     peer.kind == "user" ? userTitle(peer) :
@@ -103,13 +109,20 @@ Screen {
         let status = l10n(broadcast ? "Peer.Status.Subscribers_other" : "Peer.Status.Member_other", memberCount, format.number(memberCount))
         VStack(spacing: 0) {
             Avatar(image: preview.avatar ?? "joinLinkPreview:group", size: 70)
-            Label(title, role: .row).textAlign(.center).padding(h: infoInset, top: 10)
+            if badgeIcon() == "" {
+                Label(title, role: .row).textAlign(.center).padding(h: infoInset, top: 10)
+            } else {
+                HStack(spacing: 5, alignment: .top) {
+                    Label(title, role: .row).textAlign(.center).id("title")
+                    Icon(name: badgeIcon()).priority(1).id("badge")
+                }.padding(h: infoInset, top: 10)
+            }
             Label(status, role: .secondary).textAlign(.center).padding(h: infoInset).margin(top: 1).id("status")
             if (about ?? "") != "" {
                 Label(text: about).textAlign(.center).padding(h: infoInset, top: 12).id("about")
             }
         }.padding(top: 20, bottom: 10).fillWidth().pixelCenter().id("group")
-            .accessibility(join(filter([title, status, about ?? ""], text => text != ""), "\n"), role: "staticText")
+            .accessibility(join(filter([title, badgeLabel(), status, about ?? ""], text => text != ""), "\n"), role: "staticText")
         let participants = slice(preview.participants ?? [], 0, 3)
         if count(participants) > 0 {
             let remaining = max(0, memberCount - count(participants))

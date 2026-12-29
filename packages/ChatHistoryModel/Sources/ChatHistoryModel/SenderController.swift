@@ -43,7 +43,7 @@ public enum Sender {
         let maximum = isCover && !isVideo && !isAudio ? 640 : 320
         guard let image, let data = Platform.current.jpegData(image, quality: Double(quality), maximumPixelSize: maximum) else { return [] }
         let resource = LocalFileMediaResource(fileId: arc4random64(), isSecretRelated: isSecretRelated)
-        account.postbox.mediaBox.storeResourceData(resource.id, data: data)
+        TelegramEngine(account: account).resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data)
         let dimensions = isVideo ? PixelDimensions(image.size) : image.size.pixel
         return [TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
     }
@@ -128,7 +128,7 @@ public enum Sender {
     public static func enqueue(messages: [EnqueueMessage], context: any AccountContextProtocol, peerId: EnginePeer.Id, customChatContents: ChatCustomContentsProtocol? = nil) -> Signal<[EngineMessage.Id?], NoError> {
         let removeFilms: ([EngineMessage.Id?]) -> Void = { ids in
             for case let (.message(_, _, _, reference, _, _, _, _, _, _), _?) in zip(messages, ids) {
-                ((reference?.media as? TelegramMediaFile)?.resource as? LocalFileVideoMediaResource)?.removeFile { context.account.postbox.mediaBox.completedResourceStoragePath($0) != nil }
+                ((reference?.media as? TelegramMediaFile)?.resource as? LocalFileVideoMediaResource)?.removeFile { context.engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id($0.id)) != nil }
             }
         }
         let archives = messages.compactMap { message -> LocalFileArchiveMediaResource? in
@@ -143,7 +143,7 @@ public enum Sender {
         }
         return Signal<Void, NoError>.single(()) |> deliverOnMainQueue |> mapToSignal {
             PendingChatRemovals.get(context).clearBeforeSending(to: peerId)
-            return context.account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.sendAsPeerId.map { [SendAsMessageAttribute(peerId: $0)] } ?? [] }
+            return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)) |> map { ($0 as? CachedChannelData)?.sendAsPeerId.map { [SendAsMessageAttribute(peerId: $0)] } ?? [] }
         } |> mapToSignal { sendAs in enqueueMessages(account: context.account, peerId: peerId, messages: messages.map { $0.withUpdatedAttributes { $0 + sendAs } }) } |> beforeNext(removeFilms) |> beforeNext(storeArchives)
     }
     
@@ -268,7 +268,7 @@ public enum Sender {
             func recordingResource(_ id: Int64?) -> TelegramMediaResource {
                 if let id, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
                     let resource = LocalFileMediaResource(fileId: container.isOneTime ? randomId : id, size: engineFileSize(path), isSecretRelated: isSecretRelated)
-                    account.postbox.mediaBox.storeResourceData(resource.id, data: data)
+                    TelegramEngine(account: account).resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data)
                     return resource
                 }
                 return LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile, size: engineFileSize(path))

@@ -2,7 +2,6 @@ import Foundation; import PlatformServices
 import InputDataUI
 import InstantPageDocument
 import InstantPageRendering
-import LoomCore
 import LoomUI
 import TelegramCore
 
@@ -38,7 +37,7 @@ final class InstantPageInlineView: InstantPageInlineSurface {
         let view = screen.view, host = view as PlatformHost
         host.frame.size = CGSize(width: width, height: max(1, host.frame.height))
         view.set("width", .int(Int(width)))
-        view.set("page", .record(LoomRecord(source.document(theme: theme, ring: .clear))))
+        view.set("page", .record(source.document(theme: theme, ring: .clear)))
         view.updateNow()
         let height = ceil(view.measurePage(in: CGSize(width: width, height: .infinity)).height)
         guard height > 0 else { return nil }

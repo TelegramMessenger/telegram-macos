@@ -210,6 +210,7 @@ public class FastSettings {
 
     public static let interfaceScales = [0] + Array(stride(from: 50, through: 200, by: 5))
     private static let scaleKey = "interfaceScale" + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "." + $0 } ?? "")
+    public static let manualScaleKey = "manual." + scaleKey
     private static let scaleChanges = ValuePromise<Int>(interfaceScale, ignoreRepeated: true)
     public static var interfaceScaleSignal: Signal<Int, NoError> { scaleChanges.get() }
     private static var chosenScale: Int? { UserDefaults.settings.object(forKey: scaleKey) as? Int }

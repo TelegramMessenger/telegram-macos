@@ -27,7 +27,7 @@ public func chatMessagePhotoStatus(account: Account, photo: TelegramMediaImage, 
         if largest.resource is LocalFileReferenceMediaResource {
             return .single(.Local)
         } else {
-            return account.postbox.mediaBox.resourceStatus(largest.resource, approximateSynchronousValue: approximateSynchronousValue)
+            return TelegramEngine(account: account).resources.status(resource: EngineMediaResource(largest.resource), approximateSynchronousValue: approximateSynchronousValue) |> map { $0._asStatus() }
         }
     } else {
         return .never()
