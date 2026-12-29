@@ -161,6 +161,11 @@ final class OpenChat {
         XCTAssertTrue(isPinned, label)
     }
 
+    func assertReachesAndSettles(_ message: @autoclosure () -> String = "", within seconds: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line, _ done: () -> Bool) {
+        XCTAssertTrue(reach(within: seconds, done), message(), file: file, line: line)
+        settle()
+    }
+
     func settle() {
         var last = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y), since = ProcessInfo.processInfo.systemUptime
         reach {
@@ -493,8 +498,7 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna(900)
         for target in [Int32(100), 500, 480, 899, 100] {
             chat.jump(to: target, in: anna)
-            XCTAssertTrue(chat.reach { chat.shown.contains(target) }, "\(target)")
-            chat.settle()
+            chat.assertReachesAndSettles("\(target)") { chat.shown.contains(target) }
             XCTAssertTrue(chat.shown.contains(target), "\(target)")
             XCTAssertEqual(chat.ids, Array(chat.ids[0] ... chat.ids.last!))
         }
@@ -513,8 +517,7 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna(45)
         for _ in 0 ..< 3 {
             chat.jump(to: 5, in: anna)
-            XCTAssertTrue(chat.reach(within: 2) { chat.shown.contains(5) })
-            chat.settle()
+            chat.assertReachesAndSettles(within: 2) { chat.shown.contains(5) }
             chat.scroll(by: -100_000)
             XCTAssertFalse(chat.shown.contains(5))
         }
@@ -522,8 +525,7 @@ extension ChatHistoryMediaModeTests {
             chat.scroll(by: 100_000)
             XCTAssertFalse(chat.shown.contains(45))
             chat.chat.scrollup()
-            XCTAssertTrue(chat.reach(within: 2) { chat.shown.last == 45 })
-            chat.settle()
+            chat.assertReachesAndSettles(within: 2) { chat.shown.last == 45 }
         }
     }
 
@@ -667,8 +669,7 @@ extension ChatHistoryMediaModeTests {
             chat.scrollAndSettle(by: distance)
             let anchor = try XCTUnwrap(chat.shown.first), top = chat.top(anchor)
             chat.add([message(id, in: anna)])
-            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
-            chat.settle()
+            chat.assertReachesAndSettles("\(index)") { chat.ids.last == id }
             XCTAssertEqual(chat.top(anchor), top, accuracy: 0.5, "\(index)")
             chat.chat.scrollup()
             XCTAssertTrue(chat.reach { chat.isPinned }, "\(index)")
@@ -677,6 +678,20 @@ extension ChatHistoryMediaModeTests {
     }
 
     #if !os(macOS)
+    func testTheHomeKeyGoesToTheFirstMessageOnlyWhileTheFieldIsEmpty() throws {
+        let chat = try openAnna()
+        XCTAssertFalse(chat.shown.contains(1))
+        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "draft")) }
+        chat.window.sendEvent(UITestBootstrap.key(115, [], characters: "", in: chat.window))
+        chat.settle()
+        XCTAssertTrue(chat.isPinned)
+        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState()) }
+        chat.window.sendEvent(UITestBootstrap.key(115, [], characters: "", in: chat.window))
+        chat.assertReachesAndSettles { chat.shown.contains(1) }
+        XCTAssertEqual(chat.shown.min(), 1)
+        XCTAssertEqual(chat.scroll.scrollOffset.y, 0, accuracy: 0.5)
+    }
+
     func testTheEndKeyReturnsAPagedChatToTheNewestMessage() throws {
         let chat = try openAnna(45)
         chat.scrollAndSettle(by: 700)
@@ -704,23 +719,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(page(changing: true), whole, accuracy: 0.5)
         XCTAssertFalse(chat.isPinned)
     }
-
-    #if !os(macOS)
-    func testTheHomeKeyGoesToTheFirstMessageOnlyWhileTheFieldIsEmpty() throws {
-        let chat = try openAnna()
-        XCTAssertFalse(chat.shown.contains(1))
-        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "draft")) }
-        chat.window.sendEvent(UITestBootstrap.key(115, [], characters: "", in: chat.window))
-        chat.settle()
-        XCTAssertTrue(chat.isPinned)
-        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState()) }
-        chat.window.sendEvent(UITestBootstrap.key(115, [], characters: "", in: chat.window))
-        XCTAssertTrue(chat.reach { chat.shown.contains(1) })
-        chat.settle()
-        XCTAssertEqual(chat.shown.min(), 1)
-        XCTAssertEqual(chat.scroll.scrollOffset.y, 0, accuracy: 0.5)
-    }
-    #endif
 
     func testTheReaderScrollsAwayFromAMovingChat() throws {
         let chat = try openAnna(45)
@@ -807,8 +805,7 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertEqual(Array(chat.ids.suffix(4)), [397, 400, 401, 402])
         chat.chat.scrollup()
-        XCTAssertTrue(chat.reach { chat.shown.last == 402 })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.shown.last == 402 }
         chat.add([message(403, in: anna)])
         XCTAssertTrue(chat.reach { chat.shown.last == 403 })
     }
@@ -822,8 +819,7 @@ extension ChatHistoryMediaModeTests {
             _ = transaction.addMessages((341 ... 360).map { message($0, in: anna) }, location: .Random)
             transaction.closeHistoryRange(peerId: anna.id, threadId: nil, namespace: cloud, space: .everywhere, range: 341 ... 360)
         }
-        XCTAssertTrue(chat.reach { chat.ids.contains(360) })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.ids.contains(360) }
         XCTAssertTrue(chat.ids[0] < 361 && chat.ids == Array(chat.ids[0] ... chat.ids.last!), "\(chat.ids)")
         XCTAssertEqual(chat.top(anchor), top, accuracy: 0.5)
     }
@@ -836,8 +832,7 @@ extension ChatHistoryMediaModeTests {
         chat.delete(forum, [40])
         chat.open(forum, topic: 2, mode: .thread(mode: .topic(origin: id(2))))
         chat.chat.genericView.searchInteractions.jump(missing, nil)
-        XCTAssertTrue(chat.reach(within: 5) { chat.shown.contains(40) }, "\(chat.shown)")
-        chat.settle()
+        chat.assertReachesAndSettles("\(chat.shown)", within: 5) { chat.shown.contains(40) }
         XCTAssertTrue(chat.shown.contains(40))
         var isDeleted = false
         let deletion = chat.context.engine.messages.deleteMessagesInteractively(messageIds: [deleted.id], type: .forLocalPeer).start(completed: { isDeleted = true })
@@ -872,8 +867,7 @@ extension ChatHistoryMediaModeTests {
             let user = step % 2, last = chat.history.list.compactMap { ($0 as? ChatHistoryMessageRow)?.message?.index }.max()
             chat.chat.chatInteraction.updateChatLocationThread(users[user].id.toInt64())
             chat.chat.advanceReadMark(to: last)
-            XCTAssertTrue(chat.reach { !chat.ids.isEmpty && chat.ids.allSatisfy { Int($0 % 2) == user } }, "\(chat.ids)")
-            chat.settle()
+            chat.assertReachesAndSettles("\(chat.ids)") { !chat.ids.isEmpty && chat.ids.allSatisfy { Int($0 % 2) == user } }
             let oldest = chat.ids[0]
             chat.scroll(by: 100_000)
             XCTAssertTrue(oldest < 3 || chat.reach { chat.ids[0] < oldest })
@@ -1023,8 +1017,7 @@ extension ChatHistoryMediaModeTests {
                 interaction.update { $0.updatedInterfaceState { $0.withUpdatedSuggestPost(offer) } }
                 let sent = { Set(chat.sent.map(\.id)).count }
                 send(interaction)
-                XCTAssertTrue(chat.reach { sent() == 1 }, label)
-                chat.settle()
+                chat.assertReachesAndSettles(label) { sent() == 1 }
                 XCTAssertEqual(chat.sent.first?.suggestPostAttribute?.amount, carries ? offer.amount : nil, label)
                 XCTAssertEqual(chat.text, text, label)
                 XCTAssertEqual(chat.state.interfaceState.suggestPost, (text == "abc" && !carries) || index == 0 ? offer : nil, label)
@@ -1046,8 +1039,7 @@ extension ChatHistoryMediaModeTests {
                 chat.type(text, forwarding: [forwarded], replyingTo: replied, in: anna)
                 interaction.update { $0.updatingHeader { $0.botMenu = .init(commands: [], revealed: true, menuButton: .commands) } }
                 send(interaction)
-                XCTAssertTrue(chat.reach { chat.sent.count == 1 })
-                chat.settle()
+                chat.assertReachesAndSettles { chat.sent.count == 1 }
                 XCTAssertEqual(chat.text, text)
                 XCTAssertEqual(chat.savedText(in: anna), text)
                 XCTAssertEqual(chat.forwards, [forwarded])
@@ -1106,8 +1098,7 @@ extension ChatHistoryMediaModeTests {
             chat.type(typed, forwarding: [forwarded], in: anna)
             interaction.update { $0.updatingHeader { $0.botMenu = .init(commands: [], revealed: true, menuButton: .commands) } }
             interaction.sendCommand(ChatInputCommand(peer: EnginePeer(anna), command: .init(text: "settings", description: "")))
-            XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["/settings"] })
-            chat.settle()
+            chat.assertReachesAndSettles { chat.sent.map(\.text) == ["/settings"] }
             XCTAssertEqual(chat.text, kept)
             XCTAssertEqual(chat.savedText(in: anna), kept)
             XCTAssertEqual(chat.forwards, [forwarded])
@@ -1189,8 +1180,7 @@ extension ChatHistoryMediaModeTests {
                     }
                 }
                 send(interaction)
-                XCTAssertTrue(chat.reach { chat.sent.count == 1 }, label)
-                chat.settle()
+                chat.assertReachesAndSettles(label) { chat.sent.count == 1 }
                 XCTAssertEqual(chat.state.interfaceState.editState?.message.id, stays ? edited.id : nil, label)
                 XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, stays ? edit : nil, label)
                 XCTAssertEqual(chat.forwards, [forwarded], label)
@@ -1229,8 +1219,7 @@ extension ChatHistoryMediaModeTests {
             interaction.sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { chat.sent.contains { $0.text == "abc" } || chat.chat.nextTransaction.with { $0 != nil } }, "\(index)")
             send(interaction)
-            XCTAssertTrue(chat.reach { chat.sent.count == 3 }, "\(index)")
-            chat.settle()
+            chat.assertReachesAndSettles("\(index)") { chat.sent.count == 3 }
             XCTAssertEqual(chat.text, "", "\(index)")
             XCTAssertEqual(chat.forwards, [], "\(index)")
             XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, 1, "\(index)")
@@ -1292,8 +1281,7 @@ extension ChatHistoryMediaModeTests {
         interaction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
         interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc next ")) } }
-        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.sent.count == 1 }
         XCTAssertEqual(chat.text, " next ")
         XCTAssertEqual(chat.sent.map(\.text), ["abc"])
     }
@@ -1317,8 +1305,7 @@ extension ChatHistoryMediaModeTests {
             let field = ChatTextInputState(inputText: chat.text + "next")
             interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(field) } }
             send()
-            XCTAssertTrue(chat.reach { chat.sent.count == 2 })
-            chat.settle()
+            chat.assertReachesAndSettles { chat.sent.count == 2 }
             let sent = chat.sent.sorted { $0.id.id < $1.id.id }
             XCTAssertEqual(sent.map(\.text), ["abc", "next"])
             XCTAssertEqual(sent.map { $0.attributes.contains { $0 is ReplyMessageAttribute } }, [true, false])
@@ -1336,8 +1323,7 @@ extension ChatHistoryMediaModeTests {
             interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "")) } }
             interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: next)).withUpdatedReplyMessageId(.init(messageId: replies[1], quote: nil, innerSubject: nil)) } }
             if goesOut { interaction.sendMessage(false, nil, nil) }
-            XCTAssertTrue(chat.reach { chat.sent.count == (goesOut ? 2 : 1) })
-            chat.settle()
+            chat.assertReachesAndSettles { chat.sent.count == (goesOut ? 2 : 1) }
             let sent = chat.sent.sorted { $0.id.id < $1.id.id }
             XCTAssertEqual(sent.map(\.text), goesOut ? ["abc", next] : ["abc"])
             XCTAssertEqual(sent.map { $0.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first }, goesOut ? replies : [replies[0]])
@@ -1354,8 +1340,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(chat.reach { chat.sent.count == 1 || chat.chat.nextTransaction.with { $0 != nil } })
             interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc")) } }
             interaction.sendMessage(false, nil, nil)
-            XCTAssertTrue(chat.reach { chat.sent.count == 2 })
-            chat.settle()
+            chat.assertReachesAndSettles { chat.sent.count == 2 }
             XCTAssertEqual(chat.sent.max { $0.id.id < $1.id.id }?.text, "abc")
             XCTAssertEqual(chat.text, "")
         }
@@ -1373,8 +1358,7 @@ extension ChatHistoryMediaModeTests {
             interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: text)) } }
             interaction.sendMessage(false, nil, nil)
         }
-        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.sent.count == 1 }
         XCTAssertEqual(chat.sent.map(\.text), ["abc"])
         XCTAssertEqual(chat.text, "next")
     }
@@ -1386,8 +1370,7 @@ extension ChatHistoryMediaModeTests {
         interaction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
         interaction.update { $0.updatedInterfaceState { $0.withEditMessage(edited) } }
-        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.sent.count == 1 }
         XCTAssertNil(chat.state.interfaceState.editState)
     }
 
@@ -1424,12 +1407,10 @@ extension ChatHistoryMediaModeTests {
         chat.type("def", in: secret)
         interaction.setChatMessageAutoremoveTimeout(60)
         chat.add(incoming(31 ... 31))
-        XCTAssertTrue(chat.reach { chat.ids.contains(31) })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.ids.contains(31) }
         XCTAssertEqual(chat.text, "def")
         interaction.setChatMessageAutoremoveTimeout(3600)
-        XCTAssertTrue(chat.reach { chat.sent.count == 2 })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.sent.count == 2 }
         XCTAssertEqual(chat.text, "def")
         XCTAssertEqual(chat.savedText(in: secret), "def")
     }
@@ -1520,8 +1501,7 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         chat.type("abc", forwarding: [forwarded], in: anna)
         interaction.sendAppFile(sticker, false, nil, false, nil, nil, .init(date: Date(timeIntervalSinceNow: 3600)))
-        XCTAssertTrue(chat.reach { chat.write { $0.getTopPeerMessageId(peerId: anna.id, namespace: Namespaces.Message.ScheduledLocal) } != nil })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.write { $0.getTopPeerMessageId(peerId: anna.id, namespace: Namespaces.Message.ScheduledLocal) } != nil }
         XCTAssertEqual(chat.sent.count, 0)
         XCTAssertEqual(chat.text, "abc")
         XCTAssertEqual(chat.forwards, [forwarded])

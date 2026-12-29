@@ -110,14 +110,12 @@ extension ChatController {
             window.set(shortcut: command, with: self, priority: .medium, handler: LoomModals.pageKey(in: window, of: page) { [weak self] event in self.map { action($0, event) } ?? .rejected })
         }
 
-        #if !os(macOS)
-        on(.Home) { chat, _ in chat.scrollHistory { _ in chat.chatInteraction.scrollToTheFirst() } }
-        #endif
         on(.UpArrow) { $0.editOrScrollHistory(command: $1.modifiers.contains(.command)) }
         on(.DownArrow) { chat, _ in chat.scrollHistory { $0.scrollDown() } }
         on(.PageUp) { chat, _ in chat.scrollHistory { $0.scrollPage(up: true) } }
         on(.PageDown) { chat, _ in chat.scrollHistory { $0.scrollPage(up: false) } }
         #if !os(macOS)
+        on(.Home) { chat, _ in chat.scrollHistory { _ in chat.chatInteraction.scrollToTheFirst() } }
         on(.End) { chat, _ in chat.scrollHistory { _ in chat.chatInteraction.scrollToLatest(false) } }
         #endif
         on(.UpArrow, .command) { $0.stepReply(up: true, selecting: $1.modifiers.contains(.shift)) }
