@@ -397,6 +397,54 @@ class PinnedHandover(unittest.TestCase):
         self.assertEqual(self.save(), [])
         self.assertFalse(self.target.exists())
 
+    def test_executable_change_is_saved_and_repaired(self):
+        script = self.work / "Kept.swift"
+        script.chmod(0o755)
+        self.assertEqual(self.save(), ["telegram-ios/"])
+        self.assertEqual((self.target / "telegram-ios/Kept.swift").stat().st_mode & 0o111, 0o111)
+        state, count = pins.mirror(self.source, self.work, self.known)
+        self.assertEqual(count, 1)
+        self.assertEqual(script.stat().st_mode & 0o111, 0)
+        self.assertEqual(pins.mirror(self.source, self.work, state)[1], 0)
+
+    def test_a_link_to_the_pin_is_never_an_unchanged_clone(self):
+        source, target = self.source / "Kept.swift", self.work / "tool"
+        target.symlink_to(source)
+        _, count = pins.mirror(source, target, [str(source), pins.walk(source)])
+        self.assertEqual(count, 1)
+        self.assertFalse(target.is_symlink())
+        self.assertNotEqual(target.stat().st_ino, source.stat().st_ino)
+
+    def test_legacy_record_uses_the_pin_for_executable_bits_only(self):
+        (self.source / "Kept.swift").chmod(0o755)
+        script = self.work / "Kept.swift"
+        script.chmod(0o755)
+        os.utime(script, (100, 100))
+        record = {rel: list(row) for rel, row in pins.walk(self.work).items()}
+        self.known[1] = {rel: row[:3] for rel, row in record.items()}
+        self.assertEqual(self.save(), [])
+        tree = self.work.parent
+        (tree / ".git").mkdir()
+        self.assertEqual(pins.bring(tree, {"work": self.source}, {"work": self.known}), {})
+        self.assertEqual(pins.book(tree), {"work": [str(self.source), record]})
+        script.chmod(0o644)
+        self.assertEqual(self.save(), ["telegram-ios/"])
+        self.assertEqual(list((self.target / "telegram-ios").iterdir()), [self.target / "telegram-ios/Kept.swift"])
+
+    def test_switching_a_single_file_pin_updates_its_mode_and_book(self):
+        source, other = self.source / "Kept.swift", self.source / "other"
+        shutil.copy2(source, other)
+        other.chmod(0o755)
+        os.utime(other, (100, 100))
+        pins.bring(self.work, {"tool": source}, {})
+        tool = self.work / "tool"
+        when = tool.stat().st_mtime_ns
+        self.assertEqual(pins.bring(self.work, {"tool": other}, pins.book(self.work)), {"tool": 1})
+        self.assertEqual(tool.stat().st_mode & 0o111, 0o111)
+        self.assertEqual(tool.stat().st_mtime_ns, when)
+        self.assertEqual(pins.book(self.work)["tool"][0], str(other))
+        self.assertEqual(pins.bring(self.work, {"tool": other}, pins.book(self.work)), {})
+
     def test_deleted_source_alone_creates_a_handover(self):
         (self.work / "Removed.swift").unlink()
         self.assertEqual(self.save(), ["telegram-ios.deleted.json"])

@@ -107,6 +107,22 @@ test "empty rating has no badge or pending text" {
     expect(element("ratingFill").frame.width == 0)
 }
 
+test "pending points say when they count, as long as the date is known and ahead" {
+    expect(pendingText(50, 1432000, 1000000) == "Rating updates in 5 days. 50 points are pending.")
+    expect(pendingText(1, 1086400, 1000000) == "Rating updates in 1 day. 1 point is pending.")
+    expect(pendingText(12345, 1000001, 1000000) == "Rating updates in 1 day. 12,345 points are pending.")
+    expect(pendingText(50, 1000000 + 86400 + 43200, 1000000) == "Rating updates in 2 days. 50 points are pending.")
+    expect(pendingText(50, 1000000 + 86400 + 43199, 1000000) == "Rating updates in 1 day. 50 points are pending.")
+    expect(pendingText(50, nil, 1000000) == "Rating updates 21 days after purchases. 50 points are pending.")
+    expect(pendingText(1, nil, 1000000) == "Rating updates 21 days after purchases. 1 point is pending.")
+    expect(pendingText(50, 1000000, 1000000) == "Rating updates 21 days after purchases. 50 points are pending.")
+}
+
+test "the page gives the days until the pending points count" {
+    scenario("livePending")
+    expect(element("pending").text == "Rating updates in 5 days. 50 points are pending.")
+}
+
 test "pending points appear between the level and header" {
     set(rating: [
         "own": true, "level": 3, "stars": 451, "pendingStars": 501, "formattedStars": "451",
@@ -136,7 +152,7 @@ test "A rating of thousands of Stars shows the decimal of its short number" {
 }
 
 test "Rating badge preserves negative, zero, owner, and inconsistent-threshold states" {
-    expect(ratingBadge(["stars": -1250, "own": true, "currentLevelStars": 0, "nextLevelStars": 1000]) == ["formattedStars": "-1250", "formattedNextLevelStars": "1K", "caption": "-1250", "threshold": " / 1K", "progress": 0.5, "alert": true, "red": true])
+    expect(ratingBadge(["stars": -1250, "own": true, "currentLevelStars": 0, "nextLevelStars": 1000]) == ["formattedStars": "-1,250", "formattedNextLevelStars": "1K", "caption": "-1,250", "threshold": " / 1K", "progress": 0.5, "alert": true, "red": true])
     expect(ratingBadge(["stars": 0, "currentLevelStars": 100, "nextLevelStars": 1000]) == ["formattedStars": "0", "formattedNextLevelStars": "1K", "caption": nil, "threshold": " / 1K", "progress": 0, "alert": false, "red": true])
     expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0]).caption == "0")
     expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0]).progress == 0)

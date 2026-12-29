@@ -11,7 +11,7 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
     func testEditingColorOverridesRefreshAndClear() throws {
         UITestBootstrap.install()
         let node = Node(kind: .textField, props: [])
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [node])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [node])).root)
         let control = LoomInputControl(element, changed: { _ in })
         var fieldTheme = LoomTheme.light
         control.update(element, theme: fieldTheme, animated: false)
@@ -28,7 +28,7 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
 
     func testSecureFieldConfiguresItsCaretBeforeTypingAndWhenFocusReturns() throws {
         UITestBootstrap.install()
-        let runtime = LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [
+        let runtime = LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [
             Prop(.secure, .constant(.bool(true))),
             Prop(.secretField, .constant(.string("test.secure"))),
         ])]))
@@ -77,7 +77,7 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
                 Prop(.placeholder, .constant("Placeholder")),
                 Prop(.tint, .constant(tint)),
             ])
-            return LoomRuntime(document: Document(nodes: [node])).root
+            return LoomRustSession(document: Document(nodes: [node])).root
         }
 
         let untinted = element(tint: .null)

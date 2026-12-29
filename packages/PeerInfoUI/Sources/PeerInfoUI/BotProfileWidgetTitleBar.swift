@@ -1,6 +1,5 @@
 import Foundation; import PlatformServices
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -33,7 +32,7 @@ final class BotProfileWidgetTitleBar {
         }
     }
 
-    func update(peerView: PeerView, addressStatus: String?, context: any AccountContextProtocol) {
+    func update(peerView: EngineRawPeerView, addressStatus: String?, context: any AccountContextProtocol) {
         guard let peer = peerViewMainPeer(peerView) else { return }
         avatars.update([peer])
         let badge = PremiumStatusControl.controlSize(peer, false, left: false)

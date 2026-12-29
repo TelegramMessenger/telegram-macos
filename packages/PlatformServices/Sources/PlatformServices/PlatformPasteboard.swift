@@ -80,6 +80,7 @@ public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
     @discardableResult func writeFileURLs(_ urls: [URL]) -> Bool
     @discardableResult func write(_ contents: [(PlatformPasteboardType, Data)]) -> Bool
     @discardableResult func write(fileURLs: [URL], images: [PlatformImage]) -> Bool
+    func prepareWrite(fileURLs: [URL], images: [PlatformImage]) -> () -> Bool
 }
 
 public extension PlatformPasteboard {
@@ -92,6 +93,7 @@ public extension PlatformPasteboard {
         setData(Data(string.utf8), forType: type)
     }
 
+    func prepareWrite(fileURLs: [URL], images: [PlatformImage]) -> () -> Bool { { self.write(fileURLs: fileURLs, images: images) } }
     @discardableResult func writeFileURLs(_ urls: [URL]) -> Bool { write(fileURLs: urls, images: []) }
     @discardableResult func copyImage(_ image: PlatformImage) -> Bool { false }
 

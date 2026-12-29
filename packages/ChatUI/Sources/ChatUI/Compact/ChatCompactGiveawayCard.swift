@@ -212,7 +212,7 @@ struct ChatCompactGiveawayCard {
         var channels: [ChatLoomDrawnGiveaway.Channel] = []
         for (index, channel) in source.channels.enumerated() {
             guard case let .record(frame) = frames[index] else { return nil }
-            channels.append(.init(peer: channel.peer, text: texts[index], plan: frame, color: channel.color))
+            channels.append(.init(peer: EnginePeer(channel.peer), text: texts[index], plan: frame, color: channel.color))
         }
         return Self(source: source, width: width, header: header, prizes: prizes, prizesInfo: prizesInfo, participants: participants, country: country,
                     winner: winner, channels: channels, plan: layout, action: action, contentSize: CGSize(width: w, height: layout.dimension("height")))

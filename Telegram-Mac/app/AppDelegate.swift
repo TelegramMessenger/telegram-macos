@@ -951,7 +951,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         #if DEBUG
         LaunchTimelineRecorder.loggerReady = true
         #endif
-        isolatedServiceLoggerReady()
+        AppServiceLog.loggerReady()
     }
 
     static private(set) var previousRunCrashed = false

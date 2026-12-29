@@ -57,9 +57,15 @@ def library(path):
 
 
 def scan(root):
-    listed = git(root, "-c", "core.quotePath=false", "ls-files", "-c", "-o", "--exclude-standard", "-z", "--", "*LoomLibrar*.swift")
+    listed = git(root, "-c", "core.quotePath=false", "ls-files", "-t", "-c", "-o", "--exclude-standard", "-z", "--", "*LoomLibrar*.swift")
+    entries = [entry for entry in listed.split("\0") if entry and library(entry[2:])]
+    omitted = [entry[2:] for entry in entries if entry.startswith("S ")
+               and not os.path.lexists(os.path.join(root, entry[2:]))]
+    if omitted:
+        raise RuntimeError(f"sparse checkout omits {len(omitted)} screen libraries (first: {omitted[0]}). "
+                           "Use a complete library checkout to check or update the baseline.")
     counts, uses = {}, {}
-    for path in sorted(set(filter(library, listed.split("\0")))):
+    for path in sorted({entry[2:] for entry in entries}):
         full = os.path.join(root, path)
         if not os.path.isfile(full):
             continue

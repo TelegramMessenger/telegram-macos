@@ -79,7 +79,7 @@ struct ChatCompactAdPreview {
     func activate(_ anchor: String, message: Message, interaction: ChatInteraction, morph: (() -> ModalMorphRegion?)?) -> Bool {
         switch anchor {
         case "webpage:whatThis", "webpage:adHide":
-            return ChatLoomDrawnWebpage.activateAd(anchor, ad: ad, message: message, interaction: interaction, morph: morph)
+            return ChatLoomDrawnWebpage.activateAd(anchor, ad: ad, message: EngineMessage(message), interaction: interaction, morph: morph)
         default:
             return ChatLoomDrawnRichActions.webpage(anchor, layout: layout, morph: morph)
         }

@@ -211,6 +211,40 @@
         }
       }
     },
+    "livePending": {
+      "state": {
+        "peerId": "42",
+        "backingScale": 2
+      },
+      "libraries": {
+        "peers.peer": {
+          "value": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alicia Flores",
+            "firstName": "Alicia",
+            "lastName": "Flores",
+            "phone": "",
+            "deleted": false,
+            "isSelf": true,
+            "avatar": "peer:42"
+          }
+        },
+        "peers.starRating": {
+          "value": {
+            "level": 3,
+            "stars": 451,
+            "currentLevelStars": 325,
+            "nextLevelStars": 800,
+            "pendingStars": 501,
+            "pendingAt": 1432000
+          }
+        },
+        "app.now": {
+          "value": 1000000
+        }
+      }
+    },
     "liveNegative": {
       "state": {
         "peerId": "42",

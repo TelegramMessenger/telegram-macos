@@ -1,4 +1,4 @@
-use telegram_ico_pixels::{decode, frame_count};
+use telegram_png_pixels::ico::{decode, frame_count};
 
 fn stored(input: &[u8], expected: usize) -> Option<Vec<u8>> {
     let ([0x78, 1, 1, lo, hi, a, b], rest) = input.split_first_chunk::<7>()? else { return None };
@@ -57,7 +57,7 @@ fn pack_ico(entries: &[(u8, u8, u16, &[u8])]) -> Vec<u8> {
 
 #[test]
 fn matches_recorded_swift_answers() {
-    let mut data = &include_bytes!("swift.bin")[..];
+    let mut data = &include_bytes!("ico-swift.bin")[..];
     let count = read_u32(&mut data) as usize;
     let mut cases = Vec::with_capacity(count);
     for _ in 0..count {

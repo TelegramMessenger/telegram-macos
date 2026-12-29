@@ -11,6 +11,7 @@ import shared from "./channel.shared.loom"
 import navigate
 import peers
 import ui
+import counts from "telegram:counts"
 import usernames from "telegram:usernames"
 import removals from "telegram:removals"
 
@@ -87,6 +88,8 @@ func approved() = approve ?? data.requestToJoin
 func allowed() = forwarding ?? !data.copyProtected
 func typeOptions() = profileFieldLayout == 1
 func showWrite() = typeOptions() ? isSupergroup() || (isBroadcast() && effective() == "private") : isSupergroup() && (selected == "public" || data.discussion || (selected == nil && data.addressName != nil))
+func joins() = isSupergroup() && data.discussion
+func approvalInfo() = !isBroadcast() ? "ChannelVisibility.Messages.Approve.Info" : approved() ? "EditInvitation.RequestApproval.Channel.On" : "EditInvitation.RequestApproval.Channel.Off"
 func showStatus() = currentCheck() && checkRecord().status != "checking"
 func validationTone(check) = check.status == "available" ? "accent" : (check.status == "purchaseAvailable" ? "secondary" : (check.status == "checking" ? "primary" : "destructive"))
 func validationText(check) = check.status == "available" ? l10n("UsernameSettings.available", check.name) :
@@ -450,7 +453,7 @@ component PermanentLink(link, short, pending) {
                         for id in data.joined key id { Avatar(image: "peer:" + id, size: 30) }
                     }
                 }
-                if link != nil { LinkJoinedCount(text: l10n("InviteLink.JoinedNew_other", people), active: people > 0).id("linkJoined") }
+                if link != nil { LinkJoinedCount(text: counts.grouped(l10n("InviteLink.JoinedNew_other", people), people), active: people > 0).id("linkJoined") }
             }.justify(.center).pixelCenter().padding(top: 12).frame(height: 42).fillWidth()
                 .id("linkUsage").onTap { emit("openLinkUsage") }
         }
@@ -489,11 +492,11 @@ SettingsPage(sections: [
     ["hidden": !publicLink() || !isChannelKind() || data.addressName == nil, "rows": [["kind": "manageLinks", "id": "manageLinks"]]],
     ["id": "permanentLink", "header": l10n("ChannelVisibiltiy.PermanentLink"), "footer": l10n(isGroup() ? "Channel.ExportLinkAboutGroup" : "Channel.ExportLinkAboutChannel"), "hidden": !privateLink()],
     ["footer": isChannelKind() ? l10n("ManageLinks.EmptyDesc") : nil, "hidden": !privateLink(), "rows": [["kind": "manageLinks", "id": "manageLinks"]]],
-    ["header": l10n("ChannelVisibility.Messages.Who"), "hidden": data.kind == "none" || !showWrite() || !data.discussion || !typeOptions(), "rows": [["kind": "switch", "id": "members", "title": l10n("ChannelVisibility.Messages.Members"), "on": mode() == "members"]]],
-    ["header": l10n("ChannelVisibility.Messages.Who"), "hidden": !showWrite() || !data.discussion || typeOptions(), "rows": [
+    ["header": l10n("ChannelVisibility.Messages.Who"), "hidden": data.kind == "none" || !showWrite() || !joins() || !typeOptions(), "rows": [["kind": "switch", "id": "members", "title": l10n("ChannelVisibility.Messages.Members"), "on": mode() == "members"]]],
+    ["header": l10n("ChannelVisibility.Messages.Who"), "hidden": !showWrite() || !joins() || typeOptions(), "rows": [
         ["kind": "check", "id": "everyone", "title": l10n("ChannelVisibility.Messages.Everyone"), "on": mode() == "everyone"],
         ["kind": "check", "id": "members", "title": l10n("ChannelVisibility.Messages.Members"), "on": mode() == "members"]]],
-    ["footer": l10n("ChannelVisibility.Messages.Approve.Info"), "hidden": data.kind == "none" || !showWrite() || (mode() != "members" && data.discussion), "rows": [
+    ["footer": l10n(approvalInfo()), "hidden": data.kind == "none" || !showWrite() || (mode() != "members" && joins()), "rows": [
         ["kind": "switch", "id": "approve", "title": l10n(typeOptions() && isBroadcast() ? "ChannelVisibility.ApproveSubscribers" : "ChannelVisibility.Messages.Approve"), "on": approved()]]],
     ["header": typeOptions() ? l10n("ChannelVisibility.ContentProtection") : nil, "hidden": data.kind == "none", "rows": [["kind": "switch", "id": "forwarding", "title": l10n("ChannelVisibility.Forwarding.Restrict"), "on": !allowed()]],
         "footer": l10n(isBroadcast() ? (allowed() ? "ChannelVisibility.Forwarding.ChannelInfo1" : "ChannelVisibility.Forwarding.ChannelInfo1.Restrict") : (allowed() ? "ChannelVisibility.Forwarding.GroupInfo1" : "ChannelVisibility.Forwarding.GroupInfo1.Restrict"))]

@@ -26,7 +26,7 @@ final class UnicodeDraftTests: InputEditorTestCase {
     func testRichControlReceivesAndPublishesExactText() throws {
         func field(_ text: String) throws -> Element {
             let props = [Prop(.text, .constant(.string(text))), Prop(.rich, .constant(.record([:])))]
-            return try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+            return try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
         }
 
         let composed = "éZ"

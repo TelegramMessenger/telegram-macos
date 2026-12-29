@@ -10,7 +10,6 @@ import LoomCore
 import LoomPlugins
 import PlatformServices
 import SettingsUI
-import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

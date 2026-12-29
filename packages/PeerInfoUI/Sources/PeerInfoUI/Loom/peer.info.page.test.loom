@@ -242,6 +242,9 @@ test "Header action priorities preserve call and video dispatch after moving vid
         ])
     expect(element("peerHeader:action:0:menu_show_message").frame.x == 18)
     expect(element("peerHeader:action:1:menu_mute").frame.x == 109.5)
+    expect(contains(element("peerHeader:action:1:menu_mute").text, "mute"))
+    set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(contains(element("peerHeader:action:1:menu_mute").text, "Mute"))
     expect(element("peerHeader:action:2:menu_call").frame.width == 81.5)
     expect(element("peerHeader:action:3:menu_plus").frame.x == 292.5)
     expect(element("peerHeader:action:3:menu_plus").frame.x + element("peerHeader:action:3:menu_plus").frame.width == 392 - 18)
@@ -1679,4 +1682,9 @@ test "The emoji button of a group name is level with its first line" {
         rows: [["id": 1, "media": "header", "height": 95], ["id": 2, "media": "row2", "height": 50, "viewportWidth": 400, "backingScale": 2,
             "edit": ["key": "manage/", "width": 400, "cards": [["id": 1, "kind": "info", "fields": [["id": "title", "peerKind": "group"], ["id": "about"]]]]]]])
     expect(element("manage/titleEmoji").frame.y == element("manage/title").frame.y + 3)
+}
+
+test "buttons of a profile keep the capitals of German nouns" {
+    expect(headerActionButton(["columnWidth": 70, "h": 80, "inset": 10, "language": "de"], ["id": "call", "label": "Anruf", "icon": "", "textW": 30, "textH": 16], 0).title == "Anruf")
+    expect(headerActionButton(["columnWidth": 70, "h": 80, "inset": 10, "language": "en"], ["id": "call", "label": "Anruf", "icon": "", "textW": 30, "textH": 16], 0).title == "anruf")
 }

@@ -1,5 +1,4 @@
-import Foundation; import Colors; import LoomCore; import LoomUI
-import Postbox
+import Foundation; import Colors; import LoomCore; import LoomUI; import TelegramCore
 
 private extension InstantPageFontTraits {
     var nativeFont: LoomFont? {
@@ -33,9 +32,9 @@ public final class InstantPageTextStyleStack {
     private var styles = InstantPageTextStyles<PlatformColor>()
 
     public let buttonsEnabled: Bool
-    public let media: [MediaId: Media]
+    public let media: [EngineMedia.Id: EngineMedia]
 
-    public init(buttonsEnabled: Bool = true, media: [MediaId: Media] = [:]) {
+    public init(buttonsEnabled: Bool = true, media: [EngineMedia.Id: EngineMedia] = [:]) {
         self.buttonsEnabled = buttonsEnabled
         self.media = media
     }

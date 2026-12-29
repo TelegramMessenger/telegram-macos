@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod filter;
+pub mod ico;
 
 use telegram_zip_archive::crc32;
 

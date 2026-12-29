@@ -31,7 +31,7 @@ final class BoostOverviewScreenTests: XCTestCase {
         }
         let page = try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: environment), session = Page()
         session.navigationChat = location.map { ($0, .single($0)) }
-        page.pageSession = session
+        page.account = context; page.pageSession = session
         context.navigation.empty = page
         let boosts = ChannelBoostStatus(level: 2, boosts: 7, giftBoosts: nil, currentLevelBoosts: 5, nextLevelBoosts: next, premiumAudience: nil, url: "", prepaidGiveaways: [], boostedByMe: true)
         var screen = LoomScreenConfiguration(environment: environment)

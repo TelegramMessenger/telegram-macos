@@ -1,7 +1,6 @@
 use crate::ahead::Ahead;
 use crate::walk::Walk;
 use Bzip2Error::{Damaged, Truncated};
-use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Bzip2Error {
@@ -12,7 +11,7 @@ pub enum Bzip2Error {
 type Result<T> = std::result::Result<T, Bzip2Error>;
 
 struct Bits<'a> {
-    bytes: Cow<'a, [u8]>,
+    bytes: &'a [u8],
     offset: usize,
     buffer: u64,
     available: u32,
@@ -186,14 +185,6 @@ pub struct Bzip2Decoder<'a> {
 
 impl<'a> Bzip2Decoder<'a> {
     pub fn new(bytes: &'a [u8]) -> Result<Self> {
-        Self::from_cow(Cow::Borrowed(bytes))
-    }
-
-    pub fn new_owned(bytes: Vec<u8>) -> Result<Bzip2Decoder<'static>> {
-        Bzip2Decoder::from_cow(Cow::Owned(bytes))
-    }
-
-    fn from_cow(bytes: Cow<'a, [u8]>) -> Result<Self> {
         let mut bits = Bits {
             bytes,
             offset: 0,

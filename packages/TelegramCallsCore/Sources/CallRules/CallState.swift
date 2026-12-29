@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 package enum CallTone {
@@ -146,10 +145,10 @@ public struct CallState: Equatable {
     public let remoteBatteryLevel: RemoteBatteryLevel
     public let isScreenCapture: Bool
     public let participants: [EnginePeer]
-    public let conferenceReference: MessageId?
+    public let conferenceReference: EngineMessage.Id?
     public let supportsConferenceCalls: Bool
 
-    public init(state: State, videoState: VideoState, remoteVideoState: RemoteVideoState, isMuted: Bool, isOutgoingVideoPaused: Bool, remoteAspectRatio: Float, remoteAudioState: RemoteAudioState, remoteBatteryLevel: RemoteBatteryLevel, isScreenCapture: Bool, participants: [EnginePeer], conferenceReference: MessageId?, supportsConferenceCalls: Bool) {
+    public init(state: State, videoState: VideoState, remoteVideoState: RemoteVideoState, isMuted: Bool, isOutgoingVideoPaused: Bool, remoteAspectRatio: Float, remoteAudioState: RemoteAudioState, remoteBatteryLevel: RemoteBatteryLevel, isScreenCapture: Bool, participants: [EnginePeer], conferenceReference: EngineMessage.Id?, supportsConferenceCalls: Bool) {
         self.state = state
         self.videoState = videoState
         self.remoteVideoState = remoteVideoState

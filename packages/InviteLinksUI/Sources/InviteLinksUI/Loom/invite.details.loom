@@ -11,6 +11,7 @@ meta analytics = "peer_info.invite_links.link"
 meta host = "InviteLinksUI.InvitePage"
 
 import amounts from "telegram:amounts"
+import account
 import app
 import invite from "./invite.shared.loom"
 import numbers from "telegram:counts"
@@ -21,6 +22,7 @@ import ui
 import removals from "telegram:removals"
 
 state appLocale = nil from app.locale()
+state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state peerId = ""
 state link = ""
 state isChannel = false
@@ -32,13 +34,12 @@ state heading = nil
 func peopleText(key, n) = numbers.grouped(l10n(key, n), n)
 func subscribersText(price, n) = replace(numbers.grouped(l10n("InviteLink.SubFee.Monthly", "{price}", n), n), "{price}", price)
 func expired() = details.invite.expires != nil && details.invite.expires <= now
-func exhausted() = invite.exhausted(details.invite.joined, details.invite.limit)
+func exhausted() = invite.exhausted(max(details.invite.joined ?? 0, details.joinedCount ?? 0), details.invite.limit)
 func canShare() = !details.invite.revoked && !expired() && !exhausted()
 func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime", appLocale.language)
 func peerTitle(peer) = invite.peerTitle(peer)
-func usdPerStar() = 0.013
 func monthlyPrice(pricing) = amounts.stars(parseInt(pricing.stars), pricing.nanos)
-func monthlyRevenue(joined, pricing) = "~$" + amounts.dollars(parseDouble(joined) * parseDouble(pricing.stars) * usdPerStar())
+func monthlyRevenue(joined, pricing) = "~$" + amounts.starsInDollars(parseDouble(joined) * parseDouble(pricing.stars), withdrawRate)
 
 on change(name) {
     if name == "details" { heading = details.invite.title != nil && details.invite.title != "" ? ["text": details.invite.title] : nil }

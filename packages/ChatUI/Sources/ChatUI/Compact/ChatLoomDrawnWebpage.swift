@@ -2,7 +2,6 @@ import InlineStickerLayer
 import Foundation; import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -109,8 +108,8 @@ enum ChatLoomDrawnWebpage {
         return name
     }
 
-    static func messageToken(_ message: Message) -> String {
-        ChatLoomVisualBubble.identity(message.id)
+    static func messageToken(_ id: EngineMessage.Id) -> String {
+        ChatLoomVisualBubble.identity(id)
     }
 
     static func argumentsToken(_ arguments: TransformImageArguments) -> String {
@@ -118,7 +117,7 @@ enum ChatLoomDrawnWebpage {
         return "\(arguments.imageSize.width)x\(arguments.imageSize.height)_\(arguments.boundingSize.width)x\(arguments.boundingSize.height)_\(c.topLeft),\(c.topRight),\(c.bottomLeft),\(c.bottomRight)_\(arguments.resizeMode)_\(String(describing: arguments.emptyColor))"
     }
 
-    static func mediaToken(_ id: MediaId?) -> String? {
+    static func mediaToken(_ id: EngineMedia.Id?) -> String? {
         id.map { "\($0.namespace)_\($0.id)" }
     }
 

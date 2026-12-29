@@ -294,7 +294,7 @@ final class AIAssistantSidebarState {
 extension AIAssistantSidebarHost {
     private func state(_ backend: LoomAppDataAccountBackend) -> AIAssistantSidebarState {
         if let sidebarState { return sidebarState }
-        let created = AIAssistantSidebarState(host: self, engine: backend.engine, animatedEmojies: backend.hooks.aiUI?.animatedEmojies ?? { _ in .single([:]) })
+        let created = AIAssistantSidebarState(host: self, engine: backend.engine, animatedEmojies: (backend.hooks.assistant as? AIAssistantLoomScreens)?.animatedEmojies ?? { _ in .single([:]) })
         sidebarState = created
         return created
     }

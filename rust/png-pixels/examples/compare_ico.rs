@@ -1,5 +1,5 @@
 use std::io::Write;
-use telegram_ico_pixels::{decode, frame_count};
+use telegram_png_pixels::ico::{decode, frame_count};
 
 fn stored(input: &[u8], expected: usize) -> Option<Vec<u8>> {
     let ([0x78, 1, 1, lo, hi, a, b], rest) = input.split_first_chunk::<7>()? else { return None };

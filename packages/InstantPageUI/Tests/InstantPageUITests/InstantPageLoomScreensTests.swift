@@ -32,7 +32,7 @@ final class InstantPageLoomScreensTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
         let doc = source.document(theme: instantPageThemeForType(.light, settings: .defaultSettings), ring: .black)
         XCTAssertEqual(doc["partial"], true)
-        let runtime = try LoomRuntime(document: Document(data: Data(contentsOf: url), limits: .bundled), environment: DefaultEnvironment(), initialState: ["doc": .record(LoomRecord(doc))], lazy: false, trust: .app)
+        let runtime = try LoomRustSession(document: Document(data: Data(contentsOf: url), limits: .bundled), environment: DefaultEnvironment(), initialState: ["doc": .record(LoomRecord(doc))], lazy: false, trust: .app)
         func texts() -> [String] {
             _ = runtime.flush()
             var result: [String] = []

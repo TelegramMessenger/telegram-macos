@@ -128,9 +128,8 @@ pub fn web_url(text: &str) -> Option<String> {
                     || (place > 0 && is_escape(bytes, place - 1))
                     || (place > 1 && is_escape(bytes, place - 2))
             });
-            if is_written {
-                out.push_str(if zone.starts_with("25") { "%" } else { "%25" });
-                out.push_str(zone);
+            if is_written && zone.starts_with("25") {
+                out.push_str(&written);
             } else {
                 out.push_str("%25");
                 for byte in zone.bytes() {

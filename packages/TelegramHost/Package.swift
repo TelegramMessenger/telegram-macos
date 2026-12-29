@@ -5,7 +5,7 @@ import PackageDescription
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let androidLibrary = Context.environment["LOOM_ANDROID_HOST"]
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AppWiring", "AuthUI", "BoundedInflate", "CallsUI", "ChatHistoryModel", "FeatureNavigation", "FoundationUtils", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
+let packages = ["ApiCredentials", "AppWiring", "AuthUI", "BoundedInflate", "CallsUI", "ChatHistoryModel", "FeatureNavigation", "FoundationUtils", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LoomAppKit", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
 
 let shared = ["AvatarEditorUI", "ChatCore", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "ModelPreviewUI", "WebAppUI"]
 
@@ -57,7 +57,7 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["AppAnalytics", "ChatInputPanel", "GalleryUI", "InstantPageRendering", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
+let helperPackages = ["AppAnalytics", "ChatInputPanel", "GalleryUI", "InstantPageRendering", "LockdownMode", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
 let helperTests: [Target.Dependency] = [
     .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
     .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
@@ -88,7 +88,6 @@ let package = Package(
             .product(name: "ClientNative", package: "TelegramEngine"),
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "EncryptionProvider", package: "TelegramEngine"),
-            .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomNavigation", package: "Loom"),

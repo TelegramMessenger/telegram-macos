@@ -3,8 +3,8 @@ use std::sync::Mutex;
 use telegram_chat_position::{
     AdapterRequest, Anchor, ChangeLocation, Decision, DecisionAnchor, EdgeClamp, FocusRect,
     HighlightCommand, HighlightKind, HighlightRequest, HighlightStart, HistoryOrder, HistoryRef,
-    HoldKind, HoldRelease, InsertPoint, InstantReason, Intent, IntentId, IntentKind, IntentLedger,
-    Jump, JumpPlacement, JumpTarget, Line, Lines, ModeKind, ModeSummary, Motion, MotionCurve,
+    HoldKind, HoldRelease, InsertPoint, InstantReason, Intent, IntentId, IntentKind, Jump,
+    JumpPlacement, JumpTarget, Line, Lines, ModeKind, ModeSummary, Motion, MotionCurve,
     MotionPolicy, NavigationCommand, NavigationEnd, NavigationEndReason, NavigationRetarget,
     NavigationStart, NavigationStyle, Opening, OpeningPlacement, PageDirection, PinFollow,
     PinTarget, PixelScale, Placement, PlacementFrame, PositionConfiguration, PositionEngine,
@@ -1748,62 +1748,6 @@ fn geom_mutate(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     }
 }
 
-fn ledger(_: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(mut reader) = Reader::new(input) else {
-        return false;
-    };
-    let (Some(high_water), Some(minted), Some(op)) = (reader.u64(), reader.u64(), reader.u64())
-    else {
-        return false;
-    };
-    let mut ledger = IntentLedger::with_state(high_water, minted);
-    match op {
-        0 => {
-            if !reader.is_empty() {
-                return false;
-            }
-            let id = ledger.mint_intent().raw();
-            write_words(output, &[ledger.high_water(), ledger.minted(), id])
-        }
-        1 => {
-            let Some(count) = reader.count(1) else {
-                return false;
-            };
-            let mut intents = Vec::with_capacity(count);
-            for index in 0..count {
-                let Some(raw) = reader.u64() else {
-                    return false;
-                };
-                intents.push(Intent::new(
-                    IntentId::new(raw),
-                    IntentKind::KeepInPlace(RowKey::new(index as i64)),
-                ));
-            }
-            if !reader.is_empty() {
-                return false;
-            }
-            let (chunks, []) = output.as_chunks_mut::<8>() else {
-                return false;
-            };
-            if chunks.len() != 3 + count {
-                return false;
-            }
-            let admitted = ledger.admit(&intents);
-            chunks[0] = ledger.high_water().to_ne_bytes();
-            chunks[1] = ledger.minted().to_ne_bytes();
-            chunks[2] = (admitted.len() as u64).to_ne_bytes();
-            for (place, intent) in chunks[3..3 + admitted.len()].iter_mut().zip(admitted) {
-                let IntentKind::KeepInPlace(key) = intent.kind else {
-                    return false;
-                };
-                *place = (key.raw() as u64).to_ne_bytes();
-            }
-            true
-        }
-        _ => false,
-    }
-}
-
 loom_bridge::border! {
     answer telegram_chat_position_open = open;
     answer telegram_chat_position_geometry = geometry;
@@ -1816,7 +1760,6 @@ loom_bridge::border! {
     fill telegram_chat_position_engine_query = engine_query;
     fill telegram_chat_position_geom_query = geom_query;
     fill telegram_chat_position_geom_mutate = geom_mutate;
-    fill telegram_chat_position_ledger = ledger;
 }
 
 #[cfg(test)]

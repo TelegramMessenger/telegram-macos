@@ -177,3 +177,8 @@ test "a commission in permille keeps a decimal only for a fraction" {
     expect(permille(850) == "85%" && permille(1000) == "100%" && permille(0) == "0%")
     expect(permille(25) == formatNumber(2.5) + "%" && permille(1000 - 145) == formatNumber(85.5) + "%")
 }
+
+test "Stars are counted in dollars by the rate of the server" {
+    expect(starsInDollars(1000, 1300) == "13" && starsInDollars(1000, 1000) == "10" && starsInDollars(1000, nil) == "13")
+    expect(starsInDollars(500 * 0.85, 1300) == "5.52" && starsInDollars(0, 1300) == "0")
+}

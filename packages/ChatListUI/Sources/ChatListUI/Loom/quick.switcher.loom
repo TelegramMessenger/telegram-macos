@@ -100,6 +100,9 @@ on queryChanged(text) {
     if inForum() {
         topicItems = visibleTopics()
         topicHighlighted = firstId(topicItems)
+    } else if forum != "" && text != "" {
+        forum = ""
+        slide = "parked"
     }
 }
 

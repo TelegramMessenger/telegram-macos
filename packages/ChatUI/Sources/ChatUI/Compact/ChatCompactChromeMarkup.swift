@@ -6,7 +6,6 @@ import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils
 import InputTextView
-import Postbox
 import TelegramCore
 import TelegramLinks
 import TelegramTheme
@@ -54,8 +53,8 @@ extension ChatCompactChrome {
 
     static let markupInset: CGFloat = 4
 
-    static func markupSupported(_ message: Message) -> Bool {
-        guard let attribute = message.replyMarkup else { return true }
+    static func markupSupported(_ message: EngineMessage) -> Bool {
+        guard let attribute = message._asMessage().replyMarkup else { return true }
         let suggest = [SuggestedPostMessageAttribute.commandApprove, SuggestedPostMessageAttribute.commandDecline, SuggestedPostMessageAttribute.commandChanges]
         return attribute.rows.allSatisfy { row in
             !row.buttons.isEmpty && row.buttons.allSatisfy { button in
@@ -65,12 +64,13 @@ extension ChatCompactChrome {
         }
     }
 
-    static func markupSource(_ message: Message, entry: ChatHistoryEntry, presentation: TelegramPresentationTheme,
+    static func markupSource(_ message: EngineMessage, entry: ChatHistoryEntry, presentation: TelegramPresentationTheme,
                              isIncoming: Bool) -> (supported: Bool, source: MarkupSource?) {
-        guard let attribute = message.replyMarkup, attribute.flags.contains(.inline), !attribute.rows.isEmpty, !message.hasExtendedMedia,
+        let plain = message._asMessage()
+        guard let attribute = plain.replyMarkup, attribute.flags.contains(.inline), !attribute.rows.isEmpty, !plain.hasExtendedMedia,
               entry.additionalData.canHighlightLinks || !isIncoming else { return (true, nil) }
         guard markupSupported(message) else { return (false, nil) }
-        let invoice = message.anyMedia as? TelegramMediaInvoice
+        let invoice = plain.anyMedia as? TelegramMediaInvoice
         let paid = invoice?.receiptMessageId != nil
         let xtr = invoice?.currency == XTR
         let rows = attribute.rows.map { row in
@@ -211,12 +211,12 @@ extension ChatCompactChrome {
         return true
     }
 
-    static func activateMarkup(_ anchor: String, markup: Markup?, message: Message?, interaction: ChatInteraction) -> Bool? {
+    static func activateMarkup(_ anchor: String, markup: Markup?, message: EngineMessage?, interaction: ChatInteraction) -> Bool? {
         let parts = anchor.split(separator: ":")
         guard parts.count == 3, parts[0] == "markup" else { return nil }
         guard interaction.mode != .preview, let markup, let message, let row = Int(parts[1]), let column = Int(parts[2]), markup.rows.indices.contains(row),
               markup.rows[row].indices.contains(column) else { return false }
-        interaction.processBotKeyboard(with: message).proccess(markup.rows[row][column].source.button, { _ in })
+        interaction.processBotKeyboard(with: message._asMessage()).proccess(markup.rows[row][column].source.button, { _ in })
         return true
     }
 }

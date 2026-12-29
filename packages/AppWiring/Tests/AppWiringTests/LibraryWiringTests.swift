@@ -262,8 +262,15 @@ final class LibraryWiringTests: WiringTestCase {
         func go(to id: EnginePeer.Id) throws { try act("navigate.chat", [.string(String(id.toInt64()))], from: context) }
         let second = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
         navigation.push(try chatPage(second, .peer(other)), false)
+        XCTAssertNil(context.openChatLocation)
+        XCTAssertEqual(second.openChatLocation, .peer(other))
+        var foreign: [ChatLocation?] = []
+        let observation = context.openChatLocations.start(next: { foreign.append($0) })
+        defer { observation.dispose() }
+        XCTAssertEqual(foreign, [nil])
         navigation.push(try chatPage(context, .peer(open)), false)
         navigation.push(try chatPage(context, nil), false)
+        XCTAssertNil(second.openChatLocation)
         try go(to: other)
         waitUntil("A page from another account does not count") { notices == 1 }
         XCTAssertEqual(sent.filter { $0.event == "restoreChatSelection" }.map(\.values), [[other.loomValue]])

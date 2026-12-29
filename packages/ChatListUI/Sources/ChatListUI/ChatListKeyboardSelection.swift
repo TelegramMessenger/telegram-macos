@@ -14,6 +14,6 @@ extension ChatListKeyboardSelection {
     }
 
     static func reveal(_ key: String, in view: LoomView, topInset: CGFloat, highlightDirection: Int? = nil, previous: String? = nil) {
-        view.revealRow(key, within: "chatlist.rows", topInset: topInset, direction: highlightDirection, previous: previous)
+        view.revealRow(key, within: ChatListLoomBody.rowScope, topInset: topInset, direction: highlightDirection, previous: previous)
     }
 }

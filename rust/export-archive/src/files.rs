@@ -363,7 +363,8 @@ mod system {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{names, system::native};
+    use super::names;
+    use super::system::{is_valid_name, native};
     use crate::error::Error;
     use std::io;
     use std::path::Path;
@@ -374,6 +375,14 @@ mod tests {
         assert_eq!(native("C:/Users/Alice/./a//b/../Чат").as_deref(), Some(r"\\?\C:\Users\Alice\a\Чат"));
         assert_eq!(native("//server/share/a.txt").as_deref(), Some(r"\\?\UNC\server\share\a.txt"));
         assert_eq!(native(r"\\?\D:\a").as_deref(), Some(r"\\?\D:\a"));
+    }
+
+    #[test]
+    fn names_keep_the_rules_of_windows() {
+        assert!(is_valid_name("Telegram Export 2026-11-14 03.50"));
+        for name in ["a:b", "a\\b", "a/b", "a?", "a\n"] {
+            assert!(!is_valid_name(name), "{name:?}");
+        }
     }
 
     #[test]

@@ -19,7 +19,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 func hasDraft() = openedName != nil && name != openedName
 
-on appear() { openedName = name }
+on appear() { if openedName == nil { openedName = name } }
 
 on submit(id) { if id == "title" { emit("primary") } }
 
@@ -29,6 +29,8 @@ on primary() {
         if value == "" {
             emit("titleBlocked")
             ui.shake("title")
+        } else if renaming == true && openedName != nil && value == trim(openedName) {
+            ui.done()
         } else {
             saving = true
             button = ["loading": true]

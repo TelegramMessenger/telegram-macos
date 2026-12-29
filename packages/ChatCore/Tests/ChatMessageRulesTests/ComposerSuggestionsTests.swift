@@ -27,6 +27,12 @@ final class ComposerSuggestionsTests: XCTestCase {
         XCTAssertEqual(sorted(gif.id), ["Carol", "Bob", "Alice", "Me"])
     }
 
+    func testTheRestFollowsTheAlphabetInAnyCaseAndWithAccents() {
+        func sorted(_ names: [String]) -> [String] { ComposerSuggestions.ordered(names.enumerated().map { user(Int64(20 + $0.offset), $0.element) }, latestAuthors: [], first: nil, title: name).map(name) }
+        XCTAssertEqual(sorted(["Zoe", "alex", "Mira", "bob"]), ["alex", "bob", "Mira", "Zoe"])
+        XCTAssertEqual(sorted(["Zoe", "Émile", "alex", "Fred"]), ["alex", "Émile", "Fred", "Zoe"])
+    }
+
     func testMentionsMatchNamesAndUsernamesWithoutMe() {
         XCTAssertEqual(mentions(""), ["Alice", "Bob", "Carol"])
         XCTAssertEqual(mentions("AL"), ["Alice"])

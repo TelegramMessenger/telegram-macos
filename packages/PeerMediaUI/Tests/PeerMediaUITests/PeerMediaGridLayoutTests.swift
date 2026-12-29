@@ -1,6 +1,5 @@
 import XCTest
 import TelegramMediaImages
-import Postbox
 import TelegramCore
 import ChatModeTypes
 @testable import PeerMediaUI
@@ -8,16 +7,16 @@ import ChatModeTypes
 final class PeerMediaGridLayoutTests: XCTestCase {
     private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
 
-    private func message(id: Int32, timestamp: Int32, namespace: Int32 = Namespaces.Message.Cloud) -> Message {
-        return Message(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: self.peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [.photoOrVideo], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(id: Int32, timestamp: Int32, namespace: Int32 = Namespaces.Message.Cloud) -> EngineRawMessage {
+        return EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: self.peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [.photoOrVideo], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testPhotoGridKeepsVisibleTilesWhileTheNextHistoryPageIsLoading() throws {
-        func page(_ messages: [Message], loading: Bool) -> MessageHistoryView {
+        func page(_ messages: [EngineRawMessage], loading: Bool) -> EngineRawMessageHistoryView {
             let entries = messages.map {
-                MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+                EngineRawMessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
             }
-            return MessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: loading, holeLater: loading, isLoading: loading)
+            return EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: loading, holeLater: loading, isLoading: loading)
         }
         let messages = (1 ... 72).map { message(id: $0, timestamp: 100 + $0) }
         let current = page(messages, loading: false)

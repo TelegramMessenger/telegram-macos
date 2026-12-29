@@ -150,7 +150,7 @@ final class ModelPreviewSceneTests: XCTestCase {
 
     func testTheTurntableNeedsFourteenSecondsAndAResetAQuarterOfASecond() throws {
         let assets = ModelPreviewAssets(), scene = ModelPreviewScene(([square()], [Self.white], [], .zero))
-        let runtime = LoomRuntime(document: Self.document, initialState: ["model": assets.show(scene, isWireframe: false, orbit: facing(), pixelsHigh: 64), "camera": scene.camera(facing())], trust: .app)
+        let runtime = LoomRustSession(document: Self.document, initialState: ["model": assets.show(scene, isWireframe: false, orbit: facing(), pixelsHigh: 64), "camera": scene.camera(facing())], trust: .app)
         let driver = SceneDriver3D(trust: .app, models: assets, handlers: Set(Self.document.handlers.map(\.name))) { _ = runtime.handle($0, $1) }
         func run(_ seconds: Double) throws {
             for _ in 0 ..< Int((seconds / 0.05).rounded()) {

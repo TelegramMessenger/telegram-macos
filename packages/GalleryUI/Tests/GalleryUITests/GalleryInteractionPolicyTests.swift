@@ -200,7 +200,7 @@ private final class GalleryFlow {
     private var timers: [(due: Double, fire: () -> Void)?] = []
     private var now = 0.0
     private(set) var published: [String] = []
-    private(set) var runtime: LoomRuntime!
+    private(set) var runtime: LoomRustSession!
     var pointer: Value = [:]
 
     init(_ id: String, _ state: [String: Value] = [:]) throws {
@@ -210,7 +210,7 @@ private final class GalleryFlow {
             self?.published.append(name)
             if name == "controlsIdle", let self { self.runtime.handle(name, [self.pointer]) }
         }
-        runtime = LoomRuntime(document: try LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument(), initialState: state, libraries: libraries, trust: .app)
+        runtime = LoomRustSession(document: try LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument(), initialState: state, libraries: libraries, trust: .app)
         runtime.actionTimerClock = { [weak self] _, seconds, fire in
             guard let self else { return nil }
             let index = self.timers.count

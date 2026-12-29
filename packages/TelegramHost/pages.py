@@ -213,7 +213,6 @@ def clean(line):
     line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
     line = re.sub(r"^\d{4}-\d\d-\d\d[ T][\d:.+Z-]+\s*", "", line)
     line = re.sub(r"^\S+\[\d+(?::[0-9a-fx]+)?\]:?\s*", "", line)
-    # Strip a known checkout prefix before cleaning path words; it may contain spaces.
     root = str(ROOT)
     if " " in root:
         for prefix in (root, ROOT.as_posix()):

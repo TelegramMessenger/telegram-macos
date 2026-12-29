@@ -1107,8 +1107,10 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     case let .instant(items, index, _, message): (media, parent) = (items.indices.contains(index) ? items[index].media : nil, message)
     case .photos: (media, parent) = (nil, nil)
     case let .file(file, message):
-        if !GalleryHooks.previewLoomFile(context, file) { QuickLookPreview.current.show(context: context, with: file, of: message, source) }
-        return
+        #if DEBUG
+        if GalleryHooks.previewLoomFile(context, file) { return }
+        #endif
+        return QuickLookPreview.current.show(context: context, with: file, of: message, source)
     }
     if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         return QuickLookPreview.current.show(context: context, with: file, of: parent, source)

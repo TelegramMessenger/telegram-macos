@@ -6,6 +6,7 @@ meta width = 340
 meta height = 300
 meta analytics = "chat.media_composer.price"
 
+import amounts from "telegram:amounts"
 import navigate
 import account
 import text
@@ -17,12 +18,13 @@ state resolved = false
 state unsaved = false from ui.unsaved(amount != "")
 
 func maximumPrice() = maximum ?? 10000
+func wholePriceNote() = amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", maximumPrice()), maximumPrice())
 func priceColor(price) = price > 0 && price <= maximumPrice() ? "text" : "red"
 
 component PaidPriceField(value) {
     InputCard(variant: .icon) {
         Media("lottie:star_currency_new").frame(width: 24, height: 20).accessibility(role: "none")
-        RichTextField(placeholder: l10n("PaidMedia.Placeholder"), text: value, options: ["transforms": false, "digits": true, "selectOnShake": false], id: "amount", ink: priceColor(text.digits(value) - 0))
+        RichTextField(placeholder: l10n("PaidMedia.Placeholder"), text: value, options: ["transforms": false, "selectOnShake": false], id: "amount", ink: priceColor(amounts.wholeStars(value)))
             .onChange { emit("input", "amount", value) }
             .onTap { emit("submit", "amount") }
     }.margin(h: pageInset)
@@ -30,14 +32,13 @@ component PaidPriceField(value) {
 
 on input(id, raw) {
     if id == "amount" && !resolved {
-        let digits = text.digits(raw)
-        let price = digits - 0
+        let typed = amounts.typedStars(raw)
         let limit = maximumPrice()
-        if price > limit {
+        if amounts.wholeStars(typed) > limit {
             ui.shake("amount")
             amount = str(max(0, limit))
         } else {
-            amount = digits
+            amount = typed
         }
     }
 }
@@ -50,12 +51,13 @@ on key(name) {
 
 on primary() {
     if !resolved {
-        let price = text.digits(amount) - 0
+        let price = amounts.wholeStars(amount)
         if price > 0 && price <= maximumPrice() {
             resolved = true
             ui.done(text.number(str(price)))
         } else {
             ui.shake("amount")
+            if amounts.isFraction(amount) { ui.info(wholePriceNote()) }
         }
     }
 }

@@ -3,7 +3,6 @@ import CallEngine
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
-import Postbox
 import LoomCore
 import LoomUI
 
@@ -15,9 +14,9 @@ public enum PresentationCallConferenceState {
     case ready
 }
 
-public func getPrivateCallSessionData(_ account: Account, sharedContext: any SharedAccountContextProtocol, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
+public func getPrivateCallSessionData(_ account: Account, sharedContext: any SharedAccountContextProtocol, peerId: EnginePeer.Id) -> Signal<PCallSession.InitialData, NoError> {
     return combineLatest(
-        account.postbox.transaction { $0.getPeer(peerId) },
+        TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { $0?._asPeer() },
         voiceCallSettings(sharedContext.accountManager),
         sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> take(1) |> mapToSignal { view in
             callProxy(view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, system: sharedContext.systemProxy)
@@ -49,16 +48,16 @@ func callProxy(_ settings: ProxySettings, system: SystemProxyFollower?) -> Signa
 
 public class PCallSession {
     public struct InitialData {
-        public let peer: Peer?
+        public let peer: EngineRawPeer?
         public let voiceSettings: VoiceCallSettings
         public let proxyServerSettings: ProxyServerSettings?
     }
     
-    public let peerId:PeerId
+    public let peerId:EnginePeer.Id
     public let account: Account
     public let internalId:CallSessionInternalId
     
-    public private(set) var peer: Peer?
+    public private(set) var peer: EngineRawPeer?
     private var sessionState: CallSession?
     
     private var captionAudioHandler: CallIncomingAudioHandler?
@@ -162,7 +161,7 @@ public class PCallSession {
     private var devices: IODevices = .init(camera: [], audioInput: [], audioOutput: [])
     private let devicesListDisposable = MetaDisposable()
     
-    public init(sharedContext: (any SharedAccountContextProtocol), account: Account, isOutgoing: Bool, incomingConferenceSource: EngineMessage.Id?, incomingParticipants: [EnginePeer], peerId:PeerId, id: CallSessionInternalId, initialState:CallSession?, startWithVideo: Bool, isVideoPossible: Bool, data: PCallSession.InitialData) {
+    public init(sharedContext: (any SharedAccountContextProtocol), account: Account, isOutgoing: Bool, incomingConferenceSource: EngineMessage.Id?, incomingParticipants: [EnginePeer], peerId:EnginePeer.Id, id: CallSessionInternalId, initialState:CallSession?, startWithVideo: Bool, isVideoPossible: Bool, data: PCallSession.InitialData) {
         self.account = account
         self.engine = TelegramEngine(account: account)
         self.sharedContext = sharedContext

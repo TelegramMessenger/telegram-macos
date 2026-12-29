@@ -148,7 +148,7 @@ final class WebsiteFlowTests: XCTestCase {
 
     private final class Flow {
         let document: Document
-        let runtime: LoomRuntime
+        let runtime: LoomRustSession
         private let capture: Capture
 
         private final class Capture {
@@ -174,7 +174,7 @@ final class WebsiteFlowTests: XCTestCase {
                 "WebApp.Reload": "Reload Page",
                 "Share.Link.Copied": "Copied to Clipboard",
             ])
-            runtime = LoomRuntime(document: document, environment: environment, initialState: ["source": "page"], libraries: registry, trust: .app)
+            runtime = LoomRustSession(document: document, environment: environment, initialState: ["source": "page"], libraries: registry, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
         }

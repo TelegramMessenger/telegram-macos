@@ -212,7 +212,13 @@ class Mac(Driver):
     def resize(self):
         run = self.dev("fling", "--id", "history", "--sample", "--probe", "stress-resize", "--direction", "down",
                        "--velocity", 3900, "--finger", 950, "--settle", 180, "--hz", 120, "--decay", 0.995, "--stop", 670)
-        return [v[8] for v in run["samples"] if len(v) > 8 and v[8].get("bounds")]
+        require(not run.get("interrupted"), "resize gesture was interrupted")
+        samples = run.get("samples", [])
+        require(samples and all(len(v) > 8 and isinstance(v[8], dict)
+                                and isinstance(v[8].get("bounds"), list) and len(v[8]["bounds"]) == 6
+                                and isinstance(v[8].get("rows"), list) for v in samples),
+                "resize has missing history telemetry")
+        return [v[8] for v in samples]
 
     def photo(self):
         self.dev("open", "stress-photo")

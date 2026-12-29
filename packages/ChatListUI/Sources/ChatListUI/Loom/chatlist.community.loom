@@ -292,10 +292,10 @@ component PendingRow() {
         Icon(name: "theme:Icon_Community_PendingRequests")
         Label(text: l10n("CommunityList.PendingRequests"), role: .row).lineLimit(1).margin(leading: 12)
         Spacer()
-        UnreadCount(variant: .row, text: "\(pendingRequests())", state: "accent", ink: "accentText")
+        UnreadCount(variant: .row, text: formatNumber(pendingRequests()), state: "accent", ink: "accentText")
         RowNext().margin(leading: 8)
     }.pixelCenter("round").padding(leading: 20, trailing: 20).frame(height: 56).fillWidth()
-        .id("pending").accessibility(l10n("CommunityList.PendingRequests"), role: "button", value: pendingRequests())
+        .id("pending").accessibility(l10n("CommunityList.PendingRequests"), role: "button", value: formatNumber(pendingRequests()))
         .onTap { emit("pending") }
 }
 

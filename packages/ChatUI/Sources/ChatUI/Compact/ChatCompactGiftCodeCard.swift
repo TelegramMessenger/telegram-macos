@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import LocalAnimations
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -40,7 +39,7 @@ struct ChatCompactGiftCodeCard {
     fileprivate let actionFrame: CGRect
     fileprivate let titleFrame: CGRect
 
-    static func handles(_ message: Message) -> Bool {
+    static func handles(_ message: EngineMessage) -> Bool {
         guard message.media.count == 1, let action = message.media.first as? TelegramMediaAction else { return false }
         switch action.action {
         case let .giftCode(_, _, _, boostPeerId, _, _, _, _, _, _, _), let .prizeStars(_, _, boostPeerId, _, _):
@@ -50,14 +49,14 @@ struct ChatCompactGiftCodeCard {
         }
     }
 
-    static func source(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
+    static func source(_ message: EngineMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
         guard handles(message), let media = message.media.first as? TelegramMediaAction else { return nil }
         let context = interaction.interactionContext
         let slug: String?
         let stars: Int?
         let fromGiveaway: Bool
         let unclaimed: Bool
-        let boostPeerId: PeerId?
+        let boostPeerId: EnginePeer.Id?
         let days: Int32
         switch media.action {
         case let .giftCode(code, giveaway, isUnclaimed, peerId, value, _, _, _, _, _, _):
@@ -92,7 +91,7 @@ struct ChatCompactGiftCodeCard {
             ChatTextSpans(boldMarked: text, color: textColor, font: .normal(.text), bold: .medium(.text))
         }
         let blur = plan["blur"]?.isTruthy == true
-        let activity = presentation.chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: isBubbled)
+        let activity = presentation.chat.webPreviewActivity(context.peerNameColors, message: message._asMessage(), account: context.account, bubbled: isBubbled)
         let actionColor = blur ? textColor : activity.main
         guard let action = text(ChatTextSpans(actionTitle, color: actionColor, font: .medium(.text)), maxWidth: 10_000), action.host.lines.count == 1 else { return nil }
         let background = presentation.colors.chatBackground == presentation.colors.background ? presentation.colors.listBackground : presentation.colors.background
