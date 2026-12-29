@@ -4,6 +4,9 @@ import PlatformTestSupport
 import XCTest
 
 final class DesktopWorkspaceTests: XCTestCase {
+    private let base = RecordingBaseWorkspace()
+    private lazy var workspace = RecordingDesktopWorkspace(base: base, browserScheme: "test-browser")
+
     func testValidExternalURIAcceptsSupportedSchemesAndRejectsUnsafeInputs() throws {
         let valid = [
             "http://example.org",
@@ -30,28 +33,27 @@ final class DesktopWorkspaceTests: XCTestCase {
     }
 
     func testSessionEventsOverrideBaseLockAndObservation() {
-        let base = RecordingBaseWorkspace()
-        let session = FakeSessionSource()
+        let bus = FakeChangeBus()
+        let session = DesktopSessionEventStream(bus: bus, observe: bus.observe, translate: { $0 }, deliver: { $0() })
         let workspace = DesktopWorkspace(base: base, sessionEvents: session)
         var events: [PlatformWorkspaceEvent] = []
 
         XCTAssertEqual(workspace.isScreenLocked, true)
         XCTAssertEqual(base.calls, ["locked"])
         base.calls.removeAll()
-        session.locked = false
+        bus.emit(.locked(false))
         XCTAssertEqual(workspace.isScreenLocked, false)
         let obs = workspace.observe(.screenDidLock) { events.append(.screenDidLock) }
-        session.emit(.screenDidLock)
+        bus.emit(.locked(true))
         XCTAssertEqual(events, [.screenDidLock])
         XCTAssertEqual(base.calls, [])
         obs.cancel()
-        session.emit(.screenDidLock)
+        bus.emit(.locked(false))
+        bus.emit(.locked(true))
         XCTAssertEqual(events, [.screenDidLock])
     }
 
     func testOpenRoutesLocalFilesAndExternalURIsAndDispatchesBrowserScheme() throws {
-        let base = RecordingBaseWorkspace()
-        let workspace = RecordingDesktopWorkspace(base: base, browserScheme: "test-browser")
         let file = URL(fileURLWithPath: "/tmp/file.txt")
         let link = try XCTUnwrap(URL(string: "https://example.org/path"))
         let bad = try XCTUnwrap(URL(string: "javascript:alert(1)"))
@@ -77,7 +79,6 @@ final class DesktopWorkspaceTests: XCTestCase {
     }
 
     func testCurrentBrowserMatchesSchemeAndHostCaseInsensitively() throws {
-        let workspace = DesktopWorkspace(base: RecordingBaseWorkspace(), browserScheme: "test-browser")
         var lookedUp: [String] = []
         let lookup: (String) -> String? = { scheme in
             lookedUp.append(scheme)
@@ -99,7 +100,6 @@ final class DesktopWorkspaceTests: XCTestCase {
     }
 
     func testOnlyADocumentOpensItsProgramAndEverythingElseShowsTheFolder() throws {
-        let base = RecordingBaseWorkspace(), workspace = RecordingDesktopWorkspace(base: base)
         let documents = ["a.pdf", "a.TXT", "a.docx", "a.xlsx", "a.pptx", "a.odt", "a.ods", "a.odp", "a.epub", "a.exe.pdf", "a.pdf. . "]
         let others = ["a.pdf.exe", "a.doc", "a.html", "a.svg", "a.slk", "pdf", ".pdf", "a.", "a.\u{202E}pdf", "a\u{202E}fdp.pdf"]
         let folder = temporaryFolder()
@@ -146,7 +146,6 @@ final class DesktopWorkspaceTests: XCTestCase {
     }
 
     func testDefaultOverridesDelegateToBaseWorkspace() throws {
-        let base = RecordingBaseWorkspace()
         let workspace = DesktopWorkspace(base: base)
         let file = URL(fileURLWithPath: "/tmp/item.txt")
         let link = try XCTUnwrap(URL(string: "https://example.org"))
@@ -217,42 +216,49 @@ private final class RecordingDesktopWorkspace: DesktopWorkspace {
     }
 }
 
-private final class FakeSessionSource: DesktopSessionSource {
-    var locked: Bool?
-    var isScreenLocked: Bool? { locked }
-    private var handlers: [PlatformWorkspaceEvent: () -> Void] = [:]
-
-    func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-        handlers[event] = handler
-        return PlatformBlockObservation { [weak self] in self?.handlers.removeValue(forKey: event) }
-    }
-
-    func emit(_ event: PlatformWorkspaceEvent) { handlers[event]?() }
-}
-
 private final class RecordingBaseWorkspace: PlatformWorkspace {
     var calls: [String] = []
-    var defaultDownloadDirectory: String { "/tmp" }
-    var revealsFiles: Bool { true }
     private func record<T>(_ call: String, _ value: T) -> T {
         calls.append(call)
         return value
     }
-    var isScreenLocked: Bool? { record("locked", true) }
-    var frontmostApplication: PlatformRunningApplication? { record("frontmost", nil) }
-    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { record("pid:\(processIdentifier)", nil) }
-    func open(_ url: URL) -> Bool { record("open:\(url.path)", false) }
-    func openSettings(_ page: PlatformSettingsPage) -> Bool { record("settings:\(page)", false) }
+    var isScreenLocked: Bool? {
+        record("locked", true)
+    }
+    var frontmostApplication: PlatformRunningApplication? {
+        record("frontmost", nil)
+    }
+    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
+        record("pid:\(processIdentifier)", nil)
+    }
+    func open(_ url: URL) -> Bool {
+        record("open:\(url.path)", false)
+    }
+    func openSettings(_ page: PlatformSettingsPage) -> Bool {
+        record("settings:\(page)", false)
+    }
     func open(_ urls: [URL], withApplicationAt application: URL) {}
-    func openFile(_ path: String) -> Bool { record("openFile:\(path)", false) }
-    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { record("setIcon:\(path)", false) }
+    func openFile(_ path: String) -> Bool {
+        record("openFile:\(path)", false)
+    }
+    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool {
+        record("setIcon:\(path)", false)
+    }
     func activateFileViewerSelecting(_ urls: [URL]) {
         calls.append("reveal:\(urls.count)")
     }
-    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { record("bundle:\(bundleIdentifier)", nil) }
-    func urlForApplication(toOpen url: URL) -> URL? { record("appFor:\(url.absoluteString)", nil) }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { record("iconFile:\(path)", nil) }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { record("iconExt:\(fileExtension)", nil) }
+    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? {
+        record("bundle:\(bundleIdentifier)", nil)
+    }
+    func urlForApplication(toOpen url: URL) -> URL? {
+        record("appFor:\(url.absoluteString)", nil)
+    }
+    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
+        record("iconFile:\(path)", nil)
+    }
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? {
+        record("iconExt:\(fileExtension)", nil)
+    }
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
         calls.append("thumb:\(url.path)")
         completion(nil)
@@ -260,7 +266,9 @@ private final class RecordingBaseWorkspace: PlatformWorkspace {
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
         calls.append("recycle:\(urls.count)")
     }
-    func trash(_ item: URL) throws -> URL? { record("trash:\(item.path)", item) }
+    func trash(_ item: URL) throws -> URL? {
+        record("trash:\(item.path)", item)
+    }
     func markDownloaded(_ file: URL) {
         calls.append("downloaded:\(file.path)")
     }
