@@ -180,3 +180,19 @@ test "the Contacts tab without contacts says so and reports no failed search" {
     set(query: "harbour")
     expect(contains(element("emptySearch").text, "No Results Found"))
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 120, "reacted": 120]], query: "an",
+        page: ["total": 120, "loaded": 120, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Ann", "timestamp": 100],
+            ["id": "v2", "peerId": "2", "kind": "view", "name": "Anton", "timestamp": 100]
+        ]])
+    focus("search")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "v2")
+    set(query: "")
+    set(query: "an")
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: ["1"], count: 1)
+}

@@ -42,3 +42,20 @@ test "the arrows mark a found value and return takes it" {
     key("return")
     expectCall("ui.done", args: [2], count: 1)
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(values: [
+        ["title": "Austria"], ["title": "Brazil"], ["title": "Australia"], ["title": "Chile"],
+        ["title": "Denmark"], ["title": "Estonia"], ["title": "France"], ["title": "Germany"],
+        ["title": "Hungary"], ["title": "Iceland"], ["title": "Japan"]
+    ])
+    expect(searchable())
+    type("search", "aus")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == 2)
+    set(query: "")
+    type("search", "aus")
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [0], count: 1)
+}

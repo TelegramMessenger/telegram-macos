@@ -197,3 +197,17 @@ test "confirmed discard returns the new files, an empty picker closes directly" 
     expectCall("ui.confirm", count: 1)
     expectCall("ui.done", args: [nil], count: 1)
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(showSearch: true, query: "velvet")
+    set(results: ["query": "velvet", "tracks": [["id": "one", "resource": "r1", "title": "Velvet"], ["id": "two", "resource": "r2", "title": "Velvet Sky"]]])
+    focus("search")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "two")
+    set(query: "")
+    set(query: "velvet")
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: [["tracks": ["one"]]], count: headed ? 1 : 0)
+    expect(headed || picks == ["one"])
+}

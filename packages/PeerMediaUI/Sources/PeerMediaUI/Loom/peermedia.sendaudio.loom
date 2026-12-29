@@ -273,7 +273,7 @@ if mediaSendDialog == 1 {
             }
         }.padding(h: 10).fillWidth().frame(height: 54)
     }.fillWidth().fillHeight()
-    }
+    }.onChange(of: query) { mark = nil }
 } else {
 ZStack {
     Screen {
@@ -322,5 +322,5 @@ ZStack {
             }.fillWidth()
         }
     }
-}
+}.onChange(of: query) { mark = nil }
 }
